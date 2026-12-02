@@ -28,30 +28,32 @@ impl Shell {
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        if theme::quiet_button(ui, "Help", "Shortcuts and tips (F1)").clicked() {
+                        if theme::icon_text_button(ui, "help", "Help", self.help, "Shortcuts and tips (F1)").clicked() {
                             self.help = !self.help;
                         }
                         let mut panel: Option<&'static str> = None;
-                        ui.menu_button(egui::RichText::new("Settings").color(theme::BONE2), |ui| {
-                            if ui.button("Looks and storage").on_hover_text("Wallpapers, looks and what you imported").clicked() {
-                                panel = Some("customize");
+                        let settings = theme::icon_text_button(ui, "gear", "Settings", false, "Preferences, looks, team and Git");
+                        egui::Popup::menu(&settings).show(|ui| {
+                            ui.set_min_width(230.0);
+                            for (glyph, label, tip, target) in [
+                                ("paint", "Looks and storage", "Wallpapers, looks and what you imported", Some("customize")),
+                                ("gear", "Preferences", "Layout, interface size and how Kiln behaves", None),
+                                ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
+                                ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
+                            ] {
+                                if theme::icon_text_button(ui, glyph, label, false, tip).clicked() {
+                                    match target {
+                                        Some(t) => panel = Some(t),
+                                        None => self.show_prefs = true,
+                                    }
+                                    ui.close();
+                                }
                             }
-                            if ui.button("Preferences").on_hover_text("Layout, interface size and how Kiln behaves").clicked() {
-                                self.show_prefs = true;
-                            }
-                            if ui.button("Team").on_hover_text("Who is on the team and who you are").clicked() {
-                                panel = Some("team");
-                            }
-                            if ui.button("Git Tracker").on_hover_text("Changes, history, branches and repositories").clicked() {
-                                panel = Some("projects");
-                            }
-                        })
-                        .response
-                        .on_hover_text("Settings, team and Git");
+                        });
                         if let Some(m) = panel.and_then(suite::module) {
                             self.switch_to(Some(m));
                         }
-                        if self.ws.current.is_some() {
+                        {
                             let team = crate::team::load();
                             let (text, tip, ink) = match team.mine() {
                                 Some(me) => (
@@ -65,29 +67,24 @@ impl Shell {
                                     theme::WARN,
                                 ),
                             };
-                            let chip = ui
-                                .add(
-                                    egui::Button::new(egui::RichText::new(format!("●  {text}")).color(ink))
-                                        .frame_when_inactive(false)
-                                        .min_size(vec2(0.0, 28.0)),
-                                )
-                                .on_hover_text(tip);
+                            let gal = ui.painter().layout_no_wrap(text.clone(), egui::FontId::new(13.0, theme::semibold()), ink);
+                            let (rect, chip) = ui.allocate_exact_size(vec2(36.0 + gal.size().x, 28.0), egui::Sense::click());
+                            if chip.hovered() {
+                                ui.painter().rect_filled(rect, 6.0, theme::INK3);
+                            }
+                            let badge = rect.left_center() + vec2(14.0, 0.0);
+                            ui.painter().circle_filled(badge, 10.0, ink.gamma_multiply(0.28));
+                            ui.painter().circle_stroke(badge, 10.0, egui::Stroke::new(1.2, ink));
+                            theme::glyph(ui.painter(), "user", badge, ink);
+                            ui.painter().galley(egui::pos2(rect.left() + 30.0, rect.center().y - gal.size().y / 2.0), gal, ink);
+                            let chip = chip.on_hover_text(tip);
                             if chip.clicked()
                                 && let Some(m) = suite::module("team")
                             {
                                 self.switch_to(Some(m));
                             }
                         }
-                        if ui
-                            .add(
-                                egui::Button::new(egui::RichText::new("Search   Ctrl K").color(theme::BONE2))
-                                    .fill(theme::INK1)
-                                    .corner_radius(8.0)
-                                    .min_size(vec2(0.0, 28.0)),
-                            )
-                            .on_hover_text("Jump to a module, a workspace or a command (Ctrl+K)")
-                            .clicked()
-                        {
+                        if theme::icon_text_button(ui, "search", "Search  Ctrl K", false, "Jump to a module, a workspace or a command (Ctrl+K)").clicked() {
                             self.palette = Some(Palette::default());
                         }
                         if self.ws.current.is_some()

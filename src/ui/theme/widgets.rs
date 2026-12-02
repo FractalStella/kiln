@@ -166,8 +166,41 @@ pub fn main_button(text: &str) -> egui::Button<'static> {
     egui::Button::new(egui::RichText::new(text.to_string()).strong().color(Color32::WHITE)).fill(ACTION_FILL)
 }
 
+/// The icon a button label asks for, so plain text buttons still get one.
+pub fn infer_glyph(text: &str) -> &'static str {
+    let t = text.trim().to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| t.starts_with(w) || t.contains(&format!(" {w}")));
+    if has(&["github", "git "]) || t == "git" {
+        "git"
+    } else if has(&["sign in", "who are you", "account", "log in"]) {
+        "user"
+    } else if has(&["team", "people", "person"]) {
+        "team"
+    } else if has(&["search", "find"]) {
+        "search"
+    } else if t.starts_with('+') || has(&["new", "create", "add", "make"]) {
+        "plus"
+    } else if has(&["save", "apply", "update", "commit", "confirm"]) {
+        "check"
+    } else if has(&["clone", "pull", "install", "download", "import"]) {
+        "import"
+    } else if has(&["publish", "push", "share", "export", "ship"]) {
+        "export"
+    } else if has(&["restart", "try again", "reload", "refresh", "retry"]) {
+        "loop"
+    } else if has(&["open", "go to", "show", "choose"]) {
+        "open"
+    } else if has(&["delete", "remove"]) {
+        "delete"
+    } else {
+        ""
+    }
+}
+
 pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), Color32::WHITE);
+    let glyph_id = if glyph_id.is_empty() { infer_glyph(text) } else { glyph_id };
+    let shown: &str = if glyph_id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
+    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(13.0, semibold()), Color32::WHITE);
     let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
@@ -201,9 +234,38 @@ pub fn danger(text: &str) -> egui::RichText {
     egui::RichText::new(text).color(DANGER)
 }
 
+/// The colour of an inferred icon: green for making, teal for moving files, red for removing.
+pub fn glyph_tint(id: &str) -> Color32 {
+    match id {
+        "plus" | "check" => SUCCESS,
+        "import" | "export" => Color32::from_rgb(100, 205, 200),
+        "open" | "search" => Color32::from_rgb(125, 170, 255),
+        "loop" => WARN,
+        "delete" => DANGER,
+        "git" => Color32::from_rgb(235, 140, 90),
+        "user" | "team" => GOLD,
+        _ => BONE2,
+    }
+}
+
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
     let ink = if destroys(text) { DANGER } else { BONE };
-    let r = ui.add(egui::Button::new(egui::RichText::new(text).color(ink)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
+    let id = if destroys(text) { "delete" } else { infer_glyph(text) };
+    if id.is_empty() || text.chars().count() > 34 {
+        let r = ui.add(egui::Button::new(egui::RichText::new(text).color(ink)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
+        return if tip.is_empty() { r } else { r.on_hover_text(tip) };
+    }
+    let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
+    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::proportional(13.0), ink);
+    let (rect, r) = ui.allocate_exact_size(vec2(gal.size().x + 34.0, 28.0), egui::Sense::click());
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    let p = ui.painter();
+    if r.hovered() {
+        p.rect_filled(rect, 6.0, INK3);
+    }
+    let tint = if ui.is_enabled() { glyph_tint(id) } else { glyph_tint(id).gamma_multiply(0.5) };
+    glyph(p, id, pos2(rect.min.x + 14.0, rect.center().y - 0.5), tint);
+    p.galley(pos2(rect.min.x + 27.0, rect.center().y - gal.size().y / 2.0), gal, if ui.is_enabled() { ink } else { ink.gamma_multiply(0.5) });
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 

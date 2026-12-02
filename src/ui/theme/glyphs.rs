@@ -1056,6 +1056,52 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 ));
             }
         }
+        "check" => {
+            p.add(Shape::line(vec![pt(-5.5, 0.5), pt(-1.5, 4.5), pt(6.0, -4.5)], Stroke::new(2.0, col)));
+        }
+        "gear" => {
+            p.circle_stroke(c, 4.6, st);
+            p.circle_stroke(c, 1.8, thin);
+            for k in 0..8 {
+                let ang = k as f32 * TAU / 8.0;
+                let (cs, sn) = (ang.cos(), ang.sin());
+                l((cs * 4.6, sn * 4.6), (cs * 7.2, sn * 7.2), Stroke::new(2.4, col));
+            }
+        }
+        "user" => {
+            p.circle_stroke(pt(0.0, -3.5), 3.2, st);
+            p.add(Shape::line(arc(0.0, 8.5, 6.5, PI, TAU), st));
+        }
+        "team" => {
+            p.circle_stroke(pt(-3.2, -3.0), 2.5, st);
+            p.add(Shape::line(arc(-3.2, 6.0, 5.0, PI, TAU), st));
+            p.circle_stroke(pt(4.0, -2.2), 2.1, thin);
+            p.add(Shape::line(arc(4.0, 6.0, 4.0, PI * 1.05, TAU * 0.98), thin));
+        }
+        "help" => {
+            p.circle_stroke(c, 7.0, st);
+            p.text(c + vec2(0.0, 0.5), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(11.0), col);
+        }
+        "search" => {
+            p.circle_stroke(pt(-1.5, -1.5), 4.6, st);
+            l((1.8, 1.8), (6.5, 6.5), Stroke::new(1.8, col));
+        }
+        "git" => {
+            for q in [(-4.0, -6.0), (-4.0, 6.0), (4.0, -1.0)] {
+                p.circle_stroke(pt(q.0, q.1), 1.9, st);
+            }
+            l((-4.0, -4.1), (-4.0, 4.1), st);
+            l((-4.0, 2.0), (4.0, -1.0 + 1.9), thin);
+        }
+        "star" => {
+            let mut v: Vec<Pos2> = vec![];
+            for k in 0..10 {
+                let r = if k % 2 == 0 { 7.0 } else { 3.0 };
+                let ang = -FRAC_PI_2 + k as f32 * PI / 5.0;
+                v.push(pt(ang.cos() * r, ang.sin() * r));
+            }
+            p.add(Shape::convex_polygon(v, soft, st));
+        }
         _ => {
             p.circle_stroke(c, 5.0, st);
         }
