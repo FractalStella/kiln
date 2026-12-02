@@ -528,6 +528,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             {
                 ed.sel = i;
                 ed.name_buf = p.name.clone();
+                ed.msg.clear();
             }
         }
     });

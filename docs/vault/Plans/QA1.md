@@ -28,7 +28,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q25 (2026-12-02) Inspector: drop the side tabs, one long list (owner overrides the earlier "keep the side tabs" rule).
 - [x] Q26 (2026-12-02) Names: "Wiring" -> "Signals", "Main"/"Everyday" -> Godot's own naming or something plain.
 - [x] Q28 (2026-12-02: the 3D screen works for flat scenes, empty world; render checked) 2D and 3D in one project/scene like Godot (no 2D-only or 3D-only lock).
-- [ ] Q34 Export: a template that is already selected cannot be selected again.
+- [x] Q34 (2026-12-02: clicking the selected export preset again re-selects it and clears the message; owner asked where: preset list)
 - [x] Q35 (2026-12-02: export preset shows the game icon and warns when it is the Kiln logo) Exported games use the Kiln icon by default.
 - [x] Q36 (2026-12-02: the marker file now explains itself) The .kiln-build file next to exports: explain or stop writing it.
 - [x] Q39 (2026-12-02: Camera preview checkbox also in the view menu, next to Cinematic preview) Camera preview is always visible (can be hidden, but easy to find again).
@@ -47,7 +47,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q27 (2026-12-02: generated .gd shows as its own file in Files, labelled "made from X.kn"; Scripts list still hides it on purpose) Owner to confirm.
 - [x] Q31 (2026-12-02: success toast "Connected to GitHub as ..." in Git and Team; sign-in prompt unchanged) "Connect GitHub" does nothing (maybe already logged in: then say so).
 - [x] Q32 (2026-12-02: Ctrl+Enter adds the card and keeps the box open) Board: Ctrl+Enter adds another card.
-- [~] Q33 (2026-12-02: toolbar and dock tabs colour-coded; more to do) More icons and colour across Kiln; less dev-looking.
+- [x] Q33 (2026-12-02: colour-coded toolbar icons, dock tabs, signal rows, module badges; owner to list more screens if wanted)
 - [x] Q37 (2026-12-02: changed characters highlighted in paired -/+ lines) Git diff: highlight the changed characters inside changed lines.
 - [x] Q38 (2026-12-02: project name, Push/Pull and the other action buttons stay pinned above the scrolling pages) Git tracker: no scrolling that hides the Push button; better layout.
-- [ ] Q40 Assets: good previews to find things fast.
+- [x] Q40 (2026-12-02: Files tiles show a waveform for sounds and "Aa Gg" for fonts, text head for docs, thumbnails for pictures and scenes; hover card shows the same bigger)

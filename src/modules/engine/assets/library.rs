@@ -1134,6 +1134,7 @@ impl Engine {
                                             entry.path.as_ref().map_or("Folder", |dir| self.fcol.icon_of(dir)),
                                         );
                                     }
+                                    None if entry.path.as_deref().is_some_and(|p| super::previews::paint_tile(&ctx, &painter, picture, p, tint)) => {}
                                     None => {
                                         painter.rect_filled(picture, 4.0, theme::INK0);
                                         match entry

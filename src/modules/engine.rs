@@ -90,6 +90,8 @@ mod lean;
 mod class_cache;
 #[path = "engine/assets/library_bar.rs"]
 mod library_bar;
+#[path = "engine/assets/previews.rs"]
+mod previews;
 #[path = "engine/assets/libx.rs"]
 mod libx;
 #[path = "engine/host/live_sync.rs"]
