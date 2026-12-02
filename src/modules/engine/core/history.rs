@@ -289,7 +289,23 @@ impl Engine {
             return;
         };
         self.record_step(Step::Deleted { path: path.to_path_buf(), held }, format!("Delete {}", name_of(path)));
+        self.forget_deleted(path);
         self.scan_files();
+    }
+
+    /// Open tabs of a deleted file or folder must go, or saving them would bring the file back.
+    pub(super) fn forget_deleted(&mut self, path: &Path) {
+        self.open_files.retain(|f| !f.path.starts_with(path));
+        if self.center > self.open_files.len() {
+            self.center = self.open_files.len();
+        }
+        let Some(project) = self.project() else { return };
+        let res: String = res_path(&project, path);
+        let inside = |p: &str| p == res || p.starts_with(&format!("{res}/"));
+        self.xf.tabs.retain(|t| !inside(t));
+        if self.scene.as_ref().is_some_and(|s| inside(&s.path)) {
+            self.ops_cmd(scene_ops::Cmd::Close);
+        }
     }
 
     fn write_text(&mut self, path: &Path, text: &str) -> bool {
@@ -364,6 +380,7 @@ impl Engine {
                     match self.trash_path(path) {
                         Some(h) => {
                             *held = h;
+                            self.forget_deleted(path);
                             self.scan_files();
                             true
                         }
