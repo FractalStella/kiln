@@ -462,3 +462,20 @@ fn an_asset_moves_between_libraries_and_old_versions_come_back() {
     assert!(import_kasset(&other, &file).is_err(), "the same version is not imported twice");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_header_like_line_inside_a_text_value_stays_text() {
+    let text = "[gd_scene format=3]\n\n[node name=\"Talk\" type=\"Label\"]\ntext = \"Hello\n[node name=\\\"x\\\"]\n[resource]\nbye\"\n\n[node name=\"After\" type=\"Node2D\" parent=\".\"]\n";
+    let doc = parse_tscn(text);
+    let nodes: Vec<&Section> = doc.sections.iter().filter(|s| s.tag == "node").collect();
+    assert_eq!(nodes.len(), 2, "{:?}", doc.sections.iter().map(|s| &s.tag).collect::<Vec<_>>());
+    assert!(nodes[0].body.iter().any(|l| l == "[resource]"));
+    assert_eq!(to_text(&doc).trim_end(), text.trim_end());
+}
+
+#[test]
+fn an_unbalanced_quote_falls_back_to_line_headers() {
+    let text = "[gd_scene format=3]\n\n[node name=\"A\" type=\"Node\"]\nnote = \"oops\n\n[node name=\"B\" type=\"Node\" parent=\".\"]\n";
+    let doc = parse_tscn(text);
+    assert_eq!(doc.sections.iter().filter(|s| s.tag == "node").count(), 2);
+}

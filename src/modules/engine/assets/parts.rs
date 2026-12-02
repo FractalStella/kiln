@@ -115,9 +115,26 @@ pub(super) struct Doc {
 }
 
 pub(super) fn parse_tscn(text: &str) -> Doc {
+    let (doc, balanced) = parse_tscn_with(text, true);
+    if balanced { doc } else { parse_tscn_with(text, false).0 }
+}
+
+fn parse_tscn_with(text: &str, track_strings: bool) -> (Doc, bool) {
     let mut doc = Doc { sections: vec![], preamble: vec![] };
+    let mut in_string = false;
     for line in text.lines() {
-        if is_header(line) {
+        let was_in_string = in_string;
+        let mut escaped = false;
+        for c in line.chars() {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' && in_string {
+                escaped = true;
+            } else if c == '"' {
+                in_string = !in_string;
+            }
+        }
+        if !(track_strings && was_in_string) && is_header(line) {
             if let Some((tag, attrs)) = parse_header(line) {
                 doc.sections.push(Section { tag, attrs, body: vec![] });
                 continue;
@@ -128,7 +145,7 @@ pub(super) fn parse_tscn(text: &str) -> Doc {
             None => doc.preamble.push(line.to_string()),
         }
     }
-    doc
+    (doc, !in_string)
 }
 
 pub(super) fn to_text(doc: &Doc) -> String {
