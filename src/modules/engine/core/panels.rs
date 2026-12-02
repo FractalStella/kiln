@@ -1259,7 +1259,8 @@ impl Engine {
                 ui.close();
             }
             if ui.button("Place a scene inside…").clicked() {
-                let list = self.project().map(|p| scenes_in(&p)).unwrap_or_default();
+                let here: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
+                let list: Vec<String> = self.project().map(|p| scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != here).collect();
                 acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list }));
                 ui.close();
             }
