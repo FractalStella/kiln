@@ -443,6 +443,53 @@ pub(super) fn prop_edit(
                 out = Out::Set(t);
             }
         }
+        11 | 14 | 16 | 17 | 18 | 19 => {
+            let rows: &[&[&str]] = match it.t {
+                14 => &[&["x", "y", "z", "d"]],
+                16 => &[&["x", "y", "z"], &["w", "h", "d"]],
+                11 => &[&["xx", "xy"], &["yx", "yy"], &["ox", "oy"]],
+                17 => &[&["xx", "xy", "xz"], &["yx", "yy", "yz"], &["zx", "zy", "zz"]],
+                18 => &[&["xx", "xy", "xz"], &["yx", "yy", "yz"], &["zx", "zy", "zz"], &["ox", "oy", "oz"]],
+                _ => &[&["xx", "xy", "xz", "xw"], &["yx", "yy", "yz", "yw"], &["zx", "zy", "zz", "zw"], &["wx", "wy", "wz", "ww"]],
+            };
+            let wanted: usize = rows.iter().map(|r| r.len()).sum();
+            match vec_parts(&it.s) {
+                Some((name, mut v)) if v.len() == wanted => {
+                    let mut edited = false;
+                    let allowed: f32 = ui.available_width().min(ui.max_rect().width());
+                    ui.vertical(|ui| {
+                        let mut k = 0;
+                        for row in rows {
+                            theme::row(ui, |ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                let count = row.len() as f32;
+                                let room: f32 = allowed.min(ui.clip_rect().right() - ui.cursor().left()).max(0.0);
+                                let cell: f32 = ((room - 2.0 - (count - 1.0) * 4.0) / count).clamp(30.0, 400.0);
+                                for (c, letter) in row.iter().enumerate() {
+                                    let colour = [Color32::from_rgb(232, 92, 100), Color32::from_rgb(130, 200, 96), Color32::from_rgb(92, 150, 235), theme::BONE3][c.min(3)];
+                                    let mut wide = v[k] as f64;
+                                    let r = theme::named(spin(ui, id.with(("cell", k)), &mut wide, None, 0.0, 3, "", Some((letter, colour)), cell), &format!("{label} {letter}"));
+                                    if r.changed() {
+                                        v[k] = wide as f32;
+                                        edited = true;
+                                    }
+                                    k += 1;
+                                }
+                            });
+                        }
+                    });
+                    if edited {
+                        let parts: Vec<String> = v.iter().map(|x| format!("{x}")).collect();
+                        out = Out::Set(format!("{name}({})", parts.join(", ")));
+                    }
+                }
+                _ => {
+                    if let Some(t) = text_field(ui, id, &it.s, false) {
+                        out = Out::Set(t);
+                    }
+                }
+            }
+        }
         20 => {
             if let Some((_, v)) = vec_parts(&it.s) {
                 if v.len() >= 3 {

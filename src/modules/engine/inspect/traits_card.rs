@@ -50,7 +50,7 @@ impl Engine {
         acts: &mut Vec<Act>,
     ) {
         let mut out: Out = Out::None;
-        let stacked: bool = matches!(item.t, 5 | 6 | 7 | 8 | 9 | 10 | 12 | 13 | 15) && item.s.contains('(');
+        let stacked: bool = matches!(item.t, 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19) && item.s.contains('(');
         let changed: bool = item.r;
         let mut revert: bool = false;
         let pinned: bool = ui.data(|d| d.get_temp::<Vec<String>>(egui::Id::new("insp_pins"))).is_some_and(|p| p.contains(&item.n));
