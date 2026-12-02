@@ -210,40 +210,43 @@ impl Engine {
             if rows.is_empty() {
                 continue;
             }
+            let id = egui::Id::new(("prop_group", &section.1, name));
             if name.is_empty() {
-                self.rows(ui, rows, salt, want, pk, acts);
+                self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering);
             } else {
                 let changed = rows.iter().any(|r| r.r);
-                let id = egui::Id::new(("prop_group", &section.1, name));
                 if group_head(ui, id, name, changed) || filtering {
                     let prefix = format!("{}_", name.to_lowercase().replace(' ', "_"));
                     ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_prefix"), prefix));
-                    ui.indent(id, |ui| {
-                        let mut subgroups: Vec<(String, Vec<&PropItem>)> = vec![];
-                        for row in rows {
-                            let sub = row.n.rsplit_once('/').map(|(head, _)| head.strip_prefix("theme_override_").unwrap_or(head).replace('_', " ")).unwrap_or_default();
-                            match subgroups.last_mut() {
-                                Some(last) if last.0 == sub => last.1.push(row),
-                                _ => subgroups.push((sub, vec![row])),
-                            }
-                        }
-                        for (sub, list) in subgroups {
-                            if sub.is_empty() {
-                                self.rows(ui, &list, salt, want, pk, acts);
-                            } else {
-                                let title = {
-                                    let mut c = sub.chars();
-                                    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
-                                };
-                                let sid = id.with(&sub);
-                                let changed = list.iter().any(|r| r.r);
-                                if group_head(ui, sid, &title, changed) || filtering {
-                                    ui.indent(sid, |ui| self.rows(ui, &list, salt, want, pk, acts));
-                                }
-                            }
-                        }
-                    });
+                    ui.indent(id, |ui| self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering));
                     ui.data_mut(|d| d.remove::<String>(egui::Id::new("insp_prefix")));
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn subgrouped(&self, ui: &mut egui::Ui, id: egui::Id, rows: &[&PropItem], salt: &str, want: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>, filtering: bool) {
+        let mut subgroups: Vec<(String, Vec<&PropItem>)> = vec![];
+        for row in rows {
+            let sub = row.n.rsplit_once('/').map(|(head, _)| head.strip_prefix("theme_override_").unwrap_or(head).replace('_', " ")).unwrap_or_default();
+            match subgroups.last_mut() {
+                Some(last) if last.0 == sub => last.1.push(row),
+                _ => subgroups.push((sub, vec![row])),
+            }
+        }
+        for (sub, list) in subgroups {
+            if sub.is_empty() {
+                self.rows(ui, &list, salt, want, pk, acts);
+            } else {
+                let title = {
+                    let mut c = sub.chars();
+                    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+                };
+                let sid = id.with(&sub);
+                let changed = list.iter().any(|r| r.r);
+                if group_head(ui, sid, &title, changed) || filtering {
+                    ui.indent(sid, |ui| self.rows(ui, &list, salt, want, pk, acts));
                 }
             }
         }

@@ -6247,8 +6247,7 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
         .with_accessibility_check(false)
         .build_ui_state(
             |ui, st: &mut W| {
-                let c = ui.ctx().clone();
-                st.eng.docs_window(&c);
+                st.eng.docs_page(ui);
             },
             W { eng },
         );
@@ -6374,6 +6373,8 @@ fn e2e_inspector_review_every_node() {
         wait_frames(&mut h, 2);
         let props = h.state().eng.props.clone();
         let sections = h.state().eng.property_sections(&props, "");
+        let listing: String = props.iter().map(|p| format!("{} t={} h={} hs={} s={} group={} cat={}\n", p.n, p.t, p.h, p.hs, p.s, p.group, p.cat)).collect();
+        std::fs::write(PathBuf::from(&dir).join(format!("insp_{class}.txt")), listing).unwrap();
         for section in &sections {
             for (group, _) in &section.2 {
                 ctx.data_mut(|d| d.insert_temp(egui::Id::new(("prop_group", &section.1, group)), true));

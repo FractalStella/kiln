@@ -468,33 +468,36 @@ pub(super) fn prop_edit(
                     None => {}
                 }
             } else if !it.res.is_empty() {
-                let name = if it.s.starts_with("res://") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() };
+                let name = if it.s.starts_with("res://") && !it.s.contains("::") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() };
                 let open = ui.data(|d| d.get_temp::<bool>(egui::Id::new(("inline_open", &it.n)))).unwrap_or(false);
                 if resource_field(ui, &name, &it.res, open).on_hover_text("Click to show its values here. ▾ on the right: new, load, edit or clear").clicked() {
                     out = Out::Toggle;
                 }
             } else {
-                theme::row(ui, |ui| {
+                let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() };
+                let resp = super::list_edit::field_menu(ui, &shown, |ui| {
                     if it.h == 17 && !it.hs.is_empty() {
                         let base = it.hs.split(',').next().unwrap_or("").to_string();
-                        ui.menu_button("New ▾", |ui| {
-                            if let Some(l) = resclasses.get(&base) {
-                                egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
+                        match resclasses.get(&base) {
+                            Some(l) => {
+                                egui::ScrollArea::vertical().id_salt("new_res").max_height(220.0).show(ui, |ui| {
                                     for c in l {
-                                        if ui.button(c).clicked() {
+                                        if ui.button(format!("New {c}")).clicked() {
                                             out = Out::NewRes(c.clone());
                                             ui.close();
                                         }
                                     }
                                 });
-                            } else {
+                            }
+                            None => {
                                 *want_classes = Some(base.clone());
                                 ui.label("Loading…");
                             }
-                        });
+                        }
+                        ui.separator();
                     }
                     let exts = class_exts(&it.hs);
-                    ui.menu_button("…", |ui| {
+                    ui.menu_button("Load", |ui| {
                         egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (p, _, d) in pk.files {
                                 if *d {
@@ -511,13 +514,16 @@ pub(super) fn prop_edit(
                                 }
                             }
                         });
-                    })
-                    .response
-                    .on_hover_text("Pick a file from the project");
+                    });
                     if let Some(t) = text_field(ui, id, &it.s, false) {
                         out = Out::Set(t);
                     }
+                    if !it.s.is_empty() && ui.button("Clear").clicked() {
+                        out = Out::Clear;
+                        ui.close();
+                    }
                 });
+                theme::named(resp, &label);
             }
         }
         _ => {

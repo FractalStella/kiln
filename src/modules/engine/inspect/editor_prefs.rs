@@ -405,7 +405,7 @@ impl Engine {
                 self.xf.x.ep.prefs = EditorPrefs::load_from(&path);
             }
         }
-        if ctx.input(|input| input.key_pressed(egui::Key::F1)) {
+        if !self.playing && ctx.input(|input| input.key_pressed(egui::Key::F1)) {
             if self.xf.station == forge::Station::Code {
                 self.search_help_at_cursor();
             } else {

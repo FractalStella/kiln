@@ -14,6 +14,9 @@ fn friendly(name: &str) -> String {
 pub(super) fn shown_name(ui: &egui::Ui, name: &str) -> String {
     let prefix: String = ui.data(|d| d.get_temp(egui::Id::new("insp_prefix"))).unwrap_or_default();
     let tail = name.rsplit('/').next().unwrap_or(name);
+    if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) && name.contains("surface") {
+        return format!("Surface {tail}");
+    }
     let short = if !prefix.is_empty() && tail.len() > prefix.len() { tail.strip_prefix(&prefix).unwrap_or(tail) } else { tail };
     friendly(short)
 }
@@ -253,6 +256,10 @@ impl Engine {
                 group = if meaningful(&item.group) { friendly(&item.group) } else { String::new() };
                 continue;
             }
+            if item.n.is_empty() && item.t == 0 {
+                group.clear();
+                continue;
+            }
             if item.n == "script"
                 || (!filtering && item.n == "texture" && self.card_shows_texture())
                 || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " ")))
@@ -308,6 +315,8 @@ impl Engine {
                 current = if value.cat == "Resource" { "Resource".to_string() } else { String::new() };
             } else if !value.group.is_empty() {
                 current = value.group.clone();
+            } else if value.n.is_empty() && value.t == 0 {
+                current.clear();
             } else if value.n != "script" && meaningful(&value.n) && value.t != 0 {
                 rows.push((index, value, current.clone()));
             }
