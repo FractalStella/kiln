@@ -8,7 +8,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q5 (2026-12-02) Lots of errors when playing the sample (anchors "size overridden after _ready" at dialogue_box.gd:115 _fit).
 - [x] Q6 (2026-12-02: F frames the selection anywhere on the Scene screen while not typing, and in 2D zooms to fit it like Unity) F focuses the selection in Forge like Unity.
 - [x] Q7 (2026-12-02: inspector class headers fold on click, with a caret) Clicking an inspector header collapses it.
-- [ ] Q8 The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
+- [~] Q8 (2026-12-02: Attach existing is a coloured card list with language, name and folder; no text box; if another Attach UI is meant, show it) The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
 - [x] Q9 (2026-12-02: Layout, Mesh, Sprite, Bones, View and Arrange are icon buttons with picture popups: anchor grid, coloured size-flag chips) Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
 - [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.

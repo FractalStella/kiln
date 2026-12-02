@@ -402,14 +402,29 @@ impl Engine {
 
     fn attach_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
         let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files), false);
-        ui.menu_button("Attach existing", |ui| {
+        let button = theme::icon_text_button(ui, "import", "Attach existing", false, "Give this node a script that is already in the project");
+        egui::Popup::menu(&button).show(|ui| {
+            ui.set_min_width(300.0);
             if entries.is_empty() {
                 crate::forge_ui::empty(ui, "text", "No scripts in the project yet", "");
             }
-            egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 for entry in &entries {
-                    let relative: String = entry.path.strip_prefix(project).unwrap_or(&entry.path).to_string_lossy().into_owned();
-                    if ui.button(format!("{relative}   {}", language_label(&entry.path))).clicked() {
+                    let relative: String = entry.path.strip_prefix(project).unwrap_or(&entry.path).to_string_lossy().replace('\\', "/");
+                    let (folder, file) = relative.rsplit_once('/').map_or(("", relative.as_str()), |(a, b)| (a, b));
+                    let language = language_label(&entry.path);
+                    let tint = super::file_kinds::tint(&entry.path);
+                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(300.0), 36.0), egui::Sense::click());
+                    let p = ui.painter();
+                    if resp.hovered() {
+                        p.rect_filled(rect, 6.0, theme::a(tint, 34));
+                    }
+                    p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 5.0), vec2(3.0, rect.height() - 10.0)), 1.5, tint);
+                    kind_glyphs::paint(p, rect.left_center() + vec2(20.0, 0.0), Glyph::Script, tint);
+                    p.text(rect.left_center() + vec2(40.0, -7.0), Align2::LEFT_CENTER, file, FontId::new(13.0, theme::semibold()), theme::BONE);
+                    p.text(rect.left_center() + vec2(40.0, 9.0), Align2::LEFT_CENTER, if folder.is_empty() { "project root" } else { folder }, FontId::proportional(11.0), theme::BONE3);
+                    p.text(rect.right_center() + vec2(-10.0, 0.0), Align2::RIGHT_CENTER, language, FontId::new(11.0, theme::semibold()), tint);
+                    if resp.clicked() {
                         match runtime_for(&entry.path) {
                             Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(project, &runtime))),
                             Err(error) => notify(Level::Error, error),
