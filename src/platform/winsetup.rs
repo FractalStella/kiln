@@ -75,9 +75,28 @@ fn run(program: &str, args: &[&str]) -> Result<(), String> {
     let out = c.output().map_err(|e| format!("{program}: {e}"))?;
     if out.status.success() { Ok(()) } else { Err(format!("{program} failed: {}", String::from_utf8_lossy(&out.stderr).trim())) }
 }
+pub fn special_folder(kind: &str) -> Option<PathBuf> {
+    let mut c = std::process::Command::new("powershell");
+    c.args(["-NoProfile", "-NonInteractive", "-Command", &format!("[Environment]::GetFolderPath('{kind}')")]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    let out = c.output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!text.is_empty()).then(|| PathBuf::from(text))
+}
 fn here() -> Result<Places, String> {
     let var = |n: &str| std::env::var_os(n).map(PathBuf::from).ok_or(format!("Windows did not say where {n} is"));
-    Ok(places(&var("LOCALAPPDATA")?, &var("APPDATA")?, &var("USERPROFILE")?))
+    let mut p = places(&var("LOCALAPPDATA")?, &var("APPDATA")?, &var("USERPROFILE")?);
+    if let Some(desktop) = special_folder("Desktop") {
+        p.desktop = desktop.join(SHORTCUT);
+    }
+    if let Some(menu) = special_folder("Programs") {
+        p.menu = menu.join(SHORTCUT);
+    }
+    Ok(p)
 }
 
 pub fn install(version: &str) -> Result<PathBuf, String> {
@@ -87,8 +106,17 @@ pub fn install(version: &str) -> Result<PathBuf, String> {
     if me != p.program {
         std::fs::copy(&me, &p.program).map_err(|e| format!("Could not copy Kiln: {e}. Close Kiln if it is running and try again"))?;
     }
+    let mut missed: Vec<String> = Vec::new();
     for link in [&p.menu, &p.desktop] {
-        run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &shortcut_script(link, &p.program)])?;
+        if let Some(parent) = link.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Err(e) = run("powershell", &["-NoProfile", "-NonInteractive", "-Command", &shortcut_script(link, &p.program)]) {
+            missed.push(format!("{}: {e}", link.display()));
+        }
+    }
+    if missed.len() == 2 {
+        return Err(format!("Kiln was copied to {}, but no shortcut could be made.\n\n{}", p.program.display(), missed.join("\n")));
     }
     let bytes = std::fs::metadata(&p.program).map(|m| m.len()).unwrap_or(0);
     for [name, kind, value] in registry_values(&p, version, bytes) {
