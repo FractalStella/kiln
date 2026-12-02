@@ -627,6 +627,7 @@ impl Code {
             self.breakpoint_list(ui);
             return;
         };
+        let mut switch_thread: Option<i64> = None;
         let mut pick_frame: Option<usize> = None;
         let mut expand: Vec<i64> = Vec::new();
         let mut jump: Option<(PathBuf, usize)> = None;
@@ -647,7 +648,15 @@ impl Code {
                     }
                 }
                 if s.threads.len() > 1 {
-                    ui.label(RichText::new(format!("{} threads", s.threads.len())).size(11.0).color(theme::BONE3));
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("Threads").size(11.0).color(theme::BONE3));
+                    for (id, name) in s.threads.clone() {
+                        let on = id == s.thread;
+                        let text = if name.is_empty() { format!("Thread {id}") } else { name };
+                        if ui.selectable_label(on, RichText::new(text).size(12.0).color(if on { theme::EMBER_HI } else { theme::BONE2 })).clicked() {
+                            switch_thread = Some(id);
+                        }
+                    }
                 }
             });
             cols[1].label(RichText::new("Variables").size(12.0).color(theme::BONE3));
@@ -722,6 +731,9 @@ impl Code {
         }
         if let Some(i) = pick_frame {
             s.select_frame(i);
+        }
+        if let Some(id) = switch_thread {
+            s.select_thread(id);
         }
         if let Some(e) = &eval {
             s.evaluate(e, "repl");

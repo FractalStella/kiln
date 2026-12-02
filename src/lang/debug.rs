@@ -306,6 +306,18 @@ impl Session {
         }
     }
 
+    /// Look at another thread of the paused program: its call stack and variables replace the current ones.
+    pub fn select_thread(&mut self, id: i64) {
+        if self.state != State::Paused || id == self.thread {
+            return;
+        }
+        self.thread = id;
+        self.vars.clear();
+        self.evals.clear();
+        self.eval_refs.clear();
+        self.client.request("stackTrace", json!({ "threadId": id, "startFrame": 0, "levels": 64 }));
+    }
+
     pub fn select_frame(&mut self, i: usize) {
         if i < self.frames.len() && i != self.frame_sel {
             self.frame_sel = i;
