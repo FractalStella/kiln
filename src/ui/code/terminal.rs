@@ -124,7 +124,7 @@ impl Terminal {
         drop(pair.slave);
         let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
         let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-        let parser = Arc::new(Mutex::new(vt100::Parser::new(nz(size.0), nz(size.1), 5000)));
+        let parser = Arc::new(Mutex::new(vt100::Parser::new(nz(size.0), nz(size.1), 50_000)));
         let alive = Arc::new(Mutex::new(true));
         let (sink, live) = (parser.clone(), alive.clone());
         std::thread::spawn(move || {
@@ -213,7 +213,7 @@ impl Terminal {
             let wheel = ui.input(|i| i.smooth_scroll_delta.y);
             if wheel.abs() > 0.5 {
                 let lines = (wheel / ch).round() as isize;
-                self.scroll = (self.scroll as isize + lines).clamp(0, 5000) as usize;
+                self.scroll = (self.scroll as isize + lines).clamp(0, 50_000) as usize;
             }
         }
         let painter = ui.painter_at(rect);
