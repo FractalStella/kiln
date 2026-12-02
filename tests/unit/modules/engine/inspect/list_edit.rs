@@ -16,6 +16,9 @@ fn arrays_dictionaries_and_packed_arrays_split_into_their_items() {
     round("Array[int]([4, 5])", &["4", "5"]);
     round("{\"a\": 1, \"b:c\": \"d\"}", &["\"a\": 1", "\"b:c\": \"d\""]);
     assert!(read("{\"a\": 1}").unwrap().keyed);
+    round("Dictionary[String, int]({\"hp\": 3, \"mp\": 1})", &["\"hp\": 3", "\"mp\": 1"]);
+    assert!(read("Dictionary[String, int]({\"hp\": 3})").unwrap().keyed);
+    round("Dictionary[String, int]({})", &[]);
     assert_eq!(pair("\"b:c\": \"d\""), ("\"b:c\"".to_string(), "\"d\"".to_string()));
     for broken in ["hello", "[1, (2]", "[\"open]"] {
         assert!(read(broken).is_none(), "{broken}");

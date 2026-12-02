@@ -67,6 +67,9 @@ pub(crate) fn read(text: &str) -> Option<Literal> {
         if inner.starts_with('[') && inner.ends_with(']') {
             start = text.find("([")? + 1;
             end = text.rfind(']')?;
+        } else if inner.starts_with('{') && inner.ends_with('}') {
+            start = text.find("({")? + 1;
+            end = text.rfind('}')?;
         }
     } else if text[..start].ends_with("Array") {
         start = text.find("](").map(|i| i + 2).filter(|i| text[*i..].starts_with(open)).unwrap_or(start);
