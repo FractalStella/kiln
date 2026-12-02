@@ -65,3 +65,17 @@ fn renaming_a_csharp_file_renames_its_class_and_constructor_only() {
     assert!(out.contains("// Player moves"), "{out}");
     assert_eq!(super::rename_csharp_class(text, "Player", "Bad Name"), text);
 }
+
+#[test]
+fn a_case_only_rename_is_allowed_but_another_existing_file_is_not() {
+    let dir = std::env::temp_dir().join(format!("kiln-case-rename-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (a, b) = (dir.join("Player.gd"), dir.join("player.gd"));
+    std::fs::write(&a, "x").unwrap();
+    assert!(!super::same_file_other_case(&a, &a));
+    std::fs::write(&b, "y").unwrap();
+    let same_disk_entry = std::fs::canonicalize(&a).ok() == std::fs::canonicalize(&b).ok();
+    assert_eq!(super::same_file_other_case(&a, &b), same_disk_entry);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -2045,8 +2045,14 @@ impl Engine {
                     );
                     theme::row(ui, |ui| {
                         if (theme::primary_button(ui, "", "Rename", "Enter").clicked() || enter) && !name.trim().is_empty() {
-                            let to = path.with_file_name(name.trim());
-                            if !to.exists() {
+                            let mut typed: String = name.trim().to_string();
+                            if let Some(ext) = path.extension().filter(|_| path.is_file()) {
+                                if !typed.contains('.') {
+                                    typed = format!("{typed}.{}", ext.to_string_lossy());
+                                }
+                            }
+                            let to = path.with_file_name(typed);
+                            if !to.exists() || super::history::same_file_other_case(path, &to) {
                                 acts.push(Act::RenameFile(path.clone(), to));
                             } else {
                                 notify(Level::Error, "A file with that name already exists");

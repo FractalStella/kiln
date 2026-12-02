@@ -183,7 +183,7 @@ impl Engine {
 
     pub(super) fn rename_with_refs(&mut self, from: &Path, to: &Path) -> bool {
         let Some(project) = self.project() else { return false };
-        if to.exists() || std::fs::rename(from, to).is_err() {
+        if (to.exists() && !same_file_other_case(from, to)) || std::fs::rename(from, to).is_err() {
             return false;
         }
         for suffix in [".import", ".uid"] {
@@ -518,4 +518,11 @@ pub(super) fn rename_csharp_class(text: &str, old: &str, new: &str) -> String {
         }
     }
     out
+}
+
+/// True when `to` is the very same file as `from` under another spelling, which is how a case-only rename looks on Windows and macOS.
+pub(super) fn same_file_other_case(from: &Path, to: &Path) -> bool {
+    from != to
+        && from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase()
+        && matches!((std::fs::canonicalize(from), std::fs::canonicalize(to)), (Ok(a), Ok(b)) if a == b)
 }
