@@ -1,4 +1,4 @@
-# Code (Kiln IDE) - inventory before the move (Phase 0, 2026-12-02)
+# Code (Kiln IDE) module + shared editor (src/modules/code*, src/ui/code)
 - Plan: [[Plans/CodeModule]]. Today the editor lives inside Forge: src/modules/engine/script/* and src/services/csharp/*. Nothing may get lost when Phase 1 moves it to src/ui/code.
 - See [[Modules/Ember]] (language + IDE behaviour), [[Modules/Engine]].
 
@@ -54,3 +54,11 @@
 ## Status
 - Phase 0 done (this note).
 - Phase 1a/1b done: src/ui/code/{text,highlight,brackets,fold,outline,carets,spelling,refactor,drag}.rs (pure helpers; ide_ui and code_extras re-export them). Phase 1c done: view.rs (gutter, gutter clicks, carets, squiggles, lens, spelling, brackets). Next: a CodeView widget (TextEdit + layouter + view.rs) the Code module can use without Engine.
+
+## The Code module (2026-12-02, Phase 3 first cut)
+- Files: src/modules/code.rs (Code tab: state, keys, top bar, tree, tabs, find bar, bottom Output/Problems/Found, quick open, C# glue), code/run.rs (Plan: .csproj -> `dotnet run --project`, Cargo.toml -> cargo run, loose .cs -> `dotnet run file.cs`, .py/.js/.sh; Runner threads stdout+stderr; spot_in = clickable file:line), code/tree.rs (scan skipping bin/obj/.git/target..., fuzzy, relative).
+- Registered: suite.rs Module "code" (GAME group, ext ""), ALL_TABS, shell/tab_table.rs, hearth colour + </> icon, origin_label. Last folder kept in <data>/code/last_folder.txt.
+- Keys: Ctrl+P go to file, Ctrl+F find (Enter = next), Ctrl+G line (":N"), Ctrl+S / Ctrl+Shift+S, Ctrl+W close, F5/Ctrl+F5 run, Shift+F5 stop, F12 / Ctrl+click definition (C#), Shift+F12 references (C#), Ctrl+Tab next tab, F9 breakpoint mark (no debugger yet).
+- C#: Roslyn Server starts when the folder has a .csproj and dotnet + language server are installed (not the Godot parts). Diags, hover, definition, references.
+- Shared editor: src/ui/code/widget.rs `code_view(ui, &mut CodeDoc, &ViewPrefs, exec, tips) -> ViewOut`.
+- Tests: tests/unit/modules/code/{run,tree}_tests.rs, tests/unit/ui/code/{widget,brackets}_tests.rs. Not run yet.

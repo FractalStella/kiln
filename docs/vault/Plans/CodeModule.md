@@ -86,9 +86,9 @@ Workspace: open folder, file tree with the Library's folder colours, new file fr
 
 ## 8. Order of work (one sustained effort; tick each line here when done)
 - [x] Phase 0 (2026-12-02, Modules/Code.md): inventory. Write Modules/Code.md: every feature in engine/script/* and services/csharp, which file, which shortcut. No code.
-- [ ] Phase 1: extract `CodeView` (src/ui/code) out of ide_ui.rs/code_extras.rs with no behaviour change. Forge uses it. Compile.
+- [~] Phase 1 (2026-12-02, partial: src/ui/code/{text,highlight,brackets,fold,outline,carets,spelling,refactor,drag,view,keys,widget}.rs; Forge shares helpers, painting and line keys but still runs its own edit_file loop around them): extract `CodeView` (src/ui/code) out of ide_ui.rs/code_extras.rs with no behaviour change. Forge uses it. Compile.
 - [ ] Phase 2: `LanguageService` trait. Ember/Godot implementation and a generic LSP client made from services/csharp/server.rs. Forge's .gd/.kn/.cs editing goes through the trait.
-- [ ] Phase 3: the Code module: suite entry (id "code"), open folder, file tree, tabs, Problems, Output, quick open, command palette, Run (`dotnet run`). File kinds: .cs .csproj .sln .json .md .txt .gd .kn, plus a plain-text fallback.
+- [~] Phase 3 (2026-12-02, first cut: folder, tree, tabs, Ctrl+P, find/go to line, run + input file + clickable output, Problems, C# hover/definition/references; see Modules/Code.md): the Code module: suite entry (id "code"), open folder, file tree, tabs, Problems, Output, quick open, command palette, Run (`dotnet run`). File kinds: .cs .csproj .sln .json .md .txt .gd .kn, plus a plain-text fallback.
 - [ ] Phase 4: debugger: `DebugSession` trait, DAP client, netcoredbg install, breakpoint UI shared with Forge's Godot debugger.
 - [ ] Phase 5: navigation and refactoring (peek, implementations, hierarchies, rename preview, code actions, inlay hints, semantic colours, "old C#" .editorconfig).
 - [ ] Phase 6: Advent of Code flow.
