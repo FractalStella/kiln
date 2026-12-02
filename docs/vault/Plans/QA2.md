@@ -19,7 +19,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q16 (2026-12-02) Add to watch is cropped; a watched variable must show below, expandable with its contents.
 - [x] Q17 (2026-12-02) Overlaps in the debug panel.
 - [x] Q18 (2026-12-02) Breakpoints: colour what they affect.
-- [ ] Q19 Wrong "The name 'ServiceCollection' does not exist in the current context" (C# analysis).
+- [~] Q19 (2026-12-02: C# 'not found' errors are held back while packages or the project are still loading; if it still shows once loaded, send the project) Wrong "The name 'ServiceCollection' does not exist in the current context" (C# analysis).
 - [ ] Q20 Code and Forge must use the SAME editor. No shortcuts.
 - [x] Q21 (2026-12-02: opening a git project ignores Kiln's own folders; a missing kit or dialogue package is announced with where to install it) Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.
 - [x] Q22 (2026-12-02: Forge opened from another module lands on Scene) Scene is the default Forge screen when coming from an external module.

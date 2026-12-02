@@ -348,6 +348,9 @@ pub fn symbols_of(v: &Value) -> Vec<(String, String, Spot)> {
         .unwrap_or_default()
 }
 
+/// Errors that only mean "not loaded yet" while the packages or the project are still loading.
+const UNRESOLVED_WHILE_LOADING: [&str; 6] = ["CS0103", "CS0246", "CS0234", "CS0012", "CS1061", "CS0518"];
+
 fn marks_of(items: &Value, text: &str) -> Vec<Mark> {
     let mut marks: Vec<Mark> = items
         .as_array()
@@ -925,6 +928,10 @@ impl Server {
                 if let Some(doc) = self.docs.get_mut(&file) {
                     let text = doc.text.clone();
                     doc.marks = marks_of(&m["params"]["diagnostics"], &text);
+                    if self.state != State::Ready {
+                        // Packages are still being fetched or the project is still loading: "name does not exist" would be a false alarm.
+                        doc.marks.retain(|mark| !UNRESOLVED_WHILE_LOADING.contains(&mark.code.as_str()));
+                    }
                     self.fresh_marks.push(file);
                 }
             } else if method == "workspace/projectInitializationComplete" {
