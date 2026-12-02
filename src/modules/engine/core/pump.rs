@@ -650,6 +650,14 @@ impl Engine {
                     notify(Level::Warn, v["err"].as_str().unwrap_or("The groups could not be changed"));
                 }
             }
+            Rk::SavedExport => {
+                if v["ok"] == Value::Bool(true) {
+                    self.forget_recovery();
+                    if let (Some(project), Some(ctx)) = (self.project(), crate::tabs::fd::ctx()) {
+                        self.xf.desk.start(&project, &ctx);
+                    }
+                }
+            }
             Rk::SavedPlay(path) => {
                 if v["ok"] == Value::Bool(true) {
                     self.xf.x.self_write_at = Instant::now();

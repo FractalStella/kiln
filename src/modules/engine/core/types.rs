@@ -36,6 +36,7 @@ pub(super) enum Rk {
     Methods,
     Saved(bool),
     SavedPlay(Option<String>),
+    SavedExport,
     Play,
     Picked,
     Focus,

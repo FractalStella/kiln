@@ -24,6 +24,7 @@ pub struct DeskUi {
     pub log: Vec<String>,
     pub made: Vec<PathBuf>,
     pub error: Option<String>,
+    pub start_asked: bool,
 }
 
 impl DeskUi {
@@ -66,7 +67,7 @@ impl DeskUi {
             self.progress = None;
         }
     }
-    fn start(&mut self, project: &Path, ctx: &egui::Context) {
+    pub fn start(&mut self, project: &Path, ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
         self.job = Some(rx);
         self.log.clear();
@@ -163,7 +164,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             };
             crate::theme::enabled_group(ui, !st.busy() && !st.picked.is_empty(), "Pick a target, and wait for any running export", |ui| {
                 if theme::primary_button(ui, "export", &label, "Builds a release version into the project's builds folder").clicked() {
-                    st.start(project, ctx);
+                    st.start_asked = true;
                 }
             });
             if sharp {

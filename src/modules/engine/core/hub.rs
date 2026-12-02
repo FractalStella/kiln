@@ -2009,6 +2009,16 @@ impl Engine {
                 }
                 HTab::Fire => {
                     super::desk_export::ui(ui, &mut self.xf.desk, &proj, ctx);
+                    if std::mem::take(&mut self.xf.desk.start_asked) {
+                        self.save_changed_scripts();
+                        if !self.compile_all() {
+                            self.fix_errors_first();
+                        } else if self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://")) {
+                            self.call("save", json!([]), Rk::SavedExport);
+                        } else {
+                            self.xf.desk.start(&proj, ctx);
+                        }
+                    }
                     if kit_state(&proj, "mods") != "Not installed" {
                         super::mod_tools::ui(ui, &proj);
                     }
@@ -2331,6 +2341,15 @@ impl Engine {
                         });
                         ui.data_mut(|d| d.insert_temp(id, open));
                     }
+                    if fire_idx.is_some() {
+                        self.save_changed_scripts();
+                    }
+                    let fire_idx = if fire_idx.is_some() && !self.compile_all() {
+                        self.fix_errors_first();
+                        None
+                    } else {
+                        fire_idx
+                    };
                     if let Some(i) = fire_idx {
                         self.save_hub_data(&proj, &hs);
                         let (tx, rx) = mpsc::channel();
