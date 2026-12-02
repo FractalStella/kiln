@@ -12,7 +12,7 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q9 (2026-12-02: Layout, Mesh, Sprite, Bones, View and Arrange are icon buttons with picture popups: anchor grid, coloured size-flag chips) Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
 - [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.
-- [ ] Q12 Code: overlapping text (diagnostic messages drawn on top of each other).
+- [ ] Q12 (2026-12-02 not reproduced, see Gaps) Code: overlapping text (diagnostic messages drawn on top of each other).
 - [x] Q13 (2026-12-02: the runner waits for the output readers before reporting Done, so no lines are lost; Code output no longer capped) Run on Program.cs says Done and nothing happens.
 - [x] Q14 (2026-12-02) Debug controls (step over etc.) are text: use icons.
 - [x] Q15 (2026-12-02: shared ui::code::view::select_word_on_double_click used by Code and Forge) Double-click in Code selects half the word and blank space: select the word.
@@ -20,12 +20,12 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [x] Q17 (2026-12-02) Overlaps in the debug panel.
 - [x] Q18 (2026-12-02) Breakpoints: colour what they affect.
 - [~] Q19 (2026-12-02: C# 'not found' errors are held back while packages or the project are still loading; if it still shows once loaded, send the project) Wrong "The name 'ServiceCollection' does not exist in the current context" (C# analysis).
-- [ ] Q20 Code and Forge must use the SAME editor. No shortcuts.
+- [ ] Q20 (session card proposed, see Gaps) Code and Forge must use the SAME editor. No shortcuts.
 - [x] Q21 (2026-12-02: opening a git project ignores Kiln's own folders; a missing kit or dialogue package is announced with where to install it) Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.
 - [x] Q22 (2026-12-02: Forge opened from another module lands on Scene) Scene is the default Forge screen when coming from an external module.
 - [x] Q23 (2026-12-02: Forge dialogs, Settings and the Help and Preferences windows close on a click outside; critical Unsaved dialog excluded) Clicking outside a floating window closes it.
 - [~] Q24 (2026-12-02: New project in Kiln Home now confirms with Enter; Forge and Code dialogs already did; other windows still to check) "New ..." dialogs: Enter confirms; Escape closes elsewhere.
 - [x] Q25 (2026-12-02: the Choose-a-picture and every other Pick dialog shows thumbnails for pictures and a coloured type badge, name and folder for the rest) Choose a picture: previews/thumbnails; everywhere an asset is shown by url show a preview or an icon.
-- [ ] Q26 Everywhere that could use an icon should.
+- [~] Q26 (2026-12-02 broad passes done, see Gaps) Everywhere that could use an icon should.
 - [x] Q27 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Warning that something changed outside Kiln when it did not.
 - [x] Q28 (2026-12-02: reimport gives the open scene the new picture (host retexture) and never reloads it; 'changed outside' only when the file text differs from what Kiln loaded or saved) Re-importing a sprite undid user changes in the scene. This must never happen.

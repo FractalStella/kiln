@@ -11,3 +11,7 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - Q35 Exported games use the Kiln icon by default: unclear if the wish is project icon or no Kiln icon; needs owner decision (QA1 Q35).
 - Not verified by hand (compile + headless renders only): toolbar buttons clicked, Layout menu, list-select popup, mesh_outline, force3d 3D screen on flat scenes (clicking/navigating), Files previews for real project media. The full suite runs next; fix what it finds.
 - QA2 Q27/Q28: no e2e test yet for retexture (needs engine): reimport a sprite with unsaved node edits and check the nodes stay.
+- QA2 Q12 (Code: overlapping text in the C# diagnostics): not reproduced; a headless render with CRLF text and three CS8618 marks drew the end-of-line messages correctly. Needs the owner's .cs file and the steps (hovering? horizontal scroll? split view?).
+- QA2 Q24: Enter confirms in New project (Projects), New tileset, Forge and Code dialogs; "Add expression" (dialogue.rs), "Clone a repository", "Save as a reusable asset" (parts_ui.rs) still need Enter.
+- QA2 Q26: icons everywhere is open-ended; done so far: top bar, buttons by label, empty states, toolbar, debug, pickers, attach list, version dialog. egui menu items (ui.button inside menus) still have no icons.
+- QA2 Q20: Code and Forge use two separate editor views (ui/code/widget.rs code_view vs modules/engine/script/ide_ui.rs draw_file) built from the same primitives; unifying them is a session of its own (card proposed).

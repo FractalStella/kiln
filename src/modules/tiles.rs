@@ -1453,7 +1453,7 @@ impl Tiles {
         let map_tile = (!self.map.sets.is_empty()).then(|| self.map.tile());
         egui::Window::new("New tileset").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.set_width(360.0);
-            ui.horizontal(|ui| { ui.label("Name"); ui.text_edit_singleline(&mut n.name); });
+            ui.horizontal(|ui| { ui.label("Name"); let name_box = ui.text_edit_singleline(&mut n.name); theme::autofocus(&name_box); if theme::submitted(ui, &name_box) { make = true; } });
             ui.horizontal(|ui| { ui.label("Tile size"); theme::segmented(ui, &mut n.tile, &[(8, "8", ""), (16, "16", ""), (24, "24", ""), (32, "32", ""), (48, "48", "")]); ui.add(theme::drag_value(&mut n.tile).range(4..=128).suffix(" px")); });
             theme::section(ui, "Layout");
             let tips: Vec<(u8, &str, &str)> = TEMPLATES.to_vec(); theme::segmented(ui, &mut n.template, &tips);
