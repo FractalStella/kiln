@@ -11,4 +11,4 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - Q35 Exported games use the Kiln icon by default: unclear if the wish is project icon or no Kiln icon; needs owner decision (QA1 Q35).
 - Not verified by hand (compile + headless renders only): toolbar buttons clicked, Layout menu, list-select popup, mesh_outline, force3d 3D screen on flat scenes (clicking/navigating), Files previews for real project media. The full suite runs next; fix what it finds.
 - QA2 Q27/Q28: no e2e test yet for retexture (needs engine): reimport a sprite with unsaved node edits and check the nodes stay.
-- Bug hunt: no e2e test yet for _unshare_resources (duplicate a CollisionShape2D, resize the copy's shape, the original keeps its size).
+- Bug hunt: e2e_a_duplicated_node_gets_its_own_built_in_shape written (not run).

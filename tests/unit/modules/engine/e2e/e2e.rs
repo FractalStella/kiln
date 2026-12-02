@@ -5566,6 +5566,31 @@ fn e2e_renaming_or_moving_a_node_keeps_node_paths_and_animation_tracks_pointing_
 
 #[test]
 #[ignore]
+fn e2e_a_duplicated_node_gets_its_own_built_in_shape() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "OwnShapes");
+    std::fs::write(
+        proj.join("shapes.tscn"),
+        "[gd_scene format=3]\n\n[sub_resource type=\"RectangleShape2D\" id=\"1\"]\nsize = Vector2(10, 10)\n\n[node name=\"World\" type=\"Node2D\"]\n\n[node name=\"Shape\" type=\"CollisionShape2D\" parent=\".\"]\nshape = SubResource(\"1\")\n",
+    )
+    .unwrap();
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    h.state_mut().eng.call("open", json!(["res://shapes.tscn"]), Rk::Open("res://shapes.tscn".to_string()));
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("dup", json!(["Shape"]), Rk::Mut);
+    wait_frames(&mut h, 3);
+    h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
+    until(&mut h, 30, "two separate shapes are saved", |_| {
+        std::fs::read_to_string(proj.join("shapes.tscn")).unwrap().matches("[sub_resource type=\"RectangleShape2D\"").count() == 2
+    });
+}
+
+#[test]
+#[ignore]
 fn e2e_collision_is_made_from_a_mesh_and_from_a_sprite_outline() {
     if !need_engine() {
         return;
