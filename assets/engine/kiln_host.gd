@@ -1566,11 +1566,26 @@ func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
 		call("kiln_set_scripting", true)
 	return n
 
+func _scene_uses(path: String, target: String, depth: int) -> bool:
+	if depth > 12:
+		return false
+	for d in ResourceLoader.get_dependencies(path):
+		var dep: String = d.get_slice("::", 2) if d.contains("::") else d
+		if dep == "" or dep.begins_with("uid://"):
+			dep = ResourceUID.get_id_path(ResourceUID.text_to_id(d.get_slice("::", 0))) if d.begins_with("uid://") else dep
+		if dep == target:
+			return true
+		if (dep.ends_with(".tscn") or dep.ends_with(".scn")) and _scene_uses(dep, target, depth + 1):
+			return true
+	return false
+
 func _api_instance(a):
 	var parent = _node(a[0])
 	var ps = load(a[1])
 	if parent == null or ps == null or not (ps is PackedScene):
 		return _err("Could not instance " + str(a[1]))
+	if scene_path != "" and (str(a[1]) == scene_path or _scene_uses(str(a[1]), scene_path, 0)):
+		return _err(str(a[1]).get_file() + " already contains this scene, so it cannot go inside it (that would loop forever)")
 	var n: Node = _edit_instantiate(ps)
 	parent.add_child(n, true)
 	n.owner = scene
