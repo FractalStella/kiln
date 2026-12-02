@@ -692,6 +692,7 @@ fn small_click_targets() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
+        app.sheet = None;
         app.cur = t;
         for stage in 0..2 {
             if stage == 1 {
@@ -814,6 +815,7 @@ fn top_bar_and_text_size_hold_on_every_screen() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
+        app.sheet = None;
         app.cur = t;
         for stage in 0..2 {
             if stage == 1 {
@@ -1025,6 +1027,7 @@ fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
         if let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&id)) {
             app.switch_to(Some(m));
         }
+        app.sheet = None;
         app.cur = t;
         if app.tabs[t].placeholder() {
             app.tabs[t] = make_tab(t, &app.gpu, &rs);

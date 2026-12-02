@@ -8,7 +8,7 @@
 - Owner: Settings/Git/Team are not modules -> panels over the work (Decisions "Panels, not modules"). Anything Kiln can do itself must be automatic, no extra buttons.
 - Done + committed: panels; board and Story conflicts auto-combine on pull/merge; Story ink follows graph; Forge Rescan/Refresh, Git Refresh, Scenes Reload assets removed.
 - Owner: test ONCE at the end; re-run only to check fixes.
-- Next: one tools/test.sh quick run, then ./install.sh. Ideas left: more auto-instead-of-button sweeps (rig2d Sync now / Refresh options, pose Rebuild skeleton).
+- Tested once (quick suite) 2026-12-02: unit 1367/0; one audit failure fixed and re-checked; installed. Full suite (engine tests) not run. Ideas left: more auto-instead-of-button sweeps (rig2d Sync now / Refresh options, pose Rebuild skeleton).
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). 0 open Gaps lines.

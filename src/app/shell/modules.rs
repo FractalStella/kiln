@@ -127,6 +127,7 @@ impl Shell {
             self.palette = None;
             return;
         }
+        self.sheet = None;
         if self.module.map(|x| x.id) == m.map(|x| x.id) {
             return;
         }
