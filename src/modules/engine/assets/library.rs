@@ -1327,7 +1327,8 @@ impl Engine {
                                     }
                                 }
                             }
-                            let tip: String = match (&entry.path, entry.class) {
+                            // The hover text is only worked out when the pointer is on the tile (it reads the picture header and the file size).
+                            let base_tip = || -> String { match (&entry.path, entry.class) {
                                 (_, FileClass::Folder) => format!(
                                     "{}
 Double-click to open. Drop files on it to move them in.",
@@ -1347,15 +1348,15 @@ Double-click to open. Drop files on it to move them in.",
                                 }
                                 (Some(_), _) => entry.payload.clone(),
                                 _ => format!("{}: drag it into the scene", entry.title),
-                            };
+                            } };
                             let preview = entry.path.clone().filter(|_| !is_folder);
-                            let tip: String = if many && self.xf.x.lib.picked.len() > 1 {
-                                format!("{tip}\n{} selected. Drag one to move them all.", self.xf.x.lib.picked.len())
-                            } else {
-                                tip
+                            let picked_count: usize = self.xf.x.lib.picked.len();
+                            let tip_of = || -> String {
+                                let tip = base_tip();
+                                if many && picked_count > 1 { format!("{tip}\n{picked_count} selected. Drag one to move them all.") } else { tip }
                             };
                             let response: egui::Response = response.on_hover_ui(|ui| {
-                                ui.label(&tip);
+                                ui.label(tip_of());
                                 if let Some(path) = &preview {
                                     if file_class(path) == FileClass::Picture {
                                         if let Some(id) =
