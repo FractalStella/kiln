@@ -5,9 +5,32 @@ use super::*;
 use eframe::egui::{RichText, vec2};
 
 fn friendly(name: &str) -> String {
-    let spaced: String = name.replace('_', " ");
+    let words: Vec<String> = name
+        .split('_')
+        .filter(|w| !w.is_empty())
+        .map(|w| match w.to_ascii_lowercase().as_str() {
+            "db" => "dB".to_string(),
+            "id" | "fps" | "uv" | "uv2" | "hdr" | "url" | "lod" | "aabb" | "gi" | "ssao" | "ssr" | "ssil" | "sdfgi" | "fov" | "msaa" | "fxaa" | "taa" | "dof" | "ui" => w.to_ascii_uppercase(),
+            "2d" | "3d" => w.to_ascii_uppercase(),
+            _ => w.to_string(),
+        })
+        .collect();
+    let spaced = words.join(" ");
     let mut letters = spaced.chars();
     letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
+}
+
+/// The prefix Godot strips inside a group: the longest start of the group's name (in words) that most rows share, so "Playback Options" strips "playback_".
+pub(super) fn group_prefix(group: &str, names: &[&str]) -> String {
+    let words: Vec<String> = group.to_lowercase().split(' ').filter(|w| !w.is_empty()).map(String::from).collect();
+    for n in (1..=words.len()).rev() {
+        let prefix = format!("{}_", words[..n].join("_"));
+        let hits = names.iter().filter(|name| name.rsplit('/').next().unwrap_or(name).starts_with(&prefix)).count();
+        if hits * 2 >= names.len().max(1) && hits > 0 {
+            return prefix;
+        }
+    }
+    format!("{}_", words.join("_"))
 }
 
 /// The name a row shows: the part after the last "/", without its group's prefix, as Godot does ("offset_transform_enabled" in Offset Transform reads "Enabled").
@@ -393,6 +416,7 @@ impl Engine {
                         .inner;
                     if open {
                         let prefix = format!("{}_", group.to_lowercase().replace(' ', "_"));
+                        let prefix = if prefix.len() > 1 { prefix } else { String::new() };
                         ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_prefix"), prefix));
                     }
                     open

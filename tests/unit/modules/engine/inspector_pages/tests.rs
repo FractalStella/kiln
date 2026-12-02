@@ -36,3 +36,11 @@ fn main_shows_changes_first_then_pins_then_everyday_without_repeats() {
     );
     assert_eq!(rail.iter().map(|s| s.changed).collect::<Vec<_>>(), [2, 1, 1, 0, 0]);
 }
+
+#[test]
+fn group_rows_lose_the_prefix_godot_strips() {
+    let names = ["playback_auto_capture", "playback_auto_capture_duration", "playback_default_blend_time"];
+    assert_eq!(super::super::traits_card::group_prefix("Playback Options", &names), "playback_");
+    assert_eq!(super::super::traits_card::group_prefix("Offset Transform", &["offset_transform_enabled"]), "offset_transform_");
+    assert_eq!(super::super::traits_card::group_prefix("Gravity", &["gravity_space_override", "gravity"]), "gravity_");
+}

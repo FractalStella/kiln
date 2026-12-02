@@ -216,7 +216,8 @@ impl Engine {
             } else {
                 let changed = rows.iter().any(|r| r.r);
                 if group_head(ui, id, name, changed) || filtering {
-                    let prefix = format!("{}_", name.to_lowercase().replace(' ', "_"));
+                    let names: Vec<&str> = rows.iter().map(|r| r.n.as_str()).collect();
+                    let prefix = super::traits_card::group_prefix(name, &names);
                     ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_prefix"), prefix));
                     ui.indent(id, |ui| self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering));
                     ui.data_mut(|d| d.remove::<String>(egui::Id::new("insp_prefix")));
