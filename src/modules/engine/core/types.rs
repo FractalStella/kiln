@@ -35,6 +35,7 @@ pub(super) enum Rk {
     SceneGroups,
     Methods,
     Saved(bool),
+    SavedPlay(Option<String>),
     Play,
     Picked,
     Focus,

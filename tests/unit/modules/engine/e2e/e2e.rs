@@ -5432,6 +5432,27 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
 
 #[test]
 #[ignore]
+fn e2e_play_saves_the_open_scene_first() {
+    if !need_engine() {
+        return;
+    }
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "SaveOnPlay");
+    station(&mut h, STAGE);
+    until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
+    wait_frames(&mut h, 3);
+    let main = h.state().eng.scene.as_ref().map(|s| s.path.clone()).unwrap();
+    h.state_mut().eng.call("add", json!([".", "Marker2D", "SavedBeforePlay"]), Rk::Mut);
+    until(&mut h, 30, "the scene is changed", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.dirty));
+    h.state_mut().eng.play(None);
+    let file = proj.join(main.trim_start_matches("res://"));
+    until(&mut h, 30, "the change is on disk before the game starts", |_| std::fs::read_to_string(&file).unwrap_or_default().contains("SavedBeforePlay"));
+    until(&mut h, 60, "the game runs", |h| h.state().eng.playing);
+    h.state_mut().eng.stop();
+}
+
+#[test]
+#[ignore]
 fn e2e_renaming_or_moving_a_node_keeps_node_paths_and_animation_tracks_pointing_at_it() {
     if !need_engine() {
         return;

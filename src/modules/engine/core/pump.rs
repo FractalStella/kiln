@@ -650,6 +650,16 @@ impl Engine {
                     notify(Level::Warn, v["err"].as_str().unwrap_or("The groups could not be changed"));
                 }
             }
+            Rk::SavedPlay(path) => {
+                if v["ok"] == Value::Bool(true) {
+                    self.xf.x.self_write_at = Instant::now();
+                    self.forget_recovery();
+                    if let Some(s) = self.scene.as_mut() {
+                        s.dirty = false;
+                    }
+                    self.play(path);
+                }
+            }
             Rk::Saved(then_play) => {
                 if v["ok"] == Value::Bool(true) {
                     self.xf.x.self_write_at = Instant::now();
