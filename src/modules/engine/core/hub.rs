@@ -767,8 +767,20 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
             list
         }
     };
-    for (id, name, desc, deps, _) in KITS {
-        let st = kit_state(proj, id);
+    let states: Vec<&'static str> = {
+        let key = egui::Id::new(("kit_states", proj));
+        let at = ui.input(|i| i.time);
+        match ui.data(|d| d.get_temp::<(f64, Vec<&'static str>)>(key)) {
+            Some((when, list)) if at - when < 1.0 && list.len() == KITS.len() => list,
+            _ => {
+                let list: Vec<&'static str> = KITS.iter().map(|k| kit_state(proj, k.0)).collect();
+                ui.data_mut(|d| d.insert_temp(key, (at, list.clone())));
+                list
+            }
+        }
+    };
+    for (index, (id, name, desc, deps, _)) in KITS.iter().enumerate() {
+        let st = states[index];
         let tone = match st {
             "Installed" => Tone::Moss,
             "Update available" | "Incomplete" => Tone::Gold,
