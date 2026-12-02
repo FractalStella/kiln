@@ -14,4 +14,4 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - Q28 2D and 3D together: 2D/3D screens switch per scene (main_screen.rs); a flat scene still cannot show the 3D screen (notify only). Needs host support for a 3D view over a 2D-root scene; not started.
 - Q33 More icons/colour across Kiln: open-ended; partial work this session (signal dots/colours, Files badge fix). Needs the owner's list of screens.
 - Q40 Asset previews: Files already has picture thumbs, scene thumbs, text-head previews, details panel with aspect-correct preview (Q5); no new preview types added.
-- Toolbar (stage_overlay.rs toolbar()): still missing vs Godot: a Pan tool button, list-select tool, skeleton/bones buttons, container sizing flags menu (exists in inspector only), mesh tools in 3D. Layout menu (anchor presets) shows only for a selected Control in 2D; not yet seen in a render.
+- Toolbar (stage_overlay.rs toolbar()): still missing vs Godot: a Pan tool button, list-select tool, skeleton/bones buttons, mesh tools in 3D. Layout menu (anchor presets) shows only for a selected Control in 2D; not yet seen in a render.

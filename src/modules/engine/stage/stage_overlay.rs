@@ -648,50 +648,47 @@ impl Engine {
             self.xf.x.arrange.ruler = None;
         }
         let class: String = self.sel_class();
+        let sel: String = self.sel.clone();
+        let mut later: Vec<Act> = vec![];
         if !is3d && super::kinds::is_a(&class, "Control") {
             sep(&mut x);
             let button: Rect = Rect::from_min_size(pos2(x, y), vec2(92.0, 32.0));
             let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
-            let sel: String = self.sel.clone();
-            let mut preset: Option<i64> = None;
-            menu_ui.menu_button("Layout  ▾", |ui| {
-                ui.label(RichText::new("Anchor to the parent").size(11.0).color(theme::BONE3));
-                for (value, label) in [
-                    (0, "Top left"),
-                    (5, "Centre top"),
-                    (1, "Top right"),
-                    (4, "Centre left"),
-                    (8, "Centre"),
-                    (6, "Centre right"),
-                    (2, "Bottom left"),
-                    (7, "Centre bottom"),
-                    (3, "Bottom right"),
+            menu_ui.menu_button("Layout  ▾", |ui| self.layout_menu(ui, &mut later, &sel));
+            x += 96.0;
+        }
+        if super::kinds::is_a(&class, "MeshInstance3D") {
+            sep(&mut x);
+            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(150.0, 32.0));
+            let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
+            menu_ui.menu_button("Mesh: collision  ▾", |ui| {
+                for (label, mode, tip) in [
+                    ("Static body", "static", "A StaticBody3D child with the exact shape of this mesh"),
+                    ("Exact shape sibling", "trimesh", "A CollisionShape3D next to this mesh with its exact shape (for static things)"),
+                    ("Convex shape sibling", "convex", "A simpler wrapped shape that also works on moving bodies"),
                 ] {
-                    if ui.button(label).clicked() {
-                        preset = Some(value);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                for (value, label) in [
-                    (9, "Stretch down the left"),
-                    (10, "Stretch along the top"),
-                    (11, "Stretch down the right"),
-                    (12, "Stretch along the bottom"),
-                    (13, "Stretch the middle row"),
-                    (14, "Stretch the middle column"),
-                    (15, "Fill the whole parent (full rect)"),
-                ] {
-                    if ui.button(label).clicked() {
-                        preset = Some(value);
+                    if ui.button(label).on_hover_text(tip).clicked() {
+                        later.push(Act::Call("mesh_collision", json!([sel.clone(), mode]), Rk::Mut));
                         ui.close();
                     }
                 }
             });
-            if let Some(value) = preset {
-                calls.push(("anchors", json!([sel, value])));
-            }
-            x += 96.0;
+            x += 154.0;
+        }
+        if super::kinds::is_a(&class, "Sprite2D") {
+            sep(&mut x);
+            let button: Rect = Rect::from_min_size(pos2(x, y), vec2(150.0, 32.0));
+            let mut menu_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(button));
+            menu_ui.menu_button("Sprite: collision  ▾", |ui| {
+                if ui.button("Outline as collision sibling").on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
+                    later.push(Act::Call("sprite_collision", json!([sel.clone()]), Rk::Mut));
+                    ui.close();
+                }
+            });
+            x += 154.0;
+        }
+        for act in later {
+            self.run(act);
         }
         for (method, args) in calls {
             self.call(method, args, Rk::Mut);
