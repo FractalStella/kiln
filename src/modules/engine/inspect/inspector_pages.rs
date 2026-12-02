@@ -58,7 +58,14 @@ pub(super) fn short_name(class: &str) -> String {
         "" => "Other".into(),
         _ => {
             let trimmed = class.trim_end_matches("2D").trim_end_matches("3D");
-            let first: String = trimmed.chars().enumerate().take_while(|(i, c)| *i == 0 || !c.is_uppercase()).map(|(_, c)| c).collect();
+            let chars: Vec<char> = trimmed.chars().collect();
+            let caps = chars.iter().take_while(|c| c.is_uppercase()).count();
+            let start = if caps > 1 && caps < chars.len() { caps - 1 } else { 0 };
+            let first: String = if caps > 1 && caps == chars.len() {
+                trimmed.to_string()
+            } else {
+                chars[start..].iter().enumerate().take_while(|(i, c)| *i == 0 || !c.is_uppercase()).map(|(_, c)| *c).collect()
+            };
             if first.chars().count() > 8 { first.chars().take(7).chain(std::iter::once('…')).collect() } else { first }
         }
     }

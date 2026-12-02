@@ -44,3 +44,12 @@ fn group_rows_lose_the_prefix_godot_strips() {
     assert_eq!(super::super::traits_card::group_prefix("Offset Transform", &["offset_transform_enabled"]), "offset_transform_");
     assert_eq!(super::super::traits_card::group_prefix("Gravity", &["gravity_space_override", "gravity"]), "gravity_");
 }
+
+#[test]
+fn class_tabs_skip_leading_acronyms() {
+    assert_eq!(short_name("GPUParticles2D"), "Particles");
+    assert_eq!(short_name("HTTPRequest"), "Request");
+    assert_eq!(short_name("PointLight2D"), "Point");
+    assert_eq!(short_name("CSG"), "CSG");
+    assert_eq!(short_name("Timer"), "Timer");
+}
