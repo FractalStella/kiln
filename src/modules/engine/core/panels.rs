@@ -1126,7 +1126,7 @@ impl Engine {
                 ui.interact(spot, ui.id().with(("script", &path)), egui::Sense::click()).on_hover_text("Has a script. Click to open it");
             if hit.clicked() {
                 acts.push(Act::Select(path.clone()));
-                if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://")), self.project()) {
+                if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project()) {
                     acts.push(Act::OpenFile(super::scripts::source_for(&root.join(rp.trim_start_matches("res://")))));
                 }
             }
