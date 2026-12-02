@@ -667,7 +667,8 @@ impl Code {
                 let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let name = if pinned { format!("▪ {name}") } else { name };
                 let label = if d.dirty() { format!("{name} ●") } else { name };
-                let r = crate::forge_ui::tab_chip(ui, i == self.cur, &label, &d.path.display().to_string());
+                let tint = files::badge_of(&d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).1;
+                let r = crate::forge_ui::tab_chip_icon(ui, i == self.cur, "text", tint, &label, &d.path.display().to_string());
                 if r.clicked() {
                     self.cur = i;
                 }
