@@ -8,7 +8,7 @@
 
 ## Session 3 (2026-12-02): Code module built (Plans/CodeModule.md, Modules/Code.md). Owner: finish it 100%, then install, deploy, then bug hunt.
 - All Code work committed (master, local). Left: Gaps.md "Code module leftovers". AoC was deleted on owner order.
-- Full run done (fixes re-run and passing; e2e_typing_into_a_game_text_field_works passed only on retry). Owner asked: build Windows + Linux, install, deploy for QA -> 0.31.0: version bumped, site build.py/modules.json/shots/code.png updated (not deployed yet), builds running; then push master, gh release on FractalStella/kiln-releases (kiln-linux-x86_64, kiln-windows-x86_64.exe, kiln-setup-windows-x86_64.exe, kiln-blender-scripts.zip; engine/C# packs stay on 0.30.0), ./deploy.sh fractal. Then bug hunt.
+- 2026-12-02: RELEASED 0.31.0 for QA (owner asked): master pushed, kiln-releases v0.31.0 (4 assets, sums matched; engine/C# packs stay on 0.30.0), site deployed with Code card, installed locally. Next: bug hunt (Plans/BugHunt.md) unless QA reports come in. Owner stopped ananicy-cpp during the build; tools/build_windows.sh runs under nice.
 
 ## Next tasks (owner 2026-12-02): 1) continue the bug hunt: Plans/BugHunt.md. 2) build the Code module (IDE): Plans/CodeModule.md (one task per session).
 
@@ -21,7 +21,7 @@
 - New e2e tests to run: tool_button, collision, paths_follow, play_saves. Next ideas: more scenario hunting (autoload add/rename, export presets, TileSet edits, signals UI, scene inheritance edits).
 
 ## State
-- **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
+- **Released 0.31.0** (2026-12-02). Before: 0.30.0 (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
 - Source commits are local on master, not pushed. Never git checkout/reset/stash/clean without asking.
 - Last full suite 2026-12-01: all passed (mouse-capture test passed only on retry). After it: template download added; unit tests, live download test and 22 layout/export tests passed.
 - Not verified: Windows build not run on a real Windows PC (unit tests under Wine only; a Windows game exported with Kiln's templates was built, not run). No hand testing of the new window features.
