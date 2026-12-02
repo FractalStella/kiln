@@ -868,7 +868,7 @@ func _path_snapshot() -> Dictionary:
 func _path_target(from: Node, np: NodePath):
 	if np.is_empty() or np.is_absolute() or np.get_name_count() == 0:
 		return null
-	var names := []
+	var names := PackedStringArray()
 	for i in np.get_name_count():
 		names.append(str(np.get_name(i)))
 	return from.get_node_or_null(NodePath("/".join(names)))
@@ -1516,7 +1516,7 @@ func _api_sprite_collision(a):
 		return _err("Could not read the picture")
 	if image.is_compressed():
 		image.decompress()
-	var rect := n.get_rect()
+	var rect: Rect2 = n.get_rect()
 	if n.region_enabled:
 		image = image.get_region(Rect2i(n.region_rect))
 	var bits := BitMap.new()
@@ -1528,7 +1528,7 @@ func _api_sprite_collision(a):
 	for o in outlines:
 		if o.size() > outline.size():
 			outline = o
-	var scale_to := rect.size / Vector2(image.get_size())
+	var scale_to: Vector2 = rect.size / Vector2(image.get_size())
 	var points := PackedVector2Array()
 	for p in outline:
 		points.append(rect.position + p * scale_to)
