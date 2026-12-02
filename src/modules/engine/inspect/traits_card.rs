@@ -230,7 +230,31 @@ impl Engine {
                     }
                 }
                 let tall = child.min_rect().height().max(theme::ROW_H);
-                ui.allocate_rect(egui::Rect::from_min_size(area.min, vec2(value_width, tall)), egui::Sense::hover());
+                let spot = ui.allocate_rect(egui::Rect::from_min_size(area.min, vec2(value_width, tall)), egui::Sense::hover());
+                let takes_file = item.t == 24 && item.h != 34;
+                let takes_node = item.t == 22 || (item.t == 24 && item.h == 34);
+                let file_fits = |path: &str| -> bool {
+                    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+                    let wanted = super::panels::class_exts(&item.hs);
+                    path.starts_with("res://") && (wanted.contains(&ext.as_str()) || ext == "tres" || ext == "res" || (wanted.is_empty() && ext != "gd"))
+                };
+                let hovering = (takes_file && spot.dnd_hover_payload::<String>().is_some_and(|p| file_fits(&p)))
+                    || (takes_node && spot.dnd_hover_payload::<super::types::NodeDrop>().is_some());
+                if hovering {
+                    ui.painter().rect_stroke(spot.rect.expand(1.0), 3.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside);
+                }
+                if takes_file
+                    && let Some(dropped) = spot.dnd_release_payload::<String>()
+                    && file_fits(&dropped)
+                {
+                    acts.push(Act::SetProp(item.n.clone(), dropped.to_string()));
+                }
+                if takes_node && let Some(dropped) = spot.dnd_release_payload::<super::types::NodeDrop>() {
+                    let target = if item.t == 22 && !dropped.path.starts_with('%') { super::panels::relative_path(&self.sel, &dropped.path) } else { dropped.path.clone() };
+                    if !(item.t == 24 && target.starts_with('%')) {
+                        acts.push(Act::SetProp(item.n.clone(), target));
+                    }
+                }
                 if reset_slot(ui) {
                     revert = true;
                 }
