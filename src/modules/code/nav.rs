@@ -243,7 +243,23 @@ impl Code {
 
     pub(super) fn editor_menu(&mut self, ui: &mut egui::Ui) {
         fn entry(ui: &mut egui::Ui, pick: &mut Option<&'static str>, id: &'static str, label: &str, keys: &str, on: bool) {
-            if ui.add_enabled(on, egui::Button::new(label).shortcut_text(keys)).clicked() {
+            let glyph = match id {
+                "def" | "peek" | "symbols" => "open",
+                "impl" | "base" | "derived" => "layers",
+                "refs" => "search",
+                "calls" => "linked",
+                "fixes" => "sparkle",
+                "rename" => "pen",
+                "usings" | "format" => "text",
+                "bp" | "bp_if" => "stop",
+                "runto" => "play",
+                "cut" | "copy" | "paste" => "duplicate",
+                "fold_toggle" | "fold_all" => "minus",
+                "unfold_all" => "plus",
+                "diff" | "blame" | "history" => "git",
+                _ => "menu",
+            };
+            if theme::editor_entry(ui, glyph, label, keys, on).clicked() {
                 *pick = Some(id);
                 ui.close();
             }

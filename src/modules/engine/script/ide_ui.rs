@@ -1271,11 +1271,19 @@ impl Engine {
         response.context_menu(|ui| {
             ui.set_min_width(250.0);
             let mut row = |ui: &mut egui::Ui, on: bool, label: &str, keys: &str, act: EditorAct| {
-                if ui
-                    .add_enabled(on, egui::Button::new(label).shortcut_text(keys))
-                    .on_disabled_hover_text("Put the cursor on a name first")
-                    .clicked()
-                {
+                let glyph = match act {
+                    EditorAct::Definition => "open",
+                    EditorAct::Docs => "help",
+                    EditorAct::References => "search",
+                    EditorAct::Rename => "pen",
+                    EditorAct::Callers => "linked",
+                    EditorAct::Implementations => "layers",
+                    EditorAct::StopInFunction => "stop",
+                    EditorAct::Format | EditorAct::TrimSpaces | EditorAct::IndentTabs | EditorAct::IndentSpaces => "text",
+                    EditorAct::Find(_) => "search",
+                    _ => "menu",
+                };
+                if theme::editor_entry(ui, glyph, label, keys, on).on_disabled_hover_text("Put the cursor on a name first").clicked() {
                     self.editor_action = Some(act);
                     ui.close();
                 }
@@ -1301,12 +1309,12 @@ impl Engine {
             });
             row(ui, true, "Find in this file", "Ctrl+F", EditorAct::Find(false));
             row(ui, true, "Go to line", "Ctrl+G", EditorAct::GotoLine);
-            if sharp && ui.add(egui::Button::new("Quick fixes…").shortcut_text("Ctrl+.")).clicked() {
+            if sharp && theme::editor_entry(ui, "sparkle", "Quick fixes…", "Ctrl+.", true).clicked() {
                 self.cs_fixes(f);
                 ui.close();
             }
             ui.separator();
-            if ui.button("Copy").clicked() {
+            if theme::editor_entry(ui, "duplicate", "Copy", "Ctrl+C", true).clicked() {
                 let st = egui::text_edit::TextEditState::load(ui.ctx(), response.id);
                 if let Some(r) = st.and_then(|s| s.cursor.char_range()) {
                     let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));

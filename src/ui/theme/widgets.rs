@@ -259,7 +259,12 @@ pub fn glyph_tint(id: &str) -> Color32 {
         "import" | "export" => Color32::from_rgb(100, 205, 200),
         "open" | "search" => Color32::from_rgb(125, 170, 255),
         "loop" => WARN,
-        "delete" => DANGER,
+        "delete" | "stop" => DANGER,
+        "play" => SUCCESS,
+        "pen" => Color32::from_rgb(232, 120, 170),
+        "sparkle" => GOLD,
+        "linked" | "layers" => Color32::from_rgb(100, 205, 200),
+        "text" | "step_over" | "step_into" | "step_out" => Color32::from_rgb(125, 170, 255),
         "git" => Color32::from_rgb(235, 140, 90),
         "user" | "team" => GOLD,
         _ => BONE2,
@@ -282,6 +287,26 @@ pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &st
     }
     glyph(p, id, rect.center(), if on { tint } else { a(tint, 70) });
     resp.on_hover_text(if shortcut.is_empty() { title.to_string() } else { format!("{title}  ({shortcut})") })
+}
+
+/// An entry of the editor's right-click menu: icon, label and the shortcut on the right. Greyed when it does not apply.
+pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, enabled: bool) -> egui::Response {
+    let gal = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(13.0), BONE);
+    let keys_gal = ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(11.0), BONE3);
+    let content = 30.0 + gal.size().x + if keys.is_empty() { 0.0 } else { 28.0 + keys_gal.size().x } + 10.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let p = ui.painter();
+    if resp.hovered() && enabled {
+        p.rect_filled(rect, 4.0, INK3);
+    }
+    let tint = glyph_tint(glyph_id);
+    glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
+    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, if enabled { BONE } else { a(BONE, 90) });
+    if !keys.is_empty() {
+        p.galley(pos2(rect.max.x - 8.0 - keys_gal.size().x, rect.center().y - keys_gal.size().y / 2.0), keys_gal, BONE3);
+    }
+    resp
 }
 
 /// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
