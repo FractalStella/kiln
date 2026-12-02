@@ -4,13 +4,12 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
-## Current task (2026-12-02): Forge inspector like Godot, less "AI-made" UI
-**DONE 2026-12-02 (session 2): side tabs restored (rail), Godot look inside each page. Owner asleep: order = keep improving Forge UI + parser so a full game works; no test runs until the end.**
-**TESTING RULE (owner, repeated): no test runs or one-off tests while working. Compile only (tools/check.sh). ONE run at the very end; re-run only to check fixes from that run. I broke this today with many one-off runs and review renders.**
-Owner (with a Godot inspector picture): aligned rows, class bands, collapsible groups, dropdowns/sliders, no rounded floating boxes, no hint subtitles ("right click pans…") anywhere, simpler. Rule saved in parent memory plain-ui-writing.
-- Session 2 (owner asleep, "keep improving Forge UI + parser, full game possible"): committed: rail restored; Assign… node picker (NodePath + Node exports); multiline text capped; Model G/R/S switch mid-move; hint lines + filler callouts + slab subtitles removed (slab subtitle = hover). Stale notes fixed (Engine NOT-done list, Model). Parser: conformance has 0 known differences; block lambdas, typed dicts exist.
-- Also: number drag fix, script templates (_delta, 3D gravity+jump), inline sub-resource groups, Copy/Paste Value, scene parser string-aware. FINAL RUN started (tools/test.sh full, throttled) -> target/test-logs/results.txt; then review renders (e2e_inspector_review_every_node, KILN_SHOTS), fix, re-run failures only, ./install.sh.
-- Also done today (committed): automatic git merging for all modules, panels for Settings/Git/Team, site redesign deployed (installer default), node editor kit, lint false alarms fixed, gaps list clean (only KLN-362 density pass open).
+## Last task (2026-12-02, session 2): Forge inspector + UI cleanup - DONE, tested, installed
+- Side tabs back (rail) with Godot look inside pages; Assign… node picker; one <empty> resource picker; inline sub-resources grouped; Copy/Paste Value; number drag fix; group-end markers no longer drawn as empty rows; Surface material override group.
+- Hint/subtitle lines removed across modules (slab subtitles now hover). Model: G/R/S switch mid-move. Script templates: _delta, 3D walker with gravity. Scene parser string-aware.
+- Final run 2026-12-02: unit 1384/1384, engine/window suite green after 3 fixes (see Log). Installed. Nothing pushed.
+- Review renders: e2e_inspector_review_every_node (KILN_SHOTS, KILN_REVIEW_NODES) now writes one PNG per side tab + a props .txt. Only Sprite2D, CharacterBody2D, Button, MeshInstance3D were reviewed this time.
+- Next idea: review the other ~24 nodes' pages the same way; KLN-362 density pass.
 
 ## State
 - **Released 0.30.0** (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
