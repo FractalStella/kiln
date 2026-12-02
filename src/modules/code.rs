@@ -81,6 +81,17 @@ pub struct Code {
     save_after_format: Option<PathBuf>,
     pub views: history::Views,
     pub pinned: Vec<PathBuf>,
+    stamps: HashMap<PathBuf, std::time::SystemTime>,
+    stamp_at: Option<Instant>,
+}
+
+static GOTO: std::sync::Mutex<Option<(PathBuf, PathBuf, usize)>> = std::sync::Mutex::new(None);
+
+pub fn open_at(root: &Path, file: &Path, line: usize) {
+    if let Ok(mut g) = GOTO.lock() {
+        *g = Some((root.to_path_buf(), file.to_path_buf(), line));
+    }
+    super::request_tab("code");
 }
 
 pub fn now_unix() -> i64 {
@@ -141,6 +152,8 @@ impl Code {
             save_after_format: None,
             views: history::Views::default(),
             pinned: Vec::new(),
+            stamps: HashMap::new(),
+            stamp_at: None,
         };
         c.settings = prefs::load();
         c.prefs = c.settings.view();
@@ -231,6 +244,9 @@ impl Code {
         crate::project::write_bytes_atomic(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
         d.saved = d.text.clone();
         let path = d.path.clone();
+        if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {
+            self.stamps.insert(path.clone(), m);
+        }
         if let Some(s) = self.server_mut(&path) {
             s.saved(&path);
         }
@@ -239,6 +255,40 @@ impl Code {
             self.refresh_tree();
         }
         Ok(())
+    }
+
+    pub fn watch_disk(&mut self) {
+        if self.stamp_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        self.stamp_at = Some(Instant::now());
+        for i in 0..self.docs.len() {
+            let path = self.docs[i].path.clone();
+            let Ok(now) = std::fs::metadata(&path).and_then(|m| m.modified()) else { continue };
+            match self.stamps.get(&path) {
+                None => {
+                    self.stamps.insert(path, now);
+                }
+                Some(old) if *old != now => {
+                    self.stamps.insert(path.clone(), now);
+                    let Ok(text) = std::fs::read_to_string(&path).map(|t| t.replace("\r\n", "\n")) else { continue };
+                    let d = &mut self.docs[i];
+                    if text == d.saved || text == d.text {
+                        d.saved = text;
+                        continue;
+                    }
+                    if d.dirty() {
+                        self.output.push(format!("{} changed outside Code; your edits here are kept", path.display()));
+                        d.saved = text;
+                    } else {
+                        d.cursor = d.cursor.min(text.chars().count());
+                        d.text = text.clone();
+                        d.saved = text;
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     pub fn save_all(&mut self) {
@@ -974,6 +1024,16 @@ impl Tab for Code {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
+        if let Some((root, file, line)) = GOTO.lock().ok().and_then(|mut g| g.take()) {
+            if self.root.as_ref() != Some(&root) {
+                if self.docs.iter().any(|d| d.dirty()) {
+                    self.save_all();
+                }
+                self.docs.clear();
+                self.open_folder(root);
+            }
+            self.open_file(&file, Some((line, 0)));
+        }
         if let Some(dir) = crate::tabs::fd::take("code_open_folder") {
             if self.docs.iter().any(|d| d.dirty()) {
                 self.leave = Some(prefs::Leave::Folder(dir));
@@ -991,6 +1051,7 @@ impl Tab for Code {
             }
         }
         self.auto_save_tick(&ctx);
+        self.watch_disk();
         self.pump_runner();
         if let Ok(mut n) = self.notes_in.lock() {
             self.output.extend(n.drain(..));

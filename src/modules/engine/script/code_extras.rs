@@ -108,6 +108,12 @@ impl Engine {
                 *go_to_line = true;
                 ui.close();
             }
+            if ui.button("Open in Code").on_hover_text("Edit, run and debug this file in the Code module").clicked() {
+                if let Some(root) = self.project() {
+                    crate::tabs::code::open_at(&root, &f.path, line);
+                }
+                ui.close();
+            }
             if ui.button(convert_name).on_hover_text("Rewrite this script in the other style").clicked() {
                 *convert = true;
                 ui.close();
