@@ -85,7 +85,7 @@ Workspace: open folder, file tree with the Library's folder colours, new file fr
 - Plain words: "Go to where it is implemented", not "Navigate to implementation".
 
 ## 8. Order of work (one sustained effort; tick each line here when done)
-- [ ] Phase 0: inventory. Write Modules/Code.md: every feature in engine/script/* and services/csharp, which file, which shortcut. No code.
+- [x] Phase 0 (2026-12-02, Modules/Code.md): inventory. Write Modules/Code.md: every feature in engine/script/* and services/csharp, which file, which shortcut. No code.
 - [ ] Phase 1: extract `CodeView` (src/ui/code) out of ide_ui.rs/code_extras.rs with no behaviour change. Forge uses it. Compile.
 - [ ] Phase 2: `LanguageService` trait. Ember/Godot implementation and a generic LSP client made from services/csharp/server.rs. Forge's .gd/.kn/.cs editing goes through the trait.
 - [ ] Phase 3: the Code module: suite entry (id "code"), open folder, file tree, tabs, Problems, Output, quick open, command palette, Run (`dotnet run`). File kinds: .cs .csproj .sln .json .md .txt .gd .kn, plus a plain-text fallback.

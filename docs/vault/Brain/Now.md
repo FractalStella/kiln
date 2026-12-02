@@ -6,6 +6,9 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
+## Session 3 (2026-12-02, owner): build the Code module first (Plans/CodeModule.md), then carry on with the bug hunt.
+- Paused: inspector review renders of all nodes were made (166 PNG, 73 unique pages) but not looked at yet; install + Gaps review line still open. Redo with KILN_SHOTS in the final run.
+
 ## Next tasks (owner 2026-12-02): 1) continue the bug hunt: Plans/BugHunt.md. 2) build the Code module (IDE): Plans/CodeModule.md (one task per session).
 
 ## Current (2026-12-02 night, session 2 cont.): bug hunt in real game-dev scenarios (owner: "find as many as you can")
