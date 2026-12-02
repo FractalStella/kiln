@@ -1,0 +1,31 @@
+# QA round 2 (owner, on 0.31.1, 2026-12-02). Tick each line when done and logged. Never skip an owner instruction.
+Rules: compile only; ONE full test run at the end; commit and push each fix; icons and colour over plain text lists (hard rule in CLAUDE.md).
+
+- [ ] Q1 Opening a project made with an older version shows too many options: make it simpler and colour coded.
+- [ ] Q2 Windows: SCRIPT ERROR Nonexistent function 'get_scene_inherited_state' in base 'Node2D' (kiln_host.gd:164 _instanced_times via _stash_current/_api_open). Also a "local function parameter name shadows Node.name" warning in the sample (dialogue_box.gd).
+- [ ] Q3 Samples: separate things by folder; a pile of files with no explanation.
+- [ ] Q4 The exported Story file should use the same UI as the sample's.
+- [ ] Q5 Lots of errors when playing the sample (anchors "size overridden after _ready" at dialogue_box.gd:115 _fit).
+- [ ] Q6 F focuses the selection in Forge like Unity.
+- [ ] Q7 Clicking an inspector header collapses it.
+- [ ] Q8 The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
+- [ ] Q9 Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
+- [ ] Q10 Output console erases/changes/disappears: unlimited logs, never limit.
+- [ ] Q11 Ctrl+Click works in Forge but badly in Code: both must work the same.
+- [ ] Q12 Code: overlapping text (diagnostic messages drawn on top of each other).
+- [ ] Q13 Run on Program.cs says Done and nothing happens.
+- [ ] Q14 Debug controls (step over etc.) are text: use icons.
+- [ ] Q15 Double-click in Code selects half the word and blank space: select the word.
+- [ ] Q16 Add to watch is cropped; a watched variable must show below, expandable with its contents.
+- [ ] Q17 Overlaps in the debug panel.
+- [ ] Q18 Breakpoints: colour what they affect.
+- [ ] Q19 Wrong "The name 'ServiceCollection' does not exist in the current context" (C# analysis).
+- [ ] Q20 Code and Forge must use the SAME editor. No shortcuts.
+- [ ] Q21 Samples and plugins must not be pushed to git; Forge prompts when a package is missing and shows where to enable it. Find other things that should not be pushed.
+- [ ] Q22 Scene is the default Forge screen when coming from an external module.
+- [ ] Q23 Clicking outside a floating window closes it.
+- [ ] Q24 "New ..." dialogs: Enter confirms; Escape closes elsewhere.
+- [ ] Q25 Choose a picture: previews/thumbnails; everywhere an asset is shown by url show a preview or an icon.
+- [ ] Q26 Everywhere that could use an icon should.
+- [ ] Q27 Warning that something changed outside Kiln when it did not.
+- [ ] Q28 Re-importing a sprite undid user changes in the scene. This must never happen.
