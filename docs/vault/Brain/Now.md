@@ -6,6 +6,8 @@
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
+## Next tasks (owner 2026-12-02): 1) continue the bug hunt: Plans/BugHunt.md. 2) build the Code module (IDE): Plans/CodeModule.md (one task per session).
+
 ## Current (2026-12-02 night, session 2 cont.): bug hunt in real game-dev scenarios (owner: "find as many as you can")
 - Owner: compile only; ONE unthrottled full run when ALL work is done (then review renders incl. KILN_REVIEW_NODES all).
 - Fixed so far (committed, untested, see Log 2026-12): node paths/anim tracks follow rename/move/group/make-root; clashing rename refused; file rename/move keeps open tabs + loaded resources + .kn's .gd + C# class; C# refs updated; delete warns users; Play and exports save/compile first; exports include *.json/*.txt; save-as/branch never overwrite; save branch puts an instance back; duplicate gets new UID/class_name; change type keeps connections/refs; background tabs reload when an instanced scene changed; saved scripts hot-reload in the editor (new exports show); renamed exports/functions keep values/connections; signal stubs reach .kn/open scripts; generated .gd opens its .kn; input map keeps modifiers, binds Shift/Ctrl/Alt; autoload checks; self-instancing refused; format can't change meaning; checker warns: unknown input action, missing $Node path, missing res:// file, missing _on_ method, preload loop.
