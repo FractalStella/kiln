@@ -30,7 +30,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [ ] Q28 2D and 3D in one project/scene like Godot (no 2D-only or 3D-only lock).
 - [ ] Q34 Export: a template that is already selected cannot be selected again.
 - [ ] Q35 Exported games use the Kiln icon by default.
-- [ ] Q36 The .kiln-build file next to exports: explain or stop writing it.
+- [x] Q36 (2026-12-02: the marker file now explains itself) The .kiln-build file next to exports: explain or stop writing it.
 - [ ] Q39 Camera preview is always visible (can be hidden, but easy to find again).
 
 ## Story / dialogue

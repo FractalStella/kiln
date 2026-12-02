@@ -70,7 +70,7 @@ pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), 
     let _ = std::fs::remove_dir_all(out);
     std::fs::create_dir_all(out).map_err(|e| format!("Could not make {}: {e}", out.display()))?;
     if let Some(project) = inside_project {
-        std::fs::write(out.join(BUILD_MARK), "Kiln empties this folder before each build.\n").map_err(|e| e.to_string())?;
+        std::fs::write(out.join(BUILD_MARK), "This file is written by Kiln. It marks this folder as a Kiln build folder, so Kiln may empty it before each new build.\nFolders without this file are never emptied. It is safe to delete this file, but then Kiln will refuse to build into this folder.\nDo not put your own files in here.\n").map_err(|e| e.to_string())?;
         let builds = project.join("builds");
         for (name, text) in [(".gdignore", ""), (".gitignore", "*\n")] {
             let file = builds.join(name);
