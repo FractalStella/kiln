@@ -19,7 +19,7 @@ fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Op
         buf = cur.to_string();
     }
     let r = if multiline {
-        ui.add(egui::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(3))
+        egui::ScrollArea::vertical().id_salt(id.with("ml")).max_height(96.0).show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(2))).inner
     } else {
         ui.add(egui::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY))
     };
@@ -79,14 +79,6 @@ pub(super) struct Pk<'a> {
     pub sel: &'a str,
 }
 
-fn flat_nodes(n: &Value, out: &mut Vec<String>) {
-    if let Some(p) = n["p"].as_str() {
-        out.push(p.to_string());
-    }
-    for k in n["k"].as_array().into_iter().flatten() {
-        flat_nodes(k, out);
-    }
-}
 pub(super) fn relative_path(from: &str, to: &str) -> String {
     let f: Vec<&str> = if from == "." { vec![] } else { from.split('/').collect() };
     let t: Vec<&str> = if to == "." { vec![] } else { to.split('/').collect() };
@@ -238,6 +230,54 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     resp
 }
 
+fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, relative: bool, class: &str) -> Option<Option<String>> {
+    let mut out: Option<Option<String>> = None;
+    let shown = if cur.is_empty() { "Assign…".to_string() } else { cur.to_string() };
+    let resp = super::list_edit::field_menu(ui, &shown, |ui| {
+        let find_id = id.with("find");
+        let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
+        ui.add(egui::TextEdit::singleline(&mut find).hint_text("Filter nodes").desired_width(f32::INFINITY));
+        ui.data_mut(|d| d.insert_temp(find_id, find.clone()));
+        let mut all: Vec<(String, String, String)> = vec![];
+        fn walk(n: &Value, out: &mut Vec<(String, String, String)>) {
+            if let Some(p) = n["p"].as_str() {
+                out.push((p.to_string(), n["n"].as_str().unwrap_or(p).to_string(), n["c"].as_str().unwrap_or("").to_string()));
+            }
+            for k in n["k"].as_array().into_iter().flatten() {
+                walk(k, out);
+            }
+        }
+        if let Some(t) = pk.tree {
+            walk(t, &mut all);
+        }
+        let find = find.to_lowercase();
+        egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+            for (path, name, kind) in all.iter().filter(|(p, n, _)| find.is_empty() || p.to_lowercase().contains(&find) || n.to_lowercase().contains(&find)) {
+                let depth = if path == "." { 0 } else { path.matches('/').count() + 1 };
+                let target = if relative { relative_path(pk.sel, path) } else { path.clone() };
+                let same_kind = class.is_empty() || kind == class;
+                let text = egui::RichText::new(format!("{}{}", "   ".repeat(depth), name)).color(if same_kind { theme::BONE } else { theme::BONE3 });
+                if ui.selectable_label(target == cur, text).on_hover_text(format!("{path}  ({kind})")).clicked() {
+                    out = Some(Some(target));
+                    ui.close();
+                }
+            }
+        });
+        if relative {
+            ui.separator();
+            if let Some(t) = text_field(ui, id, cur, false) {
+                out = Some(Some(t));
+            }
+        }
+        if !cur.is_empty() && ui.button("Clear").clicked() {
+            out = Some(None);
+            ui.close();
+        }
+    });
+    theme::named(resp, label);
+    out
+}
+
 pub(super) fn prop_edit(
     ui: &mut egui::Ui,
     it: &PropItem,
@@ -322,27 +362,11 @@ pub(super) fn prop_edit(
             }
         }
         22 => {
-            theme::row(ui, |ui| {
-                if let Some(t) = text_field(ui, id, &it.s, false) {
-                    out = Out::Set(t);
-                }
-                ui.menu_button("⌖", |ui| {
-                    let mut all = vec![];
-                    if let Some(t) = pk.tree {
-                        flat_nodes(t, &mut all);
-                    }
-                    egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
-                        for n in all {
-                            if ui.button(&n).clicked() {
-                                out = Out::Set(relative_path(pk.sel, &n));
-                                ui.close();
-                            }
-                        }
-                    });
-                })
-                .response
-                .on_hover_text("Pick a node in this scene");
-            });
+            match node_pick(ui, id, pk, &it.s, &label, true, "") {
+                Some(Some(t)) => out = Out::Set(t),
+                Some(None) => out = Out::Set(String::new()),
+                None => {}
+            }
         }
         27 | 28 | 29..=38 => {
             if super::list_edit::read(&it.s).is_some() {
@@ -431,33 +455,11 @@ pub(super) fn prop_edit(
         }
         24 => {
             if it.h == 34 {
-                theme::row(ui, |ui| {
-                    fn collect(n: &Value, out: &mut Vec<String>) {
-                        if let Some(p) = n["p"].as_str() {
-                            out.push(p.to_string());
-                        }
-                        for c in n["k"].as_array().into_iter().flatten() {
-                            collect(c, out);
-                        }
-                    }
-                    let mut paths: Vec<String> = vec![];
-                    if let Some(t) = pk.tree {
-                        collect(t, &mut paths);
-                    }
-                    egui::ComboBox::from_id_salt(id.with("nodepick"))
-                        .width(ui.available_width() - 8.0)
-                        .selected_text(if it.s.is_empty() { "(none)".to_string() } else { it.s.clone() })
-                        .show_ui(ui, |ui| {
-                            if ui.selectable_label(it.s.is_empty(), "(none)").clicked() {
-                                out = Out::Clear;
-                            }
-                            for p in &paths {
-                                if ui.selectable_label(it.s == *p, p).clicked() {
-                                    out = Out::Set(p.clone());
-                                }
-                            }
-                        });
-                });
+                match node_pick(ui, id, pk, &it.s, &label, false, &it.hs) {
+                    Some(Some(t)) => out = Out::Set(t),
+                    Some(None) => out = Out::Clear,
+                    None => {}
+                }
             } else if !it.res.is_empty() {
                 let name = if it.s.starts_with("res://") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() };
                 let open = ui.data(|d| d.get_temp::<bool>(egui::Id::new(("inline_open", &it.n)))).unwrap_or(false);

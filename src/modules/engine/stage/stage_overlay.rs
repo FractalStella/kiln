@@ -456,20 +456,6 @@ impl Engine {
         if !self.playing {
             self.selection_crumbs(ui, area);
         }
-        let hint: &str = if is3d {
-            "Hold right mouse: look + WASD fly (Q E down up, Shift fast, wheel speed)  ·  Alt+left orbit  ·  middle pan  ·  wheel zoom  ·  F focus"
-        } else {
-            "Middle or right drag pans  ·  wheel zooms  ·  drag from a ruler for a guide  ·  F focus"
-        };
-        let hint_font: egui::FontId = egui::FontId::proportional(11.0);
-        let hint_text: String = theme::elide(&painter, hint, &hint_font, (area.width() - 240.0).max(60.0), false);
-        painter.text(
-            area.left_bottom() + vec2(100.0, -12.0),
-            egui::Align2::LEFT_BOTTOM,
-            hint_text,
-            hint_font,
-            theme::BONE3.gamma_multiply(0.85),
-        );
         if self.xf.stats {
             let stats: &Value = &self.xf.stats_val;
             let text: String = format!(
