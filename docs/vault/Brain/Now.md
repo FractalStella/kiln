@@ -1,6 +1,6 @@
 # Now (2026-12-01) - the handoff. Read this, then [[Tokens]]. Keep it under 40 lines; overwrite.
 
-## Current order: jam polish (Plans/Polish.md)
+## Standing order: jam polish (Plans/Polish.md)
 - Owner: no new features; stability, UX, colour, Forge usability, team ownership visible everywhere. "dont stop until I tell you" = keep going, never end the turn.
 - Findings and fixes are logged in Plans/Polish.md. Commit per piece; installed after the last full suite; no push/release.
 
