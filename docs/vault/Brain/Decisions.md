@@ -51,3 +51,6 @@ Owner: what GitHub downloads cannot include is hosted on the owner's server with
 
 ## Panels, not modules (2026-12-01)
 Owner: Settings and Git tracking are not modules; things should sit as menus on top. Settings (customize), Git Tracker (projects) and Team are panels: `suite::is_panel`, `switch_to` opens them in `Shell::sheet_window` (a window over the current work), they never go on the wall or tab strip. Entry: top bar Settings menu, Git button (branch, changed files, commits to push), identity chip. Owner also: anything Kiln can do by itself (merging, re-reading) must be automatic, never an extra button.
+
+## GitHub sign-in app (2026-12-02)
+Owner registered the Kiln OAuth app (Device Flow on, no client secret). Client ID lives in assets/github_client_id.txt; build.rs bakes it into every build unless KILN_GITHUB_CLIENT_ID is set. Not secret.
