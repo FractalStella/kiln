@@ -11,11 +11,11 @@ Rules: compile only; ONE full test run at the end; commit and push each fix; ico
 - [ ] Q8 The Attach thing takes a string and a list: terrible UI, show only selectable things, no text box.
 - [ ] Q9 Layout and Bones in the view toolbar are just dropdown text: use icons. HARD RULE: favour icons and colour over text lists.
 - [x] Q10 (2026-12-02: no cap on kept lines or on lines shown) Output console erases/changes/disappears: unlimited logs, never limit.
-- [ ] Q11 Ctrl+Click works in Forge but badly in Code: both must work the same.
+- [x] Q11 (2026-12-02: shared Ctrl-hover underline and hand in Code and Forge; Code falls back to the project symbol list when the server finds nothing) Ctrl+Click works in Forge but badly in Code: both must work the same.
 - [ ] Q12 Code: overlapping text (diagnostic messages drawn on top of each other).
 - [ ] Q13 Run on Program.cs says Done and nothing happens.
 - [ ] Q14 Debug controls (step over etc.) are text: use icons.
-- [ ] Q15 Double-click in Code selects half the word and blank space: select the word.
+- [x] Q15 (2026-12-02: shared ui::code::view::select_word_on_double_click used by Code and Forge) Double-click in Code selects half the word and blank space: select the word.
 - [ ] Q16 Add to watch is cropped; a watched variable must show below, expandable with its contents.
 - [ ] Q17 Overlaps in the debug panel.
 - [ ] Q18 Breakpoints: colour what they affect.

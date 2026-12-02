@@ -29,6 +29,7 @@ pub struct NavUi {
     pub replaying: bool,
     pub peek: Option<Peek>,
     pub peek_wanted: bool,
+    pub def_word: String,
     pub picker: Option<Picker>,
     pub project_syms: Vec<(String, String, Spot)>,
     pub rename_preview: Option<FileEdits>,

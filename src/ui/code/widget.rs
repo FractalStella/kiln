@@ -306,6 +306,7 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                     te = te.id(id);
                 }
                 let out = te.show(ui);
+                view::select_word_on_double_click(&ctx, id, &out.response, &out.galley, out.galley_pos, &doc.text);
                 if out.response.secondary_clicked() {
                     if let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
                         let idx = out.galley.cursor_from_pos(p - out.galley_pos).index.0;
@@ -407,6 +408,9 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                         res.hover = Some(idx);
                         if code && ui.input(|i| i.modifiers.command && i.pointer.primary_clicked()) {
                             res.definition = Some(idx);
+                        }
+                        if code {
+                            view::paint_ctrl_link(&ctx, painter, &galley, top, &doc.text, idx);
                         }
                         let (hl, hc) = line_col(&doc.text, idx);
                         let mut tip: Vec<String> = doc

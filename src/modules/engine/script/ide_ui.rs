@@ -949,6 +949,7 @@ impl Engine {
                             te = te.id(id);
                         }
                         let out = te.show(ui);
+                        crate::ui::code::view::select_word_on_double_click(&ctx, id, &out.response, &out.galley, out.galley_pos, &f.text);
                         let top = out.galley_pos;
                         let galley = out.galley.clone();
                         if let (Some(drop), Some(pointer)) = (out.response.dnd_release_payload::<super::types::NodeDrop>(), ui.input(|i| i.pointer.interact_pos())) {
@@ -1142,6 +1143,9 @@ impl Engine {
                                 }
                                 if code && ui.input(|i| i.modifiers.command && i.pointer.primary_clicked()) {
                                     def_req = Some(idx);
+                                }
+                                if code {
+                                    crate::ui::code::view::paint_ctrl_link(&ctx, painter, &galley, top, &f.text, idx);
                                 }
                                 if code && ui.input(|i| i.pointer.secondary_pressed()) {
                                     f.cursor = idx;

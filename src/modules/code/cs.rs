@@ -288,6 +288,8 @@ impl Code {
                 if let Some(s) = spots.first().filter(|s| s.file.is_file()) {
                     let (file, line, col) = (s.file.clone(), s.line as usize, s.col as usize);
                     self.open_file(&file, Some((line, col)));
+                } else if let Some(s) = self.nav.project_syms.iter().find(|(name, _, spot)| *name == self.nav.def_word && spot.file.is_file()).map(|(_, _, s)| s.clone()) {
+                    self.open_file(&s.file, Some((s.line as usize, s.col as usize)));
                 } else {
                     self.say("No definition found there. It may be in code Kiln cannot open (a library).");
                 }
@@ -518,6 +520,7 @@ impl Code {
     pub(super) fn go_definition(&mut self, index: usize) {
         let Some((_, path, text, _)) = self.cs_here() else { return };
         let (line, col) = line_col(&text, index);
+        self.nav.def_word = ide_word(&text, index);
         if let Some(s) = self.ready_or_say() {
             s.sync(&path, &text);
             s.definition(&path, line, col, true);

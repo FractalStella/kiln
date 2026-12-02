@@ -250,6 +250,71 @@ pub fn paint_spelling(
     }
 }
 
+/// Double-click selects exactly the word under the pointer (egui's own rule also takes the blank after it and sometimes stops half way). Shared by Code and Forge.
+pub fn select_word_on_double_click(
+    ctx: &egui::Context,
+    id: egui::Id,
+    response: &egui::Response,
+    galley: &std::sync::Arc<egui::Galley>,
+    top: egui::Pos2,
+    text: &str,
+) {
+    if !response.double_clicked() {
+        return;
+    }
+    let Some(p) = response.interact_pointer_pos() else { return };
+    let idx = galley.cursor_from_pos(p - top).index.0;
+    let chars: Vec<char> = text.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut a = idx.min(chars.len());
+    if a < chars.len() && !is_word(chars[a]) && a > 0 && is_word(chars[a - 1]) {
+        a -= 1;
+    }
+    let mut b = a;
+    while a > 0 && is_word(chars[a - 1]) {
+        a -= 1;
+    }
+    while b < chars.len() && is_word(chars[b]) {
+        b += 1;
+    }
+    if a == b {
+        return;
+    }
+    let mut st = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    st.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(a), egui::text::CCursor::new(b))));
+    st.store(ctx, id);
+}
+
+/// With Ctrl held over a name, underline it and show the hand: it is a link to its definition. Shared by Code and Forge.
+pub fn paint_ctrl_link(ctx: &egui::Context, painter: &egui::Painter, galley: &Arc<egui::Galley>, top: egui::Pos2, text: &str, idx: usize) {
+    if !ctx.input(|i| i.modifiers.command) {
+        return;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let mut a = idx.min(chars.len());
+    if a < chars.len() && !is_word(chars[a]) {
+        return;
+    }
+    let mut b = a;
+    while a > 0 && is_word(chars[a - 1]) {
+        a -= 1;
+    }
+    while b < chars.len() && is_word(chars[b]) {
+        b += 1;
+    }
+    if a == b || chars[a].is_ascii_digit() {
+        return;
+    }
+    let (ra, rb) = (galley.pos_from_cursor(egui::text::CCursor::new(a)), galley.pos_from_cursor(egui::text::CCursor::new(b)));
+    if (ra.min.y - rb.min.y).abs() > 1.0 {
+        return;
+    }
+    let y = top.y + ra.max.y - 1.0;
+    painter.line_segment([egui::pos2(top.x + ra.min.x, y), egui::pos2(top.x + rb.min.x, y)], egui::Stroke::new(1.3, egui::Color32::from_rgb(125, 170, 255)));
+    ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+}
+
 pub fn paint_brackets(painter: &egui::Painter, galley: &Arc<egui::Galley>, top: egui::Pos2, pair: (usize, usize)) {
     for at in [pair.0, pair.1] {
         let (start, end) = (galley.pos_from_cursor(CCursor::new(at)), galley.pos_from_cursor(CCursor::new(at + 1)));
