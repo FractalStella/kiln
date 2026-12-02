@@ -23,7 +23,7 @@ Rule: work through these one by one, commit and push each fix, no tests until al
 - [x] Q18 (2026-12-02) An instanced DialogueBox scene does not resize properly in the main scene.
 - [ ] Q20 Godot's top toolbar tools for Control and 3D nodes (anchor presets, container sizing, mesh tools, snapping helpers): add them all.
 - [ ] Q22 The Wiring (signals) panel: icons, colours, easier to read.
-- [ ] Q23 The script icon on a tree node opens its script.
+- [x] Q23 (2026-12-02: tree data carries sp = script path; click opens it) The script icon on a tree node opens its script.
 - [ ] Q24 Connecting a signal must create the handler method in the script, Godot's flow (dialog with method name, then jump to it).
 - [ ] Q25 Inspector: drop the side tabs, one long list (owner overrides the earlier "keep the side tabs" rule).
 - [ ] Q26 Names: "Wiring" -> "Signals", "Main"/"Everyday" -> Godot's own naming or something plain.

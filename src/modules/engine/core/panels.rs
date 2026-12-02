@@ -1123,9 +1123,12 @@ impl Engine {
             let spot = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
             super::kind_glyphs::script_mark(ui.painter(), spot.center(), theme::GOLD);
             let hit =
-                ui.interact(spot, ui.id().with(("script", &path)), egui::Sense::click()).on_hover_text("Has a script. Click to see it");
+                ui.interact(spot, ui.id().with(("script", &path)), egui::Sense::click()).on_hover_text("Has a script. Click to open it");
             if hit.clicked() {
                 acts.push(Act::Select(path.clone()));
+                if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://")), self.project()) {
+                    acts.push(Act::OpenFile(super::scripts::source_for(&root.join(rp.trim_start_matches("res://")))));
+                }
             }
             right -= 19.0;
         }

@@ -554,7 +554,7 @@ func _desc(n: Node, out: Array):
 		_desc(c, out)
 
 func _tree(n: Node) -> Dictionary:
-	var d := {"n": str(n.name), "c": n.get_class(), "p": _path(n), "s": n.get_script() != null, "i": n != scene and n.scene_file_path != "", "k": []}
+	var d := {"n": str(n.name), "c": n.get_class(), "p": _path(n), "s": n.get_script() != null, "sp": (n.get_script().resource_path if n.get_script() != null else ""), "i": n != scene and n.scene_file_path != "", "k": []}
 	if n is CanvasItem or n is Node3D:
 		d["v"] = n.visible
 	if n.has_meta("_edit_lock_"):
