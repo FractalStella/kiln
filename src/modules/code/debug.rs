@@ -108,7 +108,7 @@ impl Code {
         }
         self.debug_stop();
         self.save_all();
-        self.output.clear();
+        self.section_break();
         self.output.push(format!("> dotnet build {}", project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
         let plan = run::Plan {
             program: setup.dotnet_binary(),
@@ -220,7 +220,7 @@ impl Code {
         }
         self.debug_stop();
         self.save_all();
-        self.output.clear();
+        self.section_break();
         self.output.push("> cargo build".into());
         let plan = run::Plan {
             program: "cargo".into(),
@@ -266,7 +266,7 @@ impl Code {
         };
         self.debug_stop();
         self.save_all();
-        self.output.clear();
+        self.section_break();
         let label = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let launch = json!({ "name": "python", "type": "debugpy", "request": "launch", "program": file, "cwd": root, "console": "internalConsole", "justMyCode": true });
         self.launch_target(

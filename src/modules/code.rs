@@ -370,6 +370,14 @@ impl Code {
         }
     }
 
+    /// A new run starts below the old output with a line between them; nothing is erased (only Clear does that).
+    pub(super) fn section_break(&mut self) {
+        if !self.output.is_empty() {
+            self.output.push(String::new());
+            self.output.push("────────────────────────────────────────".into());
+        }
+    }
+
     pub fn current(&self) -> Option<&CodeDoc> {
         self.docs.get(self.cur)
     }
@@ -386,7 +394,7 @@ impl Code {
         if let Some(r) = &mut self.runner {
             r.stop();
         }
-        self.output.clear();
+        self.section_break();
         self.output.push(format!("> {}", plan.label));
         self.bottom = Bottom::Output;
         let stdin = self.stdin_file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
@@ -619,7 +627,7 @@ impl Code {
             dotnet,
             label: "dotnet watch".into(),
         };
-        self.output.clear();
+        self.section_break();
         self.output.push("> dotnet watch (saves reload the running program)".into());
         self.bottom = Bottom::Output;
         let wake = ctx.clone();
@@ -645,7 +653,7 @@ impl Code {
         if let Some(r) = &mut self.runner {
             r.stop();
         }
-        self.output.clear();
+        self.section_break();
         self.output.push(format!("> {} {}", plan.program.display(), plan.args.join(" ")));
         self.bottom = Bottom::Problems;
         let wake = ctx.clone();
