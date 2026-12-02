@@ -105,3 +105,21 @@ fn templates_raise_no_unused_parameter_warning() {
         }
     }
 }
+
+#[test]
+fn dropping_a_node_into_code_writes_its_path_or_an_onready_line() {
+    use super::super::types::{NodeDrop, node_drop_text};
+    let gd = std::path::Path::new("player.gd");
+    let cs = std::path::Path::new("Player.cs");
+    let sprite = NodeDrop { path: "Body/Sprite2D".into(), name: "Sprite2D".into(), class: "Sprite2D".into() };
+    assert_eq!(node_drop_text(&sprite, gd, false), "$Body/Sprite2D");
+    assert_eq!(node_drop_text(&sprite, gd, true), "@onready var sprite_2d: Sprite2D = $Body/Sprite2D");
+    let http = NodeDrop { path: "HTTPRequest".into(), name: "HTTPRequest".into(), class: "HTTPRequest".into() };
+    assert_eq!(node_drop_text(&http, gd, true), "@onready var http_request: HTTPRequest = $HTTPRequest");
+    let spaced = NodeDrop { path: "Big Door".into(), name: "Big Door".into(), class: "Area2D".into() };
+    assert_eq!(node_drop_text(&spaced, gd, false), "$\"Big Door\"");
+    assert_eq!(node_drop_text(&spaced, gd, true), "@onready var big_door: Area2D = $\"Big Door\"");
+    assert_eq!(node_drop_text(&sprite, cs, false), "GetNode<Sprite2D>(\"Body/Sprite2D\")");
+    let unique = NodeDrop { path: "%HealthBar".into(), name: "HealthBar".into(), class: "ProgressBar".into() };
+    assert_eq!(node_drop_text(&unique, gd, true), "@onready var health_bar: ProgressBar = %HealthBar");
+}

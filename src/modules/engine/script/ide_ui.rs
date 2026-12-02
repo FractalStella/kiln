@@ -1241,6 +1241,20 @@ impl Engine {
                         let out = te.show(ui);
                         let top = out.galley_pos;
                         let galley = out.galley.clone();
+                        if let (Some(drop), Some(pointer)) = (out.response.dnd_release_payload::<super::types::NodeDrop>(), ui.input(|i| i.pointer.interact_pos())) {
+                            let declare = ui.input(|i| i.modifiers.command);
+                            let text = super::types::node_drop_text(&drop, &f.path, declare);
+                            let at = galley.cursor_from_pos(pointer - top).index.0;
+                            let (at, text) = if declare {
+                                let start = f.text.chars().take(at).collect::<String>().rfind('\n').map_or(0, |b| f.text[..=b].chars().count());
+                                (start, format!("{text}\n"))
+                            } else {
+                                (at, text)
+                            };
+                            let byte = f.text.char_indices().nth(at).map_or(f.text.len(), |(b, _)| b);
+                            f.text.insert_str(byte, &text);
+                            f.cursor = at + text.chars().count();
+                        }
                         let painter = ui.painter();
                         if let Some(moved) =
                             super::code_extras::drag_text(&ctx, id, &out.response, &galley, top, &mut f.text, out.cursor_range)

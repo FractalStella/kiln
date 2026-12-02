@@ -989,6 +989,10 @@ impl Engine {
         resp.widget_info(|| {
             egui::WidgetInfo::selected(egui::WidgetType::Button, true, sel, format!("{name}, {}", super::kinds::label(&class)))
         });
+        if resp.drag_started() {
+            let shown_path = if n["u"].as_bool() == Some(true) && path != "." { format!("%{name}") } else { path.clone() };
+            resp.dnd_set_drag_payload(super::types::NodeDrop { path: shown_path, name: name.clone(), class: class.clone() });
+        }
         if !ui.is_rect_visible(rect) && !sel {
             if open {
                 let c = kids.len();
