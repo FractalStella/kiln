@@ -281,10 +281,37 @@ enum FolderCmd {
     Icon(PathBuf, Option<String>),
     Rename(PathBuf),
     Delete(PathBuf),
+    Open(PathBuf),
+    Reveal(PathBuf),
+    CopyRes(PathBuf),
+    CopyFull(PathBuf),
+    NewFolder(PathBuf),
+    NewScene(PathBuf, usize),
 }
 
 fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, current_icon: &str, cmd: &mut Option<FolderCmd>) {
     ui.set_min_width(230.0);
+    for (label, make) in [
+        ("Open", FolderCmd::Open as fn(PathBuf) -> FolderCmd),
+        ("Show in the file explorer", FolderCmd::Reveal),
+        ("Copy the res:// path", FolderCmd::CopyRes),
+        ("Copy the full path", FolderCmd::CopyFull),
+        ("New folder inside…", FolderCmd::NewFolder),
+    ] {
+        if crate::theme::btn(ui, label).clicked() {
+            *cmd = Some(make(path.to_path_buf()));
+            ui.close();
+        }
+    }
+    ui.menu_button("New scene inside", |ui| {
+        for (index, label) in ["Flat scene", "3D scene", "Screen scene", "Empty scene"].iter().enumerate() {
+            if crate::theme::menu_item(ui, label).clicked() {
+                *cmd = Some(FolderCmd::NewScene(path.to_path_buf(), index));
+                ui.close();
+            }
+        }
+    });
+    ui.separator();
     ui.label(RichText::new("Colour").small().color(theme::BONE3));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
@@ -1021,7 +1048,7 @@ impl Engine {
                 .show_inside(ui, |ui| {
                     self.library_tree(ui, &project, acts, &mut tree_cmd);
                 });
-            self.apply_folder_cmd(tree_cmd, acts);
+            self.apply_folder_cmd(tree_cmd, acts, ui.ctx());
         }
         let picked: Option<PathBuf> = self.file_sel.clone().filter(|path| path.is_file() && path.starts_with(&project));
         if let Some(path) = picked {
@@ -1659,10 +1686,10 @@ Double-click to open. Drop files on it to move them in.",
         if let Some(dir) = enter {
             self.library_go(&dir);
         }
-        self.apply_folder_cmd(folder_cmd, acts);
+        self.apply_folder_cmd(folder_cmd, acts, ui.ctx());
     }
 
-    fn apply_folder_cmd(&mut self, cmd: Option<FolderCmd>, acts: &mut Vec<Act>) {
+    fn apply_folder_cmd(&mut self, cmd: Option<FolderCmd>, acts: &mut Vec<Act>, ctx: &egui::Context) {
         match cmd {
             Some(FolderCmd::Color(path, name)) => self.fcol.set(&path, name.as_deref()),
             Some(FolderCmd::Icon(path, name)) => self.fcol.set_icon(&path, name.as_deref()),
@@ -1671,6 +1698,21 @@ Double-click to open. Drop files on it to move them in.",
                 acts.push(Act::Dlg(Dlg::RenameFile { path, name }));
             }
             Some(FolderCmd::Delete(path)) => acts.push(Act::Dlg(Dlg::DeleteFile(path))),
+            Some(FolderCmd::Open(path)) => {
+                if let Some(project) = self.project() {
+                    let relative: String = path.strip_prefix(&project).unwrap_or(&path).to_string_lossy().replace('\\', "/");
+                    self.library_go(&relative);
+                }
+            }
+            Some(FolderCmd::Reveal(path)) => super::panels::open_path(&path),
+            Some(FolderCmd::CopyRes(path)) => {
+                if let Some(project) = self.project() {
+                    ctx.copy_text(res_path(&project, &path));
+                }
+            }
+            Some(FolderCmd::CopyFull(path)) => ctx.copy_text(path.display().to_string()),
+            Some(FolderCmd::NewFolder(dir)) => acts.push(Act::Dlg(Dlg::NewFolder { dir, name: "folder".into() })),
+            Some(FolderCmd::NewScene(dir, root)) => acts.push(Act::Dlg(Dlg::NewScene { dir, name: "new_scene".into(), root })),
             None => {}
         }
     }

@@ -108,6 +108,8 @@ pub fn plan_for(root: &Path, file: Option<&Path>) -> Option<Plan> {
 
 pub struct Runner {
     child: Child,
+    input: Option<std::process::ChildStdin>,
+    partials: Vec<Arc<Mutex<String>>>,
     readers: Vec<std::thread::JoinHandle<()>>,
     pub lines: Arc<Mutex<Vec<String>>>,
     pub started: Instant,
@@ -116,6 +118,15 @@ pub struct Runner {
 
 impl Runner {
     pub fn start(plan: &Plan, stdin: Option<String>, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
+        Runner::spawn(plan, stdin, false, wake)
+    }
+
+    /// Like a console window: the program can ask for input and the person types it.
+    pub fn start_interactive(plan: &Plan, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
+        Runner::spawn(plan, None, true, wake)
+    }
+
+    fn spawn(plan: &Plan, stdin: Option<String>, interactive: bool, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
         let mut command = match crate::csharp::setup() {
             Some(s) if plan.dotnet && s.dotnet_binary() == plan.program => s.command(),
             _ => crate::engine_command::engine_command(&plan.program),
@@ -123,15 +134,21 @@ impl Runner {
         command
             .args(&plan.args)
             .current_dir(&plan.dir)
-            .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdin(if stdin.is_some() || interactive { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut child = command.spawn().map_err(|e| format!("{}: {e}", plan.program.display()))?;
-        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-            std::thread::spawn(move || {
-                use std::io::Write;
-                let _ = pipe.write_all(text.as_bytes());
-            });
+        let mut input: Option<std::process::ChildStdin> = None;
+        let pipe = child.stdin.take();
+        match (stdin, pipe) {
+            (Some(text), Some(mut pipe)) => {
+                std::thread::spawn(move || {
+                    use std::io::Write;
+                    let _ = pipe.write_all(text.as_bytes());
+                });
+            }
+            (None, Some(pipe)) if interactive => input = Some(pipe),
+            _ => {}
         }
         let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
@@ -143,18 +160,45 @@ impl Runner {
         .flatten()
         .collect();
         let mut readers = Vec::new();
-        for pipe in pipes {
+        let mut partials: Vec<Arc<Mutex<String>>> = Vec::new();
+        for mut pipe in pipes {
             let (sink, wake) = (lines.clone(), wake.clone());
+            let partial: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+            partials.push(partial.clone());
             readers.push(std::thread::spawn(move || {
-                for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                    if let Ok(mut v) = sink.lock() {
-                        v.push(line);
+                use std::io::Read;
+                let mut buffer = [0u8; 4096];
+                let mut pending: Vec<u8> = Vec::new();
+                loop {
+                    let n = match pipe.read(&mut buffer) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => n,
+                    };
+                    pending.extend_from_slice(&buffer[..n]);
+                    while let Some(at) = pending.iter().position(|b| *b == b'\n') {
+                        let raw: Vec<u8> = pending.drain(..=at).collect();
+                        let line = String::from_utf8_lossy(&raw[..raw.len() - 1]).trim_end_matches('\r').to_string();
+                        if let Ok(mut v) = sink.lock() {
+                            v.push(line);
+                        }
+                    }
+                    if let Ok(mut p) = partial.lock() {
+                        *p = String::from_utf8_lossy(&pending).into_owned();
                     }
                     wake();
                 }
+                if !pending.is_empty() {
+                    if let Ok(mut v) = sink.lock() {
+                        v.push(String::from_utf8_lossy(&pending).trim_end_matches('\r').to_string());
+                    }
+                }
+                if let Ok(mut p) = partial.lock() {
+                    p.clear();
+                }
+                wake();
             }));
         }
-        Ok(Runner { child, readers, lines, started: Instant::now(), label: plan.label.clone() })
+        Ok(Runner { child, input, partials, readers, lines, started: Instant::now(), label: plan.label.clone() })
     }
 
     pub fn finished(&mut self) -> Option<Option<i32>> {
@@ -170,6 +214,25 @@ impl Runner {
             Ok(None) => None,
             Err(_) => Some(None),
         }
+    }
+
+    /// A line the person typed for the program to read.
+    pub fn send_line(&mut self, text: &str) {
+        use std::io::Write;
+        if let Some(pipe) = self.input.as_mut() {
+            let _ = pipe.write_all(text.as_bytes());
+            let _ = pipe.write_all(b"\n");
+            let _ = pipe.flush();
+        }
+    }
+
+    pub fn accepts_input(&self) -> bool {
+        self.input.is_some()
+    }
+
+    /// Text the program has written without ending the line yet, such as the prompt of Console.Write("Name: ").
+    pub fn partial(&self) -> String {
+        self.partials.iter().filter_map(|p| p.lock().ok().map(|g| g.clone())).find(|t| !t.is_empty()).unwrap_or_default()
     }
 
     pub fn pid(&self) -> u32 {

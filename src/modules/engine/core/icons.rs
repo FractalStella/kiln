@@ -69,6 +69,27 @@ pub(super) const FOLDER_PALETTE: &[(&str, [u8; 3])] = &[
     ("pink", [255, 69, 150]),
     ("gray", [157, 157, 157]),
 ];
+/// The colour a folder gets by itself from what it holds: scenes orange, pictures pink, models blue, sounds green.
+pub(super) fn icon_color(icon: &str) -> Option<Color32> {
+    Some(match icon {
+        "PackedScene" => Color32::from_rgb(236, 122, 62),
+        "ImageTexture" | "Sprite2D" => Color32::from_rgb(222, 108, 156),
+        "MeshInstance3D" | "Camera3D" => Color32::from_rgb(96, 166, 236),
+        "AudioStreamPlayer" => Color32::from_rgb(132, 200, 104),
+        "GDScript" => Color32::from_rgb(78, 176, 186),
+        "Shader" | "Theme" => Color32::from_rgb(190, 124, 226),
+        "Font" | "Key" => Color32::from_rgb(236, 192, 88),
+        "Control" => Color32::from_rgb(110, 190, 230),
+        "Animation" | "Skeleton3D" => Color32::from_rgb(150, 210, 96),
+        "TileMapLayer" => Color32::from_rgb(190, 150, 100),
+        "CharacterBody2D" => Color32::from_rgb(232, 108, 104),
+        "GPUParticles2D" => Color32::from_rgb(244, 160, 80),
+        "Environment" => Color32::from_rgb(120, 200, 190),
+        "Tools" => Color32::from_rgb(160, 165, 178),
+        _ => return None,
+    })
+}
+
 pub(super) const FOLDER_DEFAULT: Color32 = Color32::from_rgb(170, 195, 235);
 
 pub(super) fn palette_color(name: &str) -> Option<Color32> {
@@ -179,7 +200,7 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
     match name.to_ascii_lowercase().as_str() {
         "scenes" | "levels" | "rooms" | "stages" => "PackedScene",
         "maps" | "tilemaps" | "tiles" | "tilesets" => "TileMapLayer",
-        "art" | "images" | "pictures" | "graphics" | "gfx" | "textures" | "backgrounds" | "cg" => "ImageTexture",
+        "layers" | "sheets" | "atlases" | "art" | "images" | "pictures" | "graphics" | "gfx" | "textures" | "backgrounds" | "cg" => "ImageTexture",
         "sprites" => "Sprite2D",
         "models" | "meshes" | "3d" | "props" => "MeshInstance3D",
         "audio" | "sounds" | "sound" | "sfx" | "music" | "voices" | "voice" => "AudioStreamPlayer",
@@ -187,7 +208,7 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
         "shaders" | "materials" => "Shader",
         "fonts" | "font" => "Font",
         "ui" | "gui" | "menus" | "hud" | "interface" => "Control",
-        "animations" | "anims" | "animation" | "clips" => "Animation",
+        "animations" | "anims" | "animation" | "clips" | "animated" => "Animation",
         "characters" | "actors" | "cast" | "npcs" | "enemies" | "players" => "CharacterBody2D",
         "effects" | "fx" | "particles" | "vfx" => "GPUParticles2D",
         "themes" => "Theme",
@@ -195,7 +216,15 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
         "worlds" | "environments" | "skies" => "Environment",
         "rigs" | "skeletons" => "Skeleton3D",
         "data" | "config" | "saves" => "Key",
-        "tools" | "utils" => "Tools",
+        "tools" | "utils" | "kiln_kit" | "kiln" | "kiln_samples" | "addons" | "plugins" | "builds" | "export" | "exports" | "templates" => "Tools",
+        "dialogue" | "dialog" | "dialogues" | "story" | "stories" | "cutscenes" | "cinematics" | "videos" | "movies" => "PackedScene",
+        "portraits" | "faces" | "avatars" => "CharacterBody2D",
+        "poses" | "rig" | "bones" => "Skeleton3D",
+        "palettes" | "brushes" | "patterns" | "icons" | "decals" | "stickers" | "paintings" => "ImageTexture",
+        "songs" | "soundfx" | "ambience" | "ambient" | "tracks" => "AudioStreamPlayer",
+        "locale" | "locales" | "i18n" | "translations" | "text" | "docs" | "notes" | "levels_data" => "Key",
+        "lights" | "lighting" => "Environment",
+        "weapons" | "items" | "inventory" | "pickups" => "CharacterBody2D",
         _ => "Folder",
     }
 }
@@ -250,6 +279,24 @@ impl FolderColors {
         let _ = crate::util::save_file(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)]));
     }
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
+        let picked: Color32 = self.picked_color(proj, dir);
+        if picked != FOLDER_DEFAULT || dir == proj {
+            return picked;
+        }
+        let mut cur = Some(dir);
+        while let Some(d) = cur {
+            if d == proj {
+                break;
+            }
+            let icon: &str = auto_icon(&d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+            if let Some(c) = icon_color(icon) {
+                return c;
+            }
+            cur = d.parent();
+        }
+        FOLDER_DEFAULT
+    }
+    fn picked_color(&self, proj: &Path, dir: &Path) -> Color32 {
         if dir == proj {
             return self.map.get("res://").and_then(|n| palette_color(n)).unwrap_or(FOLDER_DEFAULT);
         }

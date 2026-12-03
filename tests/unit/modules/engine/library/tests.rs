@@ -58,8 +58,8 @@ fn folder_colours_and_icons_are_saved_in_the_project_and_come_back() {
     let mut eng = make();
     eng.proj = Some(dir.clone());
     eng.fcol.ensure(&dir);
-    eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), Some("red".into()))), &mut Vec::new());
-    eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), Some("Heart".into()))), &mut Vec::new());
+    eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), Some("red".into()))), &mut Vec::new(), &egui::Context::default());
+    eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), Some("Heart".into()))), &mut Vec::new(), &egui::Context::default());
     let text = std::fs::read_to_string(dir.join(".godot/editor/project_metadata.cfg")).unwrap();
     assert!(
         text.contains("[folder_colors]")
@@ -73,8 +73,8 @@ fn folder_colours_and_icons_are_saved_in_the_project_and_come_back() {
     assert_eq!(fresh.color_of(&dir, &dir.join("art")), super::super::icons::palette_color("red").unwrap());
     assert_eq!(fresh.icon_of(&dir.join("art")), "Heart");
     assert_eq!(fresh.icon_of(&dir.join("scenes")), "PackedScene");
-    eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), None)), &mut Vec::new());
-    eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), None)), &mut Vec::new());
+    eng.apply_folder_cmd(Some(FolderCmd::Icon(dir.join("art"), None)), &mut Vec::new(), &egui::Context::default());
+    eng.apply_folder_cmd(Some(FolderCmd::Color(dir.join("art"), None)), &mut Vec::new(), &egui::Context::default());
     assert_eq!(eng.fcol.icon_of(&dir.join("art")), "ImageTexture");
     assert!(!eng.fcol.has_color_override(&dir.join("art")));
 }

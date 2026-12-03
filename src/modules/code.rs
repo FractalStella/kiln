@@ -50,6 +50,7 @@ pub struct Code {
     pub prefs: ViewPrefs,
     pub output: Vec<String>,
     runner: Option<run::Runner>,
+    run_input: String,
     pub last_run: Option<(Option<i32>, Duration)>,
     pub bottom: Bottom,
     pub quick: Option<(String, usize)>,
@@ -75,6 +76,7 @@ pub struct Code {
     pub dbg: debug::DebugUi,
     pub nav: nav::NavUi,
     term: Option<crate::ui::code::terminal::Terminal>,
+    term_dir: Option<PathBuf>,
     pub checks: checks::Checks,
     pub settings: prefs::Settings,
     pub settings_open: bool,
@@ -134,6 +136,7 @@ impl Code {
             prefs: ViewPrefs::default(),
             output: Vec::new(),
             runner: None,
+            run_input: String::new(),
             last_run: None,
             bottom: Bottom::Output,
             quick: None,
@@ -159,6 +162,7 @@ impl Code {
             dbg: debug::DebugUi::default(),
             nav: nav::NavUi::default(),
             term: None,
+            term_dir: None,
             checks: checks::Checks::default(),
             settings: prefs::Settings::default(),
             settings_open: false,
@@ -399,7 +403,12 @@ impl Code {
         self.bottom = Bottom::Output;
         let stdin = self.stdin_file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
         let wake = ctx.clone();
-        match run::Runner::start(&plan, stdin, move || wake.request_repaint()) {
+        let started = if stdin.is_some() {
+            run::Runner::start(&plan, stdin, move || wake.request_repaint())
+        } else {
+            run::Runner::start_interactive(&plan, move || wake.request_repaint())
+        };
+        match started {
             Ok(r) => self.runner = Some(r),
             Err(e) => self.output.push(format!("Could not start: {e}")),
         }
@@ -424,10 +433,11 @@ impl Code {
             let more = r.take_lines();
             self.output.extend(more);
             let took = r.started.elapsed();
+            let who = format!("{} (process {})", r.label, r.pid());
             self.output.push(match code {
-                Some(0) => format!("Done in {:.2} s", took.as_secs_f32()),
-                Some(c) => format!("Exited with code {c} after {:.2} s", took.as_secs_f32()),
-                None => format!("Ended after {:.2} s", took.as_secs_f32()),
+                Some(0) => format!("{who} exited with code 0 after {:.2} s. Run it again to see it start over.", took.as_secs_f32()),
+                Some(c) => format!("{who} exited with code {c} after {:.2} s.", took.as_secs_f32()),
+                None => format!("{who} ended after {:.2} s.", took.as_secs_f32()),
             });
             self.last_run = Some((code, took));
             self.runner = None;
@@ -770,6 +780,26 @@ impl Code {
             return;
         }
         let mut jump: Option<(PathBuf, usize, usize)> = None;
+        if self.bottom == Bottom::Output && self.runner.as_ref().is_some_and(|r| r.accepts_input()) {
+            ui.horizontal(|ui| {
+                theme::glyph(ui.painter(), "play", ui.cursor().left_center() + vec2(8.0, 12.0), theme::MOSS);
+                ui.add_space(18.0);
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut self.run_input)
+                        .hint_text("The program is running. Type what it asks for (Console.ReadLine, input()) and press Enter")
+                        .desired_width(f32::INFINITY),
+                );
+                if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    let line = std::mem::take(&mut self.run_input);
+                    self.output.push(format!("> {line}"));
+                    if let Some(r) = self.runner.as_mut() {
+                        r.send_line(&line);
+                    }
+                    field.request_focus();
+                }
+            });
+        }
+        let waiting_text: String = self.runner.as_ref().map(|r| r.partial()).unwrap_or_default();
         egui::ScrollArea::vertical()
             .id_salt(("code_bottom", self.bottom as u8))
             .auto_shrink([false, false])
@@ -810,6 +840,9 @@ impl Code {
                         }
                     }
                     ui.add_space(total.saturating_sub(last) as f32 * row_h);
+                    if !waiting_text.is_empty() {
+                        ui.label(RichText::new(waiting_text.as_str()).monospace().size(12.0).color(theme::MOSS));
+                    }
                 }
                 Bottom::Problems | Bottom::Found => {
                     let rows = if self.bottom == Bottom::Problems { problems.clone() } else { self.found.clone() };
@@ -841,8 +874,12 @@ impl Code {
         if self.term.as_ref().is_some_and(|t| !t.alive()) {
             self.term = None;
         }
+        let asked: Option<PathBuf> = self.term_dir.take();
+        if asked.is_some() {
+            self.term = None;
+        }
         if self.term.is_none() {
-            let dir = self.root.clone().unwrap_or_else(std::env::temp_dir);
+            let dir = asked.or_else(|| self.root.clone()).unwrap_or_else(std::env::temp_dir);
             let wake = ui.ctx().clone();
             match crate::ui::code::terminal::Terminal::start(&dir, move || wake.request_repaint()) {
                 Ok(t) => self.term = Some(t),

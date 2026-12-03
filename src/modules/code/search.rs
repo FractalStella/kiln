@@ -182,6 +182,15 @@ impl Code {
                 ctx.copy_text(path.display().to_string());
                 None
             }
+            "reveal" => {
+                let _ = crate::open_target::open_target(&folder.display().to_string());
+                None
+            }
+            "terminal_here" => {
+                self.term_dir = Some(folder);
+                self.bottom = Bottom::Terminal;
+                None
+            }
             _ => None,
         };
     }

@@ -48,7 +48,7 @@ fn the_project_root_has_its_own_colour_and_icon() {
     f.map.insert("res://".into(), "green".into());
     f.icons.insert("res://".into(), "Heart".into());
     assert_eq!(f.color_of(Path::new("/p"), Path::new("/p")), palette_color("green").unwrap());
-    assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/art")), FOLDER_DEFAULT);
+    assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/misc")), FOLDER_DEFAULT);
     assert_eq!(f.icon_of(Path::new("/p")), "Heart");
 }
 #[test]
@@ -56,7 +56,7 @@ fn subfolders_inherit_colour() {
     let mut f = FolderColors { proj: PathBuf::from("/p"), map: BTreeMap::new(), icons: BTreeMap::new() };
     f.map.insert("res://art/".into(), "green".into());
     assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/art/chars")), palette_color("green").unwrap());
-    assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/code")), FOLDER_DEFAULT);
+    assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/misc")), FOLDER_DEFAULT);
 }
 #[test]
 fn icons_are_found_by_folder_name_and_can_be_overridden() {
@@ -104,4 +104,16 @@ fn the_project_root_keeps_its_own_colour_and_icon() {
     assert_eq!(again.icon_of(&project), icon);
     assert_eq!(again.color_of(&project, &project), palette_color(colour).unwrap());
     let _ = std::fs::remove_dir_all(&project);
+}
+
+#[test]
+fn folders_get_a_colour_and_icon_from_their_name_and_pass_it_down() {
+    let f = FolderColors { proj: PathBuf::from("/p"), map: BTreeMap::new(), icons: BTreeMap::new() };
+    assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/scenes")), icon_color("PackedScene").unwrap());
+    assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/scenes/boss")), icon_color("PackedScene").unwrap());
+    assert_eq!(f.color_of(Path::new("/p"), Path::new("/p/audio/music")), icon_color("AudioStreamPlayer").unwrap());
+    assert_ne!(icon_color("PackedScene"), icon_color("ImageTexture"));
+    assert_eq!(auto_icon("dialogue"), "PackedScene");
+    assert_eq!(auto_icon("portraits"), "CharacterBody2D");
+    assert_eq!(auto_icon("kiln_samples"), "Tools");
 }

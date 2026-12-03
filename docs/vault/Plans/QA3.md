@@ -34,3 +34,10 @@ Notes: not tested on purpose (owner: build only, keep QAing). 1 loader paints th
 - [x] Settings and other module sheets now dim the page behind them (scrim) so the window stands out
 - [x] Forge panels keep the wallpaper at 30% (owner asked not to remove it)
 - Done after review: icon words widened so about 300 more labels get an icon; stacked buttons on the Forge no-project page share one width. Left plain: symbol-only buttons and Cancel (by design)
+
+## QA7 (owner, 2026-12-03)
+- [x] 1 Folders colour themselves from their name (scenes orange, pictures pink, models blue, sounds green, scripts teal, ...) and pass it to subfolders; more generated folder names get icons (dialogue, portraits, kiln, kiln_samples, animated, layers, music, sfx...). Colour set by hand still wins
+- [x] 2 Pattern now also draws inside Forge (it was switched off for the engine module)
+- [x] 3 Module sheets (Settings, Git Tracker...) had a title bar narrower than the window: they now draw their own full-width title row with a Close button
+- [x] 4 Right-click a folder in Forge Files: Open, Show in the file explorer, Copy res:// path, Copy full path, New folder inside, New scene inside. Code tree folders and files: Open in the file explorer, Open a terminal here
+- [x] 5 Code Run keeps the program's stdin open like a console: a prompt written without a line end shows, an input line sends what you type, and the end line reads like Visual Studio ("<program> (process N) exited with code 0"). Visual Studio keeps its console open with that line plus "Press any key to close this window"; Kiln keeps the output in the Output panel instead

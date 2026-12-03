@@ -46,7 +46,7 @@ impl Shell {
             });
         egui::Window::new(m.title)
             .id(egui::Id::new(("kiln_sheet", m.id)))
-            .open(&mut open)
+            .title_bar(false)
             .collapsible(false)
             .resizable(false)
             .fixed_size(size)
@@ -54,6 +54,17 @@ impl Shell {
             .show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_min_size(size);
+                let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), egui::Sense::hover());
+                ui.painter().text(head.center(), egui::Align2::CENTER_CENTER, m.title, egui::FontId::proportional(13.0), theme::BONE2);
+                let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
+                let hit = ui.interact(cross, egui::Id::new(("kiln_sheet_close", m.id)), egui::Sense::click());
+                if hit.hovered() {
+                    ui.painter().rect_filled(cross, 6.0, theme::INK3);
+                }
+                theme::glyph(ui.painter(), "close", cross.center(), if hit.hovered() { theme::BONE } else { theme::BONE2 });
+                if hit.on_hover_text("Close  Esc").clicked() {
+                    open = false;
+                }
                 tabs::set_current_tab(tab.id());
                 theme::set_accent(Some(hearth::glaze(m.id)));
                 crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();

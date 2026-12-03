@@ -106,3 +106,30 @@ fn all_output_is_read_before_a_finished_program_is_reported() {
         assert_eq!(lines.len(), 200, "lost lines: got {}", lines.len());
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn an_interactive_run_shows_its_prompt_and_reads_what_is_typed() {
+    let plan = Plan {
+        program: PathBuf::from("sh"),
+        args: vec!["-c".into(), "printf 'Name: '; read x; echo \"Hello $x\"".into()],
+        dir: std::env::temp_dir(),
+        dotnet: false,
+        label: "ask".into(),
+    };
+    let mut run = Runner::start_interactive(&plan, || {}).unwrap();
+    let waited = Instant::now();
+    while !run.partial().contains("Name:") && waited.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(run.partial().contains("Name:"), "the prompt without a line end must show");
+    assert!(run.accepts_input());
+    run.send_line("Ada");
+    let mut lines = vec![];
+    let waited = Instant::now();
+    while run.finished().is_none() && waited.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    lines.extend(run.take_lines());
+    assert!(lines.iter().any(|l| l.contains("Hello Ada")), "{lines:?}");
+}
