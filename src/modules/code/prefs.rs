@@ -322,7 +322,7 @@ impl Code {
             self.quick = Some((String::new(), 0));
         }
         if kc(Modifiers::COMMAND, Key::F12) {
-            self.nav.picker = Some(super::nav::Picker::default());
+            self.ide.open_symbols(false);
         }
     }
 }

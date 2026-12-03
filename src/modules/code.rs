@@ -57,24 +57,13 @@ pub struct Code {
     pub found: Vec<Row>,
     pub found_title: String,
     pub stdin_file: Option<PathBuf>,
-    servers: HashMap<String, Server>,
-    tried: HashMap<String, Instant>,
-    tried_download: Vec<String>,
-    notes_in: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
-    server_root: Option<PathBuf>,
-    hover: Option<((u64, usize), Option<String>)>,
-    hover_asked: Option<(u64, usize)>,
     pub find: Option<search::FindBar>,
     pub folder: search::FolderSearch,
     pub file_ask: Option<search::FileAsk>,
     pub comp: Option<cs::Comp>,
-    pool: Option<(PathBuf, usize, Vec<Suggestion>)>,
-    signature: Option<(PathBuf, String)>,
-    sig_asked: Option<(PathBuf, u64, usize)>,
-    pub actions: Option<(PathBuf, Vec<serde_json::Value>)>,
-    pub rename: Option<String>,
     pub dbg: debug::DebugUi,
     pub nav: nav::NavUi,
+    pub ide: crate::lang::ide::Ide,
     term: Option<crate::ui::code::terminal::Terminal>,
     term_dir: Option<PathBuf>,
     term_run: bool,
@@ -85,7 +74,6 @@ pub struct Code {
     pub leave: Option<prefs::Leave>,
     pub palette: Option<prefs::Palette>,
     pending: Option<&'static str>,
-    save_after_format: Option<PathBuf>,
     pub views: history::Views,
     pub pinned: Vec<PathBuf>,
     pub new_project: Option<start::NewProject>,
@@ -100,8 +88,6 @@ pub struct Code {
     reveal: bool,
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
-    tok_due: Option<(u64, Instant)>,
-    tok_asked: Option<u64>,
     undo_req: Option<bool>,
 }
 
@@ -144,23 +130,12 @@ impl Code {
             found: Vec::new(),
             found_title: String::new(),
             stdin_file: None,
-            servers: HashMap::new(),
-            tried: HashMap::new(),
-            tried_download: Vec::new(),
-            notes_in: Default::default(),
-            server_root: None,
-            hover: None,
-            hover_asked: None,
             find: None,
             folder: search::FolderSearch::default(),
             file_ask: None,
             comp: None,
-            pool: None,
-            signature: None,
-            sig_asked: None,
-            actions: None,
-            rename: None,
             dbg: debug::DebugUi::default(),
+            ide: Default::default(),
             nav: nav::NavUi::default(),
             term: None,
             term_dir: None,
@@ -172,7 +147,6 @@ impl Code {
             leave: None,
             palette: None,
             pending: None,
-            save_after_format: None,
             views: history::Views::default(),
             pinned: Vec::new(),
             new_project: None,
@@ -187,8 +161,6 @@ impl Code {
             reveal: false,
             stamps: HashMap::new(),
             stamp_at: None,
-            tok_due: None,
-            tok_asked: None,
             undo_req: None,
         };
         c.settings = prefs::load();
@@ -213,9 +185,7 @@ impl Code {
         self.runner = None;
         self.docs.retain(|d| d.dirty());
         self.cur = 0;
-        self.servers.clear();
-        self.tried.clear();
-        self.server_root = None;
+        self.ide.reset();
         self.term = None;
         self.root = Some(dir.clone());
         self.hints_dismissed = false;
@@ -272,11 +242,11 @@ impl Code {
     }
 
     pub fn save_now(&mut self) {
-        if self.settings.format_on_save && self.cs_ready().is_some() {
+        if self.settings.format_on_save {
             if let Some(path) = self.current().map(|d| d.path.clone()) {
-                self.save_after_format = Some(path);
-                self.format();
-                return;
+                if self.with_ide(|ide, c| ide.format_then_save(c, &path)) {
+                    return;
+                }
             }
         }
         if let Err(e) = self.save(self.cur) {
@@ -295,7 +265,7 @@ impl Code {
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {
             self.stamps.insert(path.clone(), m);
         }
-        if let Some(s) = self.server_mut(&path) {
+        if let Some(s) = self.ide.server_mut(&path) {
             s.saved(&path);
         }
         self.git_saved(&path);
@@ -369,7 +339,7 @@ impl Code {
     pub fn close(&mut self, i: usize) {
         if i < self.docs.len() {
             let path = self.docs.remove(i).path;
-            if let Some(s) = self.server_mut(&path) {
+            if let Some(s) = self.ide.server_mut(&path) {
                 s.close(&path);
             }
             self.cur = self.cur.min(self.docs.len().saturating_sub(1));
@@ -636,7 +606,7 @@ impl Code {
             }
         });
         if pick {
-            self.nav.picker = Some(nav::Picker::default());
+            self.ide.open_symbols(false);
         }
     }
 
@@ -1028,7 +998,6 @@ impl Code {
             self.cs_typed();
         }
         self.cs_popups(ui.ctx(), out.caret);
-        self.nav_popups(ui.ctx(), out.caret);
         if let Some(r) = &out.response {
             r.context_menu(|ui| self.editor_menu(ui));
         }
@@ -1183,7 +1152,7 @@ impl Tab for Code {
         }
         self.watch_disk();
         self.pump_runner();
-        if let Ok(mut n) = self.notes_in.lock() {
+        if let Ok(mut n) = self.ide.notes.clone().lock() {
             self.output.extend(n.drain(..));
         }
         self.pump_debug(&ctx);
