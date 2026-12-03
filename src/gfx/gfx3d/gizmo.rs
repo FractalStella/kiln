@@ -1,4 +1,4 @@
-use super::{camera::Cam, sel::GizmoMode};
+use super::{camera::Cam, GizmoMode};
 use eframe::egui::{self, Color32, Pos2, Stroke};
 use glam::{Vec2, Vec3};
 

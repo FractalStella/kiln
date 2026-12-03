@@ -155,12 +155,7 @@ impl Tool {
         format!("{} works on {}. Switch to Select to change this", self.name(), l.join(" and "))
     }
 }
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum GizmoMode {
-    Translate,
-    Rotate,
-    Scale,
-}
+pub use crate::gfx::gfx3d::GizmoMode;
 
 #[derive(Clone)]
 pub struct Sel {

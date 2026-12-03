@@ -216,5 +216,5 @@ impl Cam {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/scene3d/camera/tests.rs"]
+#[path = "../../../tests/unit/gfx/gfx3d/camera/tests.rs"]
 mod tests;
