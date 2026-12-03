@@ -113,9 +113,7 @@ pub struct Rig2d {
     font_query: String,
     doc: Option<Doc>,
     dirty: bool,
-    zoom: f32,
-    pan: egui::Vec2,
-    fit_next: bool,
+    view: crate::ui::canvas2d::View2D,
     sel: Sel,
     tool: Tool,
     mode: Mode,
@@ -186,9 +184,7 @@ impl Rig2d {
             font_query: String::new(),
             doc: None,
             dirty: false,
-            zoom: 0.25,
-            pan: vec2(0.0, 0.0),
-            fit_next: false,
+            view: crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::TopLeft, 0.25, 0.01, 64.0).rate(0.0015),
             sel: Sel::None,
             tool: Tool::Select,
             mode: Mode::Setup,
@@ -308,7 +304,7 @@ impl Rig2d {
                 self.doc = Some(doc);
                 self.sel = Sel::None;
                 self.dirty = true;
-                self.fit_next = true;
+                self.view.request_fit();
                 self.anim = first;
                 self.t = 0.0;
                 self.mode = Mode::Setup;
@@ -613,11 +609,11 @@ impl Rig2d {
     }
     fn w2s(&self, origin: Pos2, p: V2) -> Pos2 {
         let d = self.doc.as_ref().unwrap();
-        origin + vec2(p[0] + d.width as f32 / 2.0, d.height as f32 / 2.0 - p[1]) * self.zoom
+        origin + vec2(p[0] + d.width as f32 / 2.0, d.height as f32 / 2.0 - p[1]) * self.view.zoom
     }
     fn s2w(&self, origin: Pos2, p: Pos2) -> V2 {
         let d = self.doc.as_ref().unwrap();
-        let q = (p - origin) / self.zoom;
+        let q = (p - origin) / self.view.zoom;
         [q.x - d.width as f32 / 2.0, d.height as f32 / 2.0 - q.y]
     }
 
@@ -969,7 +965,7 @@ impl Rig2d {
                 self.toggle_play();
             }
             if k(egui::Key::F) {
-                self.fit_next = true;
+                self.view.request_fit();
             }
             if k(egui::Key::I) {
                 if ctx.input(|i| i.modifiers.shift) {
@@ -1464,26 +1460,14 @@ impl Rig2d {
         }
         let Some(doc) = &self.doc else { return };
         let dsz = vec2(doc.width as f32, doc.height as f32);
-        if self.fit_next {
-            self.zoom = (rect.width() / dsz.x).min(rect.height() / dsz.y) * 0.95;
-            self.pan = (rect.size() - dsz * self.zoom) / 2.0;
-            self.fit_next = false;
+        if self.view.fit_pending {
+            self.view.fit_frac(rect, dsz, 0.0, 0.95);
         }
-        if resp.hovered() {
-            let sc = ui.input(|i| i.smooth_scroll_delta.y);
-            if sc != 0.0 {
-                if let Some(m) = resp.hover_pos() {
-                    let f = (sc * 0.0015).exp();
-                    let before = (m - rect.min - self.pan) / self.zoom;
-                    self.zoom = (self.zoom * f).clamp(0.01, 64.0);
-                    self.pan = m - rect.min - before * self.zoom;
-                }
-            }
-        }
-        let origin = rect.min + self.pan;
+        let view_pan = self.view.input(ui, &resp, rect);
+        let origin = rect.min + self.view.pan;
         let vm = self.s2w(origin, rect.center());
         self.multi.view_mid = vm;
-        let dr = Rect::from_min_size(origin, dsz * self.zoom);
+        let dr = Rect::from_min_size(origin, dsz * self.view.zoom);
         if let Some(id) = self.tex_id {
             painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
@@ -1495,8 +1479,9 @@ impl Rig2d {
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
         if fx_took {
         } else if resp.drag_started() {
-            let panning = ui.input(|i| i.pointer.middle_down() || i.pointer.secondary_down()) || self.space;
-            if let (false, Some(p)) = (panning, ptr) {
+            let panning = ui.input(|i| i.pointer.secondary_down());
+            if view_pan {
+            } else if let (false, Some(p)) = (panning, ptr) {
                 let p = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos()).unwrap_or(p);
                 self.drag_begin(origin, p);
             } else {
@@ -1880,7 +1865,7 @@ impl Rig2d {
         let Some(d) = self.drag.take() else { return };
         match &d {
             Drag::Pan => {
-                self.pan += delta;
+                self.view.pan += delta;
             }
             Drag::Move { t, w0, x0, y0, pw } => {
                 let s0 = apply(pw, *x0, *y0);
@@ -1953,7 +1938,7 @@ impl Rig2d {
         let Some(d) = self.drag.take() else { return };
         match d {
             Drag::BoneDraw { head, tail, parent } => {
-                if (head[0] - tail[0]).hypot(head[1] - tail[1]) * self.zoom > 8.0 {
+                if (head[0] - tail[0]).hypot(head[1] - tail[1]) * self.view.zoom > 8.0 {
                     self.create_bone(head, tail, parent);
                 }
             }
@@ -2260,7 +2245,7 @@ impl Tab for Rig2d {
                 self.doc = Some(doc);
                 self.sel = Sel::None;
                 self.dirty = true;
-                self.fit_next = true;
+                self.view.request_fit();
                 self.t = 0.0;
                 self.mode = Mode::Setup;
                 self.playing = false;
@@ -2381,7 +2366,7 @@ impl Tab for Rig2d {
         self.doc = Some(doc);
         self.sel = Sel::None;
         self.dirty = true;
-        self.fit_next = true;
+        self.view.request_fit();
         self.mode = Mode::Setup;
         self.scenario();
     }
@@ -2413,7 +2398,7 @@ impl Rig2d {
         self.doc = Some(doc);
         self.sel = Sel::None;
         self.dirty = true;
-        self.fit_next = true;
+        self.view.request_fit();
         self.t = 0.0;
         self.mode = Mode::Setup;
         bump_rev();

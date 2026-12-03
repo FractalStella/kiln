@@ -70,7 +70,7 @@ impl Rig2d {
         let (Some(doc), Some(pose)) = (&self.doc, &self.pose) else { return };
         let animate = self.mode == Mode::Animate;
         let n = v.len();
-        let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.zoom);
+        let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.view.zoom);
         let wts: Vec<f32> = (0..n)
             .map(|k| {
                 if k == best {
@@ -164,7 +164,7 @@ impl Rig2d {
         }
         let hover_v = hover.and_then(|p| self.nearest_vert(origin, p, id));
         let active = if matches!(self.drag, Some(Drag::Mesh(_))) { self.x.mesh.active } else { hover_v };
-        let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.zoom);
+        let (soft, curve, zoom) = (self.soft, self.x.soft_curve, self.view.zoom);
         for (k, q) in s.iter().enumerate() {
             let wgt = match active {
                 Some(a) if a == k => 1.0,

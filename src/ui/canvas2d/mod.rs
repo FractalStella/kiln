@@ -75,9 +75,17 @@ impl View2D {
         z.clamp(self.min, self.max)
     }
     pub fn fit(&mut self, rect: Rect, size: Vec2, margin: f32) {
-        let z = ((rect.width() - margin * 2.0) / size.x).min((rect.height() - margin * 2.0) / size.y);
-        self.zoom = if z.is_finite() { self.clamp(if self.snap_zoom && z >= 1.0 { z.floor() } else { z }) } else { self.zoom };
-        self.pan = Vec2::ZERO;
+        self.fit_frac(rect, size, margin, 1.0);
+    }
+    pub fn fit_frac(&mut self, rect: Rect, size: Vec2, margin: f32, frac: f32) {
+        let z = ((rect.width() - margin * 2.0) / size.x).min((rect.height() - margin * 2.0) / size.y) * frac;
+        if z.is_finite() {
+            self.zoom = self.clamp(if self.snap_zoom && z >= 1.0 { z.floor() } else { z });
+        }
+        self.pan = match self.anchor {
+            Anchor::Center => Vec2::ZERO,
+            Anchor::TopLeft => (rect.size() - size * self.zoom) / 2.0,
+        };
         self.fit_pending = false;
     }
     pub fn request_fit(&mut self) {

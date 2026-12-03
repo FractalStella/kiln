@@ -497,7 +497,7 @@ impl Rig2d {
             Tool::Hole => {
                 if let (Some(a), Some(b), Some(id)) = (self.ext_ui.drag0.take(), self.ext_ui.cursor, self.sel_node()) {
                     let r = (b[0] - a[0]).hypot(b[1] - a[1]);
-                    if r * self.zoom > 6.0 {
+                    if r * self.view.zoom > 6.0 {
                         self.make_hole(id, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], Some(b));
                     } else {
                         self.make_hole(id, a, None);
@@ -507,7 +507,7 @@ impl Rig2d {
             Tool::Liquid => {
                 if let Some(s) = self.ext_ui.liq_start.take() {
                     let e = self.ext_ui.liq_draft.last().copied().unwrap_or(s);
-                    if (s[0] - e[0]).hypot(s[1] - e[1]) * self.zoom > 10.0 {
+                    if (s[0] - e[0]).hypot(s[1] - e[1]) * self.view.zoom > 10.0 {
                         self.ext_ui.liq_draft = vec![s, e];
                         self.finish_liquid();
                     } else {
@@ -518,7 +518,7 @@ impl Rig2d {
             Tool::Mask => match self.ext_ui.mask_kind {
                 MaskKind::Freehand => {
                     let pts = std::mem::take(&mut self.ext_ui.mask_draft);
-                    let s = masks::simplify(&pts, 2.5 / self.zoom);
+                    let s = masks::simplify(&pts, 2.5 / self.view.zoom);
                     if s.len() >= 3 {
                         self.add_mask_shape(Shape::Polygon(s));
                     }
@@ -526,7 +526,7 @@ impl Rig2d {
                 MaskKind::Ellipse => {
                     if let (Some(a), Some(b)) = (self.ext_ui.drag0.take(), self.ext_ui.cursor) {
                         let (rx, ry) = ((b[0] - a[0]).abs() / 2.0, (b[1] - a[1]).abs() / 2.0);
-                        if rx * self.zoom > 3.0 && ry * self.zoom > 3.0 {
+                        if rx * self.view.zoom > 3.0 && ry * self.view.zoom > 3.0 {
                             self.add_mask_shape(Shape::Ellipse { c: [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0], rx, ry, rot: 0.0 });
                         }
                     }
@@ -581,10 +581,10 @@ impl Rig2d {
                                 let pts: Vec<Pos2> = sk.iter().map(|q| s(apply(&mat, q[0], q[1]))).collect();
                                 painter.add(egui::Shape::line(pts.clone(), Stroke::new(1.0, c)));
                                 if let Some(f) = pts.first() {
-                                    painter.circle_stroke(*f, radius * self.zoom, st);
+                                    painter.circle_stroke(*f, radius * self.view.zoom, st);
                                 }
                                 if let Some(l) = pts.last() {
-                                    painter.circle_stroke(*l, radius * self.zoom, st);
+                                    painter.circle_stroke(*l, radius * self.view.zoom, st);
                                 }
                             }
                         }
@@ -662,11 +662,11 @@ impl Rig2d {
                     if !u.mask_draft.is_empty() {
                         painter.add(egui::Shape::line(
                             u.mask_draft.iter().map(|q| s(*q)).collect(),
-                            Stroke::new((u.brush_r * 2.0 * self.zoom).max(1.0), Color32::from_rgba_unmultiplied(255, 138, 42, 90)),
+                            Stroke::new((u.brush_r * 2.0 * self.view.zoom).max(1.0), Color32::from_rgba_unmultiplied(255, 138, 42, 90)),
                         ));
                     }
                     if let Some(h) = hover {
-                        painter.circle_stroke(h, u.brush_r * self.zoom, Stroke::new(1.0, accent));
+                        painter.circle_stroke(h, u.brush_r * self.view.zoom, Stroke::new(1.0, accent));
                     }
                 }
                 _ => {}

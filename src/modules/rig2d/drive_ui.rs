@@ -842,7 +842,7 @@ impl Rig2d {
     fn handle_geom(&self, origin: Pos2, d: &Drive) -> Option<(Rect, Rect)> {
         let (doc, pose) = (self.doc.as_ref()?, self.pose.as_ref()?);
         let c = self.w2s(origin, d.handle_world(doc, pose));
-        let r = d.size * self.zoom;
+        let r = d.size * self.view.zoom;
         let body = if d.two_d { Rect::from_center_size(c, vec2(r * 2.0, r * 2.0)) } else { Rect::from_center_size(c, vec2(r * 2.0, 22.0)) };
         let chip = Rect::from_min_size(body.left_top() - vec2(0.0, 18.0), vec2(body.width().max(70.0), 16.0));
         Some((body, chip))
@@ -925,7 +925,7 @@ impl Rig2d {
                         }
                     }
                     DDrag::Move(id) => {
-                        let delta = resp.drag_delta() / self.zoom;
+                        let delta = resp.drag_delta() / self.view.zoom;
                         self.drive_edit(id, |d| {
                             d.pos[0] += delta.x;
                             d.pos[1] -= delta.y;

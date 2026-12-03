@@ -634,7 +634,7 @@ pub fn light_interact(app: &mut Rig2d, ui: &egui::Ui, resp: &egui::Response, ori
         let d = app.doc.as_ref().unwrap();
         vec2(d.width as f32, d.height as f32)
     };
-    let z = app.zoom;
+    let z = app.view.zoom;
     let scr = |l: [f32; 2]| origin + vec2(l[0] * dsz.x, l[1] * dsz.y) * z;
     if resp.drag_started() {
         if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
@@ -667,7 +667,7 @@ pub fn light_overlay(app: &Rig2d, painter: &egui::Painter, origin: Pos2) {
     let d = app.doc.as_ref().unwrap();
     let dsz = vec2(d.width as f32, d.height as f32);
     for (_, l, label) in hs {
-        let p = origin + vec2(l[0] * dsz.x, l[1] * dsz.y) * app.zoom;
+        let p = origin + vec2(l[0] * dsz.x, l[1] * dsz.y) * app.view.zoom;
         let c = Color32::from_rgb(255, 230, 120);
         painter.circle_stroke(p, 12.0, Stroke::new(2.0, c));
         painter.circle_filled(p, 3.5, c);

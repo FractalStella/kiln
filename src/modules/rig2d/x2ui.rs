@@ -1178,7 +1178,7 @@ impl Rig2d {
                     format!("{:.0}%", lv.w * 100.0)
                 };
                 painter.text(
-                    t1 + vec2(p.rx * self.zoom + 8.0, -8.0),
+                    t1 + vec2(p.rx * self.view.zoom + 8.0, -8.0),
                     egui::Align2::LEFT_BOTTOM,
                     label,
                     egui::FontId::proportional(12.0),
@@ -1201,7 +1201,7 @@ impl Rig2d {
                 }
                 if let Some(nm) = nm {
                     painter.text(
-                        t1 + vec2(p.rx * self.zoom + 8.0, 6.0),
+                        t1 + vec2(p.rx * self.view.zoom + 8.0, 6.0),
                         egui::Align2::LEFT_TOP,
                         nm,
                         egui::FontId::proportional(11.0),
