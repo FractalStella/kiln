@@ -242,6 +242,8 @@ impl Engine {
             cursor: 0,
             hover: (0, 0, None),
             check_msg: None,
+            tokens: vec![],
+            tokens_hash: 0,
         }
     }
     pub(super) fn res_of(&self, p: &Path) -> String {
@@ -966,6 +968,8 @@ impl Engine {
             text: f.text.clone(),
             cursor: f.cursor,
             diags: f.diags.clone(),
+            tokens: f.tokens.clone(),
+            tokens_hash: f.tokens_hash,
             folds: folds.clone(),
             marks: marks.clone(),
             breakpoints: bps,

@@ -181,6 +181,32 @@ pub fn offset(text: &str, line: u32, units: u32) -> usize {
     text.len()
 }
 
+/// Where a completion answer still fits what is on screen: the start of the word being typed and what has been typed of it.
+/// None when the person typed on or moved away since the question was asked. Shared by Code and Forge so both behave the same.
+pub fn completion_fit(open_text: &str, open_cursor: usize, asked_text: &str, asked_cursor: usize) -> Option<(usize, String)> {
+    use crate::ui::code::text::word_start;
+    let start = word_start(asked_text, asked_cursor);
+    let same_before = open_text.chars().take(start).eq(asked_text.chars().take(start));
+    if !same_before || open_cursor < start || word_start(open_text, open_cursor) != start {
+        return None;
+    }
+    Some((start, open_text.chars().skip(start).take(open_cursor - start).collect()))
+}
+
+/// Applies extra edits (such as added using lines) and keeps the caret on the same line and column as the text above it grows.
+pub fn apply_extra(text: &str, cursor: usize, edits: &[Edit]) -> (String, usize) {
+    use crate::ui::code::text::{char_idx, line_col};
+    let (line, col) = line_col(text, cursor);
+    let added: usize = edits
+        .iter()
+        .filter(|e| (e.to.0 as usize) < line)
+        .map(|e| e.text.matches('\n').count().saturating_sub((e.to.0 - e.from.0) as usize))
+        .sum();
+    let new_text = apply(text, edits);
+    let at = char_idx(&new_text, line + added, col);
+    (new_text, at)
+}
+
 pub fn apply(text: &str, edits: &[Edit]) -> String {
     let mut spans: Vec<(usize, usize, usize, &str)> = edits
         .iter()

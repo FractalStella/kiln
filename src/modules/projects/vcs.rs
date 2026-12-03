@@ -17,6 +17,7 @@ pub struct FileState {
 }
 
 pub fn file_states(p: &Path) -> Vec<FileState> {
+    crate::modules::engine::newgame::tidy_git_once(p);
     let Ok(repo) = Repository::open(p) else { return vec![] };
     let mut o = StatusOptions::new();
     o.include_untracked(true).recurse_untracked_dirs(true).renames_head_to_index(true);

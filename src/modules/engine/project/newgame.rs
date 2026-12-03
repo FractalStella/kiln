@@ -262,3 +262,19 @@ pub fn enable_plugin(game: &Path, dir: &str) -> bool {
     }
     crate::util::save_file(&file, lines.join("\n") + "\n").is_ok()
 }
+
+static TIDIED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+
+/// Once per run, for any Godot project whose git status is read: keep Kiln's own and personal files out of git, so they never show up as changes.
+pub fn tidy_git_once(game: &Path) {
+    if !game.join("project.godot").is_file() || !game.join(".git").exists() {
+        return;
+    }
+    let Ok(mut done) = TIDIED.lock() else { return };
+    if done.iter().any(|p| p == game) {
+        return;
+    }
+    done.push(game.to_path_buf());
+    drop(done);
+    keep_generated_out_of_git(game);
+}

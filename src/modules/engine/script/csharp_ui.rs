@@ -32,6 +32,8 @@ pub(crate) struct CsState {
     reload_wanted: bool,
     reload_told: bool,
     reselect: Option<(String, String)>,
+    tok_due: Option<(u64, Instant)>,
+    tok_asked: Option<u64>,
 }
 
 pub(super) fn needs_reload(loaded: Option<u64>, built: &csharp::Built) -> bool {
@@ -489,7 +491,30 @@ impl Engine {
         if active_cs {
             self.cs_server(ctx);
         }
+        let current: Option<(PathBuf, u64)> = self
+            .center
+            .checked_sub(1)
+            .and_then(|i| self.open_files.get(i))
+            .filter(|f| is_cs_path(&f.path))
+            .map(|f| (f.path.clone(), crate::ui::code::text::hash_of(&f.text)));
+        let ask_tokens: Option<(PathBuf, u64)> = current.filter(|(_, h)| {
+            let due = match self.xf.x.cs.tok_due {
+                Some((old, at)) if old == *h => at.elapsed() > Duration::from_millis(400),
+                _ => {
+                    self.xf.x.cs.tok_due = Some((*h, Instant::now()));
+                    false
+                }
+            };
+            let current_hash = self.open_files.iter().find(|f| is_cs_path(&f.path)).map_or(0, |f| f.tokens_hash);
+            due && current_hash != *h && self.xf.x.cs.tok_asked != Some(*h)
+        });
         let Some(server) = &mut self.xf.x.cs.server else { return };
+        if let Some((path, h)) = ask_tokens {
+            if server.ready() {
+                self.xf.x.cs.tok_asked = Some(h);
+                server.semantic_tokens(&path, h);
+            }
+        }
         let replies = server.poll();
         let fresh = !std::mem::take(&mut server.fresh_marks).is_empty();
         if server.busy() {
@@ -508,12 +533,7 @@ impl Engine {
             Reply::Completion { file, text, cursor, items } => {
                 let Some(i) = self.open_files.iter().position(|f| f.path == file) else { return };
                 let f = &self.open_files[i];
-                let start = word_start(&text, cursor);
-                let same_before = f.text.chars().take(start).eq(text.chars().take(start));
-                if !same_before || f.cursor < start || word_start(&f.text, f.cursor) != start {
-                    return;
-                }
-                let typed: String = f.text.chars().skip(start).take(f.cursor - start).collect();
+                let Some((start, typed)) = server::completion_fit(&f.text, f.cursor, &text, cursor) else { return };
                 let list = server::narrow(&items, &typed, SHOWN);
                 self.xf.x.cs.pool = Some((file, start, items));
                 let mut open = self.open_files.remove(i);
@@ -524,14 +544,8 @@ impl Engine {
             Reply::Extra { file, edits } => {
                 let Some(i) = self.open_files.iter().position(|f| f.path == file) else { return };
                 let f = &mut self.open_files[i];
-                let (line, col) = line_col(&f.text, f.cursor);
-                let added: usize = edits
-                    .iter()
-                    .filter(|e| (e.to.0 as usize) < line)
-                    .map(|e| e.text.matches('\n').count().saturating_sub((e.to.0 - e.from.0) as usize))
-                    .sum();
-                f.text = server::apply(&f.text, &edits);
-                let cursor = char_idx(&f.text, line + added, col);
+                let (new_text, cursor) = server::apply_extra(&f.text, f.cursor, &edits);
+                f.text = new_text;
                 f.cursor = cursor;
                 self.pending_sel = Some((cursor, cursor));
                 ctx.request_repaint();
@@ -598,7 +612,20 @@ impl Engine {
                 }
             }
             Reply::Failed { what, message } => notify(Level::Warn, format!("C# could not {what}: {message}")),
-            Reply::Places { .. } | Reply::Symbols { .. } | Reply::Tokens { .. } => {}
+            Reply::Tokens { file, hash, spans } => {
+                if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file && crate::ui::code::text::hash_of(&f.text) == hash) {
+                    f.tokens = spans
+                        .iter()
+                        .filter_map(|(line, a, b, kind)| {
+                            let col = crate::ui::code::highlight::token_colour(kind)?;
+                            Some((char_idx(&f.text, *line as usize, *a as usize), char_idx(&f.text, *line as usize, *b as usize), col))
+                        })
+                        .collect();
+                    f.tokens_hash = hash;
+                    ctx.request_repaint();
+                }
+            }
+            Reply::Places { .. } | Reply::Symbols { .. } => {}
         }
     }
 

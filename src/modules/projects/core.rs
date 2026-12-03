@@ -169,6 +169,7 @@ pub fn fill_git(p: &mut Project) {
 }
 
 pub fn changes(path: &Path) -> Vec<(char, String)> {
+    crate::modules::engine::newgame::tidy_git_once(path);
     let Ok(repo) = Repository::open(path) else { return vec![] };
     let mut o = StatusOptions::new();
     o.include_untracked(true).recurse_untracked_dirs(true).renames_head_to_index(true);

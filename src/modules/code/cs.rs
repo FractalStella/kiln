@@ -253,26 +253,15 @@ impl Code {
             Reply::Hover { key, text, .. } => self.hover = Some((key, text)),
             Reply::Completion { file, text, cursor, items } => {
                 let Some(d) = self.docs.get(self.cur).filter(|d| d.path == file) else { return };
-                let start = word_start(&text, cursor);
-                let same_before = d.text.chars().take(start).eq(text.chars().take(start));
-                if !same_before || d.cursor < start || word_start(&d.text, d.cursor) != start {
-                    return;
-                }
-                let typed: String = d.text.chars().skip(start).take(d.cursor - start).collect();
+                let Some((start, typed)) = server::completion_fit(&d.text, d.cursor, &text, cursor) else { return };
                 let list = server::narrow(&items, &typed, SHOWN);
                 self.pool = Some((file, start, items));
                 self.show_comp(start, &typed, list);
             }
             Reply::Extra { file, edits } => {
                 let Some(d) = self.docs.iter_mut().find(|d| d.path == file) else { return };
-                let (line, col) = line_col(&d.text, d.cursor);
-                let added: usize = edits
-                    .iter()
-                    .filter(|e| (e.to.0 as usize) < line)
-                    .map(|e| e.text.matches('\n').count().saturating_sub((e.to.0 - e.from.0) as usize))
-                    .sum();
-                d.text = server::apply(&d.text, &edits);
-                let at = char_idx(&d.text, line + added, col);
+                let (new_text, at) = server::apply_extra(&d.text, d.cursor, &edits);
+                d.text = new_text;
                 d.cursor = at;
                 d.select = Some((at, at));
             }

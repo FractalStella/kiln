@@ -210,6 +210,8 @@ pub(super) struct OpenFile {
     pub cursor: usize,
     pub hover: (u64, usize, Option<String>),
     pub check_msg: Option<String>,
+    pub tokens: Vec<(usize, usize, egui::Color32)>,
+    pub tokens_hash: u64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
