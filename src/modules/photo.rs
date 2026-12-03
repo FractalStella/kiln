@@ -45,9 +45,7 @@ pub struct PhotoTab {
     sel: usize,
     tool: Tool,
     held: Held,
-    zoom: f32,
-    pan: egui::Vec2,
-    fit: bool,
+    view: crate::ui::canvas2d::View2D,
     colour: [u8; 3],
     width: f32,
     words: String,
@@ -75,9 +73,11 @@ impl Default for PhotoTab {
             sel: 0,
             tool: Tool::Move,
             held: Held::None,
-            zoom: 1.0,
-            pan: egui::Vec2::ZERO,
-            fit: true,
+            view: {
+                let mut v = crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::Center, 1.0, 0.02, 40.0);
+                v.request_fit();
+                v
+            },
             colour: [232, 72, 56],
             width: 6.0,
             words: "Text".into(),
@@ -148,7 +148,7 @@ impl PhotoTab {
         let Some(step) = from.pop() else { return };
         to.push(now);
         if (step.doc.w, step.doc.h) != (self.doc.w, self.doc.h) {
-            self.fit = true;
+            self.view.request_fit();
         }
         self.doc = step.doc;
         self.adjust = step.adjust;
@@ -169,7 +169,7 @@ impl PhotoTab {
         self.sel = self.doc.add(Layer::new(name, image, x, y));
         self.tool = Tool::Move;
         if first {
-            self.fit = true;
+            self.view.request_fit();
         }
     }
     fn open_file(&mut self, path: &std::path::Path) -> bool {
@@ -299,7 +299,7 @@ impl PhotoTab {
     fn apply_crop(&mut self) {
         if let Some((lo, hi)) = self.crop.take() {
             self.doc.crop(lo.x.round() as i32, lo.y.round() as i32, (hi.x - lo.x).round() as u32, (hi.y - lo.y).round() as u32);
-            self.fit = true;
+            self.view.request_fit();
             self.tool = Tool::Move;
         }
     }
@@ -356,23 +356,13 @@ impl PhotoTab {
             return;
         }
         let (dw, dh) = (self.doc.w as f32, self.doc.h as f32);
-        if self.fit && rect.width() > 40.0 {
-            self.zoom = ((rect.width() - 40.0) / dw).min((rect.height() - 40.0) / dh).clamp(0.02, 8.0);
-            self.pan = egui::Vec2::ZERO;
-            self.fit = false;
+        if self.view.fit_pending && rect.width() > 40.0 {
+            self.view.fit(rect, vec2(dw, dh), 20.0);
+            self.view.zoom = self.view.zoom.min(8.0);
         }
-        if resp.hovered() {
-            let (scroll, at) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
-            if scroll != 0.0
-                && let Some(at) = at
-            {
-                let before = self.zoom;
-                self.zoom = (self.zoom * (1.0 + scroll * 0.002)).clamp(0.02, 40.0);
-                self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - rect.center(), before, self.zoom);
-            }
-        }
-        let zoom = self.zoom;
-        let origin = rect.center() + self.pan - vec2(dw, dh) * zoom * 0.5;
+        let panning = self.view.input(ui, &resp, rect);
+        let zoom = self.view.zoom;
+        let origin = self.view.origin(rect, vec2(dw, dh));
         let to_screen = |v: egui::Vec2| origin + v * zoom;
         let to_doc = |q: Pos2| (q - origin) / zoom;
         let page = Rect::from_min_size(origin, vec2(dw, dh) * zoom);
@@ -430,8 +420,10 @@ impl PhotoTab {
         if resp.drag_started()
             && let Some(at) = ui.input(|i| i.pointer.press_origin())
         {
-            let middle = resp.dragged_by(egui::PointerButton::Middle) || resp.dragged_by(egui::PointerButton::Secondary);
-            self.held = if middle {
+            let middle = resp.dragged_by(egui::PointerButton::Secondary);
+            self.held = if panning {
+                Held::None
+            } else if middle {
                 Held::Pan
             } else {
                 match self.tool {
@@ -493,7 +485,7 @@ impl PhotoTab {
             && let Some(q) = pointer
         {
             match &mut self.held {
-                Held::Pan => self.pan += resp.drag_delta(),
+                Held::Pan => self.view.pan += resp.drag_delta(),
                 Held::Layer(k, x, y) => {
                     if let Some(start) = ui.input(|i| i.pointer.press_origin()) {
                         let d = (q - start) / zoom;
@@ -737,11 +729,11 @@ impl PhotoTab {
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "Turn left").clicked() {
                 self.doc.turn(false);
-                self.fit = true;
+                self.view.request_fit();
             }
             if crate::theme::btn(ui, "Turn right").clicked() {
                 self.doc.turn(true);
-                self.fit = true;
+                self.view.request_fit();
             }
             if crate::theme::btn(ui, "Flip ↔").clicked() {
                 self.doc.flip(true);
@@ -1049,7 +1041,7 @@ impl Tab for PhotoTab {
             self.crop = None;
         }
         if fit {
-            self.fit = true;
+            self.view.request_fit();
         }
         self.quality = quality;
         self.todo.extend(todo);
