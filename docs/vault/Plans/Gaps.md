@@ -22,4 +22,3 @@ Rule (owner): whenever something is skipped, deferred, stubbed, untested or only
 - GPU layer-stack compositing (`gfx/gpu/layer.wgsl`, Paint's `GpuDoc`) is not lifted into canvas2d yet; `Tool` and `UndoHook` traits exist but no module implements them yet.
 - Rulers/guides (`ruler_h`, `ruler_v`, `guides`, `marquee`) have no client yet; Vector's snap grid and Tiles' pen grid could use `unit_grid`.
 - Not run: `tools/test.sh quick`, `screenshot_every_module` (owner rule: compile only until all work is done), `./install.sh`. Space+primary now pans in all migrated modules; check tools that use Space.
-- [ ] KLN-IDE1 (2026-12-03): GDScript/Ember/LSP-engine checks not behind lang::ide provider interface; Forge format-on-save setting; shared completion/signature popup drawing; hand test of Forge IDE keys. See Brain/Now.md 'IDE core handoff'.

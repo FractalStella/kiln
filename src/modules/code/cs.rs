@@ -289,38 +289,15 @@ impl Code {
 
     pub(super) fn cs_popups(&mut self, ctx: &egui::Context, caret: Option<egui::Pos2>) {
         if let (Some(c), Some(at)) = (self.comp.clone(), caret) {
-            let mut pick: Option<usize> = None;
-            egui::Area::new(egui::Id::new("code_comp")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
-                theme::card().show(ui, |ui| {
-                    ui.set_max_width(420.0);
-                    egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                        for (i, s) in c.items.iter().enumerate() {
-                            let text = RichText::new(format!("{}  {}", s.kind, s.label)).monospace().size(12.0);
-                            let r = ui.selectable_label(i == c.sel, text);
-                            if i == c.sel {
-                                r.scroll_to_me(None);
-                            }
-                            let r = if s.detail.is_empty() { r } else { r.on_hover_text(&s.detail) };
-                            if r.clicked() {
-                                pick = Some(i);
-                            }
-                        }
-                    });
-                });
-            });
-            if let Some(i) = pick {
+            let rows: Vec<(char, &str, &str)> = c.items.iter().map(|s| (s.kind, s.label.as_str(), s.detail.as_str())).collect();
+            if let Some(i) = crate::lang::ide::popups::completion_popup(ctx, egui::Id::new("code_comp"), at, &rows, c.sel) {
                 if let Some(c) = &mut self.comp {
                     c.sel = i;
                 }
                 self.accept_comp();
             }
         } else if let (Some(sig), Some(at)) = (self.with_ide(|ide, c| ide.signature(&*c)), caret) {
-            egui::Area::new(egui::Id::new("code_sig")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
-                theme::card().show(ui, |ui| {
-                    ui.set_max_width(520.0);
-                    ui.label(RichText::new(sig).monospace().size(12.0).color(theme::BONE2));
-                });
-            });
+            crate::lang::ide::popups::signature_card(ctx, egui::Id::new("code_sig"), at, &sig);
         }
         self.with_ide(|ide, c| ide.popups(ctx, c, caret));
     }

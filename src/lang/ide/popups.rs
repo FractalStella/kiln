@@ -199,3 +199,49 @@ fn show_lines(ui: &mut egui::Ui, p: &Peek) {
         ui.label(RichText::new(l).monospace().size(12.0).color(if here { theme::BONE } else { theme::BONE3 }));
     }
 }
+
+pub fn kind_colour(kind: char) -> egui::Color32 {
+    match kind {
+        'f' | 'm' => egui::Color32::from_rgb(235, 220, 170),
+        'p' | 'v' => theme::BONE,
+        's' => egui::Color32::from_rgb(190, 150, 230),
+        't' => egui::Color32::from_rgb(110, 175, 240),
+        'k' => egui::Color32::from_rgb(240, 140, 90),
+        _ => theme::BONE2,
+    }
+}
+
+pub fn completion_window(sel: usize, len: usize) -> std::ops::Range<usize> {
+    let from = sel.saturating_sub(5);
+    from..(from + 10).min(len)
+}
+
+pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows: &[(char, &str, &str)], sel: usize) -> Option<usize> {
+    let mut chosen = None;
+    egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.set_min_width(280.0);
+            for k in completion_window(sel, rows.len()) {
+                let (kind, label, _) = rows[k];
+                let text = RichText::new(format!("{kind}  {label}")).monospace().color(kind_colour(kind));
+                if ui.selectable_label(k == sel, text).clicked() {
+                    chosen = Some(k);
+                }
+            }
+            if let Some((_, _, detail)) = rows.get(sel) {
+                ui.separator();
+                ui.label(RichText::new(*detail).size(12.0).color(theme::BONE3));
+            }
+        });
+    });
+    chosen
+}
+
+pub fn signature_card(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, text: &str) {
+    egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).interactable(false).show(ctx, |ui| {
+        theme::card().show(ui, |ui| {
+            ui.set_max_width(520.0);
+            ui.label(RichText::new(text).monospace().size(12.0).color(theme::BONE2));
+        });
+    });
+}

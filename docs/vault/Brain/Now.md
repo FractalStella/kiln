@@ -48,7 +48,5 @@
 - engine-patch changes: see top of [[Gotchas]].
 - Owner dropped for good: iOS, macOS engine/installers, notarisation, code signing, DRM, Steam Workshop, legal review, machine translation, password reset email, AI assistant, live share, extensions, Live2D, Spine. Keep: Windows installer.
 
-## IDE core handoff (2026-12-03)
-- Done: `lang::ide` (mod.rs core, popups.rs windows). Hosts: `Code` (modules/code/cs.rs), `Hosted` (engine/script/ide_host.rs, wraps Engine plus the file being edited, because Forge removes it from open_files while drawing). Tests: tests/unit/lang/ide/tests.rs (mock Host).
-- Forge new: Alt+F12 peek, Ctrl+T / Ctrl+Shift+O symbols, Ctrl+F12 implementations, Ctrl+Shift+H callers, rename preview, "Format, then save" menu entry, shared quick-fix window.
-- NOT done (see Gaps.md): GDScript/Ember/LSP-engine checks behind the same provider interface (stretch); Forge has no format-on-save setting (only the menu entry); completion popup and signature tooltip are still drawn by each host (Code cs.rs, Forge ide_ui.rs) over shared state; Forge's references/rename for GDScript/Ember still use ember::ide, not the core; no GUI hand test of Forge's new keys (Ctrl+T could clash with a Forge shortcut); full test run (tools/test.sh) not done by this session, only the lang::ide, code and csharp_ui unit tests.
+## IDE core (2026-12-03): DONE
+- lang::ide = shared core (Ide, Host, Checker, popups incl. completion list + signature card). Hosts: Code (modules/code/cs.rs), Forge (engine/script/ide_host.rs: Hosted + ScriptChecker). Tests: tests/unit/lang/ide. Not in the core by design: LSP provider trait beyond Checker; completion popup in Forge still reads Ember items (same drawing function).

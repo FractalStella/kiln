@@ -725,11 +725,7 @@ impl Engine {
             f.lint_at = Instant::now();
             let engine_sent: bool = self.request_engine_lint(&f.path, f.kind, &f.text, false);
             if !(engine_sent && self.engine_lint_trusted()) {
-                let lint_options = super::lint_settings::options_for(self.project().as_deref(), &f.path);
-                f.diags = ide::lint_with(&f.text, style, &self.db, &self.project_classes, &lint_options);
-                if let Some(project) = self.project() {
-                    f.diags.extend(super::engine_lint::kiln_extra_diags(&project, &f.path, &f.text));
-                }
+                f.diags = crate::lang::ide::Checker::check(&mut super::ide_host::ScriptChecker { eng: self, style }, &f.path, &f.text);
             }
             if let Some(m) = &f.check_msg {
                 if f.diags.iter().all(|d| d.warn) {
@@ -1094,31 +1090,8 @@ impl Engine {
         }
         if let (Some(cp), Some(caret)) = (&mut f.comp, res.caret) {
             let at = caret + vec2(0.0, 2.0);
-            let mut chosen: Option<usize> = None;
-            egui::Area::new(id.with("comp")).order(egui::Order::Foreground).fixed_pos(at).show(&ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_min_width(280.0);
-                    let from = cp.sel.saturating_sub(5);
-                    for (k, it) in cp.items.iter().enumerate().skip(from).take(10) {
-                        let col = match it.kind {
-                            'f' | 'm' => Color32::from_rgb(235, 220, 170),
-                            'p' | 'v' => theme::BONE,
-                            's' => Color32::from_rgb(190, 150, 230),
-                            't' => Color32::from_rgb(110, 175, 240),
-                            'k' => Color32::from_rgb(240, 140, 90),
-                            _ => theme::BONE2,
-                        };
-                        let r = ui.selectable_label(k == cp.sel, egui::RichText::new(format!("{}  {}", it.kind, it.label)).monospace().color(col));
-                        if r.clicked() {
-                            chosen = Some(k);
-                        }
-                    }
-                    if let Some(it) = cp.items.get(cp.sel) {
-                        ui.separator();
-                        ui.label(egui::RichText::new(&it.detail).size(12.0).color(theme::BONE3));
-                    }
-                });
-            });
+            let rows: Vec<(char, &str, &str)> = cp.items.iter().map(|it| (it.kind, it.label.as_str(), it.detail.as_str())).collect();
+            let chosen = crate::lang::ide::popups::completion_popup(&ctx, id.with("comp"), at, &rows, cp.sel);
             if let Some(k) = chosen {
                 cp.sel = k;
                 self.comp_accept = true;

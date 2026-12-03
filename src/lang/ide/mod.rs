@@ -1,4 +1,4 @@
-mod popups;
+pub mod popups;
 
 use crate::csharp::server::{self, FileEdits, Reply, Server, Spot, Suggestion};
 use crate::ember::Diag;
@@ -94,6 +94,24 @@ pub trait Host {
     fn openable(&self, file: &Path) -> bool {
         file.is_file()
     }
+}
+
+pub trait Checker {
+    fn check(&mut self, path: &Path, text: &str) -> Vec<Diag>;
+}
+
+pub struct ServerChecker<'a>(pub &'a Ide);
+
+impl Checker for ServerChecker<'_> {
+    fn check(&mut self, path: &Path, _text: &str) -> Vec<Diag> {
+        let key = Ide::key_of(path);
+        key.and_then(|k| self.0.servers.get(&k)).map(|s| s.marks(path).iter().map(diag_of).collect()).unwrap_or_default()
+    }
+}
+
+pub fn run_check(host: &mut dyn Host, checker: &mut dyn Checker, path: &Path, text: &str) {
+    let diags = checker.check(path, text);
+    host.set_diags(path, diags);
 }
 
 #[derive(Default)]

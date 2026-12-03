@@ -177,3 +177,19 @@ impl Engine {
         result
     }
 }
+
+pub(super) struct ScriptChecker<'a> {
+    pub eng: &'a Engine,
+    pub style: crate::ember::Style,
+}
+
+impl crate::lang::ide::Checker for ScriptChecker<'_> {
+    fn check(&mut self, path: &Path, text: &str) -> Vec<crate::ember::Diag> {
+        let options = super::lint_settings::options_for(self.eng.project().as_deref(), path);
+        let mut diags = crate::ember::ide::lint_with(text, self.style, &self.eng.db, &self.eng.project_classes, &options);
+        if let Some(project) = self.eng.project() {
+            diags.extend(super::engine_lint::kiln_extra_diags(&project, path, text));
+        }
+        diags
+    }
+}

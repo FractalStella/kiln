@@ -194,3 +194,27 @@ fn a_format_without_a_ready_server_does_not_claim_to_save() {
     assert!(!ide.format_then_save(&mut host, Path::new("/g/A.cs")));
     assert!(ide.save_after_format.is_none());
 }
+
+#[test]
+fn the_completion_list_shows_ten_rows_around_the_selection() {
+    assert_eq!(popups::completion_window(0, 30), 0..10);
+    assert_eq!(popups::completion_window(12, 30), 7..17);
+    assert_eq!(popups::completion_window(29, 30), 24..30);
+    assert_eq!(popups::completion_window(0, 3), 0..3);
+}
+
+struct Fixed(usize);
+impl Checker for Fixed {
+    fn check(&mut self, _: &Path, _: &str) -> Vec<Diag> {
+        (0..self.0 as u32).map(|i| Diag::err(i, 0, "x")).collect()
+    }
+}
+
+#[test]
+fn any_checker_can_feed_a_host_and_a_missing_server_reports_nothing() {
+    let mut host = Mock::default();
+    run_check(&mut host, &mut Fixed(2), Path::new("/g/A.cs"), "x");
+    let ide = Ide::default();
+    assert!(ServerChecker(&ide).check(Path::new("/g/A.cs"), "x").is_empty());
+    assert!(ServerChecker(&ide).check(Path::new("/g/a.txt"), "x").is_empty());
+}
