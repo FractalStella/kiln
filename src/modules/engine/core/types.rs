@@ -192,6 +192,10 @@ pub(super) enum EditorAct {
     TrimSpaces,
     IndentTabs,
     IndentSpaces,
+    Peek,
+    SymbolsFile,
+    SymbolsProject,
+    FormatSave,
 }
 
 pub(super) struct OpenFile {

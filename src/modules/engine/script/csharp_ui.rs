@@ -1,10 +1,10 @@
-use super::ide_ui::{char_idx, hash_of, line_col};
 use super::*;
 use crate::csharp::{
     self, install,
-    server::{self, Reply, Server, Suggestion},
+    server::Suggestion,
 };
 use crate::ember::{Diag, ide as eide};
+use crate::lang::ide::Ide;
 use eframe::egui::RichText;
 use std::sync::{Arc, Mutex};
 
@@ -15,14 +15,8 @@ pub(crate) struct CsState {
     pub has_ember: bool,
     pub ready: bool,
     pub setup: Option<csharp::Setup>,
-    server: Option<Server>,
-    pool: Option<(PathBuf, usize, Vec<Suggestion>)>,
-    shown: Vec<Suggestion>,
-    hover: Option<((u64, usize), Option<String>)>,
-    hover_asked: Option<(u64, usize)>,
-    signature: Option<(PathBuf, String)>,
-    signature_asked: Option<(PathBuf, u64, usize)>,
-    pub actions: Option<(PathBuf, Vec<Value>)>,
+    pub shown: Vec<Suggestion>,
+    pub ide: Ide,
     pub built: Arc<Mutex<Option<csharp::Built>>>,
     swap: Option<Option<PathBuf>>,
     pub build_wanted: bool,
@@ -32,8 +26,6 @@ pub(crate) struct CsState {
     reload_wanted: bool,
     reload_told: bool,
     reselect: Option<(String, String)>,
-    tok_due: Option<(u64, Instant)>,
-    tok_asked: Option<u64>,
 }
 
 pub(super) fn needs_reload(loaded: Option<u64>, built: &csharp::Built) -> bool {
@@ -46,9 +38,8 @@ pub(super) fn is_cs_path(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "cs")
 }
 
-use crate::ui::code::text::{ide_word as word_around, in_string_or_comment, word_start};
 
-fn item_of(s: &Suggestion) -> eide::Item2 {
+pub(super) fn item_of(s: &Suggestion) -> eide::Item2 {
     eide::Item2 { label: s.label.clone(), insert: s.insert.clone(), detail: s.detail.clone(), kind: s.kind }
 }
 
@@ -103,11 +94,7 @@ impl Engine {
             self.xf.x.cs.reload_wanted = false;
             self.xf.x.cs.reselect = None;
             self.xf.x.cs.loaded_exports = None;
-            self.xf.x.cs.server = None;
-            self.xf.x.cs.pool = None;
-            self.xf.x.cs.actions = None;
-            self.xf.x.cs.signature = None;
-            self.xf.x.cs.hover = None;
+            self.xf.x.cs.ide.reset();
         }
         if rebin {
             let launcher = if ready { self.xf.x.cs.setup.as_ref().and_then(|s| s.write_launcher().ok()) } else { None };
@@ -140,51 +127,20 @@ impl Engine {
         self.crash = Crash::default();
     }
 
-    fn cs_server(&mut self, ctx: &egui::Context) -> Option<&mut Server> {
-        if self.xf.x.cs.server.is_none() && self.xf.x.cs.is_cs {
-            let setup = self.xf.x.cs.setup.clone().filter(|s| s.ready())?;
-            let root = self.proj.clone()?;
-            let project = csharp::project_file(&root)?;
-            let wake = ctx.clone();
-            self.xf.x.cs.server = Some(Server::start(setup, root, project, move || wake.request_repaint()));
-        }
-        self.xf.x.cs.server.as_mut()
-    }
-
     pub(super) fn cs_status(&self) -> String {
         if !self.xf.x.cs.ready {
             return "C#: not installed. Settings, under Storage, can add it".into();
         }
-        self.xf.x.cs.server.as_ref().map_or_else(|| "C#: waiting".into(), |s| s.status())
+        self.xf.x.cs.ide.servers.get("csharp").map_or_else(|| "C#: waiting".into(), |s| s.status())
     }
 
     pub(super) fn cs_edit(&mut self, ctx: &egui::Context, f: &mut OpenFile) {
-        let Some(server) = self.cs_server(ctx) else {
-            f.diags.clear();
-            return;
-        };
-        server.sync(&f.path, &f.text);
-        f.diags = server
-            .marks(&f.path)
-            .iter()
-            .map(|m| {
-                let end = if m.end_line == m.line { m.end.max(m.col + 1) } else { m.col + 1 };
-                Diag {
-                    line: m.line,
-                    col: m.col,
-                    end,
-                    msg: if m.code.is_empty() { m.message.clone() } else { format!("{}: {}", m.code, m.message) },
-                    warn: m.severity > 1,
-                    code: None,
-                }
-            })
-            .collect();
+        let path = f.path.clone();
+        self.with_ide(Some(f), |ide, h| ide.sync_file(ctx, h, &path));
     }
 
     pub(super) fn cs_saved(&mut self, path: &Path) {
-        if let Some(s) = &mut self.xf.x.cs.server {
-            s.saved(path);
-        }
+        self.xf.x.cs.ide.saved(path);
         if is_cs_path(path)
             && self.xf.x.cs.ready
             && self.host.is_some()
@@ -273,201 +229,77 @@ impl Engine {
     }
 
     pub(super) fn cs_typed(&mut self, f: &mut OpenFile) {
-        let start = word_start(&f.text, f.cursor);
-        let typed: String = f.text.chars().skip(start).take(f.cursor - start).collect();
-        let (line, col) = line_col(&f.text, f.cursor);
-        let before: String = f.text.split('\n').nth(line).unwrap_or("").chars().take(col).collect();
-        let last = before.chars().last();
-        let dot = last == Some('.');
-        if !(dot || last.is_some_and(|c| c.is_alphanumeric() || c == '_'))
-            || in_string_or_comment(&before)
-            || typed.starts_with(|c: char| c.is_ascii_digit())
-        {
-            f.comp = None;
-            return;
-        }
-        let cached = self
-            .xf
-            .x
-            .cs
-            .pool
-            .as_ref()
-            .filter(|(p, s, _)| *p == f.path && *s == start && !typed.is_empty())
-            .map(|(_, _, items)| server::narrow(items, &typed, SHOWN));
-        match cached {
-            Some(list) => self.cs_show(f, start, &typed, list),
-            None => {
-                f.comp = None;
-                if let Some(s) = &mut self.xf.x.cs.server
-                    && (dot || !s.completing())
-                {
-                    s.sync(&f.path, &f.text);
-                    s.complete(&f.path, line, col, f.cursor, dot.then_some('.'));
-                }
-            }
-        }
+        self.with_ide(Some(f), |ide, h| ide.typed(h));
     }
 
     pub(super) fn cs_ask_completion(&mut self, f: &mut OpenFile) {
-        let (line, col) = line_col(&f.text, f.cursor);
-        if let Some(s) = &mut self.xf.x.cs.server {
-            s.sync(&f.path, &f.text);
-            s.complete(&f.path, line, col, f.cursor, None);
-        } else {
-            notify(Level::Info, self.cs_status());
-        }
-    }
-
-    fn cs_show(&mut self, f: &mut OpenFile, start: usize, typed: &str, list: Vec<Suggestion>) {
-        if list.is_empty() || (list.len() == 1 && list[0].insert == typed) {
-            f.comp = None;
-            return;
-        }
-        let items = list.iter().map(item_of).collect();
-        self.xf.x.cs.shown = list;
-        f.comp = Some(Comp { items, sel: 0, start, at: f.cursor });
+        self.with_ide(Some(f), |ide, h| ide.ask_completion(h));
     }
 
     pub(super) fn cs_accepted(&mut self, path: &Path, text: &str, index: usize) {
-        let Some(item) = self.xf.x.cs.shown.get(index).map(|s| s.raw.clone()) else { return };
-        self.xf.x.cs.pool = None;
-        if let Some(s) = &mut self.xf.x.cs.server {
-            s.sync(path, text);
-            s.resolve(path, &item);
-        }
+        let Some(raw) = self.xf.x.cs.shown.get(index).map(|s| s.raw.clone()) else { return };
+        self.xf.x.cs.ide.accepted(path, text, &raw);
     }
 
-    pub(super) fn cs_signature(&mut self, f: &OpenFile) -> Option<String> {
-        let (line, col) = line_col(&f.text, f.cursor);
-        let before: String = f.text.split('\n').nth(line).unwrap_or("").chars().take(col).collect();
-        let open = before.chars().fold(0i32, |n, c| match c {
-            '(' => n + 1,
-            ')' => n - 1,
-            _ => n,
-        });
-        if open <= 0 {
-            self.xf.x.cs.signature = None;
-            self.xf.x.cs.signature_asked = None;
-            return None;
-        }
-        let key = (f.path.clone(), hash_of(&f.text), f.cursor);
-        if self.xf.x.cs.signature_asked.as_ref() != Some(&key) {
-            if let Some(s) = &mut self.xf.x.cs.server
-                && s.ready()
-            {
-                s.sync(&f.path, &f.text);
-                s.signature(&f.path, line, col);
-                self.xf.x.cs.signature_asked = Some(key);
-            }
-        }
-        self.xf.x.cs.signature.as_ref().filter(|(p, _)| *p == f.path).map(|(_, t)| t.clone())
+    pub(super) fn cs_signature(&mut self, f: &mut OpenFile) -> Option<String> {
+        self.with_ide(Some(f), |ide, h| ide.signature(&*h))
     }
 
-    pub(super) fn cs_hover(&mut self, f: &OpenFile, index: usize) -> Option<String> {
-        let word = word_around(&f.text, index);
-        if word.is_empty() {
-            return None;
-        }
-        let key = (hash_of(&f.text), word_start(&f.text, index));
-        if self.xf.x.cs.hover_asked != Some(key) {
-            if let Some(s) = &mut self.xf.x.cs.server
-                && s.ready()
-            {
-                let (line, col) = line_col(&f.text, index);
-                s.hover(&f.path, line, col, key);
-                self.xf.x.cs.hover_asked = Some(key);
-            }
-        }
-        self.xf.x.cs.hover.as_ref().filter(|(k, _)| *k == key).and_then(|(_, t)| t.clone())
+    pub(super) fn cs_hover(&mut self, f: &mut OpenFile, index: usize) -> Option<String> {
+        self.with_ide(Some(f), |ide, h| ide.hover(&*h, index))
     }
 
-    pub(super) fn cs_definition(&mut self, f: &OpenFile, index: usize, tell: bool) {
-        if self.xf.x.cs.server.as_ref().is_none_or(|s| !s.ready()) {
-            self.show_symbol_docs(&f.text, index);
-            return;
-        }
-        let (line, col) = line_col(&f.text, index);
-        if let Some(s) = &mut self.xf.x.cs.server {
-            s.sync(&f.path, &f.text);
-            s.definition(&f.path, line, col, tell);
-        }
+    pub(super) fn cs_definition(&mut self, f: &mut OpenFile, index: usize, tell: bool) {
+        self.with_ide(Some(f), |ide, h| ide.definition(h, index, tell));
     }
-    pub(super) fn cs_references(&mut self, f: &OpenFile) {
-        let (line, col) = line_col(&f.text, f.cursor);
-        let word = word_around(&f.text, f.cursor);
-        if let Some(s) = &mut self.xf.x.cs.server {
-            s.sync(&f.path, &f.text);
-            s.references(&f.path, line, col, &word);
-        }
+
+    pub(super) fn cs_references(&mut self, f: &mut OpenFile) {
+        self.with_ide(Some(f), |ide, h| ide.references(h));
     }
-    pub(super) fn cs_format(&mut self, f: &OpenFile) {
-        let tab = 4;
-        match &mut self.xf.x.cs.server {
-            Some(s) if s.ready() => {
-                s.sync(&f.path, &f.text);
-                s.format(&f.path, tab);
-            }
-            _ => notify(Level::Info, self.cs_status()),
-        }
+
+    pub(super) fn cs_implementations(&mut self, f: &mut OpenFile) {
+        self.with_ide(Some(f), |ide, h| ide.implementations(h));
     }
-    pub(super) fn cs_fixes(&mut self, f: &OpenFile) {
-        let (line, col) = line_col(&f.text, f.cursor);
-        match &mut self.xf.x.cs.server {
-            Some(s) if s.ready() => {
-                s.sync(&f.path, &f.text);
-                s.actions(&f.path, line, col);
-            }
-            _ => notify(Level::Info, self.cs_status()),
-        }
+
+    pub(super) fn cs_callers(&mut self, f: &mut OpenFile) {
+        self.with_ide(Some(f), |ide, h| ide.callers(h));
+    }
+
+    pub(super) fn cs_peek(&mut self, f: &mut OpenFile) {
+        self.with_ide(Some(f), |ide, h| ide.peek_definition(h));
+    }
+
+    pub(super) fn cs_symbols(&mut self, project: bool) {
+        self.xf.x.cs.ide.open_symbols(project);
+    }
+
+    pub(super) fn cs_format(&mut self, f: &mut OpenFile) {
+        self.with_ide(Some(f), |ide, h| ide.format(h));
+    }
+
+    pub(super) fn cs_format_save(&mut self, f: &mut OpenFile) -> bool {
+        let path = f.path.clone();
+        self.with_ide(Some(f), |ide, h| ide.format_then_save(h, &path))
+    }
+
+    pub(super) fn cs_fixes(&mut self, f: &mut OpenFile) {
+        self.with_ide(Some(f), |ide, h| ide.quick_fixes(h));
     }
 
     pub(super) fn cs_rename(&mut self, path: &Path, old: &str, new: &str) {
         let Some(f) = self.open_files.iter().find(|f| f.path == path) else { return };
-        let (line, col) = line_col(&f.text, f.cursor);
-        if word_around(&f.text, f.cursor) != old {
+        if crate::ui::code::text::ide_word(&f.text, f.cursor) != old {
             notify(Level::Warn, "Put the cursor back on the name, then rename again");
             return;
         }
-        let (text, file) = (f.text.clone(), f.path.clone());
-        match &mut self.xf.x.cs.server {
-            Some(s) if s.ready() => {
-                s.sync(&file, &text);
-                s.rename(&file, line, col, new);
-            }
-            _ => notify(Level::Info, self.cs_status()),
-        }
+        self.with_ide(None, |ide, h| ide.rename_to(h, new));
     }
 
-    fn cs_apply_files(&mut self, edits: server::FileEdits) -> usize {
-        let root = self.proj.clone();
-        let mut changed = 0;
-        for (file, list) in edits {
-            if list.is_empty() || !root.as_ref().is_some_and(|r| file.starts_with(r)) {
-                continue;
-            }
-            if let Some(i) = self.open_files.iter().position(|f| f.path == file) {
-                let mut open = self.open_files.remove(i);
-                open.text = server::apply(&open.text, &list);
-                self.save_open_file(&mut open);
-                self.open_files.insert(i, open);
-                changed += 1;
-            } else if let Ok(text) = std::fs::read_to_string(&file) {
-                let next = server::apply(&text, &list);
-                if next != text {
-                    match crate::project::write_bytes_atomic(&file, next.as_bytes()) {
-                        Ok(()) => {
-                            self.record_text(&file, &text, &next);
-                            changed += 1;
-                        }
-                        Err(e) => notify(Level::Error, format!("Could not change {}: {e}", file.display())),
-                    }
-                }
-            }
-        }
-        changed
+    pub(super) fn cs_popups(&mut self, ctx: &egui::Context) {
+        self.with_ide(None, |ide, h| ide.popups(ctx, h, None));
     }
 
-    pub(super) fn cs_tick(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
+    pub(super) fn cs_tick(&mut self, ctx: &egui::Context) {
         self.cs_refresh();
         if self.xf.x.cs.swap.is_some() {
             self.cs_swap_engine();
@@ -487,192 +319,7 @@ impl Engine {
             return;
         }
         self.cs_follow_builds(ctx);
-        let active_cs = self.open_files.iter().any(|f| is_cs_path(&f.path));
-        if active_cs {
-            self.cs_server(ctx);
-        }
-        let current: Option<(PathBuf, u64)> = self
-            .center
-            .checked_sub(1)
-            .and_then(|i| self.open_files.get(i))
-            .filter(|f| is_cs_path(&f.path))
-            .map(|f| (f.path.clone(), crate::ui::code::text::hash_of(&f.text)));
-        let ask_tokens: Option<(PathBuf, u64)> = current.filter(|(_, h)| {
-            let due = match self.xf.x.cs.tok_due {
-                Some((old, at)) if old == *h => at.elapsed() > Duration::from_millis(400),
-                _ => {
-                    self.xf.x.cs.tok_due = Some((*h, Instant::now()));
-                    false
-                }
-            };
-            let current_hash = self.open_files.iter().find(|f| is_cs_path(&f.path)).map_or(0, |f| f.tokens_hash);
-            due && current_hash != *h && self.xf.x.cs.tok_asked != Some(*h)
-        });
-        let Some(server) = &mut self.xf.x.cs.server else { return };
-        if let Some((path, h)) = ask_tokens {
-            if server.ready() {
-                self.xf.x.cs.tok_asked = Some(h);
-                server.semantic_tokens(&path, h);
-            }
-        }
-        let replies = server.poll();
-        let fresh = !std::mem::take(&mut server.fresh_marks).is_empty();
-        if server.busy() {
-            ctx.request_repaint_after(Duration::from_millis(80));
-        }
-        if fresh {
-            ctx.request_repaint();
-        }
-        for reply in replies {
-            self.cs_reply(ctx, reply, acts);
-        }
-    }
-
-    fn cs_reply(&mut self, ctx: &egui::Context, reply: Reply, acts: &mut Vec<Act>) {
-        match reply {
-            Reply::Completion { file, text, cursor, items } => {
-                let Some(i) = self.open_files.iter().position(|f| f.path == file) else { return };
-                let f = &self.open_files[i];
-                let Some((start, typed)) = server::completion_fit(&f.text, f.cursor, &text, cursor) else { return };
-                let list = server::narrow(&items, &typed, SHOWN);
-                self.xf.x.cs.pool = Some((file, start, items));
-                let mut open = self.open_files.remove(i);
-                self.cs_show(&mut open, start, &typed, list);
-                self.open_files.insert(i, open);
-                ctx.request_repaint();
-            }
-            Reply::Extra { file, edits } => {
-                let Some(i) = self.open_files.iter().position(|f| f.path == file) else { return };
-                let f = &mut self.open_files[i];
-                let (new_text, cursor) = server::apply_extra(&f.text, f.cursor, &edits);
-                f.text = new_text;
-                f.cursor = cursor;
-                self.pending_sel = Some((cursor, cursor));
-                ctx.request_repaint();
-            }
-            Reply::Hover { file: _, key, text } => {
-                self.xf.x.cs.hover = Some((key, text));
-                ctx.request_repaint();
-            }
-            Reply::Signature { file, text } => {
-                self.xf.x.cs.signature = text.map(|t| (file, t));
-                ctx.request_repaint();
-            }
-            Reply::Definition { spots, tell } => {
-                match spots.first().filter(|spot| spot.file.is_file() && self.project().is_some_and(|root| spot.file.starts_with(root))) {
-                    Some(spot) => self.cs_go(spot.file.clone(), spot.line, spot.col, acts),
-                    None => {
-                        let here = self.center.checked_sub(1).and_then(|i| self.open_files.get(i)).map(|f| (f.text.clone(), f.cursor));
-                        let shown = here.is_some_and(|(text, cursor)| self.show_symbol_docs(&text, cursor));
-                        if !shown && tell {
-                            notify(Level::Info, "No definition was found for that name");
-                        }
-                    }
-                }
-            }
-            Reply::References { word, spots } => {
-                let rows = spots
-                    .iter()
-                    .map(|s| {
-                        let text = self
-                            .open_files
-                            .iter()
-                            .find(|f| f.path == s.file)
-                            .map(|f| f.text.clone())
-                            .or_else(|| std::fs::read_to_string(&s.file).ok())
-                            .unwrap_or_default();
-                        (s.file.clone(), s.line, s.col, text.split('\n').nth(s.line as usize).unwrap_or("").trim().to_string())
-                    })
-                    .collect();
-                acts.push(Act::Dlg(Dlg::Refs(format!("References to {word}"), rows)));
-            }
-            Reply::Renamed { edits } => {
-                let n = self.cs_apply_files(edits);
-                if n == 0 {
-                    notify(Level::Info, "Nothing there can be renamed");
-                } else {
-                    notify(Level::Success, format!("Renamed in {n} file{}", if n == 1 { "" } else { "s" }));
-                }
-            }
-            Reply::Formatted { file, edits } => {
-                if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file) {
-                    f.text = server::apply(&f.text, &edits);
-                }
-            }
-            Reply::Actions { file, actions } => {
-                if actions.is_empty() {
-                    notify(Level::Info, "No quick fix for this line");
-                } else {
-                    self.xf.x.cs.actions = Some((file, actions));
-                }
-            }
-            Reply::Applied { title, edits } => {
-                if self.cs_apply_files(edits) == 0 {
-                    notify(Level::Info, format!("'{title}' needs more steps than Kiln can do yet"));
-                }
-            }
-            Reply::Failed { what, message } => notify(Level::Warn, format!("C# could not {what}: {message}")),
-            Reply::Tokens { file, hash, spans } => {
-                if let Some(f) = self.open_files.iter_mut().find(|f| f.path == file && crate::ui::code::text::hash_of(&f.text) == hash) {
-                    f.tokens = spans
-                        .iter()
-                        .filter_map(|(line, a, b, kind)| {
-                            let col = crate::ui::code::highlight::token_colour(kind)?;
-                            Some((char_idx(&f.text, *line as usize, *a as usize), char_idx(&f.text, *line as usize, *b as usize), col))
-                        })
-                        .collect();
-                    f.tokens_hash = hash;
-                    ctx.request_repaint();
-                }
-            }
-            Reply::Places { .. } | Reply::Symbols { .. } => {}
-        }
-    }
-
-    fn cs_go(&mut self, file: PathBuf, line: u32, col: u32, acts: &mut Vec<Act>) {
-        if let Some(i) = self.open_files.iter().position(|f| f.path == file) {
-            self.open_files[i].goto = Some((line as usize, col as usize));
-            self.center = i + 1;
-            return;
-        }
-        self.run(Act::OpenFile(file.clone()));
-        if let Some(i) = self.open_files.iter().position(|f| f.path == file) {
-            self.open_files[i].goto = Some((line as usize, col as usize));
-        }
-        let _ = acts;
-    }
-
-    pub(super) fn cs_fix_window(&mut self, ctx: &egui::Context) {
-        let Some((_, actions)) = &self.xf.x.cs.actions else { return };
-        let titles: Vec<String> = actions.iter().map(|a| a["title"].as_str().unwrap_or("change").to_string()).collect();
-        let (mut chosen, mut close) = (None, false);
-        egui::Window::new("Quick fixes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
-            ctx,
-            |ui| {
-                theme::dialog_look(ui);
-                ui.set_min_width(360.0);
-                egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
-                    for (i, title) in titles.iter().enumerate() {
-                        if ui.add(egui::Button::new(title).min_size(egui::vec2(340.0, 24.0))).clicked() {
-                            chosen = Some(i);
-                        }
-                    }
-                });
-                ui.add_space(4.0);
-                if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ui.ctx()) {
-                    close = true;
-                }
-            },
-        );
-        if let Some(i) = chosen
-            && let Some((_, actions)) = self.xf.x.cs.actions.take()
-            && let (Some(action), Some(server)) = (actions.get(i), &mut self.xf.x.cs.server)
-        {
-            server.run_action(action);
-        }
-        if close {
-            self.xf.x.cs.actions = None;
-        }
+        self.with_ide(None, |ide, h| ide.pump(ctx, h));
     }
 
     pub(super) fn cs_banner(&mut self, ui: &mut egui::Ui) {

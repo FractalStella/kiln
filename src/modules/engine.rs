@@ -30,6 +30,8 @@ mod code_extras;
 mod code_tools;
 #[path = "engine/script/csharp_ui.rs"]
 mod csharp_ui;
+#[path = "engine/script/ide_host.rs"]
+mod ide_host;
 #[path = "engine/core/cutscene_ed.rs"]
 mod cutscene_ed;
 #[path = "engine/core/data_editors.rs"]
@@ -741,14 +743,8 @@ impl Engine {
             }
         }
         self.recovery_tick(&ctx);
-        {
-            let mut cs_acts = vec![];
-            self.cs_tick(&ctx, &mut cs_acts);
-            for a in cs_acts {
-                self.run(a);
-            }
-            self.cs_fix_window(&ctx);
-        }
+        self.cs_tick(&ctx);
+        self.cs_popups(&ctx);
         if self.pending_play.is_some() && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.is_some() {
             if let Some(p) = self.pending_play.take() {
                 self.play(p);

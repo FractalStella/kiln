@@ -1152,6 +1152,16 @@ impl Engine {
                     }
                 }
                 EditorAct::References if cs => self.cs_references(f),
+                EditorAct::Callers if cs => self.cs_callers(f),
+                EditorAct::Implementations if cs => self.cs_implementations(f),
+                EditorAct::Peek => self.cs_peek(f),
+                EditorAct::SymbolsFile => self.cs_symbols(false),
+                EditorAct::SymbolsProject => self.cs_symbols(true),
+                EditorAct::FormatSave => {
+                    if !self.cs_format_save(f) {
+                        self.save_open_file(f);
+                    }
+                }
                 EditorAct::Format if cs => self.cs_format(f),
                 EditorAct::Rename if cs => {
                     let (l, c) = line_col(&f.text, f.cursor);
@@ -1266,7 +1276,7 @@ impl Engine {
         }
     }
 
-    fn symbol_menu(&mut self, response: &egui::Response, f: &OpenFile) {
+    fn symbol_menu(&mut self, response: &egui::Response, f: &mut OpenFile) {
         let (line, column) = line_col(&f.text, f.cursor);
         let word = ide::word_at(&f.text, line, column).map(|w| w.0);
         let sharp = f.kind == FKind::Cs;
@@ -1311,9 +1321,22 @@ impl Engine {
             });
             row(ui, true, "Find in this file", "Ctrl+F", EditorAct::Find(false));
             row(ui, true, "Go to line", "Ctrl+G", EditorAct::GotoLine);
-            if sharp && theme::editor_entry(ui, "sparkle", "Quick fixes…", "Ctrl+.", true).clicked() {
-                self.cs_fixes(f);
-                ui.close();
+            if sharp {
+                if theme::editor_entry(ui, "sparkle", "Quick fixes…", "Ctrl+.", true).clicked() {
+                    self.cs_fixes(f);
+                    ui.close();
+                }
+                for (glyph, label, keys, act) in [
+                    ("open", "Peek definition", "Alt+F12", EditorAct::Peek),
+                    ("open", "Symbols in this file", "Ctrl+Shift+O", EditorAct::SymbolsFile),
+                    ("search", "Symbols in the project", "Ctrl+T", EditorAct::SymbolsProject),
+                    ("text", "Format, then save", "", EditorAct::FormatSave),
+                ] {
+                    if theme::editor_entry(ui, glyph, label, keys, true).clicked() {
+                        self.editor_action = Some(act);
+                        ui.close();
+                    }
+                }
             }
             ui.separator();
             if theme::editor_entry(ui, "duplicate", "Copy", "Ctrl+C", true).clicked() {
@@ -1459,6 +1482,18 @@ impl Engine {
             if kc(ctx, cmd, Key::Space) {
                 self.cs_ask_completion(f);
                 return true;
+            }
+            for (mods, key, act) in [
+                (Modifiers::ALT, Key::F12, EditorAct::Peek),
+                (cmd | Modifiers::SHIFT, Key::O, EditorAct::SymbolsFile),
+                (cmd, Key::T, EditorAct::SymbolsProject),
+                (cmd, Key::F12, EditorAct::Implementations),
+                (cmd | Modifiers::SHIFT, Key::H, EditorAct::Callers),
+            ] {
+                if kc(ctx, mods, key) {
+                    self.editor_action = Some(act);
+                    return true;
+                }
             }
             if kc(ctx, Modifiers::ALT | Modifiers::SHIFT, Key::F) {
                 self.cs_format(f);

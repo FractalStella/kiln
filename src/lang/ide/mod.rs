@@ -346,11 +346,21 @@ impl Ide {
         if ask_tokens {
             self.tok_asked = Some(h);
         }
-        let Some(server) = self.server(ctx, host, &path) else { return };
-        server.sync(&path, &text);
-        let diags: Vec<Diag> = server.marks(&path).iter().map(diag_of).collect();
-        if ask_tokens {
-            server.semantic_tokens(&path, h);
+        self.refresh(ctx, host, &path, &text, ask_tokens);
+    }
+
+    pub fn sync_file(&mut self, ctx: &egui::Context, host: &mut dyn Host, path: &Path) {
+        if let Some(text) = host.text_of(path) {
+            self.refresh(ctx, host, path, &text, false);
+        }
+    }
+
+    fn refresh(&mut self, ctx: &egui::Context, host: &mut dyn Host, path: &Path, text: &str, tokens: bool) {
+        let Some(server) = self.server(ctx, host, path) else { return };
+        server.sync(path, text);
+        let diags: Vec<Diag> = server.marks(path).iter().map(diag_of).collect();
+        if tokens {
+            server.semantic_tokens(path, hash_of(text));
         }
         let replies = server.poll();
         let fresh = !std::mem::take(&mut server.fresh_marks).is_empty();
@@ -360,7 +370,7 @@ impl Ide {
         if fresh {
             ctx.request_repaint();
         }
-        host.set_diags(&path, diags);
+        host.set_diags(path, diags);
         for r in replies {
             self.reply(ctx, host, r);
         }

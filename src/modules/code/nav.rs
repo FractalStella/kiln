@@ -1,9 +1,8 @@
-use super::{Bottom, Code, Row};
-use crate::csharp::server::{FileEdits, Spot};
-use crate::ui::code::text::{ide_word, line_col};
+use super::Code;
+use crate::ui::code::text::line_col;
 use crate::ui::code::widget::Lang;
 use crate::ui::theme;
-use eframe::egui::{self, Key, Modifiers, RichText, vec2};
+use eframe::egui::{self, Key, Modifiers};
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
@@ -12,8 +11,6 @@ pub struct NavUi {
     pub fwd: Vec<(PathBuf, usize)>,
     pub replaying: bool,
 }
-
-pub use crate::lang::ide::modern_reason;
 
 pub const MODERN_CSHARP: &str = "root = true
 

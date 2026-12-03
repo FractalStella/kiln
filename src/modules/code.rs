@@ -13,7 +13,6 @@ mod start;
 pub mod tree;
 
 use super::{Tab, TabCtx};
-use crate::csharp::server::{Server, Suggestion};
 use crate::ui::code::widget::{self, CodeDoc, ViewPrefs};
 use crate::ui::theme;
 use eframe::egui::{self, Key, Modifiers, RichText, vec2};

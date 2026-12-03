@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::code::text::{ide_word as word_around, in_string_or_comment, word_start};
 #[test]
 fn completion_knows_where_a_word_starts_and_when_to_stay_quiet() {
     assert_eq!(word_start("GetTree().Qu", 12), 10);
