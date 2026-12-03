@@ -222,7 +222,7 @@ fn station(h: &mut H, tip: &str) {
 }
 const STAGE: &str = "Scene";
 const CODE: &str = "Code";
-const PLAY: &str = "Game";
+const PLAY: &str = "Play";
 const BUILD: &str = "Ship";
 const PROJECT: &str = "Settings";
 
@@ -1144,7 +1144,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     let mut h = app();
     new_game(&mut h, "2D project", "Workspaces");
     wait_frames(&mut h, 2);
-    for name in ["Home", "Scene", "Code", "Game", "Ship", "Settings", "Menu"] {
+    for name in ["Home", "Scene", "Code", "Play", "Ship", "Settings", "Menu"] {
         assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h));
     }
     assert!(
@@ -1185,7 +1185,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     assert!(h.state().eng.xf.lib_tab == 2, "the Pictures chip should filter the Library");
     click(&mut h, "Code");
     assert!(h.state().eng.xf.station == forge::Station::Code);
-    click(&mut h, "Game");
+    click(&mut h, "Play");
     assert!(h.state().eng.xf.station == forge::Station::Anvil);
     click(&mut h, "Ship");
     assert!(h.state().eng.xf.station == forge::Station::Fire);
@@ -3000,7 +3000,7 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
     new_game(&mut h, "2D project", "Usability");
     wait_frames(&mut h, 2);
     let mut report: Vec<String> = Vec::new();
-    for screen in ["Home", "Scene", "Code", "Game", "Ship", "Settings"] {
+    for screen in ["Home", "Scene", "Code", "Play", "Ship", "Settings"] {
         click(&mut h, screen);
         wait_frames(&mut h, 1);
         for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
@@ -4249,7 +4249,7 @@ fn e2e_ui_frame_time_with_a_big_scene_open() {
         h.run_steps(4);
     }
     if std::env::var("KILN_ALL_STATIONS").is_ok() {
-        for st in ["Home", "Scene", "Code", "Game", "Ship", "Settings"] {
+        for st in ["Home", "Scene", "Code", "Play", "Ship", "Settings"] {
             station(&mut h, st);
             wait_frames(&mut h, 2);
             let t = Instant::now();
