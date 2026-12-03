@@ -25,6 +25,8 @@
 - Features: string hints, transform grids, tool buttons, node menu items, collision from mesh/sprite, particles fit box, drag node into code, whitespace tools, Copy/Paste Properties.
 - New e2e tests to run: tool_button, collision, paths_follow, play_saves. Next ideas: more scenario hunting (autoload add/rename, export presets, TileSet edits, signals UI, scene inheritance edits).
 
+## gfx3d (2026-12-03): Modules/Gfx3d.md. Camera, Pinhole, gizmo, target shared; leftovers in Gaps.md.
+
 ## State
 - **Released 0.31.0** (2026-12-02). Before: 0.30.0 (2026-12-01, Linux + Windows on kiln-releases, site deployed, installed locally). Open Gaps: KLN-345..392 lines + 'Panels and automatic merging' (Plans/Gaps.md).
 - Source commits are local on master, not pushed. Never git checkout/reset/stash/clean without asking.

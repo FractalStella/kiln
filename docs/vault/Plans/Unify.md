@@ -25,6 +25,6 @@ Rule from the owner: Code and Forge share one IDE engine; all 3D shares one engi
 ## Order of work (each is its own session; commit after each module moves)
 1. IDE core: extract the C# glue into `ide` and move Code onto it, then Forge; add the missing Forge features by getting them for free; then bring GDScript/Ember/LSP in as providers.
 2. canvas2d: write it from view2d plus Paint's canvas; move Pixel and Tiles first (closest to Paint), then Photo, Vector, Patterns, Brushes, TexMix, Rig2d, Particles, Font.
-3. gfx3d: lift camera, grid, gizmo, picking and render-to-texture out of scene3d; move Pose, Rooms, then the previews; keep Model and Level working throughout.
+3. gfx3d (STARTED 2026-12-03, see Modules/Gfx3d.md: camera, Pinhole, gizmo, target done; Rooms/Pose/shader preview/cube/Forge overlays use the shared camera; grid, view cube, picking, mesh upload, pipelines still open): lift camera, grid, gizmo, picking and render-to-texture out of scene3d; move Pose, Rooms, then the previews; keep Model and Level working throughout.
 
 Rules while moving: habit test and identity test from Instructions.md; no module loses a feature; tests move with the code into tests/unit; log each step.
