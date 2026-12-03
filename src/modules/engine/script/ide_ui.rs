@@ -265,6 +265,13 @@ impl Engine {
         crate::ember::names::to_pascal(&stem)
     }
 
+    pub(super) fn save_or_format(&mut self, f: &mut OpenFile) {
+        if f.kind == FKind::Cs && self.xf.x.ep.prefs.format_on_save && self.cs_format_save(f) {
+            return;
+        }
+        self.save_open_file(f);
+    }
+
     /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
     pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
         let before: String = f.saved.clone();
@@ -818,7 +825,7 @@ impl Engine {
             });
         });
         if do_save {
-            self.save_open_file(f);
+            self.save_or_format(f);
         }
         if do_format {
             match ember::format(&f.text, style, &Self::class_hint(f)) {
@@ -1240,7 +1247,7 @@ impl Engine {
                         f.text = t;
                     }
                 }
-                EditorAct::Save => self.save_open_file(f),
+                EditorAct::Save => self.save_or_format(f),
                 EditorAct::TrimSpaces | EditorAct::IndentTabs | EditorAct::IndentSpaces => {
                     let ends_nl = f.text.ends_with('\n');
                     let lines: Vec<String> = f

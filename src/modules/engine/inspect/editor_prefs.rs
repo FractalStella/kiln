@@ -14,6 +14,7 @@ pub struct EditorPrefs {
     pub minimap: bool,
     pub auto_indent: bool,
     pub trim_whitespace: bool,
+    pub format_on_save: bool,
     pub autosave_minutes: u32,
     pub external_editor: String,
     pub grid_size: f32,
@@ -48,6 +49,7 @@ impl Default for EditorPrefs {
             minimap: false,
             auto_indent: true,
             trim_whitespace: false,
+            format_on_save: false,
             autosave_minutes: 0,
             external_editor: String::new(),
             grid_size: 1.0,
@@ -121,7 +123,7 @@ const ACCENTS: [(&str, Color32); 4] = [
     ("Violet", Color32::from_rgb(150, 110, 210)),
 ];
 
-const ITEMS: [(usize, &str, &str, &str); 29] = [
+const ITEMS: [(usize, &str, &str, &str); 30] = [
     (1, "code_theme", "Code colours", "How keywords, names, strings and comments are coloured"),
     (
         1,
@@ -144,6 +146,7 @@ const ITEMS: [(usize, &str, &str, &str); 29] = [
     (1, "minimap", "Minimap", "Overview strip beside the script"),
     (1, "auto_indent", "Auto indent", "Keep the indent of the line above"),
     (1, "trim_whitespace", "Trim trailing whitespace on save", "Removes spaces at line ends"),
+    (1, "format_on_save", "Format C# on save", "Lays C# code out before saving it"),
     (1, "external_editor", "Command for that program", "Filled in for you. {file} is the file and {line} the line"),
     (2, "grid_size", "Grid size", "Spacing of the stage grid for new scenes"),
     (2, "snap_step", "Snap step", "Distance moved when snapping"),
@@ -175,6 +178,7 @@ pub(super) fn reset_item(prefs: &mut EditorPrefs, defaults: &EditorPrefs, id: &s
         "minimap" => prefs.minimap = defaults.minimap,
         "auto_indent" => prefs.auto_indent = defaults.auto_indent,
         "trim_whitespace" => prefs.trim_whitespace = defaults.trim_whitespace,
+        "format_on_save" => prefs.format_on_save = defaults.format_on_save,
         "external_editor" => prefs.external_editor = defaults.external_editor.clone(),
         "grid_size" => prefs.grid_size = defaults.grid_size,
         "snap_step" => prefs.snap_step = defaults.snap_step,
@@ -217,6 +221,7 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "minimap" => drop(ui.checkbox(&mut prefs.minimap, "")),
         "auto_indent" => drop(ui.checkbox(&mut prefs.auto_indent, "")),
         "trim_whitespace" => drop(ui.checkbox(&mut prefs.trim_whitespace, "")),
+        "format_on_save" => drop(ui.checkbox(&mut prefs.format_on_save, "")),
         "external_editor" => drop(ui.add(egui::TextEdit::singleline(&mut prefs.external_editor).desired_width(220.0))),
         "grid_size" => drop(ui.add(egui::DragValue::new(&mut prefs.grid_size).speed(0.05).range(0.001..=1000.0))),
         "snap_step" => drop(ui.add(egui::DragValue::new(&mut prefs.snap_step).speed(0.05).range(0.001..=1000.0))),

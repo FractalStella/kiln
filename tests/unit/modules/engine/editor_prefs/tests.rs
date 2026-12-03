@@ -67,6 +67,7 @@ fn every_setting_can_be_reset_and_new_ones_persist() {
         minimap: true,
         auto_indent: false,
         trim_whitespace: true,
+        format_on_save: true,
         autosave_minutes: 9,
         external_editor: "x".into(),
         grid_size: 4.0,

@@ -6,7 +6,8 @@ Rule from the owner: Code and Forge share one IDE engine; all 3D shares one engi
 
 ### IDE (Code and Forge script editor)
 - Shared: the editor widget (`ui::code::widget::code_view` with the `Surround` hook), find bar (`ui::code::find`), highlighting, themes, `Lang`, and now `services::csharp::server::{completion_fit, apply_extra}` (completion answer check, extra edits keeping the caret) plus semantic token colouring in Forge.
-- NOT shared: the C# glue. `modules/code/cs.rs` (687 lines) and `modules/engine/script/csharp_ui.rs` (734 lines) are two copies of the same job on the same `Server`: reply handling, completion popup, hover, signature, definition, references, format, quick fixes, rename.
+- DONE 2026-12-03: the C# glue is now `src/lang/ide/` (`Ide` state + `Host` trait + replies + popups). Code (`modules/code/cs.rs`) and Forge (`modules/engine/script/ide_host.rs`) are hosts. Remaining: the stretch below. (Old audit text follows.)
+- WAS NOT shared: the C# glue. `modules/code/cs.rs` (687 lines) and `modules/engine/script/csharp_ui.rs` (734 lines) are two copies of the same job on the same `Server`: reply handling, completion popup, hover, signature, definition, references, format, quick fixes, rename.
 - Forge lacks what Code has: peek definition, project symbol picker (`Reply::Symbols`), callers / implementations (`Reply::Places`), rename preview, format-then-save.
 - Language servers: Code uses `lang::servers` (generic LSP: rust, python, ...); Forge uses the engine's own GDScript checks and the Ember compiler. Diagnostics, completion and hover for those never go through one interface.
 - Target: one `ide` core (a session per language with documents, diagnostics, completion, hover, definition, references, rename, format, fixes, tokens) behind a small host trait (open file at, apply edits to a document, show list, say). Code and Forge are two hosts of it. GDScript and Ember become providers like C# and the LSP ones.
