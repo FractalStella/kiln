@@ -521,8 +521,7 @@ pub struct Tiles {
     layer: usize,
     stamp: Stamp,
     tool: Tool,
-    zoom: f32,
-    pan: Vec2,
+    cam: crate::ui::canvas2d::View2D,
     grid: bool,
     solid_mode: bool,
     pal_drag: Option<(u32, u32)>,
@@ -557,8 +556,11 @@ impl Tiles {
             layer: 0,
             stamp: Stamp { w: 1, h: 1, tiles: vec![0] },
             tool: Tool::Brush,
-            zoom: 2.0,
-            pan: vec2(24.0, 24.0),
+            cam: {
+                let mut v = crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::TopLeft, 2.0, 0.25, 40.0);
+                v.pan = vec2(24.0, 24.0);
+                v
+            },
             grid: true,
             solid_mode: false,
             pal_drag: None,
@@ -934,24 +936,6 @@ impl Tiles {
             }
         }
     }
-    fn checker(p: &egui::Painter, r: Rect, cs: f32) {
-        p.rect_filled(r, 0.0, Color32::from_gray(52));
-        let mut y = r.top();
-        let mut row = 0;
-        while y < r.bottom() {
-            let mut x = r.left() + if row % 2 == 0 { 0.0 } else { cs };
-            while x < r.right() {
-                p.rect_filled(
-                    Rect::from_min_max(pos2(x, y), pos2((x + cs).min(r.right()), (y + cs).min(r.bottom()))),
-                    0.0,
-                    Color32::from_gray(64),
-                );
-                x += cs * 2.0;
-            }
-            y += cs;
-            row += 1;
-        }
-    }
     fn pen_input(&mut self, ctx: &egui::Context, resp: &egui::Response, to_v: impl Fn(Pos2) -> (i32, i32)) {
         let (pressed, down, released, second) = ctx.input(|i| {
             (
@@ -983,7 +967,7 @@ impl Tiles {
         let blk = 3.0 * t * k;
         let o = area.center() - vec2(blk, blk) / 2.0;
         let block = Rect::from_min_size(o, vec2(blk, blk));
-        Self::checker(&p, block, (k * 2.0).max(6.0));
+        crate::ui::canvas2d::checker(&p, block, (k * 2.0).max(6.0));
         let tid = self.tex(ctx, self.set);
         for j in 0..3 {
             for i in 0..3 {
@@ -1171,7 +1155,7 @@ impl Tiles {
             let k = ((ui.available_width() - 8.0) / s.w as f32).clamp(1.0, 8.0).floor().max(1.0);
             let (rect, resp) = ui.allocate_exact_size(vec2(s.w as f32, s.h as f32) * k, egui::Sense::click_and_drag());
             let p = ui.painter();
-            Self::checker(p, rect, 4.0);
+            crate::ui::canvas2d::checker(p, rect, 4.0);
             p.image(tid, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             let cell = (s.tile + s.spacing) as f32 * k;
             let at = |q: Pos2| {
@@ -1996,32 +1980,12 @@ impl Tab for Tiles {
             }
             let p = ui.painter_at(rect);
             let t = self.map.tile() as f32;
-            let z = self.zoom;
-            let org = rect.min + self.pan;
-            if resp.hovered() {
-                let (sc, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
-                if sc != 0.0 {
-                    if let Some(at) = at {
-                        let nz = (z * (1.0 + sc * 0.002)).clamp(0.25, 40.0);
-                        self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - rect.min, z, nz);
-                        self.zoom = nz;
-                    }
-                }
-            }
-            if ctx.input(|i| i.pointer.middle_down()) && resp.hovered() {
-                self.pan += ctx.input(|i| i.pointer.delta());
-            }
+            let panning = self.cam.input(ui, &resp, rect);
+            let z = self.cam.zoom;
+            let org = rect.min + self.cam.pan;
             let map_r = self.draw_map(&ctx, &p, org, z, rect);
             if self.grid && t * z >= 6.0 {
-                let g = Stroke::new(1.0, Color32::from_white_alpha(14));
-                for x in 0..=self.map.w {
-                    let px = map_r.left() + x as f32 * t * z;
-                    p.line_segment([pos2(px, map_r.top()), pos2(px, map_r.bottom())], g);
-                }
-                for y in 0..=self.map.h {
-                    let py = map_r.top() + y as f32 * t * z;
-                    p.line_segment([pos2(map_r.left(), py), pos2(map_r.right(), py)], g);
-                }
+                crate::ui::canvas2d::unit_grid(&p, map_r, self.map.w as u32, self.map.h as u32, t * z, Stroke::new(1.0, Color32::from_white_alpha(14)));
             }
             p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
             let note = |p: &egui::Painter, t: String| {
@@ -2040,6 +2004,9 @@ impl Tab for Tiles {
                     if draw { "   ·   drawing on the tiles: every use of a tile changes" } else { "" }
                 )
             };
+            if panning {
+                return;
+            }
             let Some(q) = resp.hover_pos().or(resp.interact_pointer_pos()) else {
                 note(&p, info(None));
                 return;
