@@ -47,9 +47,7 @@ pub struct Vector {
     point: Option<(u32, usize, usize)>,
     held: Held,
     pen: Vec<Anchor>,
-    zoom: f32,
-    pan: Vec2,
-    fit: bool,
+    view: crate::ui::canvas2d::View2D,
     grid: f32,
     snap: bool,
     fill: Option<[u8; 4]>,
@@ -74,9 +72,11 @@ impl Default for Vector {
             point: None,
             held: Held::None,
             pen: vec![],
-            zoom: 1.0,
-            pan: Vec2::ZERO,
-            fit: true,
+            view: {
+                let mut v = crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::Center, 1.0, 0.02, 64.0);
+                v.request_fit();
+                v
+            },
             grid: 8.0,
             snap: false,
             fill: Some([232, 140, 70, 255]),
@@ -232,7 +232,7 @@ impl Vector {
             Ok(art) => {
                 if self.art.shapes.is_empty() {
                     self.art = art;
-                    self.fit = true;
+                    self.view.request_fit();
                     self.sel.clear();
                 } else {
                     let mut ids = vec![];
@@ -254,8 +254,8 @@ impl Vector {
         for s in self.art.shapes.iter().filter(|s| s.shown) {
             if let Some(t) = &s.text {
                 let colour = s.fill.or(s.stroke).map_or(Color32::BLACK, rgba);
-                let font = egui::FontId::new((t.size * self.zoom).clamp(1.0, 600.0), theme::medium());
-                let wide = |c: char| ctx.fonts_mut(|f| f.glyph_width(&font, c)) / self.zoom.max(0.001);
+                let font = egui::FontId::new((t.size * self.view.zoom).clamp(1.0, 600.0), theme::medium());
+                let wide = |c: char| ctx.fonts_mut(|f| f.glyph_width(&font, c)) / self.view.zoom.max(0.001);
                 if t.path != 0
                     && let Some(letters) = self.art.letters_on_path(t, wide)
                 {
@@ -272,7 +272,7 @@ impl Vector {
                     let g = ctx.fonts_mut(|f| {
                         f.layout_no_wrap(
                             line.to_string(),
-                            egui::FontId::new((t.size * self.zoom).clamp(1.0, 600.0), theme::medium()),
+                            egui::FontId::new((t.size * self.view.zoom).clamp(1.0, 600.0), theme::medium()),
                             colour,
                         )
                     });
@@ -302,7 +302,7 @@ impl Vector {
                 if let Some(c) = s.stroke
                     && on.len() > 1
                 {
-                    let st = Stroke::new((s.width * self.zoom).max(0.5), rgba(c));
+                    let st = Stroke::new((s.width * self.view.zoom).max(0.5), rgba(c));
                     p.add(if sub.closed { Draw::closed_line(on.clone(), st) } else { Draw::line(on.clone(), st) });
                 }
             }
@@ -314,23 +314,13 @@ impl Vector {
         crate::wallpaper::exclude(view);
         let p = ui.painter_at(view);
         p.rect_filled(view, 0.0, theme::INK0);
-        if self.fit && view.width() > 40.0 {
-            self.zoom = ((view.width() - 60.0) / self.art.w).min((view.height() - 60.0) / self.art.h).clamp(0.02, 40.0);
-            self.pan = Vec2::ZERO;
-            self.fit = false;
+        if self.view.fit_pending && view.width() > 40.0 {
+            self.view.fit(view, vec2(self.art.w, self.art.h), 30.0);
+            self.view.zoom = self.view.zoom.min(40.0);
         }
-        if resp.hovered() {
-            let (scroll, at) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
-            if scroll != 0.0
-                && let Some(at) = at
-            {
-                let before = self.zoom;
-                self.zoom = (self.zoom * (1.0 + scroll * 0.002)).clamp(0.02, 64.0);
-                self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - view.center(), before, self.zoom);
-            }
-        }
-        let zoom = self.zoom;
-        let origin = view.center() + self.pan - vec2(self.art.w, self.art.h) * zoom * 0.5;
+        let panning = self.view.input(ui, &resp, view);
+        let zoom = self.view.zoom;
+        let origin = self.view.origin(view, vec2(self.art.w, self.art.h));
         let to = move |q: Vec2| origin + q * zoom;
         let back = move |q: Pos2| (q - origin) / zoom;
         let grid = self.grid.max(1.0);
@@ -381,10 +371,9 @@ impl Vector {
             && let Some(at) = ui.input(|i| i.pointer.press_origin())
         {
             let q = back(at);
-            self.held = if resp.dragged_by(egui::PointerButton::Middle)
-                || resp.dragged_by(egui::PointerButton::Secondary)
-                || ui.input(|i| i.key_down(egui::Key::Space))
-            {
+            self.held = if panning {
+                Held::None
+            } else if resp.dragged_by(egui::PointerButton::Secondary) {
                 Held::Pan
             } else {
                 match self.tool {
@@ -519,7 +508,7 @@ impl Vector {
         {
             let q = back(at);
             match self.held.clone() {
-                Held::Pan => self.pan += resp.drag_delta(),
+                Held::Pan => self.view.pan += resp.drag_delta(),
                 Held::Move(from, before) => {
                     let mut d = snap(q - from);
                     if mods.shift {
@@ -1181,7 +1170,7 @@ impl Tab for Vector {
         self.snap = snapping;
         self.grid = grid;
         if fit {
-            self.fit = true;
+            self.view.request_fit();
         }
         if back {
             self.history(true);
