@@ -137,6 +137,8 @@ pub struct FontTab {
     size: f32,
     nib_deg: f32,
     steady: f32,
+    cam: crate::ui::canvas2d::View2D,
+    fit_k: f32,
     guide_letter: bool,
     pen_pressure: bool,
     pressure: Option<f32>,
@@ -174,6 +176,8 @@ impl Default for FontTab {
             size: 34.0,
             nib_deg: 40.0,
             steady: 0.35,
+            cam: crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::Center, 1.0, 0.05, 64.0),
+            fit_k: 0.0,
             guide_letter: true,
             pen_pressure: true,
             pressure: None,
@@ -1869,9 +1873,16 @@ impl FontTab {
         let resp = ui.allocate_rect(area, Sense::click_and_drag());
         let p = ui.painter_at(area);
         let ctx = ui.ctx().clone();
-        let side = (area.width().min(area.height()) - 28.0).max(120.0);
-        let rect = Rect::from_center_size(area.center(), vec2(side, side));
-        let k = side / CELL as f32;
+        let cell = vec2(CELL as f32, CELL as f32);
+        let auto = self.cam.pan == egui::Vec2::ZERO && (self.cam.zoom - self.fit_k).abs() < 1e-3;
+        if auto || self.cam.fit_pending {
+            let side = (area.width().min(area.height()) - 28.0).max(120.0);
+            self.cam.fit(area, cell, (area.width().min(area.height()) - side) / 2.0);
+            self.fit_k = self.cam.zoom;
+        }
+        let panning = self.cam.input(ui, &resp, area);
+        let rect = self.cam.content_rect(area, cell);
+        let k = self.cam.zoom;
         p.rect_filled(rect, 8.0, theme::INK1);
         p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);
         let names = ["ascender", "capitals", "x-height", "baseline", "descender"];
@@ -1949,7 +1960,7 @@ impl FontTab {
             }
         }
         let active = self.pen.is_some() || self.moving.is_some();
-        if (pp || ps) && resp.hovered() && !active {
+        if (pp || ps) && resp.hovered() && !active && !panning {
             if let Some(q) = latest {
                 self.press(to_canvas(q), ps);
             }

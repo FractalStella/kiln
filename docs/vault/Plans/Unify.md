@@ -28,3 +28,6 @@ Rule from the owner: Code and Forge share one IDE engine; all 3D shares one engi
 3. gfx3d (STARTED 2026-12-03, see Modules/Gfx3d.md: camera, Pinhole, gizmo, target done; Rooms/Pose/shader preview/cube/Forge overlays use the shared camera; grid, view cube, picking, mesh upload, pipelines still open): lift camera, grid, gizmo, picking and render-to-texture out of scene3d; move Pose, Rooms, then the previews; keep Model and Level working throughout.
 
 Rules while moving: habit test and identity test from Instructions.md; no module loses a feature; tests move with the code into tests/unit; log each step.
+
+## 2D progress (2026-12-03)
+`src/ui/canvas2d/` exists (View2D, draw helpers, Tool/UndoHook, tests in tests/unit/ui/canvas2d). Migrated: Pixel, Tiles, Photo, Vector, Patterns, Rig2d, Particles, Font. Open: Paint, Refboard, mind, GPU layers (see Gaps.md 'canvas2d leftovers').
