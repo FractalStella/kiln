@@ -281,9 +281,8 @@ pub(super) fn env_tris(sc: &Scene, out: &mut Vec<T>) {
 pub(super) fn cam_of(v: &View) -> Cam {
     let (y, p) = (v.yaw.to_radians(), v.pitch.clamp(-89.0, 89.0).to_radians());
     let fwd = Vec3::new(y.sin() * p.cos(), p.sin(), -y.cos() * p.cos());
-    let right = fwd.cross(Vec3::Y).normalize();
-    let up = right.cross(fwd);
-    Cam { eye: Vec3::from(v.pos), fwd, right, up, f: 1.0 / (v.fov.clamp(15.0, 110.0).to_radians() * 0.5).tan() }
+    let eye = Vec3::from(v.pos);
+    Cam::look(eye, eye + fwd, 1.0 / (v.fov.clamp(15.0, 110.0).to_radians() * 0.5).tan(), false)
 }
 
 pub(super) fn sun_dir(sc: &Scene) -> Vec3 {

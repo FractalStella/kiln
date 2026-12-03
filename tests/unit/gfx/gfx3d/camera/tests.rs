@@ -27,3 +27,23 @@ fn orbit_about_eye_matches_spherical_formula() {
     let (s, depth, ok) = c.project(Vec3::ZERO, Vec2::new(100.0, 100.0));
     assert!(ok && depth > 0.0 && (s - Vec2::new(50.0, 50.0)).length() < 1e-3);
 }
+#[test]
+fn pinhole_mirror_matches_legacy_basis() {
+    let (eye, at) = (Vec3::new(1.0, 1.5, -2.0), Vec3::new(3.0, 1.0, 4.0));
+    let p = Pinhole::look(eye, at, 1.7, true);
+    let fwd = (at - eye).normalize();
+    let right = Vec3::Y.cross(fwd).normalize();
+    assert!((p.fwd - fwd).length() < 1e-4 && (p.right - right).length() < 1e-4 && (p.up - fwd.cross(right)).length() < 1e-4);
+    let q = Pinhole::look(eye, at, 1.7, false);
+    assert!((q.right + right).length() < 1e-4 && (q.up - p.up).length() < 1e-4);
+}
+#[test]
+fn pinhole_orbit_eye_and_view() {
+    let (t, yaw, pitch, d) = (Vec3::new(1.0, 1.0, 1.0), 30f32.to_radians(), 20f32.to_radians(), 5.0);
+    let p = Pinhole::orbit(t, 30.0, 20.0, d, 60.0, true);
+    let want = t + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * d;
+    assert!((p.eye - want).length() < 1e-4);
+    let v = p.view(t);
+    assert!(v.x.abs() < 1e-3 && v.y.abs() < 1e-3 && (v.z - d).abs() < 1e-3);
+    assert!((p.ray(0.5, 0.5, 1.0) - p.fwd).length() < 1e-4);
+}

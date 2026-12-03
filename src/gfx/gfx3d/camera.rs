@@ -218,6 +218,42 @@ impl Cam {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Pinhole {
+    pub eye: Vec3,
+    pub fwd: Vec3,
+    pub right: Vec3,
+    pub up: Vec3,
+    pub f: f32,
+}
+impl Pinhole {
+    pub fn look(eye: Vec3, at: Vec3, f: f32, mirror: bool) -> Pinhole {
+        let d = eye - at;
+        let len = d.length().max(1e-6);
+        let cam = Cam::orbit_about(at, d.x.atan2(d.z), (d.y / len).clamp(-1.0, 1.0).asin(), len, 2.0 * (1.0 / f).atan(), 0.05, 1000.0);
+        let fwd = cam.forward();
+        let r = cam.right();
+        let r = if r == Vec3::ZERO { Vec3::X } else { r };
+        if mirror {
+            Pinhole { eye, fwd, right: -r, up: fwd.cross(-r), f }
+        } else {
+            Pinhole { eye, fwd, right: r, up: r.cross(fwd), f }
+        }
+    }
+    pub fn orbit(target: Vec3, yaw_deg: f32, pitch_deg: f32, dist: f32, fov_deg: f32, mirror: bool) -> Pinhole {
+        let (y, p) = (yaw_deg.to_radians(), pitch_deg.to_radians());
+        let eye = target + Vec3::new(y.sin() * p.cos(), p.sin(), -y.cos() * p.cos()) * dist;
+        Pinhole::look(eye, target, 1.0 / (fov_deg.to_radians() * 0.5).tan(), mirror)
+    }
+    pub fn view(&self, p: Vec3) -> Vec3 {
+        let q = p - self.eye;
+        Vec3::new(q.dot(self.right), q.dot(self.up), q.dot(self.fwd))
+    }
+    pub fn ray(&self, u: f32, v: f32, aspect: f32) -> Vec3 {
+        (self.fwd + self.right * ((u * 2.0 - 1.0) * aspect / self.f) - self.up * ((v * 2.0 - 1.0) / self.f)).normalize()
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../tests/unit/gfx/gfx3d/camera/tests.rs"]
 mod tests;

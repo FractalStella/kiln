@@ -605,12 +605,7 @@ pub(super) fn picture(plan: &Plan, orbit: [f32; 3], w: usize, h: usize) -> Vec<u
     let (lo, hi) = solids.iter().flat_map(|s| s.0).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |m, p| (m.0.min(p), m.1.max(p)));
     let mid = (lo + hi) * 0.5;
     let radius = (hi - lo).length().max(3.0) * 0.5;
-    let (yaw, pitch) = (orbit[0].to_radians(), orbit[1].clamp(8.0, 89.0).to_radians());
-    let eye = mid + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * radius * 2.6 * orbit[2].clamp(0.25, 4.0);
-    let fwd = (mid - eye).normalize();
-    let right = Vec3::Y.cross(fwd).normalize_or_zero();
-    let right = if right == Vec3::ZERO { Vec3::X } else { right };
-    let cam = Cam { eye, fwd, right, up: fwd.cross(right), f: 1.0 / (45f32.to_radians() * 0.5).tan() };
+    let cam = Cam::orbit(mid, orbit[0], orbit[1].clamp(8.0, 89.0), radius * 2.6 * orbit[2].clamp(0.25, 4.0), 45.0, true);
     let aspect = w as f32 / h as f32;
     let mut depth = vec![f32::MAX; w * h];
     let sun = Vec3::new(0.4, 0.8, -0.45).normalize();
@@ -623,7 +618,7 @@ pub(super) fn picture(plan: &Plan, orbit: [f32; 3], w: usize, h: usize) -> Vec<u
         if n == Vec3::ZERO {
             continue;
         }
-        let n = if n.dot(eye - tri[0]) < 0.0 { -n } else { n };
+        let n = if n.dot(cam.eye - tri[0]) < 0.0 { -n } else { n };
         let light = 0.5 + 0.5 * n.dot(sun).max(0.0) + 0.08 * n.y.abs();
         let s = view.map(|p| vec2g((p.x / p.z * cam.f / aspect * 0.5 + 0.5) * w as f32, (0.5 - p.y / p.z * cam.f * 0.5) * h as f32));
         let iz = view.map(|p| 1.0 / p.z);

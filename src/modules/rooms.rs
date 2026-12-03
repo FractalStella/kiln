@@ -281,40 +281,23 @@ struct Tri {
     n: Vec3,
     mat: Mat,
 }
-pub(crate) struct Cam {
-    pub(crate) eye: Vec3,
-    pub(crate) fwd: Vec3,
-    pub(crate) right: Vec3,
-    pub(crate) up: Vec3,
-    pub(crate) f: f32,
-}
-impl Cam {
-    fn new(doc: &Doc) -> Cam {
-        let (w, d, h) = (doc.w, doc.d, doc.h);
-        let (eye, at) = match doc.cam {
-            1 => (Vec3::new(w * 0.08, 1.65, d * 0.05), Vec3::new(w * 0.65, 1.0, d * 0.8)),
-            2 => (Vec3::new(w * 0.92, 1.65, d * 0.05), Vec3::new(w * 0.35, 1.0, d * 0.8)),
-            3 => (Vec3::new(w * 0.5, 0.55, -d * 0.1), Vec3::new(w * 0.5, 1.25, d)),
-            4 => (Vec3::new(w * 0.5, h * 0.94, -d * 0.05), Vec3::new(w * 0.5, 0.2, d * 0.7)),
-            5 => {
-                let c = Vec3::new(w * 0.5, (1.0 + doc.lift).clamp(-2.0, doc.h.max(1.0) * 3.0), d * 0.5);
-                let (yaw, pitch) = (doc.orbit[0].to_radians(), doc.orbit[1].clamp(-60.0, 89.0).to_radians());
-                (c + Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), -yaw.cos() * pitch.cos()) * doc.orbit[2].clamp(0.3, 4.0) * w.max(d), c)
-            }
-            _ => (Vec3::new(w * 0.5, 1.5, -d * 0.18), Vec3::new(w * 0.5, 1.15, d)),
-        };
-        let fwd = (at - eye).normalize();
-        let right = Vec3::Y.cross(fwd).normalize();
-        let up = fwd.cross(right);
-        Cam { eye, fwd, right, up, f: 1.0 / (doc.fov.clamp(25.0, 110.0).to_radians() * 0.5).tan() }
-    }
-    pub(crate) fn view(&self, p: Vec3) -> Vec3 {
-        let q = p - self.eye;
-        Vec3::new(q.dot(self.right), q.dot(self.up), q.dot(self.fwd))
-    }
-    pub(crate) fn ray(&self, u: f32, v: f32, aspect: f32) -> Vec3 {
-        (self.fwd + self.right * ((u * 2.0 - 1.0) * aspect / self.f) - self.up * ((v * 2.0 - 1.0) / self.f)).normalize()
-    }
+pub(crate) use crate::gfx::gfx3d::camera::Pinhole as Cam;
+fn room_cam(doc: &Doc) -> Cam {
+    let (w, d, h) = (doc.w, doc.d, doc.h);
+    let fov = doc.fov.clamp(25.0, 110.0);
+    let f = 1.0 / (fov.to_radians() * 0.5).tan();
+    let (eye, at) = match doc.cam {
+        1 => (Vec3::new(w * 0.08, 1.65, d * 0.05), Vec3::new(w * 0.65, 1.0, d * 0.8)),
+        2 => (Vec3::new(w * 0.92, 1.65, d * 0.05), Vec3::new(w * 0.35, 1.0, d * 0.8)),
+        3 => (Vec3::new(w * 0.5, 0.55, -d * 0.1), Vec3::new(w * 0.5, 1.25, d)),
+        4 => (Vec3::new(w * 0.5, h * 0.94, -d * 0.05), Vec3::new(w * 0.5, 0.2, d * 0.7)),
+        5 => {
+            let c = Vec3::new(w * 0.5, (1.0 + doc.lift).clamp(-2.0, doc.h.max(1.0) * 3.0), d * 0.5);
+            return Cam::orbit(c, doc.orbit[0], doc.orbit[1].clamp(-60.0, 89.0), doc.orbit[2].clamp(0.3, 4.0) * w.max(d), fov, true);
+        }
+        _ => (Vec3::new(w * 0.5, 1.5, -d * 0.18), Vec3::new(w * 0.5, 1.15, d)),
+    };
+    Cam::look(eye, at, f, true)
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Default, Debug)]
 #[serde(default)]
@@ -641,7 +624,7 @@ fn render(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize) -> (Vec<u8>, Vec<
     render_sel(doc, meshes, w, h, 0)
 }
 fn render_sel(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: u32) -> (Vec<u8>, Vec<u32>) {
-    let cam = Cam::new(doc);
+    let cam = room_cam(doc);
     let (tris, lights) = scene(doc, meshes);
     let aspect = w as f32 / h as f32;
     let line_art = doc.style == 1;
@@ -857,7 +840,7 @@ fn render_sel(doc: &Doc, meshes: &[Arc<Mesh>], w: usize, h: usize, sel: u32) -> 
 }
 
 fn guide_lines(doc: &Doc, w: f32, h: f32) -> Vec<([f32; 2], [f32; 2], [u8; 4])> {
-    guides_cam(&Cam::new(doc), w, h)
+    guides_cam(&room_cam(doc), w, h)
 }
 pub(crate) fn guides_cam(cam: &Cam, w: f32, h: f32) -> Vec<([f32; 2], [f32; 2], [u8; 4])> {
     let aspect = w / h;
@@ -1939,7 +1922,7 @@ impl Tab for Rooms {
                     self.ids.get(y * pw + x).filter(|i| **i > 0).map(|i| *i as usize - 1)
                 };
                 let floor_at = |doc: &Doc, q: egui::Pos2| -> Option<Vec3> {
-                    let cam = Cam::new(doc);
+                    let cam = room_cam(doc);
                     let dir = cam.ray((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height(), aspect);
                     (dir.y < -0.01).then(|| cam.eye + dir * (-cam.eye.y / dir.y))
                 };
