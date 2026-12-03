@@ -8,7 +8,7 @@ use crate::{
     tabs::SharedTex,
 };
 use eframe::{egui, egui_wgpu, wgpu};
-use crate::gfx::gfx3d::camera::Cam;
+use crate::gfx::gfx3d::{camera::Cam, target::Target};
 use glam::{Mat4, Vec3};
 use wgpu::util::DeviceExt;
 
@@ -35,13 +35,6 @@ struct GpuMesh {
     vb: wgpu::Buffer,
     ib: wgpu::Buffer,
     n: u32,
-}
-struct Target {
-    color: wgpu::Texture,
-    color_view: wgpu::TextureView,
-    depth_view: wgpu::TextureView,
-    size: (u32, u32),
-    id: egui::TextureId,
 }
 struct Pipe {
     key: String,
@@ -294,39 +287,7 @@ impl Preview {
     }
 
     fn ensure_target(&mut self, size: (u32, u32)) {
-        if self.target.as_ref().is_some_and(|t| t.size == size) {
-            return;
-        }
-        let d = &self.gpu.device;
-        let ext = wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 };
-        let color = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("sl-color"),
-            size: ext,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: COLOR_FMT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let depth = d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("sl-depth"),
-            size: ext,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: DEPTH_FMT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        });
-        let color_view = color.create_view(&Default::default());
-        let depth_view = depth.create_view(&Default::default());
-        let mut r = self.rs.renderer.write();
-        if let Some(t) = self.target.take() {
-            r.free_texture(&t.id);
-        }
-        let id = r.register_native_texture(d, &color_view, wgpu::FilterMode::Linear);
-        self.target = Some(Target { color, color_view, depth_view, size, id });
+        Target::ensure(&mut self.target, &self.gpu.device, &self.rs, size);
     }
 
     pub fn render(&mut self, def: &ShaderDef, v: &View, tex: Option<&SharedTex>) -> egui::TextureId {
