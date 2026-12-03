@@ -1,3 +1,5 @@
+use crate::gfx::gfx3d::camera::Cam;
+use glam::{Mat3, Vec3};
 use super::{
     anim::Graph,
     lab::{AnimDraw, FMT, Lab, LabTex},
@@ -115,26 +117,13 @@ fn mk(lab: &Lab) -> Pipe {
     };
     Pipe { pipe, bgl, near: samp(wgpu::FilterMode::Nearest), lin: samp(wgpu::FilterMode::Linear) }
 }
-fn norm(v: [f32; 3]) -> [f32; 3] {
-    let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-9);
-    [v[0] / l, v[1] / l, v[2] / l]
-}
-fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
 pub fn camera_in_cube_space(yaw: f32, pitch: f32, aspect: f32) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3]) {
-    let eye = [1.95f32, 1.35, 2.45];
-    let f = norm([-eye[0], -eye[1], -eye[2]]);
-    let r = norm(cross(f, [0.0, 1.0, 0.0]));
-    let u = cross(r, f);
-    let th = (20.0f32).to_radians().tan();
-    let rot = |v: [f32; 3]| {
-        let (sy, cy) = (-yaw).sin_cos();
-        let a = [cy * v[0] + sy * v[2], v[1], -sy * v[0] + cy * v[2]];
-        let (sx, cx) = (-pitch).sin_cos();
-        [a[0], cx * a[1] - sx * a[2], sx * a[1] + cx * a[2]]
-    };
-    (rot(eye), rot(f), rot([r[0] * th * aspect, r[1] * th * aspect, r[2] * th * aspect]), rot([u[0] * th, u[1] * th, u[2] * th]))
+    let eye = Vec3::new(1.95, 1.35, 2.45);
+    let len = eye.length();
+    let cam = Cam::orbit_about(Vec3::ZERO, eye.x.atan2(eye.z), (eye.y / len).asin(), len, 40f32.to_radians(), 0.1, 50.0);
+    let th = 20f32.to_radians().tan();
+    let rot = Mat3::from_rotation_x(-pitch) * Mat3::from_rotation_y(-yaw);
+    ((rot * cam.eye()).to_array(), (rot * cam.forward()).to_array(), (rot * cam.right() * th * aspect).to_array(), (rot * cam.up() * th).to_array())
 }
 
 impl CubePreview {

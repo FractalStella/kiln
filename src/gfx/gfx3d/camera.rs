@@ -82,6 +82,9 @@ impl Default for Cam {
     }
 }
 impl Cam {
+    pub fn orbit_about(target: Vec3, yaw: f32, pitch: f32, dist: f32, fov: f32, near: f32, far: f32) -> Cam {
+        Cam { target, yaw, pitch, dist, fov, near, far, ..Cam::default() }
+    }
     pub fn eye(&self) -> Vec3 {
         if self.view == ViewName::Persp {
             self.target + self.dist * Vec3::new(self.pitch.cos() * self.yaw.sin(), self.pitch.sin(), self.pitch.cos() * self.yaw.cos())

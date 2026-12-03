@@ -8,6 +8,7 @@ use crate::{
     tabs::SharedTex,
 };
 use eframe::{egui, egui_wgpu, wgpu};
+use crate::gfx::gfx3d::camera::Cam;
 use glam::{Mat4, Vec3};
 use wgpu::util::DeviceExt;
 
@@ -17,27 +18,6 @@ const CLEAR: [f64; 3] = [0x14 as f64 / 255.0, 0x11 as f64 / 255.0, 0x0e as f64 /
 const FOG_COLOR: [f32; 3] = [0x3a as f32 / 255.0, 0x31 as f32 / 255.0, 0x28 as f32 / 255.0];
 const FOG_NEAR: f32 = 2.5;
 const FOG_FAR: f32 = 8.0;
-
-fn look_at(eye: Vec3) -> Mat4 {
-    let f = (-eye).normalize();
-    let s = f.cross(Vec3::Y).normalize();
-    let u = s.cross(f);
-    Mat4::from_cols(
-        glam::Vec4::new(s.x, u.x, -f.x, 0.0),
-        glam::Vec4::new(s.y, u.y, -f.y, 0.0),
-        glam::Vec4::new(s.z, u.z, -f.z, 0.0),
-        glam::Vec4::new(-s.dot(eye), -u.dot(eye), f.dot(eye), 1.0),
-    )
-}
-fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
-    let f = 1.0 / (fov / 2.0).tan();
-    Mat4::from_cols(
-        glam::Vec4::new(f / aspect, 0.0, 0.0, 0.0),
-        glam::Vec4::new(0.0, f, 0.0, 0.0),
-        glam::Vec4::new(0.0, 0.0, far / (near - far), -1.0),
-        glam::Vec4::new(0.0, 0.0, near * far / (near - far), 0.0),
-    )
-}
 
 pub struct View {
     pub shape: usize,
@@ -381,9 +361,8 @@ impl Preview {
         }
         let aspect = size.0 as f32 / size.1 as f32;
         let dist = v.dist * (1.0 / aspect).max(1.0);
-        let eye = Vec3::new(v.yaw.sin() * v.pitch.cos() * dist, v.pitch.sin() * dist, v.yaw.cos() * v.pitch.cos() * dist);
-        let view = look_at(eye);
-        let proj = perspective(45f32.to_radians(), aspect, 0.1, 50.0);
+        let cam = Cam::orbit_about(Vec3::ZERO, v.yaw, v.pitch, dist, 45f32.to_radians(), 0.1, 50.0);
+        let (view, proj) = (cam.view_matrix(), cam.proj_matrix(aspect));
         let model = Mat4::from_rotation_y(v.angle);
         let mut u = vec![0f32; pipe.floats];
         u[0..16].copy_from_slice(&proj.to_cols_array());
