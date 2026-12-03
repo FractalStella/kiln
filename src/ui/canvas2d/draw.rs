@@ -65,7 +65,7 @@ pub fn ruler_h(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Co
             continue;
         }
         p.line_segment([pos2(x, strip.bottom() - 6.0), pos2(x, strip.bottom())], Stroke::new(1.0, color));
-        p.text(pos2(x + 2.0, strip.top() + 1.0), eframe::egui::Align2::LEFT_TOP, format!("{}", (i as f32 * step) as i32), eframe::egui::FontId::monospace(9.0), color);
+        p.text(pos2(x + 2.0, strip.top() + 1.0), eframe::egui::Align2::LEFT_TOP, format!("{}", (i as f32 * step) as i32), eframe::egui::FontId::monospace(11.0), color);
     }
 }
 
@@ -80,7 +80,7 @@ pub fn ruler_v(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Co
             continue;
         }
         p.line_segment([pos2(strip.right() - 6.0, y), pos2(strip.right(), y)], Stroke::new(1.0, color));
-        p.text(pos2(strip.left() + 1.0, y + 1.0), eframe::egui::Align2::LEFT_TOP, format!("{}", (i as f32 * step) as i32), eframe::egui::FontId::monospace(9.0), color);
+        p.text(pos2(strip.left() + 1.0, y + 1.0), eframe::egui::Align2::LEFT_TOP, format!("{}", (i as f32 * step) as i32), eframe::egui::FontId::monospace(11.0), color);
     }
 }
 
