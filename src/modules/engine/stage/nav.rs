@@ -1,3 +1,4 @@
+use crate::gfx::gfx3d::camera::Cam;
 use glam::Vec3;
 use std::time::Instant;
 
@@ -168,9 +169,12 @@ pub const SHADING_NAMES: [&str; 22] = [
 ];
 pub const BASIC_SHADING: usize = 5;
 
+fn shared(c: &Cam3) -> Cam {
+    Cam::from_orbit_array(c, FIELD_OF_VIEW_DEGREES.to_radians(), false)
+}
+
 pub fn direction(c: &Cam3) -> Vec3 {
-    let (yaw, pitch) = (c[0], c[1]);
-    Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos())
+    -shared(c).forward()
 }
 
 pub fn target(c: &Cam3) -> Vec3 {
@@ -178,19 +182,19 @@ pub fn target(c: &Cam3) -> Vec3 {
 }
 
 pub fn eye(c: &Cam3) -> Vec3 {
-    target(c) + direction(c) * c[2]
+    shared(c).eye()
 }
 
 pub fn forward(c: &Cam3) -> Vec3 {
-    -direction(c)
+    shared(c).forward()
 }
 
 pub fn right(c: &Cam3) -> Vec3 {
-    forward(c).cross(Vec3::Y).normalize_or_zero()
+    shared(c).right()
 }
 
 pub fn up(c: &Cam3) -> Vec3 {
-    right(c).cross(forward(c)).normalize_or_zero()
+    shared(c).up()
 }
 
 fn set_target(c: &mut Cam3, t: Vec3) {

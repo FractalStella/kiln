@@ -1,5 +1,6 @@
-use super::nav::{self, Cam3, FIELD_OF_VIEW_DEGREES};
-use glam::Vec3;
+use super::nav::{Cam3, FIELD_OF_VIEW_DEGREES};
+use crate::gfx::gfx3d::camera::Cam;
+use glam::{Vec2, Vec3};
 use serde_json::{Value, json};
 
 const NEAR: f32 = 0.05;
@@ -9,23 +10,10 @@ const RING_POINTS: usize = 49;
 const RING_PIXELS: f32 = 70.0;
 
 pub(super) fn project(cam: &Cam3, ortho: bool, size: (f32, f32), point: Vec3) -> Option<[f32; 2]> {
-    let forward: Vec3 = nav::forward(cam);
-    let eye: Vec3 = if ortho { nav::target(cam) + nav::direction(cam) * ORTHO_BACKOFF } else { nav::eye(cam) };
-    let relative: Vec3 = point - eye;
-    let depth: f32 = relative.dot(forward);
-    if depth < NEAR {
-        return None;
-    }
-    let (width, height): (f32, f32) = (size.0.max(1.0), size.1.max(1.0));
-    let aspect: f32 = width / height;
-    let (ndc_x, ndc_y): (f32, f32) = if ortho {
-        let half_height: f32 = cam[2] * ORTHO_SIZE * 0.5;
-        (relative.dot(nav::right(cam)) / (half_height * aspect), relative.dot(nav::up(cam)) / half_height)
-    } else {
-        let tan_half: f32 = (FIELD_OF_VIEW_DEGREES.to_radians() * 0.5).tan();
-        (relative.dot(nav::right(cam)) / (depth * tan_half * aspect), relative.dot(nav::up(cam)) / (depth * tan_half))
-    };
-    Some([(ndc_x * 0.5 + 0.5) * width, (0.5 - ndc_y * 0.5) * height])
+    let fov = if ortho { 2.0 * (ORTHO_SIZE * 0.5).atan() } else { FIELD_OF_VIEW_DEGREES.to_radians() };
+    let shared = Cam::from_orbit_array(cam, fov, ortho);
+    let (px, _, ok) = shared.project(point, Vec2::new(size.0.max(1.0), size.1.max(1.0)));
+    ok.then(|| px.to_array())
 }
 
 fn numbers(value: &Value) -> Vec<f32> {

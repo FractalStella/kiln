@@ -1,4 +1,5 @@
 use super::*;
+use super::super::nav;
 
 fn info_3d() -> Value {
     json!({"k": "3d", "w": [1.0, 0.5, -2.0], "bs": [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]})
@@ -65,4 +66,21 @@ fn a_2d_part_lands_where_the_mapper_puts_it() {
     assert!((gt[4] - sx).abs() < 1e-3 && (gt[5] - sy).abs() < 1e-3);
     assert_eq!(gt[0], 2.0);
     assert_eq!(live_info["r"], info["r"]);
+}
+
+#[test]
+fn projection_matches_the_pinhole_and_ortho_formulas() {
+    let cam: Cam3 = [0.6, 0.4, 9.0, 1.0, 0.5, -2.0];
+    let (size, p) = ((1000.0f32, 600.0f32), Vec3::new(2.0, 1.5, -1.0));
+    let (fwd, right, up, eye) = (nav::forward(&cam), nav::right(&cam), nav::up(&cam), nav::eye(&cam));
+    let rel = p - eye;
+    let (aspect, depth) = (size.0 / size.1, rel.dot(fwd));
+    let tan_half = (FIELD_OF_VIEW_DEGREES.to_radians() * 0.5).tan();
+    let want = [(rel.dot(right) / (depth * tan_half * aspect) * 0.5 + 0.5) * size.0, (0.5 - rel.dot(up) / (depth * tan_half) * 0.5) * size.1];
+    let got = project(&cam, false, size, p).unwrap();
+    assert!((got[0] - want[0]).abs() < 0.05 && (got[1] - want[1]).abs() < 0.05);
+    let half = cam[2] * ORTHO_SIZE * 0.5;
+    let want = [(rel.dot(right) / (half * aspect) * 0.5 + 0.5) * size.0, (0.5 - rel.dot(up) / half * 0.5) * size.1];
+    let got = project(&cam, true, size, p).unwrap();
+    assert!((got[0] - want[0]).abs() < 0.05 && (got[1] - want[1]).abs() < 0.05);
 }
