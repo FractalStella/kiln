@@ -107,8 +107,7 @@ pub struct Pixel {
     layer: usize,
     tool: Tool,
     color: [u8; 4],
-    zoom: f32,
-    pan: Vec2,
+    view: crate::ui::canvas2d::View2D,
     mirror: bool,
     onion: bool,
     play_at: Option<f64>,
@@ -152,10 +151,9 @@ impl Pixel {
             layer: 0,
             tool: Tool::Pencil,
             color: [255, 241, 232, 255],
-            zoom: 12.0,
+            view: crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::Center, 12.0, 1.0, 64.0).rate(0.004),
             fill_box: false,
             checked: (u64::MAX, "", vec![]),
-            pan: Vec2::ZERO,
             mirror: false,
             onion: true,
             play_at: None,
@@ -608,7 +606,7 @@ impl Pixel {
             Some((w, h, px)) if w <= 1024 && h <= 1024 => {
                 self.resize_doc(w, h, vec![vec![px]]);
                 self.meta.layers = vec![("Layer 1".into(), true)];
-                self.zoom = (480.0 / w.max(h) as f32).clamp(1.0, 32.0).floor();
+                self.view.zoom = (480.0 / w.max(h) as f32).clamp(1.0, 32.0).floor();
                 true
             }
             Some(_) => {
@@ -973,7 +971,7 @@ impl Tab for Pixel {
                         .color(theme::BONE),
                 )
                 .on_hover_text("Sprite size in pixels. ⋯ > New sprite changes it");
-                ui.label(egui::RichText::new(format!("{:.0}x", self.zoom)).color(theme::BONE3))
+                ui.label(egui::RichText::new(format!("{:.0}x", self.view.zoom)).color(theme::BONE3))
                     .on_hover_text("Zoom. Scroll on the canvas to change it");
                 ui.separator();
                 ui.separator();
@@ -1106,35 +1104,10 @@ impl Tab for Pixel {
             crate::wallpaper::exclude(rect);
             let p = ui.painter_at(rect);
             let (w, h) = (self.meta.w as f32, self.meta.h as f32);
-            if resp.hovered() {
-                let s = ui.input(|i| i.smooth_scroll_delta.y);
-                if s != 0.0 {
-                    self.zoom = (self.zoom * (1.0 + s * 0.004)).clamp(1.0, 64.0);
-                }
-            }
-            if ui.input(|i| i.pointer.middle_down()) && resp.hovered() {
-                self.pan += ui.input(|i| i.pointer.delta());
-            }
-            let z = self.zoom;
-            let area = Rect::from_center_size(rect.center() + self.pan, vec2(w, h) * z);
-            let cs = (z * 4.0).max(8.0);
-            let mut y = area.top();
-            let mut row = 0;
-            while y < area.bottom() {
-                let mut x = area.left();
-                let mut col = row;
-                while x < area.right() {
-                    p.rect_filled(
-                        Rect::from_min_max(pos2(x, y), pos2((x + cs).min(area.right()), (y + cs).min(area.bottom()))),
-                        0.0,
-                        if col % 2 == 0 { Color32::from_gray(52) } else { Color32::from_gray(66) },
-                    );
-                    x += cs;
-                    col += 1;
-                }
-                y += cs;
-                row += 1;
-            }
+            let panning = self.view.input(ui, &resp, rect);
+            let z = self.view.zoom;
+            let area = self.view.content_rect(rect, vec2(w, h));
+            crate::ui::canvas2d::checker(&p, area, (z * 4.0).max(8.0));
             let key = (self.rev, self.frame, self.onion);
             if self.tex.as_ref().is_none_or(|t| t.1 != key) {
                 let mut px = self.compose(self.frame);
@@ -1158,20 +1131,15 @@ impl Tab for Pixel {
             if let Some(t) = &self.tex {
                 p.image(t.0.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             }
-            if z >= 8.0 && w + h <= 256.0 {
-                let g = egui::Stroke::new(1.0, Color32::from_black_alpha(46));
-                for x in 1..self.meta.w {
-                    let px = area.left() + x as f32 * z;
-                    p.line_segment([pos2(px, area.top()), pos2(px, area.bottom())], g);
-                }
-                for y in 1..self.meta.h {
-                    let py = area.top() + y as f32 * z;
-                    p.line_segment([pos2(area.left(), py), pos2(area.right(), py)], g);
-                }
+            if w + h <= 256.0 {
+                crate::ui::canvas2d::pixel_grid(&p, area, &self.view, self.meta.w as u32, self.meta.h as u32, 8.0, egui::Stroke::new(1.0, Color32::from_black_alpha(46)));
             }
             p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+            if panning {
+                return;
+            }
             let Some(pos) = resp.interact_pointer_pos().or_else(|| resp.hover_pos()) else { return };
-            let at = (((pos.x - area.left()) / z).floor() as i32, ((pos.y - area.top()) / z).floor() as i32);
+            let at = self.view.to_texel(rect, vec2(w, h), pos);
             let (down, pressed, released, second) = ui.input(|i| {
                 (
                     i.pointer.primary_down() || i.pointer.secondary_down(),

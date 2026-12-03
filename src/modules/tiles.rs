@@ -2003,7 +2003,7 @@ impl Tab for Tiles {
                 if sc != 0.0 {
                     if let Some(at) = at {
                         let nz = (z * (1.0 + sc * 0.002)).clamp(0.25, 40.0);
-                        self.pan = crate::ui::view2d::zoom_about(self.pan, at - rect.min, z, nz);
+                        self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - rect.min, z, nz);
                         self.zoom = nz;
                     }
                 }

@@ -1,0 +1,69 @@
+use eframe::egui::{Rect, pos2, vec2};
+use super::*;
+
+fn rect() -> Rect {
+    Rect::from_min_size(pos2(100.0, 50.0), vec2(400.0, 300.0))
+}
+
+#[test]
+fn screen_and_image_round_trip() {
+    for a in [Anchor::Center, Anchor::TopLeft] {
+        let mut v = View2D::new(a, 3.0, 0.1, 50.0);
+        v.pan = vec2(17.0, -9.0);
+        let size = vec2(64.0, 32.0);
+        let s = v.to_screen(rect(), size, vec2(10.0, 20.0));
+        let back = v.to_image(rect(), size, s);
+        assert!((back - vec2(10.0, 20.0)).length() < 1e-3);
+    }
+}
+
+#[test]
+fn zoom_keeps_the_point_under_the_cursor() {
+    for a in [Anchor::Center, Anchor::TopLeft] {
+        let mut v = View2D::new(a, 2.0, 0.1, 50.0);
+        let size = vec2(64.0, 64.0);
+        let at = pos2(250.0, 200.0);
+        let before = v.to_image(rect(), size, at);
+        v.set_zoom(rect(), at, 7.0);
+        assert!((v.to_image(rect(), size, at) - before).length() < 1e-3);
+    }
+}
+
+#[test]
+fn zoom_is_clamped() {
+    let mut v = View2D::new(Anchor::Center, 2.0, 1.0, 8.0);
+    v.set_zoom(rect(), rect().center(), 100.0);
+    assert_eq!(v.zoom, 8.0);
+    v.set_zoom(rect(), rect().center(), 0.001);
+    assert_eq!(v.zoom, 1.0);
+}
+
+#[test]
+fn fit_centres_and_fills() {
+    let mut v = View2D::new(Anchor::Center, 1.0, 0.02, 40.0);
+    v.pan = vec2(30.0, 30.0);
+    v.fit(rect(), vec2(100.0, 100.0), 0.0);
+    assert_eq!(v.pan, vec2(0.0, 0.0));
+    assert!((v.zoom - 3.0).abs() < 1e-4);
+}
+
+#[test]
+fn snapped_fit_uses_whole_numbers() {
+    let mut v = View2D::new(Anchor::Center, 1.0, 1.0, 64.0);
+    v.snap_zoom = true;
+    v.fit(rect(), vec2(64.0, 64.0), 0.0);
+    assert_eq!(v.zoom, 4.0);
+}
+
+#[test]
+fn texel_under_screen_point() {
+    let v = View2D::new(Anchor::TopLeft, 4.0, 1.0, 64.0);
+    assert_eq!(v.to_texel(rect(), vec2(10.0, 10.0), pos2(100.0 + 9.0, 50.0 + 4.5)), (2, 1));
+}
+
+#[test]
+fn ruler_steps_grow_as_zoom_falls() {
+    assert!(nice_step(0.1) > nice_step(1.0));
+    assert!(nice_step(32.0) <= 5.0);
+    assert_eq!(nice_step(1.0), 100.0);
+}

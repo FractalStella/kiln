@@ -118,7 +118,7 @@ impl Mind {
     fn zoom_at(&mut self, at: Pos2, f: f32) {
         let before = self.zoom;
         self.zoom = (self.zoom * f).clamp(0.05, 8.0);
-        self.org = crate::ui::view2d::zoom_about(self.org.to_vec2(), at.to_vec2(), before, self.zoom).to_pos2();
+        self.org = crate::ui::canvas2d::zoom_about(self.org.to_vec2(), at.to_vec2(), before, self.zoom).to_pos2();
     }
     fn add(&mut self, o: Obj) -> u32 {
         let id = self.doc.push(o);

@@ -326,7 +326,7 @@ impl Vector {
             {
                 let before = self.zoom;
                 self.zoom = (self.zoom * (1.0 + scroll * 0.002)).clamp(0.02, 64.0);
-                self.pan = crate::ui::view2d::zoom_about(self.pan, at - view.center(), before, self.zoom);
+                self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - view.center(), before, self.zoom);
             }
         }
         let zoom = self.zoom;

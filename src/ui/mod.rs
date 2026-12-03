@@ -5,4 +5,4 @@ pub mod history;
 pub mod nodekit;
 pub mod texture;
 pub mod theme;
-pub mod view2d;
+pub mod canvas2d;
