@@ -1,6 +1,6 @@
 # Gaps: what is not done yet (open items only)
 
-Rule (owner): when something is skipped, deferred, stubbed, untested or partly done, add a line here the same turn. When it is done, DELETE the line and say how in Brain/Log/<month>.md (no archive file). Everything about unifying the IDE, 2D canvas and 3D engine lives in Brain/Now.md and Plans/Unify.md, not here.
+Rule (owner): when something is skipped, deferred, stubbed, untested or partly done, add a line here the same turn. When it is done, DELETE the line and say how in Brain/Log/<month>.md (no archive file). Everything about unifying the IDE, 2D canvas and 3D engine lives in Brain/Now.md, not here.
 Checked against the code on 2026-12-03.
 
 ## Open
@@ -8,6 +8,6 @@ Checked against the code on 2026-12-03.
 - KLN-362: no screen-by-screen density pass (only Compact / Comfortable / Large presets); do it from a screenshot run.
 - Q35: exported games use the Kiln icon by default; the owner has to say whether the wish is the project icon or no Kiln icon.
 - Model and Level toolbars still stack two rows with six similar dropdowns (design critique 2026-12-03): group snapping and pivot/orientation into popovers.
-- Tests missing: an e2e test for retexture (reimport a sprite with unsaved node edits, nodes stay); an e2e for the Play and Play scene chips in the top bar.
+- Tests missing: an e2e test for retexture (reimport a sprite with unsaved node edits, nodes stay).
 - PureRef import (Ref): drawings (strokes), note text colours, backgrounds and fonts, animated GIF playback state and PureRef 1.x boards are not imported (drawings and missing pictures are reported). Notes rotate as boxes but their text is drawn unrotated.
 - Not hand-tested, only compiled and rendered headless: see Brain/Now.md "Not hand-tested".

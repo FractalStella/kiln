@@ -10,7 +10,7 @@
 ## State
 - Released 0.31.3 (2026-12-03): GitHub release v0.31.3 on FractalStella/kiln-releases, site deployed, installed locally. Earlier: 0.31.2 (2026-12-02), 0.31.0/0.31.1. Branches master and engine pushed.
 - Windows build is cross-built (llvm-mingw); never run on a real Windows PC. Engine and C# packs are separate downloads (still 0.30.0).
-- Last full run (2026-12-03, see Log): result is recorded in the last lines of Brain/Log/2026-12.md.
+- Last full run (2026-12-03, `tools/test.sh full`, 616 s): unit tests 1497 pass; every e2e test passes; the one failure (panel_overflow, Studio Record left panel 16 px too wide after icon buttons) was fixed and re-checked alone. A unit test run once hung (texgen and embed tests, 4 threads) and passed on re-run: watch for GPU-contention flakiness.
 
 ## Current tasks (nothing else is open; Plans/Gaps.md holds the small leftovers)
 1. Unify (owner order 2026-12-03):

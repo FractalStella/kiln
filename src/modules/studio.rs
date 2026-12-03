@@ -1086,7 +1086,7 @@ impl Studio {
             if ui.add(egui::Button::new(RichText::new("Paste a script").strong()).min_size(vec2(0.0, 30.0))).clicked() {
                 self.script_edit = Some(String::new());
             }
-            if theme::quiet_button(ui, "Load a .txt file…", "A text file: one line per take, 'NAME: text' sets the character").clicked() {
+            if theme::quiet_button(ui, "Load a .txt…", "A text file: one line per take, 'NAME: text' sets the character").clicked() {
                 fd::pick("st_script", || crate::tabs::fd::Dialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"]));
             }
             return;
@@ -1155,7 +1155,7 @@ impl Studio {
                 }
             },
         );
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if theme::quiet_button(ui, "Edit script", "Change, add or remove lines (takes stay with their line)").clicked() {
                 self.script_edit = Some(edit_text(&self.s));
             }
@@ -1305,11 +1305,11 @@ impl Studio {
                     self.take = Some(*t);
                 }
                 r.context_menu(|ui| {
-                    if crate::theme::btn_any(ui, if st { "Unstar" } else { "Star as best take (S)" }).clicked() {
+                    if ui.button(if st { "Unstar" } else { "Star as best take (S)" }).clicked() {
                         star = Some(*t);
                         ui.close();
                     }
-                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete take").color(crate::theme::DANGER)).clicked() {
+                    if ui.button(eframe::egui::RichText::new("Delete take").color(crate::theme::DANGER)).clicked() {
                         self.confirm_del = Some(vec![*t]);
                         ui.close();
                     }

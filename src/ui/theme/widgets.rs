@@ -276,7 +276,7 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "move"
     } else if has(&["tidy", "arrange", "pack", "grid", "align", "sort", "height gradient", "insert"]) {
         "grid"
-    } else if has(&["key", "record"]) {
+    } else if has(&["key"]) {
         "key"
     } else if has(&["preview", "listen", "test", "simulate", "play", "start layer", "loop"]) {
         "play"
