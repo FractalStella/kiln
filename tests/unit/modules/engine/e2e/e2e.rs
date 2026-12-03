@@ -6614,3 +6614,31 @@ fn e2e_inspector_review_every_node() {
         }
     }
 }
+
+#[test]
+#[ignore = "renders the Files import pane into KILN_SHOTS for a design review"]
+fn e2e_import_pane_screens() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    if !need_engine() {
+        return;
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = app();
+    let proj = new_game(&mut h, "2D project", "ImportPane");
+    station(&mut h, STAGE);
+    wait_frames(&mut h, 3);
+    wait_for(&mut h, 30, |h| proj.join("icon.svg.import").exists());
+    h.state_mut().eng.file_sel = Some(proj.join("icon.svg"));
+    wait_frames(&mut h, 4);
+    let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let st = h.state_mut();
+    let (gpu, rs) = (st.gpu.clone(), st.rs.clone());
+    for (name, size) in [("import_wide", (1600u32, 900u32)), ("import_narrow", (1100, 800))] {
+        let path = PathBuf::from(&dir).join(format!("{name}.png"));
+        super::shots::png(&rs, &ctx, size, &path, |ui| {
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut st.shared, dt: 0.016 };
+            st.eng.ui(ui, &mut cx);
+        });
+    }
+}

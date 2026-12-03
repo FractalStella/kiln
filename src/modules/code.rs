@@ -77,6 +77,7 @@ pub struct Code {
     pub nav: nav::NavUi,
     term: Option<crate::ui::code::terminal::Terminal>,
     term_dir: Option<PathBuf>,
+    term_run: bool,
     pub checks: checks::Checks,
     pub settings: prefs::Settings,
     pub settings_open: bool,
@@ -163,6 +164,7 @@ impl Code {
             nav: nav::NavUi::default(),
             term: None,
             term_dir: None,
+            term_run: false,
             checks: checks::Checks::default(),
             settings: prefs::Settings::default(),
             settings_open: false,
@@ -403,6 +405,19 @@ impl Code {
         self.bottom = Bottom::Output;
         let stdin = self.stdin_file.as_ref().and_then(|f| std::fs::read_to_string(f).ok());
         let wake = ctx.clone();
+        if stdin.is_none() {
+            let wake = ctx.clone();
+            match crate::ui::code::terminal::Terminal::start_with(&plan.dir, run::terminal_command(&plan), move || wake.request_repaint()) {
+                Ok(t) => {
+                    self.term = Some(t);
+                    self.term_run = true;
+                    self.term_dir = None;
+                    self.bottom = Bottom::Terminal;
+                    return;
+                }
+                Err(e) => self.output.push(format!("Could not open a console ({e}); running here instead")),
+            }
+        }
         let started = if stdin.is_some() {
             run::Runner::start(&plan, stdin, move || wake.request_repaint())
         } else {
@@ -415,6 +430,11 @@ impl Code {
     }
 
     pub fn stop(&mut self) {
+        if self.term_run {
+            if let Some(t) = &mut self.term {
+                t.send(b"\x03");
+            }
+        }
         if let Some(r) = &mut self.runner {
             r.stop();
             self.output.push("Stopped".into());
@@ -423,6 +443,7 @@ impl Code {
 
     pub fn running(&self) -> bool {
         self.runner.is_some()
+            || (self.term_run && self.term.as_ref().is_some_and(|t| t.alive() && !t.text().contains(" exited with code ")))
     }
 
     fn pump_runner(&mut self) {
@@ -873,6 +894,9 @@ impl Code {
     fn terminal_ui(&mut self, ui: &mut egui::Ui) {
         if self.term.as_ref().is_some_and(|t| !t.alive()) {
             self.term = None;
+        }
+        if self.term_run && self.term.as_ref().is_none_or(|t| !t.alive()) {
+            self.term_run = false;
         }
         let asked: Option<PathBuf> = self.term_dir.take();
         if asked.is_some() {

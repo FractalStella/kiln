@@ -133,3 +133,29 @@ fn an_interactive_run_shows_its_prompt_and_reads_what_is_typed() {
     lines.extend(run.take_lines());
     assert!(lines.iter().any(|l| l.contains("Hello Ada")), "{lines:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_run_in_a_console_shows_the_output_and_the_exit_line_and_waits() {
+    let plan = Plan {
+        program: PathBuf::from("sh"),
+        args: vec!["-c".into(), "echo Total: 42; exit 3".into()],
+        dir: std::env::temp_dir(),
+        dotnet: false,
+        label: "tally".into(),
+    };
+    let mut term = crate::ui::code::terminal::Terminal::start_with(&plan.dir, terminal_command(&plan), || {}).unwrap();
+    let waited = Instant::now();
+    while !term.text().contains("exited with code") && waited.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let text = term.text();
+    assert!(text.contains("Total: 42") && text.contains("tally exited with code 3."), "{text}");
+    assert!(term.alive(), "the console waits for a key");
+    term.send(b"\n");
+    let waited = Instant::now();
+    while term.alive() && waited.elapsed().as_secs() < 5 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(!term.alive());
+}

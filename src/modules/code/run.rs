@@ -126,11 +126,15 @@ impl Runner {
         Runner::spawn(plan, None, true, wake)
     }
 
-    fn spawn(plan: &Plan, stdin: Option<String>, interactive: bool, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
-        let mut command = match crate::csharp::setup() {
+    fn command_for(plan: &Plan) -> std::process::Command {
+        match crate::csharp::setup() {
             Some(s) if plan.dotnet && s.dotnet_binary() == plan.program => s.command(),
             _ => crate::engine_command::engine_command(&plan.program),
-        };
+        }
+    }
+
+    fn spawn(plan: &Plan, stdin: Option<String>, interactive: bool, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
+        let mut command = Runner::command_for(plan);
         command
             .args(&plan.args)
             .current_dir(&plan.dir)
@@ -292,6 +296,43 @@ pub fn spot_in(line: &str, root: &Path) -> Option<(PathBuf, usize, usize)> {
     let path = PathBuf::from(file.trim());
     let path = if path.is_absolute() { path } else { root.join(path) };
     path.is_file().then(|| (path, line_no.saturating_sub(1), col.saturating_sub(1)))
+}
+
+
+
+fn shell_quote(text: &str) -> String {
+    if cfg!(windows) { format!("\"{}\"", text.replace('"', "\"\"")) } else { format!("'{}'", text.replace('\'', "'\\''")) }
+}
+
+/// The plan as a console window would run it: the program, then its exit line, then a wait so the output stays readable.
+pub fn terminal_command(plan: &Plan) -> portable_pty::CommandBuilder {
+    let command = Runner::command_for(plan);
+    let mut line = shell_quote(&command.get_program().to_string_lossy());
+    for arg in command.get_args().map(|a| a.to_os_string()).chain(plan.args.iter().map(std::ffi::OsString::from)) {
+        line.push(' ');
+        line.push_str(&shell_quote(&arg.to_string_lossy()));
+    }
+    let mut out = if cfg!(windows) {
+        let mut c = portable_pty::CommandBuilder::new("cmd");
+        c.arg("/c");
+        c.arg(format!("{line} & echo. & echo {} exited with code %errorlevel%. & pause", plan.label));
+        c
+    } else {
+        let mut c = portable_pty::CommandBuilder::new("sh");
+        c.arg("-c");
+        c.arg(format!(
+            "{line}; code=$?; printf '\\n%s exited with code %s.\\n' {} \"$code\"; printf 'Press Enter to close this window . . . '; read _",
+            shell_quote(&plan.label)
+        ));
+        c
+    };
+    for (key, value) in command.get_envs() {
+        match value {
+            Some(v) => out.env(key, v),
+            None => out.env_remove(key),
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -41,3 +41,9 @@ Notes: not tested on purpose (owner: build only, keep QAing). 1 loader paints th
 - [x] 3 Module sheets (Settings, Git Tracker...) had a title bar narrower than the window: they now draw their own full-width title row with a Close button
 - [x] 4 Right-click a folder in Forge Files: Open, Show in the file explorer, Copy res:// path, Copy full path, New folder inside, New scene inside. Code tree folders and files: Open in the file explorer, Open a terminal here
 - [x] 5 Code Run keeps the program's stdin open like a console: a prompt written without a line end shows, an input line sends what you type, and the end line reads like Visual Studio ("<program> (process N) exited with code 0"). Visual Studio keeps its console open with that line plus "Press any key to close this window"; Kiln keeps the output in the Output panel instead
+
+## QA8 (owner, 2026-12-03)
+- [x] Code Run opens a real console: the program runs in the Terminal tab (a PTY) so Console.ReadLine/ReadKey work, then prints "<program> exited with code N." and waits for Enter (like Visual Studio's "Press any key to close this window"). With an Input file set it still runs in the Output panel. Fixed a bug found by the new test: the program's arguments were missing from the console command
+- [x] Import settings pane: rows overflowed the narrow panel (cropped dropdowns, "Set as default" cut) and a stray vertical line ran through the preview. Label sits above its control, the buttons are full width, the panel is a little wider
+- [x] Backups and leftovers (.bak, .tmp, .orig, .swp, ~, Thumbs.db) no longer appear in any file list
+- Answer: kiln/stage.json is Forge's per-project saved view settings (dock layout and named layouts, camera bookmarks, ruler guides). Hidden in Files and kept out of git

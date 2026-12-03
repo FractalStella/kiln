@@ -391,43 +391,53 @@ pub fn copy_into_project(files: &[PathBuf], destination: &Path) -> Vec<PathBuf> 
 
 fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String) {
     let current: String = read_value(text, param.key).unwrap_or_default();
-    theme::row(ui, |ui| {
-        ui.add_sized([110.0, theme::ROW_H], egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0)).truncate())
-            .on_hover_text(param.tip);
-        match &param.kind {
-            Kind::Bool => {
-                let mut on: bool = current == "true";
+    let label = |ui: &mut egui::Ui| {
+        ui.add(egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0)).truncate()).on_hover_text(param.tip);
+    };
+    ui.add_space(2.0);
+    match &param.kind {
+        Kind::Bool => {
+            let mut on: bool = current == "true";
+            ui.horizontal(|ui| {
                 if crate::forge_ui::toggle(ui, &mut on, "", "") {
                     *updated = write_value(updated, param.key, if on { "true" } else { "false" });
                 }
-            }
-            Kind::Choice(options) => {
-                let index: usize = current.parse().unwrap_or(0).min(options.len() - 1);
-                egui::ComboBox::from_id_salt(("import", param.key))
-                    .selected_text(options[index])
-                    .width(ui.available_width() - 6.0)
-                    .show_ui(ui, |ui| {
-                        for (choice, label) in options.iter().enumerate() {
-                            if ui.selectable_label(choice == index, *label).clicked() {
-                                *updated = write_value(updated, param.key, &choice.to_string());
-                            }
+                label(ui);
+            });
+        }
+        Kind::Choice(options) => {
+            label(ui);
+            let index: usize = current.parse().unwrap_or(0).min(options.len() - 1);
+            egui::ComboBox::from_id_salt(("import", param.key))
+                .selected_text(options[index])
+                .width((ui.available_width() - 30.0).max(60.0))
+                .show_ui(ui, |ui| {
+                    for (choice, label) in options.iter().enumerate() {
+                        if ui.selectable_label(choice == index, *label).clicked() {
+                            *updated = write_value(updated, param.key, &choice.to_string());
                         }
-                    });
-            }
-            Kind::Text => {
-                let mut value: String = current.trim_matches('"').to_string();
-                if ui.add(egui::TextEdit::singleline(&mut value).desired_width(ui.available_width() - 6.0)).changed() {
-                    *updated = write_value(updated, param.key, &format!("\"{value}\""));
-                }
-            }
-            Kind::Number(low, high) => {
-                let mut value: f64 = current.parse().unwrap_or(0.0);
-                if ui.add(egui::DragValue::new(&mut value).range(*low..=*high).speed(0.05)).changed() {
-                    *updated = write_value(updated, param.key, &format!("{value}"));
-                }
+                    }
+                });
+        }
+        Kind::Text => {
+            label(ui);
+            let mut value: String = current.trim_matches('"').to_string();
+            if ui.add(egui::TextEdit::singleline(&mut value).desired_width((ui.available_width() - 8.0).max(60.0))).changed() {
+                *updated = write_value(updated, param.key, &format!("\"{value}\""));
             }
         }
-    });
+        Kind::Number(low, high) => {
+            ui.horizontal(|ui| {
+                label(ui);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut value: f64 = current.parse().unwrap_or(0.0);
+                    if ui.add(egui::DragValue::new(&mut value).range(*low..=*high).speed(0.05)).changed() {
+                        *updated = write_value(updated, param.key, &format!("{value}"));
+                    }
+                });
+            });
+        }
+    }
 }
 
 impl Engine {
@@ -466,9 +476,9 @@ impl Engine {
         let mut set_default: bool = false;
         let mut reimport: bool = false;
         if is_image(&path) {
-            ui.horizontal(|ui| {
+            ui.vertical(|ui| {
                 ui.label(RichText::new("Preset").color(theme::BONE2).size(12.0));
-                egui::ComboBox::from_id_salt("import_preset").selected_text("Choose...").show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("import_preset").selected_text("Choose...").width((ui.available_width() - 30.0).max(60.0)).show_ui(ui, |ui| {
                     for (name, keys) in IMAGE_PRESETS {
                         if ui.selectable_label(false, *name).clicked() {
                             for (key, value) in *keys {
@@ -499,14 +509,14 @@ impl Engine {
                 "Translations: add the imported file under Project settings, Localization, to use it.",
             );
         }
-        ui.horizontal(|ui| {
-            if theme::quiet_button(ui, "Reimport", "Import it again now").clicked() {
-                reimport = true;
-            }
-            if theme::quiet_button(ui, "Set as default for this type", "New files of this kind will start with these settings").clicked() {
-                set_default = true;
-            }
-        });
+        ui.add_space(4.0);
+        let wide: f32 = ui.available_width();
+        if crate::theme::btn_wide(ui, "Reimport", wide).on_hover_text("Import it again now").clicked() {
+            reimport = true;
+        }
+        if crate::theme::btn_wide(ui, "Set as default for this type", wide).on_hover_text("New files of this kind will start with these settings").clicked() {
+            set_default = true;
+        }
         if set_default {
             self.save_import_default(&updated, params);
         }

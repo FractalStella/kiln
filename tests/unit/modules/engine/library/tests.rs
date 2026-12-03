@@ -116,3 +116,14 @@ fn deleting_a_folder_closes_the_code_tabs_inside_it() {
     assert_eq!(eng.xf.tabs, vec!["res://keep/y.tscn".to_string()]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn backups_and_temporary_files_are_not_listed() {
+    use crate::modules::engine::watch::is_leftover;
+    for name in ["player.gd.bak", "a.tmp", "x.orig", "notes.txt~", "Thumbs.db", ".a.swp"] {
+        assert!(is_leftover(name), "{name}");
+    }
+    for name in ["player.gd", "bak.png", "tmp_scene.tscn", "icon.svg"] {
+        assert!(!is_leftover(name), "{name}");
+    }
+}

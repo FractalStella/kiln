@@ -132,13 +132,22 @@ fn ext(p: &Path) -> String {
     p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
 }
 
+/// Backups, temporary and editor leftovers: not something the player (or the game) cares about, so no list shows them.
+pub(super) fn is_leftover(name: &str) -> bool {
+    let lower: String = name.to_lowercase();
+    ["bak", "tmp", "orig", "swp", "temp"].iter().any(|ext| lower.ends_with(&format!(".{ext}")))
+        || lower.ends_with('~')
+        || lower == "thumbs.db"
+        || lower == "desktop.ini"
+}
+
 pub(super) fn scan_rows(root: &Path, collapsed: &HashSet<PathBuf>) -> Vec<(PathBuf, usize, bool)> {
     fn walk(d: &Path, depth: usize, out: &mut Vec<(PathBuf, usize, bool)>, collapsed: &HashSet<PathBuf>) {
         let mut v: Vec<(PathBuf, bool)> = std::fs::read_dir(d)
             .into_iter()
             .flatten()
             .flatten()
-            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.') && !is_leftover(&e.file_name().to_string_lossy()))
             .map(|e| {
                 let dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
                 (e.path(), dir)

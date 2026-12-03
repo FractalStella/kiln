@@ -1067,7 +1067,7 @@ impl Engine {
                 let shape: Option<egui::Vec2> = picture.as_ref().map(|relative| fitted(ui.ctx(), &project, relative, Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1000.0))).size());
                 egui::Panel::right(ui.id().with("lib_details"))
                     .resizable(false)
-                    .exact_size(if narrow { 180.0 } else { 224.0 })
+                    .exact_size(if narrow { 200.0 } else { 250.0 })
                     .frame(egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::same(10)))
                     .show_inside(ui, |ui| {
                         self.library_details(ui, acts, &project, &path, texture, shape, class_label(class));
