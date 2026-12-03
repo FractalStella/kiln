@@ -546,7 +546,7 @@ pub struct Particles {
     cur: usize,
     playing: bool,
     speed: f32,
-    zoom: f32,
+    view: crate::ui::canvas2d::View2D,
     looks: Vec<Vec<u8>>,
     texs: HashMap<u8, egui::TextureHandle>,
     custom: Option<(u32, u32, Vec<u8>)>,
@@ -571,7 +571,7 @@ impl Particles {
             cur: 0,
             playing: true,
             speed: 1.0,
-            zoom: 1.5,
+            view: crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::Center, 1.5, 0.2, 5.0),
             looks: (0..5).map(look_texture).collect(),
             texs: HashMap::new(),
             custom: None,
@@ -1324,11 +1324,12 @@ impl Tab for Particles {
                 },
                 |ui| {
                     if ui
-                        .add(egui::Button::new(format!("{:.0}%", self.zoom * 100.0)).frame(false))
+                        .add(egui::Button::new(format!("{:.0}%", self.view.zoom * 100.0)).frame(false))
                         .on_hover_text("Zoom (scroll on the preview). Click for 100%")
                         .clicked()
                     {
-                        self.zoom = 1.0;
+                        self.view.zoom = 1.0;
+                        self.view.pan = egui::Vec2::ZERO;
                     }
                     ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::BONE3));
                 },
@@ -1344,32 +1345,17 @@ impl Tab for Particles {
                 crate::wallpaper::exclude(rect);
                 let p = ui.painter_at(rect);
                 if self.fx.bg == 2 {
-                    let s = 16.0;
-                    let mut y = rect.top();
-                    let mut r = 0;
-                    while y < rect.bottom() {
-                        let mut x = rect.left() + if r % 2 == 0 { 0.0 } else { s };
-                        while x < rect.right() {
-                            p.rect_filled(Rect::from_min_size(pos2(x, y), vec2(s, s)), 0.0, Color32::from_gray(60));
-                            x += s * 2.0;
-                        }
-                        y += s;
-                        r += 1;
-                    }
+                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, Color32::from_gray(60), Color32::from_rgb(16, 13, 12));
                 }
-                if resp.hovered() {
-                    let sc = ctx.input(|i| i.smooth_scroll_delta.y);
-                    if sc != 0.0 {
-                        self.zoom = (self.zoom * (1.0 + sc * 0.002)).clamp(0.2, 5.0);
-                    }
-                }
+                let base = pos2(rect.center().x, rect.top() + rect.height() * 0.62);
+                self.view.input(ui, &resp, Rect::from_center_size(base, rect.size()));
                 let dt = ctx.input(|i| i.stable_dt).min(0.05);
                 if self.playing {
                     self.sim.step(&self.fx, dt * self.speed);
                     ctx.request_repaint();
                 }
-                let org = pos2(rect.center().x, rect.top() + rect.height() * 0.62);
-                let z = self.zoom;
+                let org = base + self.view.pan;
+                let z = self.view.zoom;
                 p.line_segment([org - vec2(8.0, 0.0), org + vec2(8.0, 0.0)], egui::Stroke::new(1.0, theme::LINE));
                 p.line_segment([org - vec2(0.0, 8.0), org + vec2(0.0, 8.0)], egui::Stroke::new(1.0, theme::LINE));
                 let mut meshes: HashMap<u8, egui::Mesh> = HashMap::new();
