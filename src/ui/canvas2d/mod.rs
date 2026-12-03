@@ -93,11 +93,12 @@ impl View2D {
         if !resp.hovered() && !resp.dragged() {
             return false;
         }
-        let (scroll, at) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
-        if scroll != 0.0
+        let (scroll, pinch, at) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta(), i.pointer.hover_pos()));
+        let factor = (1.0 + scroll * self.rate) * pinch;
+        if (factor - 1.0).abs() > 1e-4
             && let Some(at) = at
         {
-            self.zoom_by(rect, at, 1.0 + scroll * self.rate);
+            self.zoom_by(rect, at, factor);
         }
         if panning && (resp.hovered() || resp.dragged()) {
             self.pan += ui.input(|i| i.pointer.delta());
@@ -105,7 +106,8 @@ impl View2D {
         panning
     }
     pub fn panning(ui: &Ui) -> bool {
-        ui.input(|i| i.pointer.middle_down() || (i.key_down(egui::Key::Space) && i.pointer.primary_down()))
+        let typing = ui.ctx().text_edit_focused();
+        ui.input(|i| i.pointer.middle_down() || (!typing && i.key_down(egui::Key::Space) && i.pointer.primary_down()))
     }
     pub fn apply_fit(&mut self, rect: Rect, size: Vec2, margin: f32) {
         if self.fit_pending {

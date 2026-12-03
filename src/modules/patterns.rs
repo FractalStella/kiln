@@ -422,9 +422,7 @@ struct Design {
     dirty: Option<Bb>,
     fp: Option<((i32, bool, bool), Arc<Vec<Fp>>)>,
     spring: Option<(Tool, std::time::Instant, bool)>,
-    pan: egui::Vec2,
-    zoom: f32,
-    fit: bool,
+    view: crate::ui::canvas2d::View2D,
     dens: i32,
     gap: i32,
     flow: f32,
@@ -495,9 +493,11 @@ impl Design {
             dirty: Some([0, 0, n as i32 - 1, n as i32 - 1]),
             fp: None,
             spring: None,
-            pan: egui::Vec2::ZERO,
-            zoom: 8.0,
-            fit: true,
+            view: {
+                let mut v = crate::ui::canvas2d::View2D::new(crate::ui::canvas2d::Anchor::Center, 8.0, 0.05, 64.0).rate(0.0015);
+                v.request_fit();
+                v
+            },
             dens: 8,
             gap: 4,
             flow: 0.35,
@@ -1067,7 +1067,7 @@ impl Design {
                 o[b..b + 4].copy_from_slice(&self.img[a..a + 4]);
             }
         }
-        self.zoom *= old as f32 / n as f32;
+        self.view.zoom *= old as f32 / n as f32;
         self.n = n;
         self.img = o;
         self.size = self.size.min(self.max_size());
@@ -1492,7 +1492,7 @@ impl PatternsTab {
                 K::OpenBracket => d.size = (d.size - (d.size / 8).max(1)).max(1),
                 K::CloseBracket => d.size = (d.size + (d.size / 8).max(1)).min(d.max_size()),
                 _ if *repeat => {}
-                K::F => d.fit = true,
+                K::F => d.view.request_fit(),
                 K::X => std::mem::swap(&mut d.c1, &mut d.c2),
                 K::H => d.grid = !d.grid,
                 K::I => {
@@ -1599,7 +1599,7 @@ impl PatternsTab {
         }); }));
         egui::CentralPanel::default().frame(stage_frame()).show(ui, |ui| {
             let n = self.d.n;
-            let info = format!("{n} × {n} tile · {} · zoom {:.1}×", SYMS[self.d.sym].1, self.d.zoom);
+            let info = format!("{n} × {n} tile · {} · zoom {:.1}×", SYMS[self.d.sym].1, self.d.view.zoom);
             view_bar(
                 ui,
                 |ui| {
@@ -1608,7 +1608,7 @@ impl PatternsTab {
                         .on_hover_text("Fit the tile in view (F)")
                         .clicked()
                     {
-                        self.d.fit = true;
+                        self.d.view.request_fit();
                     }
                     toggle(ui, &mut self.d.grid, "Grid", "Pixel grid and tile edges (H)");
                     toggle(ui, &mut self.d.show_out, "Export area", "Outline the area the exported texture covers");
@@ -1707,32 +1707,16 @@ impl PatternsTab {
         let n = d.n as i32;
         let nf = n as f32;
         let min_z = (6.0 / nf).max(0.05);
-        if d.fit {
-            d.zoom = (rect.width().min(rect.height()) / (nf * 2.5)).clamp(min_z, 48.0);
-            d.pan = egui::Vec2::ZERO;
-            d.fit = false;
+        d.view.min = min_z;
+        if d.view.fit_pending {
+            d.view.fit(rect, vec2(nf * 2.5, nf * 2.5), 0.0);
+            d.view.zoom = d.view.zoom.min(48.0);
         }
         let over = resp.hovered() || resp.dragged();
         let mods = ui.input(|i| i.modifiers);
-        let space = over && !ui.ctx().text_edit_focused() && ui.input(|i| i.key_down(egui::Key::Space));
-        if over {
-            let (sc, pinch) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
-            let f = (sc * 0.0015).exp() * pinch;
-            if (f - 1.0).abs() > 1e-4 {
-                if let Some(m) = resp.hover_pos() {
-                    let c = rect.center();
-                    let before = (m - c - d.pan) / d.zoom;
-                    d.zoom = (d.zoom * f).clamp(min_z, 64.0);
-                    d.pan = m - c - before * d.zoom;
-                }
-            }
-        }
-        let panning = ui.input(|i| i.pointer.middle_down()) || space;
-        if panning && resp.dragged() {
-            d.pan += resp.drag_delta();
-        }
-        let z = d.zoom;
-        let origin = rect.center() + d.pan - vec2(nf * z / 2.0, nf * z / 2.0);
+        let panning = d.view.input(ui, &resp, rect);
+        let z = d.view.zoom;
+        let origin = d.view.origin(rect, vec2(nf, nf));
         let ts = nf * z;
         let cs = 24.0;
         let (c0, c1) = (Color32::from_rgb(46, 37, 34), Color32::from_rgb(56, 44, 41));
@@ -2599,7 +2583,7 @@ impl Tab for PatternsTab {
         d.redo.clear();
         d.stroke = None;
         d.spring = None;
-        d.fit = true;
+        d.view.request_fit();
         d.tex = None;
         d.touch();
         d.rebake();
