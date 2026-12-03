@@ -164,20 +164,20 @@ impl Code {
         let root = self.root.clone().unwrap_or_default();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if theme::quiet_button(ui, "+ File", "New file in the folder").clicked() {
+            if theme::tinted_icon_button(ui, "plus", egui::Color32::from_rgb(110, 205, 130), "New file in the folder", "").clicked() {
                 pick = Some((root.clone(), true, "new_file"));
             }
-            if theme::quiet_button(ui, "+ Folder", "New folder").clicked() {
+            if theme::tinted_icon_button(ui, "open", egui::Color32::from_rgb(110, 160, 236), "New folder", "").clicked() {
                 pick = Some((root.clone(), true, "new_folder"));
             }
-            if theme::quiet_button(ui, "Refresh", "Read the folder again").clicked() {
+            if theme::tinted_icon_button(ui, "loop", egui::Color32::from_rgb(236, 192, 88), "Read the folder again", "").clicked() {
                 self.refresh_tree();
                 self.refresh_git_state();
             }
-            if theme::quiet_button(ui, "Collapse", "Close every folder").clicked() {
+            if theme::tinted_icon_button(ui, "up", egui::Color32::from_rgb(160, 165, 178), "Close every folder", "").clicked() {
                 self.expanded.clear();
             }
-            if theme::quiet_button(ui, "Show current", "Find the open file in the tree").clicked() {
+            if theme::tinted_icon_button(ui, "select", egui::Color32::from_rgb(78, 176, 186), "Find the open file in the tree", "").clicked() {
                 self.reveal_current();
             }
         });

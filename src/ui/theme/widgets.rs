@@ -210,6 +210,10 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "down"
     } else if has(&["deselect"]) {
         "close"
+    } else if has(&["clear"]) {
+        "close"
+    } else if has(&["input"]) {
+        "import"
     } else if has(&["undo"]) {
         "undo"
     } else if has(&["redo"]) {
@@ -447,6 +451,30 @@ pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response
     glyph(p, id, pos2(rect.min.x + pad.x + 9.0, rect.center().y), if on { tint } else { a(tint, 70) });
     let text_pos = pos2(rect.min.x + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
     p.galley(text_pos, gal, visuals.text_color());
+    resp
+}
+
+/// An on/off choice drawn as an outlined chip: off is quiet, on is tinted with a tick. Filled orange stays for the one main action of a screen.
+pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), if *on { BONE } else { BONE2 });
+    let pad = ui.spacing().button_padding;
+    let size = vec2(gal.size().x + 30.0 + pad.x, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
+    let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), *on, text));
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let p = ui.painter();
+    let fill = if *on { a(EMBER, 38) } else if resp.hovered() { INK3 } else { INK2 };
+    p.rect_filled(rect, 6.0, fill);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if *on { a(EMBER, 170) } else { LINE }), StrokeKind::Inside);
+    if *on {
+        glyph(p, "check", pos2(rect.min.x + 14.0, rect.center().y), EMBER_HI);
+    } else {
+        p.circle_stroke(pos2(rect.min.x + 14.0, rect.center().y), 4.5, Stroke::new(1.2, BONE3));
+    }
+    p.galley(pos2(rect.min.x + 26.0, rect.center().y - gal.size().y / 2.0), gal, if *on { BONE } else { BONE2 });
     resp
 }
 

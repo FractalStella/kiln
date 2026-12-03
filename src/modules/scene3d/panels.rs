@@ -453,14 +453,14 @@ impl BuildTab {
                         .response
                         .on_hover_text("Snap To: what moving snaps to while Snap is on, or while Ctrl is held");
                 }
-                ui.toggle_value(&mut this.snap, "Snap").on_hover_text(if level {
+                crate::theme::chip_toggle(ui, &mut this.snap, "Snap").on_hover_text(if level {
                     "Snap moves and new brushes to the grid (Shift+G)"
                 } else {
                     "Snap moves and new shapes to the grid"
                 });
                 if level {
                     let mut l = scene.tex_lock;
-                    if ui.toggle_value(&mut l, "Texture lock").on_hover_text("On: moving a brush takes its world-aligned textures along. Off: object-aligned textures stay put in the world while the brush slides under them (Alt+T)").changed() { scene.tex_lock = l; this.commit(scene, "texture lock"); }
+                    if crate::theme::chip_toggle(ui, &mut l, "Texture lock").on_hover_text("On: moving a brush takes its world-aligned textures along. Off: object-aligned textures stay put in the world while the brush slides under them (Alt+T)").changed() { scene.tex_lock = l; this.commit(scene, "texture lock"); }
                 }
             },
         );

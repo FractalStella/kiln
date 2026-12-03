@@ -120,7 +120,7 @@ impl Code {
                         if let install::Job::Failed(e) = other {
                             ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
                         }
-                        if install::supported() && ui.add(egui::Button::new(RichText::new("Download C# support").strong()).fill(theme::ACTION_FILL)).clicked() {
+                        if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
                             if let Some(setup) = crate::csharp::setup() {
                                 let wake = ui.ctx().clone();
                                 install::start(setup, None, move || wake.request_repaint());

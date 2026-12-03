@@ -414,7 +414,8 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     let painter = ui.painter();
     painter.rect_filled(rect, 2.0, if resp.hovered() { theme::INK2 } else { theme::INK1 });
     painter.text(rect.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, if open { "▾" } else { "▸" }, FontId::proportional(11.0), theme::BONE3);
-    painter.text(rect.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, name, FontId::new(12.0, theme::semibold()), theme::BONE2);
+    painter.rect_filled(egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())), 1.0, if open { theme::EMBER_DIM } else { theme::INK3 });
+    painter.text(rect.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, name, FontId::new(13.0, theme::semibold()), theme::BONE);
     if resp.clicked() {
         ui.data_mut(|d| d.insert_temp(id, !open));
     }

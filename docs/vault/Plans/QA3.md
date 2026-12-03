@@ -47,3 +47,11 @@ Notes: not tested on purpose (owner: build only, keep QAing). 1 loader paints th
 - [x] Import settings pane: rows overflowed the narrow panel (cropped dropdowns, "Set as default" cut) and a stray vertical line ran through the preview. Label sits above its control, the buttons are full width, the panel is a little wider
 - [x] Backups and leftovers (.bak, .tmp, .orig, .swp, ~, Thumbs.db) no longer appear in any file list
 - Answer: kiln/stage.json is Forge's per-project saved view settings (dock layout and named layouts, camera bookmarks, ruler guides). Hidden in Files and kept out of git
+
+## QA9 design critique (owner, 2026-12-03)
+- [x] kiln/stage.json is written into .gitignore (and untracked) the first time Forge saves it, on top of when a project opens
+- [x] theme::chip_toggle: on/off choices are outlined chips with a tick; filled orange stays for the one main action (Level: Texture lock, Snap)
+- [x] Code: file tree toolbar is five coloured icon buttons; the C# download banner button is framed with an icon; Clear and Input file get icons
+- [x] Forge: bottom panel starts shorter (30 to 34 percent) so the scene view is larger; inspector group headings are larger and brighter with an accent bar; BONE3 muted text a little lighter (passes 4.5:1 on every panel fill)
+- Checked and left: the "+N" tab chip already opens a list of the hidden tabs; most muted text already passed contrast
+- Not done: Model/Level toolbars still have two rows with six dropdowns (grouping them into popovers is a larger change)

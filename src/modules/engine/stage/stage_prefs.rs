@@ -71,7 +71,11 @@ impl Engine {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
+            let first_write: bool = !path.exists();
             let _ = std::fs::write(path, current.to_string());
+            if first_write {
+                super::newgame::keep_generated_out_of_git(&project);
+            }
         }
     }
 }
