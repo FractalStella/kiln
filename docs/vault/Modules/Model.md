@@ -36,7 +36,7 @@ Left tool column, top header with mode (Object/Edit) + select modes, outliner to
 
 - F10: clearer error messages.
 - G7: side panel values no longer cut off.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
 - 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").
 - 2026-12-02: during a move/rotate/scale, G R S switch to the other transform (confirms the current one first), so E then S scales the extruded face. TrenchBroom wording removed.

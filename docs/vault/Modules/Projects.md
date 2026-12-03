@@ -2,7 +2,7 @@
 - Tab ids: `projects` · module `projects` (shelf PLANNING, no file extension)
 - Source: src/modules/projects.rs (UI), projects/core.rs (scan, git status/commit/graph, templates), projects/net.rs (config, GitHub API, clone/pull/push, branches, changelog, `run`), projects/release.rs (Godot build, butler, zip, Steam files), projects/cloud.rs (which GitHub repos count as already on this PC, pure and tested), projects/cloud_ui.rs (the Not cloned list section and detail pane)
 - Reference apps: GitHub Desktop, Fork. Ported from the user's ProjMan (~/Projects/base/projman, Python), which is still there.
-- See [[Design system]] · [[Workflow]] · [[Kiln]] · [[Engine]]
+- See [[Design system]] · [[Workflow]] · [[Kiln]]
 ## What
 Project list for the projects folder (default ~/Projects; data_dir/projects/root.txt). Git is built in (git2, vendored libgit2 + openssl, https only). Config + GitHub token + itch key: data_dir/projects/config.json (plain text).
 ## Layout
@@ -27,7 +27,7 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - G4: a failed save no longer marks a conflict resolved.
 - G16: Open in editor on Windows (not run on Windows).
 - G17: a failed password-store read is remembered.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
 - 2026-12-01: now a panel over the current work (Settings menu / top bar), not a wall module. See Decisions "Panels, not modules".
 

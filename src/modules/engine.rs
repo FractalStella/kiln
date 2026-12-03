@@ -787,10 +787,13 @@ impl Engine {
             let compact: bool = row.width() < 1500.0;
             let left_w: f32 = if full_nav { if compact { 250.0 } else { 520.0 } } else { row.width() * 0.5 };
             let right_w: f32 = if full_nav { 300.0 } else { 260.0 };
+            let tight: bool = row.width() < 1250.0;
             let transport_w: f32 = if !(running && !on_start) {
                 0.0
+            } else if tight {
+                if self.playing { 4.0 * 38.0 } else { 2.0 * 38.0 }
             } else if self.playing {
-                250.0
+                330.0
             } else {
                 196.0
             };
@@ -840,7 +843,7 @@ impl Engine {
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     if running && !on_start && !full_nav {
-                        self.transport(ui, ready, &mut tr);
+                        self.transport(ui, ready, &mut tr, tight);
                     }
                     if full_nav {
                         ui.add_space(8.0);
@@ -890,7 +893,7 @@ impl Engine {
                         pick_workspace = Some(ws);
                     }
                     ui.add_space(10.0);
-                    self.transport(ui, ready, &mut tr);
+                    self.transport(ui, ready, &mut tr, tight);
                 });
             }
         });
@@ -908,6 +911,9 @@ impl Engine {
         }
         if tr.play_scene {
             play_scene = true;
+        }
+        if tr.show_game {
+            pick_workspace = Some(4);
         }
         if bar.switch {
             open_start = true;

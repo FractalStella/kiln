@@ -38,3 +38,9 @@ A tab with `shell_undo() == true` uses the shell's snapshot undo (`undo_entries`
 
 ## Adding a module
 Touch each of these: `src/app/suite.rs` (the list), the tab table (`src/app/shell/tab_table.rs`: constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`. Add a note in `docs/vault/Modules/`.
+
+## Shared engines (one per kind of work)
+- IDE: `src/lang/ide` is the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code`) and Forge's script editor (`src/modules/engine/script/ide_host.rs`) are two hosts of it. The editor widget is `src/ui/code/widget.rs`. Notes: `docs/vault/Modules/Ide.md`.
+- 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits). Notes: `docs/vault/Modules/Canvas2D.md`.
+- 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target) is the shared base; the big renderer is `src/modules/scene3d`. Forge's scene view is Godot on purpose. Notes: `docs/vault/Modules/Gfx3d.md`.
+New behaviour goes into the shared module, not into a per-module copy.

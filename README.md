@@ -31,10 +31,15 @@ That compiles everything, tests included, and prints errors only. `tools/test.sh
 | `tests/` (other folders) | test data and checks against real Godot and Unity |
 | `assets/` | fonts, icons, shaders, and the scripts Kiln writes into games |
 | `tools/` | scripts, listed in `tools/README.md` |
-| `docs/USER_GUIDE.md` | for people using Kiln |
-| `docs/vault/` | notes for people working on Kiln; start at `Kiln.md` |
+| `docs/USER_GUIDE.md` | for people using Kiln (also shown inside the app) |
+| `docs/vault/` | notes for people and AI assistants working on Kiln |
 
-Read `ARCHITECTURE.md` for how the program fits together and `CONTRIBUTING.md` before changing it.
+## Start here if you are going to change the code (people and AI assistants)
+1. `CLAUDE.md`: the working rules of this repository.
+2. `docs/vault/Brain/Now.md`: the one handover note: rules, current state, open tasks, release recipe. It is always up to date; nothing else in `docs/` is a task list.
+3. `ARCHITECTURE.md`: how the program fits together. `CONTRIBUTING.md`: how to change it.
+4. Before editing a module read its note in `docs/vault/Modules/<Name>.md`. The index is `docs/vault/Kiln.md`.
+If a document contradicts the code, the code is right: fix the document.
 Detailed notes per feature, and the developer test hooks, are in `docs/vault/Developer notes.md`.
 
 ## Licence

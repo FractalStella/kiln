@@ -2,7 +2,6 @@
 
 | Script | What it does |
 |---|---|
-| `add_kit_docs.py` | One-off: added doc comments to the kit scripts. |
 | `build_constants.py` | Build the engine constants list. |
 | `build_engine_windows.sh` | Build the engine for Windows from a Godot 4.7 checkout. |
 | `build_godot_icons.py` | Build the Godot icon set. |
@@ -11,13 +10,14 @@
 | `check.sh` | Compile everything, tests included; print errors only. |
 | `content_test.sh` | Check the tile, sprite-frame and audio-bus engine APIs. |
 | `dump_class_members.gd` | Dump engine class members. |
+| `gdcheck.sh` | Parse-check `assets/engine/*.gd` (run after editing them). |
+| `kitcheck.sh` | Parse-check `assets/kit/*.gd` and the dialogue addon scripts (run after editing them). |
 | `e2e.sh` | Engine UI tests against a real engine process, no window. Needs `KILN_GODOT`. |
 | `engine_harness.py` | Helper for talking to the engine from scripts. |
 | `engine_lint_conformance.py` | Compare Kiln script checking with the engine. |
 | `engine_lint_probe.gd` | Engine side of the script-check comparison. |
 | `gen_godot_docs.py` | Pack the Godot class reference into `assets/docs/`. |
 | `kit_test.sh` | Run the Kiln Kit runtime tests in the engine. |
-| `mascot_psd.py` | Mascot artwork helper (nothing in the app uses it yet). |
 | `package.sh` | Make the downloadable Linux archive. |
 | `package_csharp.sh` | Make the optional C# download. |
 | `package_engine.sh` | Make the engine download. |
@@ -29,5 +29,4 @@
 | `test_windows.sh` | Run the Windows checks. |
 | `third_party.py` | Rebuild the third-party notices after dependency changes. |
 | `view_parity.py` | Compare viewport pixels (data in `view_parity/`). |
-| `wallpaper_psd.py` | Wallpaper artwork helper (not referenced anywhere). |
 | `xform_test.sh` | Check the transform tools in the engine. |

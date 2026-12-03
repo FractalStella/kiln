@@ -309,7 +309,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn apply_workspace(&mut self, index: usize) {
+    pub(crate) fn apply_workspace(&mut self, index: usize) {
         self.xf.x.anim_view = index == WORKSPACE_ANIM;
         match index {
             WORKSPACE_ANIM => {
@@ -390,7 +390,7 @@ impl Engine {
                         if self.xf.x.anim_view {
                             (ui.max_rect().height() * 0.46).clamp(300.0, 620.0)
                         } else {
-                            (ui.max_rect().height() * if ui.max_rect().height() < 700.0 { 0.3 } else { 0.34 }).clamp(210.0, 460.0)
+                            (ui.max_rect().height() * if ui.max_rect().height() < 700.0 { 0.32 } else { 0.4 }).clamp(230.0, 500.0)
                         },
                         120.0,
                         640.0,

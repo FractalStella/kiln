@@ -25,7 +25,7 @@ Node canvas, node text editor on selection, characters list; play-through previe
 - Card 242: Ligatures can be turned off.
 - Card 243: The graph updates while typing.
 - Card 244: Editing happens on the nodes, not a right panel.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
 - 2026-12-01: Ink text follows the graph by itself (no Re-read button).
 

@@ -26,6 +26,6 @@ Mode switch Generate / Pattern / Shader / Nodes; preview (2D + 3D) prominent; pa
 ## Changes from the 2026-11-29 sweeps
 
 - G20: sub-tab names no longer shrink to ellipses.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
 - 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").

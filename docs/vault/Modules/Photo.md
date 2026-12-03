@@ -7,4 +7,4 @@ src/modules/photo.rs and photo/ops.rs. Layers, crop, resize, annotate, adjust.
 - Card 252: Undo after crop resets the view.
 - Card 253: Shift makes a square crop.
 - Card 254: Ctrl+Z steps through adjustments instead of removing the picture.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.

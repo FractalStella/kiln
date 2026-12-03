@@ -8,12 +8,9 @@ Keep notes short and current: when you change a module, update its note in the s
 - [[Modules/Kit]] — R5 game systems (saves, events, dialogue UI, maps, hub) + the Kits & Hub window
 - [[Modules/Characters]] — R6: character creator, GLB/VRM export, FBX/VRM import
 - [[Ember]] — the game language (two syntaxes -> GDScript) and the script IDE
-- [[Instructions]] — current work plan for the Stage (W0 to W8) · [[EngineAudit]] — why it reads as Godot, Unity/Godot parity list
-- [[Polish]] — current order (jam polish) · [[Release]] — release checklist · [[Design]] — design principles
-- Plans/Archive — finished plans, audits and research (Engine roadmap, Dogfood, ClunkAudit, Redesign, Plan3D, Backends, Perf, Model parity, ...). Read only for history.
-- Plans/BugHunt.md — how to find the bugs that make people leave (method, questions, open ideas).
-- Plans/CodeModule.md — plan for the Code module (Kiln IDE, C#, debugger, Advent of Code); Forge will use it.
-- [[Gaps]] — EVERYTHING not done yet (full-coverage tracker): update it whenever something is skipped or finished
+- [[Design]] — design principles and the Forge identity rules (habit test, identity test)
+- [[Modules/Ide]] · [[Modules/Canvas2D]] · [[Modules/Gfx3d]] — the shared engines: one IDE core, one 2D canvas, one 3D engine (owner rule)
+- [[Gaps]] — open items only: update it whenever something is skipped; delete the line when it is done
 - [[Workflow]] — build, install, test, release, website
 - [[Design system]] — identity, UX rules, the shared UI kit, the per-module checklist
 - Modules (one note each, with code map, reference app and layout): see `Modules/`

@@ -10,7 +10,7 @@
 - Earlier · Warm forge look stays; a grey restyle was rejected.
 - Earlier · Adult-game workflow: build neutral, generic tools.
 
-- 2026-11-23 (evening, owner): the Engine is a general-purpose, blank-by-default engine like Godot and Unity. Genre templates, pre-built systems and the Cast/Moments/Flow/Ledger workflow are not the product; they stay only as optional packages. Rejected: genre templates on the start page, a story-pipeline home page, calling the module Godot-in-Kiln. Why: owner wants to build anything and called the premade-systems approach RPG Maker style. See [[Instructions]].
+- 2026-11-23 (evening, owner): the Engine is a general-purpose, blank-by-default engine like Godot and Unity. Genre templates, pre-built systems and the Cast/Moments/Flow/Ledger workflow are not the product; they stay only as optional packages. Rejected: genre templates on the start page, a story-pipeline home page, calling the module Godot-in-Kiln. Why: owner wants to build anything and called the premade-systems approach RPG Maker style. See [[Design]].
 - 2026-11-28 (owner): scripts are GDScript and Ember only. No C#/.NET engine, now or later. Ember's C#-like writing style stays, it is part of Ember.
 - 2026-11-28 (later the same day): C# returns as an optional extra download for Forge, replacing the earlier "no C#". No web export for C# games for now. Windows and Linux both supported. Games target net10.0 because .NET 8 is out of support; the engine's own libraries stay net8.0 with roll-forward.
 - 2026-11-28: Kiln projects are the only project list. Forge opens the active project's game and has no project manager of its own.
@@ -28,7 +28,6 @@
 ## Owner decisions, 2026-11-30 (gap questions)
 - Old Python ProjMan: retired 2026-11-30, moved to ~/Documents/Retired/projman-2026-11-30 (program and menu entry; nothing deleted).
 - Direction: Kiln is a one-studio tool. Plugins, better export than Godot, and modules that export directly and automatically into the game, so no time goes into sorting files and exporting.
-- Redesign (Plans/Redesign.md) and the dogfood game: finish them.
 - Godot add-on parts Kiln does not support: remove them.
 - Saving: a new asset saves into the project. Every export button also offers "Save to assets library". Project first, library second. As few file dialogs as possible.
 - Built-in samples: keep the exact-match "untouched" rule.

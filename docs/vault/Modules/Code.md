@@ -1,5 +1,7 @@
 # Code (Kiln IDE) module + shared editor (src/modules/code*, src/ui/code)
-- Plan: [[Plans/CodeModule]]. Today the editor lives inside Forge: src/modules/engine/script/* and src/services/csharp/*. Nothing may get lost when Phase 1 moves it to src/ui/code.
+- Code and Forge run on ONE editor widget (`ui::code::widget::code_view`, `Surround` hook) and ONE IDE core (`lang::ide`, see [[Modules/Ide]]). The Code module is the generic IDE (any folder); Forge hosts the same engine for scripts of a Godot project.
+- Run: F5 / Run opens a real console. The program runs in the Terminal tab (a PTY: `Console.ReadLine`, `ReadKey` and colours work), prints "<program> exited with code N." and waits for Enter. With an Input file set it runs in the Output panel instead (Runner in run.rs, with stdin kept open and a partial-line prompt shown).
+- File tree toolbar: five coloured icon buttons; folder and file menus include Open in the file explorer and Open a terminal here.
 - See [[Modules/Ember]] (language + IDE behaviour), [[Modules/Engine]].
 
 ## Shortcuts (ide_ui.rs `editor_keys`, code_extras.rs `multi_caret_keys`)

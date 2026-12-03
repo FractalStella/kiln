@@ -1,7 +1,7 @@
 # Engine
 - Tab id: `engine` · module `engine` (shelf GAME, no extension)
 - Source: src/modules/engine.rs (tab), src/modules/engine/host.rs (child process + frames), assets/engine/kiln_host.gd (host script), engine-patch/ (our additions to Godot's source)
-- See [[Engine]] (plan) · [[Projects]] · [[Workflow]]
+- See [[Projects]] · [[Workflow]]
 ## How it works (R2)
 Godot 4.7 (MIT, Juan Linietsky and contributors: credit in About) is built from source (~/Projects/base/godot-src, tag 4.7-stable) as an EDITOR executable with `engine-patch/` applied: a windowless display server `kiln` (headless + real Vulkan RenderingDevice, no surface) and a host loop (`--kiln-shm <file>`) that: reads commands on stdin, runs one Godot frame, copies the `KilnView` SubViewport to a shared-memory file (header: magic KFRM, w, h, seq; then RGBA). Kiln starts it as a CHILD PROCESS (a Godot crash cannot take Kiln down; switching project = restart), reads frames with pread, draws them as an egui texture, forwards mouse/keys.
 Protocol: Kiln -> host lines `eval <len>\n<gdscript>` (script has `func run()` returning a string), `mouse x y buttons changed pressed wheel`, `key code unicode pressed mods`, `quit`. Host -> Kiln stdout: `\x01KILN READY`, `\x01KILN R <len>\n<reply>`; any other line is Godot's own log.
@@ -81,7 +81,7 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 
 ## Added 2026-11-27 (whole-board sweep), by file in src/modules/engine
 - arrange.rs: Arrange menu, ruler, plane handles. inspector_bar.rs, wiring.rs: inspector toolbar, signal method stubs.
-- code_extras.rs: folding, bookmarks, carets, script list, minimap. keymap.rs, main_screen.rs: rebindable shortcuts, 2D/3D/Script/Game switcher.
+- code_extras.rs: folding, bookmarks, carets, script list, minimap. keymap.rs, main_screen.rs: rebindable shortcuts, 2D/3D/Script/Game switcher (the centre screen switcher; the Game bar tab is gone, see the 2026-12-03 section).
 - libx.rs: favorites, history, sort, duplicate, thumbnails. asset_lib.rs: community add-on browser. git_dock.rs: per-file git panel.
 - projset_more.rs: shader globals, overrides, translation remaps. vshader.rs: visual shader graph and shader previews.
 - tile_ed.rs: tile tools, tile set setup, 3D drag handles, bake cards. anim_ed.rs: tracks, libraries, onion skin, blend spaces and trees.
@@ -117,7 +117,7 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 - F9: Git history read in the background.
 - G6: Forge data reports failed saves.
 - G15: FBX and video reading in the background.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
 - 2026-12-01: Library Rescan, Text Rescan events and Ledger Refresh removed: they follow the file watcher.
 
@@ -125,3 +125,16 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 
 - 2026-12-02: Forge review vs Godot/VS Code: aligned inspector grid, single resource field, inline error messages, browsable docs, 3 checker false alarms fixed.
 - 2026-12-02: Inspector side tabs (rail) restored per owner; Godot look kept inside each page (class band, collapsible groups, spin fields, pickers).
+
+## Forge chrome as of 2026-12-03 (replaces older layout notes above where they differ)
+- Top bar (`engine.rs`): Forge home, menu bar, `Home | Scene | Story | Code` (docking::BAR_ORDER; Game and Animation are no longer tabs), then Play and Play scene (`menubar.rs` `transport` + `play_chip`; Stop/Pause/Step while playing). Playing switches to the Game station by itself. Right side: language badge, Ship, Settings.
+- Right dock is called Properties (was Traits). Inspector group heads are 13 px with an accent bar (`group_head`); labels like Flip H use `traits_card.rs` acronym rules.
+- Centre: scene tabs (`view.rs` `scene_tabs`) with the new-scene `+` menu right after the last tab; the opened scene scrolls into view. Bottom panel defaults to about a third of the height.
+- Scene view overlay (`stage_overlay.rs`): a floating tool rail on the left (wraps into columns when short; select, move, rotate, scale, rect, pan, list select, lock group, snap, ruler) and a centred pill at the top (view menu, arrange menu, projection, node-specific popups; its width is remembered from the previous frame). Rulers are opaque; gizmos, guides and the origin cross are clipped below the rulers. The engine is told the new view size only after it has been stable for 140 ms; meanwhile the last picture is stretched to fill.
+- Wallpaper: dock panels, centre and top bar call `wallpaper::dim` (art at 30 percent, not removed); the view calls `wallpaper::exclude`.
+- Files (`assets/library.rs`): backups and leftovers (.bak .tmp .orig .swp ~ Thumbs.db) never appear (`watch::is_leftover`); the `kiln` folder (except `kiln/editors`) and `.kdlg` files are hidden unless "Show Kiln's own files" is on. Folders colour themselves from their name (`icons.rs` `icon_color`, `auto_icon` names include dialogue, portraits, kiln, kiln_samples) and pass it down; a colour picked by hand wins. Folder right-click: Open, Show in the file explorer, Copy res:// / full path, New folder / scene inside, colour, icon, rename, delete.
+- Import settings pane (`assets/assets.rs` `param_row`): label above the control, full-width buttons, details panel 200 to 250 px.
+- Game view (`game_view.rs`): a press and release arriving in one frame is delivered one frame apart (`Game.deferred`), so polling `is_action_just_pressed` code sees it.
+- Git: projects keep `kiln/stage.json`, `kiln/builds.json`, `kiln/thumbs/`, `kiln/web/`, `kiln/played`, `.kiln_preview/`, `addons/`, `kiln_samples/` out of git (`newgame.rs` `KILN_IGNORED`, `keep_generated_out_of_git`, `tidy_git_once` when a git status is read, and on the first write of stage.json). Tracked copies are removed from the index (files stay).
+- Plugin and settings: Project settings pages show a Restart the engine button after a change that needs it; the Story "in the game" window offers to switch the dialogue plugin on.
+- C# in Forge runs on [[Modules/Ide]].

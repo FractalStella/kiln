@@ -20,4 +20,4 @@ Note list/tree left, editor, backlinks.
 - F1: deleting a note asks first or can be undone.
 - F2: same for Team people, Sound FX sounds and Particle emitters.
 - G12: one way to do each thing on empty screens.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.

@@ -220,6 +220,14 @@ fn station(h: &mut H, tip: &str) {
     click(h, tip);
     h.run_steps(5);
 }
+fn game_screen(h: &mut H) {
+    h.state_mut().eng.apply_workspace(4);
+    h.run_steps(5);
+}
+fn animation_screen(h: &mut H) {
+    h.state_mut().eng.apply_workspace(7);
+    h.run_steps(5);
+}
 const STAGE: &str = "Scene";
 const CODE: &str = "Code";
 const PLAY: &str = "Play";
@@ -1167,8 +1175,6 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     h.set_size(egui::vec2(1600.0, 900.0));
     h.run_steps(3);
     station(&mut h, STAGE);
-    click(&mut h, "Animation");
-    assert!(matches!(h.state().eng.bottom, Bottom::Anim), "the bottom strip's Animation button should open the Animation panel");
     click(&mut h, "Animate");
     assert!(
         matches!(h.state().eng.bottom, Bottom::Anim | Bottom::States | Bottom::Frames),
@@ -2531,7 +2537,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
             Docks { eng },
         );
     h.run_steps(4);
-    for l in ["Move the Nodes panel", "Move the Traits panel", "Move the Library and tools panel"] {
+    for l in ["Move the Nodes panel", "Move the Properties panel", "Move the Library and tools panel"] {
         assert!(h.query_all_by_label(l).next().is_some(), "a dock has no drag handle {l:?}");
     }
     let bad = theme::text_overlaps(h.output());
@@ -2592,15 +2598,15 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     assert_eq!(h.state().eng.xf.x.layout.side(docking::Dock::Shelf), docking::Side::Left, "the Library did not dock on the left");
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps with the Library on the left: {bad:?}");
-    let from = grab(&mut h, "Move the Traits panel");
+    let from = grab(&mut h, "Move the Properties panel");
     drag(&mut h, from, middle, true);
     assert!(
         h.state().eng.xf.x.layout.mode(docking::Dock::Traits) == docking::Mode::Floating,
         "dropping in the middle did not float the panel"
     );
     h.run_steps(3);
-    assert!(h.query_all_by_label("Move the Traits panel").next().is_some(), "a floating dock lost its handle");
-    let from = grab(&mut h, "Move the Traits panel");
+    assert!(h.query_all_by_label("Move the Properties panel").next().is_some(), "a floating dock lost its handle");
+    let from = grab(&mut h, "Move the Properties panel");
     drag(&mut h, from, egui::pos2(area.center().x, area.bottom() - 20.0), true);
     assert_eq!(
         (h.state().eng.xf.x.layout.mode(docking::Dock::Traits), h.state().eng.xf.x.layout.side(docking::Dock::Traits)),
@@ -2645,7 +2651,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     }
     h.run_steps(4);
     let upper = grab(&mut h, "Move the Nodes panel");
-    let lower = grab(&mut h, "Move the Traits panel");
+    let lower = grab(&mut h, "Move the Properties panel");
     assert!(lower.y > upper.y + 100.0 && (lower.x - upper.x).abs() < 60.0, "split panels are not stacked: {upper:?} {lower:?}");
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps in a split side: {bad:?}");
@@ -2659,7 +2665,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         })
         .expect("a divider sits above the lower panel");
     drag(&mut h, divider, divider + egui::vec2(0.0, -120.0), true);
-    let moved = grab(&mut h, "Move the Traits panel");
+    let moved = grab(&mut h, "Move the Properties panel");
     assert!(moved.y < lower.y - 60.0, "dragging the divider did not resize the split: {lower:?} {moved:?}");
     {
         let layout = &mut h.state_mut().eng.xf.x.layout;
@@ -2667,14 +2673,14 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
         layout.tabbed[left] = true;
     }
     h.run_steps(4);
-    assert!(h.query_all_by_label("Move the Traits panel").next().is_none(), "the back tab still draws its handle");
+    assert!(h.query_all_by_label("Move the Properties panel").next().is_none(), "the back tab still draws its handle");
     assert_eq!(h.query_all_by_label_contains("Move the ").count(), 2, "only the front tab and the Library show handles");
     h.get_by_label("Properties").click();
     h.run_steps(4);
     assert_eq!(h.state().eng.xf.x.layout.front[left], docking::Dock::Traits.index(), "clicking the tab did not bring Traits forward");
     let bad = theme::text_overlaps(h.output());
     assert!(bad.is_empty(), "text overlaps in a tabbed side: {bad:?}");
-    h.get_by_label("Move the Traits panel").focus();
+    h.get_by_label("Move the Properties panel").focus();
     h.run_steps(2);
     h.key_press(egui::Key::ArrowRight);
     h.run_steps(4);
@@ -4010,7 +4016,7 @@ fn e2e_play_scene_runs_the_chosen_scene_not_the_main_one() {
         std::fs::write(proj.join(format!("{name}.gd")), format!("extends Node2D\nfunc _ready():\n\tprint(\"{tag}\")\n")).unwrap();
         std::fs::write(proj.join(format!("scenes/{name}.tscn")), format!("[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://{name}.gd\" id=\"1\"]\n\n[node name=\"N\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n")).unwrap();
     }
-    station(&mut h, PLAY);
+    game_screen(&mut h);
     wait_frames(&mut h, 2);
     h.state_mut().eng.run(Act::PlayPath("res://scenes/other.tscn".into()));
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());
@@ -4605,7 +4611,7 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
     let mut h = app();
     h.set_size(egui::vec2(1600.0, 1000.0));
     new_game(&mut h, "2D project", "AnimWs");
-    station(&mut h, "Animation");
+    animation_screen(&mut h);
     wait_frames(&mut h, 2);
     assert!(
         h.state().eng.xf.station == forge::Station::Stage && h.state().eng.bottom == Bottom::Anim && h.state().eng.show_bottom,
@@ -5766,7 +5772,7 @@ fn e2e_audio_buses_route_and_effect_settings_change_in_the_engine() {
     }
     let mut h = app();
     new_game(&mut h, "2D project", "BusRoute");
-    station(&mut h, PLAY);
+    game_screen(&mut h);
     wait_frames(&mut h, 3);
     let call = |h: &mut H, method: &str, args: serde_json::Value| {
         h.state_mut().eng.run(Act::Call(method.to_string().leak(), args, Rk::Quiet));
@@ -6305,7 +6311,7 @@ fn e2e_paused_values_can_be_opened_changed_and_a_function_stop_works() {
     let place = h.state_mut().eng.stop_in_function(&file, "tick");
     h.state_mut().eng.open_files.insert(opened, file);
     assert_eq!(place.as_deref(), Some("main.gd:10"));
-    station(&mut h, PLAY);
+    game_screen(&mut h);
     wait_frames(&mut h, 2);
     click(&mut h, "Play");
     until(&mut h, 40, "game host", |h| h.state().eng.game_host.is_some());

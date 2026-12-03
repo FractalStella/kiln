@@ -1,6 +1,6 @@
 # Kiln Kit (R5): game systems for the Engine
 - Source: assets/kit/*.gd (runtime, plain GDScript), src/modules/engine/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs 23 checks inside the real engine, no window).
-- See [[Modules/Engine]] · [[Ember]] · [[Engine]] · [[Gaps]]
+- See [[Modules/Engine]] · [[Ember]] · [[Gaps]]
 
 ## What gets installed (Engine > Kits & Hub > Kits)
 Files go to `res://addons/kiln_kit/`, autoloads are written into project.godot (restart the engine afterwards). Projects stay normal Godot projects.
@@ -64,4 +64,4 @@ Host Play adds the scene to the root window and captures the root viewport, so c
 - G13: settings in one place.
 - G14 (partly): Undo and Redo placement.
 - G21 (partly): greyed buttons say why.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.

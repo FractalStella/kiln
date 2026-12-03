@@ -19,4 +19,4 @@ Slide strip left, slide centre, format inspector right; primary Play (present) +
 ## Changes from the 2026-11-29 sweeps
 
 - G5: slide export reports failed saves.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.

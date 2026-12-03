@@ -1,6 +1,6 @@
 # Ember (Kiln's game language) and the IDE
 - Source: src/ember/ (lex.rs, parse.rs both styles, ast.rs, names.rs, emit.rs, ide.rs analysis, mod.rs), src/modules/engine/ide_ui.rs (editor), engine/dbg.rs (debugger protocol), assets/engine/classes.txt (Godot class list), kiln_host.gd `class_info`/`check_script`.
-- See [[Engine]] · [[Modules/Engine]] · [[Gaps]]
+- See [[Modules/Engine]] · [[Gaps]]
 
 ## What it is
 One language, two surface syntaxes, chosen per file and convertible with one button. Ember compiles to **GDScript** (so it runs wherever Godot does: desktop, web, Android) and keeps projects openable in plain Godot.
@@ -35,4 +35,4 @@ With an engine running, problems are Godot's own (`modules/engine/engine_lint.rs
 - Card 251: Why new C# scripts use a partial class.
 - Card 259: Completion after Vector2. and similar.
 - Card 260: Running a game no longer opens terminal windows.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.

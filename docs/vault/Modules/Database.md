@@ -21,4 +21,4 @@ Sheet tabs, formula bar, grid; primary Export CSV.
 - Card 266: Clicking cells while writing a formula.
 - Card 267: Cursor goes to the end of the formula after a multi-select.
 - Card 268: Charts placed with the cells.
-- Source: the board cards 238-290 and Plans/AimCheck, AimCheck2. Written 2026-11-30 from those lists; each line was not re-checked in the code.
+- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
