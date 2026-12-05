@@ -52,7 +52,7 @@ Forge, the Kiln game engine, is a general-purpose game engine for 2D and 3D. A n
 - **Home** shows the project at a glance: recent scenes, what changed since the last build, and shortcuts. **Stage** is the scene editor: Parts (what is in the scene), Properties (cards for placing, looking and behaviour), a Library of every file, and a view with fly-through navigation (hold the right mouse button and use W A S D; Q W E R T select tools). **Code** is the script editor (Ember or GDScript). **Play** runs the game, with the scene and the game side by side. **Build** exports for each platform. **Project** holds input, layers, autoloads and **Packages**.
 - **Packages** (Project page) are optional components that can be added to a project: saves, dialogue boxes, maps, a visual novel kit, gacha, achievements, touch controls and online services. They are never added automatically, and installed packages add their own pages. The Content package adds the Cast, Moments, Flow and Ledger pages for people who want that way of organising a story game.
 - **Build** exports your game: profiles choose the export preset, which content to leave out, the censor mode, languages, a changelog, zip/itch.io/Steam files and an uncensored patch.
-- Panels at the bottom: Output, Problems, Animation, Tiles (paint maps from a sprite sheet), Frames (sprite animations), Audio (buses and effects), Debugger, Source control.
+- Panels at the bottom: Files, Animate (Timeline, States, Sprite frames), Tiles (make a tile set from a picture and paint tiles), Audio (buses and effects), Output (Messages, Problems, Debugger, Speed), Changes (changes and commits).
 - **Git Tracker** has full git (stage, diff, stash, tags, merge, conflicts), GitHub issues and pull requests, builds and publishing. Signed in to GitHub, the list also shows repositories that are not on this computer (filter **Not cloned**); select one and choose **Clone**.
 - Other editors can use the Ember language server: `kiln-native --lsp`.
 - Two editions: **Kiln Studio** (with the engine) and **Kiln** (every creative module, no engine). See the licence in EULA.md.
@@ -75,8 +75,8 @@ In Model's material and geometry nodes, Texture's animation nodes and Forge's vi
 See File > About Kiln for open source licenses.
 
 ## More about some modules
-- **Scribe**: documents in Markdown with a live page, page header and footer, export to Markdown or a printable web page.
-- **Present**: Markdown slides, four colour themes, F5 to present, export as one web page.
+- **Scribe**: a word processor: menu bar, formatting bar and ruler, page setup (header, footer, page numbers), spell check, find and replace; opens and exports Word (.docx), web page (print it to PDF), Markdown and plain text.
+- **Present**: slides with text boxes, shapes, lines and pictures; layouts, themes, transitions and presenter notes; Play (F5) or play from any slide; export PDF, PowerPoint, one PNG per slide or a web page. A Markdown file opens as slides.
 - **Database**: sheets of cells, formulas (`=SUM(A1:A9)`, `=B2*1.2`, AVG, MIN, MAX, COUNT), sort, filter, CSV in and out.
 - **Board** (`.kboard`): task columns, drag cards, labels, due dates, checklists, list view, CSV export.
 - **Notes** (`.knotes`): Markdown notes linked with `[[Name]]`, backlinks, `#tags`, search, folder import / export.

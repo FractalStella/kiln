@@ -1,5 +1,5 @@
-# Projects
-- Tab ids: `projects` · module `projects` (shelf PLANNING, no file extension)
+# Projects (Git Tracker)
+- Tab ids: `projects` · module `projects`, title Git Tracker (shelf PLANNING, no file extension). A panel over your work (`suite::is_panel`), opened from the Git button in the top bar.
 - Source: src/modules/projects.rs (UI), projects/core.rs (scan, git status/commit/graph, templates), projects/net.rs (config, GitHub API, clone/pull/push, branches, changelog, `run`), projects/release.rs (Godot build, butler, zip, Steam files), projects/cloud.rs (which GitHub repos count as already on this PC, pure and tested), projects/cloud_ui.rs (the Not cloned list section and detail pane)
 - Reference apps: GitHub Desktop, Fork. Ported from the user's ProjMan (~/Projects/base/projman, Python), which is still there.
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
@@ -10,7 +10,7 @@ Top bar: kind filter (All, Godot, Web, Software, Other, Not cloned), search | **
 ## Behaviour notes
 - Not cloned (2026-11-26): when signed in, the GitHub repo list (`net::repos`, up to 1000, loaded at tab start, on Refresh and after sign-in) is compared with the scanned projects. A repo counts as cloned when a local project's origin resolves to the same owner/name (https, ssh and git@ forms, case-insensitive: `cloud::remote_slug`) or when `<projects folder>/<repo name>` already exists. The rest show under All (section "On GitHub, not cloned") and under the Not cloned filter; selecting one opens a detail pane with Clone and Open on GitHub. Repos cloned outside the projects folder, or into a different folder name with no matching origin, still show as not cloned. Kind filters hide them (GitHub gives no project kind). The list is rebuilt only after a scan finishes, so a repo never flashes as not cloned during startup.
 - Jobs (`spawn`) run on a thread and stream lines to the log; `After` decides what happens when they finish.
-- Pull = fetch + fast-forward only (no merge). No merge/rebase UI. SSH remotes unsupported (https + token only).
+- Pull (`net::pull`): fast-forward when it can, otherwise a merge commit "Merge remote changes" where every clashing Kiln file is combined by `kiln_merge::merge_file`; only real clashes stop it ("Open Git Tracker and pick which version to keep"). Merge a branch… in the UI (`vcs::merge`). No rebase UI. Credentials: token over https, or ssh-agent then ~/.ssh keys (`net::ssh_key_files`, passphrase prompt).
 - Build runs `godot --headless --export-release` from PATH (bundled Godot comes with the Engine, R2); export templates must already be installed.
 - butler downloads itself into data_dir/projects/butler on first push. steamcmd is NOT bundled (must be installed).
 - Templates: Godot 2D/3D, static, landing, multi-page, Vite, blank.

@@ -1,6 +1,6 @@
 # KILN Dialogue addon
 
-Plays branching dialogue authored in KILN's DIALOGUE workspace.
+Plays branching dialogue written in Kiln's Story module.
 
 ## Install
 1. Copy this folder to `res://addons/kiln_dialogue/` (the KILN export already did).
@@ -40,6 +40,7 @@ $DialogueBox.choice_made.connect(func(index): ...)
 | `variable_changed(name, value)` | any variable change. |
 | `wait_started(seconds)` | Wait node (auto-continues unless `auto_advance_waits = false`). |
 | `dialogue_started(graph)` / `dialogue_finished()` | |
+| `node_entered(graph_id, node_id)` | every node the runner enters. |
 
 ## Variables, expressions, saving
 Variables come from the file's defaults: `set_variable()`, `get_variable()`, `variables`.

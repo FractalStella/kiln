@@ -2,7 +2,7 @@
 - Source: assets/kit/*.gd (runtime, plain GDScript), src/modules/engine/core/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs the 362 `ok` checks of tests/kit_fixture/tests/runner.gd inside the real engine, no window).
 - See [[Modules/Engine]] · [[Ember]] · [[Gaps]]
 
-## What gets installed (Engine > Kits & Hub > Kits)
+## What gets installed (Forge > Kits & Hub > Packages)
 Files go to `res://addons/kiln_kit/`, autoloads are written into project.godot (restart the engine afterwards). Projects stay normal Godot projects.
 - **KilnSave** (save.gd): slots + thumbnails, autosave (slot 0), versioned payload + migrations, collectors/restorers for extra data, settings (user://kiln_settings.json: text speed, auto delay, volumes, fullscreen, content filters...), shared state: switches, variables, items, seen lines, unlocked moments, flags.
 - **KilnUI** (ui.gd): text box (typewriter, name, portrait, bbcode), choices (keyboard/gamepad focus), backlog, Auto/Skip (skip-read-only unless the setting says otherwise), fade, shake, toast, `test_mode` for automated tests.
@@ -10,13 +10,13 @@ Files go to `res://addons/kiln_kit/`, autoloads are written into project.godot (
 - **KilnMaps** (maps.gd) + KilnPlayer, KilnWarp, KilnSpawn: map change with fade, spawn markers, camera limits from TileMapLayer bounds. Collisions: walls on layer 1 (TileSet physics from the Tiles module's "solid" tiles), player layer 2, events/warps layer 4.
 - **KilnHub** (hub.gd) + KilnGallery (gallery.gd): cast, moments, ledger of unlocks, gallery with tag filter and completion %, build profile (excluded tags, censor variant) and the player's own content filters.
 
-## Data edited in Kiln (Hub window)
+## Data edited in Kiln (Hub window: pages Plugins, Cast, Moments, Ledger, Build, Events, Text boxes, Areas, Animated, Gacha, Online, Text, Project, Goals, Data, Templates, Cutscenes, Installed, Packages)
 - Cast `res://kiln/cast.json`, Moments `kiln/moments.json` (kind scene/events/dialogue, path, tags, rarity, tier, thumb, censor variants), Fire profiles `kiln/fire.json`, events `res://events/*.json` (`events/common/` = common events).
 - Ledger tab: scans every event for Unlock commands, lists moments with their sources, warns about moments never unlocked and unknown ids, writes `kiln/ledger.json`.
-- Fire tab: per profile (export preset, left-out tags, censor mode, languages, tier): stages a copy of the project in data_dir/engine/stage/<profile>, deletes files of left-out moments (and the uncensored file when a censor variant exists), writes kiln/build.json, exports with Godot (needs godot on PATH + export templates, like the Projects Release tab).
+- Build page ("Build profiles", code name `HTab::Fire`, data `kiln/fire.json`): per profile (export preset, left-out tags, censor mode, languages, tier): stages a copy of the project in data_dir/engine/stage/<profile>, deletes files of left-out moments (and the uncensored file when a censor variant exists), writes kiln/build.json, exports with Godot (needs godot on PATH + export templates, like the Projects Release tab).
 
 ## The workflow words
-Cast = characters (cast.json) · Moments = content pieces (moments.json) · Flow = event files + Story (.kdlg) dialogues · Ledger = generated unlock registry (+ gallery) · Fire = build profiles. Anvil (live reload while you edit) is not built.
+Cast = characters (cast.json) · Moments = content pieces (moments.json) · Flow = event files + Story (.kdlg) dialogues · Ledger = generated unlock registry (+ gallery) · Fire = build profiles (the Build page in the Hub). Anvil (live reload while you edit) is not built.
 
 ## Play now runs the game as the real current scene
 Host Play adds the scene to the root window and captures the root viewport, so change_scene, get_tree().current_scene, autoload state (reloaded each Play) behave like a real run.
@@ -25,7 +25,7 @@ Host Play adds the scene to the root window and captures the root viewport, so c
 - VN (`KilnVN`): sprites/backgrounds/voice commands run from events, rollback, read marks, skip-read. i18n (`KilnI18n`): key = `t_` + first 12 hex of md5(text) (Rust `studio::text_key` is tested to match). Censor + scene player: classes without autoloads. Gacha (`KilnGacha`): data in kiln/gacha.json. Online (`KilnOnline`): kiln/online.json; env `KILN_TEST_SERVER` overrides the address.
 - Server: `kiln-rs --serve [--port --data --host]` (src/services/server/mod.rs): SQLite users/sessions/saves, argon2id, in-memory rooms, 4 MB body cap, 64 slots.
 - Hub tabs Gacha/Online/Text live in src/modules/engine/core/studio.rs; Fire ships via `ship()` in hub.rs (zip, patch_from, steam_app, itch, notes → CHANGELOG.txt, per_language, kiln/builds.json).
-- Tests: tools/kit_test.sh runs the kit fixture (53 checks) and the online test against a real server binary.
+- Tests: tools/kit_test.sh runs the kit fixture (all 362 checks of runner.gd) and the online test against a real server binary.
 - **KilnText** (text.gd, kit `text`): text templates for dialogue and choices: variables, pronouns and agreeing verbs, nested if/elif/else, plurals, random picks, `lint`. Events fill them in after KilnI18n translates the line. Tested in tests/kit_fixture (20 checks).
 - **KilnItems** (items.gd, kit `items`): item list in kiln/items.json, money, buy/sell with price and stack rules, equipment with stats, usable items, shop and bag windows, `shop` and `inventory` event commands. Tested in tests/kit_fixture (24 checks).
 - **KilnBattle** (battle.gd), **KilnTime** (time.gd), **KilnQuests** (quests.gd), **KilnRelations** (relations.gd), **KilnCutscene** (cutscene.gd), **KilnMods** (mods.gd): data in kiln/*.json, each mirrors its state into KilnSave variables or flags so event conditions work; event commands battle, quest, relation, advance_time, set_time, cutscene. **KilnJiggle** (jiggle.gd) and **KilnLipSync** (lipsync.gd) are classes, not autoloads. KilnGallery gained silhouettes/options/image viewer/unlock-all and KilnMusicRoom (music_room.gd). Details and data shapes: assets/kit/README.md. Tests: 130+ checks in tests/kit_fixture/tests/runner.gd.

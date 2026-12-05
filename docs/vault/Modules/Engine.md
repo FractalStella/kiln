@@ -1,12 +1,12 @@
-# Engine
+# Engine (Forge)
 - Tab id: `engine` · module `engine` (shelf GAME, no extension)
 - Source: src/modules/engine.rs (tab), src/modules/engine/host/host.rs (child process + frames), assets/engine/kiln_host.gd (host script), engine-patch/ (our additions to Godot's source)
 - See [[Projects]] · [[Workflow]]
 ## How it works (R2)
 Godot 4.7 (MIT, Juan Linietsky and contributors: credit in About) is built from source (~/Projects/base/godot-src, tag 4.7-stable) as an EDITOR executable with `engine-patch/` applied: a windowless display server `kiln` (headless + real Vulkan RenderingDevice, no surface) and a host loop (`--kiln-shm <file>`) that: reads commands on stdin, runs one Godot frame, copies the `KilnView` SubViewport to a shared-memory file (header: magic KFRM, w, h, seq; then RGBA). Kiln starts it as a CHILD PROCESS (a Godot crash cannot take Kiln down; switching project = restart), reads frames with pread, draws them as an egui texture, forwards mouse/keys.
 Protocol: Kiln -> host lines `eval <len>\n<gdscript>` (script has `func run()` returning a string), `mouse x y buttons changed pressed wheel`, `key code unicode pressed mods`, `quit`. Host -> Kiln stdout: `\x01KILN READY`, `\x01KILN R <len>\n<reply>`; any other line is Godot's own log.
-Play = load the project's main scene under `KilnView` (a game that calls `change_scene` escapes the view: known limit).
-## R3: Kiln's own editor panels (all in the Engine tab)
+Play adds the main scene to the root window and captures the root viewport (`capture = "root"` in kiln_host.gd), so `change_scene` and `current_scene` behave as in a real run (see [[Kit]]).
+## R3: Kiln's own editor panels (all in Forge)
 Godot runs in EDIT mode: the opened scene is instantiated under `KilnView` with processing disabled, and Kiln draws every panel itself:
 - Scene tree (src/modules/engine/core/panels.rs): add/instance/rename/duplicate/delete/reorder, drag to reparent, visibility eye, context menu, script badge.
 - Inspector: every property by type (bool, enum, range, vectors, colour, strings, resources with drill-down and New), filter, Node tab (groups, signals + persistent connections).
@@ -14,19 +14,19 @@ Godot runs in EDIT mode: the opened scene is instantiated under `KilnView` with 
 - Output hides Godot's exit-time leak reports by default (`known_messages.rs`); Editor settings > Output > Show known Godot messages turns them on. Use `Engine::visible_log` for any new reader of the engine log, see Brain/Gotchas.md.
 - Files dock (create scene/script/folder, rename, delete, add scene/sprite to the scene, Import = headless `--import`), script/shader text editor tabs (Ctrl+S, attach to node), Output, Animation (AnimationPlayer timelines, seek/play, insert keys), Debugger (running game's node tree + properties, errors), Project settings window.
 - API: Kiln sends `api <len>\n<method>\n<json>` to the host, which calls `api()` on the host script (assets/engine/kiln_host.gd, `_api_<method>` functions). Edits use real Godot objects; scenes are saved with PackedScene.
-- Play / Play scene run a fresh copy in a second viewport `KilnPlay` (capture switches); Esc stops.
+- Play / Play scene run a fresh copy in the root window (capture switches to `root`); Esc stops.
 - Verified windowless: Python harness (scratchpad apitest.py) for the API, and `KILN_ENGINE_SHOT=<project> KILN_GODOT=<bin> KILN_SHOTS=dir KILN_SHOT_TABS=engine cargo test --release ui_shots -- --ignored` (test-only boot hook; extra KILN_ENGINE_SHOT_SCENE/_SEL/_BOTTOM) for screenshots.
 - (Checked 2026-12-02: tile painting (stage/tile_ed.rs), 2D/3D move/rotate/scale (kiln_host.gd xform), box select (pick_rect), visual shader editor (vshader.rs), highlighting and editable children all exist. The old NOT-done list was stale.)
 
 ## R4: language + IDE
-See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSense, lint, refactoring, debugging (Godot remote-debugger protocol over TCP, `--remote-debug`), Problems, Source control. New host calls: `class_list`, `class_info`, `check_script`.
+See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSense, lint, refactoring, debugging (Godot remote-debugger protocol over TCP, `--remote-debug`), Problems, Changes. New host calls: `class_list`, `class_info`, `check_script`.
 
 ## Build the engine (Linux)
 `python3 -m venv ~/Projects/base/godot-venv && ~/Projects/base/godot-venv/bin/pip install scons`, copy `engine-patch/kiln` into godot-src/platform/linuxbsd/, apply linuxbsd.patch, then
 `scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j10` (nice it). `./install.sh` copies bin/godot.linuxbsd.editor.x86_64 to data_dir/engine/kiln-godot. Patches (apply all three with `git apply`): `engine-patch/linuxbsd.patch`, `engine-patch/rd.patch`, `engine-patch/scene_tree.patch` (adds `SceneTree::kiln_cancel_quit()` so a game calling `get_tree().quit()` ends the play session instead of the engine, and `kiln_set_scripting(bool)` so scenes opened for editing do not run the game's scripts).
 ## Gotchas
 - `pkill -f scons` inside a Bash call kills the call itself: use `pgrep -f 'godot-venv/bin/sco[n]s'`.
-- Windows/macOS hosts not built yet; GDScript host only (no C# build: module_mono_enabled=no).
+- Windows host is cross-built (`tools/build_engine_windows.sh`); macOS was dropped by the owner. The main engine is GDScript only (module_mono_enabled=no); C# uses the separate .NET engine pack (`tools/package_csharp.sh`), swapped in when a project needs it.
 - First start imports the project headless (`--import`), then starts the host.
 
 ## R10 transform tools
@@ -77,7 +77,7 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 
 
 ## Engine download (2026-11-26)
-`src/modules/engine/host/engine_dl.rs`: when `<data>/engine/kiln-godot(.exe)` is missing, the Engine tab shows a page that looks up the newest non-draft release of FractalStella/kiln-releases having the asset `kiln-engine-linux-x86_64.tar.gz`, shows its size, downloads it with progress, checks the sha256 digest GitHub reports, unpacks only flat files into `engine/` (path tricks are skipped, the engine must be in the archive) and sets the executable bit. `KILN_ENGINE_RELEASES_URL` points the lookup elsewhere (the unit test serves a local release page). Windows and macOS show "not built for this computer yet" because the display server patch (engine-patch/) is Linux-only. Make the asset with `tools/package_engine.sh`.
+`src/modules/engine/host/engine_dl.rs`: when `<data>/engine/kiln-godot(.exe)` is missing, Forge shows a page that looks up the newest non-draft release of FractalStella/kiln-releases having the asset `kiln-engine-linux-x86_64.tar.gz`, shows its size, downloads it with progress, checks the sha256 digest GitHub reports, unpacks only flat files into `engine/` (path tricks are skipped, the engine must be in the archive) and sets the executable bit. `KILN_ENGINE_RELEASES_URL` points the lookup elsewhere (the unit test serves a local release page). Windows and macOS show "not built for this computer yet" because the display server patch (engine-patch/) is Linux-only. Make the asset with `tools/package_engine.sh`.
 
 ## Added 2026-11-27 (whole-board sweep), by file in src/modules/engine
 - arrange.rs: Arrange menu, ruler, plane handles. inspector_bar.rs, wiring.rs: inspector toolbar, signal method stubs.

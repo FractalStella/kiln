@@ -6,15 +6,15 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Target layout
-Brush tools left, 3D/2D views, texture browser, entity/env inspector; primary: Export to Godot/Unity.
+Brush tools left, 3D/2D views, texture browser, entity/env inspector; primary: Export (engine bundle or plain glTF).
 
 ## Code map
-- `level` = `BuildTab` with `Kind::Level` (see [[Model]] code map; `Kind::allows` hides the Model-only tools). Level defaults the shelf to Textures and the primary reads "Export to Godot/Unity" with the bundle first in its menu.
+- `level` = `BuildTab` with `Kind::Level` (see [[Model]] code map; `Kind::allows` hides the Model-only tools). Level defaults the shelf to Textures and the primary reads "Export" ("a ready-to-drag engine bundle or a plain glTF") with the bundle first in its menu.
 - World settings are no longer a tab: they sit in the Scene side tab of Model/Level (`scene3d/panels.rs` `env_panel`, Environment section). `src/modules/world.rs` keeps `presets`, `env_ui` (Fog, Volumetric fog, Sky, Ambient + Sun, Post, All engine settings) and `save_env_only` (env .tres); preview and demo scene in `world/preview.rs`.
 
 ## Layout
-- Level (TrenchBroom / Hammer): header [Object | Edit] + menus | Snap, grid, Import…, **Export to Godot**; brush tool column left (select/block/room, transform, extrude/knife/hole/merge, collider/fog/light/camera, texture faces/UV); outliner + Object / Texture / Scene tabs right; Textures / Shapes shelf under the view.
-- World (Godot environment): top bar Preset, Camera, View | **Export to Godot** (bundle, environment-only .tres, include environment, show .tres window); game-lit view; inspector right.
+- Level (TrenchBroom / Hammer): header [Object | Edit] + menus | Snap, grid, Import…, **Export**; brush tool column left (select/block/room, transform, extrude/knife/hole/merge, collider/fog/light/camera, texture faces/UV); outliner + Object / Texture / Scene tabs right; Textures / Shapes shelf under the view.
+- Environment (was the World tab): Scene side tab > Environment section (`env_panel` → `world::env_ui`); environment-only .tres from Model/Level's Export menu.
 
 ## Status
 - 2026-11-17: redesigned. World: preset/camera/view moved from the inspector to the top bar, Export section to the primary menu, .tres text to a window; empty state opens Level (was the dead id "build").
