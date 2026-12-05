@@ -14,13 +14,7 @@
 - Last full run (2026-12-03, `tools/test.sh full`, 616 s): unit tests 1497 pass; every e2e test passes; the one failure (panel_overflow, Studio Record left panel 16 px too wide after icon buttons) was fixed and re-checked alone. A unit test run once hung (texgen and embed tests, 4 threads) and passed on re-run: watch for GPU-contention flakiness.
 
 ## Current tasks (nothing else is open; Plans/Gaps.md holds the small leftovers)
-1. Owner feedback 2026-12-05 (Forge + Ember; do one group per session, owner-confirmed wording):
-   - Ember compiler: (a) `new X()` must emit `X.new()` (now emits a call to `X()` on self: "Function RandomNumberGenerator() not found"); (b) Format must keep access modifiers (private became public); (c) script errors must point at the `.kn` file and line through the existing Ember source map, like TS .map files.
-   - Completion: (a) context-aware: nothing where a new name is being written (`private float |`, parameters, method names); (b) Ember method suggestions in snake_case; (c) Esc closes the popup.
-   - Editor: (a) undo after deleting a char puts the caret back, no selection; (b) Find highlights its matches; (c) outline button shows active while the outline is on; (d) script list on by default.
-   - Files panel: (a) double-click a scene while in Code switches to Scene and opens it; (b) double-click a generated `.gd` opens a read-only GDScript view (brings back "see the GDScript equivalent"); (c) generated `.gd` fold under their `.kn` with an arrow, collapsed by default (like Unity sub-assets).
-   - Inspector: drag a node (scene tree, scene view if practical) onto an `@export` field (e.g. `@export var label: Label`) to fill it.
-   - Git: the pull toast (bottom right) shows the commit summary, "+N more" when several came in.
+1. Owner feedback 2026-12-05: DONE on branch tasks-forge-feedback (log 2026-12-05), compiled and unit-tested, NOT hand-tested in a window. Left: drag a node out of the scene view onto an `@export` field (scene-tree drag already works); needs an owner decision on the gesture, since dragging in the view moves objects and clicking selects.
 2. Unify (owner order 2026-12-03):
    - IDE: DONE. `lang::ide` is the one core ([[Modules/Ide]]). Open: LSP servers and the GDScript/Ember checks behind a provider trait (only `Checker` exists), one shared open-file registry, Forge Play with C# breakpoints.
    - 2D: `ui::canvas2d` exists ([[Modules/Canvas2D]]); Pixel, Tiles, Photo, Vector, Patterns, Rig2d, Particles, Font are on `View2D`. Left: Paint (own wgpu canvas `paint/canvas.rs`), Refboard, desk/mind move onto `View2D`; lift the GPU layer compositor (`gfx/gpu/layer.wgsl`, Paint `GpuDoc`); give rulers/guides/marquee and the `Tool`/`UndoHook` traits real clients (Vector snap grid and Tiles pen grid can use `unit_grid`). Check Space+drag pan against tools that use Space (Rig2d play/stop).
