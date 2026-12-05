@@ -6,12 +6,12 @@
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Target layout
-Focused editor + page preview; formatting bar; outline; primary Export.
+Word processor (Google Docs / Word): menu bar, formatting bar with ruler, page view, status bar; primary Export.
 
 ## Code map
-- `src/modules/office/scribe.rs`: `Scribe` (`new()`), `Tab::ui`; `run()` does the format marks and exports (`md`, `html`, `import`); `page()` draws the paper preview; `headings()` feeds the outline. `md.rs` is the shared Markdown parser/renderer.
-- Layout: top bar = title field + segmented Write / Split / Page | word count, Page setup popover (header, footer, page numbers), ⋯ (Import, show outline), Export (primary: Markdown / web page for PDF). Under it a Google-Docs-style formatting bar (hidden in Page view). Left: Outline (click = jump the cursor to that heading). Centre: writing column capped at 720 px (iA Writer), page preview on the right in Split.
-
+- `src/modules/office/scribe.rs`: `Scribe` (`new()`), `Tab::ui`, `run()` (exports and open), `format_bar`, `find_bar`, `page_setup`, `upgrade` (old Markdown documents). The document model and editor are `office/rich/` (`doc.rs`, `editor.rs`, `layout.rs`, `docx.rs` read/write, `convert.rs`, `faces.rs`, `proof.rs` spell check with `Dictionary`). `md.rs` is the shared Markdown parser/renderer (Markdown export/import).
+- `scribe_word.rs`: `menu_bar` (Document, Page setup, Edit, View, Insert, Table, Special character, Format, Paragraph style, Change case, Tools), `ruler`, `font_menu`, spell-check `panel`, `status_bar` (word count).
+- Layout: top bar = title field | Export (primary: Word document (.docx), Web page (.html, print it to PDF), Markdown (.md), Plain text (.txt)), More ⋯ (Open a document, Find and replace Ctrl+H, Show the outline, Page setup). Under it the menu bar, then the formatting bar (and ruler); find bar when open; Outline on the left; status bar at the bottom.
 ## Status
 - 2026-11-17: redesigned. Header/footer moved from the left panel into a Page setup popover; Import moved to ⋯; formatting buttons got their own bar; outline is clickable.
 

@@ -39,7 +39,7 @@ Fired-brick widgets for panels: `slab`/`slab_fold` (bevelled section with a heat
 - **Forge heat** (`theme::heat_lines(ui, rect, strength)`): ember isolines (marching squares over a drifting sine field) that climb
   slowly like warm air, brighter towards the bottom of the window. ONE field in window coordinates: every call reveals the same lines,
   so pieces meet seamlessly. Used at: home 0.9, stage 0.6, header 0.5, `top_bar` 0.4, `empty_state`/`loading` 1.0, crash card 0.8,
-  dialogs/modals via `window_heat(ui)` 0.35. Cost: 0.53 ms for a full-HD field (test `heat_mesh_is_cheap`), mesh cached per rect per
+  dialogs/modals via `window_heat(ui)` 0.35. Cost: 0.53 ms for a full-HD field (measured once; that test no longer exists), mesh cached per rect per
   1/25 s tick (12-entry ring), ~25 fps repaint only while focused. Preferences → "Moving heat lines" (`prefs.no_heat`) turns all off.
 - Kit additions 2026-11-17: `window_heat(ui)` (first line inside a Window/Modal), `loading(ui, rect, text)` (heat + spinner + one line),
   `brick_motif(painter, rect, col)` (scrap of running bond for headers/empty slots).

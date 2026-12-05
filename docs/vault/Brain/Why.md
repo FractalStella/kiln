@@ -14,17 +14,17 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - `<name>.glb.import` hooking up `script` (a res:// path): new when there is none, otherwise only an empty import script entry is filled in.
 - A small Rig 2D document exercising what the Godot export must carry over (checked by tests/godot_export/check.gd, folder rig2d/):
 
-## src/gpu/group_test.rs
+## tests/unit/gfx/gpu/group_test.rs
 - the flat (non-isolated) result differs in the overlap: that is the bug being fixed
 
-## src/gpu/liq2.rs
+## src/gfx/gpu/liq2.rs
 - Render liquid `lq` at time `t` into `color` (a render target of the liquid's size). Never panics and never raises a wgpu validation error into the app:
 - drop layers that have not been drawn for a while, then the oldest ones while over the pixel budget (never the one just drawn)
 - The pass keeps pipelines in process-wide statics, so the tests of this module must share one device.
 - Every style x mode through the GPU pass; the glow target holds the chosen colour (custom vs follow) and is empty without glow; an extreme liquid never raises a GPU error.
 - garbage parameters are sanitised, never a GPU / panic
 
-## src/gpu/procs.rs
+## src/gfx/gpu/procs.rs
 - Render the liquid field (`prims`, target px) into `t` (must be a render target).
 
 ## src/app/hearth.rs
@@ -39,11 +39,11 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - Pin keys are Ctrl+1 to Ctrl+6 because plain digits belong to the search box.
 - The saved preview of a file, loaded once and again whenever it is re-captured.
 
-## src/import/clip.rs
+## src/formats/import/clip.rs
 - Colour tiles are 256x256 of [alpha plane | BGRX plane]; masks are 1 byte/pixel; tiles never stored take the offscreen's InitColor.
 - every read is bounds-checked: a truncated / hostile file yields None / an error, never a panic
 
-## src/import/gltf_rig.rs
+## src/formats/import/gltf_rig.rs
 - KILN_DOC=<file.kiln>: a saved project's rig (with its own effect layers) instead of the witch
 - KILN_ONLY=<node id>: hide every other layer (debugging one layer)
 
@@ -51,7 +51,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - window geometry comes only from our prefs (eframe's own window persistence is off so the two never fight)
 - end the process right here: worker threads (audio, file watchers, exports) or a slow GPU / audio driver teardown must never keep an
 
-## src/project.rs
+## src/project/mod.rs
 - Read a piece of a project. A failure is recorded instead of silently dropping the data.
 
 ## src/modules/rig2d/runtime/mod.rs
@@ -63,24 +63,24 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 ## src/modules/rig2d/runtime/scene.rs
 - a node cannot ride a bone that is driven by... itself: bones never depend on nodes, so no cycle is possible
 
-## src/rigasset.rs
+## src/formats/rigasset.rs
 - one rectangle for every clip, so switching clips never makes the character jump
 
-## src/screenfx/render.rs
+## src/gfx/screenfx/render.rs
 - pipeline compilations so far (tests: slider changes must not bump it)
 - Run the active items of `stack` over `input` into `dst` (never the same texture). `in_straight` = input has straight alpha (layer textures); `out_straight` likewise for dst.
 
-## src/screenfx/timetests.rs
+## tests/unit/gfx/screenfx/timetests.rs
 - Pixel-level GPU tests for time handling: every time-varying template must keep animating (and not degenerate) at t = 0.1, 100.1 and 10000.1.
 
-## src/screenfx/timetests2.rs
+## tests/unit/gfx/screenfx/timetests2.rs
 - More pixel tests: audit of every time-varying template at large playhead times, and big particles never clipped to their cell.
 - Biggest particles must not be clipped at their simulation cell: no hard edges (adjacent-pixel jumps).
 
-## src/sfx/bank.rs
+## src/audio/sfx/bank.rs
 - Regions (start, end in seconds) of sound separated by silence: `thresh_db` below peak counts as silence, a gap must last `min_gap` s,
 
-## src/sfx/fx.rs
+## src/audio/sfx/fx.rs
 - Look-ahead free brick-wall: per-sample required gain, smoothed backwards (attack) and forwards (release) so it never overshoots.
 
 ## src/app/shell.rs
@@ -132,7 +132,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 ## src/modules/scene3d/entities.rs
 - Invisible volume entity (its mesh is never exported or collided with).
 
-## src/modules/scene3d/gizmo.rs
+## src/gfx/gfx3d/gizmo.rs
 - `snap`: grid step for translation (0 = off); rotation snaps to 15 degrees and scale to 0.25 whenever `snap != 0`.
 
 ## src/modules/scene3d/glb.rs
@@ -214,7 +214,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - Min / max peaks of a sound in `n` columns (cached: a sound's audio never changes).
 
 ## src/modules/generate.rs
-- The shared texture lab / UI toolkit used by GENERATE, PATTERNS and NODES lives in `src/texgen/` (mounted here because `main.rs` is not ours to edit).
+- The shared texture lab / UI toolkit used by GENERATE, PATTERNS and NODES lives in `src/gfx/texgen/` (mounted here because `main.rs` is not ours to edit).
 
 ## src/modules/jams.rs
 - A one-line rounded tag that never wraps its text: in a wrapped row it moves to the next line as a whole.
@@ -281,7 +281,7 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - one lower zoom bound for fit and wheel: a tile never gets smaller than ~6 screen px (and never below 0.05x)
 - picking mid-stroke ends the stroke (what was painted so far stays) instead of painting and picking at once
 
-## src/modules/patterns_hd.rs
+## src/modules/patterns/hd.rs
 - Pattern brush / pattern fill designs: (label, needs an even repeat count per tile because rows are offset by half).
 
 ## src/modules/playtest.rs
@@ -382,12 +382,12 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - commit once the pointer is up: one undo step, one transform-counter bump (never per drag frame)
 - round-trip the export text: the .tres must reflect the edited environment
 
-## src/texgen/animenc.rs
+## src/gfx/texgen/animenc.rs
 - production-grade); H.264 uses NVENC on the GPU when ffmpeg has it, otherwise libx264.
 - Centisecond delays whose running total tracks the exact timeline (12 fps -> 8,8,9,8,8,9 ... instead of drifting). Browsers clamp < 2 cs to 10 cs, so keep >= 2.
 - One global palette for the whole clip (stable colours between frames): exact when the clip has <= 255/256 colours, otherwise NeuQuant trained on an
 
-## src/texgen/ui.rs
+## src/gfx/texgen/ui.rs
 - Thumbnail texture for `key`; `render` fills a 64x64 source on first use (a few per frame so the list never hitches).
 
 ## src/ui/theme.rs
@@ -396,10 +396,10 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - play, delete... Use it instead of typing "^", "v", "x", "▲" or "✕" into a button, so every panel's small buttons look the same.
 - The heat must stay cheap: one full-HD field (the biggest case, drawn ~25 times a second) well under a millisecond or two.
 
-## src/unity/mod.rs
+## src/services/unity/mod.rs
 - glTF is right handed and glTFast mirrors X to bring it into Unity's left handed space. Position and rotation of things Kiln places itself must do the same.
 
-## auto_export.rs
+## src/project/auto_export.rs
 Kiln only overwrites a game file it wrote itself (hash kept in .kiln/export_state.json). It never touches .import or .uid files, which stay in git so import settings and IDs survive. The list of outputs (kiln/exports.json) is committed so a fresh clone knows what to rebuild.
 keep_godot_ids: a sidecar whose uid changed was recreated by Godot, so the saved one is put back; same uid with other settings is a real edit, so the backup follows it. Scene and resource files keep their header uid the same way, and edit detection ignores that uid.
 Tested 2026-11-29 with the real engine: headless --import left an orphan .import in place, and a restored one kept its uid.

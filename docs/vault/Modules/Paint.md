@@ -8,12 +8,12 @@
 ## Target layout
 Procreate / Krita, no side panel: tool column left (colour pair at its foot), tool options strip on top of the canvas, canvas fills;
 textures in a picker at the top left with + New beside it; palette + readout in the bar under the canvas; Adjust / Animate float
-over the canvas; primary Export PNG.
+over the canvas; primary Export (PNG).
 
 ## Code map
 - `paint.rs`: `Paint` (state), textures live in `cx.shared.textures`; the edited one is a `Doc` (CPU `PixBuf` + `GpuDoc`). `paint/tools.rs` tools + `Opts`, `ops.rs` filters/palettes, `anim.rs` quick texture animations, `canvas.rs`/`canvas.wgsl` GPU drawing, `buf.rs` undo.
 - `Tab::ui` panels: `paint_top` (`top_bar`), `paint_status` (`palette_bar`), `paint_tools` (`tool_column`), `paint_opts` (`tool_options`), central `canvas_ui` (returns the empty state's button), then `float_card` (egui Area) and `dialogs` (New/Resize/Rename/Delete/Import).
-- Top bar: `doc_picker` (thumb + name + size; click = `gallery` popover: New / Import cards, then every texture: click opens, double-click renames, right-click Open/Rename/Duplicate/Delete) · + New · undo/redo · Grid · Tile 3×3 · Fit … Adjust · Animate toggles (field `dock` 0/1/2) · ⋯ (new, import, rename, resize, duplicate, delete, open in Generate, animate in Anim nodes) · **Export PNG** (ember).
+- Top bar: `doc_picker` (thumb + name + size; click = `gallery` popover: New / Import cards, then every texture: click opens, double-click renames, right-click Open/Rename/Duplicate/Delete) · + New · undo/redo · Grid · Tile 3×3 · Fit … Adjust · Animate toggles (field `dock` 0/1/2) · ⋯ (new, import, rename, resize, duplicate, delete, open in Generate, animate in Anim nodes) · **Export** (ember, saves a PNG).
 - Tool column: 11 tools (`tool_icon`/`tool_btn`), the colour pair (click = `colour_popover`: Primary/Secondary segmented (`edit2`), colour picker, hex, recent), Swap (X).
 - Tool options strip: tool name + its options … Mirror X / Mirror Y / Wrap / Pressure.
 - Bottom bar `palette_bar`: palette swatches (click primary, right-click secondary, Shift+click remove), +, Presets, ⋯ (import/export/clear/extract) … status, cursor x,y + hex, zoom.

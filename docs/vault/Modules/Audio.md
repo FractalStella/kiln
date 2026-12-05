@@ -1,6 +1,6 @@
 # Audio
 
-- Tab ids: `studio, music, daw` (shown as **Record · Compose · Arrange** in the module bar: the tab titles are the mode switch)
+- Tab ids: `studio, wavedit, foley, music, daw, soundfx` (the Audio workspace; Record, Compose and Arrange are shown as **Record · Compose · Arrange** in the module bar: the tab titles are the mode switch)
 - Source: src/modules/studio.rs + studio/, src/modules/music.rs + music/ (tracker.rs, arrange.rs, roll.rs...)
 - Reference apps: GarageBand, Audacity, Reaper, Renoise
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
@@ -21,13 +21,14 @@ OWNER: 'pretty much unusable'. Mode switch Record / Compose (tracker) / Arrange+
     menu, Delete), Effects right.
   - Export: `export_window` (modal: selected / session / every clip, bit depth, lines.csv) → `fd::pick_folder("st_export")` → `export_to`.
   - Mic / recording / display settings: ⋯ menu (`more_items`). `test_scenario` builds a sample session (`KILN_STUDIO_VIEW=clips|export`).
+- **Edit** = `WaveEdit` (wavedit.rs, title "EDIT"): one-file wave editor; menus (Sound: Open or add audio… Ctrl+O, Export as WAV… Ctrl+Shift+E, Send to the sound bank; Edit: undo…), `track_bar`, `wave`.
 - **Compose / Arrange** = one `Music` core (music.rs) shown by two `MusicTab`s (`Flavor::Tracker` "COMPOSE", `Flavor::Daw` "ARRANGE").
   `ui` → `top_bar` (kit::bar3: song ▾ button → `song_menu_items` popup + segmented views | rewind, play, record (Arrange Tracks
   view: `toggle_track_rec` on the selected track), loop, metronome, LCD (bar/beat or order/row), bpm, meters | Export, ⋯ undo/redo/
   import/SF2/sample/audio device, audio status dot).
   - Views: Compose = Patterns (`song_view` → tracker + order list) · Mixer · Instruments · Sound FX. Arrange = Tracks (`arrange_view`
     in arrange.rs) · Piano roll (`song_view` → roll + `right_panel` song/track settings) · Mixer (`mixer_view`, tracker channels or
-    roll tracks + master) · Instruments (`inst_view`) · Sound FX (`sfx_view`).
+    roll tracks + master) · Instruments (`inst_view`) · Sound FX (`music/sfxtab.rs` `sfx_screen`; also its own tab `soundfx`, `Flavor::Sfx`).
   - Left `library_panel`: Arrange Tracks = segmented Sounds (`sound_browser`, drag to tracks) / Instruments; else `instruments_list`
     (+ sound files). Shown for Patterns / Tracks / Piano roll / Instruments.
   - Export: `export_window` (modal: song WAV / MIDI / song file, export everything to folder or zip, instrument / SFX files; progress

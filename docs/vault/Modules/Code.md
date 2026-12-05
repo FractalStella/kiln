@@ -4,7 +4,7 @@
 - File tree toolbar: five coloured icon buttons; folder and file menus include Open in the file explorer and Open a terminal here.
 - See [[Modules/Ember]] (language + IDE behaviour), [[Modules/Engine]].
 
-## Shortcuts (ide_ui.rs `editor_keys`, code_extras.rs `multi_caret_keys`)
+## Shortcuts (shared core `lang::ide` `Ide::keys`; Forge `engine/script/ide_ui.rs` `editor_keys`; multi-caret `ui/code/carets.rs` `caret_keys`)
 | Keys | What | Where |
 |---|---|---|
 | Ctrl+S | save | EditorAct::Save |
@@ -29,12 +29,12 @@
 | Enter | auto-indent (prefs.auto_indent) | editor_keys |
 | Backspace | deletes an empty pair (empty_pair) | editor_keys |
 | Up/Down/Enter/Tab/Esc | completion popup | editor_keys |
-| Ctrl+Alt+Up/Down, Alt+click | add caret above/below / at click; Esc clears | multi_caret_keys, apply_carets |
+| Ctrl+Alt+Up/Down, Alt+click | add caret above/below / at click; Esc clears | ui/code/carets.rs caret_keys, apply_carets |
 | Ctrl+drop node | drop a scene node as `@onready var` (plain drop = `$Path`) | ide_ui node drop |
 | F5/F10/F11/Shift+F11 | debugger continue/over/into/out (Forge debug, dbg.rs) | engine debug |
 
 ## Editor features by file
-- ide_ui.rs (2486 lines): open files (new_open_file, kind_of_path, save_open_file, save_changed_scripts), highlighting (highlight, highlight_as, style_of), draw_file/edit_file (gutter, squiggles, float_hint, current line), completion accept, symbol_menu (right-click), project_refs, breakpoints (bp_target, sync_breakpoints, stop_in_function), .kn compile (compile_kn, compile_all, convert_gd_file), project checks (check_script_files, lint_project, report_script_errors, scan_project_classes, template_diags), locate_and_open, keep_outside_copy (file changed on disk).
+- ide_ui.rs (about 1700 lines): open files (new_open_file, kind_of_path, save_open_file, save_changed_scripts), highlighting (highlight, highlight_as, style_of), draw_file/edit_file (gutter, squiggles, float_hint, current line), completion accept, symbol_menu (right-click), project_refs, breakpoints (bp_target, sync_breakpoints, stop_in_function), .kn compile (compile_kn, compile_all, convert_gd_file), project checks (check_script_files, lint_project, report_script_errors, scan_project_classes, template_diags), locate_and_open, keep_outside_copy (file changed on disk).
 - code_extras.rs: outline/symbols (symbols_of), minimap with marks, folding (block_end, hide_lines, fold_all, unfold_at), bookmarks, multi-caret, whitespace tools (convert_indent, trim_lines), open in external editor (external_command, open_external, ide_pick.rs finds VS Code/Rider/etc.), "More" menu (Fold all, Unfold all, Whitespace, Show another script beside it = side view, Run as an editor script, Online class reference), script list, undo steps, spelling in comments/strings (dictionary, spelling_marks), calls/defines, extract_function, drag text.
 - find_replace.rs: find/replace in project files (find_replace_window). brackets.rs: matching bracket (code_mask skips strings/comments).
 - code_tools.rs: Code tools window: tasks (tasks file, run_task), tests (test_scripts, test_runner, results), snippets, stats (metrics).
@@ -64,4 +64,4 @@
 - Keys (VS Code set): Ctrl+P file, Ctrl+Shift+P commands, Ctrl+Shift+O / Ctrl+T symbols, Ctrl+F/H find/replace, Ctrl+Shift+F folder search, Ctrl+G line, Ctrl+S/Ctrl+Shift+S save, Ctrl+W close, F5 debug/continue, Ctrl+F5 run, Shift+F5 stop, Ctrl+Shift+F5 restart, F6 pause, F9 breakpoint, F10/F11/Shift+F11 steps, Ctrl+F10 run to cursor, F12 / Ctrl+click definition, Alt+F12 peek, Ctrl+F12 implementations, Shift+F12 references, Ctrl+Shift+H callers, F2 rename, Ctrl+. / Alt+Enter fixes, Alt+Shift+F format, Ctrl+Space completion, Alt+Left/Right back/forward, Ctrl+` terminal, Ctrl+Alt+Up/Down + Alt+click carets, Ctrl+Tab next tab. JetBrains set adds Ctrl+B, Ctrl+Alt+B, Shift+F6, Ctrl+Alt+L, Alt+F7, Ctrl+Shift+N, Ctrl+F12 (file symbols).
 - Data: <data>/code/{last_folder.txt, settings.json, history/}, <data>/csharp/netcoredbg, <data>/servers/<lang>.
 - Forge: More menu "Open in Code" (code::open_at). ONE EDITOR (2026-12-02): ui/code/widget.rs `code_view(ui, doc, prefs, exec, tips, &mut dyn Surround)` is drawn by Code (Plain) and by Forge (ForgeAround in modules/engine/script/ide_ui.rs: keys, script list, outline, shader preview, Godot hover text, completion popup). Change editor behaviour in ui/code, never in one module only. Shared: double-click word select, Ctrl-link underline, gutter tint for breakpoints, sticky header, inline message hidden on the caret line.
-- Tests: tests/unit/modules/code/*, tests/unit/ui/code/*, tests/unit/lang/{dap_client,debug,servers}_tests.rs, server tests; e2e_code_* (run, debug, C# errors). None run yet (2026-12-02).
+- Tests: tests/unit/modules/code/*, tests/unit/ui/code/*, tests/unit/lang/{dap_client,debug,servers}_tests.rs, server tests; e2e_code_* (run, debug, C# errors). They ran in the 2026-12-03 full test run (see Brain/Now.md).

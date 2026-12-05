@@ -1,15 +1,15 @@
 # Texture
 
-- Tab ids: `generate, patterns, shaders, nodes`
-- Source: src/modules/generate.rs, patterns.rs, patterns_hd.rs, shaders.rs + shaders/, nodes.rs
+- Tab ids: `texmix, generate, patterns, shaders, nodes` (`texmix` is the Build tab)
+- Source: src/modules/texmix.rs, src/modules/generate.rs, patterns.rs, patterns/hd.rs, shaders.rs + shaders/, nodes.rs
 - Reference apps: Substance Designer, Material Maker
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Target layout
-Mode switch Generate / Pattern / Shader / Nodes; preview (2D + 3D) prominent; parameters right; primary Export.
+Five tabs Build / Generate / Patterns / Shaders / Anim nodes; preview (2D + 3D) prominent; parameters right; primary Export.
 
 ## Code map
-- The four workspaces are switched by the shell's module bar (Generate · Patterns · Shaders · Anim nodes). Every one has `theme::top_bar`: left = what you work on (name / mode), right = **Export** (primary, popup) + ⋯ where needed.
+- The five tabs are switched by the shell's module bar (Build · Generate · Patterns · Shaders · Anim nodes; Build = `texmix.rs`, layered seamless textures). Every one has `theme::top_bar`: left = what you work on (name / mode), right = **Export** (primary, popup) + ⋯ where needed.
 - Shared Texture kit at the bottom of `generate.rs` (`pub(super)`, used by patterns.rs and nodes.rs): `stage_frame`, `view_bar` (strip on top of a preview: view toggles left, readout right), `stage` (2D square + 3D cube column, Substance style), `toggle`, `name_field`, `linked_chip` ("In project as …"), `inspector_title`, `project_items` (Export > Project texture: add / update / keep updated), `anim_ui` + `anim_tick` (Animation section of the inspector; the main preview plays it), `anim_export` + `flip_settings` (Export > Animation: sprite sheet, add to project, GIF/APNG/MP4/WebM/MOV).
 - `generate.rs` `GenerateTab::draw`: left = generator library (thumb rows by group), centre = view bar (Tiled 3×3, 3D cube) + stage, right = inspector (title, New seed / Randomize / Reset, Output size + seed, Parameters, Post effects, Animation). `export_menu`: PNG, project texture, Apply to a texture (Replace / Overlay submenus; the Paint mailbox pre-selects the target), animation.
 - `patterns.rs` `Tab::ui`: top bar segmented **Draw | Generate** (`Mode`), name, Undo / Redo (Draw). `design_ui`: left = tool grid (Draw / Shapes / Texture / Color) + "<tool> options", centre = view bar (Recentre, Grid, Export area, 3D cube) + infinite canvas (`canvas`), right = Colors + Tile (size, Edit tile menu, symmetry, layout, neighbours) + Animation. `design_export`: output size chips / tiles across, PNG, project texture, animation. `generate_ui`: library left (Patterns, Motif scatter, Filters), view bar (Repeat, layout, Turn, 3D cube), inspector right (Source for filters, Output tile size, Parameters, Animation); `gen_export`.

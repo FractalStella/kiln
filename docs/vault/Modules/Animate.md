@@ -1,20 +1,20 @@
 # Animate
 
-- Tab ids: `animate, model`
-- Source: src/modules/animate.rs
+- Not a workspace of its own: the animation mode of Model (the Shape | Animate switch in Model's top bar; `BuildTab.animating`, `BuildTab.anim: Option<Box<Animator>>`). The separate Animate tab was removed.
+- Source: src/modules/animate.rs + src/modules/animate/
 - Reference apps: Blender dope sheet, Maya timeline
-- See [[Design system]] · [[Workflow]] · [[Kiln]]
+- See [[Model]] · [[Design system]] · [[Workflow]] · [[Kiln]]
 
 ## Target layout
-Viewport, timeline across the bottom with transport centred, keyframe tracks; Export clip as primary.
+Model's viewport, timeline across the bottom with transport centred, keyframe tracks; Export clip from Model's Export menu.
 
 ## Code map
-- `src/modules/animate.rs`: `AnimateTab` (`new`), `Tab::ui` (layout), `top_bar` (clip picker, + new clip, ⋯ clip menu, W/E/R gizmo tools, View menu | Export), `export_menu` + free `write_bundle`, `transport` (timeline header), `transport_btn`, `key_dot`, `outliner`, `inspector` (pose + keys), `timeline` (tracks, keys, sounds lane), `handle_keys`, `viewport`.
-- Clips: `animate/clip.rs`; export sampling: `animate/export.rs` (used by `build::glb`).
-- Export: primary Export → glTF (.glb) with every clip, or the engine bundle (`glb::engine_bundle`), file dialog key `anim_bundle`.
+- `src/modules/animate.rs`: `Animator` (`new`, owned by `BuildTab`), `bar_left` (clip controls in Model's top bar), `viewport`, `outliner`, `inspector` (pose + keys), `transport` (timeline header), `timeline` (tracks, keys, sounds lane), `handle_keys`, `eval_pose`, `HELP`.
+- `animate/clip.rs` clips and keys; `animate/graph.rs` graph editor; `animate/layers.rs` clip layers; `animate/ik.rs`; `animate/extras.rs`.
+- Export sampling: `animate/export.rs` (`clips_out`, used by `scene3d/glb.rs`). Export itself is Model's Export menu (glTF with every clip, or the engine bundle).
 
 ## Layout (Blender animation workspace)
-- Top bar: Clip [combo] + ⋯ (rename, duplicate, delete), Move/Rotate/Scale, View | **Export**.
+- Model's top bar in Animate mode (`bar_left`): Clip [combo] + ⋯ (rename, duplicate, delete), Move/Rotate/Scale; Export stays Model's.
 - Right: outliner (animated objects in gold) over Pose properties (channels with key diamonds, shape keys, Key selected / Clear keys).
 - Bottom (full width): transport row: Auto-key, Insert key, Keys menu (copy, paste, delete, easing) left; |◀ ◆◀ ◀ ▶ ▶ ◆▶ ▶| + frame field centred; Length, FPS, Loop right. Tracks + Sounds lane below. Empty state "New clip".
 
