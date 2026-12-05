@@ -27,3 +27,39 @@ fn ember_suggests_names_inside_a_method() {
     assert_eq!(start, 8);
     assert!(items.iter().any(|i| i.label == "speed"), "{:?}", items.iter().map(|i| &i.label).collect::<Vec<_>>());
 }
+
+#[test]
+fn no_completion_while_naming_something_new() {
+    for (line, cs) in [
+        ("    private float variabl", true),
+        ("    float speed", true),
+        ("    public void Jum", true),
+        ("    void F(int cou", true),
+        ("    void F(int a, Vector2 dir", true),
+        ("        var it", true),
+        ("    List<int> item", true),
+        ("    int[] value", true),
+        ("    [Export] private Label lab", true),
+        ("var spe", false),
+        ("const MA", false),
+        ("func jum", false),
+        ("func f(a, cou", false),
+        ("for i", false),
+    ] {
+        assert!(naming_spot(line, cs), "should be quiet: {line}");
+    }
+    for (line, cs) in [
+        ("        return spe", true),
+        ("        _rng = new Random", true),
+        ("        Print(valu", true),
+        ("        if (x > lim", true),
+        ("        speed = spe", true),
+        ("        foo.ba", true),
+        ("    private float ", true),
+        ("\tvar x = spe", false),
+        ("\tprint(valu", false),
+        ("func f(a: Vec", false),
+    ] {
+        assert!(!naming_spot(line, cs), "should complete: {line}");
+    }
+}

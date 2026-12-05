@@ -1071,7 +1071,8 @@ impl Engine {
             let (l, c) = line_col(&f.text, f.cursor);
             let before: String = f.text.split('\n').nth(l).unwrap_or("").chars().take(c).collect();
             let trig = before.chars().last().is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.')
-                && !quiet_spot(&before, style == ember::Style::Cs);
+                && !quiet_spot(&before, style == ember::Style::Cs)
+                && !naming_spot(&before, style == ember::Style::Cs);
             if trig && self.request_engine_completion(&f.path, f.kind, &f.text, f.cursor, false) {
             } else if trig {
                 let (start, items) = ide::complete(&f.text, style, l, c, &self.db, &self.project_classes);
@@ -1684,6 +1685,81 @@ fn float_hint(ctx: &egui::Context, path: &Path, add: impl FnOnce(&mut egui::Ui))
                 ui.horizontal(add);
             });
         });
+}
+
+pub(super) fn naming_spot(before: &str, braces: bool) -> bool {
+    let trimmed: &str = before.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    if trimmed.len() == before.len() || trimmed.ends_with('.') {
+        return false;
+    }
+    let mut toks: Vec<String> = vec![];
+    let mut word = String::new();
+    for c in trimmed.chars() {
+        if c.is_alphanumeric() || c == '_' {
+            word.push(c);
+            continue;
+        }
+        if !word.is_empty() {
+            toks.push(std::mem::take(&mut word));
+        }
+        if !c.is_whitespace() {
+            toks.push(c.to_string());
+        }
+    }
+    if !word.is_empty() {
+        toks.push(word);
+    }
+    let is_word = |t: &str| t.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_');
+    let Some(last) = toks.last().map(String::as_str) else { return false };
+    if !braces {
+        if matches!(last, "var" | "const" | "func" | "class" | "signal" | "enum" | "class_name" | "for") {
+            return true;
+        }
+        let in_params = toks.iter().any(|t| t == "func") && toks.iter().filter(|t| *t == "(").count() > toks.iter().filter(|t| *t == ")").count();
+        return in_params && matches!(last, "(" | ",");
+    }
+    const NOT_TYPES: [&str; 18] = [
+        "return", "new", "case", "in", "is", "as", "else", "await", "throw", "yield", "using", "goto", "out", "ref", "typeof", "nameof", "sizeof", "default",
+    ];
+    if matches!(last, "class" | "struct" | "interface" | "enum" | "namespace" | "signal" | "delegate") {
+        return true;
+    }
+    let type_end = if last == ">" || last == "]" { toks.len() >= 2 } else { is_word(last) && !NOT_TYPES.contains(&last) };
+    if !type_end {
+        return false;
+    }
+    let mut i: usize = toks.len() - 1;
+    if last == ">" || last == "]" {
+        let (open, close) = if last == ">" { ("<", ">") } else { ("[", "]") };
+        let mut depth: i32 = 0;
+        loop {
+            if toks[i] == close {
+                depth += 1;
+            } else if toks[i] == open {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            if i == 0 {
+                return false;
+            }
+            i -= 1;
+        }
+        if i == 0 || !is_word(&toks[i - 1]) {
+            return false;
+        }
+        i -= 1;
+    }
+    while i >= 2 && toks[i - 1] == "." && is_word(&toks[i - 2]) {
+        i -= 2;
+    }
+    match i.checked_sub(1).map(|k| toks[k].as_str()) {
+        None => true,
+        Some(prev) => {
+            matches!(prev, "(" | "," | "{" | ";" | "]" | "public" | "private" | "protected" | "internal" | "static" | "const" | "readonly" | "override" | "virtual" | "partial" | "async" | "abstract" | "sealed" | "params" | "this")
+        }
+    }
 }
 
 pub(super) fn quiet_spot(before: &str, braces: bool) -> bool {
