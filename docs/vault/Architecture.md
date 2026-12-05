@@ -77,24 +77,30 @@ enum Build {
 ### Features per language (survey 2026-12-05)
 Ember (`.kn`) has two syntaxes. GD-style is GDScript itself (plain `.gd` files go through the same Ember tools); C#-style is turned into GDScript. Steps: lex -> parse -> (C#-style only) lower -> rename PascalCase API names to snake_case (`names.rs`) -> emit GDScript + line map -> Godot checks and runs it.
 
-| Feature | Ember | GD | C# | Rust | Py | C++ | TS/JS | Sh |
+K = Kiln's own code that understands the language; L = Kiln, simple (keyword colours, fixed template text, launching the language's build/run/test tool); S = outside helper Kiln talks to (language server, debugger, Godot); - = missing.
+
+| Feature | Ember | GD | C# | Rust | Py | C++ | JS/TS | Sh |
 |---|---|---|---|---|---|---|---|---|
-| Colours | own | own | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Build | transpile | engine | dotnet | cargo | - | - | - | - |
-| Run | Forge play | Forge play | ✓ | ✓ | ✓ | - | node | sh |
-| Checks | own (types, strict, 13 warnings) + Godot | own + Godot | server | server | server | server | server | - |
-| Completion/hover/signature | own | own | server | server | server | server | server | - |
-| Definition/references | own | own | server (+implementations, callers) | server | server | server | server | - |
-| Rename/quick fixes | - | - | server | server | server | server | server | - |
-| Format | own | own | server | server | server | server | server | - |
-| Outline | own | own | server | server | server | server | server | - |
-| Case convert (Pascal <-> snake) | ✓ | - | - | - | - | - | - | - |
-| Convert GD <-> C# style | ✓ | ✓ | - | - | - | - | - | - |
-| API docs | Godot docs | Godot docs | hover only | hover | hover | hover | hover | - |
-| New-file template | Forge | Forge | Code | - | - | - | - | - |
-| Debugger | Godot (lines mapped back) | Godot | Code only (netcoredbg); not Forge | lldb-dap | Python | - | - | - |
-| Tests | - | Forge (`test_*.gd`) | Code (dotnet test) | - | - | - | - | - |
-"own" = Kiln's own code (`lang/ember`, also served as a language server to outside editors by `lsp_engine.rs`). "server" = an outside language server through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`; rust-analyzer, clangd, pyright-style, typescript). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
+| Colours | K | K | L | L | L | L | L | L |
+| Build | K (transpile) | - | L | L | - | - | - | - |
+| Run | L (Godot) | L (Godot) | L | L | L | - | L | L |
+| Checks | K+S | K+S | S | S | S | S | S | - |
+| Completion | K | K | S | S | S | S | S | - |
+| Hover | K | K | S | S | S | S | S | - |
+| Signature | K | K | S | S | S | S | S | - |
+| Definition | K | K | S | S | S | S | S | - |
+| References | K | K | S | S | S | S | S | - |
+| Rename | - | - | S | S | S | S | S | - |
+| Quick fixes | - | - | S | S | S | S | S | - |
+| Format | K | K | S | S | S | S | S | - |
+| Outline | K | K | S | S | S | S | S | - |
+| Case convert | K | - | - | - | - | - | - | - |
+| GD<->C# style | K | K | - | - | - | - | - | - |
+| API docs | K | K | S | S | S | S | S | - |
+| Template | L | L | L | - | - | - | - | - |
+| Debugger | S+K | S | S (Code) | S | S | - | - | - |
+| Tests | - | L | L (Code) | - | - | - | - | - |
+Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember debugging maps lines back (K). Kiln's own Ember tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
 
 ### 3D (into `gfx3d`)
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
