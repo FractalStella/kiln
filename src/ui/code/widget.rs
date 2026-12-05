@@ -73,6 +73,7 @@ pub struct CodeDoc {
     pub edit_id: Option<egui::Id>,
     pub lang_override: Option<Lang>,
     pub spelling: Vec<(usize, usize)>,
+    pub found: Vec<(usize, usize)>,
 }
 
 impl CodeDoc {
@@ -365,7 +366,22 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                     ctx.memory_mut(|m| m.request_focus(id));
                     te = te.id(id);
                 }
-                let out = te.show(ui);
+                let undo_key: bool = ctx.memory(|m| m.has_focus(id))
+                    && ctx.input(|i| {
+                        i.events.iter().any(|e| {
+                            matches!(e, egui::Event::Key { key: egui::Key::Z | egui::Key::Y, pressed: true, modifiers, .. } if modifiers.command)
+                        })
+                    });
+                let mut out = te.show(ui);
+                if undo_key && out.response.changed() {
+                    if let Some(r) = out.cursor_range.filter(|r| r.primary.index != r.secondary.index) {
+                        let at: usize = r.primary.index.0.max(r.secondary.index.0);
+                        let mut st = egui::text_edit::TextEditState::load(&ctx, id).unwrap_or_default();
+                        st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
+                        st.store(&ctx, id);
+                        out.cursor_range = Some(CCursorRange::one(CCursor::new(at)));
+                    }
+                }
                 view::select_word_on_double_click(&ctx, id, &out.response, &out.galley, out.galley_pos, &doc.text);
                 if out.response.secondary_clicked() {
                     if let Some(p) = ui.input(|i| i.pointer.interact_pos()) {
@@ -443,6 +459,9 @@ pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: 
                 let painter = ui.painter();
                 view::paint_carets(painter, &galley, top, &doc.carets);
                 view::paint_diags(painter, &galley, top, &doc.text, &doc.diags, &hidden, focused.then(|| line_col(&doc.text, doc.cursor).0));
+                if !doc.found.is_empty() {
+                    view::paint_found(painter, &galley, top, &doc.text, &doc.found, &hidden);
+                }
                 if !doc.spelling.is_empty() && code {
                     view::paint_spelling(painter, &galley, top, &doc.text, &doc.spelling, &hidden);
                 }

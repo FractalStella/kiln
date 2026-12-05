@@ -124,6 +124,7 @@ pub(crate) struct NodeDrop {
     pub path: String,
     pub name: String,
     pub class: String,
+    pub from: String,
 }
 
 pub(super) fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) -> String {
@@ -208,6 +209,8 @@ pub(super) struct OpenFile {
     pub lint_at: Instant,
     pub map: Vec<u32>,
     pub comp: Option<Comp>,
+    pub comp_shut: Option<(u64, usize)>,
+    pub read_only: bool,
     pub goto: Option<(usize, usize)>,
     pub find: Option<FindBar>,
     pub outline: bool,

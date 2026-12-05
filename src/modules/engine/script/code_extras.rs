@@ -8,7 +8,7 @@ use crate::ui::code::carets::{Op, apply_carets};
 pub(super) use crate::ui::code::{drag::*, fold::*, outline::*, refactor::*, spelling::*};
 pub(super) use crate::ui::code::text::{convert_indent, ide_word, trim_lines};
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct CodeState {
     pub folds: BTreeMap<PathBuf, BTreeSet<usize>>,
     pub bookmarks: BTreeMap<PathBuf, BTreeSet<usize>>,
@@ -18,6 +18,21 @@ pub struct CodeState {
     pub scripts_open: bool,
     pub scripts_filter: String,
     pub split: Option<PathBuf>,
+}
+
+impl Default for CodeState {
+    fn default() -> Self {
+        CodeState {
+            folds: BTreeMap::new(),
+            bookmarks: BTreeMap::new(),
+            carets: vec![],
+            carets_for: PathBuf::new(),
+            addons: false,
+            scripts_open: true,
+            scripts_filter: String::new(),
+            split: None,
+        }
+    }
 }
 
 pub(super) fn external_command(template: &str, file: &Path, line: usize) -> Option<(String, Vec<String>)> {

@@ -674,6 +674,22 @@ fn receiver(line: &str, dot: usize) -> String {
     cs[i..dot].iter().collect()
 }
 
+pub fn written_names(src: &str) -> std::collections::HashMap<String, String> {
+    let (mut script, _) = parse_lenient(src, Style::Cs);
+    let before: Vec<Sym> = symbols(&script).members;
+    names::cs_to_gd(&mut script);
+    let after: Vec<Sym> = symbols(&script).members;
+    let mut out = std::collections::HashMap::new();
+    for a in &after {
+        if let Some(b) = before.iter().find(|b| b.line == a.line && b.col == a.col) {
+            if a.name != b.name {
+                out.insert(a.name.clone(), b.name.clone());
+            }
+        }
+    }
+    out
+}
+
 pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra: &[String]) -> (usize, Vec<Item2>) {
     let lines: Vec<&str> = src.lines().collect();
     let text = lines.get(line).copied().unwrap_or("");
@@ -681,11 +697,20 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
     let cs: Vec<char> = text.chars().collect();
     let blanked: String = src.lines().enumerate().map(|(i, l)| if i == line { "" } else { l }).collect::<Vec<_>>().join("\n");
     let (mut script, _) = parse_lenient(&blanked, style);
+    let mut written: std::collections::HashMap<(u32, u32), String> = std::collections::HashMap::new();
     if style == Style::Cs {
+        for m in symbols(&script).members.into_iter().chain(locals_at(&script, line as u32)) {
+            written.insert((m.line, m.col), m.name);
+        }
         names::cs_to_gd(&mut script);
     }
-    let syms = symbols(&script);
-    let locals = locals_at(&script, line as u32);
+    let mut syms = symbols(&script);
+    let mut locals = locals_at(&script, line as u32);
+    for m in syms.members.iter_mut().chain(locals.iter_mut()) {
+        if let Some(n) = written.get(&(m.line, m.col)) {
+            m.name = n.clone();
+        }
+    }
     let scope = Scope { syms: &syms, locals, db, style };
     let mut items: Vec<Item2> = vec![];
     let pas = |n: &str| if style == Style::Cs { names::to_pascal(n) } else { n.to_string() };

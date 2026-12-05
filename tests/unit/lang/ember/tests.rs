@@ -536,3 +536,44 @@ fn valid_lambdas_and_null_ternaries_are_not_errors() {
         assert!(errors.is_empty(), "{src}\n{errors:?}");
     }
 }
+
+#[test]
+fn new_of_a_class_becomes_dot_new_and_builtins_stay_calls() {
+    let cs = "public partial class MathManager : Node\n{\n    private RandomNumberGenerator _rng;\n\n    public void _Ready()\n    {\n        _rng = new RandomNumberGenerator();\n        var v = new Vector2(1, 2);\n    }\n}\n";
+    let (gd, _) = compile(cs, Style::Cs).expect("compile");
+    assert!(gd.contains("RandomNumberGenerator.new()"), "{gd}");
+    assert!(gd.contains("Vector2(1, 2)") && !gd.contains("Vector2.new"), "{gd}");
+    let back = format(cs, Style::Cs, "MathManager").expect("format");
+    assert!(back.contains("new RandomNumberGenerator()"), "{back}");
+}
+
+#[test]
+fn format_keeps_the_access_and_other_modifiers_as_written() {
+    let cs = "public partial class P : Node\n{\n    private RandomNumberGenerator _rng;\n    protected static int count = 0;\n    [Export] private float speed = 2.0f;\n\n    public override void _Ready()\n    {\n    }\n\n    private void Helper()\n    {\n    }\n\n    int Plain()\n    {\n        return 1;\n    }\n}\n";
+    let back = format(cs, Style::Cs, "P").expect("format");
+    assert!(back.contains("private RandomNumberGenerator"), "{back}");
+    assert!(back.contains("protected static int"), "{back}");
+    assert!(back.contains("private float"), "{back}");
+    assert!(back.contains("public override void"), "{back}");
+    assert!(back.contains("private void"), "{back}");
+    assert!(back.contains("public int"), "{back}");
+}
+
+#[test]
+fn own_members_are_suggested_as_written_in_the_csharp_style() {
+    let cs = "public partial class P : Node\n{\n    private int scoreCount;\n\n    public void HelperMethod()\n    {\n    }\n\n    public void doThing()\n    {\n        \n    }\n}\n";
+    let db = ide::Db::new();
+    let typed = |word: &str| {
+        let src = cs.replace("        \n    }\n}", &format!("        {word}\n    }}\n}}"));
+        let (_, items) = ide::complete(&src, Style::Cs, 10, 8 + word.len(), &db, &[]);
+        items.into_iter().map(|i| i.label).collect::<Vec<String>>()
+    };
+    let he = typed("He");
+    assert!(he.iter().any(|l| l == "HelperMethod") && !he.iter().any(|l| l == "helper_method"), "{he:?}");
+    let d = typed("do");
+    assert!(d.iter().any(|l| l == "doThing"), "{d:?}");
+    let sc = typed("sco");
+    assert!(sc.iter().any(|l| l == "scoreCount"), "{sc:?}");
+    let w = ide::written_names(cs);
+    assert_eq!(w.get("helper_method").map(String::as_str), Some("HelperMethod"));
+}

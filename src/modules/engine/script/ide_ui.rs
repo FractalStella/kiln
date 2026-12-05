@@ -236,6 +236,8 @@ impl Engine {
             lint_at: Instant::now() - Duration::from_secs(5),
             map: vec![],
             comp: None,
+            comp_shut: None,
+            read_only: false,
             goto: None,
             find: None,
             outline: false,
@@ -274,6 +276,10 @@ impl Engine {
 
     /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
     pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
+        if f.read_only {
+            f.text = f.saved.clone();
+            return;
+        }
         let before: String = f.saved.clone();
         if self.xf.x.ep.prefs.trim_whitespace && f.kind != FKind::Plain {
             f.text = super::code_extras::trim_lines(&f.text);
@@ -710,6 +716,16 @@ impl Engine {
     }
 
     fn edit_file(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, acts: &mut Vec<Act>) {
+        if f.read_only {
+            let stamp = std::fs::metadata(&f.path).and_then(|m| m.modified()).ok();
+            if stamp.is_some() && ui.ctx().data(|d| d.get_temp::<Option<std::time::SystemTime>>(egui::Id::new(("ro_stamp", &f.path)))) != Some(stamp) {
+                if let Ok(t) = std::fs::read_to_string(&f.path) {
+                    f.saved = t.clone();
+                    f.text = t;
+                }
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("ro_stamp", &f.path)), stamp));
+            }
+        }
         let ctx = ui.ctx().clone();
         let style = Self::style_of(f);
         let code = Self::is_code(f);
@@ -741,6 +757,7 @@ impl Engine {
         let warns = f.diags.len() - errs;
         let (mut do_save, mut do_format, mut do_convert, mut do_find, mut do_goline, mut do_outline) =
             (false, false, false, false, false, false);
+        let mut show_gd: bool = false;
         let paused = self.paused.is_some();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -752,6 +769,10 @@ impl Engine {
                     FKind::Plain => "text".into(),
                 };
                 ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
+                if f.read_only {
+                    let from: String = f.path.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    ui.label(egui::RichText::new(format!("read-only, made from {from}")).color(theme::BONE3).size(12.0));
+                }
                 let unsaved = f.text != f.saved;
                 if theme::quiet_button(ui, if unsaved { "Save •" } else { "Save" }, "Ctrl+S").clicked() {
                     do_save = true;
@@ -784,7 +805,13 @@ impl Engine {
                 if theme::quiet_button(ui, "Find", "Ctrl+F").clicked() {
                     do_find = true;
                 }
-                if theme::quiet_button(ui, "Outline", "Show the symbols of this script").clicked() {
+                if f.kind == FKind::Kn
+                    && theme::quiet_button(ui, "GDScript", "See the GDScript made from this file (read-only)").clicked()
+                {
+                    show_gd = true;
+                }
+                let mut outline_on: bool = f.outline;
+                if theme::chip_toggle(ui, &mut outline_on, "Outline").on_hover_text("Show the symbols of this script").clicked() {
                     do_outline = true;
                 }
                 if code && !cs {
@@ -848,6 +875,9 @@ impl Engine {
         }
         if do_goline {
             acts.push(Act::Dlg(Dlg::GotoLine(String::new())));
+        }
+        if show_gd {
+            acts.push(Act::OpenFile(f.path.with_extension("gd")));
         }
         if do_outline {
             f.outline = !f.outline;
@@ -983,6 +1013,7 @@ impl Engine {
             edit_id: Some(id),
             lang_override: Some(lang),
             spelling: if prefs.spell_check && code { super::code_extras::spelling_marks(&ctx, &f.text, style) } else { vec![] },
+            found: f.find.as_ref().map(|fb| crate::ui::code::find::find_all(&f.text, &fb.q)).unwrap_or_default(),
             ..Default::default()
         };
         let view_prefs = widget::ViewPrefs {
@@ -1016,7 +1047,7 @@ impl Engine {
             (res, around.jump)
         };
         let _ = before_text_len;
-        f.text = doc.text.clone();
+        f.text = if f.read_only { f.saved.clone() } else { doc.text.clone() };
         f.cursor = doc.cursor;
         if let Some(g) = doc.goto.take() {
             f.goto = Some(g);
@@ -1068,7 +1099,8 @@ impl Engine {
             let (l, c) = line_col(&f.text, f.cursor);
             let before: String = f.text.split('\n').nth(l).unwrap_or("").chars().take(c).collect();
             let trig = before.chars().last().is_some_and(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.')
-                && !quiet_spot(&before, style == ember::Style::Cs);
+                && !quiet_spot(&before, style == ember::Style::Cs)
+                && !naming_spot(&before, style == ember::Style::Cs);
             if trig && self.request_engine_completion(&f.path, f.kind, &f.text, f.cursor, false) {
             } else if trig {
                 let (start, items) = ide::complete(&f.text, style, l, c, &self.db, &self.project_classes);
@@ -1394,6 +1426,7 @@ impl Engine {
             }
             if kc(ctx, Modifiers::NONE, Key::Escape) {
                 f.comp = None;
+                f.comp_shut = Some((hash_of(&f.text), f.cursor));
                 return true;
             }
             if kc(ctx, Modifiers::NONE, Key::Enter) || kc(ctx, Modifiers::NONE, Key::Tab) {
@@ -1680,6 +1713,81 @@ fn float_hint(ctx: &egui::Context, path: &Path, add: impl FnOnce(&mut egui::Ui))
                 ui.horizontal(add);
             });
         });
+}
+
+pub(super) fn naming_spot(before: &str, braces: bool) -> bool {
+    let trimmed: &str = before.trim_end_matches(|c: char| c.is_alphanumeric() || c == '_');
+    if trimmed.len() == before.len() || trimmed.ends_with('.') {
+        return false;
+    }
+    let mut toks: Vec<String> = vec![];
+    let mut word = String::new();
+    for c in trimmed.chars() {
+        if c.is_alphanumeric() || c == '_' {
+            word.push(c);
+            continue;
+        }
+        if !word.is_empty() {
+            toks.push(std::mem::take(&mut word));
+        }
+        if !c.is_whitespace() {
+            toks.push(c.to_string());
+        }
+    }
+    if !word.is_empty() {
+        toks.push(word);
+    }
+    let is_word = |t: &str| t.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_');
+    let Some(last) = toks.last().map(String::as_str) else { return false };
+    if !braces {
+        if matches!(last, "var" | "const" | "func" | "class" | "signal" | "enum" | "class_name" | "for") {
+            return true;
+        }
+        let in_params = toks.iter().any(|t| t == "func") && toks.iter().filter(|t| *t == "(").count() > toks.iter().filter(|t| *t == ")").count();
+        return in_params && matches!(last, "(" | ",");
+    }
+    const NOT_TYPES: [&str; 18] = [
+        "return", "new", "case", "in", "is", "as", "else", "await", "throw", "yield", "using", "goto", "out", "ref", "typeof", "nameof", "sizeof", "default",
+    ];
+    if matches!(last, "class" | "struct" | "interface" | "enum" | "namespace" | "signal" | "delegate") {
+        return true;
+    }
+    let type_end = if last == ">" || last == "]" { toks.len() >= 2 } else { is_word(last) && !NOT_TYPES.contains(&last) };
+    if !type_end {
+        return false;
+    }
+    let mut i: usize = toks.len() - 1;
+    if last == ">" || last == "]" {
+        let (open, close) = if last == ">" { ("<", ">") } else { ("[", "]") };
+        let mut depth: i32 = 0;
+        loop {
+            if toks[i] == close {
+                depth += 1;
+            } else if toks[i] == open {
+                depth -= 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+            if i == 0 {
+                return false;
+            }
+            i -= 1;
+        }
+        if i == 0 || !is_word(&toks[i - 1]) {
+            return false;
+        }
+        i -= 1;
+    }
+    while i >= 2 && toks[i - 1] == "." && is_word(&toks[i - 2]) {
+        i -= 2;
+    }
+    match i.checked_sub(1).map(|k| toks[k].as_str()) {
+        None => true,
+        Some(prev) => {
+            matches!(prev, "(" | "," | "{" | ";" | "]" | "public" | "private" | "protected" | "internal" | "static" | "const" | "readonly" | "override" | "virtual" | "partial" | "async" | "abstract" | "sealed" | "params" | "this")
+        }
+    }
 }
 
 pub(super) fn quiet_spot(before: &str, braces: bool) -> bool {

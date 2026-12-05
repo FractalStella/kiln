@@ -842,7 +842,11 @@ impl P {
                             if t.starts_with("Dictionary") {
                                 return Ok(Expr::Dict(vec![]));
                             }
-                            return Ok(Expr::Call(Box::new(Expr::Ident(t, Pos { line: k.line, col: k.col })), a));
+                            let at = Pos { line: k.line, col: k.col };
+                            if super::names::BUILTIN_TYPES.contains(&t.as_str()) || matches!(t.as_str(), "int" | "float" | "bool") {
+                                return Ok(Expr::Call(Box::new(Expr::Ident(t, at)), a));
+                            }
+                            return Ok(Expr::Call(Box::new(Expr::Member(Box::new(Expr::Ident(t, at)), "new".into(), at)), a));
                         }
                         if self.is_op("{") {
                             self.next();
@@ -1254,7 +1258,7 @@ impl P {
             self.gd_end()?;
         }
         let _ = k;
-        Ok(VarDecl { name, ty, init, kind, annots, onready, line: p.line, col: p.col, trail, acc })
+        Ok(VarDecl { mods: vec![], name, ty, init, kind, annots, onready, line: p.line, col: p.col, trail, acc })
     }
     fn gd_accessors(&mut self, acc: &mut Vec<Accessor>) -> R<bool> {
         let block = matches!(self.t(), T::Nl | T::Comment(_));
@@ -1340,7 +1344,7 @@ impl P {
         } else {
             return self.err("Expected ':'");
         };
-        Ok(Func { name, params, ret, body, is_static, annots, line: p.line, end_line: self.last_line, col: p.col })
+        Ok(Func { mods: vec![], name, params, ret, body, is_static, annots, line: p.line, end_line: self.last_line, col: p.col })
     }
     fn gd_body(&mut self) -> R<Vec<Stmt>> {
         let mut above: Vec<Stmt> = vec![];
@@ -1604,7 +1608,7 @@ impl P {
                 init = Some(self.expr()?);
             }
         }
-        Ok(VarDecl { name, ty, init, kind, annots: vec![], onready: false, line: p.line, col: p.col, trail: None, acc: vec![] })
+        Ok(VarDecl { mods: vec![], name, ty, init, kind, annots: vec![], onready: false, line: p.line, col: p.col, trail: None, acc: vec![] })
     }
 
     // ---------- C#-like style
@@ -1669,22 +1673,23 @@ impl P {
         }
         Ok(out)
     }
-    fn cs_mods(&mut self) -> (bool, bool) {
-        let (mut st, mut cn) = (false, false);
+    fn cs_mods(&mut self) -> (bool, bool, Vec<String>) {
+        let (mut st, mut cn, mut kept) = (false, false, vec![]);
         while let T::Id(w) = self.t().clone() {
             if MODS.contains(&w.as_str()) && !(w == "new" && self.is_op_at(1, "(")) {
                 if w == "static" {
                     st = true;
-                }
-                if w == "const" {
+                } else if w == "const" {
                     cn = true;
+                } else if w != "partial" {
+                    kept.push(w.clone());
                 }
                 self.next();
             } else {
                 break;
             }
         }
-        (st, cn)
+        (st, cn, kept)
     }
     fn generic_method_names(&self) -> Option<Vec<String>> {
         let mut angle = None;
@@ -1795,7 +1800,7 @@ impl P {
             }
             any = true;
             let mut annots = self.cs_attrs()?;
-            let (is_static, is_const) = self.cs_mods();
+            let (is_static, is_const, mods) = self.cs_mods();
             if annots.iter().any(|a| a.name == "tool") {
                 annots.retain(|a| a.name != "tool");
                 items.push(Item::Tool);
@@ -1963,6 +1968,7 @@ impl P {
                 };
                 self.generics.truncate(method_generics);
                 items.push(Item::Func(Func {
+                    mods: mods.clone(),
                     name,
                     params,
                     ret,
@@ -1992,6 +1998,7 @@ impl P {
             let annots = annots.into_iter().filter(|a| a.name != "onready").collect();
             let ty = if inferred { Some(":=".to_string()) } else { Some(declared).filter(|t| t != "var" && t != "void") };
             items.push(Item::Var(VarDecl {
+                mods: mods.clone(),
                 name,
                 ty,
                 init,
@@ -2395,7 +2402,7 @@ impl P {
             let ty = if inferred { Some(":=".to_string()) } else { ty };
             let init = if inferred || self.eat_op("=") { Some(self.expr()?) } else { None };
             self.expect_op(";")?;
-            return Ok(SK::Var(VarDecl {
+            return Ok(SK::Var(VarDecl { mods: vec![],
                 name,
                 ty,
                 init,

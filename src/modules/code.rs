@@ -985,7 +985,9 @@ impl Code {
         let exec = self.docs.get(self.cur).and_then(|d| self.exec_line(&d.path));
         let prefs = self.prefs.clone();
         self.comp_keys(ui.ctx());
+        let query = self.find.as_ref().map(|f| f.q.clone());
         let Some(doc) = self.docs.get_mut(self.cur) else { return };
+        doc.found = query.map(|q| crate::ui::code::find::find_all(&doc.text, &q)).unwrap_or_default();
         let out = widget::code_view(ui, doc, &prefs, exec, &hover_tip, &mut widget::Plain);
         if let Some(l) = out.breakpoint_toggled {
             self.toggled_breakpoint(l);

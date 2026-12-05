@@ -156,7 +156,12 @@ impl Engine {
                     self.xf.x.anim_stale = true;
                 }
             }
-            Act::OpenScene(p) => self.open_scene(p),
+            Act::OpenScene(p) => {
+                if self.xf.station == forge::Station::Code {
+                    self.xf.station = forge::Station::Stage;
+                }
+                self.open_scene(p)
+            }
             Act::SetMainScene(p) => self.set_main_scene(&p),
             Act::PlayPath(p) => self.play(Some(p)),
             Act::NewScript(attach) => self.open_new_script(attach),
@@ -244,8 +249,17 @@ impl Engine {
                         p.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
                     ))) =>
             {
-                notify(Level::Info, "This GDScript is made from the Ember file next to it, so the Ember file opens instead. Edits to the .gd would be replaced");
-                self.run(Act::OpenFile(p.with_extension("kn")));
+                if let Some(i) = self.open_files.iter().position(|f| f.path == p) {
+                    self.center = i + 1;
+                } else if let Ok(t) = std::fs::read_to_string(&p) {
+                    let mut f = self.new_open_file(p, t);
+                    f.read_only = true;
+                    self.open_files.push(f);
+                    self.center = self.open_files.len();
+                }
+                if self.xf.station != forge::Station::Code {
+                    self.xf.station = forge::Station::Code;
+                }
             }
             Act::OpenFile(p) => {
                 let outside: bool = self.xf.x.ep.prefs.external_on_open

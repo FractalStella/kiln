@@ -245,6 +245,25 @@ pub fn paint_diags(
     }
 }
 
+pub fn paint_found(
+    painter: &egui::Painter,
+    galley: &Arc<egui::Galley>,
+    top: egui::Pos2,
+    text: &str,
+    spans: &[(usize, usize)],
+    hidden: &BTreeSet<usize>,
+) {
+    for &(a, b) in spans.iter().take(2000) {
+        let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
+        let (la, _) = line_col(text, a);
+        if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
+            let r = egui::Rect::from_min_max(top + vec2(ra.min.x, ra.min.y), top + vec2(rb.min.x.max(ra.min.x + 2.0), ra.max.y));
+            painter.rect_filled(r, 2.0, theme::EMBER.gamma_multiply(0.30));
+            painter.rect_stroke(r, 2.0, egui::Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+        }
+    }
+}
+
 pub fn paint_spelling(
     painter: &egui::Painter,
     galley: &Arc<egui::Galley>,

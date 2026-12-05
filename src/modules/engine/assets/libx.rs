@@ -15,6 +15,7 @@ pub struct LibState {
     pub asked_at: Option<Instant>,
     pub picked: std::collections::BTreeSet<String>,
     pub anchor: Option<String>,
+    pub gen_open: std::collections::BTreeSet<PathBuf>,
 }
 
 pub(super) fn can_preview(path: &Path) -> bool {

@@ -127,3 +127,32 @@ fn backups_and_temporary_files_are_not_listed() {
         assert!(!is_leftover(name), "{name}");
     }
 }
+
+#[test]
+fn generated_gdscript_folds_under_its_ember_file() {
+    let dir: PathBuf = std::env::temp_dir().join(format!("kiln-nest-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["player.kn", "player.gd", "lone.gd"] {
+        std::fs::write(dir.join(f), "").unwrap();
+    }
+    let e = |name: &str| Entry {
+        payload: format!("res://{name}"),
+        title: name.to_string(),
+        sub: String::new(),
+        glyph: Glyph::Script,
+        thumb: None,
+        path: Some(dir.join(name)),
+        class: FileClass::Script,
+        hot: false,
+        kids: 0,
+        nested: false,
+    };
+    let list = vec![e("lone.gd"), e("player.gd"), e("player.kn")];
+    let closed = nest_generated(list.clone(), &Default::default());
+    assert_eq!(closed.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(), ["lone.gd", "player.kn"]);
+    assert_eq!(closed[1].kids, 1);
+    let open: std::collections::BTreeSet<PathBuf> = [dir.join("player.kn")].into_iter().collect();
+    let shown = nest_generated(list, &open);
+    assert_eq!(shown.iter().map(|x| (x.title.as_str(), x.nested)).collect::<Vec<_>>(), [("lone.gd", false), ("player.kn", false), ("player.gd", true)]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
