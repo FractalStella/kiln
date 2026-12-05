@@ -2321,8 +2321,7 @@ impl Tab for Rig2d {
         }
         v
     }
-    #[cfg(test)]
-    fn make_example(&mut self, _cx: &mut TabCtx) {
+    fn load_example(&mut self, _cx: &mut TabCtx) {
         let layer = |name: &str, x: i32, y: i32, w: u32, h: u32, colour: [u8; 3], round: bool| {
             let mut rgba = vec![0u8; (w * h * 4) as usize];
             for j in 0..h {

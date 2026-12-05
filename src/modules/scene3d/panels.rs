@@ -3387,8 +3387,7 @@ impl Tab for BuildTab {
     fn run_command(&mut self, id: &str) {
         self.pending = Some(id.to_string());
     }
-    #[cfg(test)]
-    fn make_example(&mut self, cx: &mut TabCtx) {
+    fn load_example(&mut self, cx: &mut TabCtx) {
         if self.kind == Kind::Level {
             self.scenario(cx);
             return;

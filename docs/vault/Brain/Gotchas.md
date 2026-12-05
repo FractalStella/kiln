@@ -130,8 +130,7 @@ Windows engine (2026-11-27): shared host code lives in `engine/patches/kiln/` an
 
 ## Patterns, examples, C# (0.27.0)
 - A new drawing canvas must call `wallpaper::exclude(rect)` or the module pattern is painted over it. At most 16 holes per frame.
-- Example files are generated, not hand made: `KILN_EXAMPLE=<module> KILN_EXAMPLE_OUT=<dir> <test binary> shell::audit::write_example --exact --ignored`, one module per run, then copy into assets/examples. Never ship dev_env paths or names in them.
-- Erasing examples only deletes files whose bytes still match the shipped ones.
+- Examples are built on the fly (2026-12-05): File > Open an example runs the module's `load_example` (default: `test_scenario`; Pose, Rooms, Rig, Model/Level and Assets override it). No example files ship; the Documents/Kiln/Examples folder and its Settings > Storage card were removed.
 - C# engine: build in ../godot-mono-src (a copy of godot-src with the same patches; recopy after engine/patches changes) with `module_mono_enabled=yes`, then glue with `--headless --rendering-driver dummy --generate-mono-glue modules/mono/glue`, then modules/mono/build_scripts/build_assemblies.py with `--push-nupkgs-local`. Export template: same tree, `target=template_release`. Then tools/package_csharp.sh.
 - Kiln runs C# games through a generated launcher script (csharp/engine/kiln-godot-cs) that sets DOTNET_ROOT and KILN_NUPKGS. The project's nuget.config reads %KILN_NUPKGS%.
 - Godot refuses to export a C# game without a .sln file.

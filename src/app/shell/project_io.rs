@@ -2,103 +2,20 @@ use super::*;
 
 impl Shell {
     pub(super) fn example_ids(&self) -> Vec<&'static str> {
-        match &self.data_dir {
-            Some(d) => crate::examples::present_cached(&crate::examples::dir(d)),
-            None => crate::examples::ALL.iter().map(|e| e.0).collect(),
-        }
+        suite::MODULES.iter().filter(|m| !m.ext.is_empty()).map(|m| m.id).collect()
     }
 
     pub(super) fn open_example(&mut self) {
         let Some(m) = self.module else { return };
         self.poll_autosave(true);
-        let tab = self.tabs[self.cur].id();
-        let key = if matches!(tab, "pose" | "rooms") { tab } else { m.id };
-        let file = self.data_dir.as_ref().and_then(|d| crate::examples::file_in(&crate::examples::dir(d), key));
-        match file {
-            Some(file) => {
-                let recent = self.prefs.recent_by.get(m.id).cloned();
-                self.quiet_save = true;
-                let opened = self.open_project(&file, true);
-                self.quiet_save = false;
-                if !opened {
-                    return;
-                }
-                match recent {
-                    Some(r) => {
-                        self.prefs.recent_by.insert(m.id.to_string(), r);
-                    }
-                    None => {
-                        self.prefs.recent_by.remove(m.id);
-                    }
-                }
-                self.forget_last_file(m.id);
-                self.thumb_at = u64::MAX;
-            }
-            None => {
-                self.reset_scope();
-                self.forget_last_file(m.id);
-                let i = self.cur;
-                let mut cx = cx!(self, 0.0);
-                self.tabs[i].load_example(&mut cx);
-            }
-        }
+        self.reset_scope();
+        self.forget_last_file(m.id);
+        let i = self.cur;
+        let mut cx = cx!(self, 0.0);
+        self.tabs[i].load_example(&mut cx);
         self.project_path = None;
         self.mark_clean_soon();
         notify(Level::Info, "This is an example: change anything you like, and save it only if you want to keep it");
-    }
-
-    pub(super) fn examples_window(&mut self, ctx: &egui::Context) {
-        let Some(data) = self.data_dir.clone() else { return };
-        if self.prefs.examples_asked
-            || self.unsaved.is_some()
-            || !self.recover.is_empty()
-            || self.script.is_some()
-            || self.auto_shot.is_some()
-        {
-            return;
-        }
-        let dir = crate::examples::dir(&data);
-        let mut choice = None;
-        egui::Modal::new(egui::Id::unique("kiln_first_examples")).show(ctx, |ui| {
-            theme::window_heat(ui);
-            ui.set_max_width(440.0);
-            ui.heading("Include example files?");
-            ui.add(
-                egui::Label::new(format!(
-                    "Kiln can put one small example for each module that saves its own files in {}. They take about {:.1} MB.",
-                    dir.display(),
-                    crate::examples::total_bytes() as f32 / 1e6
-                ))
-                .wrap(),
-            );
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new("Open one from a module menu. Erase or restore them in Settings, Storage.").color(theme::BONE2),
-                )
-                .wrap(),
-            );
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.add(crate::theme::main_button("Include the examples")).clicked() {
-                    choice = Some(true);
-                }
-                if crate::theme::btn(ui, "No thanks").clicked() {
-                    choice = Some(false);
-                }
-            });
-        });
-        match choice {
-            Some(true) => {
-                self.prefs.examples_asked = true;
-                if let Err(e) = crate::examples::write_all(&dir) {
-                    notify(Level::Error, e);
-                }
-            }
-            Some(false) => {
-                self.prefs.examples_asked = true;
-            }
-            None => {}
-        }
     }
 
     pub(super) fn switching_screen(&mut self, ctx: &egui::Context) {

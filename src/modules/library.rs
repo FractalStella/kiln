@@ -1895,8 +1895,7 @@ impl Tab for Library {
         }
         Some(h)
     }
-    #[cfg(test)]
-    fn make_example(&mut self, cx: &mut TabCtx) {
+    fn load_example(&mut self, cx: &mut TabCtx) {
         for (name, base, line) in
             [("brick", [168u8, 82, 52], [92u8, 66, 54]), ("stone", [128, 124, 118], [78, 74, 70]), ("planks", [164, 120, 76], [96, 68, 44])]
         {

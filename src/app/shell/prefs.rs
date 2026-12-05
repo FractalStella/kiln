@@ -21,7 +21,6 @@ pub struct Prefs {
     pub off_wall: Vec<String>,
     pub recent_by: BTreeMap<String, Vec<String>>,
     pub last_by: BTreeMap<String, String>,
-    pub examples_asked: bool,
     pub popped: Vec<String>,
     pub popped_size: BTreeMap<String, [f32; 2]>,
     pub collections: Vec<String>,

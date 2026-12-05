@@ -39,6 +39,9 @@ Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving
 ## Assets and docs (owner decisions 2026-12-05)
 - `kiln_host.gd` (6,939 lines, now `engine/host/`) to be split by job later.
 
+## Module interface `Tab` (owner, 2026-12-05)
+`src/modules/mod.rs` `Tab`: 3 required methods, ~30 defaults. Split into small traits by job (save/load, undo, files, shared assets, commands, example) so a module implements only what it does. Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Two undo systems live side by side (shell snapshots vs `undo_step`): pick one later. Examples are built at runtime from that code (no files in git).
+
 ## Merge list (found 2026-12-05)
 ### Code vs Forge (into `lang::ide`)
 | Same job | Code module | Forge |
