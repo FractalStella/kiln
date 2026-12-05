@@ -67,6 +67,10 @@ fn chain(tree: &[(String, String, bool)], class: &str) -> Vec<String> {
     out
 }
 
+pub(super) fn first_open(tree: &[(String, String, bool)]) -> std::collections::HashSet<String> {
+    std::iter::once("Node".to_string()).chain(tree.iter().filter(|e| e.1 == "Node" && !e.2).map(|e| e.0.clone())).collect()
+}
+
 pub(super) fn not_for_games(class: &str) -> bool {
     class.starts_with("Editor")
         || class.starts_with("ScriptEditor")
@@ -147,9 +151,14 @@ pub(super) fn window(
     let mut close: bool = false;
     let mut created: Option<String> = None;
     let open_id: egui::Id = egui::Id::new("create_node_open");
+    let seeded_id: egui::Id = egui::Id::new("create_node_open_seeded");
     let mut open: std::collections::HashSet<String> = ctx
         .data_mut(|d| d.get_temp::<std::collections::HashSet<String>>(open_id))
         .unwrap_or_else(|| ["Node".to_string()].into_iter().collect());
+    if !tree.is_empty() && !ctx.data_mut(|d| d.get_temp::<bool>(seeded_id).unwrap_or(false)) {
+        open.extend(first_open(tree));
+        ctx.data_mut(|d| d.insert_temp(seeded_id, true));
+    }
     let mut children: HashMap<&str, Vec<&(String, String, bool)>> = HashMap::new();
     let tree: Vec<(String, String, bool)> = tree.iter().filter(|e| !not_for_games(&e.0)).cloned().collect();
     let tree: &[(String, String, bool)] = &tree;
@@ -345,3 +354,7 @@ pub(super) fn window(
     ctx.data_mut(|d| d.insert_temp(open_id, open));
     (close, created)
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/unit/modules/engine/add_part/tests.rs"]
+mod tests;
