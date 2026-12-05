@@ -15,7 +15,7 @@ if [ "$ED" != kiln ]; then
   [ -d dist/templates ] && { mkdir -p "$OUT/engine/templates"; cp -r dist/templates/. "$OUT/engine/templates/"; }
 else rmdir "$OUT/engine"; fi
 mkdir -p "$OUT/blender"; cp tools/blender/* "$OUT/blender/"
-install -m644 EULA.md "$OUT/EULA.md"; install -m644 assets/kiln.svg "$OUT/kiln.svg"
+install -m644 EULA.md "$OUT/EULA.md"; install -m644 assets/icons/kiln.svg "$OUT/kiln.svg"
 cat > "$OUT/install.sh" <<'INST'
 #!/usr/bin/env bash
 set -e

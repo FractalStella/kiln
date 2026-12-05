@@ -56,8 +56,8 @@ pub const TEMPLATES: &[Template] = &[
     },
 ];
 
-/// The picture every project gets until its owner picks another. Replace assets/kiln-logo.svg to change it.
-pub const KILN_LOGO: &str = include_str!("../../../../assets/kiln-logo.svg");
+/// The picture every project gets until its owner picks another. Replace assets/icons/kiln.svg to change it.
+pub const KILN_LOGO: &str = include_str!("../../../../assets/icons/kiln.svg");
 
 /// Writes the Kiln logo into the project and points the project icon at it. Never overwrites a file.
 pub fn use_kiln_icon(project: &Path) -> Option<String> {

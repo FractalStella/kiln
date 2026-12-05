@@ -38,7 +38,7 @@ if [ -z "$SKIP_ENGINE" ] && [ -f "$GODOT_BIN" ]; then
   for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$GSRC/$f" ] && install -m644 "$GSRC/$f" "$SHARE/engine/godot-$f"; done
   if [ -d "$SRC/dist/templates" ]; then rm -rf "$SHARE/engine/templates"; mkdir -p "$SHARE/engine/templates"; cp -r "$SRC/dist/templates/." "$SHARE/engine/templates/"; fi
 fi
-mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"; cp "$SRC/assets/kiln.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/kiln.svg"
+mkdir -p "$HOME/.local/share/icons/hicolor/scalable/apps"; cp "$SRC/assets/icons/kiln.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/kiln.svg"
 cat > "$HOME/.local/bin/kiln-native" <<LAUNCH
 #!/usr/bin/env bash
 exec "$SHARE/kiln" "\$@"

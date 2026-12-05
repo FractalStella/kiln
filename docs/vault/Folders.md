@@ -15,4 +15,5 @@ Everything that runs inside Godot (Forge's engine), shipped with Kiln.
 Parse checks: `tools/gdcheck.sh` (host, tools), `tools/kitcheck.sh` (kit).
 
 ## `assets/` (in review)
+- `icons/kiln.svg`: the Kiln logo, the only source. `build.rs` draws `OUT_DIR/icons/kiln-256.png` (window icon, `main.rs`) and `kiln.ico` (Windows exe, 7 sizes, PNG entries). Also the Linux desktop icon (`install.sh`, `package.sh`) and the default icon of new Forge projects (`newgame.rs`).
 - `licenses/`: licence texts for bundled art and fonts (`OFL.txt`, `Inter-LICENSE.txt`, `KilnIcons-OFL.txt`, `NOTICE.txt`) and the fixed text of the credits list (`credits.txt`, `c_libraries.txt`). `build.rs` builds the About credits from them plus every crate's licence.
