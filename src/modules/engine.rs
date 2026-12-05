@@ -311,7 +311,7 @@ mod theme_ed;
 use crate::ember::{self, Diag, ide as eide};
 use host::Host;
 
-const HOST_SCRIPT: &str = include_str!("../../assets/engine/kiln_host.gd");
+const HOST_SCRIPT: &str = include_str!("../../engine/host/kiln_host.gd");
 
 pub struct Engine {
     crash: Crash,

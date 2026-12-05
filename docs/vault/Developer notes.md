@@ -70,7 +70,7 @@ Every side panel's contents go through `theme::fixed_panel`, so content can neve
 `src/services/unity/godot_table.rs` (generated) and `unity_table.rs` list every plain setting of each engine. `props_ui` shows them; only changed values are stored and exported. URP Volume overrides are set by reflection so Kiln's scripts compile without URP.
 
 ## Kiln Studio and Kiln
-`./install.sh` installs **Kiln Studio** (every module plus the game engine). `./install.sh --kiln` installs **Kiln** (modules only, no engine). The engine is a patched Godot 4.7; the patches are in `engine-patch/` and rebuilding it is described in `docs/vault/Brain/Gotchas.md`.
+`./install.sh` installs **Kiln Studio** (every module plus the game engine). `./install.sh --kiln` installs **Kiln** (modules only, no engine). The engine is a patched Godot 4.7; the patches are in `engine/patches/` and rebuilding it is described in `docs/vault/Brain/Gotchas.md`.
 
 ## Known gaps and caveats
 Full list: `docs/vault/Plans/Gaps.md` (line-by-line open items). In short:

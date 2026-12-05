@@ -10,8 +10,8 @@
 | `check.sh` | Compile everything, tests included; print errors only. |
 | `content_test.sh` | Check the tile, sprite-frame and audio-bus engine APIs. |
 | `dump_class_members.gd` | Dump engine class members. |
-| `gdcheck.sh` | Parse-check `assets/engine/*.gd` (run after editing them). |
-| `kitcheck.sh` | Parse-check `assets/kit/*.gd` and the dialogue addon scripts (run after editing them). |
+| `gdcheck.sh` | Parse-check `engine/host/*.gd and engine/tools/*.gd` (run after editing them). |
+| `kitcheck.sh` | Parse-check `engine/kit/*.gd` and the dialogue addon scripts (run after editing them). |
 | `e2e.sh` | Engine UI tests against a real engine process, no window. Needs `KILN_GODOT`. |
 | `engine_harness.py` | Helper for talking to the engine from scripts. |
 | `engine_lint_conformance.py` | Compare Kiln script checking with the engine. |

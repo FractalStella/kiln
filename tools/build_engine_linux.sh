@@ -10,9 +10,9 @@ GODOT_SRC="${GODOT_SRC:-$KILN/../kiln-godot-linux-src}"
 cd "$GODOT_SRC"
 git checkout -- core scene servers platform
 rm -rf platform/linuxbsd/kiln
-for patch in linuxbsd scene_tree rd object editor_guard lightmap perf; do git apply "$KILN/engine-patch/$patch.patch"; done
+for patch in linuxbsd scene_tree rd object editor_guard lightmap perf; do git apply "$KILN/engine/patches/$patch.patch"; done
 mkdir -p platform/linuxbsd/kiln
-cp "$KILN"/engine-patch/kiln/* platform/linuxbsd/kiln/
+cp "$KILN"/engine/patches/kiln/* platform/linuxbsd/kiln/
 scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no ${SCONS_ARGS:-} -j${KILN_BUILD_JOBS:-12}
 OUT="$KILN/dist/engine-pack-linux"
 rm -rf "$OUT"; mkdir -p "$OUT"

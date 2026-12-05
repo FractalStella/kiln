@@ -1,7 +1,7 @@
 # Workflow
 
 - Build + install: `./install.sh` in kiln-rs (release build, installs `kiln-native`). A running Kiln keeps old code: reopen it.
-- While working: compile only (`tools/check.sh`, `tools/gdcheck.sh` after assets/engine/*.gd, `tools/kitcheck.sh` after assets/kit/*.gd or the dialogue addon). One `tools/test.sh full` (unit tests plus the engine e2e tests, about 25 minutes, logs in target/test-logs) when all feature work is done; a single test with the commands in Brain/Now.md "Handy". Screenshots count as test runs.
+- While working: compile only (`tools/check.sh`, `tools/gdcheck.sh` after engine/host/*.gd and engine/tools/*.gd, `tools/kitcheck.sh` after engine/kit/*.gd or the dialogue addon). One `tools/test.sh full` (unit tests plus the engine e2e tests, about 25 minutes, logs in target/test-logs) when all feature work is done; a single test with the commands in Brain/Now.md "Handy". Screenshots count as test runs.
 - NEVER launch the GUI or `--auto-shot` unless the owner allows it.
 - Windowless screenshots: `screenshot_every_module` with `KILN_SHOTS=dir`, optional `KILN_SHOT_TABS=a,b` and `KILN_SHOT_SIZE=1920x1080`; engine screens `e2e_forge_review_screens`. Look at the PNGs.
 - Master only; local commit after each compiling piece. Push, publish or release only when the owner asks. The release recipe (versions, dist builds for Linux and Windows, GitHub release, site) is in Brain/Now.md.
@@ -10,4 +10,4 @@
 
 ## CI (GitHub Actions)
 - `ci.yml`: every push to master, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.
-- `release.yml`: on a `v*` tag only: Windows and Linux programs, Windows and Linux engines (`tools/build_engine_windows.sh`, `tools/build_engine_linux.sh`, Godot 4.7-stable + engine-patch), uploaded to the `build-<version>` pre-release of this repo (not the public kiln-releases repo).
+- `release.yml`: on a `v*` tag only: Windows and Linux programs, Windows and Linux engines (`tools/build_engine_windows.sh`, `tools/build_engine_linux.sh`, Godot 4.7-stable + engine/patches), uploaded to the `build-<version>` pre-release of this repo (not the public kiln-releases repo).

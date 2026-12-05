@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-const CLASS_LIST: &str = include_str!("../../../../assets/engine/classes.txt");
+const CLASS_LIST: &str = include_str!("../../../../assets/godot_api/classes.txt");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Group {

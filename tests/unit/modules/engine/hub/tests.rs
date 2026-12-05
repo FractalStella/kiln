@@ -97,7 +97,7 @@ fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
 }
 #[test]
 fn every_kit_script_in_the_assets_is_installed_by_some_kit() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/kit");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("engine/kit");
     for entry in std::fs::read_dir(dir).unwrap() {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
         if name.ends_with(".gd") {
@@ -119,7 +119,7 @@ fn every_kit_file_has_a_kit() {
 
 #[test]
 fn every_command_the_kit_runs_can_be_added_in_the_editor() {
-    let kit = include_str!("../../../../../assets/kit/events.gd");
+    let kit = include_str!("../../../../../engine/kit/events.gd");
     let from = kit.find("func _exec(").unwrap();
     let body = &kit[from..];
     let body = &body[..body.find("\nfunc ").unwrap()];

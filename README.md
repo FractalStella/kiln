@@ -3,7 +3,7 @@
 A set of creative tools for making games, in one native program (Rust, wgpu, egui): 3D modelling and levels, 2D rigging, paint and pixel art, textures and shaders, audio, story, UI, writing and planning.
 
 There are two editions:
-- **Kiln Studio**: every module plus the game engine (a patched Godot 4.7, see `engine-patch/`).
+- **Kiln Studio**: every module plus the game engine (a patched Godot 4.7, see `engine/patches/`).
 - **Kiln**: the same modules without the engine.
 
 ## Build and install

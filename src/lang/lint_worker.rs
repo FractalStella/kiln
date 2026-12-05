@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-const SERVER_SCRIPT: &str = include_str!("../../assets/engine/kiln_lint_server.gd");
+const SERVER_SCRIPT: &str = include_str!("../../engine/tools/kiln_lint_server.gd");
 const MARKER: &str = "\u{1}LINT ";
 
 pub struct LintWorker {

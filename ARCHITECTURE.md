@@ -1,6 +1,6 @@
 # Architecture
 
-Planned changes (merges, target layout, Language trait, runners): `docs/vault/Architecture.md`.
+Every repo folder in one line each: `docs/vault/Folders.md`. Planned changes (merges, target layout, Language trait, runners): `docs/vault/Architecture.md`.
 
 ## Crates
 - `kiln-rs` (this folder): library `src/lib.rs` plus the program `src/main.rs`.
@@ -17,7 +17,7 @@ Planned changes (merges, target layout, Language trait, runners): `docs/vault/Ar
 A tab with `shell_undo() == true` uses the shell's snapshot undo (`undo_entries` / `undo_restore`). The others keep their own history and answer `undo_step`.
 
 ## Engine
-- `src/modules/engine.rs` and `src/modules/engine/`. The engine runs as a separate process that Kiln talks to; the Godot changes are in `engine-patch/`.
+- `src/modules/engine.rs` and `src/modules/engine/`. The engine runs as a separate process that Kiln talks to; the Godot changes are in `engine/patches/`.
 - Rebuilding the engine is described in `docs/vault/Brain/Gotchas.md`.
 - Cargo features: `full` (default) = `kiln` + `m-engine`. The `kiln` feature alone is the edition without the engine, so check both after touching shared code.
 

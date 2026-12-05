@@ -1,12 +1,12 @@
 use super::{ast::*, ide::Db, names, warnings::Code};
 use std::collections::{HashMap, HashSet};
 
-const ENGINE_ENUMS: &str = include_str!("../../../assets/engine/enums.txt");
-const READONLY: &str = include_str!("../../../assets/engine/readonly_props.txt");
-const PACKED_PROPS: &str = include_str!("../../../assets/engine/packed_props.txt");
+const ENGINE_ENUMS: &str = include_str!("../../../assets/godot_api/enums.txt");
+const READONLY: &str = include_str!("../../../assets/godot_api/readonly_props.txt");
+const PACKED_PROPS: &str = include_str!("../../../assets/godot_api/packed_props.txt");
 const MUTATORS: &[&str] =
     &["append", "append_array", "clear", "push_back", "resize", "reverse", "sort", "fill", "insert", "remove_at", "set"];
-const MEMBERS: &str = include_str!("../../../assets/engine/members.txt");
+const MEMBERS: &str = include_str!("../../../assets/godot_api/members.txt");
 const SINGLETONS: &[&str] = &["Time", "Engine", "OS", "Input", "ProjectSettings", "ResourceLoader", "RenderingServer", "ClassDB", "IP"];
 const NOT_NODES: &[&str] = &["RefCounted", "Resource", "Object"];
 const ENUM_EXPORTS: &[&str] = &[

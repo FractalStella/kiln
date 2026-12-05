@@ -2,7 +2,7 @@
 
 **Start: read docs/vault/Brain/Now.md (the only handover) and docs/vault/Brain/Tokens.md. Nothing else until the task needs it.** Index: docs/vault/Kiln.md.
 - Do not rely on chat history. Update Now.md as you go, so a new session can continue. One task per session. No agents.
-- Search with `tools/s.sh PATTERN [path]` (lines here are very long). Compile with `tools/check.sh`; after editing assets/engine/*.gd also run `tools/gdcheck.sh` (parse check); after editing assets/kit/*.gd or src/modules/dialogue/addon/*.gd run `tools/kitcheck.sh`.
+- Search with `tools/s.sh PATTERN [path]` (lines here are very long). Compile with `tools/check.sh`; after editing engine/host/*.gd and engine/tools/*.gd also run `tools/gdcheck.sh` (parse check); after editing engine/kit/*.gd or src/modules/dialogue/addon/*.gd run `tools/kitcheck.sh`.
 - The code has no comments by design: reasons live in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md). Search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md.
 - Tests live in tests/unit/, never inline in src/.

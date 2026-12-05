@@ -1,7 +1,7 @@
 # Now (2026-12-05) - the only handover. Read this, then [[Tokens]]. Overwrite, never append history (history is Brain/Log and git).
 
 ## Rules from the owner
-- Compile only while working (`tools/check.sh`; `tools/gdcheck.sh` after assets/engine/*.gd; `tools/kitcheck.sh` after assets/kit/*.gd or the dialogue addon). ONE unthrottled `tools/test.sh full` when all feature work is done; screenshots count as test runs. No agents. Never launch the GUI.
+- Compile only while working (`tools/check.sh`; `tools/gdcheck.sh` after engine/host/*.gd and engine/tools/*.gd; `tools/kitcheck.sh` after engine/kit/*.gd or the dialogue addon). ONE unthrottled `tools/test.sh full` when all feature work is done; screenshots count as test runs. No agents. Never launch the GUI.
 - Commit locally after each finished piece that compiles. Push, publish and release ONLY when the owner asks. Never git checkout/reset/stash/clean without asking.
 - UI: icons and colour over text lists (`theme::btn`, `btn_any`, `icon_text_button`, `tinted_icon_button`, `chip_toggle` for on/off, one filled orange action per screen). Type scale 11/12/13/22/28 only. Wallpaper dims behind panels (`wallpaper::dim`), never removed.
 - One engine per kind of work (owner): one IDE (Code and Forge), one 3D, one 2D canvas. New work goes into the shared module, not a copy.

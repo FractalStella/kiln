@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds assets/engine/constants.txt from Godot's class docs: one line per class, `Class:NAME NAME ...`.
+"""Builds assets/godot_api/constants.txt from Godot's class docs: one line per class, `Class:NAME NAME ...`.
 Kiln's C#-like converter uses it to tell a constant (Input.MOUSE_MODE_CAPTURED) from a property (Input.mouse_mode) on the way back to GDScript.
 Usage: tools/build_constants.py <godot-src>"""
 import sys, glob, os, re
