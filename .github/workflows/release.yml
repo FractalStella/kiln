@@ -1,6 +1,5 @@
 name: release
 on:
-  workflow_dispatch:
   push:
     tags: ["v*"]
 permissions:
@@ -19,7 +18,7 @@ jobs:
         run: |
           cp target/release/kiln-rs.exe kiln-windows-x86_64.exe
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program built by CI for Kiln $VER"
+          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program built by CI for Kiln $VER" || true
           7z a kiln-blender-scripts.zip ./tools/blender
           gh release upload "build-$VER" kiln-windows-x86_64.exe kiln-blender-scripts.zip --clobber
   linux:
@@ -58,5 +57,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program and engine built by CI for Kiln $VER"
+          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program and engine built by CI for Kiln $VER" || true
           gh release upload "build-$VER" dist/kiln-engine-windows-x86_64.tar.gz --clobber
+  engine-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential scons pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev
+      - name: Build the Linux engine
+        run: GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
+      - name: Attach the engine to a release of this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Programs and engines built by CI for Kiln $VER" || true
+          gh release upload "build-$VER" dist/kiln-engine-linux-x86_64.tar.gz --clobber

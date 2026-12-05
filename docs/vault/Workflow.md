@@ -9,5 +9,5 @@
 - Parallel builds: the Windows cross build can run next to the Linux build in a second target dir (`target-win`, reflink-copied from `target/x86_64-pc-windows-gnullvm`).
 
 ## CI (GitHub Actions)
-- `ci.yml`: every push to master and every PR, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.
-- `release.yml`: on a `v*` tag or by hand: Windows program, Windows engine, Linux program, uploaded to the `build-<version>` pre-release of this repo (not the public kiln-releases repo).
+- `ci.yml`: every push to master, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.
+- `release.yml`: on a `v*` tag only: Windows and Linux programs, Windows and Linux engines (`tools/build_engine_windows.sh`, `tools/build_engine_linux.sh`, Godot 4.7-stable + engine-patch), uploaded to the `build-<version>` pre-release of this repo (not the public kiln-releases repo).
