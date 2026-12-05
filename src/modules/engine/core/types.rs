@@ -209,6 +209,7 @@ pub(super) struct OpenFile {
     pub map: Vec<u32>,
     pub comp: Option<Comp>,
     pub comp_shut: Option<(u64, usize)>,
+    pub read_only: bool,
     pub goto: Option<(usize, usize)>,
     pub find: Option<FindBar>,
     pub outline: bool,

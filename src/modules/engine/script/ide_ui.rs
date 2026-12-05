@@ -237,6 +237,7 @@ impl Engine {
             map: vec![],
             comp: None,
             comp_shut: None,
+            read_only: false,
             goto: None,
             find: None,
             outline: false,
@@ -275,6 +276,10 @@ impl Engine {
 
     /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
     pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
+        if f.read_only {
+            f.text = f.saved.clone();
+            return;
+        }
         let before: String = f.saved.clone();
         if self.xf.x.ep.prefs.trim_whitespace && f.kind != FKind::Plain {
             f.text = super::code_extras::trim_lines(&f.text);
@@ -711,6 +716,16 @@ impl Engine {
     }
 
     fn edit_file(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, acts: &mut Vec<Act>) {
+        if f.read_only {
+            let stamp = std::fs::metadata(&f.path).and_then(|m| m.modified()).ok();
+            if stamp.is_some() && ui.ctx().data(|d| d.get_temp::<Option<std::time::SystemTime>>(egui::Id::new(("ro_stamp", &f.path)))) != Some(stamp) {
+                if let Ok(t) = std::fs::read_to_string(&f.path) {
+                    f.saved = t.clone();
+                    f.text = t;
+                }
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("ro_stamp", &f.path)), stamp));
+            }
+        }
         let ctx = ui.ctx().clone();
         let style = Self::style_of(f);
         let code = Self::is_code(f);
@@ -753,6 +768,10 @@ impl Engine {
                     FKind::Plain => "text".into(),
                 };
                 ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
+                if f.read_only {
+                    let from: String = f.path.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    ui.label(egui::RichText::new(format!("read-only, made from {from}")).color(theme::BONE3).size(12.0));
+                }
                 let unsaved = f.text != f.saved;
                 if theme::quiet_button(ui, if unsaved { "Save •" } else { "Save" }, "Ctrl+S").clicked() {
                     do_save = true;
@@ -1019,7 +1038,7 @@ impl Engine {
             (res, around.jump)
         };
         let _ = before_text_len;
-        f.text = doc.text.clone();
+        f.text = if f.read_only { f.saved.clone() } else { doc.text.clone() };
         f.cursor = doc.cursor;
         if let Some(g) = doc.goto.take() {
             f.goto = Some(g);

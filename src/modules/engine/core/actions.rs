@@ -249,8 +249,17 @@ impl Engine {
                         p.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
                     ))) =>
             {
-                notify(Level::Info, "This GDScript is made from the Ember file next to it, so the Ember file opens instead. Edits to the .gd would be replaced");
-                self.run(Act::OpenFile(p.with_extension("kn")));
+                if let Some(i) = self.open_files.iter().position(|f| f.path == p) {
+                    self.center = i + 1;
+                } else if let Ok(t) = std::fs::read_to_string(&p) {
+                    let mut f = self.new_open_file(p, t);
+                    f.read_only = true;
+                    self.open_files.push(f);
+                    self.center = self.open_files.len();
+                }
+                if self.xf.station != forge::Station::Code {
+                    self.xf.station = forge::Station::Code;
+                }
             }
             Act::OpenFile(p) => {
                 let outside: bool = self.xf.x.ep.prefs.external_on_open
