@@ -1,0 +1,71 @@
+# Architecture: target layout and merge list (review 2026-12-05)
+
+Owner goal (2026-12-05): merge all code that does the same thing (example: Code module vs code editing in Forge) and split the source by what it does (generic UI, code, art, 3D...). Tasks for this live in [[Now]]; this note is the map. Numbers are line counts at 71e34cd (325k lines, 265k of them in `src/modules`).
+
+## Rule
+Two layers only.
+- **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
+- **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
+
+## Target tree
+```
+src/
+  util/        math (lerp, hsv, hex, colour lerp), typed_value expression parser, geom
+  ui/          theme, widgets, history (undo)
+    canvas2d/  the 2D engine
+    code/      the editor widget
+    timeline/  NEW: ruler, playhead, zoom/scroll, key diamonds, move/scale keys, snap
+    inspect/   NEW: property rows, vector/colour/gradient fields
+    files/     NEW: file tree with git badges, fuzzy file finder
+  lang/
+    ide/       the IDE core: + C# glue, find in files, test runner, problems list, debugger UI
+  gfx/
+    gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
+    gpu/       2D GPU compositing (layer.wgsl, Paint GpuDoc)
+  audio/  formats/  platform/  project/  services/
+  modules/
+    art/       paint pixel photo vector brushes patterns texmix generate shaders nodes font particles refboard rig2d
+    threed/    scene3d (Model + Level) pose rooms animate library(Assets) world
+    game/      engine(Forge) code uidesign scenes playtest
+    sound/     studio wavedit foley music cut
+    writing/   dialogue(Story) office(Scribe, Present)
+    planning/  desk(Board, Notes, Mind) jams projects teamtab fd(Database)
+    kiln/      customize
+```
+Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving.
+
+## Merge list (found 2026-12-05)
+### Code vs Forge (into `lang::ide`)
+| Same job | Code module | Forge |
+|---|---|---|
+| C# language service glue (typed, hover, definition, references, format, fixes, rename) | `code/cs.rs` 304 | `engine/script/csharp_ui.rs` 408 |
+| Find / replace in files | `code/search.rs` 281 | `engine/script/find_replace.rs` 172 |
+| Test runner + results | `code/checks.rs` (parse_trx, run_tests, tests_ui) | `engine/script/code_tools.rs` (test_runner, tests_tab) |
+| Problems list | diagnostics in `code/checks.rs`, `code.rs` | `engine/script/problems.rs` 257 |
+| Fold all, bookmarks, editor menu | `code/nav.rs` | `engine/script/code_extras.rs` |
+| File tree + fuzzy open | `code/files.rs`, `code/tree.rs` | script list in `scripts.rs` |
+| Debugger UI (breakpoints, stack, variables) | `code/debug.rs` 823 (DAP via `lang::debug`) | `engine/debug/*` (Godot remote, `dbg.rs`) |
+Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trait, keep both back ends. Run/terminal (`code/run.rs`) vs Forge console (`engine/debug/console.rs`) do different jobs: leave.
+
+### 3D (into `gfx3d`)
+- The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
+- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`engine/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
+- View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
+- Then the leftovers already in [[Now]] (Pose/Rooms input, shader preview, texgen cube pipelines).
+
+### 2D and UI (into `ui`)
+- Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `engine/anim/*` (dope sheet, curve editor), `engine/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `engine/anim/anim_ed.rs` becomes its graph mode.
+- Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
+- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `engine/inspect/*`, `cut`, `uidesign`, `dialogue`: share row widgets in `ui::inspect`.
+- Rest of the 2D list stays as in [[Now]] (Paint, Refboard, desk/mind onto `View2D`).
+
+### Small helpers (into `util`)
+`lerp` x7 (`texmix`, `particles`, `rig2d/liquid2`, `engine/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
+
+## Order
+1. `util` helpers (small, proves the pattern).
+2. Code vs Forge merges, one row at a time.
+3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge, Pose, Rooms onto it.
+4. `ui::timeline`, then one module at a time onto it.
+5. Folder move to `modules/<shelf>/` last, in one commit per shelf with `git mv` (paths only, no logic), so history and diffs stay readable.
+Each step: compile, commit, log line, update this note (delete finished lines).

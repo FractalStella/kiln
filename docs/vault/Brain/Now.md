@@ -1,4 +1,4 @@
-# Now (2026-12-03) - the only handover. Read this, then [[Tokens]]. Overwrite, never append history (history is Brain/Log and git).
+# Now (2026-12-05) - the only handover. Read this, then [[Tokens]]. Overwrite, never append history (history is Brain/Log and git).
 
 ## Rules from the owner
 - Compile only while working (`tools/check.sh`; `tools/gdcheck.sh` after assets/engine/*.gd; `tools/kitcheck.sh` after assets/kit/*.gd or the dialogue addon). ONE unthrottled `tools/test.sh full` when all feature work is done; screenshots count as test runs. No agents. Never launch the GUI.
@@ -15,12 +15,13 @@
 
 ## Current tasks (nothing else is open; Plans/Gaps.md holds the small leftovers)
 1. Owner feedback 2026-12-05: DONE on branch tasks-forge-feedback (log 2026-12-05), compiled and unit-tested, NOT hand-tested in a window. Left: drag a node out of the scene view onto an `@export` field (scene-tree drag already works); needs an owner decision on the gesture, since dragging in the view moves objects and clicking selects.
-2. Unify (owner order 2026-12-03):
+2. Architecture review (owner order 2026-12-05): merge code that does the same job, split src by what it does. Map, merge list and order in [[Architecture]]. Review done, nothing moved yet; waiting for the owner to approve the target tree. Steps 3D/2D below fold into it.
+3. Unify (owner order 2026-12-03):
    - IDE: DONE. `lang::ide` is the one core ([[Modules/Ide]]). Open: LSP servers and the GDScript/Ember checks behind a provider trait (only `Checker` exists), one shared open-file registry, Forge Play with C# breakpoints.
    - 2D: `ui::canvas2d` exists ([[Modules/Canvas2D]]); Pixel, Tiles, Photo, Vector, Patterns, Rig2d, Particles, Font are on `View2D`. Left: Paint (own wgpu canvas `paint/canvas.rs`), Refboard, desk/mind move onto `View2D`; lift the GPU layer compositor (`gfx/gpu/layer.wgsl`, Paint `GpuDoc`); give rulers/guides/marquee and the `Tool`/`UndoHook` traits real clients (Vector snap grid and Tiles pen grid can use `unit_grid`). Check Space+drag pan against tools that use Space (Rig2d play/stop).
    - 3D: `gfx3d` ([[Modules/Gfx3d]]) holds Cam, Pinhole, gizmo, offscreen target; Pose, Rooms, shader preview, texgen cube and Forge stage use the shared camera. Left, in order: (1) move grid, view cube (scene3d + Forge `viewcube.rs`), picking (`scene3d/picker.rs`, `bvh.rs`) and mesh upload into gfx3d; (2) Pose (`pose.rs` ~760-1010) and Rooms (`rooms.rs` ~1979-2008) orbit/pan/zoom input must call Cam (Rooms convention: eye = c + (sin y cos p, sin p, -cos y cos p) * r, mirrored basis); (3) their painter grid and gizmo drawing go to `gfx3d::gizmo`; (4) shader preview (`shaders/preview.rs`) and texgen cube (`gfx/texgen/cube.rs`, ray march) still own their pipelines; (5) screenshots: `screenshot_every_module` with KILN_SHOTS=dir KILN_SHOT_TABS=model,level,pose,rooms,shaders, compare before and after.
-3. Owner decision pending: Q35, exported games' default icon (project icon or no Kiln icon).
-4. Not hand-tested (headless only): toolbar buttons and tool rail in a real window, list-select popup, force-3D screen on flat scenes, Files previews for real media, console run of a real C# program, PureRef import in the app, scene-view resize smoothness.
+4. Owner decision pending: Q35, exported games' default icon (project icon or no Kiln icon).
+5. Not hand-tested (headless only): toolbar buttons and tool rail in a real window, list-select popup, force-3D screen on flat scenes, Files previews for real media, console run of a real C# program, PureRef import in the app, scene-view resize smoothness.
 
 ## Release recipe (done for 0.31.0 to 0.31.3)
 Tests first. Bump `Cargo.toml` (+ `Cargo.lock`) and `../kiln-site/build.py` VERSION + CHANGES entry; `./install.sh`; `cargo build --profile dist -j 24` and copy `target/dist/kiln-rs` to `dist/kiln-linux-x86_64`; Windows with the gnullvm env of `tools/build_windows.sh` (a second target dir `target-win` lets it run next to the Linux build) and copy the exe to `dist/kiln-windows-x86_64.exe` and `dist/kiln-setup-windows-x86_64.exe`; `dist/kiln-blender-scripts.zip` from `tools/blender`; `git push origin master`; `gh release create vX --repo FractalStella/kiln-releases` with the four files (every release must carry the zip: the updater and Windows setup download it by that name); download into a fresh folder and compare sha256; `cd ../kiln-site && ./deploy.sh fractal`; check the live site shows the version.

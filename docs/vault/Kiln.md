@@ -10,6 +10,7 @@ Keep notes short and current: when you change a module, update its note in the s
 - [[Ember]] — the game language (two syntaxes -> GDScript) and the script IDE
 - [[Design]] — design principles and the Forge identity rules (habit test, identity test)
 - [[Modules/Ide]] · [[Modules/Canvas2D]] · [[Modules/Gfx3d]] — the shared engines: one IDE core, one 2D canvas, one 3D engine (owner rule)
+- [[Architecture]] — target source layout (engines vs modules by shelf) and the merge list
 - [[Gaps]] — open items only: update it whenever something is skipped; delete the line when it is done
 - [[Workflow]] — build, install, test, release, website
 - [[Design system]] — identity, UX rules, the shared UI kit, the per-module checklist
