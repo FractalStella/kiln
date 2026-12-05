@@ -7,3 +7,7 @@
 - Master only; local commit after each compiling piece. Push, publish or release only when the owner asks. The release recipe (versions, dist builds for Linux and Windows, GitHub release, site) is in Brain/Now.md.
 - Website: every release also updates `../kiln-site/build.py` (VERSION, CHANGES top entry) and runs `./deploy.sh fractal` for https://kiln.genofrac.com. The site folder is not a git repository.
 - Parallel builds: the Windows cross build can run next to the Linux build in a second target dir (`target-win`, reflink-copied from `target/x86_64-pc-windows-gnullvm`).
+
+## CI (GitHub Actions)
+- `ci.yml`: every push to master and every PR, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.
+- `release.yml`: on a `v*` tag or by hand: Windows program, Windows engine, Linux program, uploaded to the `build-<version>` pre-release of this repo (not the public kiln-releases repo).
