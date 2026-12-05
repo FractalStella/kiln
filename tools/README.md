@@ -4,7 +4,7 @@
 |---|---|
 | `build_engine_windows.sh` | Build the engine for Windows from a Godot 4.7 checkout. |
 | `build_godot_icons.py` | Build the Godot icon set. |
-| `build_icon_font.py` | Build the Kiln icon font. |
+| `build_icon_font.py` | Rebuild `assets/fonts/KilnIcons.ttf` from pinned Noto fonts (downloaded and checksum-checked; needs `pip install fonttools`). |
 | `build_windows.sh` | Build Kiln for Windows. |
 | `check.sh` | Compile everything, tests included; print errors only. |
 | `content_test.sh` | Check the tile, sprite-frame and audio-bus engine APIs. |
