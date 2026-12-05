@@ -1,5 +1,5 @@
 # Kiln Kit (R5): game systems for the Engine
-- Source: assets/kit/*.gd (runtime, plain GDScript), src/modules/engine/core/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs 23 checks inside the real engine, no window).
+- Source: assets/kit/*.gd (runtime, plain GDScript), src/modules/engine/core/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs the 362 `ok` checks of tests/kit_fixture/tests/runner.gd inside the real engine, no window).
 - See [[Modules/Engine]] · [[Ember]] · [[Gaps]]
 
 ## What gets installed (Engine > Kits & Hub > Kits)
@@ -64,4 +64,4 @@ Host Play adds the scene to the root window and captures the root viewport, so c
 - G13: settings in one place.
 - G14 (partly): Undo and Redo placement.
 - G21 (partly): greyed buttons say why.
-- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
+- Source: the owner's board cards of 2026-11-30. These are app-wide (home, shell, menus), not the R5 game kit. Searched 2026-12-05: code found for each except card 238 (which modules a project uses: not found); behaviour was not run.

@@ -35,4 +35,4 @@ With an engine running, problems are Godot's own (`modules/engine/host/engine_li
 - Card 251: Why new C# scripts use a partial class.
 - Card 259: Completion after Vector2. and similar.
 - Card 260: Running a game no longer opens terminal windows.
-- Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
+- Source: the owner's board cards of 2026-11-30. Searched 2026-12-05: code found for 250 (namespace), 251 (partial class), 260 (no console window flag in platform/engine_command.rs) and member completion after a dot (lang/ide); 248, 249 and 259 are behaviour and were not run.
