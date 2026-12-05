@@ -119,7 +119,6 @@ pub const KINDS: &[Kind] = &[
         &[("environment", "new:Environment")],
     ),
     kind("Particles", "CPUParticles3D", Group::World, Glyph::Particles, "Particle emitter", &[]),
-    kind("Trail", "Trail3D", Group::World, Glyph::Path, "A ribbon that follows a moving node", &[]),
     kind("Path", "Path3D", Group::World, Glyph::Path, "A curve for paths and movement", &[("curve", "new:Curve3D")]),
     kind("Marker", "Marker3D", Group::World, Glyph::Marker, "A named reference point", &[]),
     kind("Cube", "MeshInstance3D", Group::Shapes, Glyph::Mesh, "Box", &[("mesh", "new:BoxMesh")]),
