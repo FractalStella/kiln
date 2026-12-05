@@ -9,7 +9,7 @@
 
 ## State
 - Released 0.31.3 (2026-12-03): GitHub release v0.31.3 on FractalStella/kiln-releases, site deployed, installed locally. Earlier: 0.31.2 (2026-12-02), 0.31.0/0.31.1. Branches master and engine pushed.
-- 2026-12-05 docs pass (paths, module notes vs suite.rs, USER_GUIDE): local commits on master, NOT pushed. The Unity export target cannot be chosen any more (`tab_strip.rs` calls `unity::set_engine(0)` every frame, no UI sets `prefs.engine`): ask the owner if that is meant.
+- 2026-12-05: docs pass merged (PR #1). Open question for the owner: the Unity export target cannot be chosen any more (`tab_strip.rs` calls `unity::set_engine(0)` every frame, no UI sets `prefs.engine`). Branch fix-create-node-tree: Create new node window shows Node2D/Control (abstract first level open); unit-tested, not hand-tested.
 - Windows build is cross-built (llvm-mingw); never run on a real Windows PC. Engine and C# packs are separate downloads (still 0.30.0).
 - Last full run (2026-12-03, `tools/test.sh full`, 616 s): unit tests 1497 pass; every e2e test passes; the one failure (panel_overflow, Studio Record left panel 16 px too wide after icon buttons) was fixed and re-checked alone. A unit test run once hung (texgen and embed tests, 4 threads) and passed on re-run: watch for GPU-contention flakiness.
 
