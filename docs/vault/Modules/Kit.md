@@ -64,4 +64,4 @@ Host Play adds the scene to the root window and captures the root viewport, so c
 - G13: settings in one place.
 - G14 (partly): Undo and Redo placement.
 - G21 (partly): greyed buttons say why.
-- Source: the owner's board cards of 2026-11-30. These are app-wide (home, shell, menus), not the R5 game kit. Searched 2026-12-05: code found for each except card 238 (which modules a project uses: not found); behaviour was not run.
+- Source: the owner's board cards of 2026-11-30. These are app-wide (home, shell, menus), not the R5 game kit. Searched 2026-12-05: code found for each (238 = Home's IN THIS PROJECT cards, `home.rs` `project_card`); behaviour was not run.

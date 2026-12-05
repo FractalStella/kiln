@@ -1,49 +1,59 @@
 # Kiln user guide
 
-Kiln is one app for making game assets: 2D rigs, 3D models and levels, textures, shaders, dialogue, voice and music. A project is a single `.kiln` file holding every workspace and the shared library.
+Kiln is one app for making games and game assets: 2D rigs, 3D models and levels, textures, pixel art, dialogue, voice and music, planning and a game engine (Forge). It is made of modules; each module saves its own file type, and a project is a folder that holds them.
 
 ## Getting started
-1. Pick a workspace in the rail on the left.
-2. Press **F1** at any time for that workspace's help, or **Ctrl+K** to search every command.
+1. Pick a module on Home. Modules sit on shelves (Art, Planning, 3D, Levels, Game, Sound, Writing, Kiln); **IN THIS PROJECT** shows the modules your project already uses.
+2. Press **F1** at any time for that module's help and shortcuts, or **Ctrl+K** to find a module, file or command.
 3. Save with **Ctrl+S**. Kiln also autosaves, and offers to restore your work after a crash.
 
 Drop a file on the window to import it. Change the interface size with **Ctrl +** and **Ctrl -**, or in File > Preferences.
 
-## Workspaces
-| Workspace | What it is for |
-|---|---|
-| Build | Model low-poly meshes, block out levels, paint on models, add colliders and fog |
-| World | Fog, sky, sun, tone mapping and the engine's environment settings |
-| Animate | Keyframe poses and objects from Build |
-| Rig 2D | Import PSD, CLIP or PNG, add bones and meshes, animate, add effects and liquids |
-| Paint | Draw pixel art and textures |
-| Generate | Make textures from procedural generators |
-| Patterns | Make seamless patterns and motifs |
-| Shaders | Stack shader effects, or build full-screen effects with Screen FX |
-| Anim nodes | Animate a texture with a node graph |
-| Dialogue | Write branching conversations and playtest them |
-| Font | Make a font: draw each character with the brushes, or export a template, fill it in on paper or in a paint program and import it. Exports `.ttf` |
-| Studio | Record voice lines from a script, clean them up and cut clips |
-| Tracker | Write chiptune music in a pattern grid |
-| DAW | Arrange instrument and audio tracks, with a mixer |
-| Library | Everything you made, in folders, ready to drag into other workspaces |
+## Modules
+| Shelf | Module (file) | What it is for |
+|---|---|---|
+| Art | Rig (`.krig`) | Import PSD, CLIP or PNG, add bones and meshes, animate, add effects and liquids |
+| Art | Paint (`.kpaint`) | Textures and sprites |
+| Art | Pixel (`.kpixel`) | Pixel art with layers, frames, onion skin and palettes |
+| Art | Texture (`.ktex`) | Tiling textures: Build (layered), Generate, Patterns, Shaders, Anim nodes |
+| Art | Fonts (`.kfont`) | Draw each character, or fill in a printed template; exports `.ttf` |
+| Art | Particles (`.kfx`) | Fire, smoke and magic effects |
+| Art | Brushes (`.kbrushes`) | Brushes for three paint apps |
+| Art | Ref (`.kref`) | Reference board |
+| Art | Photo (`.kphoto`) | Crop, resize, mark up |
+| Art | Vector (`.kvector`) | SVG drawing |
+| 3D | Model (`.kmodel`) | Model, rig and animate; its tabs are Model, Pose and Rooms |
+| 3D | Assets (`.kassets`) | Everything you made, ready to export |
+| Levels | Level (`.klevel`) | Brush level editor |
+| Levels | Tiles (`.ktiles`) | 2D tile maps |
+| Game | Forge | The game engine for 2D and 3D games |
+| Game | Code | Write and run code |
+| Game | UI (`.kui`) | Menus for Godot |
+| Game | Scenes (`.kscenes`) | Click-through scenes |
+| Sound | Audio (`.kaudio`) | Voice, music and mixing; its tabs are Record, Edit, Foley, Compose, Arrange and Sound FX |
+| Sound | Cut (`.kcut`) | Trailers and cutscenes |
+| Writing | Story (`.kstory`) | Branching dialogue you can playtest |
+| Writing | Scribe (`.kscribe`) | Documents |
+| Writing | Present (`.kslides`) | Slide decks |
+| Planning | Board (`.kboard`), Notes (`.knotes`), Mind (`.kmind`) | Tasks, lore and design notes, maps and flowcharts |
+| Planning | Playtest (`.kplay`), Jams, Database (`.kdata`) | Bugs and feedback, game jams, tables and formulas |
+| Planning / Kiln | Git Tracker, Team, Settings | Panels that open over your work (see below) |
+
+Older files still open: `.kbuild` in Level; `.kanim`, `.kpose` and `.kroom` in Model; `.kfoley` in Audio; old `.kiln` projects in any module.
 
 ## Exporting to a game engine
-Choose **Export for** at the bottom of the rail: Godot, Unity URP or Unity Built-in. Exports then include the matching shaders, scripts and settings.
+Exports are made for Godot (Forge is built on it). Copy the exported files into your project, or let Model and Level keep a folder in sync with **Sync with Forge on save**.
 
-- **Godot:** copy the exported files into your project. Build can keep a folder in sync on every save with **Sync with Godot**.
-- **Unity:** add the exported files to your Assets folder. Models use glTFast for `.glb`, and Kiln's editor scripts build the prefabs.
+Rig also exports `.glb`, sprite sheets, PNG frames, GIF and APNG. Video export (MP4, WebM, MOV) needs `ffmpeg` installed.
 
-Rig 2D also exports `.glb`, sprite sheets, PNG frames, GIF and APNG. Video export (MP4, WebM, MOV) needs `ffmpeg` installed.
-
-## Building a game with the Engine
+## Building a game with Forge
 Forge, the Kiln game engine, is a general-purpose game engine for 2D and 3D. A new project is blank; features are added as required.
-- **Start page.** The **Engine** tab opens on a list of projects and the New project options: **2D**, **3D** or **empty**. Nothing else is added.
+- **Start page.** **Forge** opens on a list of projects and the New project options: **2D**, **3D** or **empty**. Nothing else is added.
 - **Home** shows the project at a glance: recent scenes, what changed since the last build, and shortcuts. **Stage** is the scene editor: Parts (what is in the scene), Properties (cards for placing, looking and behaviour), a Library of every file, and a view with fly-through navigation (hold the right mouse button and use W A S D; Q W E R T select tools). **Code** is the script editor (Ember or GDScript). **Play** runs the game, with the scene and the game side by side. **Build** exports for each platform. **Project** holds input, layers, autoloads and **Packages**.
 - **Packages** (Project page) are optional components that can be added to a project: saves, dialogue boxes, maps, a visual novel kit, gacha, achievements, touch controls and online services. They are never added automatically, and installed packages add their own pages. The Content package adds the Cast, Moments, Flow and Ledger pages for people who want that way of organising a story game.
 - **Build** exports your game: profiles choose the export preset, which content to leave out, the censor mode, languages, a changelog, zip/itch.io/Steam files and an uncensored patch.
 - Panels at the bottom: Output, Problems, Animation, Tiles (paint maps from a sprite sheet), Frames (sprite animations), Audio (buses and effects), Debugger, Source control.
-- **Projects** has full git (stage, diff, stash, tags, merge, conflicts), GitHub issues and pull requests, builds and publishing. Signed in to GitHub, the list also shows repositories that are not on this computer (filter **Not cloned**); select one and choose **Clone**.
+- **Git Tracker** has full git (stage, diff, stash, tags, merge, conflicts), GitHub issues and pull requests, builds and publishing. Signed in to GitHub, the list also shows repositories that are not on this computer (filter **Not cloned**); select one and choose **Clone**.
 - Other editors can use the Ember language server: `kiln-native --lsp`.
 - Two editions: **Kiln Studio** (with the engine) and **Kiln** (every creative module, no engine). See the licence in EULA.md.
 
@@ -64,12 +74,7 @@ In Model's material and geometry nodes, Texture's animation nodes and Forge's vi
 ## Third-party software
 See File > About Kiln for open source licenses.
 
-## The suite: launcher and modules
-`kiln-native` opens the launcher. It lists the modules you have, each with its recent files, and a "Download modules" list for the
-rest. Every module is its own program with its own file type: Rig `.krig`, Build `.kbuild`, Animate `.kanim`, Paint `.kpaint`,
-Texture `.ktex`, Story `.kstory`, Fonts `.kfont`, Audio `.kaudio`, Assets `.kassets`, Scribe `.kscribe`, Present `.kslides`,
-Database `.kdata`. Older `.kiln` projects open in any module, which takes its own part.
-
+## More about some modules
 - **Scribe**: documents in Markdown with a live page, page header and footer, export to Markdown or a printable web page.
 - **Present**: Markdown slides, four colour themes, F5 to present, export as one web page.
 - **Database**: sheets of cells, formulas (`=SUM(A1:A9)`, `=B2*1.2`, AVG, MIN, MAX, COUNT), sort, filter, CSV in and out.
@@ -79,13 +84,12 @@ Database `.kdata`. Older `.kiln` projects open in any module, which takes its ow
 - **Pixel** (`.kpixel`): pixel art with layers, frames, onion skin, palettes, mirror; PNG, sprite sheet and GIF export.
 - **Cut** (`.kcut`): video timeline with one video track, two sound tracks and titles; split, fade, volume; MP4 export. Needs `ffmpeg` installed.
 
-### 3D split, and new modules (2026-11-14)
-- **Model** (`.kmodel`): the 3D modeller (meshes, vertex / edge / face editing, UVs, bones, painting). Animate animates what you model here.
-- **Level** (`.klevel`, opens old `.kbuild`): the brush level editor (blocks, rooms, face textures, colliders, fog, lights), with World for lighting.
+- **Model** (`.kmodel`): the 3D modeller (meshes, vertex / edge / face editing, UVs, bones, painting). Switch the top bar to **Animate** to keyframe what you model.
+- **Level** (`.klevel`, opens old `.kbuild`): the brush level editor (blocks, rooms, face textures, colliders, fog, lights). Fog, sky, sun and the engine's environment settings are in the Scene tab's Environment section.
 - **Particles** (`.kfx`): 2D effects from layered emitters, presets, live preview; export to Godot CPUParticles2D, sprite sheet, GIF.
 - **Tiles** (`.ktiles`): tile maps with layers, stamps, fill, box, solid tiles; export to Godot TileMapLayer, PNG, JSON, CSV.
 - **Ref** (`.kref`): reference board with paste, flip, turn, greyscale, notes, colour picking and "Keep Kiln on top".
-- **Rooms** (`.kroom`): furnish a room and render a visual novel background (camera angles, day / evening / night, lamps).
-- **Pose** (`.kpose`): a posing stage. Scenes (posing corner, grid floor, white void, room), a jointed mannequin with body proportions and pose presets, props, imported meshes; fly with right-drag + WASD; shaded or line art with perspective guides.
-- **Foley** (`.kfoley`): sound library with import, recording, trim, fades, tags, ratings; export WAV or send to the sound bank.
+- **Rooms** (a tab in Model): furnish a room and render a visual novel background (camera angles, day / evening / night, lamps).
+- **Pose** (a tab in Model): a posing stage. Scenes (posing corner, grid floor, white void, room), a jointed mannequin with body proportions and pose presets, props, imported meshes; fly with right-drag + WASD; shaded or line art with perspective guides.
+- **Foley** (a tab in Audio): sound library with import, recording, trim, fades, tags, ratings; export WAV or send to the sound bank.
 - **Playtest** (`.kplay`): bug and feedback reports with screenshots; send them to the Board as cards; export Markdown or CSV.
