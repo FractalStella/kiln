@@ -8,6 +8,9 @@
 - Website: every release also updates `../kiln-site/build.py` (VERSION, CHANGES top entry) and runs `./deploy.sh fractal` for https://kiln.genofrac.com. The site folder is not a git repository.
 - Parallel builds: the Windows cross build can run next to the Linux build in a second target dir (`target-win`, reflink-copied from `target/x86_64-pc-windows-gnullvm`).
 
+## Godot docs at build time
+`build.rs` generates Godot's API lists and class reference (`OUT_DIR/godot_api/`) from Godot 4.7's doc XML. It looks in `KILN_GODOT_SRC`, else `../godot-src`, else `target/godot-docs` (fill it with `tools/fetch_godot_docs.sh`). It warns if the docs are not 4.7.
+
 ## CI (GitHub Actions)
 - `ci.yml`: every push to master, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.
 - `release.yml`: on a `v*` tag only: Windows and Linux programs, Windows and Linux engines (`tools/build_engine_windows.sh`, `tools/build_engine_linux.sh`, Godot 4.7-stable + engine/patches), uploaded to the `build-<version>` pre-release of this repo (not the public kiln-releases repo).

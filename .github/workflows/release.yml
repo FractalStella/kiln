@@ -10,6 +10,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Godot docs (build.rs reads them)
+        shell: bash
+        run: tools/fetch_godot_docs.sh
       - run: cargo build --release
       - name: Attach the program to a release of this repository (artifact storage is full on this account)
         shell: bash
@@ -30,6 +33,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
       - uses: dtolnay/rust-toolchain@stable
+      - name: Godot docs (build.rs reads them)
+        shell: bash
+        run: tools/fetch_godot_docs.sh
       - run: cargo build --release
       - name: Attach the program to a release of this repository
         env:

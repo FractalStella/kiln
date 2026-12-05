@@ -1,3 +1,7 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
 fn main() {
     println!("cargo:rerun-if-changed=assets/kiln.ico");
     println!("cargo:rerun-if-changed=assets/github_client_id.txt");
@@ -15,4 +19,306 @@ fn main() {
             println!("cargo:warning=could not embed the Windows icon: {e}");
         }
     }
+    godot_api();
+}
+
+const GODOT_VERSION: (&str, &str) = ("4", "7");
+
+fn godot_source() -> PathBuf {
+    println!("cargo:rerun-if-env-changed=KILN_GODOT_SRC");
+    let candidates: Vec<PathBuf> = match std::env::var("KILN_GODOT_SRC") {
+        Ok(p) => vec![PathBuf::from(p)],
+        Err(_) => vec![PathBuf::from("../godot-src"), PathBuf::from("target/godot-docs")],
+    };
+    for c in &candidates {
+        if c.join("doc/classes/Object.xml").is_file() {
+            return c.clone();
+        }
+    }
+    panic!(
+        "Godot 4.7 doc XML not found (looked in {}). Run tools/fetch_godot_docs.sh, or set KILN_GODOT_SRC to a Godot 4.7 checkout.",
+        candidates.iter().map(|c| c.display().to_string()).collect::<Vec<_>>().join(", ")
+    );
+}
+
+fn check_version(src: &Path) {
+    let text = std::fs::read_to_string(src.join("version.py")).unwrap_or_default();
+    let field = |key: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('=')).map(|v| v.trim().trim_matches('"').to_string()))
+            .unwrap_or_default()
+    };
+    let (major, minor) = (field("major"), field("minor"));
+    if (major.as_str(), minor.as_str()) != GODOT_VERSION {
+        println!("cargo:warning=Godot docs in {} are version {major}.{minor}, Kiln expects {}.{}", src.display(), GODOT_VERSION.0, GODOT_VERSION.1);
+    }
+}
+
+fn xml_files(src: &Path, pattern_dirs: &[&str]) -> Vec<PathBuf> {
+    let mut out = vec![];
+    for dirs in pattern_dirs {
+        let mut found = vec![];
+        let (parent, child) = match dirs.split_once("/*/") {
+            Some((p, c)) => (p, Some(c)),
+            None => (*dirs, None),
+        };
+        let mut folders = vec![];
+        match child {
+            None => folders.push(src.join(parent)),
+            Some(c) => {
+                if let Ok(rd) = std::fs::read_dir(src.join(parent)) {
+                    for e in rd.flatten() {
+                        folders.push(e.path().join(c));
+                    }
+                }
+            }
+        }
+        for f in folders {
+            if f.is_dir() {
+                println!("cargo:rerun-if-changed={}", f.display());
+            }
+            if let Ok(rd) = std::fs::read_dir(&f) {
+                for e in rd.flatten() {
+                    let p = e.path();
+                    if p.extension().is_some_and(|x| x == "xml") {
+                        found.push(p);
+                    }
+                }
+            }
+        }
+        found.sort();
+        out.extend(found);
+    }
+    out
+}
+
+struct Class {
+    name: String,
+    text: String,
+}
+
+fn load(files: &[PathBuf]) -> Vec<Class> {
+    files
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .filter_map(|text| {
+            let name = roxmltree::Document::parse(&text).ok()?.root_element().attribute("name")?.to_string();
+            Some(Class { name, text })
+        })
+        .collect()
+}
+
+fn kids<'a, 'b>(n: roxmltree::Node<'a, 'b>, group: &str, item: &str) -> Vec<roxmltree::Node<'a, 'b>> {
+    n.children()
+        .filter(|c| c.has_tag_name(group))
+        .flat_map(|g| g.children().filter(|c| c.has_tag_name(item)).collect::<Vec<_>>())
+        .collect()
+}
+
+fn child<'a, 'b>(n: roxmltree::Node<'a, 'b>, tag: &str) -> Option<roxmltree::Node<'a, 'b>> {
+    n.children().find(|c| c.has_tag_name(tag))
+}
+
+fn last(e: &str) -> String {
+    e.rsplit('.').next().unwrap_or(e).to_string()
+}
+
+fn doc_text(n: Option<roxmltree::Node>) -> String {
+    let Some(n) = n else { return String::new() };
+    let Some(t) = n.text() else { return String::new() };
+    let mut out: Vec<&str> = vec![];
+    let mut blank = false;
+    for l in t.trim_matches('\n').split('\n') {
+        let l = l.trim();
+        if l.is_empty() {
+            if !out.is_empty() && !blank {
+                out.push("");
+            }
+            blank = true;
+        } else {
+            out.push(l);
+            blank = false;
+        }
+    }
+    out.join("\n").trim().to_string()
+}
+
+fn lists(main: &[Class], plat: &[Class], out: &Path) {
+    let all = || main.iter().chain(plat.iter());
+    let mut classes = BTreeSet::new();
+    let mut constants_global = String::new();
+    let mut constants = vec![];
+    let mut enums = BTreeSet::new();
+    for c in all() {
+        let doc = roxmltree::Document::parse(&c.text).unwrap();
+        let r = doc.root_element();
+        let parent = r.attribute("inherits").unwrap_or("");
+        if !parent.is_empty() || c.name == "Object" {
+            classes.insert(format!("{}:{}", c.name, parent));
+        }
+        let consts = kids(r, "constants", "constant");
+        for k in &consts {
+            if let Some(e) = k.attribute("enum") {
+                enums.insert(last(e));
+            }
+        }
+        if !consts.is_empty() {
+            let names: Vec<&str> = consts.iter().filter_map(|k| k.attribute("name")).collect();
+            if c.name == "@GlobalScope" {
+                constants_global = format!("@Global:{}", names.join(" "));
+            } else {
+                constants.push(format!("{}:{}", c.name, names.join(" ")));
+            }
+        }
+    }
+    let mut members = BTreeMap::new();
+    let mut readonly = BTreeSet::new();
+    let mut packed = BTreeSet::new();
+    let mut functions = BTreeSet::new();
+    for c in main {
+        let doc = roxmltree::Document::parse(&c.text).unwrap();
+        let r = doc.root_element();
+        let mut names = BTreeSet::new();
+        for (g, i) in [("methods", "method"), ("members", "member"), ("constants", "constant"), ("signals", "signal")] {
+            for n in kids(r, g, i) {
+                if let Some(v) = n.attribute("name") {
+                    names.insert(v.to_string());
+                }
+            }
+        }
+        for (g, i) in [("constants", "constant"), ("members", "member")] {
+            for n in kids(r, g, i) {
+                if let Some(e) = n.attribute("enum") {
+                    names.insert(last(e));
+                }
+            }
+        }
+        members.insert(c.name.clone(), names.into_iter().collect::<Vec<_>>().join(" "));
+        for m in kids(r, "members", "member") {
+            let name = m.attribute("name").unwrap_or("");
+            if m.attribute("setter").unwrap_or("").is_empty() {
+                readonly.insert(format!("{} {name}", c.name));
+            }
+            if m.attribute("type").unwrap_or("").starts_with("Packed") {
+                packed.insert(format!("{} {name}", c.name));
+            }
+        }
+        if c.name == "@GlobalScope" || c.name == "@GDScript" {
+            for m in kids(r, "methods", "method") {
+                if let Some(v) = m.attribute("name") {
+                    functions.insert(v.to_string());
+                }
+            }
+        }
+    }
+    let mut enums: Vec<String> = enums.into_iter().collect();
+    enums.sort_by_key(|e| e.to_lowercase());
+    let mut constants_all = vec![constants_global];
+    constants_all.extend(constants);
+    let write = |name: &str, lines: Vec<String>| {
+        let mut text = lines.join("\n");
+        text.push('\n');
+        std::fs::write(out.join(name), text).unwrap();
+    };
+    write("classes.txt", classes.into_iter().collect());
+    write("members.txt", members.into_iter().map(|(k, v)| format!("{k}:{v}")).collect());
+    write("constants.txt", constants_all);
+    write("enums.txt", enums);
+    write("functions.txt", functions.into_iter().collect());
+    write("readonly_props.txt", readonly.into_iter().collect());
+    write("packed_props.txt", packed.into_iter().collect());
+}
+
+fn docs_json(files: &[Class], out: &Path) {
+    use serde_json::{Map, Value, json};
+    let args = |n: roxmltree::Node, defaults: bool| -> Value {
+        Value::Array(
+            n.children()
+                .filter(|p| p.has_tag_name("param"))
+                .map(|p| {
+                    let d = if defaults { p.attribute("default").unwrap_or("") } else { "" };
+                    json!([p.attribute("name").unwrap_or(""), p.attribute("type").unwrap_or(""), d])
+                })
+                .collect(),
+        )
+    };
+    let mut classes = Map::new();
+    for c in files {
+        let doc = roxmltree::Document::parse(&c.text).unwrap();
+        let r = doc.root_element();
+        let mut o = Map::new();
+        o.insert("i".into(), json!(r.attribute("inherits").unwrap_or("")));
+        o.insert("b".into(), json!(doc_text(child(r, "brief_description"))));
+        o.insert("d".into(), json!(doc_text(child(r, "description"))));
+        let mut methods = vec![];
+        for m in kids(r, "methods", "method") {
+            let mut e = Map::new();
+            e.insert("n".into(), json!(m.attribute("name").unwrap_or("")));
+            e.insert("r".into(), json!(child(m, "return").and_then(|x| x.attribute("type")).unwrap_or("")));
+            e.insert("a".into(), args(m, true));
+            e.insert("q".into(), json!(m.attribute("qualifiers").unwrap_or("")));
+            e.insert("d".into(), json!(doc_text(child(m, "description"))));
+            if let Some(x) = m.attribute("deprecated") {
+                e.insert("x".into(), json!(if x.is_empty() { "Deprecated." } else { x }));
+            }
+            methods.push(Value::Object(e));
+        }
+        let mut props = vec![];
+        for p in kids(r, "members", "member") {
+            let mut e = Map::new();
+            e.insert("n".into(), json!(p.attribute("name").unwrap_or("")));
+            e.insert("t".into(), json!(p.attribute("type").unwrap_or("")));
+            e.insert("v".into(), json!(p.attribute("default").unwrap_or("")));
+            e.insert("e".into(), json!(p.attribute("enum").unwrap_or("")));
+            e.insert("d".into(), json!(doc_text(Some(p))));
+            if let Some(x) = p.attribute("deprecated") {
+                e.insert("x".into(), json!(if x.is_empty() { "Deprecated." } else { x }));
+            }
+            props.push(Value::Object(e));
+        }
+        let signals: Vec<Value> = kids(r, "signals", "signal")
+            .into_iter()
+            .map(|s| json!({"n": s.attribute("name").unwrap_or(""), "a": args(s, false), "d": doc_text(child(s, "description"))}))
+            .collect();
+        let consts: Vec<Value> = kids(r, "constants", "constant")
+            .into_iter()
+            .map(|k| json!({"n": k.attribute("name").unwrap_or(""), "v": k.attribute("value").unwrap_or(""), "e": k.attribute("enum").unwrap_or(""), "d": doc_text(Some(k))}))
+            .collect();
+        let ctors: Vec<Value> = kids(r, "constructors", "constructor")
+            .into_iter()
+            .map(|m| json!({"n": m.attribute("name").unwrap_or(""), "r": c.name, "a": args(m, true), "q": "", "d": doc_text(child(m, "description"))}))
+            .collect();
+        let ops: Vec<Value> = kids(r, "operators", "operator")
+            .into_iter()
+            .map(|m| json!({"n": m.attribute("name").unwrap_or(""), "r": child(m, "return").and_then(|x| x.attribute("type")).unwrap_or(""), "a": args(m, false), "q": "", "d": doc_text(child(m, "description"))}))
+            .collect();
+        for (k, v) in [("m", methods), ("p", props), ("s", signals), ("k", consts), ("c", ctors), ("o", ops)] {
+            o.insert(k.into(), Value::Array(v));
+        }
+        let tutorials: Vec<Value> =
+            kids(r, "tutorials", "link").into_iter().map(|l| json!([l.attribute("title").unwrap_or(""), l.text().unwrap_or("").trim()])).collect();
+        if !tutorials.is_empty() {
+            o.insert("t".into(), Value::Array(tutorials));
+        }
+        o.retain(|_, v| !(v.as_str() == Some("") || v.as_array().is_some_and(|a| a.is_empty())));
+        classes.insert(c.name.clone(), Value::Object(o));
+    }
+    let bytes = serde_json::to_vec(&Value::Object(classes)).unwrap();
+    let file = std::fs::File::create(out.join("godot_docs.json.gz")).unwrap();
+    let mut gz = flate2::write::GzEncoder::new(file, flate2::Compression::best());
+    gz.write_all(&bytes).unwrap();
+    gz.finish().unwrap();
+}
+
+fn godot_api() {
+    let src = godot_source();
+    check_version(&src);
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("godot_api");
+    std::fs::create_dir_all(&out).unwrap();
+    let main = load(&xml_files(&src, &["doc/classes", "modules/*/doc_classes"]));
+    let plat = load(&xml_files(&src, &["platform/*/doc_classes"]));
+    lists(&main, &plat, &out);
+    let mut every: Vec<Class> = main;
+    every.extend(plat);
+    docs_json(&every, &out);
 }

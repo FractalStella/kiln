@@ -37,7 +37,6 @@ src/
 Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving.
 
 ## Assets and docs (owner decisions 2026-12-05)
-- Godot API data is generated at build time, not kept in git: `build.rs` reads Godot's class reference XML (`doc/classes`, `modules/*/doc_classes`, `platform/*/doc_classes`) from a pinned Godot checkout (the same one the engine build uses; path from an env var, CI fetches only those folders) and writes the docs plus the API lists into `OUT_DIR`. Removes `assets/docs/godot_docs.json.gz` and the 7 `assets/godot_api/*.txt` lists (classes, members, functions, enums, constants, readonly_props: members with an empty setter, packed_props: members whose type starts with Packed). The XML has all of it, so no Godot binary is needed. `tools/gen_godot_docs.py` logic moves into the build.
 - `kiln_host.gd` (6,939 lines, now `engine/host/`) to be split by job later.
 
 ## Merge list (found 2026-12-05)

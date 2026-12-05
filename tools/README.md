@@ -2,7 +2,6 @@
 
 | Script | What it does |
 |---|---|
-| `build_constants.py` | Build the engine constants list. |
 | `build_engine_windows.sh` | Build the engine for Windows from a Godot 4.7 checkout. |
 | `build_godot_icons.py` | Build the Godot icon set. |
 | `build_icon_font.py` | Build the Kiln icon font. |
@@ -16,7 +15,7 @@
 | `engine_harness.py` | Helper for talking to the engine from scripts. |
 | `engine_lint_conformance.py` | Compare Kiln script checking with the engine. |
 | `engine_lint_probe.gd` | Engine side of the script-check comparison. |
-| `gen_godot_docs.py` | Pack the Godot class reference into `assets/docs/`. |
+| `fetch_godot_docs.sh` | Fetch Godot 4.7's class reference XML into `target/godot-docs` for `build.rs` (not needed with `../godot-src`). |
 | `kit_test.sh` | Run the Kiln Kit runtime tests in the engine. |
 | `package.sh` | Make the downloadable Linux archive. |
 | `package_csharp.sh` | Make the optional C# download. |
