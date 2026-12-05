@@ -1,5 +1,7 @@
 # Architecture: target layout and merge list (review 2026-12-05)
 
+Today's layout is described in the root `ARCHITECTURE.md`; this note is only the target and the merge list. When a step is done, update the root file and delete the step here.
+
 Owner goal (2026-12-05): merge all code that does the same thing (example: Code module vs code editing in Forge) and split the source by what it does (generic UI, code, art, 3D...). Tasks for this live in [[Now]]; this note is the map. Numbers are line counts at 71e34cd (325k lines, 265k of them in `src/modules`).
 
 ## Rule

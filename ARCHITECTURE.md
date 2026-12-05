@@ -1,5 +1,7 @@
 # Architecture
 
+Planned changes (merges, target layout, Language trait, runners): `docs/vault/Architecture.md`.
+
 ## Crates
 - `kiln-rs` (this folder): library `src/lib.rs` plus the program `src/main.rs`.
 
