@@ -546,3 +546,15 @@ fn new_of_a_class_becomes_dot_new_and_builtins_stay_calls() {
     let back = format(cs, Style::Cs, "MathManager").expect("format");
     assert!(back.contains("new RandomNumberGenerator()"), "{back}");
 }
+
+#[test]
+fn format_keeps_the_access_and_other_modifiers_as_written() {
+    let cs = "public partial class P : Node\n{\n    private RandomNumberGenerator _rng;\n    protected static int count = 0;\n    [Export] private float speed = 2.0f;\n\n    public override void _Ready()\n    {\n    }\n\n    private void Helper()\n    {\n    }\n\n    int Plain()\n    {\n        return 1;\n    }\n}\n";
+    let back = format(cs, Style::Cs, "P").expect("format");
+    assert!(back.contains("private RandomNumberGenerator"), "{back}");
+    assert!(back.contains("protected static int"), "{back}");
+    assert!(back.contains("private float"), "{back}");
+    assert!(back.contains("public override void"), "{back}");
+    assert!(back.contains("private void"), "{back}");
+    assert!(back.contains("public int"), "{back}");
+}

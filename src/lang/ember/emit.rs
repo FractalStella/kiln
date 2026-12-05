@@ -647,8 +647,9 @@ fn cs_items(w: &mut W, items: &[Item]) {
                 let ty = v.ty.clone().filter(|t| t != ":=").map(|t| cty(&t)).unwrap_or_else(|| "var".into());
                 w.line(
                     &format!(
-                        "{}public {}{} {}",
+                        "{}{}{}{} {}",
                         cs_attrs(&v.annots, v.onready),
+                        cs_head(&v.mods),
                         if v.kind == VarKind::StaticVar { "static " } else { "" },
                         ty,
                         v.name
@@ -693,11 +694,15 @@ fn cs_items(w: &mut W, items: &[Item]) {
             }
             Item::Var(v) => {
                 w.src = v.line;
-                let kw = match v.kind {
-                    VarKind::Const => "public const ",
-                    VarKind::StaticVar => "public static ",
-                    VarKind::Var => "public ",
-                };
+                let kw = format!(
+                    "{}{}",
+                    cs_head(&v.mods),
+                    match v.kind {
+                        VarKind::Const => "const ",
+                        VarKind::StaticVar => "static ",
+                        VarKind::Var => "",
+                    }
+                );
                 w.line(&format!("{}{}{} {}{};", cs_attrs(&v.annots, v.onready), kw, cs_type(v), v.name, cs_value(v)), &v.trail, "//");
             }
             Item::Signal(s) => {
@@ -728,8 +733,9 @@ fn cs_items(w: &mut W, items: &[Item]) {
                 w.src = f.line;
                 w.line(
                     &format!(
-                        "{}public {}{} {}({})",
+                        "{}{}{}{} {}({})",
                         cs_attrs(&f.annots, false),
+                        cs_head(&f.mods),
                         if f.is_static { "static " } else { "" },
                         f.ret.as_deref().map(cty).unwrap_or_else(|| "var".into()),
                         f.name,
@@ -756,6 +762,15 @@ fn cs_items(w: &mut W, items: &[Item]) {
             Item::Tool | Item::ClassName(_) | Item::CsName(_) | Item::Extends(_) => {}
         }
     }
+}
+fn cs_head(mods: &[String]) -> String {
+    let access = mods.iter().any(|m| matches!(m.as_str(), "public" | "private" | "protected" | "internal"));
+    let mut out = if access { String::new() } else { "public ".to_string() };
+    for m in mods {
+        out.push_str(m);
+        out.push(' ');
+    }
+    out
 }
 fn cs_stmts(w: &mut W, body: &[Stmt]) {
     for s in body {

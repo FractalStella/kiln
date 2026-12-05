@@ -43,6 +43,7 @@ pub struct VarDecl {
     pub col: u32,
     pub trail: Option<String>,
     pub acc: Vec<Accessor>,
+    pub mods: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +64,7 @@ pub struct Func {
     pub line: u32,
     pub end_line: u32,
     pub col: u32,
+    pub mods: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
