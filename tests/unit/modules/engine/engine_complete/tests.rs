@@ -108,3 +108,18 @@ fn csharp_style_ember_keeps_method_suggestions_in_snake_case() {
     assert_eq!(out[0]["insert"], "move_and_slide()");
     assert_ne!(out[1]["insert"], "velocity");
 }
+
+#[test]
+fn engine_suggestions_for_own_members_use_the_written_names() {
+    let items = serde_json::json!([
+        {"display": "helper_method()", "insert": "helper_method()", "kind": 1},
+        {"display": "score_count", "insert": "score_count", "kind": 4},
+        {"display": "move_and_slide()", "insert": "move_and_slide()", "kind": 1}
+    ]);
+    let written: std::collections::HashMap<String, String> =
+        [("helper_method".to_string(), "HelperMethod".to_string()), ("score_count".to_string(), "scoreCount".to_string())].into_iter().collect();
+    let out = csharp_names(&own_names(&items, &written));
+    assert_eq!(out[0]["insert"], "HelperMethod()");
+    assert_eq!(out[1]["insert"], "scoreCount");
+    assert_eq!(out[2]["insert"], "move_and_slide()");
+}

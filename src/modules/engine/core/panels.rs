@@ -1019,7 +1019,7 @@ impl Engine {
         });
         if resp.drag_started() {
             let shown_path = if n["u"].as_bool() == Some(true) && path != "." { format!("%{name}") } else { path.clone() };
-            resp.dnd_set_drag_payload(super::types::NodeDrop { path: shown_path, name: name.clone(), class: class.clone() });
+            resp.dnd_set_drag_payload(super::types::NodeDrop { path: shown_path, name: name.clone(), class: class.clone(), from: path.clone() });
         }
         if !ui.is_rect_visible(rect) && !sel {
             if open {
@@ -1031,7 +1031,7 @@ impl Engine {
             return;
         }
         let pa = ui.painter();
-        let drop_hover = resp.dnd_hover_payload::<String>().is_some();
+        let drop_hover = resp.dnd_hover_payload::<String>().is_some() || resp.dnd_hover_payload::<super::types::NodeDrop>().is_some_and(|d| d.from != path);
         if sel || resp.hovered() || drop_hover {
             pa.rect_filled(
                 rect,
@@ -1249,8 +1249,10 @@ impl Engine {
         if resp.double_clicked() {
             acts.push(Act::StartRename(path.clone()));
         }
-        if resp.drag_started() && path != "." {
-            resp.dnd_set_drag_payload(path.clone());
+        if let Some(d) = resp.dnd_release_payload::<super::types::NodeDrop>() {
+            if d.from != "." && d.from != path && !path.starts_with(&format!("{}/", d.from)) {
+                acts.push(Act::Reparent(d.from.clone(), path.clone()));
+            }
         }
         if let Some(p) = resp.dnd_release_payload::<String>() {
             if p.starts_with("res://") || p.starts_with("part:") {

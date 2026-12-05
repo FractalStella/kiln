@@ -558,3 +558,22 @@ fn format_keeps_the_access_and_other_modifiers_as_written() {
     assert!(back.contains("private void"), "{back}");
     assert!(back.contains("public int"), "{back}");
 }
+
+#[test]
+fn own_members_are_suggested_as_written_in_the_csharp_style() {
+    let cs = "public partial class P : Node\n{\n    private int scoreCount;\n\n    public void HelperMethod()\n    {\n    }\n\n    public void doThing()\n    {\n        \n    }\n}\n";
+    let db = ide::Db::new();
+    let typed = |word: &str| {
+        let src = cs.replace("        \n    }\n}", &format!("        {word}\n    }}\n}}"));
+        let (_, items) = ide::complete(&src, Style::Cs, 10, 8 + word.len(), &db, &[]);
+        items.into_iter().map(|i| i.label).collect::<Vec<String>>()
+    };
+    let he = typed("He");
+    assert!(he.iter().any(|l| l == "HelperMethod") && !he.iter().any(|l| l == "helper_method"), "{he:?}");
+    let d = typed("do");
+    assert!(d.iter().any(|l| l == "doThing"), "{d:?}");
+    let sc = typed("sco");
+    assert!(sc.iter().any(|l| l == "scoreCount"), "{sc:?}");
+    let w = ide::written_names(cs);
+    assert_eq!(w.get("helper_method").map(String::as_str), Some("HelperMethod"));
+}

@@ -124,6 +124,7 @@ pub(crate) struct NodeDrop {
     pub path: String,
     pub name: String,
     pub class: String,
+    pub from: String,
 }
 
 pub(super) fn node_drop_text(drop: &NodeDrop, file: &std::path::Path, declare: bool) -> String {
