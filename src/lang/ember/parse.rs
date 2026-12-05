@@ -842,7 +842,11 @@ impl P {
                             if t.starts_with("Dictionary") {
                                 return Ok(Expr::Dict(vec![]));
                             }
-                            return Ok(Expr::Call(Box::new(Expr::Ident(t, Pos { line: k.line, col: k.col })), a));
+                            let at = Pos { line: k.line, col: k.col };
+                            if super::names::BUILTIN_TYPES.contains(&t.as_str()) || matches!(t.as_str(), "int" | "float" | "bool") {
+                                return Ok(Expr::Call(Box::new(Expr::Ident(t, at)), a));
+                            }
+                            return Ok(Expr::Call(Box::new(Expr::Member(Box::new(Expr::Ident(t, at)), "new".into(), at)), a));
                         }
                         if self.is_op("{") {
                             self.next();

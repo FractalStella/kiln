@@ -177,7 +177,12 @@ fn ex(e: &Expr, min: u8, st: Style) -> String {
                 format!("{}.{}", ex(b, 20, st), n)
             }
         }
-        Expr::Call(c, a) => format!("{}({})", ex(c, 20, st), a.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", ")),
+        Expr::Call(c, a) => match &**c {
+            Expr::Member(b, n, _) if st == Style::Cs && n == "new" && matches!(&**b, Expr::Ident(x, _) if x.starts_with(|ch: char| ch.is_uppercase())) => {
+                format!("new {}({})", ex(b, 20, st), a.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", "))
+            }
+            _ => format!("{}({})", ex(c, 20, st), a.iter().map(|x| ex(x, 0, st)).collect::<Vec<_>>().join(", ")),
+        },
         Expr::Index(a, i) => format!("{}[{}]", ex(a, 20, st), ex(i, 0, st)),
         Expr::Unary(o, a) => {
             if o == "not" {

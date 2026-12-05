@@ -536,3 +536,13 @@ fn valid_lambdas_and_null_ternaries_are_not_errors() {
         assert!(errors.is_empty(), "{src}\n{errors:?}");
     }
 }
+
+#[test]
+fn new_of_a_class_becomes_dot_new_and_builtins_stay_calls() {
+    let cs = "public partial class MathManager : Node\n{\n    private RandomNumberGenerator _rng;\n\n    public void _Ready()\n    {\n        _rng = new RandomNumberGenerator();\n        var v = new Vector2(1, 2);\n    }\n}\n";
+    let (gd, _) = compile(cs, Style::Cs).expect("compile");
+    assert!(gd.contains("RandomNumberGenerator.new()"), "{gd}");
+    assert!(gd.contains("Vector2(1, 2)") && !gd.contains("Vector2.new"), "{gd}");
+    let back = format(cs, Style::Cs, "MathManager").expect("format");
+    assert!(back.contains("new RandomNumberGenerator()"), "{back}");
+}
