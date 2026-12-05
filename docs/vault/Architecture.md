@@ -98,6 +98,8 @@ K = Kiln's own code that understands the language; L = Kiln, simple (keyword col
 | API docs | K | K | S | S | S | S | S | - |
 | Template | L | L | L | - | - | - | - | - |
 | Tests | - | L | L (Code) | - | - | - | - | - |
+GDScript as an S language (owner idea 2026-12-05): GDScript only runs inside Godot, and Godot ships a GDScript language server (completion, hover, signature, definition, references, rename, symbols) plus a debug adapter. A headless editor serves both: `godot --path <project> --editor --headless --lsp-port N --dap-port M`. Plan: one headless Godot per project replaces the separate lint process (`lint_worker`); GDScript goes through the shared server client like C#/Rust; Godot debugging can move from the Godot remote protocol (`engine/debug/dbg.rs`) to the same DAP client as Rust/Python. Keep in Kiln: Ember (needs its own parser to transpile), and the scene-aware checks in `lsp_engine.rs` (missing node paths, missing connections, cyclic preload) as extra checks on top. Check first: our Godot build answers with these flags; startup time; Ember C#-style features that rely on Kiln's GDScript tools (cursor mapping `cs_bridge`).
+
 Run and debug belong to what the build produces, not to the language (owner, 2026-12-05):
 
 | Runner | Run | Debug | Fed by |
