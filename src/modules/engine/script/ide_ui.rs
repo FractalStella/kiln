@@ -985,6 +985,7 @@ impl Engine {
             edit_id: Some(id),
             lang_override: Some(lang),
             spelling: if prefs.spell_check && code { super::code_extras::spelling_marks(&ctx, &f.text, style) } else { vec![] },
+            found: f.find.as_ref().map(|fb| crate::ui::code::find::find_all(&f.text, &fb.q)).unwrap_or_default(),
             ..Default::default()
         };
         let view_prefs = widget::ViewPrefs {
