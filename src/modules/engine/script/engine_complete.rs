@@ -60,7 +60,7 @@ pub(crate) struct CompleteState {
 pub(super) fn csharp_names(items: &Value) -> Value {
     let mut out = items.clone();
     for item in out.as_array_mut().into_iter().flatten() {
-        if matches!(item["kind"].as_i64(), Some(1..=4)) {
+        if matches!(item["kind"].as_i64(), Some(2..=4)) {
             for key in ["display", "insert"] {
                 if let Some(name) = item[key].as_str() {
                     let split = name.find(['(', ')']).unwrap_or(name.len());
@@ -391,7 +391,7 @@ impl Engine {
         }
         let own = self.project().map(|p| super::code_tools::read_snippets(&p)).unwrap_or_default();
         let Some(file) = self.open_files.iter_mut().find(|file| file.path == target.path) else { return };
-        if hash_of(&file.text) != target.hash || file.cursor != target.cursor {
+        if hash_of(&file.text) != target.hash || file.cursor != target.cursor || file.comp_shut == Some((target.hash, target.cursor)) {
             return;
         }
         let prefix: String = file.text.chars().skip(target.start).take(target.cursor.saturating_sub(target.start)).collect();
@@ -414,12 +414,15 @@ impl Engine {
     }
 
     fn rust_completion(&mut self, target: &CompleteTarget) {
-        let Some((text, style, cursor)) =
-            self.open_files.iter().find(|file| file.path == target.path).map(|file| (file.text.clone(), Self::style_of(file), file.cursor))
+        let Some((text, style, cursor, shut)) = self
+            .open_files
+            .iter()
+            .find(|file| file.path == target.path)
+            .map(|file| (file.text.clone(), Self::style_of(file), file.cursor, file.comp_shut))
         else {
             return;
         };
-        if hash_of(&text) != target.hash || cursor != target.cursor {
+        if hash_of(&text) != target.hash || cursor != target.cursor || shut == Some((target.hash, target.cursor)) {
             return;
         }
         let (line, column) = line_col(&text, cursor);

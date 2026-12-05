@@ -208,6 +208,7 @@ pub(super) struct OpenFile {
     pub lint_at: Instant,
     pub map: Vec<u32>,
     pub comp: Option<Comp>,
+    pub comp_shut: Option<(u64, usize)>,
     pub goto: Option<(usize, usize)>,
     pub find: Option<FindBar>,
     pub outline: bool,

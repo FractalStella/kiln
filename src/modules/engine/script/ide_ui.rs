@@ -236,6 +236,7 @@ impl Engine {
             lint_at: Instant::now() - Duration::from_secs(5),
             map: vec![],
             comp: None,
+            comp_shut: None,
             goto: None,
             find: None,
             outline: false,
@@ -1394,6 +1395,7 @@ impl Engine {
             }
             if kc(ctx, Modifiers::NONE, Key::Escape) {
                 f.comp = None;
+                f.comp_shut = Some((hash_of(&f.text), f.cursor));
                 return true;
             }
             if kc(ctx, Modifiers::NONE, Key::Enter) || kc(ctx, Modifiers::NONE, Key::Tab) {
