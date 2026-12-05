@@ -1,6 +1,6 @@
 # Pose
 
-- Tab ids: `pose`
+- Tab ids: `pose` (a tab in the Model workspace)
 - Source: src/modules/pose.rs
 - Reference apps: Magic Poser, DesignDoll, Clip Studio 3D
 - See [[Design system]] · [[Workflow]] · [[Kiln]]

@@ -1,6 +1,6 @@
 # Rooms
 
-- Tab ids: `rooms`
+- Tab ids: `rooms` (a tab in the Model workspace)
 - Source: src/modules/rooms.rs
 - Reference apps: Sims build mode, Sweet Home 3D, Planner 5D
 - See [[Design system]] · [[Workflow]] · [[Kiln]]

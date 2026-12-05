@@ -1,6 +1,6 @@
 # Model
 
-- Tab ids: `model (+ build tab internals)`
+- Tab ids: `model` (the Model workspace also holds the `pose` and `rooms` tabs; Animate is a mode of `model`)
 - Source: src/modules/scene3d.rs + src/modules/scene3d/*
 - Reference apps: Blender 4
 - See [[Design system]] · [[Workflow]] · [[Kiln]]

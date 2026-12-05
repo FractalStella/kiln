@@ -1,6 +1,6 @@
 # Foley
 
-- Tab ids: `foley`
+- Tab ids: `foley` (a tab in the Audio workspace)
 - Source: src/modules/foley.rs (uses `src/modules/studio/kit.rs` widgets and `studio::rec::Recorder`)
 - Reference apps: Soundly, Splice
 - See [[Design system]] · [[Workflow]] · [[Kiln]]

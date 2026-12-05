@@ -4,7 +4,7 @@
 - File tree toolbar: five coloured icon buttons; folder and file menus include Open in the file explorer and Open a terminal here.
 - See [[Modules/Ember]] (language + IDE behaviour), [[Modules/Engine]].
 
-## Shortcuts (ide_ui.rs `editor_keys`, code_extras.rs `multi_caret_keys`)
+## Shortcuts (shared core `lang::ide` `Ide::keys`; Forge `engine/script/ide_ui.rs` `editor_keys`; multi-caret `ui/code/carets.rs` `caret_keys`)
 | Keys | What | Where |
 |---|---|---|
 | Ctrl+S | save | EditorAct::Save |

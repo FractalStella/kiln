@@ -1,6 +1,6 @@
 # Level
 
-- Tab ids: `level, world`
+- Tab ids: `level`
 - Source: src/modules/scene3d.rs (level mode), src/modules/world.rs
 - Reference apps: TrenchBroom, Hammer, Godot environment
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
@@ -10,7 +10,7 @@ Brush tools left, 3D/2D views, texture browser, entity/env inspector; primary: E
 
 ## Code map
 - `level` = `BuildTab` with `Kind::Level` (see [[Model]] code map; `Kind::allows` hides the Model-only tools). Level defaults the shelf to Textures and the primary reads "Export to Godot/Unity" with the bundle first in its menu.
-- `world` = `src/modules/world.rs`: `WorldTab`, `top_bar` (Preset, Camera, View | Export), `env_panel` (Fog, Volumetric fog, Sky, Ambient + Sun, Post, All engine settings), `export` (bundle / env .tres), `select`, preview in `world/preview.rs`.
+- World settings are no longer a tab: they sit in the Scene side tab of Model/Level (`scene3d/panels.rs` `env_panel`, Environment section). `src/modules/world.rs` keeps `presets`, `env_ui` (Fog, Volumetric fog, Sky, Ambient + Sun, Post, All engine settings) and `save_env_only` (env .tres); preview and demo scene in `world/preview.rs`.
 
 ## Layout
 - Level (TrenchBroom / Hammer): header [Object | Edit] + menus | Snap, grid, Import…, **Export to Godot**; brush tool column left (select/block/room, transform, extrude/knife/hole/merge, collider/fog/light/camera, texture faces/UV); outliner + Object / Texture / Scene tabs right; Textures / Shapes shelf under the view.
