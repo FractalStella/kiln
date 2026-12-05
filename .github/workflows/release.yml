@@ -22,6 +22,24 @@ jobs:
           gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program built by CI for Kiln $VER"
           7z a kiln-blender-scripts.zip ./tools/blender
           gh release upload "build-$VER" kiln-windows-x86_64.exe kiln-blender-scripts.zip --clobber
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - name: Attach the program to a release of this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp target/release/kiln-rs kiln-linux-x86_64
+          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Programs built by CI for Kiln $VER" || true
+          gh release upload "build-$VER" kiln-linux-x86_64 --clobber
   engine-windows:
     runs-on: windows-latest
     steps:

@@ -11,3 +11,4 @@ Checked against the code on 2026-12-03.
 - Tests missing: an e2e test for retexture (reimport a sprite with unsaved node edits, nodes stay).
 - PureRef import (Ref): drawings (strokes), note text colours, backgrounds and fonts, animated GIF playback state and PureRef 1.x boards are not imported (drawings and missing pictures are reported). Notes rotate as boxes but their text is drawn unrotated.
 - Not hand-tested, only compiled and rendered headless: see Brain/Now.md "Not hand-tested".
+- CI (`.github/workflows/ci.yml`, Linux job in `release.yml`, 2026-12-05): written, YAML checked, never run. First run will show missing system libraries or GPU tests failing on software Vulkan (mesa lavapipe).
