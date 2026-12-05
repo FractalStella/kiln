@@ -1330,11 +1330,11 @@ impl Tab for Scenes {
     }
 }
 
-const COMMON_GD: &str = include_str!("../../assets/godot/kiln_scenes_common.gd");
+const COMMON_GD: &str = include_str!("../../engine/export/kiln_scenes_common.gd");
 
-const MENU_GD: &str = include_str!("../../assets/godot/kiln_scene_menu.gd");
+const MENU_GD: &str = include_str!("../../engine/export/kiln_scene_menu.gd");
 
-const VIEWER_GD: &str = include_str!("../../assets/godot/kiln_scene_viewer.gd");
+const VIEWER_GD: &str = include_str!("../../engine/export/kiln_scene_viewer.gd");
 
 #[cfg(test)]
 #[path = "../../tests/unit/modules/scenes/tests.rs"]

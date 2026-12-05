@@ -9,7 +9,7 @@
 - Parallel builds: the Windows cross build can run next to the Linux build in a second target dir (`target-win`, reflink-copied from `target/x86_64-pc-windows-gnullvm`).
 
 ## Godot docs at build time
-`build.rs` generates Godot's API lists and class reference (`OUT_DIR/godot_api/`) from Godot 4.7's doc XML. It looks in `KILN_GODOT_SRC`, else `../godot-src`, else `target/godot-docs` (fill it with `tools/fetch_godot_docs.sh`). It warns if the docs are not 4.7.
+`build.rs` generates Godot's API lists and class reference (`OUT_DIR/godot_api/`) from Godot 4.7's doc XML, and Forge's node icon atlas (`OUT_DIR/godot_icons/`, 32 px cells, 32 per row) from Godot's editor icon SVGs (resvg). It looks in `KILN_GODOT_SRC`, else `../godot-src`, else `target/godot-docs` (fill it with `tools/fetch_godot_docs.sh`). It warns if the docs are not 4.7.
 
 ## CI (GitHub Actions)
 - `ci.yml`: every push to master, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.

@@ -3,8 +3,8 @@ use eframe::egui::{Color32, Rect, TextureHandle, TextureOptions};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-const ATLAS: &[u8] = include_bytes!("../../../../assets/godot_icons/atlas.png");
-const NAMES: &str = include_str!("../../../../assets/godot_icons/names.txt");
+const ATLAS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/godot_icons/atlas.png"));
+const NAMES: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_icons/names.txt"));
 const COLS: usize = 32;
 
 struct Atlas {

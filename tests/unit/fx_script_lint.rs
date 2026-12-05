@@ -62,7 +62,7 @@ fn e2e_every_generated_script_compiles_in_the_engine() {
     std::fs::create_dir_all(addon.join("example")).unwrap();
     std::fs::write(project.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"check\"\n").unwrap();
     let mut scripts: Vec<String> = vec![];
-    for (from, to) in [("assets/godot", project.clone()), ("src/modules/dialogue/addon", addon.clone())] {
+    for (from, to) in [("engine/export", project.clone()), ("src/modules/dialogue/addon", addon.clone())] {
         for entry in std::fs::read_dir(root.join(from)).unwrap().flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if !name.ends_with(".gd") {
