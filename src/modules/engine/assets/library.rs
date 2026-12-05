@@ -89,6 +89,41 @@ pub(super) fn glob_match(pattern: &str, text: &str) -> bool {
     wild(&pattern_lower.chars().collect::<Vec<char>>(), &subject.chars().collect::<Vec<char>>())
 }
 
+pub(super) fn generated_parent(path: &Path) -> Option<PathBuf> {
+    let kn: PathBuf = path.with_extension("kn");
+    (path.extension().is_some_and(|e| e == "gd") && kn.is_file()).then_some(kn)
+}
+
+pub(super) fn nest_generated(files: Vec<Entry>, open: &std::collections::BTreeSet<PathBuf>) -> Vec<Entry> {
+    let parents: std::collections::BTreeSet<PathBuf> =
+        files.iter().filter(|e| e.path.as_ref().is_some_and(|p| p.extension().is_some_and(|x| x == "kn"))).filter_map(|e| e.path.clone()).collect();
+    let (mut kids, mut rest): (Vec<Entry>, Vec<Entry>) =
+        files.into_iter().partition(|e| e.path.as_deref().and_then(generated_parent).is_some_and(|kn| parents.contains(&kn)));
+    let mut out: Vec<Entry> = Vec::with_capacity(rest.len() + kids.len());
+    for mut entry in rest.drain(..) {
+        let own: Option<PathBuf> = entry.path.clone();
+        let mine: Vec<Entry> = match &own {
+            Some(p) if parents.contains(p) => {
+                let (take, keep): (Vec<Entry>, Vec<Entry>) =
+                    kids.drain(..).partition(|k| k.path.as_deref().and_then(generated_parent).as_ref() == Some(p));
+                kids = keep;
+                take
+            }
+            _ => vec![],
+        };
+        entry.kids = mine.len();
+        let show: bool = own.as_ref().is_some_and(|p| open.contains(p));
+        out.push(entry);
+        if show {
+            out.extend(mine.into_iter().map(|mut k| {
+                k.nested = true;
+                k
+            }));
+        }
+    }
+    out
+}
+
 #[derive(Clone)]
 pub(crate) struct Entry {
     payload: String,
@@ -99,6 +134,8 @@ pub(crate) struct Entry {
     path: Option<PathBuf>,
     class: FileClass,
     hot: bool,
+    kids: usize,
+    nested: bool,
 }
 
 fn first_text(value: &Value, keys: &[&str]) -> Option<String> {
@@ -649,6 +686,8 @@ impl Engine {
                     path: None,
                     class: FileClass::Other,
                     hot,
+                    kids: 0,
+                    nested: false,
                 });
             }
             return entries;
@@ -674,6 +713,8 @@ impl Engine {
                         path: None,
                         class: FileClass::Other,
                         hot: false,
+                        kids: 0,
+                        nested: false,
                     });
                 }
             } else {
@@ -696,6 +737,8 @@ impl Engine {
                         path: None,
                         class: FileClass::Other,
                         hot,
+                        kids: 0,
+                        nested: false,
                     });
                 }
             }
@@ -790,6 +833,8 @@ impl Engine {
                 path: Some(path.clone()),
                 class,
                 hot,
+                kids: 0,
+                nested: false,
             });
         }
         for (name, count) in folders {
@@ -803,6 +848,8 @@ impl Engine {
                 path: Some(path),
                 class: FileClass::Folder,
                 hot: false,
+                kids: 0,
+                nested: false,
             });
         }
         match self.xf.x.lib.sort {
@@ -810,6 +857,7 @@ impl Engine {
             2 => files.sort_by_cached_key(|entry| std::cmp::Reverse(entry.path.as_deref().map(super::libx::modified))),
             _ => files.sort_by_cached_key(|entry| entry.title.to_lowercase()),
         }
+        let files: Vec<Entry> = nest_generated(files, &self.xf.x.lib.gen_open);
         entries.extend(files);
         entries
     }
@@ -1319,6 +1367,37 @@ impl Engine {
                                 let dot: Pos2 =
                                     if grid { rect.right_top() + vec2(-8.0, 8.0) } else { rect.right_center() + vec2(-9.0, 0.0) };
                                 painter.circle_filled(dot, 3.5, theme::EMBER);
+                            }
+                            if entry.nested {
+                                let x: f32 = rect.left() + 2.0;
+                                let stroke = egui::Stroke::new(1.2, theme::BONE3);
+                                painter.line_segment([pos2(x, rect.top() + 2.0), pos2(x, rect.center().y)], stroke);
+                                painter.line_segment([pos2(x, rect.center().y), pos2(x + 5.0, rect.center().y)], stroke);
+                            }
+                            if entry.kids > 0 {
+                                let at: Pos2 = if grid {
+                                    rect.left_top() + vec2(12.0, 12.0)
+                                } else {
+                                    let sub_w: f32 = painter.layout_no_wrap(entry.sub.clone(), FontId::proportional(11.0), theme::BONE3).size().x;
+                                    rect.right_center() + vec2(-8.0 - (rect.width() * 0.4).min(240.0).min(sub_w) - 16.0 - if entry.hot { 14.0 } else { 0.0 }, 0.0)
+                                };
+                                let ar: Rect = Rect::from_center_size(at, vec2(18.0, 18.0));
+                                let open_now: bool = entry.path.as_ref().is_some_and(|p| self.xf.x.lib.gen_open.contains(p));
+                                let arrow = ui
+                                    .interact(ar, ui.id().with(("gen_arrow", &entry.payload)), egui::Sense::click())
+                                    .on_hover_text(if open_now { "Hide the generated files" } else { "Show the generated files (.gd made from this script)" });
+                                if arrow.hovered() {
+                                    painter.rect_filled(ar, 4.0, theme::INK3);
+                                }
+                                super::icons::paint(&ctx, &painter, ar.shrink(1.0), if open_now { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" }, theme::BONE2);
+                                if arrow.clicked() {
+                                    if let Some(p) = &entry.path {
+                                        let set = &mut self.xf.x.lib.gen_open;
+                                        if !set.remove(p) {
+                                            set.insert(p.clone());
+                                        }
+                                    }
+                                }
                             }
                             response.widget_info(|| {
                                 egui::WidgetInfo::labeled(
