@@ -757,6 +757,7 @@ impl Engine {
         let warns = f.diags.len() - errs;
         let (mut do_save, mut do_format, mut do_convert, mut do_find, mut do_goline, mut do_outline) =
             (false, false, false, false, false, false);
+        let mut show_gd: bool = false;
         let paused = self.paused.is_some();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -803,6 +804,11 @@ impl Engine {
                 }
                 if theme::quiet_button(ui, "Find", "Ctrl+F").clicked() {
                     do_find = true;
+                }
+                if f.kind == FKind::Kn
+                    && theme::quiet_button(ui, "GDScript", "See the GDScript made from this file (read-only)").clicked()
+                {
+                    show_gd = true;
                 }
                 let mut outline_on: bool = f.outline;
                 if theme::chip_toggle(ui, &mut outline_on, "Outline").on_hover_text("Show the symbols of this script").clicked() {
@@ -869,6 +875,9 @@ impl Engine {
         }
         if do_goline {
             acts.push(Act::Dlg(Dlg::GotoLine(String::new())));
+        }
+        if show_gd {
+            acts.push(Act::OpenFile(f.path.with_extension("gd")));
         }
         if do_outline {
             f.outline = !f.outline;
