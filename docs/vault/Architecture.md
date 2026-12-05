@@ -82,8 +82,7 @@ K = Kiln's own code that understands the language; L = Kiln, simple (keyword col
 | Feature | Ember | GD | C# | Rust | Py | C++ | JS/TS | Sh |
 |---|---|---|---|---|---|---|---|---|
 | Colours | K | K | L | L | L | L | L | L |
-| Build | K (transpile) | - | L | L | - | - | - | - |
-| Run | L (Godot) | L (Godot) | L | L | L | - | L | L |
+| Builds to | GDScript (K) | Godot | .NET (L) | Native (L) | Script | Native (-) | Script | Script |
 | Checks | K+S | K+S | S | S | S | S | S | - |
 | Completion | K | K | S | S | S | S | S | - |
 | Hover | K | K | S | S | S | S | S | - |
@@ -98,8 +97,17 @@ K = Kiln's own code that understands the language; L = Kiln, simple (keyword col
 | GD<->C# style | K | K | - | - | - | - | - | - |
 | API docs | K | K | S | S | S | S | S | - |
 | Template | L | L | L | - | - | - | - | - |
-| Debugger | S+K | S | S (Code) | S | S | - | - | - |
 | Tests | - | L | L (Code) | - | - | - | - | - |
+Run and debug belong to what the build produces, not to the language (owner, 2026-12-05):
+
+| Runner | Run | Debug | Fed by |
+|---|---|---|---|
+| Native | L (exe) | S (lldb-dap) | Rust; C++ missing |
+| .NET | L (dotnet) | S (netcoredbg), Code only today | C# |
+| Script | L (python, node, sh) | S (Python only) | Python, JS/TS, shell |
+| Godot | L (play) | S (Godot remote) + K line map for Ember | GDScript, Ember via GDScript |
+
+Design: `Language::build(file) -> Output`, `enum Output { Native, DotNet, Script, Godot }` (closed set), `trait Runner { run, debug }`, `runner_for(&Output)` picks it. A transpiled language hands its result to the target language's build; the line map travels with the Output so errors and breakpoints point at the source. New language = build step only; new output kind = one Runner.
 Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember debugging maps lines back (K). Kiln's own Ember tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
 
 ### 3D (into `gfx3d`)
