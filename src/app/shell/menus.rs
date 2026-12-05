@@ -4,7 +4,7 @@ impl Shell {
     pub(super) fn open_about(&mut self) {
         use std::io::Read;
         let mut text = String::new();
-        let _ = flate2::read::GzDecoder::new(&include_bytes!("../../../assets/third_party.txt.gz")[..]).read_to_string(&mut text);
+        let _ = flate2::read::GzDecoder::new(&include_bytes!(concat!(env!("OUT_DIR"), "/third_party.txt.gz"))[..]).read_to_string(&mut text);
         self.about = Some(text.lines().map(String::from).collect());
     }
 

@@ -1,0 +1,3 @@
+C LIBRARIES BUILT INTO KILN
+===========================
+SQLite (https://sqlite.org) is in the public domain. libgit2, libssh2 and OpenSSL are covered by the licences below. libgit2 is GPL version 2 with a linking exception, which lets programs under other licences link it.

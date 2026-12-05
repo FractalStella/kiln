@@ -13,3 +13,6 @@ Everything that runs inside Godot (Forge's engine), shipped with Kiln.
 - `export/`: scripts Kiln writes into exported Godot projects: Scenes title menu and viewer (`kiln_scene_*.gd`, `src/modules/scenes.rs`), Level entities and test player (`scene3d/entities.rs`, `play.rs`), Rig import fix and effect runner (`kiln_rig_import.gd`, `kiln_fx.gd`, `formats/export/godot_out.rs`).
 - `kit/`: the Kiln Kit, GDScript game systems (save, events, maps, quests, VN, battle...) copied into games as an addon (`src/modules/engine/core/hub.rs`). See [[Modules/Kit]].
 Parse checks: `tools/gdcheck.sh` (host, tools), `tools/kitcheck.sh` (kit).
+
+## `assets/` (in review)
+- `licenses/`: licence texts for bundled art and fonts (`OFL.txt`, `Inter-LICENSE.txt`, `KilnIcons-OFL.txt`, `NOTICE.txt`) and the fixed text of the credits list (`credits.txt`, `c_libraries.txt`). `build.rs` builds the About credits from them plus every crate's licence.
