@@ -99,13 +99,13 @@ fn snippets_appear_at_the_start_of_a_line_with_its_indent() {
 }
 
 #[test]
-fn csharp_style_ember_keeps_method_suggestions_in_snake_case() {
+fn csharp_style_ember_offers_godot_methods_in_csharp_style() {
     let items = serde_json::json!([
         {"display": "move_and_slide()", "insert": "move_and_slide()", "kind": 1},
         {"display": "velocity", "insert": "velocity", "kind": 4}
     ]);
     let out = csharp_names(&items);
-    assert_eq!(out[0]["insert"], "move_and_slide()");
+    assert_eq!(out[0]["insert"], "MoveAndSlide()");
     assert_ne!(out[1]["insert"], "velocity");
 }
 
@@ -121,5 +121,5 @@ fn engine_suggestions_for_own_members_use_the_written_names() {
     let out = csharp_names(&own_names(&items, &written));
     assert_eq!(out[0]["insert"], "HelperMethod()");
     assert_eq!(out[1]["insert"], "scoreCount");
-    assert_eq!(out[2]["insert"], "move_and_slide()");
+    assert_eq!(out[2]["insert"], "MoveAndSlide()");
 }

@@ -80,7 +80,7 @@ pub(super) fn own_names(items: &Value, written: &std::collections::HashMap<Strin
 pub(super) fn csharp_names(items: &Value) -> Value {
     let mut out = items.clone();
     for item in out.as_array_mut().into_iter().flatten() {
-        if item["own"] != Value::Bool(true) && matches!(item["kind"].as_i64(), Some(2..=4)) {
+        if item["own"] != Value::Bool(true) && matches!(item["kind"].as_i64(), Some(1..=4)) {
             for key in ["display", "insert"] {
                 if let Some(name) = item[key].as_str() {
                     let split = name.find(['(', ')']).unwrap_or(name.len());

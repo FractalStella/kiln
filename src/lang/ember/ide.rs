@@ -723,8 +723,8 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                         continue;
                     }
                     items.push(Item2 {
-                        label: m.n.to_string(),
-                        insert: format!("{}(", m.n),
+                        label: pas(&m.n),
+                        insert: format!("{}(", pas(&m.n)),
                         detail: format!(
                             "{}({}){} · {}",
                             m.n,
@@ -804,7 +804,7 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                         "duplicate",
                         "slice",
                     ] {
-                        items.push(Item2 { label: m.to_string(), insert: format!("{}(", m.to_string()), detail: format!("Array.{m}()"), kind: 'f' });
+                        items.push(Item2 { label: pas(m), insert: format!("{}(", pas(m)), detail: format!("Array.{m}()"), kind: 'f' });
                     }
                 }
                 if t == "String" {
@@ -831,12 +831,12 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
                         "trim_prefix",
                         "trim_suffix",
                     ] {
-                        items.push(Item2 { label: m.to_string(), insert: format!("{}(", m.to_string()), detail: format!("String.{m}()"), kind: 'f' });
+                        items.push(Item2 { label: pas(m), insert: format!("{}(", pas(m)), detail: format!("String.{m}()"), kind: 'f' });
                     }
                 }
                 if t == "Dictionary" {
                     for m in ["has", "keys", "values", "get", "erase", "size", "clear", "is_empty", "merge", "duplicate", "get_or_add"] {
-                        items.push(Item2 { label: m.to_string(), insert: format!("{}(", m.to_string()), detail: format!("Dictionary.{m}()"), kind: 'f' });
+                        items.push(Item2 { label: pas(m), insert: format!("{}(", pas(m)), detail: format!("Dictionary.{m}()"), kind: 'f' });
                     }
                 }
             }
@@ -864,7 +864,7 @@ pub fn complete(src: &str, style: Style, line: usize, col: usize, db: &Db, extra
         }
         push_members(&syms.extends, false, &mut items);
         for (f, d) in BUILTIN_FUNCS {
-            items.push(Item2 { label: f.to_string(), insert: format!("{}(", f), detail: d.to_string(), kind: 'f' });
+            items.push(Item2 { label: pas(f), insert: format!("{}(", f), detail: d.to_string(), kind: 'f' });
         }
         for k in if style == Style::Gd { KEYWORDS_GD } else { KEYWORDS_CS } {
             items.push(Item2 { label: k.to_string(), insert: k.to_string(), detail: "keyword".into(), kind: 'k' });
