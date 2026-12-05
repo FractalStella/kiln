@@ -70,6 +70,8 @@ enum Build {
 - Pipeline: `lang::build::resolve(file)` follows `Transpiled` until it reaches Source/Compiled/Hosted. Ember's `emit::gd`/`emit::cs` already return a line map (`Vec<u32>`): errors, breakpoints and stack frames from the later stage are mapped back through it, so the user always sees their own lines.
 - `build` takes the project because the target can depend on it (Ember to GDScript or C# per project; Forge C# is Hosted, a plain csproj is Compiled).
 - Code and Forge both ask the registry; their per-language `match ext` code goes away. Code vs Forge rows above become "implement for the trait once".
+- **One folder per language (owner, 2026-12-05):** to change a language you look in one place only. `lang/language/<name>/` holds its parser, colours, checks, completion, transpiler, template and docs. Nothing outside it names the language; the rest of Kiln only calls the trait.
+- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Forge `engine/script/ide_ui.rs` (28 refs), `engine_complete.rs` (C#-style cursor mapping), `scripts.rs`, `engine/host/engine_lint.rs` (compile + lint), `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
 - Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
 
 ### 3D (into `gfx3d`)
