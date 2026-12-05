@@ -3,7 +3,7 @@ use super::settings::{ACTIONS, NavStyle};
 use super::*;
 use eframe::egui::RichText;
 
-const GUIDE: &str = include_str!("../../../../docs/USER_GUIDE.md");
+const GUIDE: &str = include_str!("../../../../docs/user/USER_GUIDE.md");
 
 fn mouse_lines(style: NavStyle) -> [(&'static str, &'static str); 6] {
     match style {

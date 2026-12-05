@@ -903,7 +903,7 @@ fn build() -> Docs {
             classes.insert(c.name.clone(), c);
         }
     }
-    let mut entries = parse_entries(include_str!("../../../assets/docs/ember.txt"));
+    let mut entries = parse_entries(include_str!("../../../docs/user/ember.txt"));
     entries.extend(super::docs_generated_entries());
     let mut by_id = HashMap::new();
     for (i, e) in entries.iter().enumerate() {
