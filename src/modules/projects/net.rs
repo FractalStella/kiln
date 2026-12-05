@@ -248,9 +248,13 @@ fn arrived(repo: &Repository, from: git2::Oid, to: git2::Oid) -> String {
     let team = crate::team::load();
     let mut people: Vec<String> = vec![];
     let mut count = 0;
+    let mut newest: String = String::new();
     for id in walk.flatten().take(500) {
         count += 1;
         let Ok(c) = repo.find_commit(id) else { continue };
+        if newest.is_empty() {
+            newest = c.summary().unwrap_or("").trim().to_string();
+        }
         let (name, email) = (c.author().name().unwrap_or("").to_string(), c.author().email().unwrap_or("").to_string());
         let who = team.who(&email).or_else(|| team.who(&name)).map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
         if !people.contains(&who) {
@@ -260,8 +264,19 @@ fn arrived(repo: &Repository, from: git2::Oid, to: git2::Oid) -> String {
     if count == 0 {
         return String::new();
     }
+    arrived_text(count, &people, &newest)
+}
+
+pub fn arrived_text(count: usize, people: &[String], newest: &str) -> String {
     let s = if count == 1 { "" } else { "s" };
-    format!("{count} commit{s} from {}", people.join(", "))
+    let mut out = format!("{count} commit{s} from {}", people.join(", "));
+    if !newest.is_empty() {
+        out.push_str(&format!(": \"{newest}\""));
+        if count > 1 {
+            out.push_str(&format!(" (+{} more)", count - 1));
+        }
+    }
+    out
 }
 
 pub struct Shelved {
@@ -684,3 +699,7 @@ pub fn run(cmd: &mut Command, log: &(dyn Fn(String) + Sync)) -> Result<(), Strin
     let st = ch.wait().map_err(|x| x.to_string())?;
     if st.success() { Ok(()) } else { Err(format!("Stopped with {st}")) }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/modules/projects/net/tests.rs"]
+mod tests;

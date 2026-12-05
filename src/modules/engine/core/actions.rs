@@ -156,7 +156,12 @@ impl Engine {
                     self.xf.x.anim_stale = true;
                 }
             }
-            Act::OpenScene(p) => self.open_scene(p),
+            Act::OpenScene(p) => {
+                if self.xf.station == forge::Station::Code {
+                    self.xf.station = forge::Station::Stage;
+                }
+                self.open_scene(p)
+            }
             Act::SetMainScene(p) => self.set_main_scene(&p),
             Act::PlayPath(p) => self.play(Some(p)),
             Act::NewScript(attach) => self.open_new_script(attach),

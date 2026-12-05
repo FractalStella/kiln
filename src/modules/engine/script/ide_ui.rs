@@ -785,7 +785,8 @@ impl Engine {
                 if theme::quiet_button(ui, "Find", "Ctrl+F").clicked() {
                     do_find = true;
                 }
-                if theme::quiet_button(ui, "Outline", "Show the symbols of this script").clicked() {
+                let mut outline_on: bool = f.outline;
+                if theme::chip_toggle(ui, &mut outline_on, "Outline").on_hover_text("Show the symbols of this script").clicked() {
                     do_outline = true;
                 }
                 if code && !cs {
