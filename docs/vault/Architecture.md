@@ -74,6 +74,28 @@ enum Build {
 - Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Forge `engine/script/ide_ui.rs` (28 refs), `engine_complete.rs` (C#-style cursor mapping), `scripts.rs`, `engine/host/engine_lint.rs` (compile + lint), `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
 - Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
 
+### Features per language (survey 2026-12-05)
+Ember (`.kn`) has two syntaxes. GD-style is GDScript itself (plain `.gd` files go through the same Ember tools); C#-style is turned into GDScript. Steps: lex -> parse -> (C#-style only) lower -> rename PascalCase API names to snake_case (`names.rs`) -> emit GDScript + line map -> Godot checks and runs it.
+
+| Feature | Ember | GD | C# | Rust | Py | C++ | TS/JS | Sh |
+|---|---|---|---|---|---|---|---|---|
+| Colours | own | own | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Build | transpile | engine | dotnet | cargo | - | - | - | - |
+| Run | Forge play | Forge play | ✓ | ✓ | ✓ | - | node | sh |
+| Checks | own (types, strict, 13 warnings) + Godot | own + Godot | server | server | server | server | server | - |
+| Completion/hover/signature | own | own | server | server | server | server | server | - |
+| Definition/references | own | own | server (+implementations, callers) | server | server | server | server | - |
+| Rename/quick fixes | - | - | server | server | server | server | server | - |
+| Format | own | own | server | server | server | server | server | - |
+| Outline | own | own | server | server | server | server | server | - |
+| Case convert (Pascal <-> snake) | ✓ | - | - | - | - | - | - | - |
+| Convert GD <-> C# style | ✓ | ✓ | - | - | - | - | - | - |
+| API docs | Godot docs | Godot docs | hover only | hover | hover | hover | hover | - |
+| New-file template | Forge | Forge | Code | - | - | - | - | - |
+| Debugger | Godot (lines mapped back) | Godot | Code only (netcoredbg); not Forge | lldb-dap | Python | - | - | - |
+| Tests | - | Forge (`test_*.gd`) | Code (dotnet test) | - | - | - | - | - |
+"own" = Kiln's own code (`lang/ember`, also served as a language server to outside editors by `lsp_engine.rs`). "server" = an outside language server through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`; rust-analyzer, clangd, pyright-style, typescript). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
+
 ### 3D (into `gfx3d`)
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
 - Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`engine/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
