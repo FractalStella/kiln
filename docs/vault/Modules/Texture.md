@@ -1,7 +1,7 @@
 # Texture
 
 - Tab ids: `generate, patterns, shaders, nodes`
-- Source: src/modules/generate.rs, patterns.rs, patterns_hd.rs, shaders.rs + shaders/, nodes.rs
+- Source: src/modules/generate.rs, patterns.rs, patterns/hd.rs, shaders.rs + shaders/, nodes.rs
 - Reference apps: Substance Designer, Material Maker
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 

@@ -54,7 +54,7 @@ Examples: `tests/input/paint_stroke.json` (new texture, two strokes, undo/redo),
 - Effects match Kiln in Compatibility and Forward+ / Mobile (the display plane decodes the passes from display to linear light there); in Forward+ translucent layers of the model itself blend in linear light, so they look slightly stronger.
 
 ## Engines (Godot / Unity)
-The rail's EXPORT FOR dropdown (`prefs.engine`, per computer, not per project) picks what exports target: Godot, Unity (URP) or Unity (Built-in). See `src/unity/`.
+The rail's EXPORT FOR dropdown (`prefs.engine`, per computer, not per project) picks what exports target: Godot, Unity (URP) or Unity (Built-in). See `src/services/unity/`.
 - Unity exports are a plain `.glb` (needs the `com.unity.cloud.gltfast` package; the editor scripts offer to install it) plus `<name>.kiln.json`. `pkg/KilnBuilder.cs`, installed to `Assets/Kiln`, turns the JSON into prefabs, materials and clips through Unity's own API. Components live in files named after their class, or Unity loses them from prefabs.
 - Shaders are written once in Godot's language: `unity/shader.rs` translates Kiln's `spatial` and Screen FX output to ShaderLab/HLSL per pipeline.
 - Godot only: live Rig 2D screen effects in the model (bake to a sheet), tonemap and glow, real volumetric fog (Unity gets a ray-box fog shader), shadows received by Kiln custom shaders.

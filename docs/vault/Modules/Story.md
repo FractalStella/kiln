@@ -29,4 +29,4 @@ Node canvas, node text editor on selection, characters list; play-through previe
 
 - 2026-12-01: Ink text follows the graph by itself (no Re-read button).
 
-- 2026-12-01: Story conflicts combine by themselves on pull/merge (projects/story_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.
+- 2026-12-01: Story conflicts combine by themselves on pull/merge (projects/kiln_merge.rs): 3-way by graph/node/character id, functions/variables by name; clashing portrait pictures renumbered.

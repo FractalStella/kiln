@@ -1,7 +1,7 @@
 # Scenes
 
 - Tab ids: `scenes` · module `scenes` (shelf GAME, ext .kscenes)
-- Source: src/modules/scenes.rs, src/rigasset.rs
+- Source: src/modules/scenes.rs, src/formats/rigasset.rs
 - Reference apps: storyboard / visual-novel tools (Ren'Py, Twine-ish)
 - See [[Design system]] · [[Workflow]] · [[Kiln]] · [[Rig]]
 

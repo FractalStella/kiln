@@ -1,5 +1,5 @@
 # Ember (Kiln's game language) and the IDE
-- Source: src/ember/ (lex.rs, parse.rs both styles, ast.rs, names.rs, emit.rs, ide.rs analysis, mod.rs), src/modules/engine/ide_ui.rs (editor), engine/dbg.rs (debugger protocol), assets/engine/classes.txt (Godot class list), kiln_host.gd `class_info`/`check_script`.
+- Source: src/lang/ember/ (lex.rs, parse.rs both styles, ast.rs, names.rs, emit.rs, ide.rs analysis, mod.rs), src/modules/engine/script/ide_ui.rs (editor), engine/debug/dbg.rs (debugger protocol), assets/engine/classes.txt (Godot class list), kiln_host.gd `class_info`/`check_script`.
 - See [[Modules/Engine]] · [[Gaps]]
 
 ## What it is
@@ -16,14 +16,14 @@ Not supported (reported as errors): `ref/out`, events/delegates beyond signals. 
 ## IDE (Engine tab, script tabs)
 - Highlighting, line numbers, current line, error/warning squiggles with hover text, auto-indent, Tab/Shift+Tab, comment toggle (Ctrl+/), duplicate line (Ctrl+D), move line (Alt+Up/Down), delete line (Ctrl+Shift+K), Find/Replace (Ctrl+F/H), Go to line (Ctrl+G), Find in files (Files > Search), outline.
 - IntelliSense: members of the receiver's type (live Godot class database fetched from the engine on demand), locals/params, script members, inherited members, built-in functions, types, project `class_name`s, autoloads, virtual-method snippets (`_ready`, `_process`...). Ctrl+Space forces it; Enter/Tab accepts. Hover shows signatures and diagnostics.
-- Lint (src/ember/lint.rs `lint_with`, warning model in warnings.rs): all syntax errors (lenient parser keeps going), unknown identifiers (warning), Godot's unused / shadowing / unreachable / unsafe-access warnings with their levels, duplicates, assignment to constants, wrong argument count for your own functions, missing returns, GDScript naming. After saving, Godot itself checks the generated script (`check_script`).
+- Lint (src/lang/ember/lint.rs `lint_with`, warning model in warnings.rs): all syntax errors (lenient parser keeps going), unknown identifiers (warning), Godot's unused / shadowing / unreachable / unsafe-access warnings with their levels, duplicates, assignment to constants, wrong argument count for your own functions, missing returns, GDScript naming. After saving, Godot itself checks the generated script (`check_script`).
 - Navigation/refactor: F12 / Ctrl+click go to definition, Shift+F12 find references (script or project), F2 rename (local = that function only; member = this file, optionally the rest of the project by text match).
 - Debugger (dbg.rs): Kiln runs a TCP server speaking Godot's remote-debugger protocol; the engine is started with `--remote-debug`. Gutter click / F9 = breakpoint (mapped through the Ember source map to the generated `.gd`); stops show the line, call stack and variables (Locals/Members/Globals); Continue F5, Step into F11, Step over F10, Step out Shift+F11. Verified live by `cargo test --release breakpoint_roundtrip -- --ignored` (needs KILN_GODOT + KILN_TEST_PROJECT).
 - Source control tab: changes, commit (with suggested message), recent history, reusing the Projects module's git.
 - Problems tab: open scripts live + "Check whole project".
 
 ## Lint (2026-11-26)
-With an engine running, problems are Godot's own (`modules/engine/engine_lint.rs`, Brain/Gotchas.md "Script problems come from Godot's own analyzer"); the Rust checker below is the instant first answer and the fallback.
+With an engine running, problems are Godot's own (`modules/engine/host/engine_lint.rs`, Brain/Gotchas.md "Script problems come from Godot's own analyzer"); the Rust checker below is the instant first answer and the fallback.
 `ember/lint.rs` (checks), `ember/warnings.rs` (Godot's warning codes, default levels, project settings, `@warning_ignore`), `ember/types.rs` (type checks and unsafe access), `ember/conversions.rs` (implicit conversions from Godot). Behaviour and measurements: Brain/Gotchas.md "Kiln lint follows Godot's warning model". Tests: `tests/unit/lang/ember/conformance.rs` against Godot's own GDScript tests.
 - 2026-11-30 conversion rules: `var x := 1;` and `(a := 1)` keep inference. Return type `void` = `-> void`; `var` = no declared type (an old `void` method that returns a value stays untyped). A script's own constants keep their exact names both ways (old `[KeepName]` lines are ignored). A comment on an opening line stays on that line (`SK::Head`). `names.rs`, `parse.rs`, `emit.rs`.
 
