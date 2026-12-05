@@ -47,6 +47,31 @@ Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving
 | Debugger UI (breakpoints, stack, variables) | `code/debug.rs` 823 (DAP via `lang::debug`) | `engine/debug/*` (Godot remote, `dbg.rs`) |
 Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trait, keep both back ends. Run/terminal (`code/run.rs`) vs Forge console (`engine/debug/console.rs`) do different jobs: leave.
 
+### Languages: one `Language` trait (owner idea 2026-12-05)
+Today a language is spread over six places, each matching on the extension: `lang/servers.rs Spec` (LSP), `ui/code/syntax.rs syntax_for` (colours), `code/run.rs plan_for` (run), `code/debug.rs debug_start` (cargo/python only), `code/search.rs template_for` + `engine/script/scripts.rs gd_template` (new file), `lang/ember` + `lint_worker` (checks). Adding a language means touching all of them.
+Target: `lang/language/` with one trait and a registry; each language is one file (`lang/language/csharp.rs`...). Everything optional except id/name/matches.
+```
+trait Language: Sync {
+  id, name, matches(path)                       // exts + file names (Dockerfile, Cargo.toml)
+  syntax() -> Option<&Syntax>                   // colours
+  server() -> Option<&Spec>                     // LSP, install/download
+  checker() -> Option<Box<dyn Checker>>         // in-process checks (Ember, GDScript via lint worker)
+  template(root, file) -> String                // new file text
+  build(project) -> Build                       // see below
+  debugger() -> Option<&dyn DebugBackend>       // DAP (lldb, debugpy, netcoredbg) or Godot remote
+}
+enum Build {
+  Source { run }                                // runs as written: py, js, sh
+  Compiled { project, command, output }         // cs (csproj/sln), rust (Cargo.toml), c/c++
+  Transpiled { to, emit }                       // Ember -> GDScript or C#; emit returns text + line map
+  Hosted { engine }                             // runs inside Godot: GDScript, Forge C#; Run = play
+}
+```
+- Pipeline: `lang::build::resolve(file)` follows `Transpiled` until it reaches Source/Compiled/Hosted. Ember's `emit::gd`/`emit::cs` already return a line map (`Vec<u32>`): errors, breakpoints and stack frames from the later stage are mapped back through it, so the user always sees their own lines.
+- `build` takes the project because the target can depend on it (Ember to GDScript or C# per project; Forge C# is Hosted, a plain csproj is Compiled).
+- Code and Forge both ask the registry; their per-language `match ext` code goes away. Code vs Forge rows above become "implement for the trait once".
+- Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
+
 ### 3D (into `gfx3d`)
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
 - Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`engine/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
@@ -64,7 +89,7 @@ Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trai
 
 ## Order
 1. `util` helpers (small, proves the pattern).
-2. Code vs Forge merges, one row at a time.
+2. `Language` trait and registry, then the Code vs Forge merges, one row at a time.
 3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge, Pose, Rooms onto it.
 4. `ui::timeline`, then one module at a time onto it.
 5. Folder move to `modules/<shelf>/` last, in one commit per shelf with `git mv` (paths only, no logic), so history and diffs stay readable.
