@@ -24,7 +24,7 @@ Rules:
 - Never launch the GUI. Do not run ./install.sh: the user installs by hand.
 - Git workflow:
   1. Never work on master: make your own branch. Commit when a piece of work is finished, not after every small edit.
-  2. When done, push the branch, open a pull request to master and check the CI pipelines pass (it compiles, tests pass).
+  2. When done, push the branch and open a pull request to master as a draft. When the work is ready, mark it ready for review; that runs the tests on Linux and Windows. Check that CI passes.
   3. Run the `code-reviewer` agent on the pull request, and `design-reviewer` too if it touches UI; they enforce these rules. Fix what they find.
   4. When the review passes, ask the user whether to merge and release now or later. Release only when the user says so (./release.sh).
   Never git checkout/reset/stash/clean without asking.
