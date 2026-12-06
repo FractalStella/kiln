@@ -23,6 +23,9 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 - Forge Stage help without the Guide tab (2026-12-06): the help window e2e test now loops over 2 tabs. Compiled, not run.
 - Emptying ember.txt (2026-12-06): docs test, e2e reference-pages test and the shots list now use `cmd:battle` instead of `guide:*`/`kw:*` pages. Compiled (`cargo check --tests`), not run.
 
+## Engine version check (2026-12-06)
+- tools/build_engine.sh (patches + incremental build + bin/kiln-patches.txt) never run; build_engine_linux.sh and build_engine_windows.sh now call it. Forge's "built for another Kiln version" message is compiled only; engines built before this have no kiln-patches.txt, so they are never flagged.
+
 ## Agents
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 

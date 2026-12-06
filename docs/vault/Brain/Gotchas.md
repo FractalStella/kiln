@@ -1,22 +1,5 @@
 # Gotchas
 
-Testing
-- Safe, windowless: `cargo test --release panel_overflow -- --ignored --nocapture`; looks: `KILN_SHOTS=dir KILN_SHOT_TABS=a,b KILN_SHOT_SAMPLE=1 cargo test --release ui_shots -- --ignored`.
-- Godot exports: tests/godot_export/run.sh (headless godot 4.7.2 at /usr/bin/godot). User project: ~/Projects/OOTDream.
-- KILN_* hooks and --shot/--probe need cargo test or `--features dev`.
-
-- Engine test harness (no window): `tools/engine_harness.py` + `tools/kit_test.sh` (needs KILN_GODOT). Windowless screenshots of the Engine tab: see Modules/Engine (KILN_ENGINE_SHOT_* env, extra KILN_ENGINE_SHOT_FILE/HUB/BP/COMPLETE/PAUSED; the FILE var must be set for the later hooks to run).
-
-- Identity rule (2026-11-23): never add UI text saying Godot or a Start-engine step; engine starts itself. Familiar conventions (icons, folder colours) yes, a Godot-style re-skin no.
-
-- Host idle (2026-11-23): any API call wakes the host for 12 frames. Pollers (info, tile/frame/bus info, remote tree) must not count as activity or the host never idles (`Engine::call` skips them).
-- `headless --import` aborted once with a core dump, then exited 0 on every retry; `host::import_project` now accepts a failed exit when the class cache exists.
-- tools/kit_test.sh waited a fixed 6 and 8 seconds; on slower machines the online test reported FAILED while every check passed. It now polls up to 60 s for the DONE line.
-- egui 0.37 tests: drive frames with `ctx.run_ui(RawInput, |ui| ...)`; modifiers only change through `Event::ModifiersChanged`, not through the modifiers inside `Event::Key`.
-
-- Stale engine binary (2026-11-24): godot-src keeps its own copy of `platform/linuxbsd/kiln/*`. After pulling engine/patches changes, `cp engine/patches/kiln/* godot-src/platform/linuxbsd/kiln/`, then `~/Projects/base/godot-venv/bin/scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j12` (incremental 13 s) BEFORE `./install.sh`. Symptom of a stale binary: Game pane stuck on "Starting the game" (no `<shm>.game` file). No version check exists yet (ClunkAudit P0-1).
-
-- Text overlap detector (theme::text_overlaps): compare per-row rects with `rect_without_leading_space()`, never `galley.rect` (a label inside a wrapped layout includes the space of the widgets before it: false positives). Toasts live on a higher layer but flatten into the same shape list, so tests clear `toasts` and `take_notes()` every frame. A left group + right_to_left group in one `ui.horizontal` overlaps when the row is narrower than both: use `theme::bar_row` (measures the natural widths, remembers them, wraps the right group to a second row and `request_discard`s the frame once).
 - Painted text in a fixed box (cards, tiles, graph nodes) must go through `theme::text_fit` or a painter clipped to the box; `painter.text` happily draws past the edge.
 - Shell vs tab keys (2026-11-24): `consume_key` ignores an extra Shift/Alt (`matches_logically`), so check the Shift variant first or use `shell::take_key` (exact). The Shell must not consume a shortcut for a module that cannot use it (Engine has no files, so no Ctrl+S/N in the Shell). A canvas that wants every key registers with `tabs::raw_key_owner(id)`; the Shell then consumes nothing while that id has focus.
 - A real keyboard sends `Event::Key` and, right after it, `Event::Text` for the same press (winit); kittest sends only what you give it. Test input must push both in one frame (`h.input_mut().events.extend(..)`), and anything that forwards keys has to fold the text into the key press (`game_view::translate_keys`).

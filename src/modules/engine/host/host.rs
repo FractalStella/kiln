@@ -129,6 +129,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
             .status()
             .map_err(|e| format!("Could not start the engine: {e}"))?;
     }
+    // `--import` has crashed on exit after doing its work; the class cache existing means the import itself succeeded.
     if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() {
         let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b"");
         if let Some(root) = crate::workspace::current_folder().filter(|root| project.starts_with(root)) {

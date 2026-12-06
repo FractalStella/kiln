@@ -137,6 +137,7 @@ impl Engine {
         if m == "save" {
             self.xf.x.self_write_at = Instant::now();
         }
+        // Any other call wakes the engine to draw for a few frames; these background polls must not, or it never idles.
         if !matches!(
             k,
             Rk::Handles
@@ -228,7 +229,11 @@ impl Engine {
         let (tx, rx) = mpsc::channel();
         let c = ctx.clone();
         self.starting = Some(rx);
-        self.status = "Importing the project and warming up the kiln…".into();
+        self.status = if crate::modules::engine::engine_out_of_date(&bin) {
+            "This engine was built for another Kiln version: rebuild it (tools/build_engine.sh) or download it again.".into()
+        } else {
+            "Importing the project and warming up the kiln…".into()
+        };
         self.sent_size = (0, 0);
         std::thread::spawn(move || {
             let _working = crate::tabs::working("Starting the engine");

@@ -12,6 +12,7 @@ fn main() {
     {
         println!("cargo:rustc-env=KILN_GITHUB_CLIENT_ID={}", id.trim());
     }
+    engine_patches_id();
     let icon = app_icons();
     module_pictures();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
@@ -505,4 +506,16 @@ fn godot_api() {
     std::fs::create_dir_all(&icons).unwrap();
     godot_icons(&src, &icons);
     third_party(&src, &PathBuf::from(std::env::var("OUT_DIR").unwrap()));
+}
+
+fn engine_patches_id() {
+    println!("cargo:rerun-if-changed=engine/patches");
+    let id = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD:engine/patches"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    println!("cargo:rustc-env=KILN_ENGINE_PATCHES={id}");
 }

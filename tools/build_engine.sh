@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Applies Kiln's engine patches to a Godot 4.7 checkout and builds the engine there (incremental: only what changed).
+#   GODOT_SRC=../godot-src tools/build_engine.sh linuxbsd   (or windows)
+#   GODOT_SRC     the Godot 4.7-stable checkout to build in (required). Its core, scene, servers and platform folders are reset first.
+#   SCONS_ARGS    extra scons arguments (a Windows cross build on Linux: use_mingw=yes)
+# Writes bin/kiln-patches.txt next to the engine: the id of engine/patches it was built from. Kiln compares it with its own
+# and says when the engine is out of date.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+KILN="$(pwd)"
+PLATFORM="${1:-}"
+case "$PLATFORM" in
+    linuxbsd) PATCH=linuxbsd; ARGS="x11=no wayland=no" ;;
+    windows) PATCH=windows; ARGS="d3d12=no" ;;
+    *) echo "usage: GODOT_SRC=<godot checkout> tools/build_engine.sh linuxbsd|windows"; exit 2 ;;
+esac
+: "${GODOT_SRC:?set GODOT_SRC to a Godot 4.7-stable checkout}"
+STAMP="$(git rev-parse HEAD:engine/patches)"
+cd "$GODOT_SRC"
+git checkout -- core scene servers platform
+rm -rf "platform/$PLATFORM/kiln"
+for patch in $PATCH scene_tree rd object editor_guard lightmap perf; do git apply "$KILN/engine/patches/$patch.patch"; done
+if [ "$PLATFORM" = windows ]; then
+    grep -q "^#include <stdlib.h>" thirdparty/xatlas/xatlas.cpp || sed -i "0,/^#include/s//#include <stdlib.h>\n#include/" thirdparty/xatlas/xatlas.cpp
+fi
+mkdir -p "platform/$PLATFORM/kiln"
+cp "$KILN"/engine/patches/kiln/* "platform/$PLATFORM/kiln/"
+scons platform="$PLATFORM" target=editor module_mono_enabled=no debug_symbols=no $ARGS ${SCONS_ARGS:-} -j${KILN_BUILD_JOBS:-12}
+printf '%s\n' "$STAMP" > bin/kiln-patches.txt
+echo "engine built from engine/patches $STAMP"

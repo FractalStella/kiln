@@ -132,6 +132,7 @@ impl Played {
     fn tap(&mut self, k: Key, mods: Modifiers, text: Option<&str>) {
         let mut down = vec![];
         if mods != Modifiers::NONE {
+            // egui only updates Shift/Ctrl through ModifiersChanged, never from the modifiers carried by a key event.
             down.push(Event::ModifiersChanged(mods));
         }
         down.push(key(k, true, mods));

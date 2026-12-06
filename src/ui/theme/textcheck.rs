@@ -94,6 +94,7 @@ pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
                     if row.row.glyphs.is_empty() {
                         continue;
                     }
+                    // Per row and without the leading space: galley.rect of a label inside a wrapped layout also covers the widgets before it, which gives false overlaps.
                     let full: Rect = row.rect_without_leading_space().translate(text.pos.to_vec2());
                     let visible: Rect = full.intersect(clip);
                     if visible.width() > 2.0 && visible.height() > 2.0 {

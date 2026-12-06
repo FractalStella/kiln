@@ -430,6 +430,12 @@ fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
     None
 }
 
+pub(crate) fn engine_out_of_date(bin: &std::path::Path) -> bool {
+    let ours = env!("KILN_ENGINE_PATCHES");
+    let built = std::fs::read_to_string(bin.with_file_name("kiln-patches.txt")).unwrap_or_default();
+    !ours.is_empty() && !built.trim().is_empty() && built.trim() != ours
+}
+
 fn bin_path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|p| p.is_file()) {
         return Some(p);
