@@ -513,17 +513,17 @@ fn godot_api() {
 
 // The Godot settings Model and World show in their "All Godot settings" panels (src/formats/godot_props): every
 // plain setting (number, on/off, choice, colour, 3D vector) of these classes, read from Godot's doc XML.
-// Each entry: the class shown, then the classes whose settings it also gets (its parents that Kiln shows with it).
+// Each entry: the class shown, then the parents whose settings it also gets. A parent setting takes the class's own
+// default when the class overrides it (omni and spot lights have other defaults than directional ones).
 const GODOT_PROPS_CLASSES: &[(&str, &[&str])] = &[
     ("Environment", &[]),
     ("ProceduralSkyMaterial", &[]),
     ("PhysicalSkyMaterial", &[]),
     ("PanoramaSkyMaterial", &[]),
     ("CameraAttributesPractical", &["CameraAttributes"]),
-    ("DirectionalLight3D", &[]),
-    ("OmniLight3D", &[]),
-    ("SpotLight3D", &[]),
-    ("Light3D", &[]),
+    ("DirectionalLight3D", &["Light3D"]),
+    ("OmniLight3D", &["Light3D"]),
+    ("SpotLight3D", &["Light3D"]),
     ("Camera3D", &[]),
     ("BaseMaterial3D", &[]),
     ("GeometryInstance3D", &["VisualInstance3D"]),
@@ -558,6 +558,14 @@ fn godot_props(src: &Path, out: &Path) {
     };
     let mut rs = String::from("use super::{P, T};\npub const GODOT: &[P] = &[\n");
     for (class, parents) in GODOT_PROPS_CLASSES {
+        let own_path = src.join("doc/classes").join(format!("{class}.xml"));
+        let own_text = std::fs::read_to_string(&own_path).unwrap_or_else(|_| panic!("missing {}", own_path.display()));
+        let own_doc = roxmltree::Document::parse(&own_text).unwrap();
+        let overrides: std::collections::HashMap<&str, &str> = kids(own_doc.root_element(), "members", "member")
+            .into_iter()
+            .filter(|m| m.attribute("overrides").is_some())
+            .filter_map(|m| Some((m.attribute("name")?, m.attribute("default")?)))
+            .collect();
         for from in std::iter::once(class).chain(parents.iter()) {
             let path = src.join("doc/classes").join(format!("{from}.xml"));
             println!("cargo:rerun-if-changed={}", path.display());
@@ -573,7 +581,8 @@ fn godot_props(src: &Path, out: &Path) {
                     continue;
                 }
                 let key = format!("{class}.{name}");
-                if skipped(&key) {
+                let source_key = format!("{from}.{name}");
+                if skipped(&key) || skipped(&source_key) {
                     continue;
                 }
                 let enum_name = m.attribute("enum").filter(|_| ty == "int");
@@ -588,7 +597,10 @@ fn godot_props(src: &Path, out: &Path) {
                 };
                 let def = m
                     .attribute("default")
-                    .or_else(|| GODOT_PROPS_DEFAULTS.iter().find(|d| d.0 == key).map(|d| d.1))
+                    .filter(|_| from == class)
+                    .or_else(|| overrides.get(name).copied())
+                    .or(m.attribute("default"))
+                    .or_else(|| GODOT_PROPS_DEFAULTS.iter().find(|d| d.0 == key || d.0 == source_key).map(|d| d.1))
                     .unwrap_or("");
                 let mut v = [0.0f32; 4];
                 if kind == "Bool" {
