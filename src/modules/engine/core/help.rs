@@ -3,8 +3,6 @@ use super::settings::{ACTIONS, NavStyle};
 use super::*;
 use eframe::egui::RichText;
 
-const GUIDE: &str = include_str!("../../../../docs/user/USER_GUIDE.md");
-
 fn mouse_lines(style: NavStyle) -> [(&'static str, &'static str); 6] {
     match style {
         NavStyle::Unity => [
@@ -48,7 +46,6 @@ impl Engine {
                 &[
                     (0u8, "Controls", "Mouse and keys of the Stage"),
                     (1, "Nodes", "Every node you can add, with a line about each"),
-                    (2, "Guide", "A short guide to the Stage"),
                 ],
             );
             ui.add_space(6.0);
@@ -103,7 +100,7 @@ impl Engine {
                         self.xf.x.settings_open = true;
                     }
                 }
-                1 => {
+                _ => {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.xf.x.help_query).hint_text("Search the nodes").desired_width(f32::INFINITY),
                     );
@@ -113,20 +110,6 @@ impl Engine {
                                 crate::forge_ui::chip(ui, known.name, crate::forge_ui::Tone::Ember);
                                 ui.add(egui::Label::new(RichText::new(known.blurb).color(theme::BONE2).size(12.0)).truncate());
                             });
-                        }
-                    });
-                }
-                _ => {
-                    egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
-                        for line in GUIDE.lines() {
-                            if let Some(title) =
-                                line.strip_prefix("# ").or_else(|| line.strip_prefix("## ")).or_else(|| line.strip_prefix("### "))
-                            {
-                                ui.add_space(6.0);
-                                theme::section(ui, title);
-                            } else if !line.trim().is_empty() {
-                                ui.add(egui::Label::new(RichText::new(line).color(theme::BONE2).size(12.0)).wrap());
-                            }
                         }
                     });
                 }

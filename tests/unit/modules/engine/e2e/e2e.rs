@@ -2263,7 +2263,7 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
             let bad = theme::text_overlaps(h.output());
             assert!(bad.is_empty(), "Stage settings tab {tab}, width {width}: {bad:?}");
         }
-        for tab in 0..3u8 {
+        for tab in 0..2u8 {
             let mut eng = make();
             eng.proj = Some(dir.clone());
             eng.xf.x.help_open = true;

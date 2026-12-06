@@ -31,7 +31,6 @@ That compiles everything, tests included, and prints errors only. `tools/test.sh
 | `tests/` (other folders) | test data and checks against real Godot |
 | `assets/` | fonts, icons, shaders, and the scripts Kiln writes into games |
 | `tools/` | scripts, listed in `tools/README.md` |
-| `docs/user/` | for people using Kiln, shown inside the app: `USER_GUIDE.md` (Forge help), `ember.txt` (Ember guide) |
 | `docs/vault/` | notes for people and AI assistants working on Kiln |
 
 ## Start here if you are going to change the code (people and AI assistants)
