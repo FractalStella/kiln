@@ -1,0 +1,56 @@
+# Refactor: mandatory tasks
+
+Every task here must be done as part of the refactor (the architecture review). Each one is approved by the owner. When a task is finished, delete it here; the commit message says how.
+
+The refactor ships as a breaking release: old Kiln versions do not need to keep working with it (file names in releases, file formats, settings may change).
+
+## Use the git program instead of git2 (owner 2026-12-06)
+
+Kiln does git through git2 (libgit2, built with vendored OpenSSL and libssh2: three C libraries compiled into Kiln). Switch to the `git` program, like GitHub Desktop and VS Code.
+
+Behaviour:
+- **Linux:** the first time git is needed (Git Tracker, or a project with a `.git` folder), Kiln runs `git --version` in the background.
+  - Found: everything works with the user's own git, SSH keys and saved logins.
+  - Missing or too old: the git features show one card instead ("Git isn't installed. Install it, then press Check again."), with the install command for the distribution read from /etc/os-release (Ubuntu/Debian `sudo apt install git`, Fedora `sudo dnf install git`, Arch `sudo pacman -S git`, openSUSE `sudo zypper install git`), a Copy button and Check again. Kiln never installs it itself. The rest of Kiln keeps working.
+- **Windows:** Kiln downloads MinGit (Git for Windows' minimal build made for apps to ship) on first use, like the engine: one pinned version checked against its SHA256, unpacked into Kiln's data folder, used only by Kiln. MinGit is GPLv2: credit it in assets/licenses and point to its source.
+- Status checks run in the background, never every frame.
+- Logins come from git itself (SSH keys, SSH agent, credential helpers). GitHub sign-in stays only for the GitHub API (issues, pull requests, repository list).
+- Kiln's own file merging (src/modules/projects/kiln_merge.rs) runs as a git merge driver set up in the project (.gitattributes), so it works for any git merge.
+
+Code to change:
+- every git2 call (src/modules/projects/{core,vcs,history,net,cloud}.rs, src/modules/code/{history,files}.rs, src/ui/code/git.rs, src/modules/engine/project/git_dock.rs, src/modules/engine/assets/library_bar.rs, src/modules/teamtab.rs, src/app/overview.rs, src/project/{team,workspace}.rs);
+- the login code in src/modules/projects/net.rs (`callbacks`, `cb`, `ssh_key_files`);
+- the two `git` program calls in src/modules/engine/project/newgame.rs (keep, but through the same new git layer).
+
+Lines to remove or change when done:
+- Cargo.toml: `git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }`.
+- docs/dependencies.md: the `git2` row in the crate table; the `git` row under "Used only if installed" (becomes: git, required, all git features; installed by the user on Linux). Add MinGit under "Downloaded by Kiln when needed".
+- docs/vault/Modules/Projects.md: "Git is built in (git2, vendored libgit2 + openssl, https only)." becomes "Git runs through the git program (MinGit on Windows)."
+
+## Use anyhow for errors everywhere (owner 2026-12-06)
+use anyhow everywhere (the usual choice for a Rust application): replace the ~420 `Result<_, String>` in ~135 files with `anyhow::Result` and `.context(...)`, module by module during the architecture review. A specific error type (thiserror) only where code must tell errors apart; ask before adding that crate.
+
+## Delete the self-hosted server (owner 2026-12-06)
+src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (engine/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
+
+## Fix every compiler warning (owner 2026-12-06)
+fix every compiler warning (CI on PR #4 showed about 165 for the app and 173 with tests in the Kiln edition check; check the full edition too), then make CI fail on new warnings.
+
+## Replace md5 with sha2 (owner 2026-12-06)
+md5 only makes short ids and names in Forge (src/modules/engine/project/merge.rs, engine/assets/parts.rs, engine/project/web.rs, engine/core/studio.rs). sha2 is already a dependency (download checks) and does the same job, so use it there and drop md5. Existing files keep their ids; only new ones look different.
+Lines to remove when done: Cargo.toml `md5` (and its place in the `m-engine` feature list); docs/dependencies.md the `md5` row.
+
+## Kiln's own export templates for every platform (owner 2026-12-06)
+Export templates are the per-platform "player" Forge packs with a game when exporting. Kiln builds its own from the patched engine (tools/build_templates.sh, tools/slim_templates.sh) so exported games run on the same engine as in Forge, but today only for Linux (release, debug, slim 2D) and optionally Windows. Web and Android exports fall back to Godot's official templates (plain Godot, about 1 GB, not checksummed), and Kiln's zip is built and uploaded by hand to kiln.genofrac.com/downloads (still 0.30.0).
+- Build Kiln templates for every platform Forge exports: Linux, Windows, web (needs Emscripten) and Android (needs the Android SDK), plus the slim 2D variants.
+- release.sh builds them when engine/patches changed (like the engines) and uploads them to kiln-releases; Forge finds them there like the engine (src/modules/engine/host/engine_dl.rs), checked against GitHub's SHA256.
+- Remove the official templates fallback (the godot-builds URL in src/modules/engine/project/export.rs ~131) and the hand-uploaded zip (KILN_TEMPLATES_URL and KILN_TEMPLATES_SHA256 in export.rs ~178; the file on kiln.genofrac.com/downloads).
+Lines to remove or change when done: docs/dependencies.md the two "Export templates" rows become one row "Export templates, Kiln build | kiln-releases | SHA256 from GitHub | exporting games".
+
+## Pin and checksum every download (owner 2026-12-06)
+Every program Kiln downloads must be one pinned version checked against its SHA256 before use. Not yet: Roslyn language server and the .NET SDK (version only), butler ("latest"), ffmpeg on Windows (BtbN "latest" GPL: switch to one pinned, dated LGPL build; src/platform/ffmpeg.rs WIN_ZIP). steamcmd cannot be pinned (Valve only publishes the latest; it updates itself): note that in the UI or docs. The official Godot templates are removed by the templates task.
+Lines to change when done: docs/dependencies.md, the "Checked" column of each row.
+
+## Build and publish the C# pack with each release (owner 2026-12-06)
+The C# pack (Godot's .NET build, its export templates, NuGet packages) is built by hand with tools/package_csharp.sh and is still 0.30.0. release.sh builds it when engine/patches changed (like the engines and templates) and uploads it to kiln-releases. Users still download it only the first time they use C# (src/services/csharp/install.rs), checked against GitHub's SHA256.
+Lines to change when done: docs/dependencies.md the C# pack version; docs/vault/Workflow.md Release ("Still by hand: ... the C# pack").

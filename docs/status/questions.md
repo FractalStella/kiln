@@ -8,5 +8,4 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - Architecture: approve the target tree in docs/vault/Architecture.md before code moves.
 - Kiln projects: how far should a Kiln project drive everything (Forge, every module)? Owner wants to discuss (2026-12-06).
 - Code module languages: keep Rust, C/C++, Python, TypeScript and Go support? (owner wants to discuss)
-- Self-hosted server (`kiln-native --serve`, src/services/server): accounts, cloud saves and message relay for games, with password hashing and TLS. Does it fit "no Kiln accounts or servers" (it is for players of games made with Kiln, run by the game maker), or should it go?
-- ffmpeg on Windows is downloaded from BtbN's "latest" GPL build with no pinned version or checksum. Pin it, or use another build?
+- Later: Kiln's own file dialog (project-aware, Kiln's look, with a "System dialog..." button) instead of the system ones (rfd)? Owner: keep the system dialogs for now (2026-12-06).

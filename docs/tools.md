@@ -10,5 +10,7 @@ One line per tool in tools/ (and release.sh at the root). Filled in as each tool
 - `kitcheck.sh`: check that engine/kit/*.gd and the dialogue addon scripts parse; run after editing them.
 - `build_windows.sh`: cross-build Kiln for Windows on Linux with llvm-mingw (release.sh uses it).
 - `build_engine_linux.sh` / `build_engine_windows.sh`: build Kiln's patched Godot 4.7 engine and pack it as a download.
+- `build_templates.sh`: build Kiln's export templates (Linux, optionally Windows) from the patched engine into dist/templates.
+- `slim_templates.sh [2d|small]`: build a smaller Linux release template without 3D/VR (2d) or a few modules (small).
 - `fetch_godot_docs.sh`: download Godot 4.7's class reference and editor icons for build.rs (not needed with ../godot-src).
 - `build_icon_font.py`: rebuild Kiln's icon font from pinned Noto fonts.
