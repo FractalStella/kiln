@@ -66,7 +66,7 @@ impl Engine {
             }
             painter.rect_stroke(bar, 2.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
             let marker = |offset: f32| pos2(bar.left() + bar.width() * offset, bar.bottom() + 12.0);
-            let id: egui::Id = ui.id().with("gradient_sel");
+            let id: egui::Id = ui.scope_id().with("gradient_sel");
             let mut selected: usize = ui.data_mut(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(stops.len().saturating_sub(1));
             let pointer: Option<egui::Pos2> = response.interact_pointer_pos().or(response.hover_pos());
             let near = |p: egui::Pos2| stops.iter().position(|(o, _)| marker(*o).distance(p) < 9.0);

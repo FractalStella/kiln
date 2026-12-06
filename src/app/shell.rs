@@ -1248,7 +1248,7 @@ fn update_ui(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     match update::state() {
         State::Available { ver, notes, .. } => {
-            let flag = egui::Id::new("update_window_open");
+            let flag = egui::Id::unique("update_window_open");
             if ui
                 .add_sized(
                     [112.0, 26.0],

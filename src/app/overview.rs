@@ -725,7 +725,7 @@ fn name_of(team: &team::Team, text: &str, email: &str) -> Option<(String, egui::
 
 fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{title} {side}")));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title} {side}")));
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 4.0, theme::INK3);

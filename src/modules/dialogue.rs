@@ -1794,7 +1794,7 @@ impl DialogueTab {
             changed = ui
                 .add(
                     egui::TextEdit::multiline(&mut text)
-                        .id(egui::Id::new("story_ink_text"))
+                        .id(egui::Id::unique("story_ink_text"))
                         .font(egui::FontId::new(13.0, font.family))
                         .desired_width(f32::INFINITY)
                         .desired_rows(30)
@@ -1802,7 +1802,7 @@ impl DialogueTab {
                 )
                 .changed();
         });
-        let typing = ui.ctx().memory(|m| m.has_focus(egui::Id::new("story_ink_text")));
+        let typing = ui.ctx().memory(|m| m.has_focus(egui::Id::unique("story_ink_text")));
         if changed {
             self.ink_typed = Some(std::time::Instant::now());
         }

@@ -893,7 +893,7 @@ impl Rooms {
                 };
                 ui.add(
                     egui::TextEdit::singleline(&mut a.name)
-                        .id(egui::Id::new("rooms_name"))
+                        .id(egui::Id::unique("rooms_name"))
                         .desired_width(f32::INFINITY)
                         .font(egui::FontId::new(16.0, theme::semibold())),
                 );

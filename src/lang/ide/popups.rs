@@ -81,7 +81,7 @@ impl Ide {
         let Some(p) = self.peek.clone() else { return };
         let at = caret.map_or(egui::pos2(240.0, 160.0), |c| c + vec2(0.0, 4.0));
         let mut open = false;
-        egui::Area::new(egui::Id::new("ide_peek")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("ide_peek")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
             theme::card().show(ui, |ui| {
                 ui.set_max_width(640.0);
                 ui.horizontal(|ui| {

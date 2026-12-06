@@ -1118,7 +1118,7 @@ impl Tab for WaveEdit {
                 _ => ("Noise gate", "Silence anything quieter than", -80.0..=-10.0, " dB"),
             };
             let (mut go, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::new("wave_effect")).show(&ctx, |ui| {
+            let window = egui::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
                 ui.set_width(340.0);
                 ui.heading(title);
                 ui.label(label);

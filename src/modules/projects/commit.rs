@@ -467,13 +467,13 @@ impl Commit {
         self.identity(ui, &team);
         ui.add(
             egui::TextEdit::singleline(&mut self.summary)
-                .id(egui::Id::new("commit_summary"))
+                .id(egui::Id::unique("commit_summary"))
                 .desired_width(f32::INFINITY)
                 .hint_text("Summary: what changed"),
         );
         ui.add(
             egui::TextEdit::multiline(&mut self.body)
-                .id(egui::Id::new("commit_body"))
+                .id(egui::Id::unique("commit_body"))
                 .desired_rows(2)
                 .desired_width(f32::INFINITY)
                 .hint_text("Description (optional)"),
@@ -720,7 +720,7 @@ impl Commit {
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("commit_confirm")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("commit_confirm")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);

@@ -55,7 +55,7 @@ impl Pose {
             let font = egui::FontId::proportional(13.0);
             let shown = theme::elide(ui.painter(), name, &font, r.width() - 30.0, false);
             ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
             resp.on_hover_text(name).on_hover_cursor(egui::CursorIcon::Grab)
         };
         theme::section(ui, "Add a figure");
@@ -711,7 +711,7 @@ impl Pose {
                 theme::section(ui, "Scene");
                 row(ui, "Name", |ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("pose_name")).desired_width(ui.available_width() - 8.0),
+                        egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("pose_name")).desired_width(ui.available_width() - 8.0),
                     );
                 });
                 row(ui, "Set", |ui| {

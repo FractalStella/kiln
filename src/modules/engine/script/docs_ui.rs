@@ -271,7 +271,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
         (Kind::Constant, "Constants"),
         (Kind::Operator, "Operators"),
     ];
-    let jump_id = egui::Id::new(("docs_jump", &c.name));
+    let jump_id = egui::Id::unique(("docs_jump", &c.name));
     let present: Vec<(usize, &str, usize)> = kinds
         .iter()
         .enumerate()

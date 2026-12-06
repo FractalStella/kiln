@@ -225,7 +225,7 @@ fn path_row(ui: &mut egui::Ui, path: &Path) -> egui::Response {
     let title = ui.painter().layout(path.title.to_string(), egui::FontId::new(13.0, theme::semibold()), theme::BONE, room);
     let blurb = ui.painter().layout(path.blurb.to_string(), egui::FontId::proportional(12.0), theme::BONE2, room);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(wide, title.size().y + blurb.size().y + 20.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, path.title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
     let p = ui.painter();
     p.rect_filled(rect, 6.0, if resp.hovered() { theme::INK3 } else { theme::INK2 });
     if resp.hovered() {

@@ -156,10 +156,10 @@ impl Storage {
                     blender::ui::ask("Using Blender features");
                 }
                 if ours {
-                    let armed = ui.data(|d| d.get_temp::<bool>(ui.id().with("remove_blender"))).unwrap_or(false);
+                    let armed = ui.data(|d| d.get_temp::<bool>(ui.scope_id().with("remove_blender"))).unwrap_or(false);
                     let label = if armed { "Click again to remove" } else { "Remove downloaded Blender…" };
                     if crate::theme::btn_any(ui, RichText::new(label).color(theme::DANGER)).clicked() {
-                        ui.data_mut(|d| d.insert_temp(ui.id().with("remove_blender"), !armed));
+                        ui.data_mut(|d| d.insert_temp(ui.scope_id().with("remove_blender"), !armed));
                         if armed {
                             match get::remove() {
                                 Ok(()) => notify(Level::Success, "The downloaded Blender was removed"),
@@ -221,7 +221,7 @@ impl Storage {
         }
         let Some(data) = crate::shell::data_dir(cfg!(test)) else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("storage_remove_csharp")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("storage_remove_csharp")).show(ctx, |ui| {
             ui.set_width(420.0); ui.heading("Remove C#?");
             ui.add(egui::Label::new("The C# engine, the .NET SDK and the checker that Kiln installed are deleted. Your games and scripts stay. C# games will not run until you add C# again.").wrap());
             ui.horizontal(|ui| { if crate::theme::btn_any(ui, RichText::new("Remove").color(theme::DANGER)).clicked() { go = true; } if crate::theme::btn(ui, "Keep").clicked() { close = true; } });
@@ -333,7 +333,7 @@ impl Storage {
         self.csharp_confirm(ui.ctx());
         if let Some(item) = self.asked.clone() {
             let (mut go, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::new("storage_remove")).show(ui.ctx(), |ui| {
+            let window = egui::Modal::new(egui::Id::unique("storage_remove")).show(ui.ctx(), |ui| {
                 ui.set_width(420.0);
                 ui.heading("Remove this?");
                 ui.add(

@@ -960,7 +960,7 @@ impl Paint {
             ui.add_space(6.0);
             let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
             let lit = self.layers_open;
-            toggle.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, lit, "Layers"));
+            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Layers"));
             if lit || toggle.hovered() {
                 ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::CARD_SEL } else { crate::theme::INK3 });
             }

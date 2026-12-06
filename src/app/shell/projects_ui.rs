@@ -326,11 +326,11 @@ impl Shell {
     pub(super) fn rename_window(&mut self, ctx: &egui::Context) {
         let Some((mut name, mut error)) = self.renaming.take() else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("kiln_rename_file")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("kiln_rename_file")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(380.0);
             ui.heading("Rename the file");
-            let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::new("rename_file_name")).desired_width(f32::INFINITY));
+            let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::unique("rename_file_name")).desired_width(f32::INFINITY));
             theme::autofocus(&field);
             if !error.is_empty() {
                 ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARN)).wrap());
@@ -403,7 +403,7 @@ impl Shell {
         let Some(sample) = self.projects_ui.story_ready.clone() else { return };
         let name = sample.trim_start_matches("kiln_samples/story/").trim_end_matches(".tscn").to_string();
         let (mut open, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("kiln_story_ready")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("kiln_story_ready")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
             ui.heading("Your Story is in the game");
@@ -485,7 +485,7 @@ impl Shell {
             }
         }
         if crate::auto_export::waiting() > 0 {
-            egui::Area::new(egui::Id::new("kiln_export_busy"))
+            egui::Area::new(egui::Id::unique("kiln_export_busy"))
                 .anchor(egui::Align2::LEFT_BOTTOM, egui::vec2(12.0, -12.0))
                 .order(egui::Order::Foreground)
                 .show(ctx, |ui| {
@@ -664,7 +664,7 @@ impl Shell {
             None
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("kiln_from_git")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("kiln_from_git")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
             ui.heading("Import from a Git address");
@@ -673,7 +673,7 @@ impl Shell {
                 .add_enabled(
                     !busy,
                     egui::TextEdit::singleline(&mut form.url)
-                        .id(egui::Id::new("from_git_url"))
+                        .id(egui::Id::unique("from_git_url"))
                         .hint_text("https://github.com/someone/their-game.git")
                         .desired_width(f32::INFINITY),
                 )
@@ -846,7 +846,7 @@ impl Shell {
         }
         if let Some((mut name, parent, git)) = self.projects_ui.new.clone() {
             let (mut make, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::new("kiln_new_project")).show(ctx, |ui| {
+            let window = egui::Modal::new(egui::Id::unique("kiln_new_project")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_width(440.0);
                 ui.heading("New project");
@@ -854,7 +854,7 @@ impl Shell {
                 ui.add_space(6.0);
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut name)
-                        .id(egui::Id::new("new_project_name"))
+                        .id(egui::Id::unique("new_project_name"))
                         .hint_text("Name")
                         .desired_width(f32::INFINITY),
                 );
@@ -912,7 +912,7 @@ impl Shell {
             let mut about = p.about.clone();
             let mut pinned = p.pinned;
             let (mut close, mut forget) = (false, false);
-            let window = egui::Modal::new(egui::Id::new("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
+            let window = egui::Modal::new(egui::Id::unique("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_width(460.0); ui.heading("Project settings");
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
@@ -937,7 +937,7 @@ impl Shell {
                                 ui.label(k.label);
                                 let mut value = about.folders.get(k.key).cloned().unwrap_or_default();
                                 let usable = value.trim().is_empty() || crate::tabs::fd::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
-                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::new(("project_folder", k.key))).hint_text(crate::tabs::fd::layout::default_folder(&folder, k.key)).desired_width(250.0);
+                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::tabs::fd::layout::default_folder(&folder, k.key)).desired_width(250.0);
                                 let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
                                 if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                                 if value.trim().is_empty() { about.folders.remove(k.key); } else { about.folders.insert(k.key.to_string(), value); }
@@ -951,9 +951,9 @@ impl Shell {
                     let mut drop_kind = None;
                     for (i, (name, at)) in about.own_kinds.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
-                            ui.add(egui::TextEdit::singleline(name).id(egui::Id::new(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
+                            ui.add(egui::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
                             let usable = at.trim().is_empty() || crate::tabs::fd::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
-                            let field = egui::TextEdit::singleline(at).id(egui::Id::new(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
+                            let field = egui::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
                             let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                             if crate::theme::btn(ui, "×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }

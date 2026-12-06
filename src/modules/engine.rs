@@ -178,7 +178,7 @@ mod actions;
 #[allow(unused_imports)]
 use actions::*;
 mod panels_git {
-    pub use crate::tabs::projects::core::Row;
+    
 }
 #[path = "engine/assets/add_part.rs"]
 mod add_part;
@@ -708,7 +708,7 @@ impl Engine {
         self.visual_shader_window(&ctx);
         self.asset_library_window(&ctx);
         if let Some(pr) = self.project() {
-            let id = egui::Id::new(("version_checked", pr.clone()));
+            let id = egui::Id::unique(("version_checked", pr.clone()));
             if !ctx.data(|d| d.get_temp::<bool>(id).unwrap_or(false)) {
                 ctx.data_mut(|d| d.insert_temp(id, true));
                 if let Some(msg) = pcfg::version_warning(&pr) {
@@ -1129,7 +1129,7 @@ impl Engine {
             forge::Station::Stage => {
                 let game_full: bool = false;
                 if game_full {
-                    egui::CentralPanel::default().frame(theme::card()).show_inside(ui, |ui| {
+                    egui::CentralPanel::default().frame(theme::card()).show(ui, |ui| {
                         self.game_pane_ui(ui, &mut acts);
                     });
                 } else {
@@ -1490,7 +1490,7 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
         egui::StrokeKind::Middle,
     );
     ui.painter().galley(pos2(rect.left() + 14.0 + 18.0, rect.center().y - galley.size().y * 0.5), galley, theme::BONE);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -1511,7 +1511,7 @@ fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Resp
     let at: egui::Pos2 = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
     let _ = Rect::NOTHING;
     ui.painter().galley(at, galley, theme::BONE);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

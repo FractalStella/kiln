@@ -234,7 +234,7 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     let shown = theme::elide(p, &text, &egui::FontId::proportional(12.0), (r.width() - 28.0).max(10.0), false);
     p.text(r.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), if name.is_empty() { theme::BONE3 } else { theme::BONE });
     let spoken = format!("{} {}", if open { "Hide" } else { "Show" }, if name.is_empty() { class } else { name });
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &spoken));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken));
     resp
 }
 
@@ -294,7 +294,7 @@ pub(super) fn prop_edit(
     want_classes: &mut Option<String>,
     pk: &Pk,
 ) -> Out {
-    let id = egui::Id::new((salt, &it.n));
+    let id = egui::Id::unique((salt, &it.n));
     let mut out = Out::None;
     let label: String = it.n.replace('_', " ");
     ui.data_mut(|d| d.insert_temp(id.with("label"), label.clone()));
@@ -510,8 +510,8 @@ pub(super) fn prop_edit(
                 for value in v.iter_mut() {
                     *value *= factor;
                 }
-                let linked: bool = (it.n == "scale" && ui.data(|data| data.get_temp::<bool>(egui::Id::new("scale_link"))).unwrap_or(false))
-                    || (it.n == "zoom" && ui.data(|data| data.get_temp::<bool>(egui::Id::new("zoom_link"))).unwrap_or(true));
+                let linked: bool = (it.n == "scale" && ui.data(|data| data.get_temp::<bool>(egui::Id::unique("scale_link"))).unwrap_or(false))
+                    || (it.n == "zoom" && ui.data(|data| data.get_temp::<bool>(egui::Id::unique("zoom_link"))).unwrap_or(true));
                 let mut edited: Option<(usize, f32)> = None;
                 let allowed: f32 = ui.available_width().min(ui.max_rect().width());
                 theme::row(ui, |ui| {
@@ -645,7 +645,7 @@ pub(super) fn prop_edit(
                 }
             } else if !it.res.is_empty() {
                 let name = if it.s.starts_with("res://") && !it.s.contains("::") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() };
-                let open = ui.data(|d| d.get_temp::<bool>(egui::Id::new(("inline_open", &it.n)))).unwrap_or(false);
+                let open = ui.data(|d| d.get_temp::<bool>(egui::Id::unique(("inline_open", &it.n)))).unwrap_or(false);
                 if resource_field(ui, &name, &it.res, open).on_hover_text("Click to show its values here. ▾ on the right: new, load, edit or clear").clicked() {
                     out = Out::Toggle;
                 }
@@ -1015,7 +1015,7 @@ impl Engine {
         let sel = self.sel == path || self.xf.multi.contains(&path);
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), egui::Sense::click_and_drag());
         resp.widget_info(|| {
-            egui::WidgetInfo::selected(egui::WidgetType::Button, true, sel, format!("{name}, {}", super::kinds::label(&class)))
+            egui::WidgetInfo::selected(egui::Role::Button, true, sel, format!("{name}, {}", super::kinds::label(&class)))
         });
         if resp.drag_started() {
             let shown_path = if n["u"].as_bool() == Some(true) && path != "." { format!("%{name}") } else { path.clone() };
@@ -1073,9 +1073,9 @@ impl Engine {
         let mut right = rect.right() - 6.0;
         if let Some(v) = n["v"].as_bool().filter(|v| !*v || sel || ui.rect_contains_pointer(rect)) {
             let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
-            let er_resp = ui.interact(er, ui.id().with(("eye", &path)), egui::Sense::click());
+            let er_resp = ui.interact(er, ui.scope_id().with(("eye", &path)), egui::Sense::click());
             super::kind_glyphs::eye(ui.painter(), er.center(), v, if v { theme::BONE2 } else { theme::BONE3 });
-            let eye_target = egui::Id::new("eye_drag_target");
+            let eye_target = egui::Id::unique("eye_drag_target");
             let over_eye: bool = ui.input(|i| i.pointer.hover_pos()).is_some_and(|pt| er.contains(pt));
             let (eye_pressed, eye_down, eye_released) =
                 ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released()));
@@ -1100,7 +1100,7 @@ impl Engine {
         let locked: bool = n["l"].as_bool() == Some(true);
         if (locked || resp.hovered()) && path != "." {
             let lr = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
-            let lr_resp = ui.interact(lr, ui.id().with(("lock", &path)), egui::Sense::click());
+            let lr_resp = ui.interact(lr, ui.scope_id().with(("lock", &path)), egui::Sense::click());
             super::kind_glyphs::lock(ui.painter(), lr.center(), locked, if locked { theme::EMBER_HI } else { theme::BONE3 });
             if lr_resp.on_hover_text(if locked { "Locked: click to unlock" } else { "Lock it so it cannot be picked" }).clicked() {
                 acts.push(Act::Call("lock", json!([path.clone(), !locked]), Rk::Mut));
@@ -1116,7 +1116,7 @@ impl Engine {
                 egui::FontId::proportional(11.0),
                 Color32::from_rgb(232, 180, 80),
             );
-            ui.interact(wr, ui.id().with(("warn", &path)), egui::Sense::hover())
+            ui.interact(wr, ui.scope_id().with(("warn", &path)), egui::Sense::hover())
                 .on_hover_text(w.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));
             right -= 16.0;
         }
@@ -1124,7 +1124,7 @@ impl Engine {
             let spot = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
             super::kind_glyphs::script_mark(ui.painter(), spot.center(), theme::GOLD);
             let hit =
-                ui.interact(spot, ui.id().with(("script", &path)), egui::Sense::click()).on_hover_text("Has a script. Click to open it");
+                ui.interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click()).on_hover_text("Has a script. Click to open it");
             if hit.clicked() {
                 acts.push(Act::Select(path.clone()));
                 if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project()) {
@@ -1136,7 +1136,7 @@ impl Engine {
         if n["i"].as_bool() == Some(true) {
             let link: Rect = Rect::from_center_size(pos2(right - 5.0, rect.center().y), vec2(14.0, 16.0));
             let held: bool = n["ph"].as_bool() == Some(true);
-            let hit = ui.interact(link, ui.id().with(("link", &path)), egui::Sense::click()).on_hover_text(if held {
+            let hit = ui.interact(link, ui.scope_id().with(("link", &path)), egui::Sense::click()).on_hover_text(if held {
                 "Loaded as a placeholder. Click to open the scene it comes from."
             } else {
                 "Click to open the scene it comes from"
@@ -1158,7 +1158,7 @@ impl Engine {
         for (key, lead) in [("sg", "Signals connected: "), ("gr", "In groups: ")] {
             if let Some(list) = n[key].as_str() {
                 let spot: Rect = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
-                let hit = ui.interact(spot, ui.id().with((key, &path)), egui::Sense::click()).on_hover_text(format!("{lead}{list}"));
+                let hit = ui.interact(spot, ui.scope_id().with((key, &path)), egui::Sense::click()).on_hover_text(format!("{lead}{list}"));
                 let colour = if hit.hovered() {
                     theme::EMBER_HI
                 } else if key == "sg" {
@@ -1189,7 +1189,7 @@ impl Engine {
             right -= 14.0;
         }
         if self.rename.as_deref() == Some(path.as_str()) {
-            let id = egui::Id::new(("rename", &path));
+            let id = egui::Id::unique(("rename", &path));
             let mut buf = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| name.clone());
             let er = Rect::from_min_max(pos2(x + 35.0, rect.top() + 1.0), pos2(rect.right() - 40.0, rect.bottom() - 1.0));
             let r = ui.put(er, egui::TextEdit::singleline(&mut buf).id(id));
@@ -1409,7 +1409,7 @@ impl Engine {
         let proj_dir = this.project().unwrap_or_default();
         let sel_now = this.sel.clone();
         let pins = this.inspector_pins();
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pins"), pins.clone()));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_pins"), pins.clone()));
         let props = this.props.clone();
         let go = {
             let sections = this.property_sections(&props, &q);
@@ -1422,7 +1422,7 @@ impl Engine {
             this.xf.x.insp.page = page;
             this.prop_filter.clear();
         }
-        if let Some(name) = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::new("insp_pin_ask"))) {
+        if let Some(name) = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::unique("insp_pin_ask"))) {
             this.toggle_pin(&name);
         }
         if let Some(b) = want_classes {
@@ -1519,13 +1519,13 @@ impl Engine {
                     }
                 });
             }
-            let options: egui::Id = egui::Id::new("connect_options");
+            let options: egui::Id = egui::Id::unique("connect_options");
             let mut picked: (bool, bool, bool) = ui.data(|d| d.get_temp(options)).unwrap_or((false, false, true));
             ui.checkbox(&mut picked.0, "Deferred").on_hover_text("Call the method at the end of the frame");
             ui.checkbox(&mut picked.1, "One shot").on_hover_text("Disconnect after the first time");
             ui.checkbox(&mut picked.2, "Add the method").on_hover_text("Write an empty method into the script when it is missing");
             ui.data_mut(|d| d.insert_temp(options, picked));
-            let binds_id: egui::Id = egui::Id::new("connect_binds");
+            let binds_id: egui::Id = egui::Id::unique("connect_binds");
             let mut binds: String = ui.data(|d| d.get_temp(binds_id)).unwrap_or_default();
             ui.add(egui::TextEdit::singleline(&mut binds).hint_text("extra values: 1, \"fire\"").desired_width(150.0))
                 .on_hover_text("Passed to the method after the signal's own values");
@@ -1608,7 +1608,7 @@ impl Engine {
                             acts.push(Act::Select(path.clone()));
                         }
                     }
-                    let id = egui::Id::new(("scene_group_name", name));
+                    let id = egui::Id::unique(("scene_group_name", name));
                     let mut typed: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| name.clone());
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut typed).desired_width(110.0));
@@ -1629,7 +1629,7 @@ impl Engine {
     }
 
     pub(super) fn draw_bottom(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("open_states"))).is_some() {
+        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("open_states"))).is_some() {
             self.bottom = Bottom::States;
             self.show_bottom = true;
         }
@@ -1834,7 +1834,7 @@ impl Engine {
                                     [110.0, 16.0],
                                     egui::Label::new(egui::RichText::new(n).size(12.0).color(theme::BONE2)).truncate(),
                                 );
-                                let eid = egui::Id::new(("rprop", &rsel, n));
+                                let eid = egui::Id::unique(("rprop", &rsel, n));
                                 let mut buf: String = ui.data(|d| d.get_temp::<String>(eid)).unwrap_or_else(|| v.clone());
                                 let r = ui.add(
                                     egui::TextEdit::singleline(&mut buf).font(egui::TextStyle::Monospace).desired_width(f32::INFINITY),
@@ -2072,7 +2072,7 @@ impl Engine {
                 egui::Window::new("Delete").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label(format!("Delete {}?", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                    let users_id = egui::Id::new(("delete_users", path.clone()));
+                    let users_id = egui::Id::unique(("delete_users", path.clone()));
                     let users: Vec<PathBuf> = match ui.data(|d| d.get_temp::<Vec<PathBuf>>(users_id)) {
                         Some(found) => found,
                         None => {
@@ -2213,8 +2213,8 @@ impl Engine {
                         search_req = Some(q.clone());
                     }
                     {
-                        let rid = egui::Id::new("find_replace");
-                        let pid = egui::Id::new("find_pick");
+                        let rid = egui::Id::unique("find_replace");
+                        let pid = egui::Id::unique("find_pick");
                         let mut repl: String = ui.data(|d| d.get_temp::<String>(rid)).unwrap_or_default();
                         let mut picked: Vec<bool> = ui.data(|d| d.get_temp::<Vec<bool>>(pid)).unwrap_or_default();
                         if picked.len() != results.len() {

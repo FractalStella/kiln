@@ -17,7 +17,7 @@ pub(super) fn frame_at(share: (f32, f32), across: u32, down: u32) -> u32 {
 
 fn picture(ctx: &egui::Context, file: &Path) -> Option<egui::TextureHandle> {
     let stamp = std::fs::metadata(file).and_then(|m| m.modified()).ok()?;
-    let id = egui::Id::new(("sprite_card_picture", file));
+    let id = egui::Id::unique(("sprite_card_picture", file));
     if let Some((seen, texture)) = ctx.data(|d| d.get_temp::<(std::time::SystemTime, Option<egui::TextureHandle>)>(id))
         && seen == stamp
     {
@@ -57,7 +57,7 @@ impl Engine {
             let from = slot.rp.starts_with("res://").then(|| project.join(slot.rp.trim_start_matches("res://")));
             let shown = from.as_deref().and_then(|f| picture(ui.ctx(), f));
             let (cols, rows) = (across.unwrap_or(1).max(1) as u32, down.unwrap_or(1).max(1) as u32);
-            let open_id = egui::Id::new("sprite_card_open");
+            let open_id = egui::Id::unique("sprite_card_open");
             let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
             let choose = |acts: &mut Vec<Act>| {
                 acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {

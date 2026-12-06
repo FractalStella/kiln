@@ -22,7 +22,7 @@ impl Shell {
         let Some((to, shown)) = self.switching.clone() else { return };
         let name = to.as_ref().and_then(|f| self.ws.projects.iter().find(|p| &p.folder == f)).map(|p| p.about.name.clone());
         let title = name.map_or_else(|| "Leaving the project…".to_string(), |n| format!("Opening {n}…"));
-        egui::Area::new(egui::Id::new("kiln_switching")).order(egui::Order::Foreground).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("kiln_switching")).order(egui::Order::Foreground).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
             let screen = ctx.content_rect();
             ui.allocate_rect(screen, egui::Sense::click_and_drag());
             ui.painter().rect_filled(screen, 0.0, theme::INK0);
@@ -173,7 +173,7 @@ impl Shell {
         let Some(path) = self.drop_choice.clone() else { return };
         let ext = path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         let (mut picked, mut close) = (None, false);
-        let m = egui::Modal::new(egui::Id::new("drop_choice")).show(ctx, |ui| {
+        let m = egui::Modal::new(egui::Id::unique("drop_choice")).show(ctx, |ui| {
             ui.set_width(360.0);
             ui.heading("Open it where?");
             ui.add(

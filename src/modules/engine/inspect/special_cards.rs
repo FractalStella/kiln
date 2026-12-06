@@ -386,7 +386,7 @@ impl Engine {
         if class == "AnimationTree" {
             card(ui, "States", Glyph::Animator, |ui| {
                 if theme::quiet_button(ui, "Edit states", "Open the state map below").clicked() {
-                    ui.data_mut(|d| d.insert_temp(egui::Id::new("open_states"), true));
+                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("open_states"), true));
                 }
             });
         }

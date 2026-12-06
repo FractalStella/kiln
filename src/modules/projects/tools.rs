@@ -149,7 +149,7 @@ impl GitTools {
             ),
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("gt_confirm")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("gt_confirm")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);

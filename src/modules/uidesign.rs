@@ -984,7 +984,7 @@ impl UiDesign {
                 .color(theme::BONE3),
         );
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-            ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::new("ui_name"))); ui.end_row();
+            ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::unique("ui_name"))); ui.end_row();
             ui.label("Inside"); egui::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { ui.selectable_value(&mut n.parent, None, "The screen"); for (pid, pn) in &parents { ui.selectable_value(&mut n.parent, Some(*pid), pn); } }); ui.end_row();
             if !in_box {
                 ui.label("Stick to").on_hover_text("Where it stays when the game window is a different size (anchors). A dot = keep the distance to that point of the parent; a band = stretch along the parent. Turn on Sizes to see it");

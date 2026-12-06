@@ -123,7 +123,7 @@ pub(super) fn from_root(player: &str, relative: &str) -> String {
 
 fn icon_button(ui: &mut egui::Ui, icon: Icon, lit: bool, name: &str, tip: &str) -> bool {
     let (rect, response) = ui.allocate_exact_size(vec2(28.0, 26.0), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, lit, name));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
     let primary = matches!(icon, Icon::Play | Icon::Pause);
     let painter = ui.painter();
     let fill = if primary {
@@ -191,7 +191,7 @@ fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color
     let width = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE).size().x + 20.0 + lead;
     let (rect, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
     let lit = *on;
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, lit, text));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, text));
     let painter = ui.painter();
     painter.rect_filled(
         rect,
@@ -424,8 +424,8 @@ impl Engine {
                     area.min + vec2(left + column as f32 * (width + 10.0), row as f32 * (height + 8.0)),
                     vec2(width, height),
                 );
-                let response = ui.interact(rect, ui.id().with(("anim_card", index)), Sense::click());
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, *title));
+                let response = ui.interact(rect, ui.scope_id().with(("anim_card", index)), Sense::click());
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, *title));
                 let painter = ui.painter();
                 painter.rect(
                     rect,
@@ -555,7 +555,7 @@ impl Engine {
         } else if picked && area.width() < 520.0 {
             let mut open = true;
             egui::Window::new("Picked key")
-                .id(egui::Id::new("anim_key_float"))
+                .id(egui::Id::unique("anim_key_float"))
                 .open(&mut open)
                 .default_width(230.0)
                 .default_pos(pos2(area.right() - 250.0, area.top() - 80.0))
@@ -801,7 +801,7 @@ impl Engine {
                 let on = full == self.anim_cur;
                 let auto = self.xf.x.anim.autoplay == full;
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-                response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, format!("Animation {full}")));
+                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("Animation {full}")));
                 let painter = ui.painter();
                 if on {
                     painter.rect_filled(rect, 0.0, theme::CARD_SEL);
@@ -850,7 +850,7 @@ impl Engine {
                         ui.close();
                     }
                     ui.menu_button("Rename", |ui| {
-                        let id = egui::Id::new(("anim_rename", &full));
+                        let id = egui::Id::unique(("anim_rename", &full));
                         let mut text: String = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| short.clone());
                         ui.text_edit_singleline(&mut text);
                         ui.data_mut(|d| d.insert_temp(id, text.clone()));
@@ -908,8 +908,8 @@ impl Engine {
         let find_rect = Rect::from_min_size(head.min + vec2(0.0, 3.0), vec2(label_width - 8.0, 24.0));
         ui.put(find_rect, egui::TextEdit::singleline(&mut self.xf.x.dope.find).hint_text("Find a track"));
         let ruler = Rect::from_min_max(pos2(full.left() + label_width, head.top()), head.max);
-        let scrub = ui.interact(ruler, ui.id().with("anim_ruler"), Sense::click_and_drag());
-        scrub.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, "Animation time"));
+        let scrub = ui.interact(ruler, ui.scope_id().with("anim_ruler"), Sense::click_and_drag());
+        scrub.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, "Animation time"));
         if scrub.dragged() || scrub.clicked() {
             if let Some(point) = scrub.interact_pointer_pos() {
                 edits.seek = Some(time_at(point.x));
@@ -975,7 +975,7 @@ impl Engine {
                 let (shown, class) = self.node_info(&resolved).unwrap_or_else(|| (node.clone(), String::new()));
                 let colour = super::kinds::family_color(super::kinds::family(&class));
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Tracks of {shown}")));
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tracks of {shown}")));
                 ui.painter().rect_filled(rect, 0.0, theme::INK2);
                 super::kind_glyphs::paint(ui.painter(), pos2(rect.left() + 13.0, rect.center().y), super::kinds::glyph_of(&class), colour);
                 theme::text_fit(
@@ -1149,15 +1149,15 @@ impl Engine {
         );
         let type_name = TRACK_KINDS.iter().find(|entry| entry.0 == kind).map(|entry| entry.1).unwrap_or("Track");
         let title = ui
-            .interact(label, ui.id().with(("anim_label", at)), Sense::click())
+            .interact(label, ui.scope_id().with(("anim_label", at)), Sense::click())
             .on_hover_text(format!("{}\n{type_name}. Right-click for options.", track["p"].as_str().unwrap_or("")));
-        title.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, picked, format!("Track {shown}")));
+        title.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, format!("Track {shown}")));
         if title.clicked() {
             self.xf.x.dope.track = at;
         }
         title.context_menu(|ui| self.track_menu(ui, acts, track, at, player, name));
-        let insert = ui.interact(key_spot, ui.id().with(("anim_insert", at)), Sense::click()).on_hover_text("Add a key at the playhead");
-        insert.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Add a key to {shown}")));
+        let insert = ui.interact(key_spot, ui.scope_id().with(("anim_insert", at)), Sense::click()).on_hover_text("Add a key at the playhead");
+        insert.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a key to {shown}")));
         diamond(&painter, key_spot.center(), if insert.hovered() { theme::EMBER_HI } else { theme::BONE3 }, false);
         painter.line_segment([key_spot.center() + vec2(-2.5, 0.0), key_spot.center() + vec2(2.5, 0.0)], Stroke::new(1.2, theme::INK0));
         painter.line_segment([key_spot.center() + vec2(0.0, -2.5), key_spot.center() + vec2(0.0, 2.5)], Stroke::new(1.2, theme::INK0));
@@ -1166,19 +1166,19 @@ impl Engine {
             acts.push(Act::Call("anim_insert", json!([player, name, at, self.anim_time, value]), Rk::Toast));
             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
         }
-        let eye = ui.interact(eye_spot, ui.id().with(("anim_eye", at)), Sense::click()).on_hover_text(if on {
+        let eye = ui.interact(eye_spot, ui.scope_id().with(("anim_eye", at)), Sense::click()).on_hover_text(if on {
             "Switch this track off"
         } else {
             "Switch this track on"
         });
-        eye.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::CheckBox, true, on, format!("Track {shown} on")));
+        eye.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, format!("Track {shown} on")));
         super::kind_glyphs::eye(&painter, eye_spot.center(), on, if eye.hovered() { theme::EMBER_HI } else { theme::BONE3 });
         if eye.clicked() {
             acts.push(Act::Call("anim_track", json!([player, name, at, "enabled", !on]), Rk::Quiet));
             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
         }
-        let response = ui.interact(lane, ui.id().with(("anim_lane", at)), Sense::click_and_drag());
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Slider, true, format!("Keys of {shown}")));
+        let response = ui.interact(lane, ui.scope_id().with(("anim_lane", at)), Sense::click_and_drag());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, format!("Keys of {shown}")));
         let clip = painter.with_clip_rect(lane.intersect(ui.clip_rect()));
         let keys = keys_of(track);
         if keys.len() > 1 && !matches!(kind, 5 | 7 | 8) {

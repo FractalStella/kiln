@@ -386,7 +386,7 @@ impl Home {
                             let words = file_count(count);
                             project_card(&q, r, m, &words, resp.hovered());
                             resp.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("In this project: {} {words}", m.title))
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("In this project: {} {words}", m.title))
                             });
                             if resp.clicked() {
                                 acts.push(Act::Open(m));
@@ -428,7 +428,7 @@ impl Home {
                             pq.multiply_opacity(0.28);
                         }
                         pin_tile(&pq, r, m, k, resp.hovered() || over, resp.is_pointer_button_down_on());
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("Pinned {}", m.title)));
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("Pinned {}", m.title)));
                         if resp.clicked() {
                             acts.push(Act::Open(m));
                         }
@@ -515,7 +515,7 @@ impl Home {
                             false,
                         );
                         resp.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} {}", file_name(file), m.title))
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", file_name(file), m.title))
                         });
                         if resp
                             .on_hover_text(format!("{}\n{}", file.display(), folder(file)))
@@ -606,7 +606,7 @@ impl Home {
                                     let hit =
                                         ui.interact(b, ui.scope_id().with(("shelf_move", *g, k)), egui::Sense::click()).on_hover_text(tip);
                                     hit.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{tip}: {label}"))
+                                        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}"))
                                     });
                                     q.rect_filled(b, 4.0, if hit.hovered() { theme::INK3 } else { theme::INK2 });
                                     theme::glyph(&q, glyph, b.center(), theme::BONE2);
@@ -668,7 +668,7 @@ impl Home {
                                 }
                                 if !faded {
                                     resp.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} {}", m.title, m.tagline))
+                                        egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", m.title, m.tagline))
                                     });
                                 }
                                 if self.arranging {
@@ -744,7 +744,7 @@ impl Home {
                         } else {
                             format!("{} more {} you can add", missing.len(), if missing.len() == 1 { "module" } else { "modules" })
                         });
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Add module"));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Add module"));
                     slot(&q, r, resp.hovered(), "Add module");
                     if resp.clicked() {
                         self.adding = true;
@@ -768,7 +768,7 @@ impl Home {
                 }
                 self.drag = None;
             } else if let Some(at) = pointer {
-                let ghost = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("home_pin_drag")));
+                let ghost = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("home_pin_drag")));
                 shelf_row(&ghost, Rect::from_min_size(at + vec2(10.0, 10.0), vec2(180.0, 36.0)), m, true, false, true);
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 ctx.request_repaint();
@@ -1000,7 +1000,7 @@ impl Home {
                 }
                 let find = ui.add(
                     egui::TextEdit::singleline(&mut self.add_find)
-                        .id(egui::Id::new("home_add_find"))
+                        .id(egui::Id::unique("home_add_find"))
                         .hint_text("Search modules: paint, sound, dialogue...")
                         .desired_width(f32::INFINITY)
                         .margin(egui::Margin::symmetric(10, 7)),
@@ -1127,7 +1127,7 @@ impl Home {
                 if hot { Color32::WHITE } else { theme::EMBER_HI },
             );
         }
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Add {}", m.title)));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
         if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             acts.push(Act::Add(m));
         }

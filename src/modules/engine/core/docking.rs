@@ -382,7 +382,7 @@ impl Engine {
         match mode {
             Mode::Hidden => {}
             Mode::Docked => {
-                let id: egui::Id = egui::Id::new((dock.id(), salt, side.name()));
+                let id: egui::Id = egui::Id::unique((dock.id(), salt, side.name()));
                 let (default, low, high): (f32, f32, f32) = match side {
                     Side::Left => (dock.side_width().min((ui.max_rect().width() * 0.2).max(220.0)), 200.0, 760.0),
                     Side::Right => (dock.side_width().min((ui.max_rect().width() * 0.235).max(300.0)), 300.0, 760.0),
@@ -427,7 +427,7 @@ impl Engine {
                                 let stacked = side != Side::Bottom;
                                 let room = if stacked { ui.available_height() } else { ui.available_width() };
                                 for (place, other) in group.iter().enumerate().skip(1).rev() {
-                                    let id = egui::Id::new(("dock_split", other.id(), salt, side.name()));
+                                    let id = egui::Id::unique(("dock_split", other.id(), salt, side.name()));
                                     let inner = if stacked { egui::Panel::bottom(id) } else { egui::Panel::right(id) };
                                     inner
                                         .resizable(true)
@@ -453,7 +453,7 @@ impl Engine {
                     Side::Bottom => Rect::from_min_max(pos2(card.left(), card.top() - 5.0), pos2(card.right(), card.top() + 3.0)),
                 };
                 self.xf.x.dock_strips[dock.index()] = strip;
-                let handle: egui::Response = ui.interact(strip, egui::Id::new(("dock_resize", dock.id(), salt)), egui::Sense::drag());
+                let handle: egui::Response = ui.interact(strip, egui::Id::unique(("dock_resize", dock.id(), salt)), egui::Sense::drag());
                 if handle.hovered() || handle.dragged() {
                     ui.ctx().set_cursor_icon(if side == Side::Bottom {
                         egui::CursorIcon::ResizeVertical
@@ -480,7 +480,7 @@ impl Engine {
                 let mut open: bool = true;
                 let area: Rect = ui.max_rect();
                 let mut window = egui::Window::new(self.dock_title(dock))
-                    .id(egui::Id::new(("float", dock.id(), salt)))
+                    .id(egui::Id::unique(("float", dock.id(), salt)))
                     .open(&mut open)
                     .default_size(dock.float_size())
                     .default_pos(dock.float_pos(area))
@@ -574,7 +574,7 @@ impl Engine {
                 painter.circle_filled(rect.center() + vec2((column as f32 - 2.0) * 6.0, (row as f32 - 0.5) * 4.0), 1.0, color);
             }
         }
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Move the {} panel", dock.title())));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Move the {} panel", dock.title())));
         self.dock_keys(ui, dock, &response);
         let response: egui::Response = response
             .on_hover_text("Drag to move this panel to the left, right or bottom, or out into its own window. Right-click for a menu. With the keyboard: arrows move it, up floats it, T shares the side as tabs.")
@@ -666,7 +666,7 @@ impl Engine {
         let ctx: egui::Context = ui.ctx().clone();
         let pointer: Option<egui::Pos2> = ctx.input(|input| input.pointer.latest_pos());
         let hot: Zone = pointer.map_or(Zone::Float, |point| zone_at(area, point));
-        let painter: egui::Painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("kiln_dock_overlay")));
+        let painter: egui::Painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("kiln_dock_overlay")));
         for (zone, rect) in zone_rects(area) {
             let on: bool = zone == hot;
             painter.rect_filled(rect.shrink(4.0), 10.0, theme::EMBER.gamma_multiply(if on { 0.38 } else { 0.12 }));
@@ -811,7 +811,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
             }
         }
         ui.separator();
-        let name_id: egui::Id = egui::Id::new("layout_name");
+        let name_id: egui::Id = egui::Id::unique("layout_name");
         let mut name: String = ui.data(|data| data.get_temp::<String>(name_id)).unwrap_or_default();
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut name).hint_text("name this layout").desired_width(130.0));

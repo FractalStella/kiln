@@ -241,7 +241,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
     let form = slot.get_or_insert_with(|| Form { name: ask.name.clone(), folder: ask.folder.clone(), focus: true });
     let project = ask.project.file_name().map_or_else(|| ask.project.display().to_string(), |n| n.to_string_lossy().into_owned());
     let mut answer: Option<Answer> = None;
-    egui::Modal::new(egui::Id::new("kiln_save_into_project")).show(ctx, |ui| {
+    egui::Modal::new(egui::Id::unique("kiln_save_into_project")).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width((ctx.content_rect().width() - 80.0).clamp(300.0, 480.0));
         let game = ask.game;
@@ -251,7 +251,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.add_space(8.0);
         if !ask.folder_only {
             ui.label(RichText::new("Name").small().color(theme::BONE3));
-            let name = ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::new("kiln_save_name")).desired_width(f32::INFINITY));
+            let name = ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::unique("kiln_save_name")).desired_width(f32::INFINITY));
             if form.focus {
                 name.request_focus();
             }
@@ -261,7 +261,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.label(RichText::new("Folder in the project").small().color(theme::BONE3));
         ui.add(
             egui::TextEdit::singleline(&mut form.folder)
-                .id(egui::Id::new("kiln_save_folder"))
+                .id(egui::Id::unique("kiln_save_folder"))
                 .hint_text("the project folder itself")
                 .desired_width(f32::INFINITY),
         );

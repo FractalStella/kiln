@@ -145,7 +145,7 @@ impl Engine {
             let dv: f32 = handles.get(first + 1).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
             let at: Pos2 = to_screen(time as f32 + dt, value as f32 + dv);
             let hit =
-                ui.interact(Rect::from_center_size(at, vec2(11.0, 11.0)), egui::Id::new(("bezier", index, key_at, side)), Sense::drag());
+                ui.interact(Rect::from_center_size(at, vec2(11.0, 11.0)), egui::Id::unique(("bezier", index, key_at, side)), Sense::drag());
             ui.painter().line_segment([centre, at], Stroke::new(1.0, theme::BONE3));
             ui.painter().circle_filled(at, 3.5, if hit.hovered() || hit.dragged() { theme::EMBER_HI } else { theme::BONE });
             if hit.dragged() {
@@ -353,7 +353,7 @@ impl Engine {
         for (index, point) in tree["points"].as_array().into_iter().flatten().enumerate() {
             let at: Pos2 = place((point["x"].as_f64().unwrap_or(0.0) as f32, point["y"].as_f64().unwrap_or(0.0) as f32));
             let hit = ui
-                .interact(Rect::from_center_size(at, vec2(14.0, 14.0)), egui::Id::new(("blend_point", index)), Sense::click_and_drag())
+                .interact(Rect::from_center_size(at, vec2(14.0, 14.0)), egui::Id::unique(("blend_point", index)), Sense::click_and_drag())
                 .on_hover_text(point["anim"].as_str().unwrap_or(""));
             if hit.hovered() {
                 near = Some(index);
@@ -459,7 +459,7 @@ impl Engine {
             painter.rect_filled(rect, 5.0, theme::INK2);
             painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
             let head: Rect = Rect::from_min_size(at, vec2(WIDE - 14.0, 22.0));
-            let title = ui.interact(head.intersect(board), egui::Id::new(("tree_node", &name)), Sense::click_and_drag());
+            let title = ui.interact(head.intersect(board), egui::Id::unique(("tree_node", &name)), Sense::click_and_drag());
             theme::text_fit(
                 &painter,
                 at + vec2(8.0, 12.0),
@@ -493,7 +493,7 @@ impl Engine {
                     }
                 });
                 let out: Pos2 = at + vec2(WIDE, 12.0);
-                let spot = ui.interact(Rect::from_center_size(out, vec2(14.0, 14.0)), egui::Id::new(("tree_out", &name)), Sense::drag());
+                let spot = ui.interact(Rect::from_center_size(out, vec2(14.0, 14.0)), egui::Id::unique(("tree_out", &name)), Sense::drag());
                 painter.circle_filled(out, 4.5, theme::EMBER_HI);
                 if spot.drag_started() {
                     self.xf.x.anim.wire_from = Some(name.clone());
@@ -514,7 +514,7 @@ impl Engine {
                     false,
                 );
                 let spot =
-                    ui.interact(Rect::from_center_size(dot, vec2(14.0, 14.0)), egui::Id::new(("tree_in", &name, index)), Sense::click());
+                    ui.interact(Rect::from_center_size(dot, vec2(14.0, 14.0)), egui::Id::unique(("tree_in", &name, index)), Sense::click());
                 if spot.secondary_clicked() {
                     calls.push(json!([selected, "disconnect", name, index]));
                 }
@@ -595,7 +595,7 @@ impl Engine {
             }
             for (key, hint) in [("advance_condition", "condition name"), ("advance_expression", "expression")] {
                 let current: String = info[key].as_str().unwrap_or("").to_string();
-                let id: egui::Id = egui::Id::new(("link_text", key));
+                let id: egui::Id = egui::Id::unique(("link_text", key));
                 let mut text: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
                 let field = ui.add(egui::TextEdit::singleline(&mut text).hint_text(hint).desired_width(130.0));
                 if !field.has_focus() && !field.lost_focus() {

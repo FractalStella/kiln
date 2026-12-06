@@ -212,7 +212,7 @@ pub struct Brick<'a> {
 /// One fired brick: the choice tile used on Home, as a reusable widget. Returns the response; `selected` lights the ember edge.
 pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 62.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, b.title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, b.title));
     let (hot, down) = (resp.hovered(), resp.is_pointer_button_down_on());
     let p = ui.painter();
     bevel(p, rect, 9.0, hot, down);
@@ -331,7 +331,7 @@ pub fn slab_fold<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<R> {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     let p = ui.painter();
     bevel(p, rect, 10.0, resp.hovered(), false);
     well(p, Rect::from_min_size(rect.left_top() + vec2(14.0, 9.0), vec2(26.0, 26.0)), icon_id, EMBER_HI);
@@ -518,7 +518,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
 pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -> Response {
     let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 22.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
     p.rect_filled(
         r,
@@ -554,7 +554,7 @@ pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -
 pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
     let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
     p.rect_filled(r, 13.0, if selected { a(tint, 40) } else if resp.hovered() { INK3 } else { INK2 });
     p.rect_stroke(

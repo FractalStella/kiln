@@ -2527,7 +2527,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
                 st.eng.draw_left(ui, &mut acts);
                 st.eng.draw_right(ui, &mut acts);
                 st.eng.draw_bottom(ui, &mut acts);
-                egui::CentralPanel::default().show_inside(ui, |_| {});
+                egui::CentralPanel::default().show(ui, |_| {});
                 st.eng.dock_overlay(ui);
                 for a in acts {
                     st.eng.run(a);
@@ -4838,7 +4838,7 @@ fn e2e_csharp_script_completes_adds_usings_flags_mistakes_and_plays() {
         eng.open_files[i].comp.as_mut().unwrap().sel = k;
         let mut f = eng.open_files.remove(i);
         let ctx = egui::Context::default();
-        eng.accept_completion(&ctx, &mut f, egui::Id::new("t"));
+        eng.accept_completion(&ctx, &mut f, egui::Id::unique("t"));
         eng.open_files.insert(i, f);
     }
     {
@@ -6603,7 +6603,7 @@ fn e2e_inspector_review_every_node() {
         std::fs::write(PathBuf::from(&dir).join(format!("insp_{class}.txt")), listing).unwrap();
         for section in &sections {
             for (group, _) in &section.2 {
-                ctx.data_mut(|d| d.insert_temp(egui::Id::new(("prop_group", &section.1, group)), true));
+                ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("prop_group", &section.1, group)), true));
             }
         }
         let keys: Vec<String> = super::inspector_pages::stops(&sections).iter().map(|s| s.key.clone()).collect();
@@ -6632,7 +6632,7 @@ fn e2e_import_pane_screens() {
     let proj = new_game(&mut h, "2D project", "ImportPane");
     station(&mut h, STAGE);
     wait_frames(&mut h, 3);
-    wait_for(&mut h, 30, |h| proj.join("icon.svg.import").exists());
+    wait_for(&mut h, 30, |_h| proj.join("icon.svg.import").exists());
     h.state_mut().eng.file_sel = Some(proj.join("icon.svg"));
     wait_frames(&mut h, 4);
     let ctx = egui::Context::default();

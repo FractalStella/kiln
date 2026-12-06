@@ -74,7 +74,7 @@ impl Paint {
                         }
                         if k == active {
                             ui.add(
-                                egui::TextEdit::singleline(&mut l.name).id(egui::Id::new("paint_layer_name")).desired_width(f32::INFINITY),
+                                egui::TextEdit::singleline(&mut l.name).id(egui::Id::unique("paint_layer_name")).desired_width(f32::INFINITY),
                             );
                         } else if ui
                             .add(

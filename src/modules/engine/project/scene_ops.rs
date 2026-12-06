@@ -409,7 +409,7 @@ impl Engine {
         }
         if let Some(p) = self.xf.x.ops.res_edit.clone() {
             egui::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p)))
-                .id(egui::Id::new("ops_res_edit"))
+                .id(egui::Id::unique("ops_res_edit"))
                 .anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0])
                 .collapsible(false)
                 .resizable(false)
@@ -913,7 +913,7 @@ impl Engine {
             }
         }
         ui.menu_button("Groups", |ui| {
-            let id = egui::Id::new("ops_groups");
+            let id = egui::Id::unique("ops_groups");
             let cached: Option<(Instant, Vec<String>)> = ui.data(|d| d.get_temp(id));
             let all: Vec<String> = match cached {
                 Some((at, v)) if at.elapsed() < Duration::from_secs(5) => v,

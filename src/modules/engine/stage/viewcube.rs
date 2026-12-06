@@ -64,7 +64,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
     for (index, ball) in list.iter().enumerate() {
         let radius: f32 = if ball.positive { 9.0 } else { 6.5 };
         let hit: Rect = Rect::from_center_size(ball.at, vec2(radius * 2.0 + 4.0, radius * 2.0 + 4.0));
-        let response: egui::Response = ui.interact(hit, egui::Id::new(("viewcube", index)), egui::Sense::click());
+        let response: egui::Response = ui.interact(hit, egui::Id::unique(("viewcube", index)), egui::Sense::click());
         let base: Color32 = if ball.positive { ball.color } else { ball.color.gamma_multiply(0.45) };
         let color: Color32 = if response.hovered() { theme::BONE } else { base };
         painter.circle_filled(ball.at, radius, color);
@@ -76,7 +76,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
         }
     }
     let pill: Rect = Rect::from_center_size(pos2(center.x, center.y + 62.0), vec2(64.0, 20.0));
-    let pill_response: egui::Response = ui.interact(pill, egui::Id::new("viewcube_projection"), egui::Sense::click());
+    let pill_response: egui::Response = ui.interact(pill, egui::Id::unique("viewcube_projection"), egui::Sense::click());
     let fill: Color32 = if pill_response.hovered() { theme::INK2 } else { theme::INK0.gamma_multiply(0.72) };
     painter.rect_filled(pill, 10.0, fill);
     painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);

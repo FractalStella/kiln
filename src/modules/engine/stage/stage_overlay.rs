@@ -96,7 +96,7 @@ impl Engine {
         painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
         for (index, (name, want_flat)) in [("3D", false), ("2D", true)].iter().enumerate() {
             let button: Rect = Rect::from_min_size(pill.min + vec2(4.0 + index as f32 * 56.0, 3.0), vec2(54.0, 24.0));
-            let response: egui::Response = ui.interact(button, egui::Id::new(("viewmode", index)), egui::Sense::click());
+            let response: egui::Response = ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click());
             let active: bool = self.xf.mode2d == *want_flat;
             if active {
                 painter.rect_filled(button, 12.0, theme::EMBER_DIM);
@@ -376,11 +376,11 @@ impl Engine {
         let flat_rulers: bool = !is3d && self.xf.nav.rulers;
         let bar_top: f32 = area.top() + if flat_rulers { grid2d::RULER_HEIGHT } else { 0.0 };
         let (_, rail_right): (f32, f32) = self.toolbar(ui, area, bar_top, is3d);
-        let pill_id = egui::Id::new("view_pill_width");
+        let pill_id = egui::Id::unique("view_pill_width");
         let last_width: f32 = ctx.data(|d| d.get_temp::<f32>(pill_id)).unwrap_or(330.0);
         let start: f32 = (area.center().x - last_width / 2.0).min(area.right() - last_width - 8.0).max(rail_right + 12.0);
         let pill_at = painter.add(egui::Shape::Noop);
-        ui.interact(Rect::from_min_size(pos2(start, bar_top + 3.0), vec2(last_width, 40.0)), egui::Id::new("view_pill_bg"), egui::Sense::click_and_drag());
+        ui.interact(Rect::from_min_size(pos2(start, bar_top + 3.0), vec2(last_width, 40.0)), egui::Id::unique("view_pill_bg"), egui::Sense::click_and_drag());
         let mut x: f32 = start + 8.0;
         let at = |cx: f32| Rect::from_min_max(pos2(cx - 1.0, bar_top), pos2(cx + 1.0, bar_top + 10.0));
         if scene3 {
@@ -416,7 +416,7 @@ impl Engine {
             let under: Vec<String> = self.xf.x.arrange.under_mouse.clone();
             if !under.is_empty() {
                 let mut chosen: Option<String> = None;
-                let shown = egui::Area::new(egui::Id::new("list_select_popup")).order(egui::Order::Foreground).fixed_pos(at + vec2(8.0, 8.0)).show(ctx, |ui| {
+                let shown = egui::Area::new(egui::Id::unique("list_select_popup")).order(egui::Order::Foreground).fixed_pos(at + vec2(8.0, 8.0)).show(ctx, |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
                         ui.label(RichText::new("Nodes under the pointer").size(11.0).color(theme::BONE3));
                         for path in &under {
@@ -609,7 +609,7 @@ impl Engine {
         let bg_at: egui::layers::ShapeIdx = painter.add(egui::Shape::Noop);
         painter.set(bg_at, egui::Shape::rect_filled(rail, 10.0, theme::INK0));
         painter.add(egui::Shape::rect_stroke(rail, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside));
-        ui.interact(rail, egui::Id::new("view_rail_bg"), egui::Sense::click_and_drag());
+        ui.interact(rail, egui::Id::unique("view_rail_bg"), egui::Sense::click_and_drag());
         let mut x: (f32, f32) = (edge + 7.0, y0);
         let step = move |at: &mut (f32, f32)| {
             at.1 += 34.0;
@@ -621,7 +621,7 @@ impl Engine {
         let one = |ui: &mut egui::Ui, x: &mut (f32, f32), id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
             step(x);
-            let response: egui::Response = ui.interact(rect, egui::Id::new(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+            let response: egui::Response = ui.interact(rect, egui::Id::unique(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
             let p: &egui::Painter = ui.painter();
             if on {
                 p.rect_filled(rect, 7.0, theme::EMBER_DIM);
@@ -635,7 +635,7 @@ impl Engine {
         for index in 0..5usize {
             let active: bool = self.xf.tool == index as u8;
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
-            let response: egui::Response = ui.interact(rect, egui::Id::new(("tool", index)), egui::Sense::click());
+            let response: egui::Response = ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click());
             if active {
                 painter.rect_filled(rect, 7.0, theme::EMBER_DIM);
             } else if response.hovered() {
@@ -850,7 +850,7 @@ impl Engine {
 /// A toolbar icon that opens a popup of pictures instead of a text list.
 pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, tint: Color32, tip: &str) -> egui::Response {
     let rect = Rect::from_min_size(rect.min, vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::new(("toolbar_menu_icon", glyph_id)), egui::Sense::click());
+    let resp = ui.interact(rect, egui::Id::unique(("toolbar_menu_icon", glyph_id)), egui::Sense::click());
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));
@@ -866,7 +866,7 @@ pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, t
 
 fn icon_popup(ui: &mut egui::Ui, x: f32, y: f32, glyph_id: &str, tint: Color32, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
     let rect = Rect::from_min_size(pos2(x, y), vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::new(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click());
+    let resp = ui.interact(rect, egui::Id::unique(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click());
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));

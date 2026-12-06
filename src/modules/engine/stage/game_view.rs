@@ -498,7 +498,7 @@ impl Engine {
                     let ppp: f32 = ctx.pixels_per_point();
                     let top_left: Pos2 = pointer - vec2(hx, hy) / ppp;
                     let rect: Rect = Rect::from_min_size(top_left, vec2(w as f32, h as f32) / ppp);
-                    ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("game_cursor"))).image(
+                    ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("game_cursor"))).image(
                         texture.id(),
                         rect,
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
@@ -720,7 +720,7 @@ impl Engine {
 }
 
 pub fn game_pane_id() -> egui::Id {
-    egui::Id::new("kiln_game_pane")
+    egui::Id::unique("kiln_game_pane")
 }
 
 const MODIFIER_KEYS: [(i64, i32); 3] = [(4194325, 1), (4194326, 2), (4194328, 4)];

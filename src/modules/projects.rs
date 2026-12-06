@@ -415,7 +415,7 @@ impl Projects {
         let Some(mut name) = self.invite.take() else { return };
         let Some(slug) = slug else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("projects_invite")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("projects_invite")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Add a collaborator");
             ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::BONE2));

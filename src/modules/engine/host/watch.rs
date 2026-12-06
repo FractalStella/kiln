@@ -231,8 +231,8 @@ impl Engine {
         }
         for p in &modified {
             let rel = res_path(&root, p);
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new(("lib_thumb", rel.as_str())), library::ThumbState::Ready(None)));
-            ctx.data_mut(|d| d.remove::<library::ThumbState>(egui::Id::new(("lib_thumb", rel.as_str()))));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("lib_thumb", rel.as_str())), library::ThumbState::Ready(None)));
+            ctx.data_mut(|d| d.remove::<library::ThumbState>(egui::Id::unique(("lib_thumb", rel.as_str()))));
         }
         self.xf.x.lib_cache = None;
         if self.game_host.is_some() {

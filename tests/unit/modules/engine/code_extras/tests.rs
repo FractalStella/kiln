@@ -101,7 +101,7 @@ fn dragging_selected_text_moves_it() {
         top: egui::Pos2,
         galley: Option<std::sync::Arc<egui::Galley>>,
     }
-    let id = egui::Id::new("drag_text_test");
+    let id = egui::Id::unique("drag_text_test");
     let mut h = Harness::builder().with_size(egui::vec2(400.0, 120.0)).with_accessibility_check(false).build_ui_state(
         move |ui, s: &mut State| {
             let out = egui::TextEdit::multiline(&mut s.text).id(id).font(egui::TextStyle::Monospace).show(ui);

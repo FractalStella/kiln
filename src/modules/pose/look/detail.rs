@@ -271,7 +271,7 @@ pub fn eyes(l: &Look, skin: [u8; 3], face: &Face, out: &mut Vec<Piece>) {
     head_piece(out, "lashes", [28, 22, 20], lash, false);
     let mut brow = Mb::new();
     for sx in [1.0f32, -1.0] {
-        let at = spot(sx);
+        let _at = spot(sx);
         for s in 0..7 {
             let t = (s as f32 + 0.5) / 7.0 * 2.0 - 1.0;
             let inward = -sx * t;

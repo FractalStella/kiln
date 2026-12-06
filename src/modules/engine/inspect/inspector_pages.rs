@@ -2,7 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::panels::Pk;
 use super::*;
-use eframe::egui::{Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 
 pub(super) const RAIL_WIDTH: f32 = 58.0;
 const STOP_HEIGHT: f32 = 54.0;
@@ -165,7 +165,7 @@ fn rail_stop(ui: &mut egui::Ui, stop: &Stop, on: bool) -> bool {
         painter.circle_filled(pos2(rect.right() - 12.0, rect.top() + 11.0), 3.5, theme::EMBER_HI);
     }
     let label = stop.name.clone();
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &label));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
     let tip = if stop.changed > 0 { format!("{}: {} changed", stop.name, stop.changed) } else { stop.name.clone() };
     response.on_hover_text(tip).clicked()
 }
@@ -218,7 +218,7 @@ impl Engine {
             if rows.is_empty() {
                 continue;
             }
-            let id = egui::Id::new(("prop_group", &section.1, name));
+            let id = egui::Id::unique(("prop_group", &section.1, name));
             if name.is_empty() {
                 self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering);
             } else {
@@ -227,9 +227,9 @@ impl Engine {
                     let names: Vec<&str> = rows.iter().map(|r| r.n.as_str()).collect();
                     let told = self.props.iter().find(|p| !p.group.is_empty() && super::traits_card::friendly(&p.group) == *name).map(|p| p.hs.clone());
                     let prefix = told.unwrap_or_else(|| super::traits_card::group_prefix(name, &names));
-                    ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_prefix"), prefix));
+                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_prefix"), prefix));
                     ui.indent(id, |ui| self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering));
-                    ui.data_mut(|d| d.remove::<String>(egui::Id::new("insp_prefix")));
+                    ui.data_mut(|d| d.remove::<String>(egui::Id::unique("insp_prefix")));
                 }
             }
         }
@@ -264,7 +264,7 @@ impl Engine {
 
     fn metadata_form(&self, ui: &mut egui::Ui, salt: &str, acts: &mut Vec<Act>) {
         ui.add_space(10.0);
-        let id: egui::Id = egui::Id::new(("add_metadata", salt));
+        let id: egui::Id = egui::Id::unique(("add_metadata", salt));
         let mut buffer: (String, String) = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
         let shown_id = id.with("shown");
         let shown: bool = ui.data(|d| d.get_temp(shown_id)).unwrap_or(false);
@@ -329,7 +329,7 @@ impl Engine {
                             any = true;
                             let stop = stops.iter().find(|s| s.which == Which::Class(index));
                             let title = if section.1.is_empty() { "Other" } else { section.1.as_str() };
-                            let _ = class_band(ui, egui::Id::new(("band_filter", salt, title)), title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
+                            let _ = class_band(ui, egui::Id::unique(("band_filter", salt, title)), title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
                             self.class_page(ui, section, salt, want, pk, acts, true);
                         }
                         if !any {
@@ -341,7 +341,7 @@ impl Engine {
                     for stop in stops {
                     match stop.which {
                         Which::Main => {
-                            if !class_band(ui, egui::Id::new(("band", salt, "main")), "General", stop.glyph, theme::EMBER_HI) {
+                            if !class_band(ui, egui::Id::unique(("band", salt, "main")), "General", stop.glyph, theme::EMBER_HI) {
                                 continue;
                             }
                             self.special_cards(ui, acts);
@@ -350,7 +350,7 @@ impl Engine {
                                 if list.is_empty() {
                                     continue;
                                 }
-                                let id = egui::Id::new(("main_group", title));
+                                let id = egui::Id::unique(("main_group", title));
                                 if group_head(ui, id, title, open) {
                                     ui.indent(id, |ui| self.rows(ui, &list, salt, want, pk, acts));
                                 }
@@ -359,7 +359,7 @@ impl Engine {
                             self.script_card(ui, acts);
                         }
                         Which::Class(i) => {
-                            if !class_band(ui, egui::Id::new(("band", salt, &sections[i].1)), &sections[i].1, stop.glyph, stop.colour) {
+                            if !class_band(ui, egui::Id::unique(("band", salt, &sections[i].1)), &sections[i].1, stop.glyph, stop.colour) {
                                 continue;
                             }
                             if matches!(sections[i].1.as_str(), "Sprite2D" | "Sprite3D" | "TextureRect") && self.card_shows_texture() {
@@ -368,7 +368,7 @@ impl Engine {
                             self.class_page(ui, &sections[i], salt, want, pk, acts, false);
                         }
                         Which::Script => {
-                            if !class_band(ui, egui::Id::new(("band", salt, "script")), "Script", stop.glyph, stop.colour) {
+                            if !class_band(ui, egui::Id::unique(("band", salt, "script")), "Script", stop.glyph, stop.colour) {
                                 continue;
                             }
                             self.script_card(ui, acts);
@@ -398,7 +398,7 @@ fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour
     let c = pos2(rect.left() + 12.0, rect.center().y);
     let caret = if open { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
     painter.add(egui::Shape::convex_polygon(caret, colour, Stroke::NONE));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
     let now = if resp.clicked() { !open } else { open };
     if resp.clicked() {
         ui.data_mut(|d| d.insert_temp(id, now));
@@ -419,7 +419,7 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     if resp.clicked() {
         ui.data_mut(|d| d.insert_temp(id, !open));
     }
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, open, name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, name));
     let open = if resp.clicked() { !open } else { open };
     ui.add_space(2.0);
     open

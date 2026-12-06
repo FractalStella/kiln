@@ -196,7 +196,7 @@ impl Shell {
                                 for (redo, glyph, tip) in [(true, "redo", "Redo (Ctrl+Shift+Z)"), (false, "undo", "Undo (Ctrl+Z)")] {
                                     let r = theme::icon_btn(ui, glyph, "").on_hover_text(tip);
                                     r.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, if redo { "Redo" } else { "Undo" })
+                                        egui::WidgetInfo::labeled(egui::Role::Button, !busy, if redo { "Redo" } else { "Undo" })
                                     });
                                     if r.clicked() && !busy {
                                         self.undo_redo(&ctx, redo);
@@ -319,7 +319,7 @@ impl Shell {
                             clip.rect_stroke(cr, 5.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
                             clip.text(cr.center(), egui::Align2::CENTER_CENTER, chip_text(k), seg_font.clone(), theme::BONE);
                             chip.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Tab group {}", groups[k].name))
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tab group {}", groups[k].name))
                             });
                             if chip.clicked() {
                                 ops.push(tab_groups::TabOp::Toggle(k));
@@ -330,7 +330,7 @@ impl Shell {
                                 if ui
                                     .add(
                                         egui::TextEdit::singleline(&mut name)
-                                            .id(egui::Id::new(("tab_group_name", k)))
+                                            .id(egui::Id::unique(("tab_group_name", k)))
                                             .hint_text("Name this group")
                                             .desired_width(180.0),
                                     )

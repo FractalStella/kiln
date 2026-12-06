@@ -222,7 +222,7 @@ impl Rig2d {
                     let mut nm = name.clone();
                     let r = ui.add(
                         egui::TextEdit::singleline(&mut nm)
-                            .id(egui::Id::new("rig_name"))
+                            .id(egui::Id::unique("rig_name"))
                             .desired_width(ui.available_width())
                             .font(egui::FontId::new(13.0, theme::semibold())),
                     );
@@ -516,7 +516,7 @@ impl Rig2d {
                     let mut nm = bone.name.clone();
                     let r = ui.add(
                         egui::TextEdit::singleline(&mut nm)
-                            .id(egui::Id::new("rig_name"))
+                            .id(egui::Id::unique("rig_name"))
                             .desired_width(ui.available_width())
                             .font(egui::FontId::new(13.0, theme::semibold())),
                     );

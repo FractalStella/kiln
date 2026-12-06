@@ -751,7 +751,7 @@ impl PhotoTab {
                 if k == self.sel {
                     ui.add(
                         egui::TextEdit::singleline(&mut l.name)
-                            .id(egui::Id::new("photo_layer_name"))
+                            .id(egui::Id::unique("photo_layer_name"))
                             .desired_width((ui.available_width() - 4.0).max(40.0)),
                     )
                     .on_hover_text("Layer name");

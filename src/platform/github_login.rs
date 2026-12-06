@@ -173,7 +173,7 @@ pub fn window(ctx: &egui::Context) {
             let _ = tx.send(remote::device_poll(&client, &device));
         });
     }
-    let shown = egui::Modal::new(egui::Id::new("kiln_github_login")).show(ctx, |ui| {
+    let shown = egui::Modal::new(egui::Id::unique("kiln_github_login")).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width(460.0f32.min(ctx.content_rect().width() - 60.0));
         ui.heading("Sign in to GitHub");
@@ -230,7 +230,7 @@ pub fn window(ctx: &egui::Context) {
                 }
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut state.token)
-                        .id(egui::Id::new("github_login_token"))
+                        .id(egui::Id::unique("github_login_token"))
                         .password(true)
                         .hint_text("Paste the key here")
                         .desired_width(f32::INFINITY),

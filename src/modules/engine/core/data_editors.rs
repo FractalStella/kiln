@@ -349,7 +349,7 @@ pub(super) fn edit_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], fil
         *obj = json!({});
     }
     for fd in fields {
-        let id = ui.id().with(("data_field", fd.key));
+        let id = ui.scope_id().with(("data_field", fd.key));
         edit_field(ui, obj, fd, files, id);
     }
 }

@@ -195,7 +195,7 @@ fn count_pill(ui: &mut egui::Ui, on: &mut bool, level: Level, count: usize, name
     let width = ui.painter().layout_no_wrap(text.clone(), font.clone(), theme::BONE).size().x + 36.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 25.0), egui::Sense::click());
     let selected = *on;
-    response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, format!("{name} {count}")));
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("{name} {count}")));
     let edge = if selected && level != Level::Info && count > 0 { level_colour(level).gamma_multiply(0.7) } else { theme::LINE };
     ui.painter().rect(
         rect,
@@ -329,7 +329,7 @@ impl Engine {
             );
             return;
         }
-        let opened_id = ui.id().with("out_open");
+        let opened_id = ui.scope_id().with("out_open");
         let mut opened: Option<String> = ui.data(|d| d.get_temp(opened_id));
         egui::Frame::NONE.fill(theme::INK0).corner_radius(6).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
@@ -344,7 +344,7 @@ impl Engine {
                         .filter(|_| ui.is_rect_visible(rect))
                         .map(|(p, n)| written_source(&project, &p, n).unwrap_or((p, n)));
                     let text = plain_message(&lines[0]).to_string();
-                    row.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &text));
+                    row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
                     let shade = match level {
                         Level::Error => Some(theme::a(theme::RUST, 26)),
                         Level::Warn => Some(theme::a(theme::GOLD, 16)),
@@ -376,7 +376,7 @@ impl Engine {
                         let width = ui.painter().layout_no_wrap(label.clone(), mono.clone(), theme::TEAL).size().x;
                         let spot = egui::Rect::from_min_max(egui::pos2(right - width, rect.top()), egui::pos2(right, rect.bottom()));
                         let link = ui
-                            .interact(spot, ui.id().with(("out_link", index)), egui::Sense::click())
+                            .interact(spot, ui.scope_id().with(("out_link", index)), egui::Sense::click())
                             .on_hover_text(format!("Open {path} at line {number}"))
                             .on_hover_cursor(egui::CursorIcon::PointingHand);
                         let used = ui.painter().text(

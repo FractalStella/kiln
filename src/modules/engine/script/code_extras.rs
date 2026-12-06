@@ -1,7 +1,7 @@
 use super::*;
 #[cfg(test)]
 use eframe::egui::FontId;
-use eframe::egui::{Rect, RichText, pos2, vec2};
+use eframe::egui::RichText;
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(test)]
 use crate::ui::code::carets::{Op, apply_carets};

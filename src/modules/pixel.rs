@@ -3,7 +3,7 @@ use crate::{
     texgen::animenc,
     theme,
 };
-use eframe::egui::{self, Color32, Rect, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Rect, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -743,7 +743,7 @@ impl Pixel {
                                 changed |= ui
                                     .add(
                                         egui::TextEdit::singleline(&mut self.meta.layers[l].0)
-                                            .id(egui::Id::new("pixel_layer_name"))
+                                            .id(egui::Id::unique("pixel_layer_name"))
                                             .desired_width(NAME_W - 44.0),
                                     )
                                     .changed();

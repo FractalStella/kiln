@@ -72,7 +72,7 @@ mod by_hand {
     use egui_kittest::Harness;
     type H = Harness<'static, Database>;
     fn at(h: &H, r: usize, c: usize) -> egui::Pos2 {
-        let cells: Vec<((usize, usize), egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::new("db_cells_for_tests"))).unwrap();
+        let cells: Vec<((usize, usize), egui::Rect)> = h.ctx.data(|d| d.get_temp(egui::Id::unique("db_cells_for_tests"))).unwrap();
         cells.iter().find(|x| x.0 == (r, c)).unwrap().1.center()
     }
     fn press(h: &mut H, p: egui::Pos2, down: bool) {

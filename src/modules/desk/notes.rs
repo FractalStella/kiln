@@ -448,7 +448,7 @@ impl Tab for Notes {
         let mut go: Option<String> = None;
         let has = !self.doc.notes.is_empty();
         let roomy = ui.available_width() >= 900.0;
-        let details_id = egui::Id::new("notes_details");
+        let details_id = egui::Id::unique("notes_details");
         let mut details: bool = ui.data(|d| d.get_temp(details_id)).unwrap_or(roomy);
         theme::top_bar(
             ui,
@@ -535,7 +535,7 @@ impl Tab for Notes {
                 if let Some(mut name) = self.new_folder.take() {
                     let e = ui.add(
                         egui::TextEdit::singleline(&mut name)
-                            .id(egui::Id::new("notes_new_folder"))
+                            .id(egui::Id::unique("notes_new_folder"))
                             .hint_text("Folder name, then Enter")
                             .desired_width(f32::INFINITY),
                     );
@@ -715,7 +715,7 @@ impl Tab for Notes {
                 |ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.doc.notes[self.cur].title)
-                            .id(egui::Id::new("notes_title"))
+                            .id(egui::Id::unique("notes_title"))
                             .hint_text("Title")
                             .desired_width(f32::INFINITY)
                             .frame(egui::Frame::NONE)
@@ -726,7 +726,7 @@ impl Tab for Notes {
                     let edit = |ui: &mut egui::Ui, s: &mut Self| {
                         egui::ScrollArea::vertical().id_salt("notes_edit").auto_shrink([false, false]).show(ui, |ui| {
                             let out = egui::TextEdit::multiline(&mut s.doc.notes[cur].text)
-                                .id(egui::Id::new(("notes_text", cur)))
+                                .id(egui::Id::unique(("notes_text", cur)))
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(26)
                                 .frame(egui::Frame::NONE)

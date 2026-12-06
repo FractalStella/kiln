@@ -126,7 +126,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
             Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
         }
     }
-    let key = egui::Id::new("mod_template_id");
+    let key = egui::Id::unique("mod_template_id");
     let mut text: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
     let id = &mut text;
     egui::CollapsingHeader::new("Mods: template and signing").show(ui, |ui| {

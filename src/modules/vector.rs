@@ -849,7 +849,7 @@ impl Vector {
         if self.sel.len() == 1
             && let Some(s) = self.art.shapes.iter_mut().find(|s| s.id == self.sel[0])
         {
-            ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("vector_name")).desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("vector_name")).desired_width(f32::INFINITY));
             if let Some(t) = &mut s.text {
                 ui.add(egui::TextEdit::multiline(&mut t.words).desired_rows(2).desired_width(f32::INFINITY));
                 ui.add(theme::slider(&mut t.size, 4.0..=300.0).logarithmic(true).text("Size"));

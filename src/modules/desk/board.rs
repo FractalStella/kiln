@@ -1805,7 +1805,7 @@ impl Board {
                 let add = ui
                     .add_sized([32.0, 32.0], egui::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 32.0)))
                     .on_hover_text("Add a column");
-                add.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "+ Column"));
+                add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "+ Column"));
                 if add.clicked() {
                     acts.push(Act::Cmd("column"));
                 }
@@ -2375,7 +2375,7 @@ impl Board {
                     });
                     ui.add(
                         egui::TextEdit::multiline(&mut c.title)
-                            .id(egui::Id::new(("board_title", b, id)))
+                            .id(egui::Id::unique(("board_title", b, id)))
                             .hint_text("Card title")
                             .desired_rows(1)
                             .desired_width(f32::INFINITY)
@@ -2486,7 +2486,7 @@ impl Board {
                         }
                         let e = ui.add(
                             egui::TextEdit::singleline(&mut self.new_label)
-                                .id(egui::Id::new("board_new_label"))
+                                .id(egui::Id::unique("board_new_label"))
                                 .hint_text("+ label")
                                 .desired_width(80.0),
                         );
@@ -2502,7 +2502,7 @@ impl Board {
                             ui.selectable_value(&mut self.edit_md, true, "Edit");
                         });
                     });
-                    let desc_id = egui::Id::new(("board_desc", b, id));
+                    let desc_id = egui::Id::unique(("board_desc", b, id));
                     let desc_focus = ui.ctx().memory(|m| m.has_focus(desc_id));
                     if self.edit_md || desc_focus || c.text.trim().is_empty() {
                         ui.add(
@@ -2546,7 +2546,7 @@ impl Board {
                     }
                     let e = ui.add(
                         egui::TextEdit::singleline(&mut self.new_sub)
-                            .id(egui::Id::new("board_new_sub"))
+                            .id(egui::Id::unique("board_new_sub"))
                             .hint_text("Add a sub-task, then Enter")
                             .desired_width(f32::INFINITY),
                     );
@@ -2593,7 +2593,7 @@ impl Board {
                                 }
                                 ui.add(
                                     egui::TextEdit::singleline(text)
-                                        .id(egui::Id::new(("board_check", b, id, n)))
+                                        .id(egui::Id::unique(("board_check", b, id, n)))
                                         .desired_width(f32::INFINITY),
                                 );
                             })
@@ -2617,7 +2617,7 @@ impl Board {
                     }
                     let e = ui.add(
                         egui::TextEdit::singleline(&mut self.new_check)
-                            .id(egui::Id::new("board_new_check"))
+                            .id(egui::Id::unique("board_new_check"))
                             .hint_text("Add a step, then Enter")
                             .desired_width(f32::INFINITY),
                     );
@@ -2802,7 +2802,7 @@ impl Board {
                     }
                     ui.add(
                         egui::TextEdit::multiline(&mut self.new_comment)
-                            .id(egui::Id::new("board_new_comment"))
+                            .id(egui::Id::unique("board_new_comment"))
                             .hint_text("Write a comment (Ctrl+Enter)")
                             .desired_rows(2)
                             .desired_width(f32::INFINITY),

@@ -41,7 +41,7 @@ impl Engine {
         let group_ids: Vec<egui::Id> = self
             .property_sections(&self.props, "")
             .iter()
-            .flat_map(|section| section.2.iter().filter(|g| !g.0.is_empty()).map(|g| egui::Id::new(("prop_group", &section.1, &g.0))).collect::<Vec<_>>())
+            .flat_map(|section| section.2.iter().filter(|g| !g.0.is_empty()).map(|g| egui::Id::unique(("prop_group", &section.1, &g.0))).collect::<Vec<_>>())
             .collect();
         let own_props: Vec<(String, i64, String)> = self
             .props
@@ -136,7 +136,7 @@ impl Engine {
                         });
                         ui.close();
                     }
-                    let clip_id = egui::Id::new("insp_props_clip");
+                    let clip_id = egui::Id::unique("insp_props_clip");
                     if crate::theme::btn(ui, "Copy Properties").clicked() {
                         ui.data_mut(|d| d.insert_temp(clip_id, (own_class.clone(), own_props.clone())));
                         ui.close();

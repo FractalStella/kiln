@@ -235,7 +235,7 @@ impl Engine {
         let title: String = format!("Visual shader: {}", graph["path"].as_str().unwrap_or("").trim_start_matches("res://"));
         let mut open: bool = true;
         let mut edits: Vec<(&'static str, Vec<Value>)> = vec![];
-        egui::Window::new(title).id(egui::Id::new("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(
+        egui::Window::new(title).id(egui::Id::unique("visual_shader_window")).open(&mut open).default_size(vec2(980.0, 620.0)).show(
             ctx,
             |ui| {
                 theme::dialog_look(ui);
@@ -615,7 +615,7 @@ impl Engine {
         let Some(node) = graph["nodes"].as_array().into_iter().flatten().find(|node| node["id"].as_i64() == Some(chosen)) else { return };
         theme::section(ui, node["caption"].as_str().unwrap_or("Node"));
         if node["frame"].is_object() {
-            let id = egui::Id::new(("vs_frame_edit", chosen));
+            let id = egui::Id::unique(("vs_frame_edit", chosen));
             let mut data: (String, f32, f32, String) = ui.data(|d| d.get_temp(id)).unwrap_or_else(|| {
                 (
                     node["frame"]["title"].as_str().unwrap_or("").to_string(),
@@ -661,7 +661,7 @@ impl Engine {
         }
         let field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
             ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
-            let id: egui::Id = egui::Id::new(("vs_field", chosen, key));
+            let id: egui::Id = egui::Id::unique(("vs_field", chosen, key));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.to_string());
             let shown = ui.add(egui::TextEdit::singleline(&mut buffer).id(id).desired_width(f32::INFINITY));
             if !shown.has_focus() && !shown.lost_focus() {

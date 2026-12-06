@@ -290,14 +290,14 @@ impl Code {
     pub(super) fn cs_popups(&mut self, ctx: &egui::Context, caret: Option<egui::Pos2>) {
         if let (Some(c), Some(at)) = (self.comp.clone(), caret) {
             let rows: Vec<(char, &str, &str)> = c.items.iter().map(|s| (s.kind, s.label.as_str(), s.detail.as_str())).collect();
-            if let Some(i) = crate::lang::ide::popups::completion_popup(ctx, egui::Id::new("code_comp"), at, &rows, c.sel) {
+            if let Some(i) = crate::lang::ide::popups::completion_popup(ctx, egui::Id::unique("code_comp"), at, &rows, c.sel) {
                 if let Some(c) = &mut self.comp {
                     c.sel = i;
                 }
                 self.accept_comp();
             }
         } else if let (Some(sig), Some(at)) = (self.with_ide(|ide, c| ide.signature(&*c)), caret) {
-            crate::lang::ide::popups::signature_card(ctx, egui::Id::new("code_sig"), at, &sig);
+            crate::lang::ide::popups::signature_card(ctx, egui::Id::unique("code_sig"), at, &sig);
         }
         self.with_ide(|ide, c| ide.popups(ctx, c, caret));
     }

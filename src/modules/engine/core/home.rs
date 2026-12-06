@@ -112,7 +112,7 @@ impl Engine {
             scripts: Vec<(std::time::SystemTime, PathBuf)>,
         }
         let facts: DiskFacts = {
-            let key = egui::Id::new(("home_disk_facts", &project, self.files.len()));
+            let key = egui::Id::unique(("home_disk_facts", &project, self.files.len()));
             let at = ui.input(|i| i.time);
             match ui.data(|d| d.get_temp::<(f64, DiskFacts)>(key)) {
                 Some((when, facts)) if at - when < 2.0 => facts,
@@ -174,7 +174,7 @@ impl Engine {
         let mut new_scene: bool = false;
         let mut new_script: bool = false;
         let mut hide_steps: bool = false;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show_inside(
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(22))).show(
             ui,
             |ui| {
                 crate::wallpaper::draw_here(ui, ui.max_rect());
@@ -256,7 +256,7 @@ impl Engine {
                         });
                     });
                     let missing: Vec<(&'static str, &'static str)> = {
-                        let key = egui::Id::new(("missing_packages", &project));
+                        let key = egui::Id::unique(("missing_packages", &project));
                         let now = ui.input(|i| i.time);
                         match ui.data(|d| d.get_temp::<(f64, Vec<(&'static str, &'static str)>)>(key)) {
                             Some((at, list)) if now - at < 2.0 => list,
@@ -364,7 +364,7 @@ impl Engine {
                             for scene in recent_scenes.iter().take(6) {
                                 let relative: String = res_path(&project, scene);
                                 let (rect, response, painter) = row_frame(ui, 46.0);
-                                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, relative.clone()));
+                                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, relative.clone()));
                                 let stem: String = scene.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                                 painter.text(
                                     rect.left_center() + vec2(10.0, -8.0),
@@ -418,7 +418,7 @@ impl Engine {
                             for (edited, script) in scripts.iter().take(5) {
                                 let relative: String = res_path(&project, script);
                                 let (rect, response, painter) = row_frame(ui, 46.0);
-                                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, relative.clone()));
+                                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, relative.clone()));
                                 let file: String = script.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                                 painter.text(
                                     rect.left_center() + vec2(10.0, -8.0),

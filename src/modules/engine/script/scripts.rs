@@ -371,7 +371,7 @@ impl Engine {
                     acts.push(Act::SetProp("script".into(), String::new()));
                 }
             });
-            let id = egui::Id::new(("script_variables", &source));
+            let id = egui::Id::unique(("script_variables", &source));
             let now = std::time::Instant::now();
             type Cached = (std::time::Instant, std::sync::Arc<Vec<(String, String, u32)>>);
             let cached: Option<Cached> = ui.data(|d| d.get_temp(id));

@@ -44,7 +44,7 @@ impl Engine {
         }
         let Some(offer) = self.recovery_offer.clone().filter(|o| *o == scene) else { return };
         let mut choice = None;
-        egui::Modal::new(egui::Id::new("engine_recovery")).show(ctx, |ui| {
+        egui::Modal::new(egui::Id::unique("engine_recovery")).show(ctx, |ui| {
             ui.set_max_width(420.0);
             ui.heading("Restore unsaved changes?");
             ui.label(format!(

@@ -883,7 +883,7 @@ impl Code {
             }
         }
         if let Some(t) = &mut self.term {
-            t.ui(ui, egui::Id::new("code_terminal"));
+            t.ui(ui, egui::Id::unique("code_terminal"));
         }
     }
 
@@ -971,7 +971,7 @@ impl Code {
             return;
         }
         let hover_tip = {
-            let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::new("code_hover_at")));
+            let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::unique("code_hover_at")));
             let mut tips: Vec<String> = Vec::new();
             if let Some(i) = at {
                 let word = self.docs.get(self.cur).map(|d| crate::ui::code::text::ide_word(&d.text, i)).unwrap_or_default();
@@ -1004,10 +1004,10 @@ impl Code {
         }
         match out.hover {
             Some(i) => ui.ctx().data_mut(|d| {
-                d.insert_temp(egui::Id::new("code_hover_at"), i);
+                d.insert_temp(egui::Id::unique("code_hover_at"), i);
             }),
             None => ui.ctx().data_mut(|d| {
-                d.remove::<usize>(egui::Id::new("code_hover_at"));
+                d.remove::<usize>(egui::Id::unique("code_hover_at"));
             }),
         }
         if let Some(i) = out.definition {
@@ -1169,9 +1169,9 @@ impl Tab for Code {
             self.new_project_window(&ctx);
             return;
         }
-        egui::Panel::left(egui::Id::new("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
-        egui::Panel::bottom(egui::Id::new("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
+        egui::Panel::bottom(egui::Id::unique("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
+        egui::CentralPanel::default().show(ui, |ui| {
             if self.docs.is_empty() {
                 let rect = ui.available_rect_before_wrap();
                 if theme::empty_state(ui, rect, "No file open", "", &["Go to file"]) == Some(0) {

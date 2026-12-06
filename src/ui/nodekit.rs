@@ -186,7 +186,7 @@ pub fn interact(
         }
         if let Some((at, name)) = picks.renaming.as_mut().filter(|x| x.0 == k) {
             let _ = at;
-            let edit = ui.put(s.shrink2(vec2(6.0, 3.0)), egui::TextEdit::singleline(name).id(Id::new((salt, "group_name", k))));
+            let edit = ui.put(s.shrink2(vec2(6.0, 3.0)), egui::TextEdit::singleline(name).id(Id::unique((salt, "group_name", k))));
             edit.request_focus();
             if edit.lost_focus() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let name = name.trim().to_string();
@@ -198,7 +198,7 @@ pub fn interact(
             }
             continue;
         }
-        let r = ui.interact(s, Id::new((salt, "group", k)), Sense::click_and_drag()).on_hover_text("Drag to move the group. Double-click to rename. Right-click for more");
+        let r = ui.interact(s, Id::unique((salt, "group", k)), Sense::click_and_drag()).on_hover_text("Drag to move the group. Double-click to rename. Right-click for more");
         out.over |= r.hovered();
         if r.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -239,7 +239,7 @@ pub fn interact(
         let Some(list) = layout.bends.get(&w.key).cloned() else { continue };
         for (i, p) in list.iter().enumerate() {
             let s = to_screen(pos2(p[0], p[1]));
-            let r = ui.interact(Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area), Id::new((salt, "bend", &w.key, i)), Sense::click_and_drag());
+            let r = ui.interact(Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area), Id::unique((salt, "bend", &w.key, i)), Sense::click_and_drag());
             out.over |= r.hovered();
             if r.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
@@ -289,14 +289,14 @@ pub fn interact(
             }
         }
         let reach = (to_world(p + vec2(10.0, 0.0)) - wp).length();
-        if let Some((d, wi, si)) = best.filter(|b| b.0 <= reach) {
+        if let Some((_d, wi, si)) = best.filter(|b| b.0 <= reach) {
             layout.bends.entry(wires[wi].key.clone()).or_default().insert(si, [wp.x.round(), wp.y.round()]);
             out.changed = true;
         }
     }
     let shift = ui.input(|i| i.modifiers.shift);
     if shift || picks.busy() {
-        let r = ui.interact(area, Id::new((salt, "marquee")), Sense::drag());
+        let r = ui.interact(area, Id::unique((salt, "marquee")), Sense::drag());
         if r.drag_started()
             && !over_node
             && let Some(p) = r.interact_pointer_pos()

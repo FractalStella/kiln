@@ -156,7 +156,7 @@ fn thumb_pool() -> &'static rayon::ThreadPool {
 }
 
 pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget: &mut u32) -> Option<TextureId> {
-    let id: egui::Id = egui::Id::new(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
+    let id: egui::Id = egui::Id::unique(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
     match ctx.data(|data| data.get_temp::<ThumbState>(id)) {
         Some(ThumbState::Ready(handle)) => return handle.map(|loaded| loaded.id()),
         Some(ThumbState::Pending(slot)) => {
@@ -203,7 +203,7 @@ pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget:
 }
 
 pub(super) fn fitted(ctx: &egui::Context, project: &Path, relative: &str, area: Rect) -> Rect {
-    let id: egui::Id = egui::Id::new(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
+    let id: egui::Id = egui::Id::unique(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
     let Some(ThumbState::Ready(Some(handle))) = ctx.data(|data| data.get_temp::<ThumbState>(id)) else { return area };
     let [w, h] = handle.size();
     if w == 0 || h == 0 {
@@ -359,7 +359,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             if response.hovered() {
                 ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.6, Color32::WHITE), StrokeKind::Outside);
             }
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder colour {name}")));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder colour {name}")));
             if response.on_hover_text(*name).clicked() {
                 *cmd = Some(FolderCmd::Color(path.to_path_buf(), Some(name.to_string())));
                 ui.close();
@@ -381,7 +381,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
                 ui.painter().rect_filled(rect, 6.0, if on { theme::EMBER_DIM } else { theme::INK3 });
             }
             super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, Color32::WHITE);
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder icon {label}")));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
             if response.on_hover_text(*label).clicked() {
                 *cmd = Some(FolderCmd::Icon(path.to_path_buf(), Some(name.to_string())));
                 ui.close();
@@ -478,7 +478,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
         rect.right() - text_x - 6.0,
         true,
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Folder {}", row.label)));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder {}", row.label)));
     if !row.file {
         response.context_menu(|ui| folder_menu(ui, row.path, row.has_color, row.has_icon, row.icon, cmd));
     }
@@ -908,7 +908,7 @@ impl Engine {
         self.load_favorites(project);
         let favorites: Vec<String> = self.xf.x.lib.favorites.clone();
         let mut show: Option<String> = None;
-        egui::ScrollArea::vertical().id_salt(ui.id().with("lib_tree_scroll")).auto_shrink([false, false]).show(ui, |ui| {
+        egui::ScrollArea::vertical().id_salt(ui.scope_id().with("lib_tree_scroll")).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             let (head, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
             if response.hovered() {
@@ -925,7 +925,7 @@ impl Engine {
                 head.width() - 32.0,
                 true,
             );
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Favourites"));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Favourites"));
             if response.on_hover_text("Files and folders you starred from their right-click menu").clicked() {
                 self.xf.x.lib_favs_open = !self.xf.x.lib_favs_open;
             }
@@ -1089,11 +1089,11 @@ impl Engine {
         let content_chip: bool = matches!(self.xf.lib_tab, 6 | 7);
         if !content_chip && self.xf.x.lib_tree && ui.available_width() >= 430.0 {
             let mut tree_cmd: Option<FolderCmd> = None;
-            egui::Panel::left(ui.id().with("lib_tree"))
+            egui::Panel::left(ui.scope_id().with("lib_tree"))
                 .default_size(180.0)
                 .size_range(120.0..=320.0)
                 .frame(egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::same(4)))
-                .show_inside(ui, |ui| {
+                .show(ui, |ui| {
                     self.library_tree(ui, &project, acts, &mut tree_cmd);
                 });
             self.apply_folder_cmd(tree_cmd, acts, ui.ctx());
@@ -1113,11 +1113,11 @@ impl Engine {
                 let mut one: u32 = 1;
                 let texture: Option<TextureId> = picture.as_ref().and_then(|relative| thumb(ui.ctx(), &project, relative, &mut one));
                 let shape: Option<egui::Vec2> = picture.as_ref().map(|relative| fitted(ui.ctx(), &project, relative, Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1000.0))).size());
-                egui::Panel::right(ui.id().with("lib_details"))
+                egui::Panel::right(ui.scope_id().with("lib_details"))
                     .resizable(false)
                     .exact_size(if narrow { 200.0 } else { 250.0 })
                     .frame(egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::same(10)))
-                    .show_inside(ui, |ui| {
+                    .show(ui, |ui| {
                         self.library_details(ui, acts, &project, &path, texture, shape, class_label(class));
                     });
             }
@@ -1154,7 +1154,7 @@ impl Engine {
         let mut enter: Option<String> = None;
         let mut folder_cmd: Option<FolderCmd> = None;
         let ctx: egui::Context = ui.ctx().clone();
-        egui::ScrollArea::vertical().id_salt(ui.id().with("eng_library")).auto_shrink([false, false]).show_rows(
+        egui::ScrollArea::vertical().id_salt(ui.scope_id().with("eng_library")).auto_shrink([false, false]).show_rows(
             ui,
             row_height,
             total_rows,
@@ -1384,7 +1384,7 @@ impl Engine {
                                 let ar: Rect = Rect::from_center_size(at, vec2(18.0, 18.0));
                                 let open_now: bool = entry.path.as_ref().is_some_and(|p| self.xf.x.lib.gen_open.contains(p));
                                 let arrow = ui
-                                    .interact(ar, ui.id().with(("gen_arrow", &entry.payload)), egui::Sense::click())
+                                    .interact(ar, ui.scope_id().with(("gen_arrow", &entry.payload)), egui::Sense::click())
                                     .on_hover_text(if open_now { "Hide the generated files" } else { "Show the generated files (.gd made from this script)" });
                                 if arrow.hovered() {
                                     painter.rect_filled(ar, 4.0, theme::INK3);
@@ -1401,7 +1401,7 @@ impl Engine {
                             }
                             response.widget_info(|| {
                                 egui::WidgetInfo::labeled(
-                                    egui::WidgetType::Button,
+                                    egui::Role::Button,
                                     true,
                                     if is_folder { format!("Folder {}", entry.title) } else { entry.title.clone() },
                                 )

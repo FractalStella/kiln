@@ -190,7 +190,7 @@ pub(super) const DEBUG_STEPS: [(&str, &str, &str, &str); 4] = [
 
 pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip: &str, primary: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(TRANSPORT_BUTTON, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let on = ui.is_enabled();
     let fill = if !on {
         theme::INK2
@@ -228,7 +228,7 @@ pub(super) fn play_chip(ui: &mut egui::Ui, glyph_id: &str, label: &str, tip: &st
     let on: bool = ui.is_enabled();
     let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(13.0), fg);
     let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 26.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
     let shade: Color32 = if !on { theme::INK2 } else if resp.hovered() { fill.gamma_multiply(1.25) } else { fill };
     ui.painter().rect_filled(rect, 6.0, shade);
     if compact {

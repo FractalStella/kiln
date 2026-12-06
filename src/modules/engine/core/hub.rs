@@ -780,7 +780,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
     use crate::forge_ui::{Tone, card, chip, tip};
-    let cache_id = egui::Id::new("kit_unused").with(proj);
+    let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
     let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
     let unused: Vec<&'static str> = match cached {
@@ -792,7 +792,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
         }
     };
     let states: Vec<&'static str> = {
-        let key = egui::Id::new(("kit_states", proj));
+        let key = egui::Id::unique(("kit_states", proj));
         let at = ui.input(|i| i.time);
         match ui.data(|d| d.get_temp::<(f64, Vec<&'static str>)>(key)) {
             Some((when, list)) if at - when < 1.0 && list.len() == KITS.len() => list,
@@ -895,7 +895,7 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
             }
             K::Pick(opts) => {
                 let cur = show_val(&obj[fd.key]);
-                egui::ComboBox::from_id_salt(("pick", fd.key, ui.id()))
+                egui::ComboBox::from_id_salt(("pick", fd.key, ui.scope_id()))
                     .selected_text(if cur.is_empty() { opts[0].to_string() } else { cur.clone() })
                     .show_ui(ui, |ui| {
                         for o in opts {
@@ -962,7 +962,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
     };
     theme::row(ui, |ui| {
         let mut k = kind.to_string();
-        egui::ComboBox::from_id_salt(("cond", ui.id())).selected_text(kind).width(90.0).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt(("cond", ui.scope_id())).selected_text(kind).width(90.0).show_ui(ui, |ui| {
             for o in ["always", "switch", "var", "item", "moment", "flag", "all of", "any of", "raw"] {
                 ui.selectable_value(&mut k, o.to_string(), o);
             }
@@ -1008,7 +1008,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                     txt(ui, &mut a[0], 120.0);
                     known_menu(ui, "var", &mut a[0]);
                     let cur = show_val(&a[1]);
-                    egui::ComboBox::from_id_salt(("cmp", ui.id())).selected_text(cur.clone()).width(54.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt(("cmp", ui.scope_id())).selected_text(cur.clone()).width(54.0).show_ui(ui, |ui| {
                         for o in CMP {
                             if ui.selectable_label(cur == *o, *o).clicked() {
                                 a[1] = json!(o);
@@ -1053,7 +1053,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
         _ => return,
     };
     let mut list: Vec<Value> = c[key].as_array().cloned().unwrap_or_default();
-    ui.indent(("conditions", ui.id()), |ui| {
+    ui.indent(("conditions", ui.scope_id()), |ui| {
         let mut gone = None;
         for (i, part) in list.iter_mut().enumerate() {
             ui.push_id(i, |ui| {
@@ -1085,7 +1085,7 @@ fn parts_of(c: &Value) -> Vec<Value> {
 }
 
 fn known_id() -> egui::Id {
-    egui::Id::new("kiln_known_names")
+    egui::Id::unique("kiln_known_names")
 }
 
 fn known_menu(ui: &mut egui::Ui, kind: &str, target: &mut Value) {
@@ -1227,7 +1227,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                 }
                 ui.separator();
             }
-            let have: Vec<String> = ui.data(|d| d.get_temp(egui::Id::new("kits_have"))).unwrap_or_default();
+            let have: Vec<String> = ui.data(|d| d.get_temp(egui::Id::unique("kits_have"))).unwrap_or_default();
             for (id, label, _) in CMDS {
                 if command_kit(id).is_some_and(|k| !have.iter().any(|h| h == k)) {
                     continue;
@@ -1257,11 +1257,11 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
     });
 }
 fn clipboard_id() -> egui::Id {
-    egui::Id::new("kiln_copied_command")
+    egui::Id::unique("kiln_copied_command")
 }
 fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], depth: usize) {
     let mut v: Vec<Value> = parent[key].as_array().cloned().unwrap_or_default();
-    ui.indent(("sub", key, depth, ui.id()), |ui| cmd_list(ui, &mut v, files, depth));
+    ui.indent(("sub", key, depth, ui.scope_id()), |ui| cmd_list(ui, &mut v, files, depth));
     parent[key] = json!(v);
 }
 
@@ -2081,7 +2081,7 @@ impl Engine {
                         t.dedup();
                         t
                     };
-                    let fold = ui.id().with("fold_profiles");
+                    let fold = ui.scope_id().with("fold_profiles");
                     let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
                     crate::forge_ui::slab_fold(ui, &mut profiles_open, "Advanced: release profiles", "", "export", |ui| {
                         theme::row(ui, |ui| {
@@ -2265,7 +2265,7 @@ impl Engine {
                                         let app = show_val(&p["steam_app"]);
                                         if !app.is_empty() {
                                             theme::row(ui, |ui| {
-                                                let uid = ui.id().with("steam_user");
+                                                let uid = ui.scope_id().with("steam_user");
                                                 let mut user: String = ui.data_mut(|d| d.get_temp::<String>(uid)).unwrap_or_default();
                                                 ui.add(
                                                     egui::TextEdit::singleline(&mut user).hint_text("Steam account").desired_width(140.0),
@@ -2361,7 +2361,7 @@ impl Engine {
                     });
                     ui.data_mut(|d| d.insert_temp(fold, profiles_open));
                     {
-                        let id = ui.id().with("fold_web");
+                        let id = ui.scope_id().with("fold_web");
                         let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
                         crate::forge_ui::slab_fold(ui, &mut open, "Web hosting", "Page, website and hosting files", "globe", |ui| {
                             super::web::ui(ui, &mut self.xf.web, &proj, ctx);
@@ -2369,7 +2369,7 @@ impl Engine {
                         ui.data_mut(|d| d.insert_temp(id, open));
                     }
                     {
-                        let id = ui.id().with("fold_presets");
+                        let id = ui.scope_id().with("fold_presets");
                         let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
                         crate::forge_ui::slab_fold(ui, &mut open, "Export presets", "One for each platform you ship to", "export", |ui| {
                             if let Some((old, new)) = super::presets_ed::ui(ui, &proj) {
@@ -2480,7 +2480,7 @@ impl Engine {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick an event on the left, or make one.");
                     {
                         let have = installed_kits(&proj);
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new("kits_have"), have));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("kits_have"), have));
                     }
                     if embedded {
                         if self.xf.flow.as_ref().is_none_or(|f| f.2.elapsed() > Duration::from_secs(4)) {
@@ -2490,7 +2490,7 @@ impl Engine {
                         if let Some((n, e, _)) = self.xf.flow.clone() {
                             egui::CollapsingHeader::new("Story map").default_open(true).show(ui, |ui| {
                                 egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| {
-                                    super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.id().with("flow_hover"));
+                                    super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.scope_id().with("flow_hover"));
                                 });
                             });
                             egui::CollapsingHeader::new("Story coverage").default_open(false).show(ui, |ui| {
@@ -2695,7 +2695,7 @@ impl Engine {
             }
         };
         if let Some(u) = embed {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(
                 u,
                 |ui| {
                     crate::wallpaper::draw_here(ui, ui.max_rect());

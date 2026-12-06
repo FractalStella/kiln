@@ -137,7 +137,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
         for (index, (name, kind, value)) in list.iter().enumerate() {
             ui.label(RichText::new(name).monospace().color(theme::EMBER_HI));
             ui.label(RichText::new(kind).size(12.0).color(theme::BONE3));
-            let id: egui::Id = egui::Id::new(("ps_global_value", name));
+            let id: egui::Id = egui::Id::unique(("ps_global_value", name));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.clone());
             let field = ui.add(egui::TextEdit::singleline(&mut buffer).desired_width(280.0));
             if !field.has_focus() && !field.lost_focus() {

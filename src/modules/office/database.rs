@@ -819,7 +819,7 @@ impl Database {
                                 );
                             }
                         }
-                        let id = egui::Id::new("db_bar");
+                        let id = egui::Id::unique("db_bar");
                         let mut text = match &self.edit {
                             Some(e) => e.text.clone(),
                             None => self.book.sheets[i].cell(r, c).to_string(),
@@ -922,7 +922,7 @@ impl Database {
                 };
                 let mut head_pick: Option<Area> = None;
                 let mut add: Option<(&'static str, (usize, usize))> = None;
-                let last_view = egui::Id::new("db_rows_in_view");
+                let last_view = egui::Id::unique("db_rows_in_view");
                 let mut area_scroll = egui::ScrollArea::both()
                     .auto_shrink([false, false])
                     .id_salt(("db_grid", self.sheet))
@@ -1074,7 +1074,7 @@ impl Database {
                     press = None;
                 }
                 #[cfg(test)]
-                ui.data_mut(|d| d.insert_temp(egui::Id::new("db_cells_for_tests"), cells.clone()));
+                ui.data_mut(|d| d.insert_temp(egui::Id::unique("db_cells_for_tests"), cells.clone()));
                 if let Some((a, b)) = head_pick {
                     self.commit();
                     self.anchor = a;
@@ -1216,7 +1216,7 @@ impl Database {
                     && !e.bar
                     && let Some((_, rect)) = cells.iter().find(|x| x.0 == e.cell)
                 {
-                    let id = egui::Id::new("db_cell_edit");
+                    let id = egui::Id::unique("db_cell_edit");
                     if !ui.memory(|m| m.has_focus(id)) {
                         ui.memory_mut(|m| m.request_focus(id));
                     }

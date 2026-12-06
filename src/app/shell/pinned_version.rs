@@ -23,7 +23,7 @@ fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()
 /// A big coloured choice: icon, bold title and one quiet line.
 fn choice(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, title: &str, sub: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 50.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
     let p = ui.painter();
     let on = ui.is_enabled();
     p.rect_filled(rect, 8.0, if resp.hovered() && on { theme::a(tint, 34) } else { theme::a(tint, 16) });
@@ -151,7 +151,7 @@ impl Shell {
                     Err(_) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
                 }
             }
-            egui::Modal::new(egui::Id::new("kiln_project_version")).show(ctx, |ui| {
+            egui::Modal::new(egui::Id::unique("kiln_project_version")).show(ctx, |ui| {
                 theme::window_heat(ui);
                 ui.set_width(520.0f32.min(ui.ctx().content_rect().width() - 60.0));
                 ui.horizontal(|ui| {

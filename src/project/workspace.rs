@@ -380,7 +380,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ui.close();
     }
     ui.menu_button("Godot games on this computer", |ui| {
-        let id = egui::Id::new("kiln_found_games");
+        let id = egui::Id::unique("kiln_found_games");
         let found: Vec<PathBuf> = ui
             .data(|d| d.get_temp::<(f64, Vec<PathBuf>)>(id))
             .filter(|(at, _)| ui.input(|i| i.time) - at < 5.0)

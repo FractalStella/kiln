@@ -75,7 +75,7 @@ pub fn head(ctx: &egui::Context, path: &Path, lines: usize) -> Option<String> {
     if !(is_text(path) || matches!(ext(path).as_str(), "gd" | "kn" | "cs" | "gdshader" | "gdshaderinc" | "ink" | "csv")) {
         return None;
     }
-    let id = egui::Id::new(("file_head", path));
+    let id = egui::Id::unique(("file_head", path));
     let now = ctx.input(|i| i.time);
     if let Some((at, text)) = ctx.data(|d| d.get_temp::<(f64, String)>(id))
         && now - at < 3.0

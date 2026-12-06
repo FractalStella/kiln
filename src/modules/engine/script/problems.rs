@@ -152,7 +152,7 @@ impl Engine {
             for (index, problem) in rows.iter().enumerate() {
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 42.0), Sense::click());
                 let on = index == self.xf.x.problem_pick;
-                response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, &problem.title));
+                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &problem.title));
                 let painter = ui.painter();
                 if on {
                     painter.rect_filled(rect, 0.0, theme::CARD_SEL);

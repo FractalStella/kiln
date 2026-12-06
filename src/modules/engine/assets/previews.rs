@@ -55,7 +55,7 @@ pub(super) fn is_font(path: &Path) -> bool {
 
 /// Loudness bars (0 to 1) of a sound file, worked out in the background.
 pub(super) fn waveform(ctx: &egui::Context, path: &Path) -> Option<Vec<f32>> {
-    let id = egui::Id::new(("lib_wave", path, stamp(path)));
+    let id = egui::Id::unique(("lib_wave", path, stamp(path)));
     let file = path.to_path_buf();
     cached(ctx, id, move || {
         if file.metadata().ok()?.len() > 40_000_000 {
@@ -109,7 +109,7 @@ fn font_image(file: std::path::PathBuf) -> Option<ColorImage> {
 
 /// "Aa Gg" drawn in the font, as a texture.
 pub(super) fn font_sample(ctx: &egui::Context, path: &Path) -> Option<(TextureId, egui::Vec2)> {
-    let id = egui::Id::new(("lib_font", path, stamp(path)));
+    let id = egui::Id::unique(("lib_font", path, stamp(path)));
     let file = path.to_path_buf();
     let image: ColorImage = cached(ctx, id, move || font_image(file))?;
     let size = vec2(image.size[0] as f32, image.size[1] as f32);

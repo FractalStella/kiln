@@ -150,7 +150,7 @@ impl Engine {
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
         let mut open: Option<PathBuf> = None;
         let mut template: Option<usize> = None;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(
             ui,
             |ui| {
                 theme::heat_lines(ui, ui.max_rect(), 0.5);

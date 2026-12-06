@@ -254,7 +254,7 @@ impl Engine {
             return;
         }
         let Some(project) = self.project() else { return };
-        let id: egui::Id = egui::Id::new(("screen_size", &project));
+        let id: egui::Id = egui::Id::unique(("screen_size", &project));
         let cached: Option<(Instant, (f32, f32))> = painter.ctx().data(|data| data.get_temp(id));
         let size: (f32, f32) = match cached {
             Some((at, size)) if at.elapsed() < Duration::from_secs(5) => size,

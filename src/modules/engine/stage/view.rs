@@ -123,7 +123,7 @@ impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         egui::CentralPanel::default()
             .frame(theme::card().inner_margin(egui::Margin::same(6)))
-            .show_inside(ui, |ui| {
+            .show(ui, |ui| {
                 crate::wallpaper::dim(ui.max_rect());
                 self.draw_center_inner(ui, acts)
             });
@@ -145,7 +145,7 @@ impl Engine {
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
         ui.spacing_mut().item_spacing.x = 3.0;
-        let seen_id = egui::Id::new("scene_tabs_seen");
+        let seen_id = egui::Id::unique("scene_tabs_seen");
         let switched: bool = ui.ctx().data_mut(|d| d.get_temp::<String>(seen_id).as_deref() != Some(cur.as_str()));
         if switched {
             ui.ctx().data_mut(|d| d.insert_temp(seen_id, cur.clone()));

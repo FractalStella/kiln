@@ -568,7 +568,7 @@ impl Scenes {
                 ui.label(egui::RichText::new("Scene").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                 egui::Grid::new("sc_scene").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Name");
-                    ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("scenes_name")));
+                    ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("scenes_name")));
                     ui.end_row();
                     ui.label("Character");
                     egui::ComboBox::from_id_salt("sc_rig")

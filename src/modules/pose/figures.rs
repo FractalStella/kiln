@@ -51,7 +51,7 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
         return;
     }
     egui::CollapsingHeader::new("Joint markers").id_salt("pose_markers").show(ui, |ui| {
-        let slot = egui::Id::new(("pose_marker_edit", key));
+        let slot = egui::Id::unique(("pose_marker_edit", key));
         let mut at = ui.data_mut(|d| d.get_temp::<Vec<[f32; 3]>>(slot)).unwrap_or_else(|| source.p.clone());
         let when = slot.with("changed");
         let mut edited = false;

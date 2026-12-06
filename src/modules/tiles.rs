@@ -2,7 +2,7 @@ use crate::{
     tabs::{Level, Tab, TabCtx, fd, mailbox, notify},
     theme,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 

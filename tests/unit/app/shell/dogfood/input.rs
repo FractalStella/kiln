@@ -160,7 +160,7 @@ impl Played {
         self.h.state_mut().app.tabs[i].run_command("go:forge");
     }
     fn pane(&self) -> egui::Rect {
-        self.h.ctx.read_response(egui::Id::new("kiln_game_pane")).expect("the game pane was not drawn").rect
+        self.h.ctx.read_response(egui::Id::unique("kiln_game_pane")).expect("the game pane was not drawn").rect
     }
     fn index_of(&self, exact: &str) -> Option<usize> {
         self.lines().iter().position(|l| l == exact)

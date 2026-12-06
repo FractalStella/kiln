@@ -401,7 +401,7 @@ impl Playtest {
             };
             ui.add(
                 egui::TextEdit::singleline(&mut r.title)
-                    .id(egui::Id::new("playtest_title"))
+                    .id(egui::Id::unique("playtest_title"))
                     .hint_text("What happened, in a few words")
                     .desired_width(f32::INFINITY)
                     .font(egui::FontId::new(16.0, theme::semibold())),
@@ -503,7 +503,7 @@ impl Playtest {
                         });
                         ui.add(
                             egui::TextEdit::multiline(text)
-                                .id(egui::Id::new(("pt_field", id, title)))
+                                .id(egui::Id::unique(("pt_field", id, title)))
                                 .hint_text(hint)
                                 .desired_rows(rows)
                                 .desired_width(f32::INFINITY),

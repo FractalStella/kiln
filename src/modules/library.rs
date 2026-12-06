@@ -1001,7 +1001,7 @@ impl Library {
                 .add_enabled(
                     renamable,
                     egui::TextEdit::singleline(&mut self.rename_buf.1)
-                        .id(egui::Id::new("library_name"))
+                        .id(egui::Id::unique("library_name"))
                         .font(egui::TextStyle::Heading)
                         .desired_width(f32::INFINITY),
                 )

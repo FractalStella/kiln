@@ -683,7 +683,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         "An action is a name your game listens for, like jump. Give it keys, mouse buttons or pad buttons, then use it in scripts with Input.is_action_pressed(\"jump\"). Restart the engine after changing them.",
     );
     if let Some(i) = st.listen {
-        let mods_id = egui::Id::new("ps_listen_mods");
+        let mods_id = egui::Id::unique("ps_listen_mods");
         let now = ui.input(|inp| inp.modifiers);
         let before: egui::Modifiers = ui.data(|d| d.get_temp(mods_id)).unwrap_or(now);
         ui.data_mut(|d| d.insert_temp(mods_id, now));
@@ -692,7 +692,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 .iter()
                 .find_map(|e| if let egui::Event::Key { key, pressed: true, .. } = e { super::view::godot_key_pub(*key) } else { None })
         });
-        let held_id = egui::Id::new("ps_listen_held");
+        let held_id = egui::Id::unique("ps_listen_held");
         let mut held: Option<i64> = ui.data(|d| d.get_temp(held_id)).flatten();
         for (was, is, code) in [(before.shift, now.shift, 4194325), (before.ctrl, now.ctrl, 4194326), (before.alt, now.alt, 4194328)] {
             if is && !was && held.is_none() {
@@ -868,8 +868,8 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         info(ui, "No actions yet. Type a name below, press Tab, press the key, then Enter.");
     }
     ui.separator();
-    let name_id = egui::Id::new("ps_new_action");
-    let cap_id = egui::Id::new("ps_new_key");
+    let name_id = egui::Id::unique("ps_new_action");
+    let cap_id = egui::Id::unique("ps_new_key");
     theme::row(ui, |ui| {
         let r = ui.add(egui::TextEdit::singleline(&mut st.new_action).id(name_id).hint_text("new action, e.g. jump").desired_width(180.0));
         if theme::submitted(ui, &r) && !st.new_action.trim().is_empty() {
@@ -1034,7 +1034,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         info(ui, "No autoloads yet");
     }
     ui.separator();
-    let (nid, pid) = (egui::Id::new("ps_auto_name"), egui::Id::new("ps_auto_path"));
+    let (nid, pid) = (egui::Id::unique("ps_auto_name"), egui::Id::unique("ps_auto_path"));
     theme::row(ui, |ui| {
         let rn = ui.add(egui::TextEdit::singleline(&mut st.new_auto.0).id(nid).hint_text("Name").desired_width(theme::LABEL_W));
         let rp = ui.add(egui::TextEdit::singleline(&mut st.new_auto.1).id(pid).hint_text("res://path/script.gd").desired_width(300.0));
@@ -1100,12 +1100,12 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         theme::grid("ps_layer_grid").show(ui, |ui| {
             for i in 0..32 {
                 ui.add_sized([28.0, theme::ROW_H], egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(11.0)));
-                let field = egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::new(("ps_layer", i))).desired_width(250.0);
+                let field = egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::unique(("ps_layer", i))).desired_width(250.0);
                 let r = ui.add_sized([260.0, theme::ROW_H], field);
                 if theme::submitted(ui, &r) {
                     save = true;
                     if i < 31 {
-                        theme::focus(ui.ctx(), egui::Id::new(("ps_layer", i + 1)));
+                        theme::focus(ui.ctx(), egui::Id::unique(("ps_layer", i + 1)));
                     }
                 }
                 ui.end_row();
@@ -1143,7 +1143,7 @@ fn groups_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         info(ui, "No global groups yet");
     }
     ui.separator();
-    let (nid, did) = (egui::Id::new("ps_group_name"), egui::Id::new("ps_group_desc"));
+    let (nid, did) = (egui::Id::unique("ps_group_name"), egui::Id::unique("ps_group_desc"));
     theme::row(ui, |ui| {
         let rn = ui.add(egui::TextEdit::singleline(&mut st.new_group.0).id(nid).hint_text("group name").desired_width(theme::LABEL_W));
         let rd = ui.add(egui::TextEdit::singleline(&mut st.new_group.1).id(did).hint_text("description").desired_width(300.0));
@@ -1185,7 +1185,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     if l.is_empty() {
         info(ui, "No translations added");
     }
-    let tid = egui::Id::new("ps_trans_path");
+    let tid = egui::Id::unique("ps_trans_path");
     theme::row(ui, |ui| {
         let r = ui.add(egui::TextEdit::singleline(&mut st.new_trans).id(tid).hint_text("res://translations/text.csv").desired_width(300.0));
         let add = theme::sbtn(ui, "Add").clicked();

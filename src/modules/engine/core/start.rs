@@ -63,7 +63,7 @@ impl Engine {
     pub(super) fn template_tile(ui: &mut egui::Ui, index: usize, selected: bool, width: f32) -> bool {
         let template: &newgame::Template = &TEMPLATES[index];
         let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(width, 88.0), egui::Sense::click());
-        response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, true, selected, template.title));
+        response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, template.title));
         let painter: egui::Painter = ui.painter().clone();
         painter.rect_filled(rect, 10.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
         painter.rect_stroke(

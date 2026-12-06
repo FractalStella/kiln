@@ -35,7 +35,7 @@ pub(super) fn group_prefix(group: &str, names: &[&str]) -> String {
 
 /// The name a row shows: the part after the last "/", without its group's prefix, as Godot does ("offset_transform_enabled" in Offset Transform reads "Enabled").
 pub(super) fn shown_name(ui: &egui::Ui, name: &str) -> String {
-    let prefix: String = ui.data(|d| d.get_temp(egui::Id::new("insp_prefix"))).unwrap_or_default();
+    let prefix: String = ui.data(|d| d.get_temp(egui::Id::unique("insp_prefix"))).unwrap_or_default();
     let tail = name.rsplit('/').next().unwrap_or(name);
     if !tail.is_empty() && tail.chars().all(|c| c.is_ascii_digit()) && name.contains("surface") {
         return format!("Surface {tail}");
@@ -103,7 +103,7 @@ impl Engine {
         let stacked: bool = matches!(item.t, 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19) && item.s.contains('(');
         let changed: bool = item.r;
         let mut revert: bool = false;
-        let pinned: bool = ui.data(|d| d.get_temp::<Vec<String>>(egui::Id::new("insp_pins"))).is_some_and(|p| p.contains(&item.n));
+        let pinned: bool = ui.data(|d| d.get_temp::<Vec<String>>(egui::Id::unique("insp_pins"))).is_some_and(|p| p.contains(&item.n));
         let edge: f32 = ui.clip_rect().right() - 6.0;
         let whole: f32 = ui.available_width().min(edge - ui.cursor().left()).max(60.0);
         let panel = ui.clip_rect();
@@ -139,7 +139,7 @@ impl Engine {
                     None => label,
                 };
                 label.context_menu(|ui| {
-                    let clip_id = egui::Id::new("insp_clip");
+                    let clip_id = egui::Id::unique("insp_clip");
                     if item.t != 24 && crate::theme::btn(ui, "Copy Value").clicked() {
                         ui.ctx().copy_text(item.s.clone());
                         ui.data_mut(|d| d.insert_temp(clip_id, (item.t, item.s.clone())));
@@ -158,7 +158,7 @@ impl Engine {
                     }
                     ui.separator();
                     if crate::theme::btn_any(ui, if pinned { "Unpin from Main" } else { "Pin to Main" }).clicked() {
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_pin_ask"), item.n.clone()));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_pin_ask"), item.n.clone()));
                         ui.close();
                     }
                     if item.t == 24 {
@@ -167,7 +167,7 @@ impl Engine {
                     }
                 });
                 if linkable {
-                    let id: egui::Id = egui::Id::new(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
+                    let id: egui::Id = egui::Id::unique(if item.n == "zoom" { "zoom_link" } else { "scale_link" });
                     let mut linked: bool = ui.data(|data| data.get_temp::<bool>(id)).unwrap_or(item.n == "zoom");
                     let column = ui.max_rect();
                     let spot = egui::Rect::from_center_size(egui::pos2(column.left() + width - 13.0, column.center().y), vec2(22.0, 20.0));
@@ -260,7 +260,7 @@ impl Engine {
                     let empty_slot = item.t == 24 && item.h != 34 && item.res.is_empty();
                     if item.t == 24 && !item.res.is_empty() {
                         let open: bool = ui.data(|d| d.get_temp(self.inline_flag(&item.n))).unwrap_or(false);
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new(("inline_open", &item.n)), open));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique(("inline_open", &item.n)), open));
                     }
                     let shows_asset: bool = slot && item.rp.starts_with("res://") && !item.rp.contains("::");
                     if shows_asset {
@@ -381,7 +381,7 @@ impl Engine {
 
 impl Engine {
     pub(super) fn inline_flag(&self, name: &str) -> egui::Id {
-        egui::Id::new(("inline_resource", &self.sel, &self.sub, name))
+        egui::Id::unique(("inline_resource", &self.sel, &self.sub, name))
     }
 
     pub(super) fn inline_key(&self, name: &str) -> String {
@@ -394,7 +394,7 @@ impl Engine {
         deeper.push(item.n.clone());
         let Some(found) = self.xf.x.inline.get(&key) else {
             ui.label(RichText::new("Loading…").color(theme::BONE3).size(11.0));
-            let asked = egui::Id::new(("inline_asked", &key));
+            let asked = egui::Id::unique(("inline_asked", &key));
             let now = ui.input(|i| i.time);
             if ui.data(|d| d.get_temp::<f64>(asked)).is_none_or(|at| now - at > 1.0) {
                 ui.data_mut(|d| d.insert_temp(asked, now));
@@ -431,15 +431,15 @@ impl Engine {
         if rows.is_empty() {
             ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(11.0));
         }
-        let outer_prefix: Option<String> = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::new("insp_prefix")));
+        let outer_prefix: Option<String> = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::unique("insp_prefix")));
         let mut shown_group = String::new();
         let mut group_open = true;
         for (index, value, group) in rows {
             if group != shown_group {
                 shown_group = group.clone();
-                ui.data_mut(|d| d.remove::<String>(egui::Id::new("insp_prefix")));
+                ui.data_mut(|d| d.remove::<String>(egui::Id::unique("insp_prefix")));
                 group_open = group.is_empty() || {
-                    let gid = egui::Id::new(("inline_group", &key, &group));
+                    let gid = egui::Id::unique(("inline_group", &key, &group));
                     let open = ui
                         .scope_builder(
                             egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(left + 12.0, ui.cursor().top()), egui::pos2(edge, ui.cursor().top() + 26.0))),
@@ -449,7 +449,7 @@ impl Engine {
                     if open {
                         let prefix = format!("{}_", group.to_lowercase().replace(' ', "_"));
                         let prefix = if prefix.len() > 1 { prefix } else { String::new() };
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new("insp_prefix"), prefix));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_prefix"), prefix));
                     }
                     open
                 };
@@ -485,10 +485,10 @@ impl Engine {
         }
         ui.data_mut(|d| match outer_prefix {
             Some(prefix) => {
-                d.insert_temp(egui::Id::new("insp_prefix"), prefix);
+                d.insert_temp(egui::Id::unique("insp_prefix"), prefix);
             }
             None => {
-                d.remove::<String>(egui::Id::new("insp_prefix"));
+                d.remove::<String>(egui::Id::unique("insp_prefix"));
             }
         });
         let bottom = ui.cursor().top();

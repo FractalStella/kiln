@@ -1160,7 +1160,7 @@ impl Tab for Particles {
                         }
                         ui.add(
                             egui::TextEdit::singleline(&mut e.name)
-                                .id(egui::Id::new("particles_emitter_name"))
+                                .id(egui::Id::unique("particles_emitter_name"))
                                 .desired_width(f32::INFINITY)
                                 .font(egui::FontId::new(16.0, theme::semibold())),
                         )

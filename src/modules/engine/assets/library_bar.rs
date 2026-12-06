@@ -76,7 +76,7 @@ fn view_toggle(ui: &mut egui::Ui, view: &mut u8) {
     let (rect, response) = ui.allocate_exact_size(vec2(28.0, 26.0), Sense::click());
     let grid = *view == 0;
     let text = if grid { "Show as a list" } else { "Show as a grid" };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, if grid { "List" } else { "Grid" }));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if grid { "List" } else { "Grid" }));
     let painter = ui.painter();
     painter.rect_filled(rect, 5.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
     let colour = theme::BONE2;

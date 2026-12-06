@@ -163,7 +163,7 @@ impl Engine {
                 let width = widths[index] - if with_icons { 0.0 } else { 20.0 };
                 let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 29.0), Sense::click());
                 let on = active == *family;
-                response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, *text));
+                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *text));
                 let painter = ui.painter();
                 if on {
                     painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::INK2);
