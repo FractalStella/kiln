@@ -10,7 +10,7 @@ Never write the same fact in two notes: link to the note that has it. Dates are 
 - [[Modules/Characters]] — R6: character creator, GLB/VRM export, FBX/VRM import
 - [[Ember]] — the game language (two syntaxes -> GDScript) and the script IDE
 - [[Design]] — design principles and the Forge identity rules (habit test, identity test)
-- [[Modules/Ide]] · [[Modules/Canvas2D]] · [[Modules/Gfx3d]] — the shared engines: one IDE core, one 2D canvas, one 3D engine (owner rule)
+- [[Modules/Ide]] · [[Modules/Canvas2D]] · [[Modules/Gfx3d]] — the shared engines: one IDE core, one 2D canvas, one 3D engine
 - [[Folders]] — what each repo folder is for and who uses it
 - [[Architecture]] — target source layout (engines vs modules by shelf) and the merge list
 - [[Workflow]] — build, install, test, release, website

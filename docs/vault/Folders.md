@@ -1,6 +1,6 @@
 # Folders
 
-What each folder is for and who uses it. One short entry per folder, added once the folder has been reviewed (owner review, started 2026-12-05). Code layout inside `src/`: root `ARCHITECTURE.md`. Planned changes: [[Architecture]].
+What each folder is for and who uses it. One short entry per folder, added once the folder has been reviewed (review started 2026-12-05). Code layout inside `src/`: root `ARCHITECTURE.md`. Planned changes: [[Architecture]].
 
 ## `.github/`
 CI on GitHub Actions. `check.yml`: every push, Linux compile with and without the engine. `tests.yml`: unit tests on Linux and Windows when a pull request is marked ready for review, or by hand. `release.yml`: the whole release to FractalStella/kiln-releases on GitHub (tests, builds, checksums), manual-only until its token exists; releases are made with `./release.sh` for now. Details: [[Workflow]].

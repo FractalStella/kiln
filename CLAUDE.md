@@ -6,27 +6,27 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 - `tasks.md`: what to do next, in order. For a big task in progress (several steps or sessions), note what is done and what is next, so a new session can continue.
 - `broken.md`: known bugs.
 - `untested.md`: anything skipped, partial, only compiled or only tested headless. Never claim those work.
-- `questions.md`: decisions waiting for the owner. Ask, do not guess.
+- `questions.md`: decisions waiting for the user. Ask, do not guess.
 
 Rules:
 - Do not rely on chat history.
 - Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
-- Agents: use only the ones in .claude/agents/. Never create a new agent unless the owner asks. Use `explorer` for searches that would read many files; use `architect` only when a task looks too big for one sitting.
+- Agents: use only the ones in .claude/agents/. Never create a new agent unless the user asks. Use `explorer` for searches that would read many files; use `architect` only when a task looks too big for one sitting.
 - Search with `tools/s.sh`. While coding, run `tools/check.sh` (a quick `cargo check`, errors only) when a piece of the feature is ready, not after every edit; the full build and tests run in CI on the pull request. After editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
 - Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file): search them, do not read them whole.
 - Before building anything, check whether Kiln already has it. Never duplicate.
-- Get the owner's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
+- Get the user's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
 - Never commit generated files: generate them at build time (build.rs writes to OUT_DIR).
 - Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.
 - Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to master. Until the test split in docs/status/tasks.md is done, compile only. Commands for a single test: docs/vault/Workflow.md.
-- Never launch the GUI. Do not run ./install.sh: the owner installs by hand.
+- Never launch the GUI. Do not run ./install.sh: the user installs by hand.
 - Git workflow:
   1. Never work on master: make your own branch. Commit when a piece of work is finished, not after every small edit.
   2. When done, push the branch, open a pull request to master and check the CI pipelines pass (it compiles, tests pass).
   3. Run the `code-reviewer` agent on the pull request, and `design-reviewer` too if it touches UI; they enforce these rules. Fix what they find.
-  4. When the review passes, ask the owner whether to merge and release now or later. Release only when the owner says so (./release.sh).
+  4. When the review passes, ask the user whether to merge and release now or later. Release only when the user says so (./release.sh).
   Never git checkout/reset/stash/clean without asking.
 - Module names are generic (Model, Paint, Code...), never the name of an existing program.
 - Product limits: Kiln runs on Windows and Linux only. No AI-powered features. No Kiln accounts or Kiln servers, and everything must still work offline (online extras such as updates, downloads or GitHub are optional). Be transparent about licences and careful with third-party code, formats and services: check the licence first and credit it (assets/licenses).

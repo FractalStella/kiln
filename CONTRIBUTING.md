@@ -19,4 +19,4 @@
 - Text must never overlap in the interface.
 
 ## Licence
-Kiln is closed source (owner, 2026-11-30): see `EULA.md`. Never add GPL, AGPL or LGPL code to Kiln itself; ask the owner before bringing in code from elsewhere. The one GPL part is `tools/blender/`: scripts that run inside Blender. Keep Kiln code out of that folder, and never embed those scripts in the program.
+Kiln is closed source: see `EULA.md`. Never add GPL, AGPL or LGPL code to Kiln itself; ask first before bringing in code from elsewhere. The one GPL part is `tools/blender/`: scripts that run inside Blender. Keep Kiln code out of that folder, and never embed those scripts in the program.

@@ -1,6 +1,6 @@
 # Dependencies
 
-Direct dependencies only (not the dependencies of these). Adding one needs the owner's approval. Licences of everything shipped, transitive ones included, are collected by build.rs for the About credits.
+Direct dependencies only (not the dependencies of these). Adding one needs the user's approval. Licences of everything shipped, transitive ones included, are collected by build.rs for the About credits.
 
 ## Rust crates (Cargo.toml)
 

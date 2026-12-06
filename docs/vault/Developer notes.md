@@ -50,7 +50,7 @@ Examples: `tests/input/paint_stroke.json` (new texture, two strokes, undo/redo),
 - Effects match Kiln in Compatibility and Forward+ / Mobile (the display plane decodes the passes from display to linear light there); in Forward+ translucent layers of the model itself blend in linear light, so they look slightly stronger.
 
 ## Export target
-Godot only. The Unity export (URP/Built-in switch, shader translation, UI Toolkit, C# package) was removed on 2026-12-06 (owner). Godot property tables and the "All Godot settings" panels: `src/formats/godot_props/` (`table.rs` is generated).
+Godot only. The Unity export (URP/Built-in switch, shader translation, UI Toolkit, C# package) was removed on 2026-12-06. Godot property tables and the "All Godot settings" panels: `src/formats/godot_props/` (`table.rs` is generated).
 
 ## Side panels
 Every side panel's contents go through `theme::fixed_panel`, so content can never resize a panel (only dragging does). Rows inside panels use `horizontal_wrapped`. `cargo test --release panel_overflow -- --ignored --nocapture` draws every workspace with no window at 1600x900 and 1280x720 and lists panels and text that do not fit. Scrollable grids and timelines appear in its CUT lines by design.

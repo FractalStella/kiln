@@ -117,7 +117,7 @@ Windows engine (2026-11-27): shared host code lives in `engine/patches/kiln/` an
 - Roslyn ignores a didChange without a range: send the whole old range.
 - Engine swap (GDScript to C# engine) waits until the scene is saved and nothing is in flight; never stop the host before that.
 - .NET leaves VBCSCompiler running unless UseSharedCompilation=false is set; Setup::env sets it.
-- While the owner is gaming: one heavy build at idle priority (`chrt -i 0 nice -n 19`), few jobs. Two builds at once made the game lag.
+- While the user is gaming: one heavy build at idle priority (`chrt -i 0 nice -n 19`), few jobs. Two builds at once made the game lag.
 - C# on Windows has no launcher script: `write_launcher` sets DOTNET_ROOT, PATH, KILN_NUPKGS and NUGET_PACKAGES on Kiln's own process (a .cmd wrapper would leave the engine running when killed).
 - Windows engine build: same scons line as the Windows engine plus module_mono_enabled=yes, in ../godot-mono-windows-src; GodotSharp and the nupkgs are copied from the Linux build (they are portable). Packs: tools/package_csharp.sh linux|windows.
 - Testing Windows C# on Linux: cross-compile the test binary (target x86_64-pc-windows-gnullvm) and run it with wine in a throwaway WINEPREFIX. Do not set WINEDLLOVERRIDES mscoree off: .NET then fails to load System.Runtime.dll.

@@ -2,11 +2,11 @@
 
 **In one line:** one program where a small team makes a whole game, and never has to think about the tool.
 
-Kiln can be used for any game, adult games included, but its tools stay neutral and generic: nothing is built for one kind of content (owner, before 2026-11-23).
+Kiln can be used for any game, adult games included, but its tools stay neutral and generic: nothing is built for one kind of content.
 
-Direction (owner 2026-11-30): Kiln is a one-studio tool: plugins, better export than Godot, and modules that export directly and automatically into the game, so no time goes into sorting files and exporting.
+Direction: Kiln is a one-studio tool: plugins, better export than Godot, and modules that export directly and automatically into the game, so no time goes into sorting files and exporting.
 
-This is the target to check Kiln against. It comes from the 53 QA cards (KLN-238 to 290) and from the owner's decisions. Lines marked *(my reading)* are conclusions from the cards, not something the owner said. Correct them.
+This is the target to check Kiln against. It comes from the 53 QA cards (KLN-238 to 290) and from recorded decisions. Lines marked *(my reading)* are conclusions from the cards, not a recorded decision. Correct them.
 
 ## Who it is for *(my reading)*
 - A small team making games together, on Windows and Linux.

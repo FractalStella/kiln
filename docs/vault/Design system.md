@@ -1,6 +1,6 @@
 # Design system
 
-## Identity (owner's rules, do not break)
+## Identity (do not break)
 Warm kiln/forge: soot + cream surfaces, ember-orange accent; bricks live on as form (fired-brick module tiles in running bond, the
 brick motif), not as a literal brick wall. Rejected: grey restyle, brown
 "poop" palette, navy, flat bootstrap cards, gradients, gloss, intro animations, cartoon scenes. Depth = bevels / recessed / lit edges.
@@ -32,10 +32,10 @@ already know for that job** (see each module note). Apple-level obviousness: the
 `tool_button` (30x28 icon + rich tooltip), `icon_text_button`, `card()/bar_card()`, `fixed_panel`, `empty_state`, `glyph(painter, id, ..)`
 (icon ids: grep `"[a-z]+" =>` in theme.rs), `drag_value`, `slider`.
 
-## forge kit, 2026-11-25 (`src/ui/forge_ui.rs`, owner said panels looked "bootstrap AI like")
-Fired-brick widgets for panels: `slab`/`slab_fold` (bevelled section with a heat line), `brick`/`bricks` (choice tiles with icon well and glaze), `field`/`left_label`, `value`, `heat_meter`, `chip`, `callout` (accent bar), `toggle`, `pick`, `card` (row with icon well), `code_box`, `tip` (hover tooltip with title and body). `theme::section` now has the ember tick and etched line everywhere. Clarity rule (owner, 2026-11-25): every tool says what it is for in one line, labels its inputs with units or an example, has one obvious button, and empty states say what to do first. Every new control gets a `tip`. Links in wrapped text are not underlined (egui draws the underline into the next row at 1.5 line height); they underline on hover. Tests: `the_widgets_lay_out_without_overlapping_text`, e2e overlap tests at widths 420-1400.
+## forge kit, 2026-11-25 (`src/ui/forge_ui.rs`, panels looked "bootstrap AI like")
+Fired-brick widgets for panels: `slab`/`slab_fold` (bevelled section with a heat line), `brick`/`bricks` (choice tiles with icon well and glaze), `field`/`left_label`, `value`, `heat_meter`, `chip`, `callout` (accent bar), `toggle`, `pick`, `card` (row with icon well), `code_box`, `tip` (hover tooltip with title and body). `theme::section` now has the ember tick and etched line everywhere. Clarity rule: every tool says what it is for in one line, labels its inputs with units or an example, has one obvious button, and empty states say what to do first. Every new control gets a `tip`. Links in wrapped text are not underlined (egui draws the underline into the next row at 1.5 line height); they underline on hover. Tests: `the_widgets_lay_out_without_overlapping_text`, e2e overlap tests at widths 420-1400.
 
-## Look, 2026-11-17 (owner liked brushfactory.co's calm, clean feel; adapted, not copied)
+## Look, 2026-11-17 (liked brushfactory.co's calm, clean feel; adapted, not copied)
 - **Forge heat** (`theme::heat_lines(ui, rect, strength)`): ember isolines (marching squares over a drifting sine field) that climb
   slowly like warm air, brighter towards the bottom of the window. ONE field in window coordinates: every call reveals the same lines,
   so pieces meet seamlessly. Used at: home 0.9, stage 0.6, header 0.5, `top_bar` 0.4, `empty_state`/`loading` 1.0, crash card 0.8,
@@ -47,7 +47,7 @@ Fired-brick widgets for panels: `slab`/`slab_fold` (bevelled section with a heat
 - Reference values from brushfactory: 1 px borders, 12 px radii, one filled CTA per view, short plain labels, generous spacing.
 
 ## Plan 2026-11-17 (wall agent): one forge, one product
-Owner: "Remove the bricks, add that pattern, maybe add bricks in another form, keep the general vibe" and "the animated pattern in
+Asked: "Remove the bricks, add that pattern, maybe add bricks in another form, keep the general vibe" and "the animated pattern in
 more places". Written before coding; the sections below it describe what was built.
 
 Status: built as planned (home.rs, hearth.rs trimmed, theme.rs kit, shell.rs chrome). Checked at 1280x720 and 1920x1080.

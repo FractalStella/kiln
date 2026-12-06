@@ -3,7 +3,7 @@
 One line per tool in tools/ (and release.sh at the root). Filled in as each tool is reviewed.
 
 - `release.sh` (root): builds Linux, Windows and the Blender scripts (engines when changed), then commits, tags and publishes to kiln-releases.
-- `install.sh` (root, owner runs it by hand): release build, installs `kiln-native` on Linux; `--kiln` for the edition without the engine. `install.ps1` is the Windows one.
+- `install.sh` (root, run by hand): release build, installs `kiln-native` on Linux; `--kiln` for the edition without the engine. `install.ps1` is the Windows one.
 - `s.sh PATTERN [path] [max-hits]`: search the sources; prints file, line and the text around each match, 40 hits at most.
 - `check.sh`: quick `cargo check` of both editions (Kiln Studio and Kiln, tests included); prints errors only.
 - `gdcheck.sh`: check that engine/host/*.gd and engine/tools/*.gd parse; run after editing them.
