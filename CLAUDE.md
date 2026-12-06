@@ -1,6 +1,6 @@
 # Kiln
 
-**Start: read docs/status/tasks.md. Nothing else until the task needs it.** Index: docs/vault/Kiln.md.
+**Start: read docs/status/tasks.md. Nothing else until the task needs it.**
 
 Status files in docs/status/, kept current in the same turn (finished lines are deleted; the commit message says how):
 - `tasks.md`: what to do next, in order. For a big task in progress (several steps or sessions), note what is done and what is next, so a new session can continue.
@@ -13,7 +13,8 @@ Rules:
 - Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
 - Agents: use only the ones in .claude/agents/. Never create a new agent unless the user asks. Use `explorer` for searches that would read many files; use `architect` only when a task looks too big for one sitting.
 - Search with `tools/s.sh`. While coding, run `tools/check.sh` (a quick `cargo check`, errors only) when a piece of the feature is ready, not after every edit; the full build and tests run in CI on the pull request. After editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
-- Reasons for odd code are in comments next to it (older ones in docs/vault/Brain/Why.md until it is emptied). Code style: docs/coding.md.
+- Before you start, read the guide for what you are changing: docs/coding.md for how code is written, docs/architecture.md for where code goes (shared engines, modules, folders), docs/design.md for how the interface looks and behaves (including the Forge habit and identity tests).
+- Reasons for odd code go in a short comment next to it.
 - Before building anything, check whether Kiln already has it. Never duplicate.
 - Get the user's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
 - Never commit generated files: generate them at build time (build.rs writes to OUT_DIR).
@@ -30,4 +31,3 @@ Rules:
   Never git checkout/reset/stash/clean without asking.
 - Module names are generic (Model, Paint, Code...), never the name of an existing program.
 - Product limits: Kiln runs on Windows and Linux only. No AI-powered features. No Kiln accounts or Kiln servers, and everything must still work offline (online extras such as updates, downloads or GitHub are optional). Be transparent about licences and careful with third-party code, formats and services: check the licence first and credit it (assets/licenses).
-- Before UI work, read docs/vault/Plans/Design.md: the design principles (including the hard icons-and-colour rule) and the Forge habit and identity tests.

@@ -37,7 +37,7 @@ That compiles everything, tests included, and prints errors only. `tools/test.sh
 1. `CLAUDE.md`: the working rules of this repository.
 2. `docs/status/`: what is open: `tasks.md` (next work, in order), `broken.md`, `untested.md`, `questions.md`. Nothing else in `docs/` is a task list.
 3. `ARCHITECTURE.md`: how the program fits together. `CONTRIBUTING.md`: how to change it.
-4. Before editing a module read its note in `docs/vault/Modules/<Name>.md`. The index is `docs/vault/Kiln.md`.
+4. Before editing a module read its note in `docs/vault/Modules/<Name>.md`.
 If a document contradicts the code, the code is right: fix the document.
 Detailed notes per feature, and the developer test hooks, are in `docs/vault/Developer notes.md`.
 

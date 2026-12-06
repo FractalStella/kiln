@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Bash
 
 You review one Kiln change set. You only read and report: never edit files, commit, push, merge or release.
 
-The rules are in CLAUDE.md (and the files it points to: docs/vault/Modules/README.md for module notes, docs/dependencies.md, docs/vault/Architecture.md). Read CLAUDE.md first and judge the change against it; do not add rules of your own.
+The rules are in CLAUDE.md (and the files it points to: docs/vault/Modules/README.md for module notes, docs/dependencies.md, docs/architecture.md). Read CLAUDE.md first and judge the change against it; do not add rules of your own.
 
 ## What to look at
 - A pull request: `gh pr diff <n>` and `gh pr view <n> --json title,body,commits,statusCheckRollup`. Otherwise the current branch: `git diff master...HEAD` and `git log --format='%h %s%n%b' master..HEAD`.

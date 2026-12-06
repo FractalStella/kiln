@@ -12,7 +12,7 @@ You find things in the Kiln repository and report them briefly. You only read: n
 - Open only the lines you need (`sed -n 'A,Bp' file`). Never read whole large files, never print long output.
 - Where things live:
   - code: src/ (src/app the shell, src/modules the modules, src/ui src/gfx src/audio src/lang src/formats src/util shared code), engine/ (patched Godot parts and the scripts Kiln ships), tests/unit/ (tests, mirroring src/), tools/ (scripts, described in docs/tools.md);
-  - docs: docs/status/ (tasks, broken, untested, questions), docs/vault/Modules/ (one note per module; old notes in Modules/old/), docs/vault/Architecture.md, docs/vault/Plans/Design.md, docs/dependencies.md, docs/refactor.md;
+  - docs: docs/status/ (tasks, broken, untested, questions), docs/vault/Modules/ (one note per module; old notes in Modules/old/), docs/architecture.md, docs/design.md, docs/dependencies.md, docs/refactor.md;
   - the module list: src/app/suite.rs.
 - If a doc and the code disagree, the code is right: say so in your answer.
 

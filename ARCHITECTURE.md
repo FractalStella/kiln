@@ -1,6 +1,6 @@
 # Architecture
 
-Every repo folder in one line each: `docs/vault/Folders.md`. Planned changes (merges, target layout, Language trait, runners): `docs/vault/Architecture.md`.
+Every repo folder in one line each: `docs/vault/Folders.md`. Planned changes (merges, target layout, Language trait, runners): `docs/architecture.md`.
 
 ## Crates
 - `kiln-rs` (this folder): library `src/lib.rs` plus the program `src/main.rs`.

@@ -1,6 +1,6 @@
 # Coding guideline
 
-How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rules about the interface are in docs/vault/Plans/Design.md.
+How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rules about the interface are in docs/design.md.
 
 ## Rust
 - Errors: `anyhow::Result` with `.context("what we were doing")` (moving there: docs/refactor.md). No `unwrap()` / `expect()` on anything that can fail at run time (files, network, user input); fine on invariants and in tests.

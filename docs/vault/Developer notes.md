@@ -2,7 +2,7 @@
 
 GPU-native rewrite of Kiln. `./install.sh` builds a release binary and installs `kiln-native` (also `kiln-native file.clip|psd|kiln`).
 
-Modules and their notes: docs/vault/Kiln.md "Shelves".
+Modules and their notes: docs/vault/Modules/ (the module list is in src/app/suite.rs).
 Ctrl+O / Ctrl+S open and save a `.kiln` project (a zip holding every tab's data plus the shared texture library).
 
 Dev hooks: every `KILN_*` variable (except `KILN_AUDIO` and `KILN_DATA_DIR`), `--shot`, `--probe` and `--auto-shot` only work under `cargo test` or in a `--features dev` build (`crate::dev_env`). Shipped builds ignore them.
