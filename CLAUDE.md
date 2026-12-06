@@ -10,8 +10,8 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 
 Rules:
 - Do not rely on chat history. No agents.
-- Search with `tools/s.sh`, compile with `tools/check.sh`; after editing .gd files also run `tools/gdcheck.sh` or `tools/kitcheck.sh`. What each tool does: docs/tools.md.
-- The code has no comments by design: reasons live in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md). Search them, do not read them whole.
+- Search with `tools/s.sh`, compile with `tools/check.sh`; after editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
+- Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md): search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md.
 - Tests live in tests/unit/, never inline in src/.
 - One engine per kind of work (owner): one IDE core (src/lang/ide) for Code and Forge, one 2D canvas (src/ui/canvas2d), one 3D engine (src/gfx/gfx3d). Put new behaviour in the shared module, never in a per-module copy.

@@ -1,6 +1,6 @@
 # Brain
 
-Kiln's working memory for whoever works on it (mostly Claude). Kiln's code has no comments, so the reasons live here.
+Kiln's working memory for whoever works on it (mostly Claude). Reasons that do not fit in a short code comment live here.
 What is open (tasks, bugs, untested, questions) lives in docs/status/, not here.
 Pattern: the "memory bank" (Cline/Roo) plus a dated log, kept small so a session reads 2–3 notes instead of the code.
 

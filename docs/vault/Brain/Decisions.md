@@ -74,3 +74,4 @@ One LSP client for all languages: csharp::server::Server (Roslyn path via start,
 - 2026-12-06 (owner): Unity export dropped; Kiln exports to Godot only. Unity camera controls (Forge NavStyle) stay, they are a UX habit, not an export.
 
 - 2026-12 (owner): dropped for good: iOS, macOS engine/installers, notarisation, code signing, DRM, Steam Workshop, legal review, machine translation, password reset email, AI assistant, live share, extensions, Live2D, Spine. Kept: Windows installer.
+- 2026-12-06 (owner): the no-comments rule is dropped; comments are allowed again. Replaces the 2026-11-23 entry.
