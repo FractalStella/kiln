@@ -9,7 +9,7 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 - `questions.md`: decisions waiting for the owner. Ask, do not guess.
 
 Rules:
-- Do not rely on chat history. One task per session. No agents.
+- Do not rely on chat history. No agents.
 - Search with `tools/s.sh PATTERN [path]` (lines here are very long). Compile with `tools/check.sh`; after editing engine/host/*.gd and engine/tools/*.gd also run `tools/gdcheck.sh` (parse check); after editing engine/kit/*.gd or src/modules/dialogue/addon/*.gd run `tools/kitcheck.sh`.
 - The code has no comments by design: reasons live in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md). Search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md.

@@ -3,7 +3,6 @@
 Cost = context size x number of steps. A long chat re-sends everything every step.
 
 ## Sessions
-- **One task per session.** When it is done, update docs/status/tasks.md and tell the owner to start a new session.
 - The brain is the memory, not the chat. Write to docs/status/tasks.md **as you go** (after each finished piece, before any long job), so a new session can continue at any moment.
 - No agents. If the owner asks: state the likely cost first, one at a time, short brief.
 
