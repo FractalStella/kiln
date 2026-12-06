@@ -250,7 +250,7 @@ pub(super) fn body_preset(i: usize) -> Body {
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
-pub(super) struct Prop {
+pub(crate) struct Prop {
     pub(super) kind: u8,
     pub(super) mesh: Option<usize>,
     pub(super) pos: [f32; 3],

@@ -280,7 +280,7 @@ impl Rig2d {
             if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
                 ui.horizontal(|ui| {
                     ui.label("Name");
-                    let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0).vertical_align(egui::Align::Center));
+                    let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0).align(egui::Align2::LEFT_CENTER));
                     done = r.lost_focus();
                 });
             }

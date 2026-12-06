@@ -104,8 +104,11 @@ impl Shell {
     }
 }
 
+// Only the engine's linked-file saving keeps copies.
+#[cfg(feature = "m-engine")]
 const COPIES_KEPT: usize = 10;
 
+#[cfg(feature = "m-engine")]
 fn keep_copy(path: &std::path::Path) -> std::io::Result<()> {
     if !path.is_file() {
         return Ok(());

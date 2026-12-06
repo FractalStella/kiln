@@ -244,7 +244,8 @@ pub fn suggest_message(path: &Path) -> String {
     s.chars().take(72).collect()
 }
 
-#[cfg(any(test, feature = "m-engine"))]
+// Only the tests use this.
+#[cfg(test)]
 pub fn commit_all(path: &Path, msg: &str) -> Result<String, String> {
     let e = |x: git2::Error| x.message().to_string();
     let repo = Repository::open(path).map_err(e)?;

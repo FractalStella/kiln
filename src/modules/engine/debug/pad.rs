@@ -96,6 +96,8 @@ pub fn parse_rumble(text: &str) -> Option<Rumble> {
 
 static LAST_RUMBLE: Mutex<Option<Rumble>> = Mutex::new(None);
 
+// Only the tests use this.
+#[cfg(test)]
 pub fn last_rumble() -> Option<Rumble> {
     LAST_RUMBLE.lock().ok().and_then(|r| *r)
 }

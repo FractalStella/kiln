@@ -66,7 +66,6 @@ fn turn_line(ui: &egui::Ui, rect: Rect, degrees: f32, color: Color32) {
 pub(super) enum Out {
     None,
     Set(String),
-    Push,
     Clear,
     NewRes(String),
     Toggle,

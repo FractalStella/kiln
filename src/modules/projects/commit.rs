@@ -219,10 +219,13 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
 }
 
 impl Commit {
+    // Used by Forge's git dock only.
+    #[cfg(feature = "m-engine")]
     pub(crate) fn picked(&self) -> Option<&str> {
         self.picked.as_deref()
     }
 
+    #[cfg(feature = "m-engine")]
     pub(crate) fn follow(&mut self, project: &Path) {
         if self.project != project {
             self.open(project);

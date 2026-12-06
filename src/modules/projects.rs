@@ -64,7 +64,6 @@ enum Msg {
 enum After {
     None,
     Refresh,
-    Login(String),
     Cloned(PathBuf),
 }
 struct Job {
@@ -357,8 +356,8 @@ impl Projects {
             match r {
                 Ok(m) => {
                     notify(Level::Success, &m);
-                    self.log.push(m.clone());
-                    self.after_ok(j.after, m);
+                    self.log.push(m);
+                    self.after_ok(j.after);
                 }
                 Err(e) => {
                     if !crate::github_login::ask_if_auth(&e) {
@@ -386,22 +385,11 @@ impl Projects {
             }
         }
     }
-    fn after_ok(&mut self, a: After, msg: String) {
+    fn after_ok(&mut self, a: After) {
         match a {
             After::None => {}
             After::Refresh => {
                 self.refresh_selected();
-            }
-            After::Login(t) => {
-                self.cfg.token = t;
-                self.cfg.login = msg;
-                net::save(&self.cfg);
-                self.account = None;
-                self.repos_rx = None;
-                self.repos = None;
-                self.cloud.clear();
-                self.sel_cloud = None;
-                self.load_repos();
             }
             After::Cloned(d) => {
                 self.sel = Some(d);

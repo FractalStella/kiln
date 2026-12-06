@@ -33,9 +33,6 @@ use anyhow everywhere (the usual choice for a Rust application): replace the ~42
 ## Delete the self-hosted server
 src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (engine/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
 
-## Fix every compiler warning
-Fix every compiler warning in both editions, tests included (420 in Kiln Studio on 2026-12-06; `cargo fix` handles unused imports and variables, delete what dead code points to). tools/check.sh prints the count. Then make check.yml fail on warnings (`RUSTFLAGS=-D warnings`).
-
 ## Replace md5 with sha2
 md5 only makes short ids and names in Forge (src/modules/engine/project/merge.rs, engine/assets/parts.rs, engine/project/web.rs, engine/core/studio.rs). sha2 is already a dependency (download checks) and does the same job, so use it there and drop md5. Existing files keep their ids; only new ones look different.
 Lines to remove when done: Cargo.toml `md5` (and its place in the `m-engine` feature list); docs/dependencies.md the `md5` row.

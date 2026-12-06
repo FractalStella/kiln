@@ -14,7 +14,6 @@ pub struct Source {
 struct Watch {
     path: String,
     stop: Arc<AtomicBool>,
-    force: Arc<AtomicBool>,
     rx: mpsc::Receiver<(u64, anyhow::Result<ImpDoc>)>,
 }
 impl Drop for Watch {
@@ -89,8 +88,7 @@ fn rest_pos(d: &Doc, id: Id) -> [f32; 2] {
 fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
     let (tx, rx) = mpsc::channel();
     let stop = Arc::new(AtomicBool::new(false));
-    let force = Arc::new(AtomicBool::new(false));
-    let (p, mut known, ctx, st, fo) = (PathBuf::from(&src.path), src.mtime, ctx.clone(), stop.clone(), force.clone());
+    let (p, mut known, ctx, st) = (PathBuf::from(&src.path), src.mtime, ctx.clone(), stop.clone());
     std::thread::spawn(move || {
         let mut seen: Option<u64> = None;
         loop {
@@ -102,16 +100,13 @@ fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
                 seen = None;
                 continue;
             };
-            let forced = fo.swap(false, Ordering::Relaxed);
-            if !forced {
-                if m == known {
-                    seen = None;
-                    continue;
-                }
-                if seen != Some(m) {
-                    seen = Some(m);
-                    continue;
-                }
+            if m == known {
+                seen = None;
+                continue;
+            }
+            if seen != Some(m) {
+                seen = Some(m);
+                continue;
             }
             seen = None;
             known = m;
@@ -122,7 +117,7 @@ fn spawn_watch(ctx: &egui::Context, src: &Source, opts: ImportOpts) -> Watch {
             ctx.request_repaint();
         }
     });
-    Watch { path: src.path.clone(), stop, force, rx }
+    Watch { path: src.path.clone(), stop, rx }
 }
 
 fn remap(old: &[V2], tris: &[u32], new: &[V2]) -> Vec<[(usize, f32); 3]> {
@@ -360,13 +355,6 @@ impl Rig2d {
                 self.status = format!("The source file changed but could not be read: {e}");
             }
             Err(_) => {}
-        }
-    }
-    pub(super) fn sync_now(&mut self) {
-        if let Some(w) = &self.qa.sync.watch {
-            w.force.store(true, Ordering::Relaxed);
-            self.qa.sync.busy = true;
-            self.status = "Reading the source file…".into();
         }
     }
     pub(super) fn link_source_file(&mut self, path: PathBuf) {

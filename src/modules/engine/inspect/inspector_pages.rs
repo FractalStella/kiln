@@ -2,11 +2,8 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::panels::Pk;
 use super::*;
-use eframe::egui::{Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{Color32, FontId, RichText, Sense, Stroke, pos2, vec2};
 
-pub(super) const RAIL_WIDTH: f32 = 58.0;
-const STOP_HEIGHT: f32 = 54.0;
-const RAIL_BG: Color32 = Color32::from_rgb(5, 4, 4);
 const EVERYDAY: [&str; 12] =
     ["position", "rotation", "rotation_degrees", "scale", "size", "visible", "modulate", "z_index", "flip_h", "zoom", "text", "color"];
 
@@ -27,79 +24,26 @@ pub(super) enum Which {
 pub(super) struct Stop {
     pub which: Which,
     pub key: String,
-    pub name: String,
     pub glyph: Glyph,
     pub colour: Color32,
-    pub changed: usize,
 }
 
 pub(super) type Section<'a> = (String, String, Vec<(String, Vec<&'a PropItem>)>);
 
-pub(super) fn short_name(class: &str) -> String {
-    match class {
-        "Node2D" | "Node3D" => "Move".into(),
-        "CanvasItem" => "Draw".into(),
-        "Node" => "Node".into(),
-        "VisualInstance3D" => "Seen".into(),
-        "GeometryInstance3D" => "Surface".into(),
-        "CollisionObject2D" | "CollisionObject3D" => "Collide".into(),
-        "PhysicsBody2D" | "PhysicsBody3D" => "Physics".into(),
-        "Control" => "Layout".into(),
-        "CharacterBody2D" | "CharacterBody3D" => "Walker".into(),
-        "RigidBody2D" | "RigidBody3D" => "Rigid".into(),
-        "StaticBody2D" | "StaticBody3D" => "Static".into(),
-        "AnimatedSprite2D" | "AnimatedSprite3D" => "Frames".into(),
-        "AnimationPlayer" | "AnimationTree" => "Animate".into(),
-        "AnimationMixer" => "Mixer".into(),
-        "AudioStreamPlayer" | "AudioStreamPlayer2D" | "AudioStreamPlayer3D" => "Sound".into(),
-        "TileMapLayer" | "TileMap" => "Tiles".into(),
-        "CanvasLayer" => "Layer".into(),
-        "CollisionShape2D" | "CollisionShape3D" => "Shape".into(),
-        "GPUParticles2D" | "GPUParticles3D" | "CPUParticles2D" | "CPUParticles3D" => "Sparks".into(),
-        "" => "Other".into(),
-        _ => {
-            let trimmed = class.trim_end_matches("2D").trim_end_matches("3D");
-            let chars: Vec<char> = trimmed.chars().collect();
-            let caps = chars.iter().take_while(|c| c.is_uppercase()).count();
-            let start = if caps > 1 && caps < chars.len() { caps - 1 } else { 0 };
-            let first: String = if caps > 1 && caps == chars.len() {
-                trimmed.to_string()
-            } else {
-                chars[start..].iter().enumerate().take_while(|(i, c)| *i == 0 || !c.is_uppercase()).map(|(_, c)| *c).collect()
-            };
-            if first.chars().count() > 8 { first.chars().take(7).chain(std::iter::once('…')).collect() } else { first }
-        }
-    }
-}
-
-fn changed_in(section: &Section) -> usize {
-    section.2.iter().map(|g| g.1.iter().filter(|p| p.r).count()).sum()
-}
-
 pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
-    let total: usize = sections.iter().map(changed_in).sum();
     let mut out = vec![Stop {
         which: Which::Main,
         key: "main".into(),
-        name: "General".into(),
         glyph: Glyph::Scene,
         colour: theme::BONE,
-        changed: total,
     }];
-    let mut used: HashSet<String> = ["General".to_string(), "Script".to_string()].into();
     for (index, section) in sections.iter().enumerate() {
         if section.2.iter().all(|g| g.1.is_empty()) {
             continue;
         }
-        let mut name = short_name(&section.1);
-        if used.contains(&name) {
-            name = format!("{name} 2");
-        }
-        used.insert(name.clone());
         out.push(Stop {
             which: Which::Class(index),
             key: section.1.clone(),
-            name,
             glyph: match section.1.as_str() {
                 "Node2D" | "Node3D" => Glyph::Marker,
                 "Node" => Glyph::Generic,
@@ -107,16 +51,13 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
                 other => kinds::glyph_of(other),
             },
             colour: kinds::family_color(kinds::family(&section.1)),
-            changed: changed_in(section),
         });
     }
     out.push(Stop {
         which: Which::Script,
         key: "script".into(),
-        name: "Script".into(),
         glyph: Glyph::Script,
         colour: theme::GOLD,
-        changed: 0,
     });
     out
 }
@@ -132,42 +73,6 @@ pub(super) fn main_rows<'a>(sections: &[Section<'a>], pins: &[String]) -> (Vec<&
 
 fn pins_file() -> Option<PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("inspector_pins.json"))
-}
-
-fn rail_stop(ui: &mut egui::Ui, stop: &Stop, on: bool) -> bool {
-    let (rect, response) = ui.allocate_exact_size(vec2(RAIL_WIDTH, STOP_HEIGHT), Sense::click());
-    let painter = ui.painter_at(rect);
-    if on {
-        painter.rect_filled(rect, 0.0, theme::DEEP);
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, stop.colour);
-        for y in [rect.top() + 0.5, rect.bottom() - 0.5] {
-            painter.hline(rect.x_range(), y, Stroke::new(1.0, theme::LINE));
-        }
-    } else {
-        if response.hovered() {
-            painter.rect_filled(rect, 0.0, theme::INK2);
-        }
-        painter.vline(rect.right() - 0.5, rect.y_range(), Stroke::new(1.0, theme::LINE));
-    }
-    if stop.which == Which::Script && !on {
-        painter.hline(rect.x_range(), rect.top() + 0.5, Stroke::new(1.0, theme::LINE));
-    }
-    kind_glyphs::paint(&painter, rect.center() - vec2(0.0, 8.0), stop.glyph, stop.colour);
-    let ink = if on { theme::BONE } else { theme::BONE2 };
-    painter.text(
-        rect.center() + vec2(0.0, 15.0),
-        egui::Align2::CENTER_CENTER,
-        theme::elide(&painter, &stop.name, &FontId::proportional(11.0), RAIL_WIDTH - 6.0, false),
-        FontId::proportional(11.0),
-        ink,
-    );
-    if stop.changed > 0 && stop.which != Which::Main {
-        painter.circle_filled(pos2(rect.right() - 12.0, rect.top() + 11.0), 3.5, theme::EMBER_HI);
-    }
-    let label = stop.name.clone();
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &label));
-    let tip = if stop.changed > 0 { format!("{}: {} changed", stop.name, stop.changed) } else { stop.name.clone() };
-    response.on_hover_text(tip).clicked()
 }
 
 impl Engine {

@@ -80,6 +80,8 @@ impl Engine {
         true
     }
 
+    // Only the tests use this.
+    #[cfg(test)]
     pub(super) fn open_editor_tab(&mut self, path: PathBuf) -> bool {
         let Some((title, tab_id, _)) = editor_for(&path) else {
             notify(Level::Info, "Kiln has no editor for this kind of file");

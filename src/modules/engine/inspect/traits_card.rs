@@ -329,7 +329,6 @@ impl Engine {
         }
         match out {
             Out::Set(text) => acts.push(Act::SetProp(item.n.clone(), text)),
-            Out::Push => acts.push(Act::PushSub(item.n.clone())),
             Out::Toggle => {}
             Out::Tool => acts.push(Act::Call("tool_button", json!([self.sel.clone(), self.sub.clone(), item.n.clone()]), Rk::Mut)),
             Out::Clear => acts.push(Act::SetProp(item.n.clone(), String::new())),

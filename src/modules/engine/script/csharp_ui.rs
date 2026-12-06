@@ -32,8 +32,6 @@ pub(super) fn needs_reload(loaded: Option<u64>, built: &csharp::Built) -> bool {
     built.ok && loaded != Some(built.exports)
 }
 
-const SHOWN: usize = 60;
-
 pub(super) fn is_cs_path(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "cs")
 }

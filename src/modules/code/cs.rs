@@ -190,10 +190,6 @@ impl Code {
         self.with_ide(|ide, c| ide.keys(ctx, c));
     }
 
-    pub(super) fn ask_completion(&mut self) {
-        self.with_ide(|ide, c| ide.ask_completion(c));
-    }
-
     pub(super) fn accept_comp(&mut self) {
         let Some(c) = self.comp.take() else { return };
         let Some(item) = c.items.get(c.sel).cloned() else { return };

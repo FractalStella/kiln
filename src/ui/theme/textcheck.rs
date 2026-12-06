@@ -78,6 +78,8 @@ pub fn uncovered(out: &egui::FullOutput, wide: f32, tall: f32) -> egui::FullOutp
     egui::FullOutput { shapes, ..Default::default() }
 }
 
+// Only the tests use this.
+#[cfg(test)]
 pub fn text_overlaps(out: &egui::FullOutput) -> Vec<String> {
     fn collect(shape: &Shape, clip: Rect, found: &mut Vec<(Rect, String)>, cropped: &mut Vec<String>) {
         match shape {

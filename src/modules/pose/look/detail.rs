@@ -754,7 +754,7 @@ pub fn accessories(l: &Look, h: &Human, rest: &[Vec3], face: &Face, out: &mut Ve
     }
 }
 
-pub fn curtain(m: &mut Mb, c: Vec3, r: Vec3, drop: f32, flare: f32) {
+pub(super) fn curtain(m: &mut Mb, c: Vec3, r: Vec3, drop: f32, flare: f32) {
     let (around, down) = (30, 9);
     let point = |k: usize, row: usize| {
         let a = 0.5 + (std::f32::consts::TAU - 1.0) * k as f32 / around as f32;
@@ -774,7 +774,7 @@ pub fn curtain(m: &mut Mb, c: Vec3, r: Vec3, drop: f32, flare: f32) {
     }
 }
 
-pub fn strand_hair(face: &Face, style: u8, m: &mut Mb) {
+pub(super) fn strand_hair(face: &Face, style: u8, m: &mut Mb) {
     let (c, r) = (face.c, face.r);
     let mut d = Dice::new(1000 + style as u64);
     match style {

@@ -7,6 +7,8 @@ concurrency:
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: always
+  # A warning fails the check: Kiln keeps zero warnings (docs/coding.md).
+  RUSTFLAGS: -D warnings
 jobs:
   compile:
     runs-on: ubuntu-latest

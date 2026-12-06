@@ -29,7 +29,6 @@ pub(super) fn source_of(line: &str) -> Option<(String, u32)> {
 }
 
 const TRACE: &str = "[trace] ";
-const SHOWN_LINES: usize = usize::MAX;
 
 type LineMaps = std::sync::Mutex<HashMap<PathBuf, (std::time::SystemTime, std::sync::Arc<Vec<u32>>)>>;
 static LINE_MAPS: std::sync::LazyLock<LineMaps> = std::sync::LazyLock::new(Default::default);

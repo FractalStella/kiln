@@ -295,6 +295,8 @@ pub(super) fn extrude(sheet: &mut image::RgbaImage, x: u32, y: u32, w: u32, h: u
     }
 }
 
+// Only the tests use this.
+#[cfg(test)]
 pub(super) fn pack_atlas(project: &Path, folder: &Path, name: &str, page: u32) -> Result<(usize, usize), String> {
     pack_atlas_with(project, folder, name, page, 2, false)
 }

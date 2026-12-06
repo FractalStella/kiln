@@ -441,6 +441,8 @@ pub fn decode_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
     }
     Ok((out, rate as f32))
 }
+// Only the tests use this.
+#[cfg(test)]
 pub fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
     wav_channels(b).map(|(sides, rate)| (mixed(sides), rate))
 }
