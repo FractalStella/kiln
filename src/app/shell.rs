@@ -72,6 +72,7 @@ const AUTOSAVE_PROJECT: &str = "kiln-project.json";
 pub(crate) fn n_tabs() -> usize {
     crate::suite::tab_ids().len()
 }
+// Tab indices past n_tabs() are second copies of a module; this panics for them.
 pub(crate) fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     make_tab_id(crate::suite::tab_ids()[i], g, rs)
 }
@@ -1181,6 +1182,7 @@ impl eframe::App for Shell {
     }
 }
 
+// Exact match: egui's consume_key ignores an extra Shift or Alt, so Ctrl+S would also take Ctrl+Shift+S.
 fn take_key(ctx: &egui::Context, mods: egui::Modifiers, key: egui::Key) -> bool {
     ctx.input_mut(|i| {
         let mut hit = false;

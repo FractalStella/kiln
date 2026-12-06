@@ -566,6 +566,7 @@ impl Engine {
         }
         let typing = ui.ctx().egui_wants_keyboard_input();
         let over = ui.rect_contains_pointer(area);
+        // Shortcuts run before panels are drawn, so the panel claims Delete here and the keymap honours it on the next frame.
         self.xf.x.dope.owns_delete = over && picked;
         if !typing && over && ui.input(|i| i.key_pressed(egui::Key::Delete)) {
             if let Some(picked) = self.xf.x.dope.sel {

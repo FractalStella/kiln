@@ -96,6 +96,7 @@ impl Shell {
             .collect();
         Session { open, active: self.module.map(|m| suite::base_id(m.id).to_string()) }
     }
+    // Pictures, sounds, animation graphs, 3D scenes, shaders and effect stacks are process-wide: a new global store of project work must be emptied here (checked by nothing_follows_you_into_another_project).
     fn start_clean(&mut self) {
         self.docs.clear();
         self.popped.clear();

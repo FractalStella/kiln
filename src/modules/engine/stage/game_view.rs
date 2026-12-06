@@ -148,6 +148,7 @@ impl Engine {
         self.playing && self.xf.x.game.dock
     }
 
+    // A real second window: egui_kittest's embedded viewports do not behave like one, so this cannot be tested windowless.
     pub(super) fn game_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         if !(self.game_active() && self.xf.x.game.popped) {
             return;
@@ -747,6 +748,7 @@ pub fn wheel_ticks(unit: egui::MouseWheelUnit, amount: f32) -> f32 {
     }
 }
 
+/// A real keyboard sends a Key event and then a Text event for the same press; the text is folded into the key press here.
 pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
     let mut out: Vec<KeyOut> = vec![];
     let mut index: usize = 0;

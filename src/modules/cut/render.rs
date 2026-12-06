@@ -432,6 +432,7 @@ impl Doc {
         let mut last = cur;
         for (k, a) in self.adjust.iter().enumerate().filter(|(_, a)| a.fx.on && a.len > 0.0) {
             let Some(effect) = fx_filter(&a.fx, px, cw, ch) else { continue };
+            // split + overlay with enable=between(...) because not every ffmpeg filter has timeline support (crop does not).
             f.push(format!("[{last}]split[ja{k}][jb{k}];[jb{k}]{effect},scale={cw}:{ch}[jf{k}];[ja{k}][jf{k}]overlay=0:0:eof_action=pass:enable='between(t,{:.3},{:.3})'[j{k}]", a.start, a.start + a.len));
             last = format!("j{k}");
         }

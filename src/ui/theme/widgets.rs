@@ -590,6 +590,7 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 
+// Never wrap this in ui.scope: a scope takes the rest of the row, so horizontal_wrapped rows stop wrapping.
 pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     let padding = ui.spacing().button_padding;
     ui.spacing_mut().button_padding = vec2(6.0, 2.0);

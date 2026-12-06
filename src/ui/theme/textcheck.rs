@@ -35,6 +35,7 @@ pub fn elide(p: &egui::Painter, text: &str, font: &egui::FontId, max_w: f32, mid
     build(lo)
 }
 
+/// Use for any text painted into a fixed box (cards, tiles, graph nodes): `painter.text` draws past the box's edge.
 pub fn text_fit(
     p: &egui::Painter,
     at: egui::Pos2,
@@ -245,6 +246,7 @@ pub fn text_cropped(out: &egui::FullOutput) -> Vec<String> {
 }
 
 #[cfg(test)]
+// egui panics in debug when a test drops a FullOutput with texture updates: test frames go through here, and screenshot helpers apply the updates then clear textures_delta.
 pub fn run_headless(ctx: &egui::Context, input: egui::RawInput, f: impl FnMut(&mut egui::Ui)) -> egui::FullOutput {
     let mut out = ctx.run_ui(input, f);
     out.textures_delta.clear();

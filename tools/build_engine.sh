@@ -5,6 +5,7 @@
 #   SCONS_ARGS    extra scons arguments (a Windows cross build on Linux: use_mingw=yes)
 # Writes bin/kiln-patches.txt next to the engine: the id of engine/patches it was built from. Kiln compares it with its own
 # and says when the engine is out of date.
+# The engine binary is stripped: for a readable crash trace, relink with SConstruct's "-s" line removed and run it under gdb.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KILN="$(pwd)"

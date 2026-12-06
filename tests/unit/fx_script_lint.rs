@@ -6,6 +6,7 @@ use crate::ember::{
 
 const CLASS_TABLE: &str = include_str!("../data/fx_script_classes.json");
 
+// Kiln lints the generated kiln_fx.gd against real Godot 4.7 member lists of every class it names. Regenerate tests/data/fx_script_classes.json after a Godot upgrade or when the script names new classes: FX_SCRIPT=<kiln_fx.gd> FX_OUT=tests/data/fx_script_classes.json kiln-godot --headless --path <empty project> -s tools/dump_class_members.gd
 fn class_db() -> ide::Db {
     crate::ember::class_table::db_from_json(CLASS_TABLE)
 }

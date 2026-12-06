@@ -616,6 +616,7 @@ pub(super) fn res_path(project: &Path, p: &Path) -> String {
 }
 
 impl Tab for Engine {
+    // The engine keeps no .kiln project data, so the shell cannot see changes by fingerprint and asks here; scene saving is async, so closing waits for it.
     fn unsaved_work(&self) -> bool {
         self.scene.as_ref().is_some_and(|s| s.dirty) || self.open_files.iter().any(|f| f.text != f.saved) || self.embedded_unsaved()
     }

@@ -44,6 +44,7 @@ static void read_stdin_forever() {
 	char chunk[65536];
 	while (true) {
 		DWORD count = 0;
+		// Windows reads stdin on a thread: PeekNamedPipe fails on some pipes.
 		bool ok = input != INVALID_HANDLE_VALUE && input != nullptr && ReadFile(input, chunk, sizeof(chunk), &count, nullptr);
 		std::lock_guard<std::mutex> lock(g_input_mutex);
 		if (!ok || count == 0) {
@@ -108,6 +109,7 @@ int kiln_stdin_wait(int p_wait_ms) {
 		return 0;
 	}
 	if (!(pfd.revents & POLLIN)) {
+		// Hang-up quits the host, so a dead Kiln leaves no engine behind. The shared memory map is never unmapped at exit (the OS does it): the async frame readback still writes into it during shutdown and used to dump core.
 		return (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) ? -1 : 0;
 	}
 	return 1;

@@ -14,6 +14,7 @@ pub(super) struct LintTarget {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+// Once the engine answered, its answer stays until the next one (no flicker through Kiln's quick check); a failed reply falls back to Kiln's own checker until the engine answers again.
 pub(crate) enum EngineLintMode {
     #[default]
     Unknown,

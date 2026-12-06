@@ -199,6 +199,7 @@ impl Engine {
         );
     }
 
+    // Use this for node-type data, not props_cls: at that moment props_cls is still the previously selected node's class.
     pub(super) fn sel_class(&self) -> String {
         self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string()
     }

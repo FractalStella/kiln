@@ -129,6 +129,7 @@ impl Played {
     fn has_label(&self, label: &str) -> bool {
         self.h.query_all_by_label(label).next().is_some()
     }
+    // A real keyboard sends Key and then Text for one press, in the same frame: send both, or tests miss what users hit.
     fn tap(&mut self, k: Key, mods: Modifiers, text: Option<&str>) {
         let mut down = vec![];
         if mods != Modifiers::NONE {

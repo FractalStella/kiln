@@ -62,11 +62,15 @@ func _initialize():
 	_apply_project_render_settings()
 	if OS.get_environment("KILN_GAME") == "" and OS.get_environment("KILN_NO_TOOL") == "" and has_method("kiln_set_editor_hint"):
 		tool_mode = true
+		# Engine code now believes the full editor exists: calls to EditorNode, EditorSettings, EditorHelp or EditorUndoRedoManager crash. editor_guard.patch guards the known ones; after an engine update search the engine for new ones.
 		kiln_set_editor_hint(true)
 	if OS.get_environment("KILN_GAME") == "":
+		# The text saver opens the .tscn for writing, then reads it for its uid: save-and-swap keeps the old file there.
 		OS.set_use_file_access_save_and_swap(true)
 	if has_method("kiln_load_uid_cache"):
+		# Without the editor, ResourceSaver has no uid callback and scenes were saved without uid= (27 of 28 scenes changed on open + save): scene_tree.patch binds this.
 		kiln_load_uid_cache()
+	# With the editor flag on, saving a scene with an unknown class deletes its data unless missing classes are kept. Never call Object.property_can_revert on scene nodes from here: it crashed the engine.
 	if has_method("kiln_keep_missing_classes"):
 		call("kiln_keep_missing_classes")
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
@@ -1840,6 +1844,7 @@ func _api_recovery_save(a):
 	var e := ps.pack(scene)
 	if e == OK:
 		var printing := Engine.print_error_messages
+		# Saving a text scene to a new path makes Godot print a false 'Parse Error'.
 		Engine.print_error_messages = false
 		e = ResourceSaver.save(ps, path)
 		Engine.print_error_messages = printing
@@ -3284,6 +3289,7 @@ func _api_joy(a):
 		m.axis = int(a[2])
 		m.axis_value = float(a[3])
 		ev = m
+	# With letterbox stretch the captured frame excludes the bars, but parse_input_event wants window coordinates: the pane adds (sent size - frame size) / 2.
 	Input.parse_input_event(ev)
 	return _ok()
 
@@ -4130,6 +4136,7 @@ func _poll_load() -> void:
 	capture = "root"
 	playing = true
 
+# Input state (pressed keys, actions, mouse mode) lives in this process and survives Stop/Play, so Stop releases everything here. Key releases sent after Stop go to the Stage viewport, not to Input.
 func _release_pressed() -> void:
 	for c in range(32, 127) + range(4194304, 4194304 + 256):
 		if Input.is_key_pressed(c) or Input.is_physical_key_pressed(c):
@@ -5473,6 +5480,7 @@ func _api_bake(a):
 		dirty = true
 		return _ok({"msg": "Occluder baked"})
 	if n is LightmapGI:
+		# ResourceLoader::import is only set by the editor, so lightmap.patch saves the baked layers as a .atlas.res Texture2DArray instead of importing them.
 		var outcome: int = call("kiln_bake_lightmap", n, scene, stem + ".lmbake")
 		if outcome != 0:
 			return _err("The lightmap bake stopped with code " + str(outcome) + ". Meshes need a second UV set (import with static lightmaps) and Light baking set to Static.")

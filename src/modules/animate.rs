@@ -1310,6 +1310,7 @@ impl Animator {
             }
         }
         let pps = match &self.tl_drag {
+            // While the end bar is dragged the timeline scale stays fixed, or the clip shrinks under the pointer.
             Some(TlDrag::Length { pps }) => *pps,
             _ => ((rect.width() - LW - 40.0) / a.length.max(0.1) * self.tl_zoom).max(10.0),
         };

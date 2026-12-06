@@ -428,6 +428,7 @@ pub fn take_dims() -> Vec<Rect> {
     DIMS.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default()
 }
 
+// Every drawing canvas must call this or the module pattern is painted over it. At most 16 holes per frame.
 pub fn exclude(rect: Rect) {
     if let Ok(mut h) = HOLES.lock() {
         if h.len() < 16 {

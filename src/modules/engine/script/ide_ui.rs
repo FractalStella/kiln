@@ -275,6 +275,7 @@ impl Engine {
     }
 
     /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
+    // The only way to write an open script: saves atomically and copies outside edits to .kiln/conflicts. Never fs::write an open script.
     pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
         if f.read_only {
             f.text = f.saved.clone();
@@ -478,6 +479,7 @@ impl Engine {
         ok
     }
 
+    // A running game (and the engine checker) only knows global classes from .godot/global_script_class_cache.cfg, which only the Godot editor or --import rewrites, so Kiln keeps it in sync itself.
     pub(super) fn scan_project_classes(&mut self) {
         let Some(root) = self.project() else { return };
         let mut classes: Vec<String> = vec![];

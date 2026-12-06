@@ -561,6 +561,7 @@ impl Database {
             }
         }
         if let Some(t) = typed.filter(|t| !t.is_empty()) {
+            // The cell editor appears in the same frame as the first key: it takes that frame's text here, or the letter is typed twice.
             ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(_))));
             self.begin(Some(t), false);
         }

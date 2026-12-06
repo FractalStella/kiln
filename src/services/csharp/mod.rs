@@ -72,6 +72,7 @@ impl Setup {
             ("PATH", path),
             ("KILN_NUPKGS", self.nupkgs().display().to_string()),
             ("NUGET_PACKAGES", self.packages().display().to_string()),
+            // .NET leaves VBCSCompiler running unless shared compilation is off.
             ("UseSharedCompilation", "false".into()),
             ("MSBUILDDISABLENODEREUSE", "1".into()),
             ("DOTNET_CLI_USE_MSBUILD_SERVER", "0".into()),
@@ -90,6 +91,7 @@ impl Setup {
     }
 
     #[cfg(windows)]
+    // Linux: a launcher script sets DOTNET_ROOT and KILN_NUPKGS (nuget.config reads %KILN_NUPKGS%). Windows: no script, the variables are set on Kiln's own process, because a .cmd wrapper leaves the engine running when killed.
     pub fn write_launcher(&self) -> std::io::Result<PathBuf> {
         for (key, value) in self.env() {
             if std::env::var(key).ok().as_deref() != Some(value.as_str()) {
@@ -211,6 +213,7 @@ pub fn solution_text(assembly: &str) -> String {
 
 pub fn ensure_solution(root: &Path) -> Result<(), String> {
     let Some(csproj) = project_file(root) else { return Ok(()) };
+    // Godot refuses to export a C# game without a .sln file.
     let out = csproj.with_extension("sln");
     if out.exists() {
         return Ok(());

@@ -46,6 +46,7 @@ static FORM: Mutex<Option<Form>> = Mutex::new(None);
 static LAST: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
 fn memory_file() -> Option<PathBuf> {
+    // The last folder per project, module and file type is kept as a kind, so editing project folders still applies.
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("save_folders.json"))
 }
 fn remembered(key: &str) -> Option<String> {

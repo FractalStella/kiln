@@ -461,6 +461,7 @@ fn pull_with(path: &Path, token: &str, before: &mut dyn FnMut() -> Result<(), St
     Ok(if news.is_empty() { "Pulled new commits".into() } else { format!("Pulled {news}") })
 }
 
+// Check out the target tree first, move the branch after: the other order leaves old files that look like the user's own changes.
 pub fn forward(repo: &Repository, branch: &str, to: git2::Oid, why: &str) -> Result<(), String> {
     let target = repo.find_object(to, None).map_err(e)?;
     repo.checkout_tree(&target, Some(git2::build::CheckoutBuilder::new().safe())).map_err(|x| {

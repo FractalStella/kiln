@@ -28,6 +28,7 @@ fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) 
     (out, top)
 }
 
+// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference.
 pub fn textures_clash(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> bool {
     !clashing(shared, all).0.is_empty()
 }

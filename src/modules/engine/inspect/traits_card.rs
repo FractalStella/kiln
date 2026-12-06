@@ -360,6 +360,7 @@ impl Engine {
                 continue;
             }
             if item.n == "script"
+                // The picture card replaces the Texture row for ordinary pictures: showing both pushed Transform off a 900 px window.
                 || (!filtering && item.n == "texture" && self.card_shows_texture())
                 || (filtering && !item.n.to_lowercase().replace('_', " ").contains(&filter.replace('_', " ")))
             {

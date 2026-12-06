@@ -1,6 +1,7 @@
 use super::*;
 
 impl Engine {
+    // The engine can freeze during its own start, before kiln_host.gd runs, and never exit: restart it after 60 s of silence.
     pub(super) fn watch_boot(&mut self, ctx: &egui::Context) {
         let Some(h) = self.host.as_ref().filter(|h| !h.is_ready()) else {
             self.crash.booting = None;

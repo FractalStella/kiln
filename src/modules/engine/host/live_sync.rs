@@ -134,6 +134,7 @@ impl Engine {
             return;
         }
         if let Some(d) = &self.dbg {
+            // live_set_root takes "/root", not the scene's own node.
             d.send("scene:live_set_root", vec![Var::Str("/root".into()), Var::Str(root)]);
             for (name, data) in list {
                 d.send(name, data);

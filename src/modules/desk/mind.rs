@@ -106,6 +106,7 @@ impl Mind {
         View { org: self.org, zoom: self.zoom }
     }
     fn centre(&self) -> Pos2 {
+        // Before the board is first drawn there is no screen size: return zero, or NaN positions get saved and the file reads as damaged.
         if self.canvas.is_finite() && self.canvas.is_positive() { self.view().b(self.canvas.center()) } else { Pos2::ZERO }
     }
     fn fit(&mut self, r: Option<Rect>) {

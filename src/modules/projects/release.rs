@@ -52,6 +52,7 @@ pub fn build_dir(path: &Path, p: &Preset) -> PathBuf {
         .join(slug(&p.name))
 }
 
+// Forge builds go to <project>/builds/<preset>; Kiln only empties folders carrying this mark.
 const BUILD_MARK: &str = ".kiln-build";
 
 pub fn project_build_dir(project: &Path, p: &Preset) -> PathBuf {
@@ -82,6 +83,7 @@ pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), 
     Ok(())
 }
 
+// Never return a relative path: the engine resolves a relative export path against the game folder.
 pub fn new_build_dir(path: &Path, p: &Preset) -> Result<PathBuf, String> {
     let project = crate::workspace::current_folder().filter(|f| path.starts_with(f));
     let out = project.as_deref().map_or_else(|| build_dir(path, p), |f| project_build_dir(f, p));

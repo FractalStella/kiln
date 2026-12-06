@@ -286,6 +286,7 @@ impl Stack {
         let live = stack.list[active].buf.take()?;
         stack.active = active;
         let made = stack.flat(&live);
+        // Layers are kept beside the shared texture: if another module changed the texture, the saved layers no longer match and are dropped (the flat picture wins).
         let close = made.len() == flat.len() && made.iter().zip(flat).all(|(a, b)| a.abs_diff(*b) <= 2);
         close.then_some((stack, live))
     }

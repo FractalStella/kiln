@@ -109,6 +109,7 @@ impl Engine {
             self.xf.x.cs.swap = None;
             return;
         }
+        // Swapping to the C# engine waits until nothing is in flight and the scene is saved; never stop the host before that.
         if self.starting.is_some() || self.playing || self.play_import.is_some() {
             return;
         }

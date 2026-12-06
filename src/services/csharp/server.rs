@@ -736,6 +736,7 @@ impl Server {
                 d.text = text.to_string();
                 d.due = Some(Instant::now() + Duration::from_millis(300));
                 let version = d.version;
+                // Roslyn ignores a didChange without a range: always send the whole old range.
                 self.notify("textDocument/didChange", json!({"textDocument": {"uri": target, "version": version}, "contentChanges": [{"range": {"start": {"line": 0, "character": 0}, "end": {"line": end.0, "character": end.1}}, "text": text}]}));
             }
             _ => {}

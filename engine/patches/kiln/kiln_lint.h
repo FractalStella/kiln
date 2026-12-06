@@ -12,6 +12,7 @@
 #include "modules/gdscript/gdscript_parser.h"
 #include "modules/gdscript/gdscript_warning.h"
 
+// Runs Godot's own GDScriptParser and GDScriptAnalyzer (the same check as Godot's script editor), in the editor host, games and the headless lint worker. The host script looks it up with ClassDB.class_exists, so a newer Kiln still starts with an older engine.
 class KilnLint : public Object {
 	GDCLASS(KilnLint, Object);
 

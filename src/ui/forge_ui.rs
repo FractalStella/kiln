@@ -495,6 +495,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
         .stroke(Stroke::new(1.0, Color32::from_black_alpha(140)))
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
+            // A stroked Frame adds its border and margins to set_width: subtract them, or the box overflows narrow panels.
             ui.set_width((w - 30.0).max(80.0));
             ui.horizontal_top(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
