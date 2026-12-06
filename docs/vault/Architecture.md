@@ -42,6 +42,9 @@ Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving
 ## Module interface `Tab` (owner, 2026-12-05)
 `src/modules/mod.rs` `Tab`: 3 required methods, ~30 defaults. Split into small traits by job (save/load, undo, files, shared assets, commands, example) so a module implements only what it does. Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Two undo systems live side by side (shell snapshots vs `undo_step`): pick one later. Examples are built at runtime from that code (no files in git). Later (owner): each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
 
+## Web export pages (owner, 2026-12-06), next task
+In `engine/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (owner to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed with the owner on 2026-12-06.
+
 ## Merge list (found 2026-12-05)
 ### Code vs Forge (into `lang::ide`)
 | Same job | Code module | Forge |

@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::sync::Arc;
 
-const SHELL: &str = include_str!("../../../../assets/web/shell.html");
-const SITE: &str = include_str!("../../../../assets/web/site.html");
+const SHELL: &str = include_str!("../../../../engine/export/web/fullscreen.html");
+const SITE: &str = include_str!("../../../../engine/export/web/landing.html");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
