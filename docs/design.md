@@ -9,6 +9,12 @@
 - The work gets the room: the scene, game or document fills the screen; tools take as little space as they can.
 - Panels (inspector, library, output) are docks: they can be opened, moved, floated and hidden, and open at their smallest useful size.
 - Popups are only for settings and tooltips. Everything else is a dock or a full screen, and stays that way between versions.
+- Every change can be undone with Ctrl+Z, in every module. A delete that cannot be undone (a file on disk) asks first.
+- One Ctrl+Z undoes one step the user saw happen, never several at once or something invisible (a selection, a scroll); if the change is off-screen, the view moves to show it.
+- Nothing happens unasked: no sound starts, no window opens and no dialog appears unless the user did something to cause it.
+- The project handles the in-between steps: Kiln knows where sources, exports and assets go, and files them there itself. It asks only when the answer matters to the person (where a finished export goes), never what the project already decides.
+- The current project is the world: recent files, git, search and lists show this project only, unless the user asks for more (the shared library is the exception).
+- Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
 - Fewer boxes: separate areas with space and a slightly different shade, not outlines. At most one border style; never a box inside a box.
 - Text sizes, one per role:
   - Small, 11: secondary details (shortcut keys, hints, metadata).
@@ -28,11 +34,32 @@
 - Everything lines up: one grid per screen, columns aligned to the left, no mix of alignments (for example the Home wall, and the rows in Settings).
 - Kiln's look comes from its forge theme (warm dark colours, the ember accent, moving heat lines) and the wallpaper, which dims behind panels. Colours come from the palette below.
 - Animations are quiet and never make you wait.
-- An error says what failed and where, and clicking it opens that place.
+- An error says what failed, where, and what to do next; clicking it opens that place.
+- Anything slower than a moment shows progress, and the screen stays usable meanwhile.
+- After a big action (import, export), the next step is on screen.
+- Status stays true: nothing claims done or pending when it isn't.
 - An empty screen says what to do next, with the button for it.
 - Icons and colour over plain lists of text: every action that can have an icon gets one, and related things share a colour. On/off settings are toggles. One filled main-action button per screen.
 - Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
 
+
+## Shortcuts every module shares
+A module may add its own keys, never give one of these another meaning.
+
+| Keys | Does |
+|---|---|
+| Ctrl+Z / Ctrl+Y (also Ctrl+Shift+Z) | Undo / redo |
+| Ctrl+S / Ctrl+Shift+S | Save / save as |
+| Ctrl+O | Open |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+D | Duplicate |
+| Ctrl+A | Select all |
+| Ctrl+F | Find |
+| Delete | Delete the selection |
+| F2 | Rename |
+| Esc | Cancel, or clear the selection |
+| F1 | Help for this module |
+| Shift while dragging | Constrain (straight lines, keep proportions) |
 
 ## Colours (proposal, to review)
 Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Preview: generated 2026-12-06 with contrast checks (light text on ACCENT_FILL 4.9:1, TEXT_MUTED on SURFACE_RAISED 4.5:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
