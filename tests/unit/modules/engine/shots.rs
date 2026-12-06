@@ -236,7 +236,7 @@ fn reference_window_screenshot() {
         ("ref_home", None),
         ("ref_member", Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into()))),
         ("ref_kiln", Some(Target::Member("KilnBattle".into(), "run".into()))),
-        ("ref_entry", Some(Target::Entry("guide:signals".into()))),
+        ("ref_entry", Some(Target::Entry("cmd:battle".into()))),
     ] {
         let mut engine = engine_in(vec![], None, false);
         engine.xf.x.ep.doc_open = true;

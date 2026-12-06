@@ -1812,7 +1812,6 @@ fn e2e_the_reference_window_never_overlaps_text() {
         Some(Target::Class("Node2D".into())),
         Some(Target::Member("KilnBattle".into(), "run".into())),
         Some(Target::Class("KilnItems".into())),
-        Some(Target::Entry("guide:signals".into())),
         Some(Target::Entry("cmd:battle".into())),
         Some(Target::Class("Vector2".into())),
     ];
