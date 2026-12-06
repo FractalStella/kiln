@@ -2,7 +2,6 @@ target
 *.tmp
 .claude/
 dist/
-assets/mascot/*.psd
 /builds/
 /\\/
 target-win/

@@ -1,6 +1,6 @@
 use super::lib::{PKind, Template};
 
-pub const PRELUDE: &str = include_str!("../../../assets/shaders/screenfx_prelude.glsl");
+pub const PRELUDE: &str = include_str!("screenfx_prelude.glsl");
 
 pub const BLEND_NAMES: [&str; 9] = ["Normal", "Add", "Screen", "Multiply", "Overlay", "Soft light", "Lighten", "Darken", "Difference"];
 pub const MASK_NAMES: [&str; 3] = ["Everywhere", "Only on content (alpha)", "Only behind content"];
@@ -217,8 +217,8 @@ pub fn to_wgsl(src: &str, t: Option<&Template>) -> String {
     out
 }
 
-const WGSL_HEAD: &str = include_str!("../../../assets/shaders/screenfx_head.wgsl");
-const WGSL_TAIL: &str = include_str!("../../../assets/shaders/screenfx_tail.wgsl");
+const WGSL_HEAD: &str = include_str!("screenfx_head.wgsl");
+const WGSL_TAIL: &str = include_str!("screenfx_tail.wgsl");
 pub const IDENTITY: &str = "vec4 effect(vec2 uv, vec4 c) { return c; }";
 
 pub fn wgsl_module(t: Option<&Template>) -> String {
