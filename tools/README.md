@@ -8,7 +8,7 @@
 | `check.sh` | Compile everything, tests included; print errors only. |
 | `content_test.sh` | Check the tile, sprite-frame and audio-bus engine APIs. |
 | `dump_class_members.gd` | Dump engine class members. |
-| `gdcheck.sh` | Parse-check `engine/host/*.gd and engine/tools/*.gd` (run after editing them). |
+| `gdcheck.sh` | Parse-check `engine/host/*.gd` and `engine/tools/*.gd` (run after editing them). |
 | `kitcheck.sh` | Parse-check `engine/kit/*.gd` and the dialogue addon scripts (run after editing them). |
 | `e2e.sh` | Engine UI tests against a real engine process, no window. Needs `KILN_GODOT`. |
 | `engine_harness.py` | Helper for talking to the engine from scripts. |
@@ -20,7 +20,7 @@
 | `package_csharp.sh` | Make the optional C# download. |
 | `parity.sh` | Compare pixels: plain Godot against the Kiln game pane. |
 | `roundtrip_compare.py` | Manual check: what Kiln saved against the original scenes. |
-| `s.sh` | Search the sources, with long lines cut short. |
+| `s.sh` | Search the sources: `s.sh PATTERN [path] [max-hits]`; prints file, line and the text around each match, 40 hits by default. |
 | `stage_view_test.sh` | Check the Stage viewport helpers in the engine. |
 | `test.sh` | Run the tests (quick or full, chosen from what changed). |
 | `test_windows.sh` | Run the Windows checks. |
