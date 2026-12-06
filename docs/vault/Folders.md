@@ -3,7 +3,7 @@
 What each folder is for and who uses it. One short entry per folder, added once the folder has been reviewed (owner review, started 2026-12-05). Code layout inside `src/`: root `ARCHITECTURE.md`. Planned changes: [[Architecture]].
 
 ## `.github/`
-CI on GitHub Actions. `ci.yml`: every push to master, Linux compile (with and without the engine) and unit tests. `release.yml`: on `v*` tags, Windows and Linux programs and engines, uploaded to the `build-<version>` pre-release. Details: [[Workflow]].
+CI on GitHub Actions. `ci.yml`: every push to master, Linux compile (with and without the engine) and unit tests. `release.yml`: on `v*` tags, the whole release to FractalStella/kiln-releases (tests, builds, checksums), started by `tools/release.sh`. Details: [[Workflow]].
 
 ## `engine/`
 Everything that runs inside Godot (Forge's engine), shipped with Kiln.

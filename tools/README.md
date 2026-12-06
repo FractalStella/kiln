@@ -4,7 +4,7 @@
 |---|---|
 | `build_engine_windows.sh` | Build the engine for Windows from a Godot 4.7 checkout. |
 | `build_icon_font.py` | Rebuild `assets/fonts/KilnIcons.ttf` from pinned Noto fonts (downloaded and checksum-checked; needs `pip install fonttools`). |
-| `build_windows.sh` | Build Kiln for Windows. |
+| `build_windows.sh` | Cross-build Kiln for Windows on Linux (local; releases are built natively by CI). |
 | `check.sh` | Compile everything, tests included; print errors only. |
 | `content_test.sh` | Check the tile, sprite-frame and audio-bus engine APIs. |
 | `dump_class_members.gd` | Dump engine class members. |
@@ -18,7 +18,7 @@
 | `kit_test.sh` | Run the Kiln Kit runtime tests in the engine. |
 | `package.sh` | Make the downloadable Linux archive. |
 | `package_csharp.sh` | Make the optional C# download. |
-| `package_engine.sh` | Make the engine download. |
+| `release.sh` | Start a release: `tools/release.sh X.Y.Z "notes"` sets the version, commits, tags and pushes; CI does the rest. |
 | `parity.sh` | Compare pixels: plain Godot against the Kiln game pane. |
 | `roundtrip_compare.py` | Manual check: what Kiln saved against the original scenes. |
 | `s.sh` | Search the sources, with long lines cut short. |

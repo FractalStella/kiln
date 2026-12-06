@@ -9,7 +9,7 @@
 
 ## State
 - Released 0.31.3 (2026-12-03): GitHub release v0.31.3 on FractalStella/kiln-releases, site deployed, installed locally. Earlier: 0.31.2 (2026-12-02), 0.31.0/0.31.1. Branches master and engine pushed.
-- 2026-12-05: docs pass (PR #1) and Create new node fix (PR #2) merged. Unity export removed 2026-12-06 (owner): Godot only.engine`).
+- 2026-12-05: docs pass (PR #1) and Create new node fix (PR #2) merged. Unity export removed 2026-12-06 (owner): Godot only.
 - Windows build is cross-built (llvm-mingw); never run on a real Windows PC. Engine and C# packs are separate downloads (still 0.30.0).
 - Last full run (2026-12-03, `tools/test.sh full`, 616 s): unit tests 1497 pass; every e2e test passes; the one failure (panel_overflow, Studio Record left panel 16 px too wide after icon buttons) was fixed and re-checked alone. A unit test run once hung (texgen and embed tests, 4 threads) and passed on re-run: watch for GPU-contention flakiness.
 
@@ -25,8 +25,8 @@
 6. Owner decision pending: Q35, exported games' default icon (project icon or no Kiln icon).
 7. Not hand-tested (headless only): toolbar buttons and tool rail in a real window, list-select popup, force-3D screen on flat scenes, Files previews for real media, console run of a real C# program, PureRef import in the app, scene-view resize smoothness.
 
-## Release recipe (done for 0.31.0 to 0.31.3)
-Tests first. Bump `Cargo.toml` (+ `Cargo.lock`) and `../kiln-site/build.py` VERSION + CHANGES entry; `./install.sh`; `cargo build --profile dist -j 24` and copy `target/dist/kiln-rs` to `dist/kiln-linux-x86_64`; Windows with the gnullvm env of `tools/build_windows.sh` (a second target dir `target-win` lets it run next to the Linux build) and copy the exe to `dist/kiln-windows-x86_64.exe` and `dist/kiln-setup-windows-x86_64.exe`; `dist/kiln-blender-scripts.zip` from `tools/blender`; `git push origin master`; `gh release create vX --repo FractalStella/kiln-releases` with the four files (every release must carry the zip: the updater and Windows setup download it by that name); download into a fresh folder and compare sha256; `cd ../kiln-site && ./deploy.sh fractal`; check the live site shows the version.
+## Release
+`tools/release.sh X.Y.Z "notes"`, then CI publishes to kiln-releases. Details: [[Workflow]] (Release).
 
 ## Handy
 - One test with the engine: `cargo test --profile quick --lib <name> -- --include-ignored` with `env -u WAYLAND_DISPLAY -u DISPLAY HOME=target/testhome/one KILN_GODOT=../godot-src/bin/godot.linuxbsd.editor.x86_64 KILN_AUDIO=off`.
