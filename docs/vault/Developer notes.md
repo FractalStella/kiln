@@ -34,11 +34,7 @@ Examples: `tests/input/paint_stroke.json` (new texture, two strokes, undo/redo),
 (Per-module notes that used to live here, for Rig 2D, Paint, Patterns, Build skins, text and bubbles, Screen FX, Music and Dialogue, are in docs/vault/Modules/ and in git history before 2026-12-03.)
 
 ## Releases and updates
-(The 0.31.x releases were made by hand with the recipe in Brain/Now.md; the CI description below is the older route.)
-- Source: private `FractalStella/kiln`. Builds: public `FractalStella/kiln-releases` (assets `kiln-linux-x86_64`, `kiln-windows-x86_64.exe`).
-- `.github/workflows/release.yml` builds Linux (ubuntu-22.04) and Windows on every push to `master`; when `version` in `Cargo.toml` has no release
-  yet it publishes `v<version>` to kiln-releases. So: bump the version, push, and the release appears. Actions > "Build and release" > Run workflow
-  re-uploads the current version. Needs the `RELEASES_TOKEN` secret (fine-grained token, Contents read/write on kiln-releases).
+- Source: private `FractalStella/kiln`. Builds: public `FractalStella/kiln-releases`. How to make a release: docs/vault/Workflow.md (Release).
 - The app checks the latest release at start (not for builds run from `target/`), shows "Update to x.y.z" under the workspace rail, downloads the
   binary for this platform next to the running one, swaps it in and restarts on request (`src/platform/update.rs`). Click the version label to check by hand.
 - Windows keeps its settings in `%APPDATA%\Kiln`.
@@ -69,7 +65,7 @@ Every side panel's contents go through `theme::fixed_panel`, so content can neve
 `./install.sh` installs **Kiln Studio** (every module plus the game engine). `./install.sh --kiln` installs **Kiln** (modules only, no engine). The engine is a patched Godot 4.7; the patches are in `engine/patches/` and rebuilding it is described in `docs/vault/Brain/Gotchas.md`.
 
 ## Known gaps and caveats
-Full list: `docs/vault/Plans/Gaps.md` (line-by-line open items). In short:
+Full lists: `docs/status/` (tasks, broken, untested). In short:
 - Games run in their own engine process. They always attach the debugger (about 12% slower on script-heavy games; Debug menu > Run without the debugger turns it off, which also turns off the live inspector, breakpoints and profiler numbers).
 - Live reload while playing covers scripts and pictures. Sounds, models and scenes need Play again. Move/Rotate/Scale in the Game tab and profiler watch expressions only exist in the old in-process fallback (`KILN_GAME_INPROC=1`).
 - Vulkan renderer only (GL Compatibility projects run on it; 2D matched Godot in a check). Scripts are GDScript, Ember or C# (C# needs the separate C# pack and runs in Forge and the Code module on one IDE core, see Modules/Ide). Windows and macOS are untested (the Windows engine port is written but has not been built yet). Linux/Hyprland is the tested desktop (refresh rate is read with `hyprctl`, else 60 or `KILN_GAME_HZ`).

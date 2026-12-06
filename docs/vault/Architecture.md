@@ -2,7 +2,7 @@
 
 Today's layout is described in the root `ARCHITECTURE.md`; this note is only the target and the merge list. When a step is done, update the root file and delete the step here.
 
-Owner goal (2026-12-05): merge all code that does the same thing (example: Code module vs code editing in Forge) and split the source by what it does (generic UI, code, art, 3D...). Tasks for this live in [[Now]]; this note is the map. Numbers are line counts at 71e34cd (325k lines, 265k of them in `src/modules`).
+Owner goal (2026-12-05): merge all code that does the same thing (example: Code module vs code editing in Forge) and split the source by what it does (generic UI, code, art, 3D...). Tasks for this live in docs/status/tasks.md; this note is the map. Numbers are line counts at 71e34cd (325k lines, 265k of them in `src/modules`).
 
 ## Rule
 Two layers only.
@@ -135,13 +135,13 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
 - Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`engine/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
 - View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
-- Then the leftovers already in [[Now]] (Pose/Rooms input, shader preview, texgen cube pipelines).
+- Then the leftovers already in docs/status/tasks.md (Pose/Rooms input, shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)
 - Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `engine/anim/*` (dope sheet, curve editor), `engine/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `engine/anim/anim_ed.rs` becomes its graph mode.
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
 - Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `engine/inspect/*`, `cut`, `uidesign`, `dialogue`: share row widgets in `ui::inspect`.
-- Rest of the 2D list stays as in [[Now]] (Paint, Refboard, desk/mind onto `View2D`).
+- Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
 `lerp` x7 (`texmix`, `particles`, `rig2d/liquid2`, `engine/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).

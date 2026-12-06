@@ -3,7 +3,7 @@
 Obsidian vault for whoever works on Kiln (people or Claude). Read the note you need instead of re-reading the code.
 Keep notes short and current: when you change a module, update its note in the same commit.
 
-- [[Brain]] — working memory: Now, Decisions, Gotchas, Why, Log (read Now first)
+- [[Brain]] — working memory: Decisions, Gotchas, Why, Log. What is open: docs/status/ (tasks, broken, untested, questions)
 - [[Aim]] — what Kiln is aiming for, with tests
 - [[Modules/Kit]] — R5 game systems (saves, events, dialogue UI, maps, hub) + the Kits & Hub window
 - [[Modules/Characters]] — R6: character creator, GLB/VRM export, FBX/VRM import
@@ -12,7 +12,6 @@ Keep notes short and current: when you change a module, update its note in the s
 - [[Modules/Ide]] · [[Modules/Canvas2D]] · [[Modules/Gfx3d]] — the shared engines: one IDE core, one 2D canvas, one 3D engine (owner rule)
 - [[Folders]] — what each repo folder is for and who uses it
 - [[Architecture]] — target source layout (engines vs modules by shelf) and the merge list
-- [[Gaps]] — open items only: update it whenever something is skipped; delete the line when it is done
 - [[Workflow]] — build, install, test, release, website
 - [[Design system]] — identity, UX rules, the shared UI kit, the per-module checklist
 - Modules (one note each, with code map, reference app and layout): see `Modules/`
