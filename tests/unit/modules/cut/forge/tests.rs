@@ -6,7 +6,7 @@ fn doc() -> Doc {
     d
 }
 #[test]
-fn forge_gets_theora_for_godot_and_h264_for_unity() {
+fn forge_gets_theora_for_godot() {
     let d = doc();
     let (a, _) = encode_args(&d, "out.ogv", "/tmp/m", "ogv").unwrap();
     assert!(
@@ -18,7 +18,7 @@ fn forge_gets_theora_for_godot_and_h264_for_unity() {
     assert_eq!(a.last().unwrap(), "out.ogv");
     let (b, _) = encode_args(&d, "out.mp4", "/tmp/m", "mp4").unwrap();
     assert!(b.iter().any(|x| x == "libx264"));
-    assert_eq!((extension(false), extension(true)), ("ogv", "mp4"));
+    assert_eq!(extension(), "ogv");
 }
 #[test]
 fn an_empty_timeline_makes_no_game_file_and_edits_change_the_fingerprint() {

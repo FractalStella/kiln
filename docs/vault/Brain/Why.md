@@ -396,9 +396,6 @@ Grep-only archive. When Kiln went comment-free (2026-11-23), the code comments t
 - play, delete... Use it instead of typing "^", "v", "x", "▲" or "✕" into a button, so every panel's small buttons look the same.
 - The heat must stay cheap: one full-HD field (the biggest case, drawn ~25 times a second) well under a millisecond or two.
 
-## src/services/unity/mod.rs
-- glTF is right handed and glTFast mirrors X to bring it into Unity's left handed space. Position and rotation of things Kiln places itself must do the same.
-
 ## src/project/auto_export.rs
 Kiln only overwrites a game file it wrote itself (hash kept in .kiln/export_state.json). It never touches .import or .uid files, which stay in git so import settings and IDs survive. The list of outputs (kiln/exports.json) is committed so a fresh clone knows what to rebuild.
 keep_godot_ids: a sidecar whose uid changed was recreated by Godot, so the saved one is put back; same uid with other settings is a real edit, so the backup follows it. Scene and resource files keep their header uid the same way, and edit detection ignores that uid.

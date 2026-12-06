@@ -76,12 +76,6 @@ pub fn sfx_files(doc: &Doc) -> Vec<(String, Vec<u8>)> {
     crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx").map(|t| t.1).unwrap_or_default()
 }
 
-pub fn unity_model_doc(doc: &Doc, glb_name: &str, p: crate::unity::Pipeline) -> Vec<u8> {
-    let table = crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx");
-    let clips: Vec<(String, bool)> = clip_names(doc).into_iter().zip(&doc.anims).map(|(n, a)| (n, a.looping)).collect();
-    serde_json::to_vec_pretty(&json!({"kind": "model", "name": glb_name.trim_end_matches(".glb"), "pipeline": p.key(), "glb": glb_name, "sfxFolder": "rig2d_sfx", "clips": crate::unity::clip_events(table.as_ref().map(|t| &t.0), &clips)})).unwrap_or_default()
-}
-
 pub fn godot_scene(name: &str, res_dir: &str, with_fx: bool) -> String {
     let stem = name.trim_end_matches(".glb");
     let dir = res_dir.trim_end_matches('/');

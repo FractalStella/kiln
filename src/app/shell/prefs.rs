@@ -13,7 +13,6 @@ pub struct Prefs {
     pub tab: Option<String>,
     pub last_project: Option<String>,
     pub recent: Vec<String>,
-    pub engine: u8,
     pub ui_scale: f32,
     pub density: u8,
     pub rail_small: bool,

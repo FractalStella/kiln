@@ -801,7 +801,6 @@ impl DialogueTab {
 
     fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let (mut add, mut act, mut act_l): (Option<Ty>, Option<&str>, Option<&str>) = (None, None, None);
-        let unity = crate::unity::is_unity();
         let playing = self.side == 2;
         let ink_open = self.ink_text.is_some();
         crate::theme::top_bar(
@@ -838,15 +837,11 @@ impl DialogueTab {
                     ui,
                     "export",
                     "Export",
-                    if unity {
-                        "Your story with the Unity player scripts, or a JSON file"
-                    } else {
-                        "Your story with the Godot addon, or a JSON file"
-                    },
+                    "Your story with the Godot addon, or a JSON file",
                 );
                 crate::theme::export_window(&r, |ui| {
                     if ui
-                        .button(if unity { "Unity project (story + player scripts)…" } else { "Game files (story + addon)…" })
+                        .button("Game files (story + addon)…")
                         .on_hover_text("Writes everything your game needs into the project folder, or a .zip")
                         .clicked()
                     {
@@ -1023,7 +1018,7 @@ impl DialogueTab {
                 }); }
                 if let Some(i) = del { self.d.functions.remove(i); ch = true; }
                 if crate::theme::quiet_button(ui, "+ Function", "Add a custom function").clicked() { self.d.functions.push(Func { name: "my_function".into(), args: vec!["arg".into()], description: String::new() }); ch = true; }
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot, d.RegisterFunction(\"name\", fn) in Unity. The signal function_called fires either way.");
+                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Call nodes run these in your game: dlg.register_function(\"name\", callable) in Godot. The signal function_called fires too.");
                 if ch { self.dirty = true; }
             });
         });
@@ -1691,20 +1686,15 @@ impl DialogueTab {
         let mut run: Option<u8> = None;
         let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
         let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        let unity = crate::unity::is_unity();
-        egui::Window::new(if unity { "Export dialogue + Unity scripts" } else { "Export the dialogue" }).open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
+        egui::Window::new("Export the dialogue").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             ui.label(format!("{} conversations - {} nodes - {} characters - {} portraits", self.d.graphs.len(), nodes, self.d.characters.len(), ports));
             ui.horizontal(|ui| { ui.label("file name"); ui.text_edit_singleline(name); });
-            if unity {
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick your Unity PROJECT folder (the one with Assets). KILN writes:");
-                ui.label(RichText::new("Assets/Kiln/   <- the player and dialogue box scripts\nAssets/KilnDialogue/Resources/KilnDialogue/<name>/   <- your story and portraits").monospace().small());
-                crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Then add KilnDialogueBox to an empty object, type the story name, press Play. Or use the KilnDialogue component from your own UI.");
-            } else {
+            {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Kiln writes these into the game folder:");
             ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.");
             }
-            ui.horizontal(|ui| { if ui.add(egui::Button::new(if unity { "Choose Unity project folder…" } else { "Export…" }).fill(ACTION_FILL)).clicked() { run = Some(1); } if crate::theme::btn(ui, "Save .zip…").clicked() { run = Some(2); } });
+            ui.horizontal(|ui| { if ui.add(egui::Button::new("Export…").fill(ACTION_FILL)).clicked() { run = Some(1); } if crate::theme::btn(ui, "Save .zip…").clicked() { run = Some(2); } });
         });
         let nm = addon::slug(name);
         if !open {
@@ -1963,7 +1953,7 @@ impl Tab for DialogueTab {
         }
         let name = addon::slug(stem);
         let mut files = self.files(&name);
-        if !crate::unity::is_unity() {
+        {
             files.push((format!("kiln_samples/story/{name}.tscn"), addon::sample_scene(&name).into_bytes()));
         }
         files.into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect()

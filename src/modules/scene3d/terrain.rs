@@ -532,7 +532,7 @@ impl BuildTab {
             ui,
             &mut scene.bake_gi,
             "Baked lighting",
-            "Godot: LightmapGI and lightmap UVs on import; select LightmapGI in Godot and press Bake Lightmaps. Unity: the level is marked static for Window > Rendering > Lighting > Generate",
+            "Godot: LightmapGI and lightmap UVs on import; select LightmapGI in Godot and press Bake Lightmaps.",
         ) {
             ch = true;
         }

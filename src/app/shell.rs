@@ -520,7 +520,6 @@ impl Shell {
                     crate::wallpaper::apply_look(&cc.egui_ctx);
                     prefs.no_heat = false;
                 }
-                crate::unity::set_engine(prefs.engine);
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 if prefs.ui_scale > 0.1 {
                     cc.egui_ctx.set_zoom_factor(prefs.ui_scale);

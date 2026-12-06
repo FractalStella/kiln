@@ -1957,39 +1957,6 @@ impl Rig2d {
         }
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
-        if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {
-            match export::glb_plain(&self.gpu, doc, self.ppu, self.cutout) {
-                Ok((name, bytes, note)) => {
-                    let stem = name.trim_end_matches(".glb").to_string();
-                    let mut files = vec![(name.clone(), bytes), (format!("{stem}.kiln.json"), export::unity_model_doc(doc, &name, pipe))];
-                    files.extend(export::sfx_files(doc));
-                    if self.export_rx.is_none() {
-                        if let Some(ctx) = self.ectx.clone() {
-                            let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
-                            self.status = "Choose the folder to save the Unity export into…".into();
-                            self.export_rx = Some(super::dialog_thread(&ctx, move || {
-                                let dir = match forced {
-                                    Some(d) => d,
-                                    None => crate::tabs::fd::Dialog::new()
-                                        .set_title("Save the Unity export into this folder (inside your project's Assets)")
-                                        .export_folder()?,
-                                };
-                                if let Ok(mut r) = rec.lock() {
-                                    *r = Some((0, dir.clone()));
-                                }
-                                Some(match crate::unity::write_export(&dir, &files) {
-                                    Ok(m) => format!("{m} - {note}"),
-                                    Err(e) => format!("Export failed: {e}"),
-                                })
-                            }));
-                        }
-                    }
-                }
-                Err(e) => self.status = format!("Export failed: {e}"),
-            }
-            self.dirty = true;
-            return;
-        }
         if kind == 0 {
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) {
                 Ok((name, bytes, note)) => {

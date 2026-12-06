@@ -28,7 +28,7 @@ That compiles everything, tests included, and prints errors only. `tools/test.sh
 |---|---|
 | `src/` | the app |
 | `tests/unit/` | all test code, in the same layout as `src/` |
-| `tests/` (other folders) | test data and checks against real Godot and Unity |
+| `tests/` (other folders) | test data and checks against real Godot |
 | `assets/` | fonts, icons, shaders, and the scripts Kiln writes into games |
 | `tools/` | scripts, listed in `tools/README.md` |
 | `docs/user/` | for people using Kiln, shown inside the app: `USER_GUIDE.md` (Forge help), `ember.txt` (Ember guide) |

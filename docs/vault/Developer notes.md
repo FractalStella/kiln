@@ -53,12 +53,8 @@ Examples: `tests/input/paint_stroke.json` (new texture, two strokes, undo/redo),
   (exports: `sfx_bus`, `sfx_3d`, `sfx_in_editor`). 3D bundles from BUILD / WORLD attach the script to the scene root when clips have sounds.
 - Effects match Kiln in Compatibility and Forward+ / Mobile (the display plane decodes the passes from display to linear light there); in Forward+ translucent layers of the model itself blend in linear light, so they look slightly stronger.
 
-## Engines (Godot / Unity)
-The rail's EXPORT FOR dropdown (`prefs.engine`, per computer, not per project) picks what exports target: Godot, Unity (URP) or Unity (Built-in). See `src/services/unity/`.
-- Unity exports are a plain `.glb` (needs the `com.unity.cloud.gltfast` package; the editor scripts offer to install it) plus `<name>.kiln.json`. `pkg/KilnBuilder.cs`, installed to `Assets/Kiln`, turns the JSON into prefabs, materials and clips through Unity's own API. Components live in files named after their class, or Unity loses them from prefabs.
-- Shaders are written once in Godot's language: `unity/shader.rs` translates Kiln's `spatial` and Screen FX output to ShaderLab/HLSL per pipeline.
-- Godot only: live Rig 2D screen effects in the model (bake to a sheet), tonemap and glow, real volumetric fog (Unity gets a ray-box fog shader), shadows received by Kiln custom shaders.
-- Shader syntax check without Unity: `KILN_UNITY_DUMP=dir cargo test --release dump_unity -- --ignored`, then `python3 tests/unity/check_shaders.py dir` (glslangValidator with stand-ins for Unity's headers, so it cannot catch clashes with the real ones).
+## Export target
+Godot only. The Unity export (URP/Built-in switch, shader translation, UI Toolkit, C# package) was removed on 2026-12-06 (owner). Godot property tables and the "All Godot settings" panels: `src/formats/godot_props/` (`table.rs` is generated).
 
 ## Side panels
 Every side panel's contents go through `theme::fixed_panel`, so content can never resize a panel (only dragging does). Rows inside panels use `horizontal_wrapped`. `cargo test --release panel_overflow -- --ignored --nocapture` draws every workspace with no window at 1600x900 and 1280x720 and lists panels and text that do not fit. Scrollable grids and timelines appear in its CUT lines by design.
@@ -67,7 +63,7 @@ Every side panel's contents go through `theme::fixed_panel`, so content can neve
 `KILN_GODOT_DUMP=dir cargo test --release dump_godot_exports -- --ignored`, then `tests/godot_export/run.sh dir`. Writes real exports with every feature, imports them in a real headless Godot, loads every script, shader, scene and resource, checks the nodes, runs the scenes, plays a clip's sound and plays a dialogue through. It opens no window. Run it after changing anything Kiln exports for Godot.
 
 ## Engine settings
-`src/services/unity/godot_table.rs` (generated) and `unity_table.rs` list every plain setting of each engine. `props_ui` shows them; only changed values are stored and exported. URP Volume overrides are set by reflection so Kiln's scripts compile without URP.
+`src/formats/godot_props/table.rs` (generated) lists every plain setting of each engine. `props_ui` shows them; only changed values are stored and exported. URP Volume overrides are set by reflection so Kiln's scripts compile without URP.
 
 ## Kiln Studio and Kiln
 `./install.sh` installs **Kiln Studio** (every module plus the game engine). `./install.sh --kiln` installs **Kiln** (modules only, no engine). The engine is a patched Godot 4.7; the patches are in `engine/patches/` and rebuilding it is described in `docs/vault/Brain/Gotchas.md`.

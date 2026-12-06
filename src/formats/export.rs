@@ -24,7 +24,6 @@ mod godot_out;
 use godot_out::*;
 pub use godot_out::{
     KILN_FX_SCRIPT, RIG_IMPORT_SCRIPT, glb_has_fx, glb_needs_script, godot_scene, refresh_fx_scripts, res_path, rig_import_file, sfx_files,
-    unity_model_doc,
 };
 
 fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {

@@ -71,3 +71,4 @@ portable-pty 0.9 (wezterm, MIT) for the pseudo-terminal on Linux and Windows (Co
 
 ## Other languages in the Code module (2026-12-02)
 One LSP client for all languages: csharp::server::Server (Roslyn path via start, any other server via start_generic). src/lang/servers.rs lists servers. Downloads only where a single pinned, checksummed archive exists: rust-analyzer (MIT/Apache) and clangd (Apache-2.0 with LLVM exception). Python, TypeScript and Go servers need their own toolchains, so Kiln uses them from PATH and says how to install them. Debug adapters: netcoredbg (C#), lldb-dap from PATH (Rust/C/C++), debugpy via python (Python).
+- 2026-12-06 (owner): Unity export dropped; Kiln exports to Godot only. Unity camera controls (Forge NavStyle) stay, they are a UX habit, not an export.

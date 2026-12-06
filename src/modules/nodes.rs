@@ -161,14 +161,11 @@ impl NodesTab {
             }
         });
         theme::section(ui, "Engine");
-        if crate::theme::btn_any(ui, format!("{} shader…", crate::unity::name())).on_hover_text("The animation as a shader for your game engine").clicked()
+        if crate::theme::btn_any(ui, format!("{} shader…", "Godot")).on_hover_text("The animation as a shader for your game engine").clicked()
         {
             match g.godot_shader(&name) {
                 Some(sh) => {
-                    let (ext, text) = match crate::unity::pipeline() {
-                        Some(p) => ("shader", crate::unity::shader::spatial(&sh, &n, p)),
-                        None => ("gdshader", sh),
-                    };
+                    let (ext, text) = ("gdshader", sh);
                     ui::save_text(&n, ext, &text);
                 }
                 None => self.status = "Graph has a cycle".into(),

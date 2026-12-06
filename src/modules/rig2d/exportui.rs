@@ -60,11 +60,10 @@ fn fmt_of(k: u8) -> Option<Format> {
     }
 }
 fn name(k: u8) -> String {
-    let unity = crate::unity::is_unity();
     match k {
-        0 => if unity { "Unity model (.glb + prefab)" } else { "Godot model (.glb)" }.into(),
+        0 => "Godot model (.glb)".into(),
         8 => "glTF model (.glb)".into(),
-        1 => if unity { "Sprite sheet + prefab" } else { "Sprite sheet + .tres" }.into(),
+        1 => "Sprite sheet + .tres".into(),
         2 => "PNG frames".into(),
         9 => "Layered PSD".into(),
         10 => "Kiln asset (Level, Scenes)".into(),
@@ -79,7 +78,7 @@ fn about(k: u8) -> &'static str {
     match k {
         0 => "Skeleton, mesh deforms, clips and sounds in one .glb, saved into a folder with a ready-to-drag scene.",
         8 => "A standard .glb for Blender, Unity, Unreal or three.js: meshes, skin, cameras and clips, no Godot extras.",
-        1 => "Every frame on one sheet image, plus the data to play it (Godot SpriteFrames .tres, or a Unity prefab).",
+        1 => "Every frame on one sheet image, plus the data to play it (Godot SpriteFrames .tres).",
         2 => "One PNG per frame in a zip, full transparency.",
         10 => {
             "Every clip baked into sprite sheets and saved inside Kiln: place it in Level as an animated Sprite3D (moving trees, flags, NPCs) or use it as a character in Scenes. Saving again with the same name updates it."
@@ -314,11 +313,7 @@ impl Rig2d {
             }
             1 => tip(
                 ui,
-                if crate::unity::is_unity() {
-                    "A zip to extract under Assets: the sheet is sliced into sprites with an AnimationClip, Animator and prefab."
-                } else {
-                    "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres."
-                },
+                "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres.",
             ),
             3 => self.gif_options(ui),
             5..=7 => self.video_options(ui, fmt.unwrap()),
@@ -681,7 +676,7 @@ impl Rig2d {
         }
         let Some(d) = self.doc.as_mut() else { return };
         let on = d.ext.export_to.as_ref().is_none_or(|t| t.on_save);
-        let t = super::ext::ExportTo { kind, dest: p.display().to_string(), unity: crate::unity::is_unity(), on_save: on };
+        let t = super::ext::ExportTo { kind, dest: p.display().to_string(), on_save: on };
         remember_export(&t);
         if d.ext.export_to.as_ref() != Some(&t) {
             d.ext.export_to = Some(t);
@@ -696,17 +691,6 @@ impl Rig2d {
         }
         let Some(t) = self.doc.as_ref().and_then(|d| d.ext.export_to.clone()).filter(|t| t.on_save) else { return };
         if self.ex.job.is_some() || self.export_rx.is_some() {
-            return;
-        }
-        if matches!(t.kind, 0 | 8) && t.unity != crate::unity::is_unity() {
-            crate::tabs::notify(
-                crate::tabs::Level::Warn,
-                format!(
-                    "Not re-exported: the last export was for {}, Settings now say {}",
-                    if t.unity { "Unity" } else { "Godot" },
-                    crate::unity::name()
-                ),
-            );
             return;
         }
         if t.kind != 10 {

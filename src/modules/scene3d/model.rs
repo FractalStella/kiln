@@ -239,9 +239,9 @@ pub struct Object {
     #[serde(default)]
     pub reference: bool,
     #[serde(default)]
-    pub engine: crate::unity::Opts,
+    pub engine: crate::godot_props::Opts,
     #[serde(default)]
-    pub links: crate::unity::Links,
+    pub links: crate::godot_props::Links,
     #[serde(skip, default = "next_gen")]
     pub rev: u64,
     #[serde(default)]
@@ -463,9 +463,9 @@ pub struct Material {
     #[serde(default)]
     pub shader_id: Option<String>,
     #[serde(default)]
-    pub engine: crate::unity::Opts,
+    pub engine: crate::godot_props::Opts,
     #[serde(default)]
-    pub links: crate::unity::Links,
+    pub links: crate::godot_props::Links,
     #[serde(default)]
     pub fav: bool,
     #[serde(default, skip_serializing_if = "super::matmore::Coat::plain")]
@@ -637,13 +637,13 @@ pub struct Sun {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Env {
     #[serde(default)]
-    pub extra: crate::unity::Opts,
+    pub extra: crate::godot_props::Opts,
     #[serde(default)]
     pub sky_physical: bool,
     #[serde(default)]
     pub sky_panorama: bool,
     #[serde(default)]
-    pub links: crate::unity::Links,
+    pub links: crate::godot_props::Links,
     #[serde(default)]
     pub vol: Vol,
     pub fog: Fog,
@@ -676,29 +676,6 @@ impl Default for Env {
     }
 }
 impl Env {
-    pub fn unity_fog(&self) -> (bool, u8, [f32; 3], f32) {
-        if self.fog.on {
-            return (
-                true,
-                if !self.fog.exp {
-                    0
-                } else if self.fog.exp2 {
-                    2
-                } else {
-                    1
-                },
-                self.fog.color,
-                self.fog.density,
-            );
-        }
-        if self.vol.on {
-            let v = &self.vol;
-            let e = v.emission.map(|x| x * v.emission_energy);
-            let c = [0, 1, 2].map(|k| (v.albedo[k] * self.ambient[k] * self.ambient_energy + e[k]).min(1.0));
-            return (true, 1, c, v.density);
-        }
-        (false, 0, self.fog.color, self.fog.density)
-    }
     pub fn sun_dir(&self) -> Vec3 {
         let (y, p) = (self.sun.yaw.to_radians(), self.sun.pitch.to_radians());
         Vec3::new(y.sin() * p.cos(), p.sin(), y.cos() * p.cos())

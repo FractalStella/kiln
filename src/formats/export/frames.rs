@@ -326,11 +326,7 @@ pub fn sheet_files_p(
     let tres = sprite_frames_tres(&base, nf, cols, fw, fh, a.fps, a.looping);
     files.push((format!("{base}.png"), png(sw, sh, &sheet_px)?));
     files.push((format!("{base}.json"), meta.into_bytes()));
-    if let Some(p) = crate::unity::pipeline() {
-        let doc = json!({"kind": "sheet", "name": base, "pipeline": p.key(), "sheet": {"image": format!("{base}.png"), "frames": nf, "cols": cols, "rows": rows, "w": fw, "h": fh, "fps": a.fps, "loop": a.looping}});
-        files.push((format!("{base}.kiln.json"), serde_json::to_vec_pretty(&doc)?));
-        files.extend(crate::unity::package_files("Kiln/"));
-    } else {
+    {
         files.push((format!("{base}.tres"), tres.into_bytes()));
     }
     Ok((base, files, format!("{nf} frames of {fw}x{fh}px, sheet {sw}x{sh}{fnote}")))

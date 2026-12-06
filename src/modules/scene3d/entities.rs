@@ -36,7 +36,7 @@ pub const CLASSES: &[Class] = &[
         tip: "When the player walks in: sets off its targets and sends an event your scripts can listen to",
         fields: &[
             TARGET,
-            f("event", "Event", FK::Text, "", "Name sent as kiln_event(name) in Godot / KilnEntity.Event in Unity"),
+            f("event", "Event", FK::Text, "", "Name sent as kiln_event(name) in Godot"),
             f("once", "Only once", FK::Bool, "true", ""),
             f("delay", "Delay (s)", FK::Num, "0", ""),
         ],
@@ -559,21 +559,6 @@ impl BuildTab {
             self.tile(ui, scene, cx, &format!("ent:{}", c.id), c.label, None, Some(c.id));
         }
     }
-}
-
-pub fn unity_records(scene: &BuildScene, names: &HashMap<ObjId, String>, files: &mut Vec<(String, Vec<u8>)>) -> Vec<Value> {
-    use crate::unity::{to_unity_pos, to_unity_rot};
-    let by_name: HashMap<&str, ObjId> = scene.objects.iter().map(|o| (o.name.as_str(), o.id)).collect();
-    records(scene, &|id| names.get(&id).cloned(), files).into_iter().map(|r| {
-        let x: Vec<f32> = r["xf"].as_array().map(|a| a.iter().map(|v| v.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_else(|| vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]);
-        let m = Mat4::from_cols(Vec3::new(x[0], x[1], x[2]).extend(0.0), Vec3::new(x[3], x[4], x[5]).extend(0.0), Vec3::new(x[6], x[7], x[8]).extend(0.0), Vec3::new(x[9], x[10], x[11]).extend(1.0));
-        let (_, q, t) = m.to_scale_rotation_translation(); let cls = r["cls"].as_str().unwrap_or("").to_string(); let kind = class(&cls).map(|c| c.kind).unwrap_or(0);
-        let (mut keys, mut values) = (vec![], vec![]); let mut mv = json!([0.0, 0.0, 0.0]); let mut sound = String::new();
-        if let Some(p) = r["p"].as_object() { for (k, v) in p { match k.as_str() { "move" => { let a: Vec<f32> = v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default(); if a.len() == 3 { mv = json!(to_unity_pos(Vec3::new(a[0], a[1], a[2]))); } }
-            "sound" => sound = v.as_str().unwrap_or("").to_string(), _ => { keys.push(k.clone()); values.push(match v { Value::String(s) => s.clone(), other => other.to_string() }); } } } }
-        let node = r["name"].as_str().and_then(|n| by_name.get(n)).and_then(|id| names.get(id)).cloned().unwrap_or_default();
-        json!({"cls": cls, "name": r["name"], "kind": kind, "node": if kind == 2 { node } else { String::new() }, "targets": r["targets"], "pos": to_unity_pos(t), "rot": to_unity_rot(q), "size": r.get("size").cloned().unwrap_or(json!([0.0, 0.0, 0.0])), "move": mv, "keys": keys, "values": values, "sound": sound})
-    }).collect()
 }
 
 #[cfg(test)]

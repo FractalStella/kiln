@@ -28,11 +28,11 @@ A tab with `shell_undo() == true` uses the shell's snapshot undo (`undo_entries`
 | `modules/` | the module screens |
 | `ui/` | theme, the shared widget kit (`forge_ui`), accessible names |
 | `project/` | the project file, workspace, team, automatic export |
-| `formats/` | export, import, PSD writing, rig assets |
+| `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
 | `gfx/` | GPU passes, screen effects, generated textures |
 | `audio/` | sound synthesis |
 | `lang/` | the Ember language and script checking |
-| `services/` | the `--serve` server, optional C#, the Godot/Unity export switch |
+| `services/` | the `--serve` server, optional C# |
 | `platform/` | operating system and network: commands, secrets, updates, ffmpeg |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 

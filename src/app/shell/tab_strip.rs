@@ -7,7 +7,6 @@ impl Shell {
         let (mut pop, mut dock): (Option<&'static Module>, Option<&'static str>) = (None, None);
         let mut newtab: Option<&'static Module> = None;
         let ctx = ui.ctx().clone();
-        crate::unity::set_engine(0);
         egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(
             ui,
             |ui| {
