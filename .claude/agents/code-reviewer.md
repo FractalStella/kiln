@@ -32,12 +32,8 @@ Code
 - No secrets, tokens or personal paths committed.
 - The product limits in CLAUDE.md hold (Windows and Linux only, no AI features, no Kiln accounts or servers, everything works offline, third-party licences checked and credited). Module names stay generic, never the name of an existing program.
 
-UI (any change under src/ui or src/modules that draws)
-- Plain buttons use `crate::theme::btn` / `btn_any`, not `ui.button`; actions get icons (`icon_text_button`, `infer_glyph`); on/off uses `chip_toggle`; at most one filled orange action per screen.
-- Text sizes only 11, 12, 13, 22, 28.
-- Popups only for settings and tooltips; anything else is a dock or a screen.
-- A new icon word in `theme::infer_glyph` needs the `panel_overflow` test run.
-- Forge (src/modules/engine*): no raw Godot class names or Godot icons in the UI, no re-skinned Godot panels; Unity and Godot habits (Q W E R T tools, right mouse + WASD) keep working.
+UI
+- Interface rules (colours, text, coherence, popups, buttons, Forge identity) are checked by the `design-reviewer` agent, not here. If the change touches UI and design-reviewer was not run, say so.
 
 ## Report
 Start with one line: `PASS` or `CHANGES NEEDED`.

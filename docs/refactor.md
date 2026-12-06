@@ -2,7 +2,7 @@
 
 Every task here must be done as part of the refactor (the architecture review). Each one is approved by the owner. When a task is finished, delete it here; the commit message says how.
 
-The refactor ships as a breaking release: old Kiln versions do not need to keep working with it (file names in releases, file formats, settings may change).
+The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
 ## Use the git program instead of git2 (owner 2026-12-06)
 

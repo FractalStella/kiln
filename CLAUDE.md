@@ -11,7 +11,7 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 Rules:
 - Do not rely on chat history.
 - Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
-- Agents: use only the ones in .claude/agents/. Never create a new agent unless the owner asks.
+- Agents: use only the ones in .claude/agents/. Never create a new agent unless the owner asks. Use `explorer` for searches that would read many files; use `architect` only when a task looks too big for one sitting.
 - Search with `tools/s.sh`. While coding, run `tools/check.sh` (a quick `cargo check`, errors only) when a piece of the feature is ready, not after every edit; the full build and tests run in CI on the pull request. After editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
 - Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file): search them, do not read them whole.
 - Before building anything, check whether Kiln already has it. Never duplicate.
@@ -25,7 +25,7 @@ Rules:
 - Git workflow:
   1. Never work on master: make your own branch. Commit when a piece of work is finished, not after every small edit.
   2. When done, push the branch, open a pull request to master and check the CI pipelines pass (it compiles, tests pass).
-  3. Run the `code-reviewer` agent on the pull request; it enforces these rules. Fix what it finds.
+  3. Run the `code-reviewer` agent on the pull request, and `design-reviewer` too if it touches UI; they enforce these rules. Fix what they find.
   4. When the review passes, ask the owner whether to merge and release now or later. Release only when the owner says so (./release.sh).
   Never git checkout/reset/stash/clean without asking.
 - Module names are generic (Model, Paint, Code...), never the name of an existing program.
