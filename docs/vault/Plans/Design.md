@@ -13,6 +13,5 @@ Sources: owner brief, design-taste-frontend app-screen rules (quiet borders, no 
 - Goal: someone who has never seen Godot must not recognise Godot; someone who lives in Unity or Godot finds every habit still works under Kiln's names. Kiln Engine is a general-purpose engine, blank by default; new projects are 2D, 3D or empty with only a scene; genre systems (visual novel, maps, gacha) are optional packages never named on the start page.
 - Habit test: do the muscle memories from Unity and Godot work (keys, mouse, menus, drag and drop)? A missing habit is a bug. Tools on Q W E R T; WASD flies only while the right mouse button is held.
 - Identity test: crop the logo off a screenshot; it must still look like Kiln: no Godot icons, no raw class names in the tree, no Godot property lists, no tree + filesystem + inspector triptych. Surface a curated catalog of Kinds (Sprite, Body, Light, Camera, ...) over Godot classes; raw classes live behind "All kinds".
-- Done means a person could use it. A built-but-untested thing is not done.
 - Avoid: re-skinning another Godot panel in a new colour; adding raw-class UI; calling anything done without a test.
 - Icons and colour over plain text lists everywhere (owner, 2026-12-02): `theme::btn` for plain buttons, `chip_toggle` for on/off, one filled orange action per screen.
