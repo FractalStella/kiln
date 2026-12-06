@@ -1,22 +1,14 @@
 # Gotchas
 
 Testing
-- NEVER launch the GUI or `--auto-shot`: it moves the user's Hyprland windows. The user tests by hand.
 - Safe, windowless: `cargo test --release panel_overflow -- --ignored --nocapture`; looks: `KILN_SHOTS=dir KILN_SHOT_TABS=a,b KILN_SHOT_SAMPLE=1 cargo test --release ui_shots -- --ignored`.
 - Godot exports: tests/godot_export/run.sh (headless godot 4.7.2 at /usr/bin/godot). User project: ~/Projects/OOTDream.
 - KILN_* hooks and --shot/--probe need cargo test or `--features dev`.
-
-Shell
-- zsh does not word-split `$VAR`: use `xargs -0`. `grep` is ugrep. `echo ==` fails in zsh.
-- .claude/worktrees holds ~20 stale worktrees: exclude them from find/grep.
-
-- If a window must open (Kiln or Godot), put it on the 1920 px monitor, never the big one: it kicks the user's fullscreen apps away. Check `hyprctl monitors` first.
 
 - Engine test harness (no window): `tools/engine_harness.py` + `tools/kit_test.sh` (needs KILN_GODOT). Windowless screenshots of the Engine tab: see Modules/Engine (KILN_ENGINE_SHOT_* env, extra KILN_ENGINE_SHOT_FILE/HUB/BP/COMPLETE/PAUSED; the FILE var must be set for the later hooks to run).
 
 - Identity rule (2026-11-23): never add UI text saying Godot or a Start-engine step; engine starts itself. Familiar conventions (icons, folder colours) yes, a Godot-style re-skin no.
 
-- Laptop (2026-11-23): Rust via rustup in ~/.cargo, Godot built in ~/Projects/kiln-godot-src (4.7) and kiln-godot-src48 (4.8 beta 4), scons in ~/Projects/kiln-godot-venv (also has Pillow for tools/content_test.sh: run it with that venv first on PATH). `export KILN_GODOT=<engine bin>` for every tools/*_test.sh. Cargo release build is about 5 to 8 minutes.
 - Host idle (2026-11-23): any API call wakes the host for 12 frames. Pollers (info, tile/frame/bus info, remote tree) must not count as activity or the host never idles (`Engine::call` skips them).
 - `headless --import` aborted once with a core dump, then exited 0 on every retry; `host::import_project` now accepts a failed exit when the class cache exists.
 - tools/kit_test.sh waited a fixed 6 and 8 seconds; on slower machines the online test reported FAILED while every check passed. It now polls up to 60 s for the DONE line.
@@ -31,7 +23,6 @@ Shell
 - Game input state (Input singleton, pressed keys, actions, mouse mode) lives in the engine process and survives Stop/Play; `_api_stop` releases everything (`_release_pressed`). Key releases sent after Stop go to the Stage viewport, not to Input.
 - Godot stretch with letterbox (canvas_items + keep): the captured texture excludes the bars, but `Input.parse_input_event` wants window coordinates; the pane adds `(sent size - frame size) / 2`.
 - Embedded viewports (egui_kittest) do not behave like a real second window: `game_window` cannot be tested windowless.
-
 
 ## Engine host exit crash (2026-11-25)
 Every host and game process dumped core (about 20 MB in /var/lib/systemd/coredump, 41 files / 1.2 GB by now) because the async frame readback callback writes into the shm map after `munmap` at shutdown. The map is no longer unmapped (the OS does it). Also: stdin hang-up (POLLHUP) now quits the host, so a dead Kiln no longer leaves engine processes running. Delete old dumps with `sudo rm /var/lib/systemd/coredump/core.kiln-godot.*`.
