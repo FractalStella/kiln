@@ -8,6 +8,7 @@ Owner goal (2026-12-05): merge all code that does the same thing (example: Code 
 Two layers only.
 - **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
 - **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
+- Today's shared engines (owner rule 2026-12-03, moved here from CLAUDE.md 2026-12-06 until this review settles): one IDE core `src/lang/ide` for Code and Forge, one 2D canvas `src/ui/canvas2d`, one 3D base `src/gfx/gfx3d`. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 
 ## Target tree
 ```

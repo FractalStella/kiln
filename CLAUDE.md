@@ -14,7 +14,6 @@ Rules:
 - Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md): search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
-- One engine per kind of work (owner): one IDE core (src/lang/ide) for Code and Forge, one 2D canvas (src/ui/canvas2d), one 3D engine (src/gfx/gfx3d). Put new behaviour in the shared module, never in a per-module copy.
 - After each change: one line appended (`>>`) to docs/vault/Brain/Log/<YYYY-MM>.md; update the status files and the module note.
 - Tests: compile only while working. One `tools/test.sh full` when all feature work is done (screenshots count as test runs), then re-run only fixed tests. Commands for a single test: docs/vault/Workflow.md.
 - Engine Stage work: read docs/vault/Plans/Design.md (habit test and identity test) and docs/vault/Modules/Engine.md before touching src/modules/engine*.
