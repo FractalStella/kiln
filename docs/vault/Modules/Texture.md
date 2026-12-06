@@ -28,4 +28,4 @@ Five tabs Build / Generate / Patterns / Shaders / Anim nodes; preview (2D + 3D) 
 - G20: sub-tab names no longer shrink to ellipses.
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
-- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").
+- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Architecture.md, Node editors).

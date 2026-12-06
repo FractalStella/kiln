@@ -17,6 +17,7 @@ pub struct FileState {
 }
 
 pub fn file_states(p: &Path) -> Vec<FileState> {
+    #[cfg(feature = "m-engine")]
     crate::modules::engine::newgame::tidy_git_once(p);
     let Ok(repo) = Repository::open(p) else { return vec![] };
     let mut o = StatusOptions::new();

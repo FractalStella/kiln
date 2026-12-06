@@ -20,5 +20,5 @@ Cost = context size x number of steps. A long chat re-sends everything every ste
 
 ## Keeping it cheap
 - docs/status/ files hold only open lines, kept short; finished lines are deleted.
-- Reasons go in Decisions/Gotchas once; link, do not copy.
+- Reasons go in one note once; link, do not copy.
 - Worth doing later (cleanup): split the biggest source files, so a search or read costs less.

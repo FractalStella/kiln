@@ -169,6 +169,7 @@ pub fn fill_git(p: &mut Project) {
 }
 
 pub fn changes(path: &Path) -> Vec<(char, String)> {
+    #[cfg(feature = "m-engine")]
     crate::modules::engine::newgame::tidy_git_once(path);
     let Ok(repo) = Repository::open(path) else { return vec![] };
     let mut o = StatusOptions::new();

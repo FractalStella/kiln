@@ -4,6 +4,9 @@
 - File tree toolbar: five coloured icon buttons; folder and file menus include Open in the file explorer and Open a terminal here.
 - See [[Modules/Ember]] (language + IDE behaviour), [[Modules/Engine]].
 
+- C# debugger: Samsung/netcoredbg (MIT) speaks DAP (`--interpreter=vscode`), ~3.5 MB. Pinned 3.2.0-1092 with the sha256 from its GitHub release, downloaded on first F5 into <data>/csharp/netcoredbg (services/csharp/debugger.rs). Microsoft's vsdbg is not allowed outside VS products, so it is not an option.
+- Terminal: portable-pty 0.9 (wezterm, MIT) for the pseudo-terminal on Linux and Windows (ConPTY), vt100 0.18 (MIT) to parse the screen. Both small, pure Rust. Used by src/ui/code/terminal.rs (Code module Terminal tab).
+- Other languages (owner wants to discuss whether to keep them): One LSP client for all languages: csharp::server::Server (Roslyn path via start, any other server via start_generic). src/lang/servers.rs lists servers. Downloads only where a single pinned, checksummed archive exists: rust-analyzer (MIT/Apache) and clangd (Apache-2.0 with LLVM exception). Python, TypeScript and Go servers need their own toolchains, so Kiln uses them from PATH and says how to install them. Debug adapters: netcoredbg (C#), lldb-dap from PATH (Rust/C/C++), debugpy via python (Python).
 ## Shortcuts (shared core `lang::ide` `Ide::keys`; Forge `engine/script/ide_ui.rs` `editor_keys`; multi-caret `ui/code/carets.rs` `caret_keys`)
 | Keys | What | Where |
 |---|---|---|

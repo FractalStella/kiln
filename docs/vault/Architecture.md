@@ -4,11 +4,16 @@ Today's layout is described in the root `ARCHITECTURE.md`; this note is only the
 
 Owner goal (2026-12-05): merge all code that does the same thing (example: Code module vs code editing in Forge) and split the source by what it does (generic UI, code, art, 3D...). Tasks for this live in docs/status/tasks.md; this note is the map. Numbers are line counts at 71e34cd (325k lines, 265k of them in `src/modules`).
 
+Why Rust (owner, before 2026-11-23): Kiln's tools are native Rust (eframe/egui + wgpu), not Godot; the web version of Kiln was removed. The browser was too slow for heavy canvases, and the owner wanted a proper language. Games still run on Godot.
+
 ## Rule
 Two layers only.
 - **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
 - **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
 - Today's shared engines (owner rule 2026-12-03, moved here from CLAUDE.md 2026-12-06 until this review settles): one IDE core `src/lang/ide` for Code and Forge, one 2D canvas `src/ui/canvas2d`, one 3D base `src/gfx/gfx3d`. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
+- General rule (owner 2026-12-06): merge whatever does the same job into one shared piece; the merge list is below.
+- Git merging (owner 2026-12-02): every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/projects/kiln_merge.rs (3-way). Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
+- Node editors (2026-12-02): src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
 
 ## Target tree
 ```

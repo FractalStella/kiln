@@ -419,22 +419,25 @@ impl Shell {
                 });
             }
             ui.add_space(6.0);
-            let game = self.projects_ui.story_game.clone();
-            let off = game.as_ref().is_some_and(|g| crate::modules::engine::newgame::plugin_is_off(g, "kiln_dialogue"));
-            if off {
-                crate::forge_ui::callout(
-                    ui,
-                    crate::forge_ui::Tone::Teal,
-                    "The dialogue plugin is in your game but switched off. Turn it on to get its nodes and the .kdlg importer; Forge restarts the engine to apply it.",
-                );
-                if crate::theme::btn(ui, "Turn the plugin on").clicked() {
-                    if let Some(g) = &game {
-                        if crate::modules::engine::newgame::enable_plugin(g, "kiln_dialogue") {
-                            notify(Level::Success, "Dialogue plugin turned on. Restart the engine in Forge to apply it");
+            #[cfg(feature = "m-engine")]
+            {
+                let game = self.projects_ui.story_game.clone();
+                let off = game.as_ref().is_some_and(|g| crate::modules::engine::newgame::plugin_is_off(g, "kiln_dialogue"));
+                if off {
+                    crate::forge_ui::callout(
+                        ui,
+                        crate::forge_ui::Tone::Teal,
+                        "The dialogue plugin is in your game but switched off. Turn it on to get its nodes and the .kdlg importer; Forge restarts the engine to apply it.",
+                    );
+                    if crate::theme::btn(ui, "Turn the plugin on").clicked() {
+                        if let Some(g) = &game {
+                            if crate::modules::engine::newgame::enable_plugin(g, "kiln_dialogue") {
+                                notify(Level::Success, "Dialogue plugin turned on. Restart the engine in Forge to apply it");
+                            }
                         }
                     }
+                    ui.add_space(4.0);
                 }
-                ui.add_space(4.0);
             }
             ui.label("Open that scene and press “Play this scene” to hear it.");
             ui.add_space(10.0);

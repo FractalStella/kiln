@@ -5,6 +5,7 @@
 - Reference apps: Blender 4
 - See [[Design system]] · [[Workflow]] · [[Kiln]]
 
+- Blender (owner 2026-11-30, to revisit): an optional separate program for heavy jobs (normal-map bake today), offered as a download inside Kiln and never linked into it; its scripts are the only GPL part (tools/blender, shipped as kiln-blender-scripts.zip).
 ## Target layout
 Left tool column, top header with mode (Object/Edit) + select modes, outliner top-right, properties (N-panel) right, viewport fills.
 
@@ -38,5 +39,5 @@ Left tool column, top header with mode (Object/Edit) + select modes, outliner to
 - G7: side panel values no longer cut off.
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 
-- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").
+- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Architecture.md, Node editors).
 - 2026-12-02: during a move/rotate/scale, G R S switch to the other transform (confirms the current one first), so E then S scales the extruded face. TrenchBroom wording removed.

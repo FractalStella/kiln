@@ -37,6 +37,7 @@ fn exports_a_valid_skinned_glb_and_vrm() {
 
 #[test]
 #[ignore]
+#[cfg(feature = "m-engine")]
 fn e2e_an_exported_character_is_retargeted_by_the_engine() {
     let Some(engine) = crate::lint_worker::engine_binary() else { return };
     let p = crate::modules::pose::Prop { kind: 0, figure: 1, ..Default::default() };

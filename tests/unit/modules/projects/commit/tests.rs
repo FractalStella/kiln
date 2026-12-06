@@ -188,6 +188,7 @@ fn a_push_after_a_teammate_says_so_instead_of_pretending() {
 }
 #[test]
 #[ignore = "renders pictures into KILN_SHOTS"]
+#[cfg(feature = "m-engine")]
 fn changes_page_screenshots() {
     let Ok(out) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&out).unwrap();

@@ -2,6 +2,10 @@
 - Tab id: `engine` · module `engine` (shelf GAME, no extension)
 - Source: src/modules/engine.rs (tab), src/modules/engine/host/host.rs (child process + frames), engine/host/kiln_host.gd (host script), engine/patches/ (our additions to Godot's source)
 - See [[Projects]] · [[Workflow]]
+- C#: an optional extra download for Forge (Windows and Linux; no web export for C# games yet). Godot's own C# library is used as Godot builds it, on whatever .NET Godot targets (.NET 8 in Godot 4.7); Kiln does not change it. Games target .NET 10.
+- Godot add-ons (owner 2026-11-30): parts of a project's add-ons (addons/...) that only work inside Godot's own editor and that Forge does not support are removed from Forge, not half-shown.
+- Keys (owner 2026-11-30): F7 pauses, F8 steps one frame; F8 also stops, and that overlap is kept on purpose.
+- Projects: Kiln projects are the only project list; Forge opens the active project's game and has no project manager of its own (owner 2026-11-28; how far Kiln projects drive everything is still to discuss).
 ## How it works (R2)
 Godot 4.7 (MIT, Juan Linietsky and contributors: credit in About) is built from source (~/Projects/base/godot-src, tag 4.7-stable) as an EDITOR executable with `engine/patches/` applied: a windowless display server `kiln` (headless + real Vulkan RenderingDevice, no surface) and a host loop (`--kiln-shm <file>`) that: reads commands on stdin, runs one Godot frame, copies the `KilnView` SubViewport to a shared-memory file (header: magic KFRM, w, h, seq; then RGBA). Kiln starts it as a CHILD PROCESS (a Godot crash cannot take Kiln down; switching project = restart), reads frames with pread, draws them as an egui texture, forwards mouse/keys.
 Protocol: Kiln -> host lines `eval <len>\n<gdscript>` (script has `func run()` returning a string), `mouse x y buttons changed pressed wheel`, `key code unicode pressed mods`, `quit`. Host -> Kiln stdout: `\x01KILN READY`, `\x01KILN R <len>\n<reply>`; any other line is Godot's own log.
@@ -121,7 +125,7 @@ Host changes of the same night: READY 2 protocol version, input via `Input.parse
 
 - 2026-12-01: Library Rescan, Text Rescan events and Ledger Refresh removed: they follow the file watcher.
 
-- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Decisions "Node editors share one kit").
+- 2026-12-02: node editor: Shift+drag select, Ctrl+G groups, double-click a line to bend it (see Architecture.md, Node editors).
 
 - 2026-12-02: Forge review vs Godot/VS Code: aligned inspector grid, single resource field, inline error messages, browsable docs, 3 checker false alarms fixed.
 - 2026-12-02: Inspector side tabs (rail) restored per owner; Godot look kept inside each page (class band, collapsible groups, spin fields, pickers).

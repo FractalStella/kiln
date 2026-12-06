@@ -11,7 +11,7 @@
 
 ## Rules
 - Never open the app's window from a test or script.
-- Comments are allowed, short and saying why. Older reasons are in `docs/vault/Brain/` (`Gotchas.md`, `Why.md`, `Decisions.md`).
+- Comments are allowed, short and saying why. Older reasons are in `docs/vault/Brain/` (`Gotchas.md`, `Why.md`).
 - Tests go in `tests/unit/`, hooked up with `#[cfg(test)] #[path = "…"] mod name;`. See `tests/unit/README.md`.
 - File pickers use `tabs::fd::Dialog`, not `rfd`.
 - Writing over a file the user owns: use `util::save_file` or `project::write_bytes_atomic` (`src/project/mod.rs`), never `std::fs::write`.

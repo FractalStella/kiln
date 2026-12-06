@@ -10,6 +10,7 @@ fn paint_graph_message_decodes() {
 }
 
 #[test]
+#[cfg(feature = "m-engine")]
 fn shader_nodes_stacked_on_each_other_hide_what_is_under_them() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let tab = NodesTab::new(&gpu, &rs);
