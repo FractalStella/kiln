@@ -4,7 +4,7 @@ Obsidian vault for whoever works on Kiln (people or Claude). Read the note you n
 Keep notes short and current: when you change a module, update its note in the same commit.
 Never write the same fact in two notes: link to the note that has it. Dates are absolute (2026-11-23), never "yesterday".
 
-- Brain/: [[Gotchas]] (traps), [[Why]] (old code comments). History: git log. What is open: docs/status/ (tasks, broken, untested, questions)
+- Brain/: [[Why]] (old code comments). Code style: docs/coding.md. History: git log. What is open: docs/status/ (tasks, broken, untested, questions)
 - [[Aim]] — what Kiln is aiming for, with tests
 - [[Modules/Kit]] — R5 game systems (saves, events, dialogue UI, maps, hub) + the Kits & Hub window
 - [[Modules/Characters]] — R6: character creator, GLB/VRM export, FBX/VRM import

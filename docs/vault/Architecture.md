@@ -66,6 +66,8 @@ In `engine/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {ur
 Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trait, keep both back ends. Run/terminal (`code/run.rs`) vs Forge console (`engine/debug/console.rs`) do different jobs: leave.
 
 ### Languages: one `Language` trait
+Today, GDScript is checked in two layers: Kiln's own Rust checker (src/lang/ember/lint.rs, warnings.rs) answers instantly while typing and when no engine runs (it copies 9 of Godot's 48 warnings, with Godot's default levels, project settings and @warning_ignore); when the engine runs, Godot's own analyzer answers (KilnLint in the engine, or the headless lint worker), exactly like Godot's editor, matching 496 of 496 of Godot's GDScript tests (tools/engine_lint_conformance.py).
+
 Today a language is spread over six places, each matching on the extension: `lang/servers.rs Spec` (LSP), `ui/code/syntax.rs syntax_for` (colours), `code/run.rs plan_for` (run), `code/debug.rs debug_start` (cargo/python only), `code/search.rs template_for` + `engine/script/scripts.rs gd_template` (new file), `lang/ember` + `lint_worker` (checks). Adding a language means touching all of them.
 Target: `lang/language/` with one trait and a registry; each language is one file (`lang/language/csharp.rs`...). Everything optional except id/name/matches.
 ```

@@ -1,0 +1,18 @@
+# Coding guideline
+
+How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rules about the interface are in docs/vault/Plans/Design.md.
+
+## Rust
+- Errors: `anyhow::Result` with `.context("what we were doing")` (moving there: docs/refactor.md). No `unwrap()` / `expect()` on anything that can fail at run time (files, network, user input); fine on invariants and in tests.
+- Small pieces: a function does one job; split a file that grows past about 1,000 lines.
+- Names say what something is or does; no abbreviations beyond common ones (`ui`, `ctx`, `id`).
+- No `unsafe` unless there is no other way, with a comment saying why.
+- Reuse before writing: search for an existing helper first; shared code goes in a shared engine, never copied into a module.
+- Comments are short and say why, not what.
+- Format with rustfmt (the repo's rustfmt.toml); no new compiler warnings.
+
+## egui
+- A text box that must keep focus needs an explicit id: automatic ids change when a widget above it is added.
+- No `f32::clamp` on layout values: it panics when a narrow panel makes min > max. Use `.min(hi).max(lo)`.
+- Never call `ctx` or `ui` methods inside a `ctx.input_mut` / `input` / `memory` / `data` closure: the lock is not re-entrant and Kiln freezes. Return a value and act after the closure.
+- Keep `auto_shrink` off on scroll lists that can become empty: a scroll area under 12 px tall with a visible bar panics when the bar is used.
