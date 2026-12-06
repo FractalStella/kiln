@@ -15,6 +15,7 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 
 ## Written, never run
 - CI (`.github/workflows/ci.yml`, 2026-12-05): YAML and shell syntax checked. First run will show missing system libraries or GPU tests failing on software Vulkan (mesa lavapipe).
+- `install.sh` engine lookup (2026-12-06): finds the engine in KILN_GODOT_BUILD, then ../godot-src, then ../kiln-godot-linux-src (where build_engine_linux.sh builds). Syntax-checked only.
 - `./release.sh` (2026-12-06): tested only in a throwaway clone with fake cargo/gh/build tools (flow, undo, checksums). `--engine` cross-builds the Windows engine with `use_mingw=yes use_llvm=yes`, never tried.
 - `release.yml`: manual-only, YAML-checked. Unknown: `dist` build time and memory on GitHub runners, the native Windows build, the `KILN_RELEASES_TOKEN` secret, `tools/build_engine_linux.sh` on a runner.
 

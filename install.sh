@@ -26,8 +26,13 @@ else
 fi
 # left over from the retired split build
 rm -rf "$SHARE"/libkiln_rs.so "$SHARE"/libstd-*.so "$SHARE"/plugins/libkiln_*.so
-GODOT_BIN="${KILN_GODOT_BUILD:-$HOME/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64}"
-if [ -z "$SKIP_ENGINE" ] && [ -f "$GODOT_BIN" ]; then
+GODOT_BIN="${KILN_GODOT_BUILD:-}"
+if [ -z "$GODOT_BIN" ]; then
+  for d in "$SRC/../godot-src" "$SRC/../kiln-godot-linux-src"; do
+    [ -f "$d/bin/godot.linuxbsd.editor.x86_64" ] && { GODOT_BIN="$d/bin/godot.linuxbsd.editor.x86_64"; break; }
+  done
+fi
+if [ -z "$SKIP_ENGINE" ] && [ -n "$GODOT_BIN" ] && [ -f "$GODOT_BIN" ]; then
   GSRC0="$(dirname "$(dirname "$GODOT_BIN")")"
   if [ -d "$GSRC0/platform/linuxbsd/kiln" ] && ! diff -rq "$SRC/engine/patches/kiln" "$GSRC0/platform/linuxbsd/kiln" >/dev/null 2>&1; then
     echo "WARNING: $GSRC0/platform/linuxbsd/kiln differs from engine/patches/kiln, so the engine binary may be stale (the game view stays empty)."
