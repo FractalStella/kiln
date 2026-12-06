@@ -24,7 +24,12 @@
 #   llvm-mingw for the Windows build (~/Projects/base/toolchains/llvm-mingw-*, or set LLVM_MINGW).
 #   For engine builds: scons and the Godot build libraries (see tools/build_engine_linux.sh).
 #
-# After it: update the website by hand (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal).
+# After it, by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal) and, when
+# needed, the C# pack (tools/package_csharp.sh, needs ../godot-mono-src).
+#
+# Must keep: every release carries kiln-blender-scripts.zip under that exact name (the updater and the Windows setup
+# download it by name). Kiln looks for the engine in the last 12 kiln-releases releases, so rebuild the engines
+# (--engine) at least every 12 releases.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -131,4 +136,4 @@ done
 gh release edit "v$version" --repo "$RELEASES_REPO" --draft=false --latest
 
 echo "Published: https://github.com/$RELEASES_REPO/releases/tag/v$version"
-echo "Still by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal)."
+echo "Still by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal), and the C# pack if it changed (tools/package_csharp.sh)."

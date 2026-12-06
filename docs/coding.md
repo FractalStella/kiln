@@ -21,4 +21,4 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - Keep `auto_shrink` off on scroll lists that can become empty: a scroll area under 12 px tall with a visible bar panics when the bar is used.
 
 ## Godot exports
-- After changing anything Kiln exports for Godot, run the Godot export check (docs/vault/Workflow.md).
+- After changing anything Kiln exports for Godot, run the Godot export check (docs/testing.md).

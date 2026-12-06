@@ -53,7 +53,7 @@ Lines to change when done: docs/dependencies.md, the "Checked" column of each ro
 
 ## Build and publish the C# pack with each release
 The C# pack (Godot's .NET build, its export templates, NuGet packages) is built by hand with tools/package_csharp.sh and is still 0.30.0. release.sh builds it when engine/patches changed (like the engines and templates) and uploads it to kiln-releases. Users still download it only the first time they use C# (src/services/csharp/install.rs), checked against GitHub's SHA256.
-Lines to change when done: docs/dependencies.md the C# pack version; docs/vault/Workflow.md Release ("Still by hand: ... the C# pack").
+Lines to change when done: docs/dependencies.md the C# pack version; release.sh ("Still by hand: ... the C# pack").
 
 ## No personal paths
 Every script or test that needs something outside the repo (engine binary, Godot source, toolchain) reads it from an environment variable and stops with a clear message when it is missing (`set KILN_GODOT to the engine binary`), never a guessed path. Today: tools/engine_harness.py and tools/view_parity.py (engine), tools/package.sh (engine), tools/package_csharp.sh (Godot .NET source, llvm-mingw), tools/build_windows.sh and release.sh (llvm-mingw). Tests that read files from a personal project get a small fixture in tests/data instead, or are removed: tests/unit/formats/import/gltf_rig/{tests.rs,export_fixture.rs} read /home/fractal/Projects/godot/projects/Halloween2026SV. Each test that needs special flags or variables says how to run it in a comment above it.

@@ -79,6 +79,8 @@ fn module_pictures() {
 
 const GODOT_VERSION: (&str, &str) = ("4", "7");
 
+// Godot's doc XML (API lists, class reference, settings table) and editor icons come from KILN_GODOT_SRC, else
+// ../godot-src, else target/godot-docs (filled by tools/fetch_godot_docs.sh). It warns if the docs are not 4.7.
 fn godot_source() -> PathBuf {
     println!("cargo:rerun-if-env-changed=KILN_GODOT_SRC");
     let candidates: Vec<PathBuf> = match std::env::var("KILN_GODOT_SRC") {

@@ -39,7 +39,7 @@ That compiles everything, tests included, and prints errors only. `tools/test.sh
 3. `ARCHITECTURE.md`: how the program fits together. `CONTRIBUTING.md`: how to change it.
 4. Before editing a module read its note in `docs/vault/Modules/<Name>.md`.
 If a document contradicts the code, the code is right: fix the document.
-Module notes are in `docs/vault/Modules/`; test commands in `docs/vault/Workflow.md`.
+Module notes are in `docs/vault/Modules/`; test commands in `docs/testing.md`.
 
 ## Licence
 Closed source, all rights reserved: see `EULA.md`. The only exception is the scripts in `tools/blender/`, which are GPL-3.0-or-later.
