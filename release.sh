@@ -1,11 +1,29 @@
 #!/usr/bin/env bash
-# Makes a whole release on this machine and publishes it to FractalStella/kiln-releases.
+# Kiln release: builds everything on this machine and publishes it to FractalStella/kiln-releases.
+#
+# Usage (from master, with everything committed):
 #   ./release.sh 0.32.0 "What changed, written for users"
-#   ./release.sh 0.32.0 "..." --engine      also rebuild both engines
-#   ./release.sh 0.32.0 "..." --no-engine   never rebuild the engines
-# Without either flag the engines are rebuilt only if engine/patches changed since the last tag.
-# Needs: gh signed in with write access to kiln-releases, llvm-mingw for the Windows build (see tools/build_windows.sh).
-# Nothing is committed, tagged or published until every file is built and you answer y.
+#   ./release.sh 0.32.0 "What changed" --engine      also rebuild both engines
+#   ./release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines
+#   Without a flag, the engines are rebuilt only if engine/patches changed since the last tag.
+#   The notes become the tag message and the text of the GitHub release.
+#
+# What it does:
+#   1. Checks: version is X.Y.Z, no uncommitted changes, the tag is new, gh is signed in.
+#   2. Writes the version into Cargo.toml and Cargo.lock.
+#   3. Builds into dist/: kiln-linux-x86_64, kiln-windows-x86_64.exe, kiln-setup-windows-x86_64.exe,
+#      kiln-blender-scripts.zip, the engine archives when needed, and SHA256SUMS.txt.
+#   4. Lists the files and asks "Commit, tag, push and publish?".
+#      y: commits "Version X.Y.Z", tags vX.Y.Z, pushes both, uploads to a draft release,
+#         checks every upload against GitHub's checksum, then publishes it as latest.
+#      n: stops; nothing is committed or published. Undo the version: git checkout -- Cargo.toml Cargo.lock
+#
+# Needs:
+#   gh signed in (gh auth login) with write access to kiln-releases.
+#   llvm-mingw for the Windows build (~/Projects/base/toolchains/llvm-mingw-*, or set LLVM_MINGW).
+#   For engine builds: scons and the Godot build libraries (see tools/build_engine_linux.sh).
+#
+# After it: update the website by hand (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal).
 set -euo pipefail
 cd "$(dirname "$0")"
 
