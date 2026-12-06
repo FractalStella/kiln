@@ -13,6 +13,7 @@ fn main() {
         println!("cargo:rustc-env=KILN_GITHUB_CLIENT_ID={}", id.trim());
     }
     let icon = app_icons();
+    module_pictures();
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut r = winresource::WindowsResource::new();
         r.set_icon(icon.to_str().unwrap());
@@ -55,6 +56,24 @@ fn app_icons() -> PathBuf {
     let path = out.join("kiln.ico");
     std::fs::write(&path, ico).unwrap();
     path
+}
+
+fn module_pictures() {
+    let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("assets/modules");
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    files.sort();
+    let mut arms = String::new();
+    for f in files {
+        let ext = f.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+        if !["png", "jpg", "jpeg", "webp"].contains(&ext.as_str()) {
+            continue;
+        }
+        let id = f.file_stem().unwrap().to_string_lossy();
+        arms += &format!("        {id:?} => Some(include_bytes!({:?})),\n", f.display().to_string());
+    }
+    let code = format!("fn picture_of(id: &str) -> Option<&'static [u8]> {{\n    match id {{\n{arms}        _ => None,\n    }}\n}}\n");
+    std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("module_pictures.rs"), code).unwrap();
 }
 
 const GODOT_VERSION: (&str, &str) = ("4", "7");

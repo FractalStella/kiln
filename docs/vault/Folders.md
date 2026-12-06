@@ -16,4 +16,5 @@ Parse checks: `tools/gdcheck.sh` (host, tools), `tools/kitcheck.sh` (kit).
 
 ## `assets/` (in review)
 - `icons/kiln.svg`: the Kiln logo, the only source. `build.rs` draws `OUT_DIR/icons/kiln-256.png` (window icon, `main.rs`) and `kiln.ico` (Windows exe, 7 sizes, PNG entries). Also the Linux desktop icon (`install.sh`, `package.sh`) and the default icon of new Forge projects (`newgame.rs`).
+- `modules/`: hand-drawn pictures for the home screen module cards, `<module id>.png|jpg|webp`, 16:10 (README inside). None drawn yet; `build.rs` turns whatever is there into `picture_of` (`OUT_DIR/module_pictures.rs`, used by `src/app/home.rs`).
 - `licenses/`: licence texts for bundled art and fonts (`OFL.txt`, `Inter-LICENSE.txt`, `KilnIcons-OFL.txt`, `NOTICE.txt`) and the fixed text of the credits list (`credits.txt`, `c_libraries.txt`). `build.rs` builds the About credits from them plus every crate's licence.

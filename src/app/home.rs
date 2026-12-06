@@ -1153,40 +1153,7 @@ fn from_overview(d: crate::overview::Do) -> Act {
     }
 }
 
-fn picture_of(id: &str) -> Option<&'static [u8]> {
-    Some(match id {
-        "assets" => include_bytes!("../../assets/modules/assets.jpg"),
-        "audio" => include_bytes!("../../assets/modules/audio.jpg"),
-        "board" => include_bytes!("../../assets/modules/board.jpg"),
-        "brushes" => include_bytes!("../../assets/modules/brushes.jpg"),
-        "cut" => include_bytes!("../../assets/modules/cut.jpg"),
-        "database" => include_bytes!("../../assets/modules/database.jpg"),
-        "engine" => include_bytes!("../../assets/modules/engine.jpg"),
-        "foley" => include_bytes!("../../assets/modules/foley.jpg"),
-        "fonts" => include_bytes!("../../assets/modules/fonts.jpg"),
-        "jams" => include_bytes!("../../assets/modules/jams.jpg"),
-        "level" => include_bytes!("../../assets/modules/level.jpg"),
-        "mind" => include_bytes!("../../assets/modules/mind.jpg"),
-        "model" => include_bytes!("../../assets/modules/model.jpg"),
-        "notes" => include_bytes!("../../assets/modules/notes.jpg"),
-        "paint" => include_bytes!("../../assets/modules/paint.jpg"),
-        "particles" => include_bytes!("../../assets/modules/particles.jpg"),
-        "pixel" => include_bytes!("../../assets/modules/pixel.jpg"),
-        "playtest" => include_bytes!("../../assets/modules/playtest.jpg"),
-        "pose" => include_bytes!("../../assets/modules/pose.jpg"),
-        "present" => include_bytes!("../../assets/modules/present.jpg"),
-        "ref" => include_bytes!("../../assets/modules/ref.jpg"),
-        "rig" => include_bytes!("../../assets/modules/rig.jpg"),
-        "rooms" => include_bytes!("../../assets/modules/rooms.jpg"),
-        "scenes" => include_bytes!("../../assets/modules/scenes.jpg"),
-        "scribe" => include_bytes!("../../assets/modules/scribe.jpg"),
-        "story" => include_bytes!("../../assets/modules/story.jpg"),
-        "texture" => include_bytes!("../../assets/modules/texture.jpg"),
-        "tiles" => include_bytes!("../../assets/modules/tiles.jpg"),
-        "ui" => include_bytes!("../../assets/modules/ui.jpg"),
-        _ => return None,
-    })
-}
+include!(concat!(env!("OUT_DIR"), "/module_pictures.rs"));
 
 fn float_card(p: &Painter, r: Rect) {
     p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(90) }.as_shape(r, 12));
