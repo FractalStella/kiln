@@ -20,11 +20,12 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 - `release.yml`: manual-only, YAML-checked. Unknown: `dist` build time and memory on GitHub runners, the native Windows build, the `KILN_RELEASES_TOKEN` secret, `tools/build_engine_linux.sh` on a runner.
 
 ## Tests changed, not run
+- unwrap_grid on faces with tied longest edges (2026-12-06): picks the most horizontal edge, pointing right. Compiled; the failing CI test every_flat_layout_shows_the_picture_the_right_way_up should pass on the next CI run. Lightmap packing (same function) gets the same orientation change.
 - Forge Stage help without the Guide tab (2026-12-06): the help window e2e test now loops over 2 tabs. Compiled, not run.
 - Emptying ember.txt (2026-12-06): docs test, e2e reference-pages test and the shots list now use `cmd:battle` instead of `guide:*`/`kw:*` pages. Compiled (`cargo check --tests`), not run.
 
 ## Agents
-- `.claude/agents/code-reviewer.md` (2026-12-06): written, never run on a real pull request.
+- `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
 - Godot API at build time (2026-12-05): `build.rs` output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.

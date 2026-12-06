@@ -171,11 +171,17 @@ pub fn unwrap_grid(m: &mut emesh::EMesh, faces: &[usize], padding: f32) {
             continue;
         }
         let p0 = emesh::v3(m.verts[f.v[0] as usize]);
-        let u = (0..l)
-            .map(|e| emesh::v3(m.verts[f.v[(e + 1) % l] as usize]) - emesh::v3(m.verts[f.v[e] as usize]))
-            .max_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
-            .unwrap()
-            .normalize_or_zero();
+        let edges: Vec<Vec3> =
+            (0..l).map(|e| emesh::v3(m.verts[f.v[(e + 1) % l] as usize]) - emesh::v3(m.verts[f.v[e] as usize])).collect();
+        let longest = edges.iter().map(|e| e.length_squared()).fold(0.0f32, f32::max);
+        // Several edges can tie for longest (a square); take the most horizontal one, pointing right, so pictures stay upright.
+        let u = edges
+            .iter()
+            .filter(|e| e.length_squared() >= longest * 0.9999)
+            .map(|e| e.normalize_or_zero())
+            .max_by(|a, b| a.x.abs().total_cmp(&b.x.abs()))
+            .unwrap();
+        let u = if u.x < 0.0 || (u.x == 0.0 && u.z < 0.0) { -u } else { u };
         let w = nrm.cross(u);
         let raw: Vec<[f32; 2]> =
             f.v.iter()
