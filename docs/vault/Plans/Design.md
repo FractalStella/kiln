@@ -1,8 +1,8 @@
 # Kiln design principles (owner brief 2026-11-25: Apple-like, obvious, not AI-looking)
 Sources: owner brief, design-taste-frontend app-screen rules (quiet borders, no icon-in-tinted-square cards, no invented stats, no glow soup), Apple HIG ideas (clarity, deference, depth).
-1. One focus per screen. The thing being made (scene, game, document) gets the room; tools recede. No permanent side panel for everything: inspector, library and output are summoned (docks can float, hide, move) and default to the smallest useful size.
+1. One focus per screen. The thing being made (scene, game, document) gets the room; tools recede. No permanent side panel for everything: inspector, library and output are docks that can be summoned, float, hide and move, and default to the smallest useful size. Popups are for settings and tooltips only (owner, 2026-12-06): anything else is a dock or a screen, and stays that way between versions.
 2. Content before chrome. Fewer boxes: separate with space and a tone step, not outlines. At most one border style; no nested cards.
-3. Real hierarchy: three text sizes do the work (title, body, caption); labels sentence case, at least 11 px; section labels are not tiny tracked caps.
+3. Real hierarchy: five text sizes only, 11/12/13 for UI text and 22/28 for titles (a unit test enforces it); labels sentence case, at least 11 px; section labels are not tiny tracked caps.
 4. Every control says what it does by its name; no duplicate paths to one action (top bar tabs = whole screens only; Play/Stop always visible).
 5. Alignment is law: one grid per screen, left-aligned columns, no ragged mixes (Home wall is a plain left-aligned grid; rows in settings use column grids).
 6. Personality comes from the forge world (warm ink, ember, moving heat lines, user wallpapers on top), not from decoration: wallpaper is translucent and sits over the moving background.
