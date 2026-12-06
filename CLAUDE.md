@@ -15,7 +15,7 @@ Rules:
 - Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.
-- Tests: compile only while working. One `tools/test.sh full` when all feature work is done (screenshots count as test runs), then re-run only fixed tests. Commands for a single test: docs/vault/Workflow.md.
+- Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to master. Until the test split in docs/status/tasks.md is done, compile only. Commands for a single test: docs/vault/Workflow.md.
 - Engine Stage work: read docs/vault/Plans/Design.md (habit test and identity test) and docs/vault/Modules/Engine.md before touching src/modules/engine*.
 - Build + install: ./install.sh. Never launch the GUI.
 - Master only. Make a local commit after each finished piece that compiles. **Push, publish or release only when the owner asks.** Never git checkout/reset/stash/clean without asking.

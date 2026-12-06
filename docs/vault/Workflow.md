@@ -22,5 +22,5 @@
 4. Later, CI: `.github/workflows/release.yml` does the same on GitHub's machines (Windows built natively). It only runs by hand for now (Actions, release, Run workflow, pick the tag) and needs the `KILN_RELEASES_TOKEN` secret: a fine-grained token with Contents read and write on FractalStella/kiln-releases only. To switch over: add the secret, set its trigger back to `push: tags: ["v*"]`, and make release.sh stop after pushing the tag.
 
 ## CI (GitHub Actions)
-- `ci.yml`: every push to master, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.
+- `ci.yml`: every push to master and every pull request to master, Linux: `cargo check` with and without the engine (`--no-default-features --features kiln`), then unit tests (`--profile quick --lib`, no window tests). Software Vulkan from mesa for GPU tests.
 - `release.yml`: the whole release on GitHub, started by hand only for now (see Release above).
