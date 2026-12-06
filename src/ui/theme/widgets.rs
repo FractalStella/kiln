@@ -867,6 +867,7 @@ pub fn bar_row(
     }
 }
 
+// `right` is laid out right to left: add the main action first so it ends up right-most.
 pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
     egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
         heat_lines(ui, ui.max_rect().expand2(vec2(10.0, 6.0)), 0.4);

@@ -10,6 +10,7 @@ pub fn heat_on() -> bool {
     HEAT_ON.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+// Draws the user's chosen backdrop pattern (app/backdrop.rs) behind `rect`; caching and repaint live there.
 pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
         return;

@@ -274,6 +274,8 @@ fn contours(pen: &mut Pen, rect: Rect, t: f32) {
 type Key = ([u32; 7], u64, i64);
 static CACHE: Mutex<Vec<(Key, std::sync::Arc<egui::Mesh>)>> = Mutex::new(Vec::new());
 
+// The pattern is one field in window coordinates (`screen`): every rect reveals part of the same lines, so separate
+// pieces meet seamlessly. Meshes are kept per rect for each 1/25 s tick, in a ring of the last 12.
 pub fn cached(id: &str, rect: Rect, screen: Rect, time: f64, strength: f32) -> std::sync::Arc<egui::Mesh> {
     let tick = if animated(id) { (time * 25.0).floor() as i64 } else { 0 };
     let name = id.bytes().fold(7u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64));
@@ -293,6 +295,7 @@ pub fn cached(id: &str, rect: Rect, screen: Rect, time: f64, strength: f32) -> s
     made
 }
 
+// Animated patterns repaint at ~25 fps, and only while the window is focused, to spare the CPU in the background.
 pub fn paint(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, id: &str, strength: f32) {
     let (time, focused, screen) = ctx.input(|i| (i.time, i.focused, i.content_rect()));
     if focused && animated(id) {

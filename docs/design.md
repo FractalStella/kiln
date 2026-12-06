@@ -1,9 +1,11 @@
 # Design
 
 - Icons stand on their own next to their label, in their group's colour (no tinted box behind them).
-- Surfaces are flat colours; only what is active or selected stands out (no glow effects).
+- Surfaces are one flat colour (no gradients, gloss or glow). Depth comes only from a soft shadow under cards and a lit top edge. Only what is active or selected stands out.
+- Not: grey, navy, flat generic cards, gradients, gloss, intro animations, cartoon art.
 - Show only real information: every number or stat comes from the user's work, never decoration.
 
+- Each module's layout fits its job, modelled on the app people already use for it, so users know where to click without being told.
 - The work gets the room: the scene, game or document fills the screen; tools take as little space as they can.
 - Panels (inspector, library, output) are docks: they can be opened, moved, floated and hidden, and open at their smallest useful size.
 - Popups are only for settings and tooltips. Everything else is a dock or a full screen, and stays that way between versions.
@@ -16,7 +18,13 @@
   Labels in sentence case; no small spaced-out capital letters for section titles. (12 and 16 are still used in the code; mapping them to a role is a refactor task.)
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - One way to do each action: no two buttons for the same thing in different places.
+- Each module has one main action (Export, Record, Render...), at the right of its top bar; everything about it sits behind that button.
+- Module top bar: mode and document name on the left; main action then a few others on the right; rarely used actions in a ⋯ menu.
+- Show only what applies now: tools for the current mode, properties for the current selection.
+- Titles, buttons and labels use sentence case ("Add a module", not "Add A Module").
 - Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
+- Every input says what it expects: a unit next to numbers (px, s, %), and a greyed example inside empty text fields (e.g. "player_jump").
+- Shortcuts are shown in the tooltip of icon-only buttons and listed in each module's help.
 - Everything lines up: one grid per screen, columns aligned to the left, no mix of alignments (for example the Home wall, and the rows in Settings).
 - Kiln's look comes from its forge theme (warm dark colours, the ember accent, moving heat lines) and the wallpaper, which dims behind panels. Colours come from the palette below.
 - Animations are quiet and never make you wait.
@@ -57,6 +65,16 @@ States:
 
 Groups (one colour per kind of thing: node families, file types; same brightness so none looks more important):
 - GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf
+
+## Spacing (proposal, to review)
+Every gap comes from this scale, by name; nothing in between.
+
+- SPACE_XS 2: an icon and its label
+- SPACE_S 4: items in a row (buttons in a toolbar)
+- SPACE_M 8: rows in a list, fields in a form
+- SPACE_L 16: between groups, inside panels and cards
+- SPACE_XL 24: between sections of a screen
+- BORDER_WIDTH 1: the one border width
 
 ## Forge (the engine) must not read as Godot
 - Goal: someone who has never seen Godot must not recognise Godot; someone who lives in Unity or Godot finds every habit still works under Kiln's names. Kiln Engine is a general-purpose engine, blank by default; new projects are 2D, 3D or empty with only a scene; genre systems (visual novel, maps, gacha) are optional packages never named on the start page.

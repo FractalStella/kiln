@@ -30,5 +30,6 @@ Rules:
   3. Run the `code-reviewer` agent on the pull request, and `design-reviewer` too if it touches UI; they enforce these rules. Fix what they find.
   4. When the review passes, ask the user whether to merge and release now or later. Release only when the user says so (./release.sh).
   Never git checkout/reset/stash/clean without asking.
+- Ask the user before removing, moving or simplifying an existing feature or control.
 - Module names are generic (Model, Paint, Code...), never the name of an existing program.
 - Product limits: Kiln runs on Windows and Linux only. No AI-powered features. No Kiln accounts or Kiln servers, and everything must still work offline (online extras such as updates, downloads or GitHub are optional). Be transparent about licences and careful with third-party code, formats and services: check the licence first and credit it (assets/licenses).
