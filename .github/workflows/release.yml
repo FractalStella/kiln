@@ -1,7 +1,6 @@
 name: release
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: read
 env:
@@ -21,6 +20,7 @@ jobs:
       - name: Tag matches Cargo.toml
         id: version
         run: |
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "Run this on a tag (Use workflow from: vX.Y.Z)"; exit 1; }
           tag="${GITHUB_REF_NAME#v}"
           cargo_version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           if [ "$tag" != "$cargo_version" ]; then

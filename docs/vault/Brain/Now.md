@@ -26,7 +26,7 @@
 7. Not hand-tested (headless only): toolbar buttons and tool rail in a real window, list-select popup, force-3D screen on flat scenes, Files previews for real media, console run of a real C# program, PureRef import in the app, scene-view resize smoothness.
 
 ## Release
-`tools/release.sh X.Y.Z "notes"`, then CI publishes to kiln-releases. Details: [[Workflow]] (Release).
+`./release.sh X.Y.Z "notes"` builds and publishes from this machine. Details: [[Workflow]] (Release).
 
 ## Handy
 - One test with the engine: `cargo test --profile quick --lib <name> -- --include-ignored` with `env -u WAYLAND_DISPLAY -u DISPLAY HOME=target/testhome/one KILN_GODOT=../godot-src/bin/godot.linuxbsd.editor.x86_64 KILN_AUDIO=off`.
