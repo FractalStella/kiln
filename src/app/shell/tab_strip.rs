@@ -206,6 +206,7 @@ impl Shell {
                         }
                     },
                 );
+                // The right side is laid out first and measured: its width changes with icons, language and text size, so never guess it.
                 let right_w = full.right() - right.response.rect.left();
                 let idx: Vec<usize> = module.map(|m| self.tabs_of(m)).unwrap_or_default();
                 let seg_font = egui::FontId::new(12.0, theme::semibold());

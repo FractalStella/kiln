@@ -23,6 +23,5 @@
 | `s.sh` | Search the sources: `s.sh PATTERN [path] [max-hits]`; prints file, line and the text around each match, 40 hits by default. |
 | `stage_view_test.sh` | Check the Stage viewport helpers in the engine. |
 | `test.sh` | Run the tests (quick or full, chosen from what changed). |
-| `test_windows.sh` | Run the Windows checks. |
 | `view_parity.py` | Compare viewport pixels (data in `view_parity/`). |
 | `xform_test.sh` | Check the transform tools in the engine. |

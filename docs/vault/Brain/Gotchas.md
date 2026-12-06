@@ -1,15 +1,5 @@
 # Gotchas
 
-## One setting, one place (2026-11-29)
-Preferences set the background pattern every frame and so overrode Settings > Look > Show the pattern. Do not add the same setting in two places. Top bar: lay out the right side first and measure it; never guess its width.
-
-## Windows tests under Wine (2026-11-29)
-`tools/test_windows.sh` cross-builds the tests and runs them headless in `target/wineprefix`. Wine reuses process ids, so a test temp folder named by pid must be removed before use. Windows ignores letter case in folder names and shows backslashes: compare with the real spelling and print `/`. It is not a substitute for a real Windows PC.
-
-Build / install
-- Builds are niced via ~/.cargo/nice-rustc (parallel compiles lagged the PC).
-- egui 0.37 API: `App::ui(&mut self, ui, frame)`, `egui::Panel::top/left/..show(ui, ..)`, `ctx.request_screenshot`.
-
 Testing
 - NEVER launch the GUI or `--auto-shot`: it moves the user's Hyprland windows. The user tests by hand.
 - Safe, windowless: `cargo test --release panel_overflow -- --ignored --nocapture`; looks: `KILN_SHOTS=dir KILN_SHOT_TABS=a,b KILN_SHOT_SAMPLE=1 cargo test --release ui_shots -- --ignored`.

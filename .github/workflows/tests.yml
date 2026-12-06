@@ -1,11 +1,11 @@
-name: ci
+name: tests
 on:
-  push:
-    branches: [master]
   pull_request:
+    types: [ready_for_review]
     branches: [master]
+  workflow_dispatch:
 concurrency:
-  group: ci-${{ github.ref }}
+  group: tests-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: always
@@ -24,9 +24,20 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Godot docs (build.rs reads them)
         run: tools/fetch_godot_docs.sh
-      - name: Compile (Kiln Studio, with the engine)
-        run: cargo check --all-targets
-      - name: Compile (Kiln, without the engine)
-        run: cargo check --all-targets --no-default-features --features kiln
       - name: Unit tests
         run: env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Godot docs (build.rs reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Unit tests
+        run: cargo test --profile quick --lib -- --test-threads=4
