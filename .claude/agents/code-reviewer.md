@@ -22,7 +22,8 @@ Workflow
 Status and docs
 - docs/status/ is updated in the same change: finished tasks removed from tasks.md; anything skipped, partial, only compiled or only tested headless added to untested.md; new known bugs in broken.md; open owner decisions in questions.md.
 - Nothing is described as working (commit, pull request text or docs) when it is only compiled or listed in untested.md.
-- A changed module has its docs/vault/Modules/<Name>.md updated when the change makes the note wrong. A doc that contradicts the code is a finding.
+- Every time a module's code changes, open its docs/vault/Modules/<Name>.md and check it still matches (Design, Architecture, Traps). If the change makes it wrong and the note was not updated in the same pull request, that is a finding. A doc that contradicts the code is a finding.
+- A module note follows the template in docs/vault/Modules/README.md (no code maps, change logs, status or shortcuts).
 - A new or changed tool is described in docs/tools.md.
 
 Code

@@ -25,7 +25,7 @@ Code to change:
 Lines to remove or change when done:
 - Cargo.toml: `git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }`.
 - docs/dependencies.md: the `git2` row in the crate table; the `git` row under "Used only if installed" (becomes: git, required, all git features; installed by the user on Linux). Add MinGit under "Downloaded by Kiln when needed".
-- docs/vault/Modules/Projects.md: "Git is built in (git2, vendored libgit2 + openssl, https only)." becomes "Git runs through the git program (MinGit on Windows)."
+- docs/vault/Modules/old/Projects.md: "Git is built in (git2, vendored libgit2 + openssl, https only)." becomes "Git runs through the git program (MinGit on Windows)."
 
 ## Use anyhow for errors everywhere (owner 2026-12-06)
 use anyhow everywhere (the usual choice for a Rust application): replace the ~420 `Result<_, String>` in ~135 files with `anyhow::Result` and `.context(...)`, module by module during the architecture review. A specific error type (thiserror) only where code must tell errors apart; ask before adding that crate.
