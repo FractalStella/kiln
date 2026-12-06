@@ -14,7 +14,11 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 
 ## egui
 - Buttons use `theme::btn(ui, "Label")`, not `ui.button`: it adds the icon and colour the label asks for. On/off uses `chip_toggle`. A new icon word in `theme::infer_glyph` makes every button with that word wider (it gains an icon): run the `panel_overflow` test after adding one. (Moving to explicit icons: docs/refactor.md.)
+- Side panel contents go through `theme::fixed_panel`, so content never resizes a panel (only dragging does); rows inside panels use `horizontal_wrapped`.
 - A text box that must keep focus needs an explicit id: automatic ids change when a widget above it is added.
 - No `f32::clamp` on layout values: it panics when a narrow panel makes min > max. Use `.min(hi).max(lo)`.
 - Never call `ctx` or `ui` methods inside a `ctx.input_mut` / `input` / `memory` / `data` closure: the lock is not re-entrant and Kiln freezes. Return a value and act after the closure.
 - Keep `auto_shrink` off on scroll lists that can become empty: a scroll area under 12 px tall with a visible bar panics when the bar is used.
+
+## Godot exports
+- After changing anything Kiln exports for Godot, run the Godot export check (docs/vault/Workflow.md).

@@ -40,6 +40,7 @@ pub fn newer(remote: &str, local: &str) -> bool {
     parse(remote) > parse(local)
 }
 
+// Builds run from target/ never update themselves: an update would replace the binary cargo just built.
 pub fn is_dev_build() -> bool {
     std::env::current_exe().map(|p| p.components().any(|c| c.as_os_str() == "target")).unwrap_or(true)
 }

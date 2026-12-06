@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Kiln release: builds everything on this machine and publishes it to FractalStella/kiln-releases.
+# The source repo (FractalStella/kiln) is private; builds go to that public repo, where Kiln's updater looks.
 #
 # Usage (from master, with everything committed):
 #   ./release.sh 0.32.0 "What changed, written for users"

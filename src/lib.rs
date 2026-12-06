@@ -88,6 +88,8 @@ pub fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+// Dev hooks (KILN_* variables, --shot, --probe, --auto-shot) only work under `cargo test` or a `--features dev`
+// build; shipped builds ignore them. KILN_AUDIO and KILN_DATA_DIR are read directly and stay available.
 pub fn dev_env(name: &str) -> Result<String, std::env::VarError> {
     if cfg!(any(test, feature = "dev")) { std::env::var(name) } else { Err(std::env::VarError::NotPresent) }
 }

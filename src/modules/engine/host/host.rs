@@ -758,6 +758,7 @@ impl Drop for Host {
     }
 }
 
+// Only Hyprland is asked for the refresh rate (hyprctl); other desktops get 60 Hz unless KILN_GAME_HZ is set.
 pub fn display_hz() -> u32 {
     static HZ: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *HZ.get_or_init(|| {

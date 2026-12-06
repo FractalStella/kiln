@@ -73,6 +73,7 @@ pub fn restore_geometry(p: &Prefs) -> ([f32; 2], Option<[f32; 2]>) {
     (size, pos)
 }
 
+// Test runs get no data folder unless KILN_DATA_DIR is set, so they never overwrite the user's real preferences or autosave.
 pub fn data_dir(test_mode: bool) -> Option<PathBuf> {
     if let Ok(d) = std::env::var("KILN_DATA_DIR") {
         return Some(PathBuf::from(d));

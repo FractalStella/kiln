@@ -12,3 +12,4 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - Top bar: should its tabs only ever open whole modules, with Settings, Git Tracker and Team as panels opened from buttons? To review (removed from design.md 2026-12-06).
 - Shared library: where does it live (Kiln's data folder or a folder the user picks)?
 - Shared library: when a project uses a library asset, does it copy it (project stays self-contained) or point to it (saves space, breaks if removed from the library)?
+- Shared library: may only the module that made an asset change it (Forge uses Paint's picture read-only and opens it in Paint to edit), or can any module change it?

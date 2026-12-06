@@ -15,6 +15,11 @@
 - Windowless checks: `cargo test --release`; screenshots with `KILN_AUDIO=off KILN_SHOTS=dir cargo test --release ui_shots -- --ignored`; the `monkey` crash test and `panel_overflow` the same way.
 - One module's screen: `kiln-rs --tab <id> --auto-shot out.png` (add `KILN_SCENARIO=1` for the tab's scripted session; Rig 2D needs a file argument). Also `kiln-rs --probe file` and `kiln-rs --shot in out.png`.
 
+- Panels: `cargo test --release panel_overflow -- --ignored --nocapture` draws every workspace with no window at 1600x900 and 1280x720 and lists panels and text that do not fit. Scrollable grids and timelines appear in its CUT lines by design.
+- Godot export check: `KILN_GODOT_DUMP=dir cargo test --release dump_godot_exports -- --ignored`, then `tests/godot_export/run.sh dir`. Writes real exports with every feature, imports them in a headless Godot, loads every script, shader, scene and resource, checks the nodes, runs the scenes, plays a clip's sound and a dialogue. No window.
+
+- Engine: `tools/e2e.sh` (about 10 minutes) and `tools/parity.sh 2d|3d` (pixel comparison with plain Godot).
+
 ## Godot docs at build time
 `build.rs` generates Godot's API lists and class reference (`OUT_DIR/godot_api/`) from Godot 4.7's doc XML, the Godot settings table for Model and World's "All Godot settings" panels (`OUT_DIR/godot_props_table.rs`), and Forge's node icon atlas (`OUT_DIR/godot_icons/`, 32 px cells, 32 per row) from Godot's editor icon SVGs (resvg). It also writes the credits shown in About (`OUT_DIR/third_party.txt.gz`): `assets/licenses/credits.txt`, Godot's `AUTHORS.md`, the licence texts in `assets/licenses/`, and every shipped crate for the build target with its licence files (`cargo metadata`). It looks in `KILN_GODOT_SRC`, else `../godot-src`, else `target/godot-docs` (fill it with `tools/fetch_godot_docs.sh`). It warns if the docs are not 4.7.
 

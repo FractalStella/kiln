@@ -1,3 +1,20 @@
+// Scripted input for windowless checks: `KILN_INPUT=script.json kiln-rs --tab <id> --auto-shot out.png` plays the
+// script into egui's raw input (App::raw_input_hook), then takes the screenshot (last event frame + 6, or the
+// absolute frame KILN_INPUT_END_FRAME). Frame 1 is the first frame after the tab reports `ready()`. Exit code 2 if
+// the shot never happens.
+//
+// Script: a JSON list of {"frame": N, "event": {...}}, or {"coords": "fraction", "events": [...]}. Coordinates are
+// egui points in the window, whose size is whatever the compositor gives; "frac": true on an event (or
+// "coords": "fraction" at the top) gives x/y as 0..1 fractions of the window instead. Event types:
+// - pointer_move {x,y}; pointer_down / pointer_up {button?: primary|secondary|middle, x?, y?} (no x/y reuses the
+//   last position); pointer_gone
+// - click {x,y,button?}: move, press at +1, release at +2
+// - double_click {x,y,button?}: press at +1/+3, release at +2/+4 (two pairs inside one frame are not a double click)
+// - drag {from:[x,y], to:[x,y], steps?: 10, button?}: move, press, one move per frame, release
+// - scroll {x?,y?,dx,dy,unit?: point|line}; zoom {factor}
+// - key_down / key_up / key (down, then up next frame) {key: egui key name, modifiers?: ["ctrl","shift","alt"]}
+//   (ctrl also sets command)
+// - text {text}; shot {path} saves a screenshot mid-script without exiting
 use eframe::egui::{self, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, TouchPhase, Vec2};
 use serde_json::Value;
 use std::path::PathBuf;

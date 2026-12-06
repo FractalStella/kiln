@@ -17,6 +17,10 @@ Two layers only.
 - Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/projects/kiln_merge.rs (3-way). Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
 - Node editors (2026-12-02): src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
 
+## Editions
+- **Kiln Studio**: every module plus the game engine (Forge, a patched Godot 4.7; patches in engine/patches/, rebuilt with tools/build_engine.sh). The default build.
+- **Kiln**: the modules without the engine (`--no-default-features --features kiln`). Engine-only code sits behind the `m-engine` feature, so both editions must compile (tools/check.sh checks both).
+
 ## Target tree
 ```
 src/
@@ -49,6 +53,7 @@ Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving
 
 ## Module interface `Tab`
 `src/modules/mod.rs` `Tab`: 3 required methods, ~30 defaults. Split into small traits by job (save/load, undo, files, shared assets, commands, example) so a module implements only what it does. Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Two undo systems live side by side (shell snapshots vs `undo_step`): pick one later. Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
+- Modules never call each other directly: they go through the shell (`tabs::request_tab` to switch module, `tabs::mailbox` to pass data, `Shared` events to follow the shared library).
 
 ## Web export pages, next task
 In `engine/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed on 2026-12-06.

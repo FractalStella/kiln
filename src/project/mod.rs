@@ -146,6 +146,7 @@ pub fn format_of(e: &HashMap<String, Vec<u8>>) -> u32 {
         as u32
 }
 
+// A .kiln project is one zip holding every tab's data plus the shared texture library.
 pub fn write_zip(path: &Path, entries: &[(String, Vec<u8>)]) -> Result<()> {
     let mut all: Vec<(String, Vec<u8>)> = entries.to_vec();
     all.retain(|e| e.0 != "manifest.json");

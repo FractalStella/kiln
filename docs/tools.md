@@ -18,3 +18,4 @@ One line per tool in tools/ (and release.sh at the root). Filled in as each tool
 - `test.sh`: run the tests (picks quick or full; full adds the engine tests); each window and engine test runs in its own sealed process, four at a time; logs in target/test-logs.
 - `view_parity.py 2d|3d`: compare Forge's editor view with the running game, no window (needs KILN_GODOT).
 - `engine_lint_conformance.py`: run Godot's own GDScript test suite through Kiln's engine checker and compare lines, codes and messages.
+- `KILN_INPUT=script.json kiln-rs --tab <id> --auto-shot out.png`: play scripted mouse and keyboard input into a module, then screenshot it (script format: top of src/inject.rs).
