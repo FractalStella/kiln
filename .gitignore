@@ -1,6 +1,7 @@
 target
 *.tmp
-.claude/
+.claude/*
+!.claude/agents/
 dist/
 /builds/
 /\\/

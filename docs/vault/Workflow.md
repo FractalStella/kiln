@@ -1,10 +1,10 @@
 # Workflow
 
-- Build + install: `./install.sh` in kiln-rs (release build, installs `kiln-native`). A running Kiln keeps old code: reopen it.
+- Build + install (owner, by hand): `./install.sh` in kiln-rs (release build, installs `kiln-native`). A running Kiln keeps old code: reopen it.
 - While working: compile only (`tools/check.sh`, `tools/gdcheck.sh` after engine/host/*.gd and engine/tools/*.gd, `tools/kitcheck.sh` after engine/kit/*.gd or the dialogue addon). One `tools/test.sh full` (unit tests plus the engine e2e tests, about 25 minutes, logs in target/test-logs) when all feature work is done; a single test with the commands under "One test" below. Screenshots count as test runs.
 - NEVER launch the GUI or `--auto-shot` unless the owner allows it.
 - Windowless screenshots: `screenshot_every_module` with `KILN_SHOTS=dir`, optional `KILN_SHOT_TABS=a,b` and `KILN_SHOT_SIZE=1920x1080`; engine screens `e2e_forge_review_screens`. Look at the PNGs.
-- Master only; local commit after each compiling piece. Push, publish or release only when the owner asks. Releases: see Release below.
+- Git: work on a branch, open a pull request to master, CI and the code review agent must pass, then the owner decides when to merge and release (CLAUDE.md, Git workflow). Releases: see Release below.
 - Website: every release also updates `../kiln-site/build.py` (VERSION, CHANGES top entry) and runs `./deploy.sh fractal` for https://kiln.genofrac.com. The site folder is not a git repository.
 - Parallel builds: the Windows cross build can run next to the Linux build in a second target dir (`target-win`, reflink-copied from `target/x86_64-pc-windows-gnullvm`).
 

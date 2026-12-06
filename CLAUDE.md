@@ -9,14 +9,21 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 - `questions.md`: decisions waiting for the owner. Ask, do not guess.
 
 Rules:
-- Do not rely on chat history. No agents.
+- Do not rely on chat history.
+- Agents: use only the ones in .claude/agents/. Never create a new agent unless the owner asks.
 - Search with `tools/s.sh`, compile with `tools/check.sh`; after editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
 - Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md): search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.
 - Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to master. Until the test split in docs/status/tasks.md is done, compile only. Commands for a single test: docs/vault/Workflow.md.
-- Build + install: ./install.sh. Never launch the GUI.
-- Master only. Make a local commit after each finished piece that compiles. **Push, publish or release only when the owner asks.** Never git checkout/reset/stash/clean without asking.
-- Never call the 3D module "Blender". Features the owner dropped for good: docs/vault/Brain/Decisions.md (2026-12 list).
+- Never launch the GUI. Do not run ./install.sh: the owner installs by hand.
+- Git workflow:
+  1. Never work on master: make your own branch. Commit when a piece of work is finished, not after every small edit.
+  2. When done, push the branch, open a pull request to master and check the CI pipelines pass (it compiles, tests pass).
+  3. Run the `code-reviewer` agent on the pull request; it enforces these rules. Fix what it finds.
+  4. When the review passes, ask the owner whether to merge and release now or later. Release only when the owner says so (./release.sh).
+  Never git checkout/reset/stash/clean without asking.
+- Module names are generic (Model, Paint, Code...), never the name of an existing program.
+- Product limits: Kiln runs on Windows and Linux only. No AI-powered features. No Kiln accounts or Kiln servers, and everything must still work offline (online extras such as updates, downloads or GitHub are optional). Be transparent about licences and careful with third-party code, formats and services: check the licence first and credit it (assets/licenses).
 - Before UI work, read docs/vault/Plans/Design.md: the design principles (including the hard icons-and-colour rule) and the Forge habit and identity tests.

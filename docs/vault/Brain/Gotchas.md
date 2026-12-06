@@ -7,7 +7,6 @@ Preferences set the background pattern every frame and so overrode Settings > Lo
 `tools/test_windows.sh` cross-builds the tests and runs them headless in `target/wineprefix`. Wine reuses process ids, so a test temp folder named by pid must be removed before use. Windows ignores letter case in folder names and shows backslashes: compare with the real spelling and print `/`. It is not a substitute for a real Windows PC.
 
 Build / install
-- `./install.sh` after every change. A running Kiln keeps old code: the user must reopen it.
 - Builds are niced via ~/.cargo/nice-rustc (parallel compiles lagged the PC).
 - egui 0.37 API: `App::ui(&mut self, ui, frame)`, `egui::Panel::top/left/..show(ui, ..)`, `ctx.request_screenshot`.
 
