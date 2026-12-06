@@ -10,11 +10,7 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 
 Rules:
 - Do not rely on chat history. No agents.
-- Search with `tools/s.sh PATTERN [path] [max-hits]` instead of plain grep. It searches whole lines but prints only the file, the line number and the text around each match, and stops after 40 hits (it says how many there were). Open the line itself when you need more.
-- Compile with `tools/check.sh`: it builds everything, tests included, and prints only the errors. The Rust compiler does not see Godot scripts, so also run:
-  - `tools/gdcheck.sh` after editing engine/host/*.gd or engine/tools/*.gd;
-  - `tools/kitcheck.sh` after editing engine/kit/*.gd or src/modules/dialogue/addon/*.gd.
-  Both only check that the scripts parse. Every tool is described in tools/README.md.
+- Search with `tools/s.sh`, compile with `tools/check.sh`; after editing .gd files also run `tools/gdcheck.sh` or `tools/kitcheck.sh`. What each tool does: docs/tools.md.
 - The code has no comments by design: reasons live in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md). Search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md.
 - Tests live in tests/unit/, never inline in src/.
