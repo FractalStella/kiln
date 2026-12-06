@@ -5,7 +5,7 @@ Sources: owner brief, design-taste-frontend app-screen rules (quiet borders, no 
 3. Real hierarchy: five text sizes only, 11/12/13 for UI text and 22/28 for titles (a unit test enforces it); labels sentence case, at least 11 px; section labels are not tiny tracked caps.
 4. Every control says what it does by its name; no duplicate paths to one action (top bar tabs = whole screens only; Play/Stop always visible).
 5. Alignment is law: one grid per screen, left-aligned columns, no ragged mixes (Home wall is a plain left-aligned grid; rows in settings use column grids).
-6. Personality comes from the forge world (warm ink, ember, moving heat lines, user wallpapers on top), not from decoration: wallpaper is translucent and sits over the moving background.
+6. Personality comes from the forge world (warm ink, ember, moving heat lines, user wallpapers on top), not from decoration: wallpaper is translucent and sits over the moving background; it dims behind panels (`wallpaper::dim`) and is never removed.
 7. Quiet motion, never blocking; every screen resizes from 800x560 to 2560x1440 without overlap (tested).
 8. Honest states: loading shows the Kiln boot screen, errors say what failed and where (click to open), empty states say what to do next.
 
