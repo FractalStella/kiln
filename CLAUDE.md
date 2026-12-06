@@ -13,6 +13,8 @@ Rules:
 - Agents: use only the ones in .claude/agents/. Never create a new agent unless the owner asks.
 - Search with `tools/s.sh`, compile with `tools/check.sh`; after editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
 - Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md): search them, do not read them whole.
+- Before building anything, check whether Kiln already has it. Never duplicate.
+- Get the owner's explicit approval before adding any external dependency (a crate, a program, a download or a service).
 - Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.
