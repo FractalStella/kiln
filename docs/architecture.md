@@ -21,6 +21,19 @@ Two layers only.
 - **Kiln Studio**: every module plus the game engine (Forge, a patched Godot 4.7; patches in engine/patches/, rebuilt with tools/build_engine.sh). The default build.
 - **Kiln**: the modules without the engine (`--no-default-features --features kiln`). Engine-only code sits behind the `m-engine` feature, so both editions must compile (tools/check.sh checks both).
 
+## Folders
+- `src/`: Kiln's code (layout below).
+- `engine/`: everything that runs inside Godot (Forge's engine), shipped with Kiln.
+  - `patches/`: Kiln's changes to Godot 4.7 and the C++ host, applied by tools/build_engine.sh.
+  - `host/`: the GDScript half of Forge's host, answering Forge's commands in the engine process.
+  - `tools/`: one-shot headless scripts (model conversion, WebP, mod signing, the GDScript checker).
+  - `export/`: scripts Kiln writes into exported Godot projects; `export/web/` holds the web export pages.
+- `assets/`: art and data built into Kiln: wallpapers, fonts (KilnIcons holds every icon, rebuilt with tools/build_icon_font.py), help text, Pose's body models, the Kiln logo (the only source of every app icon), licence texts, home card pictures, the GitHub app id.
+- `tests/unit/`: tests, mirroring `src/`.
+- `tools/`: scripts (docs/tools.md).
+- `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, release.yml is manual-only for now.
+- Generated at build time, never in git (build.rs, OUT_DIR): Godot's API lists and class reference, the Godot settings table, Forge's node icon atlas, the credits, the app PNG and ICO.
+
 ## Target tree
 ```
 src/
