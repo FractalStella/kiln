@@ -1,6 +1,6 @@
 # Tasks: what to do next, in order
 
-Overwrite, never append history (history is docs/vault/Brain/Log and git). Keep it short; finished items are deleted here and logged.
+Overwrite, never append history (history is git log). Keep it short; finished items are deleted here.
 Do not run tests until task 4 (test split) is done; compile only.
 
 ## Big

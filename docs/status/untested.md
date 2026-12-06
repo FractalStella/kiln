@@ -1,6 +1,6 @@
 # Untested: only compiled, or only tested headless
 
-Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and log how in docs/vault/Brain/Log.
+Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
 ## Never used in a real window (headless tests only)
 - Forge toolbar buttons and tool rail, the centred pill, list-select popup, force-3D screen on flat scenes, scene-view resize smoothness.

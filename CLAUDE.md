@@ -2,7 +2,7 @@
 
 **Start: read docs/status/tasks.md and docs/vault/Brain/Tokens.md. Nothing else until the task needs it.** Index: docs/vault/Kiln.md.
 
-Status files in docs/status/, kept current in the same turn (finished lines are deleted and logged in Brain/Log, no archive):
+Status files in docs/status/, kept current in the same turn (finished lines are deleted; the commit message says how):
 - `tasks.md`: what to do next, in order. Update it as you go, so a new session can continue.
 - `broken.md`: known bugs.
 - `untested.md`: anything skipped, partial, only compiled or only tested headless. Never claim those work.
@@ -14,7 +14,7 @@ Rules:
 - Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md): search them, do not read them whole.
 - Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
-- After each change: one line appended (`>>`) to docs/vault/Brain/Log/<YYYY-MM>.md; update the status files and the module note.
+- After each change: a commit message that says what changed and why; update the status files and the module note.
 - Tests: compile only while working. One `tools/test.sh full` when all feature work is done (screenshots count as test runs), then re-run only fixed tests. Commands for a single test: docs/vault/Workflow.md.
 - Engine Stage work: read docs/vault/Plans/Design.md (habit test and identity test) and docs/vault/Modules/Engine.md before touching src/modules/engine*.
 - Build + install: ./install.sh. Never launch the GUI.

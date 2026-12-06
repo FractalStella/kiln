@@ -8,18 +8,17 @@ Cost = context size x number of steps. A long chat re-sends everything every ste
 
 ## Reading
 - Start with docs/status/tasks.md and this note only. Open other notes only for the task.
-- Never read whole: `Log/*.md`, `Gotchas.md`, `Why.md`, `Plans/*.md`. Use `tools/s.sh` or `grep -n '^## '`, then a line range.
+- Never read whole: `Gotchas.md`, `Why.md`, `Plans/*.md`. Use `tools/s.sh` or `grep -n '^## '`, then a line range.
 - Many lines are still long (strings): **search with `tools/s.sh`** (cuts each hit to 160 characters). Print part of a long line with `sed -n 24p file | cut -c1-300`.
 - Do not re-read what you just wrote.
 
 ## Doing
 - Compile with `tools/check.sh` (errors only). Never print full cargo or install output.
 - Batch edits in one script with exact-match asserts; one compile after the batch.
-- Add to the log with `>>`; do not open it.
 - Install in the background with output to a file; read only the last 3 lines.
 - Replies: short. Do not repeat reports that are already saved in a note; link them.
 
 ## Keeping it cheap
-- docs/status/ files hold only open lines, kept short; finished lines are deleted and logged in Brain/Log.
+- docs/status/ files hold only open lines, kept short; finished lines are deleted.
 - Reasons go in Decisions/Gotchas once; link, do not copy.
 - Worth doing later (cleanup): split the biggest source files, so a search or read costs less.

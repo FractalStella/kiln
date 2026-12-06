@@ -153,4 +153,4 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge, Pose, Rooms onto it.
 4. `ui::timeline`, then one module at a time onto it.
 5. Folder move to `modules/<shelf>/` last, in one commit per shelf with `git mv` (paths only, no logic), so history and diffs stay readable.
-Each step: compile, commit, log line, update this note (delete finished lines).
+Each step: compile, commit, update this note (delete finished lines).
