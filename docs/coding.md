@@ -10,7 +10,11 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - Reuse before writing: search for an existing helper first; shared code goes in a shared engine, never copied into a module.
 - Comments are short and say why, not what.
 - No magic numbers. Sizes, colours, spacing and timings come from named constants. A visual value (colour, text size, spacing) must be one already defined in docs/design.md; if you need a new one, ask the user to add it to docs/design.md first, then add its constant. A raw number is fine only when its meaning is obvious where it stands (0, 1, a loop bound).
-- Format with rustfmt (the repo's rustfmt.toml); no new compiler warnings.
+- Format with rustfmt (the repo's rustfmt.toml).
+- No warnings: CI refuses them. Never silence warnings for the whole crate (no crate-wide `allow(dead_code)`); if one item must stay unused, allow it on that item with a comment saying why.
+- File pickers use `tabs::fd::Dialog`, not `rfd`.
+- Writing over a file the user owns goes through `util::save_file` or `project::write_bytes_atomic`, never `std::fs::write`: a crash must never leave a half-written file.
+- New art or fonts: their licence text goes in `assets/licenses/` and a line in `assets/licenses/credits.txt`.
 
 ## egui
 - Buttons use `theme::btn(ui, "Label")`, not `ui.button`: it adds the icon and colour the label asks for. On/off uses `chip_toggle`. A new icon word in `theme::infer_glyph` makes every button with that word wider (it gains an icon): run the `panel_overflow` test after adding one. (Moving to explicit icons: docs/refactor.md.)
