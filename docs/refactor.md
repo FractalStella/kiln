@@ -58,3 +58,15 @@ Lines to change when done: docs/dependencies.md the C# pack version; docs/vault/
 ## No personal paths
 Every script or test that needs something outside the repo (engine binary, Godot source, toolchain) reads it from an environment variable and stops with a clear message when it is missing (`set KILN_GODOT to the engine binary`), never a guessed path. Today: tools/engine_harness.py and tools/view_parity.py (engine), tools/package.sh (engine), tools/package_csharp.sh (Godot .NET source, llvm-mingw), tools/build_windows.sh and release.sh (llvm-mingw). Tests that read files from a personal project get a small fixture in tests/data instead, or are removed: tests/unit/formats/import/gltf_rig/{tests.rs,export_fixture.rs} read /home/fractal/Projects/godot/projects/Halloween2026SV. Each test that needs special flags or variables says how to run it in a comment above it.
 The engine tests in tools/ (kit_test.sh, xform_test.sh, stage_view_test.sh, content_test.sh, through engine_harness.py) become part of the test split (docs/status/tasks.md), so CI runs them.
+
+## Named text sizes
+Text sizes are written as raw numbers all over the code (`FontId::proportional(13.0)`; the type scale test allows 11, 12, 13, 16, 22 and 28). Add named constants in the theme, one per role in docs/design.md (`text::SMALL` 11, `text::BODY` 13, `text::TITLE` 22, `text::DISPLAY` 28), replace every raw size with them, and decide which role each use of 12 and 16 becomes. Then make tests/unit/ui/type_scale.rs check for the constants instead of a list of numbers.
+
+## Named colours
+The code writes 653 raw colours (`Color32::from_rgb(...)`), and the theme has near-duplicates (eight near-black backgrounds, three oranges, two greens, some modules with their own copy of EMBER). Once the palette in docs/design.md is approved: make each role a named constant in the theme (`TEXT`, `SURFACE`, `ACCENT`...), replace every raw colour and old name (BONE*, INK*, PANEL_BG, CARD*, WELL, FRAME, GOLD, MOSS, TEAL, *_FILL) with a role. No raw colour may remain in the code; add a test that fails when one comes back.
+
+## Icons are chosen, not guessed
+`theme::infer_glyph` guesses each button's icon from its label words, for every button on every frame (lowercasing and building strings each time), and icons are drawn by name strings (`theme::glyph(painter, "plus", ...)`). Add an `Icon` enum, one value per icon in the icon atlas (build.rs can generate it with the atlas); `theme::glyph` takes an `Icon`; every button passes its icon (`theme::btn(ui, Icon::Export, "Export PNG")`). About 1,360 button calls: about 1,000 have a fixed label, so a script fills in what infer_glyph picks today; about 350 build their label at run time and need their icon chosen by hand. Then delete infer_glyph. Do it on its own branch and pull request.
+
+## Named sizes and spacing
+UI sizes are raw numbers (button icon space 22.0, padding, corner radius 6.0, row height 28.0...). Define them in docs/design.md, make each a named constant in the theme, and replace the raw numbers (docs/coding.md: no magic numbers).

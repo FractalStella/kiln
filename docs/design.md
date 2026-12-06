@@ -1,17 +1,65 @@
-# Kiln design principles (brief 2026-11-25: Apple-like, obvious, not AI-looking)
-Sources: the 2026-11-25 brief, design-taste-frontend app-screen rules (quiet borders, no icon-in-tinted-square cards, no invented stats, no glow soup), Apple HIG ideas (clarity, deference, depth).
-1. One focus per screen. The thing being made (scene, game, document) gets the room; tools recede. No permanent side panel for everything: inspector, library and output are docks that can be summoned, float, hide and move, and default to the smallest useful size. Popups are for settings and tooltips only: anything else is a dock or a screen, and stays that way between versions.
-2. Content before chrome. Fewer boxes: separate with space and a tone step, not outlines. At most one border style; no nested cards.
-3. Real hierarchy: five text sizes only, 11/12/13 for UI text and 22/28 for titles (a unit test enforces it); labels sentence case, at least 11 px; section labels are not tiny tracked caps.
-4. Every control says what it does by its name; no duplicate paths to one action (top bar tabs = whole screens only; Play/Stop always visible). On-screen writing is minimal: no line that restates a heading or sells a feature; a needed instruction is one short sentence.
-5. Alignment is law: one grid per screen, left-aligned columns, no ragged mixes (Home wall is a plain left-aligned grid; rows in settings use column grids).
-6. Personality comes from the forge world (warm ink, ember, moving heat lines, user wallpapers on top), not from decoration: wallpaper is translucent and sits over the moving background; it dims behind panels (`wallpaper::dim`) and is never removed.
-7. Quiet motion, never blocking; every screen resizes from 800x560 to 2560x1440 without overlap (tested).
-8. Honest states: loading shows the Kiln boot screen, errors say what failed and where (click to open), empty states say what to do next.
-9. Icons and colour over plain lists of text: buttons, menus, toolbars, dropdowns, controls. Every action that can have an icon gets one; related things share a colour. Use `theme::glyph` / `icon_text_button` / `infer_glyph`; ordinary buttons are `crate::theme::btn(ui, "Label")` (not `ui.button`), which adds the icon and colour its label asks for. `chip_toggle` for on/off, one filled orange action per screen. A new icon word in `theme::infer_glyph` widens buttons by about 27 px: run the `panel_overflow` test after adding one.
-10. Saving: a new asset saves into the project; every export button also offers "Save to assets library". Project first, library second. As few file dialogs as possible.
+# Design
+
+- Icons stand on their own next to their label, in their group's colour (no tinted box behind them).
+- Surfaces are flat colours; only what is active or selected stands out (no glow effects).
+- Show only real information: every number or stat comes from the user's work, never decoration.
+
+- The work gets the room: the scene, game or document fills the screen; tools take as little space as they can.
+- Panels (inspector, library, output) are docks: they can be opened, moved, floated and hidden, and open at their smallest useful size.
+- Popups are only for settings and tooltips. Everything else is a dock or a full screen, and stays that way between versions.
+- Fewer boxes: separate areas with space and a slightly different shade, not outlines. At most one border style; never a box inside a box.
+- Text sizes, one per role:
+  - Small, 11: secondary details (shortcut keys, hints, metadata).
+  - Body, 13: most text (buttons, labels, lists).
+  - Title, 22: screen and section titles.
+  - Display, 28: large headings, rare (the home page).
+  Labels in sentence case; no small spaced-out capital letters for section titles. (12 and 16 are still used in the code; mapping them to a role is a refactor task.)
+- Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
+- One way to do each action: no two buttons for the same thing in different places.
+- Little text on screen: no line that repeats a heading or sells a feature; a needed instruction is one short sentence.
+- Everything lines up: one grid per screen, columns aligned to the left, no mix of alignments (for example the Home wall, and the rows in Settings).
+- Kiln's look comes from its forge theme (warm dark colours, the ember accent, moving heat lines) and the wallpaper, which dims behind panels. Colours come from the palette below.
+- Animations are quiet and never make you wait.
+- An error says what failed and where, and clicking it opens that place.
+- An empty screen says what to do next, with the button for it.
+- Icons and colour over plain lists of text: every action that can have an icon gets one, and related things share a colour. On/off settings are toggles. One filled main-action button per screen.
+- Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
+
+
+## Colours (proposal, to review)
+Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Preview: generated 2026-12-06 with contrast checks (light text on ACCENT_FILL 4.9:1, TEXT_MUTED on SURFACE_RAISED 4.5:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
+
+Surfaces, darkest to lightest (warm, like coal and copper):
+- BACKGROUND #100908: the window's back
+- SURFACE_SUNKEN #16100e: inputs, meters
+- SURFACE #211816: panels, cards
+- SURFACE_RAISED #432019: hovered or on top
+- SURFACE_SELECTED #482a1d: selected card
+- BORDER #744931: the one border style
+
+Text:
+- TEXT #f6ece0: main text
+- TEXT_SECONDARY #cebdaf: secondary text
+- TEXT_MUTED #a08c80: hints, dim labels
+
+Accents:
+- ACCENT #ff7a2e: the main accent: selection, focus (the ember orange)
+- ACCENT_FILL #b63f00: the one filled main-action button per screen
+- DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
+
+States:
+- DANGER #f14d4c: errors
+- WARNING #f0b840: warnings
+- SUCCESS #88c868: done
+- INFO #3fc4b2: information
+- PLAY #4a803e: Play
+- STOP #a63e30: Stop
+
+Groups (one colour per kind of thing: node families, file types; same brightness so none looks more important):
+- GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf
 
 ## Forge (the engine) must not read as Godot
 - Goal: someone who has never seen Godot must not recognise Godot; someone who lives in Unity or Godot finds every habit still works under Kiln's names. Kiln Engine is a general-purpose engine, blank by default; new projects are 2D, 3D or empty with only a scene; genre systems (visual novel, maps, gacha) are optional packages never named on the start page.
+- Play and Stop are always visible.
 - Habit test: do the muscle memories from Unity and Godot work (keys, mouse, menus, drag and drop)? A missing habit is a bug. Tools on Q W E R T; WASD flies only while the right mouse button is held.
 - Identity test: Godot-friendly (Godot's class names, layout logic and habits are welcome) but with Kiln's own look: Kiln's colour roles (primary, secondary, ...) used where Godot uses its colours (for example one colour per node family), no Godot icons, no Godot panel re-skinned in a new colour, Godot never named in the UI.

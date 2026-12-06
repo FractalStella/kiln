@@ -9,9 +9,11 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - No `unsafe` unless there is no other way, with a comment saying why.
 - Reuse before writing: search for an existing helper first; shared code goes in a shared engine, never copied into a module.
 - Comments are short and say why, not what.
+- No magic numbers. Sizes, colours, spacing and timings come from named constants. A visual value (colour, text size, spacing) must be one already defined in docs/design.md; if you need a new one, ask the user to add it to docs/design.md first, then add its constant. A raw number is fine only when its meaning is obvious where it stands (0, 1, a loop bound).
 - Format with rustfmt (the repo's rustfmt.toml); no new compiler warnings.
 
 ## egui
+- Buttons use `theme::btn(ui, "Label")`, not `ui.button`: it adds the icon and colour the label asks for. On/off uses `chip_toggle`. A new icon word in `theme::infer_glyph` makes every button with that word wider (it gains an icon): run the `panel_overflow` test after adding one. (Moving to explicit icons: docs/refactor.md.)
 - A text box that must keep focus needs an explicit id: automatic ids change when a widget above it is added.
 - No `f32::clamp` on layout values: it panics when a narrow panel makes min > max. Use `.min(hi).max(lo)`.
 - Never call `ctx` or `ui` methods inside a `ctx.input_mut` / `input` / `memory` / `data` closure: the lock is not re-entrant and Kiln freezes. Return a value and act after the closure.
