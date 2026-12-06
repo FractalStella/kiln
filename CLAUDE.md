@@ -1,17 +1,18 @@
 # Kiln
 
-**Start: read docs/status/tasks.md and docs/vault/Brain/Tokens.md. Nothing else until the task needs it.** Index: docs/vault/Kiln.md.
+**Start: read docs/status/tasks.md. Nothing else until the task needs it.** Index: docs/vault/Kiln.md.
 
 Status files in docs/status/, kept current in the same turn (finished lines are deleted; the commit message says how):
-- `tasks.md`: what to do next, in order. Update it as you go, so a new session can continue.
+- `tasks.md`: what to do next, in order. For a big task in progress (several steps or sessions), note what is done and what is next, so a new session can continue.
 - `broken.md`: known bugs.
 - `untested.md`: anything skipped, partial, only compiled or only tested headless. Never claim those work.
 - `questions.md`: decisions waiting for the owner. Ask, do not guess.
 
 Rules:
 - Do not rely on chat history.
+- Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
 - Agents: use only the ones in .claude/agents/. Never create a new agent unless the owner asks.
-- Search with `tools/s.sh`, compile with `tools/check.sh`; after editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
+- Search with `tools/s.sh`. While coding, run `tools/check.sh` (a quick `cargo check`, errors only) when a piece of the feature is ready, not after every edit; the full build and tests run in CI on the pull request. After editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
 - Reasons for odd code are in docs/vault/Brain (Gotchas.md, Why.md per file): search them, do not read them whole.
 - Before building anything, check whether Kiln already has it. Never duplicate.
 - Get the owner's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
