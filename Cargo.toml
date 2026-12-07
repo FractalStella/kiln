@@ -48,6 +48,8 @@ regex = "1"
 base64 = "0.22"
 crc32fast = "1.5"
 time = "0.3"
+gif = "0.13"
+png = "0.18"
 # SVG pictures (Vector, Forge); text needs fonts, so the text feature stays off.
 resvg = { version = "0.45", default-features = false, features = ["raster-images"] }
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }

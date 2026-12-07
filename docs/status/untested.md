@@ -34,3 +34,4 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
 - SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.
 - One WAV writer, reading through symphonia only (2026-12-07): compiled only; the music, sound bank and wave editor tests run in CI. 16-bit sound bank and wave editor files now round like Music's (negatives reach -32768) instead of truncating.
+- GIF and APNG export through the gif and png crates (2026-12-07): compiled only; animenc tests run in CI. APNG frames are now compressed one after another (png crate) instead of in parallel: if big exports get slow, set the encoder to Compression::Fast.
