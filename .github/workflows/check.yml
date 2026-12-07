@@ -23,6 +23,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Godot docs (build.rs reads them)
         run: tools/fetch_godot_docs.sh
+      - name: Formatting (rustfmt.toml)
+        run: cargo fmt --check
       - name: Compile (Kiln Studio, with the engine)
         run: cargo check --all-targets
       - name: Compile (Kiln, without the engine)
