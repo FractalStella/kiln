@@ -12,6 +12,7 @@ Template:
 # <Module>
 <One sentence: what it is for, from the user's side.>
 Files: .<ext> · Modelled on: <apps> · Studio only (only if so)
+Uses: <shared parts, from tools/shared_usage.sh at the rework>
 
 ## Design
 Must-keeps of the layout and why (what it copies from the reference app, what it does differently).
