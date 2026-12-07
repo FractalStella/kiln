@@ -82,6 +82,7 @@ impl Shell {
                     blurb: base.blurb,
                     tabs: base.tabs,
                     ext: base.ext,
+                    reworked: base.reworked,
                 }));
                 suite::register_instance(inst);
                 let idx: Vec<usize> = base
