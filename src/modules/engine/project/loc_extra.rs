@@ -94,14 +94,6 @@ pub(super) fn import_po_plurals(lang: &str, text: &str, table: &mut BTreeMap<Str
     set
 }
 
-fn xml(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
-fn unxml(s: &str) -> String {
-    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
-}
-
 pub(super) fn to_xliff(
     lang: &str,
     source: &BTreeMap<String, String>,
@@ -110,15 +102,19 @@ pub(super) fn to_xliff(
 ) -> String {
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xliff version=\"1.2\" xmlns=\"urn:oasis:names:tc:xliff:document:1.2\">\n  <file original=\"kiln\" source-language=\"en\" target-language=\"{}\" datatype=\"plaintext\">\n    <body>\n",
-        xml(lang)
+        crate::util::text::xml_attr(lang)
     );
     for (key, text) in source {
-        out.push_str(&format!("      <trans-unit id=\"{}\">\n        <source>{}</source>\n", xml(key), xml(text)));
+        out.push_str(&format!(
+            "      <trans-unit id=\"{}\">\n        <source>{}</source>\n",
+            crate::util::text::xml_attr(key),
+            crate::util::text::xml_text(text)
+        ));
         if let Some(t) = table.get(key).filter(|t| !t.is_empty()) {
-            out.push_str(&format!("        <target>{}</target>\n", xml(t)));
+            out.push_str(&format!("        <target>{}</target>\n", crate::util::text::xml_text(t)));
         }
         if let Some(n) = notes.get(key).filter(|n| !n.is_empty()) {
-            out.push_str(&format!("        <note>{}</note>\n", xml(n)));
+            out.push_str(&format!("        <note>{}</note>\n", crate::util::text::xml_text(n)));
         }
         out.push_str("      </trans-unit>\n");
     }
@@ -126,20 +122,20 @@ pub(super) fn to_xliff(
     out
 }
 
+// Translations come back from the translator's tool: every <trans-unit id=".."> with a non-empty <target> for a
+// known key is taken. A file that is not valid XML imports nothing.
 pub(super) fn import_xliff(text: &str, source: &BTreeMap<String, String>, table: &mut BTreeMap<String, String>) -> usize {
+    let Ok(doc) = roxmltree::Document::parse(text) else { return 0 };
     let mut set = 0;
-    for unit in text.split("<trans-unit").skip(1) {
-        let Some(id) = unit.split_once("id=\"").and_then(|(_, r)| r.split_once('"')).map(|(id, _)| unxml(id)) else { continue };
-        let Some(target) = unit
-            .split_once("<target")
-            .and_then(|(_, r)| r.split_once('>'))
-            .and_then(|(_, r)| r.split_once("</target>"))
-            .map(|(t, _)| unxml(t))
-        else {
-            continue;
-        };
-        if source.contains_key(&id) && !target.is_empty() {
-            table.insert(id, target);
+    for unit in doc.descendants().filter(|n| n.tag_name().name() == "trans-unit") {
+        let Some(id) = unit.attribute("id") else { continue };
+        let target: String = unit
+            .children()
+            .find(|n| n.tag_name().name() == "target")
+            .map(|t| t.descendants().filter_map(|d| d.text()).collect())
+            .unwrap_or_default();
+        if source.contains_key(id) && !target.is_empty() {
+            table.insert(id.to_string(), target);
             set += 1;
         }
     }

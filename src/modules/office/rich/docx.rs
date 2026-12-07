@@ -291,82 +291,34 @@ pub fn write(d: &Doc) -> Vec<u8> {
     out.into_inner()
 }
 
-fn attr(tag: &str, name: &str) -> Option<String> {
-    let k = format!("{name}=\"");
-    let i = tag.find(&k)? + k.len();
-    let j = tag[i..].find('"')?;
-    Some(unesc(&tag[i..i + j]))
+// Reading: Word's XML goes through roxmltree. Names are matched by their local part ("pPr" for "w:pPr"), which
+// is enough here: the parts Kiln reads never use the same local name for two different things.
+type Node<'a, 'i> = roxmltree::Node<'a, 'i>;
+
+fn named(n: Node, name: &str) -> bool {
+    n.is_element() && n.tag_name().name() == name
 }
-fn unesc(t: &str) -> String {
-    t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+// The first element called `name` below `n` (at any depth).
+fn find<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
+    n.descendants().skip(1).find(|d| named(*d, name))
 }
-fn elements<'a>(s: &'a str, name: &str) -> Vec<&'a str> {
-    let (open, close) = (format!("<{name}"), format!("</{name}>"));
-    let mut out = vec![];
-    let mut i = 0;
-    while let Some(a) = s[i..].find(&open).map(|x| x + i) {
-        let after = s[a + open.len()..].chars().next().unwrap_or(' ');
-        if !(after == ' ' || after == '>' || after == '/') {
-            i = a + open.len();
-            continue;
-        }
-        let tag_end = match s[a..].find('>') {
-            Some(e) => a + e,
-            None => break,
-        };
-        if s[..tag_end].ends_with('/') {
-            out.push(&s[a..=tag_end]);
-            i = tag_end + 1;
-            continue;
-        }
-        let (mut depth, mut j) = (1, tag_end + 1);
-        while depth > 0 {
-            let no = {
-                let mut k = j;
-                loop {
-                    match s[k..].find(&open) {
-                        Some(x) => {
-                            let at = k + x;
-                            let c = s[at + open.len()..].chars().next().unwrap_or(' ');
-                            if c == ' ' || c == '>' || c == '/' {
-                                break Some(at);
-                            }
-                            k = at + open.len();
-                        }
-                        None => break None,
-                    }
-                }
-            };
-            let nc = match s[j..].find(&close) {
-                Some(x) => x + j,
-                None => {
-                    j = s.len();
-                    break;
-                }
-            };
-            match no {
-                Some(o) if o < nc => {
-                    depth += 1;
-                    j = o + open.len();
-                }
-                _ => {
-                    depth -= 1;
-                    j = nc + close.len();
-                }
-            }
-        }
-        out.push(&s[a..j.min(s.len())]);
-        i = j;
-    }
-    out
+// Every element called `name` below `n`, in document order, leaving out those nested in another one of the same name.
+fn outer<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Vec<Node<'a, 'i>> {
+    n.descendants().skip(1).filter(|d| named(*d, name) && !d.ancestors().skip(1).take_while(|a| *a != n).any(|a| named(a, name))).collect()
 }
-fn on(rpr: &str, tag: &str) -> bool {
-    elements(rpr, tag).first().is_some_and(|t| !matches!(attr(t, "w:val").as_deref(), Some("0" | "false" | "none")))
+fn attr(n: Node, name: &str) -> Option<String> {
+    n.attributes().find(|a| a.name() == name).map(|a| a.value().to_string())
 }
-fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Para {
+fn val(n: Node, child: &str) -> Option<String> {
+    find(n, child).and_then(|c| attr(c, "val"))
+}
+fn on(rpr: Option<Node>, tag: &str) -> bool {
+    rpr.and_then(|r| find(r, tag)).is_some_and(|t| !matches!(attr(t, "val").as_deref(), Some("0" | "false" | "none")))
+}
+fn read_para(p: Node, nums: &std::collections::HashMap<String, ListKind>) -> Para {
     let mut q = Para::default();
-    let ppr = elements(p, "w:pPr").first().copied().unwrap_or("");
-    if let Some(st) = elements(ppr, "w:pStyle").first().and_then(|t| attr(t, "w:val")) {
+    let ppr = find(p, "pPr");
+    if let Some(st) = ppr.and_then(|n| val(n, "pStyle")) {
         let s = st.to_ascii_lowercase();
         q.kind = if s == "title" {
             Kind::Title
@@ -386,40 +338,25 @@ fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Par
             Kind::Body
         };
     }
-    if let Some(np) = elements(ppr, "w:numPr").first() {
-        q.level = elements(np, "w:ilvl").first().and_then(|t| attr(t, "w:val")).and_then(|v| v.parse().ok()).unwrap_or(0);
-        let id = elements(np, "w:numId").first().and_then(|t| attr(t, "w:val")).unwrap_or_default();
+    if let Some(np) = ppr.and_then(|n| find(n, "numPr")) {
+        q.level = val(np, "ilvl").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let id = val(np, "numId").unwrap_or_default();
         q.list = Some(nums.get(&id).copied().unwrap_or(ListKind::Bullet));
-        if q.kind != Kind::Body {
-            q.kind = Kind::Body;
-        }
+        q.kind = Kind::Body;
     }
-    q.align = match elements(ppr, "w:jc").first().and_then(|t| attr(t, "w:val")).as_deref() {
+    q.align = match ppr.and_then(|n| val(n, "jc")).as_deref() {
         Some("center") => Align::Center,
         Some("right" | "end") => Align::Right,
         Some("both" | "distribute") => Align::Justify,
         _ => Align::Left,
     };
-    q.page_break = !elements(ppr, "w:pageBreakBefore").is_empty();
-    let mut order: Vec<(usize, &str, Option<String>)> = elements(p, "w:r").into_iter().map(|r| (r.as_ptr() as usize, r, None)).collect();
-    for h in elements(p, "w:hyperlink") {
-        let url = attr(h, "r:id");
-        for r in elements(h, "w:r") {
-            order.retain(|o| o.0 != r.as_ptr() as usize);
-            order.push((r.as_ptr() as usize, r, url.clone()));
-        }
-    }
-    order.sort_by_key(|o| o.0);
-    for (_, r, link) in order {
-        let rpr = elements(r, "w:rPr").first().copied().unwrap_or("");
-        let mut s = Style {
-            bold: on(rpr, "w:b"),
-            italic: on(rpr, "w:i"),
-            underline: on(rpr, "w:u"),
-            strike: on(rpr, "w:strike"),
-            ..Default::default()
-        };
-        if let Some(v) = elements(rpr, "w:vertAlign").first().and_then(|t| attr(t, "w:val")) {
+    q.page_break = ppr.and_then(|n| find(n, "pageBreakBefore")).is_some();
+    for r in outer(p, "r") {
+        let link = r.ancestors().find(|a| named(*a, "hyperlink")).and_then(|h| attr(h, "id"));
+        let rpr = find(r, "rPr");
+        let mut s =
+            Style { bold: on(rpr, "b"), italic: on(rpr, "i"), underline: on(rpr, "u"), strike: on(rpr, "strike"), ..Default::default() };
+        if let Some(v) = rpr.and_then(|n| val(n, "vertAlign")) {
             s.script = if v == "superscript" {
                 1
             } else if v == "subscript" {
@@ -428,15 +365,15 @@ fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Par
                 0
             };
         }
-        if let Some(z) = elements(rpr, "w:sz").first().and_then(|t| attr(t, "w:val")).and_then(|v| v.parse::<f32>().ok()) {
+        if let Some(z) = rpr.and_then(|n| val(n, "sz")).and_then(|v| v.parse::<f32>().ok()) {
             s.size = Some(z / 2.0);
         }
-        if let Some(c) = elements(rpr, "w:color").first().and_then(|t| attr(t, "w:val")).filter(|c| c.len() == 6) {
+        if let Some(c) = rpr.and_then(|n| val(n, "color")).filter(|c| c.len() == 6) {
             if let Ok(v) = u32::from_str_radix(&c, 16) {
                 s.color = Some([(v >> 16) as u8, (v >> 8) as u8, v as u8]);
             }
         }
-        if let Some(f) = elements(rpr, "w:rFonts").first().and_then(|t| attr(t, "w:ascii")) {
+        if let Some(f) = rpr.and_then(|n| find(n, "rFonts")).and_then(|t| attr(t, "ascii")) {
             let known = Font::from_name(&f);
             if known != Font::Sans {
                 s.font = Some(known);
@@ -449,26 +386,13 @@ fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Par
             s.link = link;
         }
         let mut text = String::new();
-        let mut k = 0;
-        let rb = r.as_bytes();
-        while k < r.len() {
-            if rb[k] == b'<' {
-                let e = r[k..].find('>').map_or(r.len(), |x| k + x);
-                let tag = &r[k..=e.min(r.len() - 1)];
-                if tag.starts_with("<w:t>") || tag.starts_with("<w:t ") {
-                    let end = r[e..].find("</w:t>").map_or(r.len(), |x| e + x);
-                    text += &unesc(&r[e + 1..end]);
-                    k = end;
-                    continue;
-                }
-                if tag.starts_with("<w:tab") {
-                    text.push('\t');
-                } else if tag.starts_with("<w:br") {
-                    text.push('\n');
-                }
-                k = e + 1;
-            } else {
-                k += 1;
+        for d in r.descendants() {
+            if named(d, "t") {
+                text += d.text().unwrap_or("");
+            } else if named(d, "tab") {
+                text.push('\t');
+            } else if named(d, "br") {
+                text.push('\n');
             }
         }
         if !text.is_empty() {
@@ -477,6 +401,10 @@ fn read_para(p: &str, nums: &std::collections::HashMap<String, ListKind>) -> Par
     }
     q.normalize();
     q
+}
+
+fn parse(xml: &str) -> Option<roxmltree::Document<'_>> {
+    roxmltree::Document::parse_with_options(xml, roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() }).ok()
 }
 
 pub fn read(bytes: &[u8]) -> Result<Doc, String> {
@@ -488,56 +416,61 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
         Some(s)
     }
     let xml = get(&mut z, "word/document.xml").ok_or("the file has no word/document.xml")?;
-    let rels = get(&mut z, "word/_rels/document.xml.rels").unwrap_or_default();
-    let numbering = get(&mut z, "word/numbering.xml").unwrap_or_default();
+    let xml = parse(&xml).ok_or("word/document.xml is not valid XML")?;
+    let rels_text = get(&mut z, "word/_rels/document.xml.rels").unwrap_or_default();
+    let rels = parse(&rels_text);
+    let numbering_text = get(&mut z, "word/numbering.xml").unwrap_or_default();
+    let numbering = parse(&numbering_text);
     let mut abs = std::collections::HashMap::new();
-    for a in elements(&numbering, "w:abstractNum") {
-        let id = attr(a, "w:abstractNumId").unwrap_or_default();
-        let f = elements(a, "w:numFmt").first().and_then(|t| attr(t, "w:val")).unwrap_or_default();
-        abs.insert(
-            id,
-            if f == "bullet" {
-                ListKind::Bullet
-            } else if f == "none" {
-                ListKind::Check
-            } else {
-                ListKind::Number
-            },
-        );
-    }
     let mut nums = std::collections::HashMap::new();
-    for n in elements(&numbering, "w:num") {
-        let id = attr(n, "w:numId").unwrap_or_default();
-        let a = elements(n, "w:abstractNumId").first().and_then(|t| attr(t, "w:val")).unwrap_or_default();
-        nums.insert(id, abs.get(&a).copied().unwrap_or(ListKind::Bullet));
+    if let Some(n) = &numbering {
+        for a in outer(n.root(), "abstractNum") {
+            let id = attr(a, "abstractNumId").unwrap_or_default();
+            let f = val(a, "numFmt").unwrap_or_default();
+            abs.insert(
+                id,
+                if f == "bullet" {
+                    ListKind::Bullet
+                } else if f == "none" {
+                    ListKind::Check
+                } else {
+                    ListKind::Number
+                },
+            );
+        }
+        for num in outer(n.root(), "num") {
+            let id = attr(num, "numId").unwrap_or_default();
+            let a = val(num, "abstractNumId").unwrap_or_default();
+            nums.insert(id, abs.get(&a).copied().unwrap_or(ListKind::Bullet));
+        }
     }
     let target = |rid: &str| {
-        elements(&rels, "Relationship").into_iter().find(|r| attr(r, "Id").as_deref() == Some(rid)).and_then(|r| attr(r, "Target"))
+        let r = rels.as_ref()?;
+        outer(r.root(), "Relationship").into_iter().find(|n| attr(*n, "Id").as_deref() == Some(rid)).and_then(|n| attr(n, "Target"))
     };
-    let body = elements(&xml, "w:body").first().copied().unwrap_or(&xml);
+    let body = find(xml.root(), "body").unwrap_or(xml.root());
     let mut d = Doc { blocks: vec![], ..Doc::default() };
-    let mut items: Vec<(usize, &str, bool)> = elements(body, "w:p").into_iter().map(|p| (p.as_ptr() as usize, p, false)).collect();
-    let tables = elements(body, "w:tbl");
-    items.retain(|(at, _, _)| {
-        !tables.iter().any(|t| {
-            let s = t.as_ptr() as usize;
-            *at >= s && *at < s + t.len()
+    // Paragraphs and tables of the body in document order; paragraphs inside a table are read with the table.
+    let items: Vec<Node> = body
+        .descendants()
+        .skip(1)
+        .filter(|n| {
+            (named(*n, "p") || named(*n, "tbl"))
+                && !n.ancestors().skip(1).take_while(|a| *a != body).any(|a| named(a, "p") || named(a, "tbl"))
         })
-    });
-    items.extend(tables.iter().map(|t| (t.as_ptr() as usize, *t, true)));
-    items.sort_by_key(|i| i.0);
-    for (_, el, is_table) in items {
-        if is_table {
-            let rows: Vec<Vec<Para>> = elements(el, "w:tr")
+        .collect();
+    for el in items {
+        if named(el, "tbl") {
+            let rows: Vec<Vec<Para>> = outer(el, "tr")
                 .iter()
                 .map(|tr| {
-                    elements(tr, "w:tc")
+                    outer(*tr, "tc")
                         .iter()
                         .map(|tc| {
-                            let ps = elements(tc, "w:p");
-                            let mut p = ps.first().map(|p| read_para(p, &nums)).unwrap_or_default();
+                            let ps = outer(*tc, "p");
+                            let mut p = ps.first().map(|p| read_para(*p, &nums)).unwrap_or_default();
                             for more in ps.iter().skip(1) {
-                                let q = read_para(more, &nums);
+                                let q = read_para(*more, &nums);
                                 if !q.runs.is_empty() {
                                     p.runs.push(Run::plain("\n"));
                                     p.runs.extend(q.runs);
@@ -553,17 +486,16 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
                 continue;
             }
             let cols = rows.iter().map(|r| r.len()).max().unwrap_or(1).max(1);
-            d.blocks.push(Block::Table(Table { rows, widths: vec![1.0; cols], header: !elements(el, "w:tblHeader").is_empty() }));
+            d.blocks.push(Block::Table(Table { rows, widths: vec![1.0; cols], header: find(el, "tblHeader").is_some() }));
             continue;
         }
-        for blip in elements(el, "a:blip") {
-            if let Some(t) = attr(blip, "r:embed").and_then(|id| target(&id)) {
+        for blip in outer(el, "blip") {
+            if let Some(t) = attr(blip, "embed").and_then(|id| target(&id)) {
                 let path = format!("word/{}", t.trim_start_matches('/').trim_start_matches("word/"));
                 if let Ok(mut f) = z.by_name(&path) {
                     let mut b = vec![];
                     if f.read_to_end(&mut b).is_ok() {
-                        let (w, h) = elements(el, "wp:extent")
-                            .first()
+                        let (w, h) = find(el, "extent")
                             .map(|e| {
                                 (
                                     attr(e, "cx").and_then(|v| v.parse::<f32>().ok()).unwrap_or(2.4e6) / 12700.0,
@@ -582,19 +514,19 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
                 r.style.link = target(&id).or(Some(id));
             }
         }
-        if el.contains("w:pBdr") && p.runs.is_empty() {
+        if find(el, "pBdr").is_some() && p.runs.is_empty() {
             d.blocks.push(Block::Rule);
             continue;
         }
-        if el.contains("w:type=\"page\"") {
+        if el.descendants().any(|n| attr(n, "type").as_deref() == Some("page")) {
             p.page_break = true;
         }
         d.blocks.push(Block::Para(p));
     }
-    if let Some(sp) = elements(body, "w:sectPr").last() {
-        if let Some(sz) = elements(sp, "w:pgSz").first() {
-            let w = attr(sz, "w:w").and_then(|v| v.parse::<f32>().ok()).unwrap_or(11906.0) / 20.0;
-            let h = attr(sz, "w:h").and_then(|v| v.parse::<f32>().ok()).unwrap_or(16838.0) / 20.0;
+    if let Some(sp) = body.descendants().filter(|n| named(*n, "sectPr")).last() {
+        if let Some(sz) = find(sp, "pgSz") {
+            let w = attr(sz, "w").and_then(|v| v.parse::<f32>().ok()).unwrap_or(11906.0) / 20.0;
+            let h = attr(sz, "h").and_then(|v| v.parse::<f32>().ok()).unwrap_or(16838.0) / 20.0;
             d.page.landscape = w > h;
             let (a, b) = (w.min(h), w.max(h));
             d.page.paper = if (a - 612.0).abs() < 8.0 {
@@ -605,15 +537,12 @@ pub fn read(bytes: &[u8]) -> Result<Doc, String> {
                 Paper::A4
             };
         }
-        if let Some(m) = elements(sp, "w:pgMar").first() {
+        if let Some(m) = find(sp, "pgMar") {
             let g = |k: &str| attr(m, k).and_then(|v| v.parse::<f32>().ok()).map(|v| v / 20.0);
-            d.page.margins =
-                [g("w:top").unwrap_or(72.0), g("w:right").unwrap_or(72.0), g("w:bottom").unwrap_or(72.0), g("w:left").unwrap_or(72.0)];
+            d.page.margins = [g("top").unwrap_or(72.0), g("right").unwrap_or(72.0), g("bottom").unwrap_or(72.0), g("left").unwrap_or(72.0)];
         }
     }
-    let text_of = |x: &str| {
-        elements(x, "w:t").iter().map(|t| unesc(t.split_once('>').map_or("", |s| s.1).trim_end_matches("</w:t>"))).collect::<String>()
-    };
+    let text_of = |x: &str| parse(x).map_or(String::new(), |doc| outer(doc.root(), "t").iter().map(|t| t.text().unwrap_or("")).collect());
     if let Some(h) = get(&mut z, "word/header1.xml") {
         d.header = text_of(&h);
     }
