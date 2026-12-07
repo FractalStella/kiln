@@ -214,25 +214,8 @@ pub fn files(folder: &Path) -> Vec<(SystemTime, PathBuf, &'static suite::Module)
 
 static OPEN: std::sync::Mutex<(Option<PathBuf>, Vec<PathBuf>)> = std::sync::Mutex::new((None, Vec::new()));
 pub fn announce(ws: &Workspace) {
-    let mut changed = None;
     if let Ok(mut o) = OPEN.lock() {
-        if o.0 != ws.current {
-            changed = ws.current.clone();
-        }
         *o = (ws.current.clone(), ws.projects.iter().map(|p| p.folder.clone()).collect());
-    }
-    if let Some(folder) = changed {
-        if !cfg!(test) {
-            std::thread::spawn(move || {
-                let n = crate::export::refresh_fx_scripts(&folder);
-                if n > 0 {
-                    crate::tabs::notify(
-                        crate::tabs::Level::Info,
-                        crate::pl(format!("Updated {n} old Kiln effect script(s) in this project")),
-                    );
-                }
-            });
-        }
     }
 }
 pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {

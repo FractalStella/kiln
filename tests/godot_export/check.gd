@@ -150,8 +150,17 @@ func check_level(path: String, env: bool) -> void:
 			fail(path + " fog wall height falloff did not reach Godot")
 	if bodies < 4:
 		fail(path + " expected at least 4 static bodies, got %d" % bodies)
-	if root.get_script() == null:
-		fail(path + " root is missing kiln_fx.gd for its sounds")
+	# Sounds placed on clips become audio tracks when Kiln's engine imports the .glb (KilnSounds, godot/patches/kiln/kiln_gltf.h).
+	var sounds := false
+	var ap := find(root, "AnimationPlayer") as AnimationPlayer
+	if ap != null:
+		for clip in ap.get_animation_list():
+			var a := ap.get_animation(clip)
+			for t in a.get_track_count():
+				if a.track_get_type(t) == Animation.TYPE_AUDIO:
+					sounds = true
+	if not sounds:
+		fail(path + " has no audio track for its sounds")
 	root.free()
 
 # Scenes in the running tree, so their scripts actually execute (load errors alone would miss runtime mistakes).

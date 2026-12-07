@@ -22,9 +22,7 @@ pub use frames::{
 mod godot_out;
 #[allow(unused_imports)]
 use godot_out::*;
-pub use godot_out::{
-    KILN_FX_SCRIPT, glb_has_fx, glb_needs_script, godot_scene, refresh_fx_scripts, res_path, rig_import_cleared, sfx_files,
-};
+pub use godot_out::{godot_scene, res_path, rig_import_cleared, sfx_files};
 
 fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
     Ok(crate::util::imgfmt::png_small(w, h, rgba)?)
@@ -203,7 +201,3 @@ use crc32fast::hash as crc32;
 #[cfg(test)]
 #[path = "../../tests/unit/formats/export/deform_godot.rs"]
 pub(crate) mod deform_godot;
-
-#[cfg(test)]
-#[path = "../../tests/unit/formats/export/fx_script_tests.rs"]
-mod fx_script_tests;

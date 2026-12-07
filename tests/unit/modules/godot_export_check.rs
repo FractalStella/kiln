@@ -381,10 +381,7 @@ fn dump_godot_exports() {
     for t in TEMPLATES {
         let it = FxItem::new(1, t.id);
         put(&format!("fx/{}.gdshader", t.id), lang::godot_shader(t, &it, "check").as_bytes());
-        put(&format!("fx/pass_{}.gdshader", t.id), lang::godot_pass(t, &it, "check").as_bytes());
     }
-    put("fx/group_normal.gdshader", lang::godot_group_pass(0.6, 0, false, None, "check").as_bytes());
-    put("fx/group_masked.gdshader", lang::godot_group_pass(1.0, 3, true, Some(1), "check").as_bytes());
     let mut st = FxStack::new("Stack");
     for (i, t) in TEMPLATES.iter().take(3).enumerate() {
         st.items.push(FxItem::new(i as u32 + 1, t.id));
@@ -394,13 +391,12 @@ fn dump_godot_exports() {
     }
     let lobby = glb::godot_bundle(&s, &shared, "res://rig").unwrap().into_iter().find(|f| f.0.ends_with(".glb")).unwrap().1;
     put("rig/m.glb", &lobby);
-    put("rig/kiln_fx.gd", crate::export::KILN_FX_SCRIPT.as_bytes());
     for (n, f) in glb::godot_bundle(&s, &shared, "res://rig").unwrap() {
         if n.contains("_sfx/") {
             put(&format!("rig/{n}"), &f);
         }
     }
-    put("rig/m.tscn", crate::export::godot_scene("m.glb", "res://rig", true).as_bytes());
+    put("rig/m.tscn", crate::export::godot_scene("m.glb", "res://rig").as_bytes());
     put("sheet/walk.png", &crate::tabs::library::export::png_bytes(4, 4, &px));
     put("sheet/walk.tres", crate::export::sprite_frames_tres("walk", 2, 2, 2, 2, 12.0, true).as_bytes());
     put("sheet/walk_film.tres", crate::export::sprite_frames_tres("walk", 2, 2, 2, 2, 23.976, false).as_bytes());

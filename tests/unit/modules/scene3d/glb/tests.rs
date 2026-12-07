@@ -34,17 +34,16 @@ fn bundle_carries_clip_sounds() {
     s.anims.push(a);
     let files = godot_bundle(&s, &sh, "res://levels/lvl").unwrap();
     let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect();
-    assert!(names.contains(&"kiln_fx.gd") && names.iter().any(|n| n.starts_with("lvl_sfx/door_")), "{names:?}");
-    let tscn = String::from_utf8(files.iter().find(|f| f.0 == "lvl.tscn").unwrap().1.clone()).unwrap();
-    assert!(tscn.contains("script = ExtResource(\"s\")") && tscn.contains("res://levels/lvl/kiln_fx.gd"));
-    assert!(crate::export::glb_needs_script(&files[0].1));
+    // The sounds ship as files plus a Kiln_SFX node in the .glb; Kiln's engine turns them into audio tracks on import.
+    assert!(!names.contains(&"kiln_fx.gd") && names.iter().any(|n| n.starts_with("lvl_sfx/door_")), "{names:?}");
+    assert!(String::from_utf8_lossy(&files[0].1).contains("kiln_sfx"));
     {
         let o = s.obj_mut(id).unwrap();
         o.collision = Collision::Trimesh;
     }
     let plain = export_glb_plain(&s, &sh).unwrap();
     let txt = String::from_utf8_lossy(&plain);
-    assert!(!crate::export::glb_needs_script(&plain), "kiln markers");
+    assert!(!txt.contains("kiln_sfx") && !txt.contains("kiln_fx"), "kiln markers");
     assert!(!txt.contains("-col"), "col hint");
     assert!(!txt.contains("-loop"), "loop hint");
 }

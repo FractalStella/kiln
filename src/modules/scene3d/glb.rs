@@ -1039,9 +1039,9 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     }
     files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
     let sfx = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)).map(|t| t.1);
+    // The sounds become audio tracks when Kiln's engine imports the .glb (godot/patches/kiln/kiln_gltf.h).
     if let Some(sf) = &sfx {
         files.extend(sf.iter().cloned());
-        files.push(("kiln_fx.gd".into(), crate::export::KILN_FX_SCRIPT.as_bytes().to_vec()));
     }
     let mut ext = vec![format!("[ext_resource type=\"PackedScene\" path=\"{res}/{base}.glb\" id=\"1\"]")];
     if scene.export_env {
@@ -1052,13 +1052,9 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
         mat_ids.insert(m.id, format!("m{i}"));
         ext.push(format!("[ext_resource type=\"Material\" path=\"{res}/materials/{}.tres\" id=\"m{i}\"]", mstem[&m.id]));
     }
-    if sfx.is_some() {
-        ext.push(format!("[ext_resource type=\"Script\" path=\"{res}/kiln_fx.gd\" id=\"s\"]"));
-    }
     let e = &scene.env;
     let mut nodes = format!(
-        "[node name=\"{base}\" type=\"Node3D\"]\n{}\n[node name=\"Level\" parent=\".\"{} instance=ExtResource(\"1\")]\n",
-        if sfx.is_some() { "script = ExtResource(\"s\")\n" } else { "" },
+        "[node name=\"{base}\" type=\"Node3D\"]\n\n[node name=\"Level\" parent=\".\"{} instance=ExtResource(\"1\")]\n",
         if full.nav.is_some() { " groups=[\"kiln_nav\"]" } else { "" }
     );
     let (mut overridden, mut editable) = (false, "");

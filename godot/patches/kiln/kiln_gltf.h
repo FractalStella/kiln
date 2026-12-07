@@ -1,30 +1,131 @@
 #pragma once
 
-// Importing Rig 2D characters (.glb): what godot/export/kiln_rig_import.gd did per file, now built in.
-// Editor-only, so it adds nothing to exported games.
+// Importing Kiln .glb files: the Rig 2D fixes (was godot/export/kiln_rig_import.gd) and the sounds placed on clips
+// (was played at runtime by godot/export/kiln_fx.gd). Editor-only, so it adds nothing to exported games.
 #ifdef TOOLS_ENABLED
 
+#include "core/io/resource_loader.h"
+#include "core/math/math_funcs.h"
 #include "core/object/class_db.h"
 #include "editor/import/3d/resource_importer_scene.h"
 #include "modules/gltf/extensions/gltf_document_extension.h"
 #include "modules/gltf/gltf_document.h"
 #include "scene/3d/camera_3d.h"
 #include "scene/3d/mesh_instance_3d.h"
+#include "scene/audio/audio_stream_player.h"
 #include "scene/animation/animation_player.h"
 #include "scene/resources/material.h"
+#include "servers/audio/audio_stream.h"
 
-// Marks a scene that came from a Rig 2D .glb (asset extras {"kiln": "rig2d"}), so KilnRigImport only touches those.
+// Marks scenes from Kiln .glb files: kiln_rig2d for Rig 2D characters (asset extras {"kiln": "rig2d"}), so KilnRigImport
+// only touches those, and kiln_base_path (the .glb's folder) so KilnSounds can find the sound files.
 class KilnGltfMark : public GLTFDocumentExtension {
 	GDCLASS(KilnGltfMark, GLTFDocumentExtension);
 
 public:
 	Error import_post(Ref<GLTFState> p_state, Node *p_root) override {
 		Dictionary asset = p_state->get_json().get("asset", Dictionary());
+		if (p_root == nullptr || String(asset.get("generator", "")) != "Kiln") {
+			return OK;
+		}
+		p_root->set_meta("kiln_base_path", p_state->get_base_path());
 		Dictionary extras = asset.get("extras", Dictionary());
-		if (p_root && String(extras.get("kiln", "")) == "rig2d") {
+		if (String(extras.get("kiln", "")) == "rig2d") {
 			p_root->set_meta("kiln_rig2d", true);
 		}
 		return OK;
+	}
+};
+
+// Sounds placed on clips in Rig 2D or Model travel in a "Kiln_SFX" node's extras
+// ({"kiln_sfx": {"folder": ..., "clips": {clip: [{"file", "t", "vol", "pitch", "rand"}]}}}). They become Godot audio tracks
+// on the clips, played by one AudioStreamPlayer per volume and pitch; random pitch uses AudioStreamRandomizer.
+// Runs before KilnRigImport, which renames "-once" clips.
+class KilnSounds : public EditorScenePostImportPlugin {
+	GDCLASS(KilnSounds, EditorScenePostImportPlugin);
+
+	static Ref<Animation> clip_named(AnimationPlayer *p_player, const String &p_clip) {
+		List<StringName> libraries;
+		p_player->get_animation_library_list(&libraries);
+		for (const StringName &library_name : libraries) {
+			Ref<AnimationLibrary> library = p_player->get_animation_library(library_name);
+			// Godot's importer drops a "-loop" suffix from the clip's name.
+			for (const String &name : { p_clip, p_clip.trim_suffix("-loop").trim_suffix("_loop") }) {
+				if (library->has_animation(name)) {
+					return library->get_animation(name);
+				}
+			}
+		}
+		return Ref<Animation>();
+	}
+
+public:
+	void post_process(Node *p_scene, const HashMap<StringName, Variant> &p_options) override {
+		if (p_scene == nullptr || !p_scene->has_meta("kiln_base_path")) {
+			return;
+		}
+		const String base = p_scene->get_meta("kiln_base_path");
+		p_scene->remove_meta("kiln_base_path");
+		Node *holder = p_scene->find_child("Kiln_SFX", true, false);
+		if (holder == nullptr || !holder->has_meta("extras")) {
+			return;
+		}
+		const Dictionary extras = holder->get_meta("extras");
+		const Dictionary info = extras.get("kiln_sfx", Dictionary());
+		const Dictionary clips = info.get("clips", Dictionary());
+		const String folder = base.path_join(String(info.get("folder", "")));
+		holder->get_parent()->remove_child(holder);
+		memdelete(holder);
+		const TypedArray<Node> players = p_scene->find_children("*", "AnimationPlayer", true, false);
+		AnimationPlayer *player = players.is_empty() ? nullptr : Object::cast_to<AnimationPlayer>((Object *)players[0]);
+		Node *root = player ? player->get_node_or_null(player->get_root_node()) : nullptr;
+		if (root == nullptr) {
+			return;
+		}
+		HashMap<String, AudioStreamPlayer *> voices;
+		for (const Variant &clip : clips.keys()) {
+			Ref<Animation> animation = clip_named(player, clip);
+			if (animation.is_null()) {
+				continue;
+			}
+			const Array entries = clips[clip];
+			for (const Variant &entry_variant : entries) {
+				const Dictionary entry = entry_variant;
+				const String path = folder.path_join(String(entry.get("file", "")));
+				Ref<AudioStream> stream = ResourceLoader::load(path);
+				if (stream.is_null()) {
+					WARN_PRINT("Kiln: sound file missing: " + path);
+					continue;
+				}
+				const float volume = entry.get("vol", 1.0);
+				const float pitch = entry.get("pitch", 0.0);
+				const float random = entry.get("rand", 0.0);
+				if (random > 0.0f) {
+					Ref<AudioStreamRandomizer> randomizer;
+					randomizer.instantiate();
+					randomizer->add_stream(-1, stream);
+					randomizer->set_random_pitch_semitones(random);
+					stream = randomizer;
+				}
+				const String key = vformat("%f|%f", volume, pitch);
+				if (!voices.has(key)) {
+					AudioStreamPlayer *voice = memnew(AudioStreamPlayer);
+					voice->set_name(vformat("KilnSound%d", voices.size() + 1));
+					voice->set_volume_db(Math::linear_to_db(MAX(volume, 0.0001f)));
+					voice->set_pitch_scale(Math::pow(2.0f, pitch / 12.0f));
+					p_scene->add_child(voice);
+					voice->set_owner(p_scene);
+					voices.insert(key, voice);
+				}
+				const NodePath target = root->get_path_to(voices[key]);
+				int track = animation->find_track(target, Animation::TYPE_AUDIO);
+				if (track < 0) {
+					track = animation->add_track(Animation::TYPE_AUDIO);
+					animation->track_set_path(track, target);
+				}
+				animation->audio_track_insert_key(track, float(entry.get("t", 0.0)), stream);
+			}
+		}
 	}
 };
 
@@ -183,7 +284,10 @@ public:
 inline void kiln_register_gltf() {
 	ClassDB::register_class<KilnGltfMark>();
 	ClassDB::register_class<KilnRigImport>();
+	ClassDB::register_class<KilnSounds>();
 	GLTFDocument::register_gltf_document_extension(Ref<GLTFDocumentExtension>(memnew(KilnGltfMark)));
+	// Sounds first: they look clips up by their exported names, before KilnRigImport renames "-once" clips.
+	ResourceImporterScene::add_post_importer_plugin(Ref<EditorScenePostImportPlugin>(memnew(KilnSounds)));
 	ResourceImporterScene::add_post_importer_plugin(Ref<EditorScenePostImportPlugin>(memnew(KilnRigImport)));
 }
 

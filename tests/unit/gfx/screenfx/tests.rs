@@ -269,17 +269,6 @@ fn dump_godot_shaders() {
         std::fs::write(format!("{dir}/{}.gdshader", t.id), lang::godot_shader(t, &FxItem::new(1, t.id), "check")).unwrap();
     }
 }
-#[test]
-#[ignore]
-fn dump_passes() {
-    let Ok(dir) = crate::dev_env("KILN_FX_DUMP") else { return };
-    for t in TEMPLATES {
-        let it = FxItem::new(1, t.id);
-        std::fs::write(format!("{dir}/pass_{}.gdshader", t.id), lang::godot_pass(t, &it, "check")).unwrap();
-    }
-    std::fs::write(format!("{dir}/group_normal.gdshader"), lang::godot_group_pass(0.6, 0, false, None, "check")).unwrap();
-    std::fs::write(format!("{dir}/group_masked.gdshader"), lang::godot_group_pass(1.0, 3, true, Some(1), "check")).unwrap();
-}
 pub fn test_gpu() -> Option<crate::gpu::Gpu> {
     let instance = eframe::wgpu::Instance::new(eframe::wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster_block(instance.request_adapter(&Default::default())).ok()?;

@@ -1962,10 +1962,6 @@ impl Rig2d {
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) {
                 Ok((name, bytes, note)) => {
                     let mut files = vec![(name.clone(), bytes)];
-                    let fx = export::glb_needs_script(&files[0].1);
-                    if fx {
-                        files.push(("kiln_fx.gd".to_string(), export::KILN_FX_SCRIPT.as_bytes().to_vec()));
-                    }
                     files.extend(export::sfx_files(doc));
                     if self.export_rx.is_none() {
                         if let Some(ctx) = self.ectx.clone() {
@@ -1983,7 +1979,7 @@ impl Rig2d {
                                 }
                                 files.push((
                                     format!("{}.tscn", name.trim_end_matches(".glb")),
-                                    export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes(),
+                                    export::godot_scene(&name, &export::res_path(&dir)).into_bytes(),
                                 ));
                                 let imp = dir.join(format!("{name}.import"));
                                 if let Some(t) = export::rig_import_cleared(std::fs::read_to_string(&imp).ok().as_deref()) {

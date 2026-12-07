@@ -97,17 +97,13 @@ fn write_godot_fixture() {
     eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
     let stem = crate::dev_env("KILN_NAME").unwrap_or("rig".into());
     let res = crate::dev_env("KILN_RES").unwrap_or("res://".into());
-    let fx = crate::export::glb_needs_script(&bytes);
     std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
     for (n, b) in crate::export::sfx_files(&doc) {
         let p = std::path::Path::new(&out).join(n);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, b).unwrap();
     }
-    if fx {
-        std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap();
-    }
-    std::fs::write(format!("{out}/{stem}.tscn"), crate::export::godot_scene(&format!("{stem}.glb"), &res, fx)).unwrap();
+    std::fs::write(format!("{out}/{stem}.tscn"), crate::export::godot_scene(&format!("{stem}.glb"), &res)).unwrap();
     {
         let (w, h) = (1130u32, 665u32);
         let k = w as f32 / doc.width as f32;
@@ -121,5 +117,5 @@ fn write_godot_fixture() {
         image::codecs::png::PngEncoder::new(&mut o).write_image(&px, w, h, image::ExtendedColorType::Rgba8).unwrap();
         std::fs::write(format!("{out}/kiln.png"), o).unwrap();
     }
-    eprintln!("canvas {}x{} fx={fx}", doc.width, doc.height);
+    eprintln!("canvas {}x{}", doc.width, doc.height);
 }

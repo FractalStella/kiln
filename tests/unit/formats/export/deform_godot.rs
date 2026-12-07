@@ -96,15 +96,11 @@ fn export_rig_file() {
     let dir = std::path::Path::new(&out);
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(dir.join(&name), &bytes).unwrap();
-    let fx = crate::export::glb_needs_script(&bytes);
     std::fs::write(
         dir.join(format!("{}.tscn", name.trim_end_matches(".glb"))),
-        crate::export::godot_scene(&name, &crate::export::res_path(dir), fx),
+        crate::export::godot_scene(&name, &crate::export::res_path(dir)),
     )
     .unwrap();
-    if fx {
-        std::fs::write(dir.join("kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap();
-    }
     println!("wrote {name} - {note}");
 }
 #[test]
