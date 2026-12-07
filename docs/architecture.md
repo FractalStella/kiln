@@ -1,6 +1,6 @@
 # Architecture: target layout and merge list (review 2026-12-05)
 
-Today's layout is described in the root `ARCHITECTURE.md`; this note is only the target and the merge list. When a step is done, update the root file and delete the step here.
+"Today" describes the code as it is; the target tree and the merge list are the plan. When a step is done, update "Today" and delete the step.
 
 Goal: merge all code that does the same thing (example: Code module vs code editing in Forge) and split the source by what it does (generic UI, code, art, 3D...). Tasks for this live in docs/status/tasks.md; this note is the map. Numbers are line counts at 71e34cd (325k lines, 265k of them in `src/modules`).
 
@@ -10,7 +10,10 @@ Why Rust: Kiln's tools are native Rust (eframe/egui + wgpu), not Godot; the web 
 Two layers only.
 - **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
 - **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
-- Today's shared engines: one IDE core `src/lang/ide` for Code and Forge, one 2D canvas `src/ui/canvas2d`, one 3D base `src/gfx/gfx3d`. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
+- Today's shared engines:
+  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code`) and Forge's script editor (`src/modules/engine/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
+  - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
+  - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/modules/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
 - UI widgets live in `src/ui/theme/` and `src/ui/forge_ui.rs`: use them, never build a new one for the same thing.
 - Split the biggest source files while reworking each module, so a search or a read costs less.
@@ -33,6 +36,32 @@ Two layers only.
 - `tools/`: scripts (docs/tools.md).
 - `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, release.yml is manual-only for now.
 - Generated at build time, never in git (the build script in build/, OUT_DIR): Godot's API lists and class reference, the Godot settings table, Forge's node icon atlas, the credits, the app PNG and ICO.
+
+## Today
+- One crate: the library `src/lib.rs` and the program `src/main.rs`.
+- `src/app/shell.rs` owns the window, the open project, the tab strip, undo and saving.
+- Every module screen implements `Tab` (`src/modules/mod.rs`): `id`, `title` and `ui` are required; the rest have defaults (save and load, undo, opening files, commands, examples).
+- `src/app/suite.rs` lists the modules on the home wall and which tabs each one opens.
+- Tabs get a `TabCtx` (`cx.shared` is the shared library); how they talk to each other: Rule above. A `.kiln` project: comment on `project::write_zip`.
+- Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
+- Undo has two kinds: a tab with `shell_undo() == true` uses the shell's snapshots (`undo_entries` / `undo_restore`); the others keep their own history and answer `undo_step`.
+- The engine (`src/modules/engine.rs`, `src/modules/engine/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `engine/patches/`, rebuilt with tools/build_engine.sh.
+- Adding a module touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`; plus its note in docs/vault/Modules/. (Too many: the redo should make a module register in one place.)
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`); the 2D rig runtime (`crate::doc`, `crate::model`, `crate::rig`) lives in `modules/rig2d/`.
+
+| `src/` folder | Holds |
+|---|---|
+| `app/` | the shell, home wall, module list, wallpaper and loading screens |
+| `modules/` | the module screens |
+| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names |
+| `project/` | the project file, workspace, team, automatic export |
+| `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
+| `gfx/` | GPU passes, screen effects, generated textures |
+| `audio/` | sound synthesis |
+| `lang/` | the Ember language and script checking |
+| `services/` | the `--serve` server, optional C# |
+| `platform/` | operating system and network: commands, secrets, updates, ffmpeg |
+| `util/` | small helpers with no interface: geometry, image formats, text, files |
 
 ## Target tree
 ```
