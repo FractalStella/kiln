@@ -21,12 +21,14 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
 | flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build script credits) |
 | getrandom | 0.3 | MIT/Apache-2.0 | OS random numbers | random ids and seeds |
+| gif | 0.13 | MIT/Apache-2.0 | GIF writer | animated GIF export of textures (Kiln keeps its own colour reduction and frame cropping) |
 | gilrs | 0.11 | Apache-2.0/MIT | gamepad input | gamepads (Forge) |
 | git2 | 0.20 | MIT/Apache-2.0 | git library (libgit2 bindings) | git inside Kiln (Git Tracker, project merges) |
 | glam | 0.34 | MIT/Apache-2.0 | vector and matrix maths | 3D maths |
 | gltf | 1.4 | MIT/Apache-2.0 | glTF 3D model reader | reads glTF/GLB models |
 | image | 0.25 | MIT/Apache-2.0 | picture decoding and encoding | reads and writes pictures |
 | md5 | 0.7 | Apache-2.0/MIT | MD5 hashing | file hashes (web export, Forge assets) |
+| png | 0.18 | MIT/Apache-2.0 | PNG and APNG writer | animated PNG export of textures |
 | portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
 | rayon | 1.12 | MIT/Apache-2.0 | parallel processing | runs work on several cores |
 | regex | 1.13 | MIT/Apache-2.0 | regular expressions | find and replace in the code editor; matching engine messages |
