@@ -366,16 +366,9 @@ pub fn built(id: &str) -> bool {
         id => MODULES.iter().any(|m| m.id == id),
     }
 }
-pub fn renamed(id: &str) -> &str {
-    match id {
-        "foley" | "sfx" => "audio",
-        "animate" | "pose" | "rooms" => "model",
-        other => other,
-    }
-}
+// A module by its own id, or by the id of one of its tabs (pose and rooms are tabs of Model, foley of Audio).
 pub fn module(id: &str) -> Option<&'static Module> {
-    let id = renamed(id);
-    MODULES.iter().find(|m| m.id == id).or_else(|| INSTANCES.lock().ok().and_then(|v| v.iter().find(|m| m.id == id).copied()))
+    MODULES.iter().find(|m| m.id == id).or_else(|| MODULES.iter().find(|m| m.tabs.contains(&id))).or_else(|| INSTANCES.lock().ok().and_then(|v| v.iter().find(|m| m.id == id).copied()))
 }
 static INSTANCES: std::sync::Mutex<Vec<&'static Module>> = std::sync::Mutex::new(Vec::new());
 pub fn register_instance(m: &'static Module) {

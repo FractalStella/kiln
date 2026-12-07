@@ -409,70 +409,8 @@ impl Shell {
         if let Some(d) = &data_dir {
             migrate_separate_programs(d, &mut prefs);
         }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs] {
-            if let Some(k) = list.iter().position(|w| w == "build") {
-                list.splice(k..=k, ["model".to_string(), "level".to_string()]);
-            }
-        }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs] {
-            let mut seen = std::collections::HashSet::new();
-            for id in list.iter_mut() {
-                *id = suite::renamed(id).to_string();
-            }
-            list.retain(|id| seen.insert(id.clone()));
-        }
-        for id in prefs.popped.iter_mut() {
-            *id = suite::renamed(id).to_string();
-        }
         for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
             list.retain(|id| !suite::is_panel(id));
-        }
-        if let Some(r) = prefs.recent_by.remove("animate") {
-            let list = prefs.recent_by.entry("model".into()).or_default();
-            for p in r {
-                if !list.contains(&p) {
-                    list.push(p);
-                }
-            }
-            list.truncate(RECENT_MAX);
-        }
-        if let Some(l) = prefs.last_by.remove("animate") {
-            prefs.last_by.entry("model".into()).or_insert(l);
-        }
-        if let Some(pins) = &mut prefs.pins {
-            let mut seen = std::collections::HashSet::new();
-            for id in pins.iter_mut() {
-                *id = suite::renamed(id).to_string();
-            }
-            pins.retain(|id| seen.insert(id.clone()));
-        }
-        for old in ["pose", "rooms"] {
-            if let Some(r) = prefs.recent_by.remove(old) {
-                let list = prefs.recent_by.entry("model".into()).or_default();
-                for p in r {
-                    if !list.contains(&p) {
-                        list.push(p);
-                    }
-                }
-                list.truncate(RECENT_MAX);
-            }
-            if let Some(l) = prefs.last_by.remove(old) {
-                prefs.last_by.entry("model".into()).or_insert(l);
-            }
-        }
-        for old in ["foley", "sfx"] {
-            if let Some(r) = prefs.recent_by.remove(old) {
-                prefs.recent_by.entry("audio".into()).or_default().extend(r);
-            }
-            if let Some(l) = prefs.last_by.remove(old) {
-                prefs.last_by.entry("audio".into()).or_insert(l);
-            }
-        }
-        if let Some(r) = prefs.recent_by.remove("build") {
-            prefs.recent_by.entry("level".into()).or_insert(r);
-        }
-        if let Some(l) = prefs.last_by.remove("build") {
-            prefs.last_by.entry("level".into()).or_insert(l);
         }
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
