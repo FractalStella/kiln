@@ -609,7 +609,8 @@ impl Animator {
                 changed = true;
             }
             let source = self.sel.objs.iter().copied().find(|o| *o != id);
-            if crate::theme::btn(ui, "Add a driver").on_hover_text("Select the source object too (Shift+click) to start from it").clicked() {
+            if crate::theme::btn(ui, "Add a driver").on_hover_text("Select the source object too (Shift+click) to start from it").clicked()
+            {
                 let source = source.unwrap_or(id);
                 let slot = real.obj(id).and_then(|o| o.morphs.first()).map_or(Slot::Pos(1), |m| Slot::Morph(m.name.clone()));
                 let formula = if matches!(slot, Slot::Morph(_)) { "clamp(x/90, 0, 1)" } else { "x" };

@@ -66,7 +66,7 @@ fn write(f: &Path, team: &Team) -> Result<(), String> {
     if let Some(d) = f.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    crate::project::write_bytes_atomic(f, &serde_json::to_vec_pretty(team).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::files::save_file(f, &serde_json::to_vec_pretty(team).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 pub fn identity() -> Option<Member> {
@@ -93,7 +93,7 @@ pub fn set_identity(me: Option<&Member>) -> Result<(), String> {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let bytes = serde_json::to_vec_pretty(&me.cloned().unwrap_or_default()).map_err(|e| e.to_string())?;
-    crate::project::write_bytes_atomic(&f, &bytes).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(&f, &bytes).map_err(|e| e.to_string())?;
     forget();
     Ok(())
 }

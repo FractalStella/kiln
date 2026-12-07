@@ -68,7 +68,11 @@ pub fn step(t: &mut Target, q: &Query, back: bool) {
         return;
     }
     let at = *t.cursor;
-    let pick = if back { hits.iter().rev().find(|h| h.0 < at.saturating_sub(1)).or(hits.last()) } else { hits.iter().find(|h| h.0 > at).or(hits.first()) };
+    let pick = if back {
+        hits.iter().rev().find(|h| h.0 < at.saturating_sub(1)).or(hits.last())
+    } else {
+        hits.iter().find(|h| h.0 > at).or(hits.first())
+    };
     if let Some(&(a, b)) = pick {
         *t.cursor = a;
         *t.goto = Some(super::text::line_col(t.text, a));
@@ -80,7 +84,11 @@ fn replace_one(t: &mut Target, q: &Query) {
     let hits = find_all(t.text, q);
     if let Some(&(a, b)) = hits.iter().find(|h| h.0 >= *t.cursor).or(hits.first()) {
         let piece: String = t.text.chars().skip(a).take(b - a).collect();
-        let with = if q.regex { pattern(q).map(|re| re.replace(&piece, q.with.as_str()).into_owned()).unwrap_or_default() } else { q.with.clone() };
+        let with = if q.regex {
+            pattern(q).map(|re| re.replace(&piece, q.with.as_str()).into_owned()).unwrap_or_default()
+        } else {
+            q.with.clone()
+        };
         super::text::splice(t.text, a, b, &with);
         *t.cursor = a + with.chars().count();
     }
@@ -93,7 +101,11 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
     let (mut close, mut next, mut one, mut every) = (false, None::<bool>, false, false);
     let count = find_all(t.text, &fb.q).len();
     ui.horizontal(|ui| {
-        let r = ui.add(egui::TextEdit::singleline(&mut fb.q.text).desired_width(240.0).id(id).hint_text(if fb.line_mode { ":line" } else { "Find" }));
+        let r = ui.add(egui::TextEdit::singleline(&mut fb.q.text).desired_width(240.0).id(id).hint_text(if fb.line_mode {
+            ":line"
+        } else {
+            "Find"
+        }));
         if fb.focus || (!r.has_focus() && !r.lost_focus() && ui.memory(|m| m.focused().is_none())) {
             r.request_focus();
             fb.focus = false;

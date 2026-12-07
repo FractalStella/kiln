@@ -1,0 +1,18 @@
+Kiln includes the following third-party software and fonts. Thanks to their authors.
+
+FONTS
+=====
+Inter, Chakra Petch and JetBrains Mono, SIL Open Font License 1.1
+
+ICONS
+=====
+The node, file and tool icons in the Engine tab come from the Godot editor icon set, Creative Commons Attribution 4.0 (c) Godot Engine contributors, https://godotengine.org/license
+
+GAME ENGINE
+===========
+Godot Engine 4.7, MIT License. Copyright (c) 2014-present Godot Engine contributors. Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. Runs inside Kiln's Engine module (https://godotengine.org). Its own bundled third-party notices ship with the engine (Godot: Help > Copyright / COPYRIGHT.txt).
+
+3D MODELS
+=========
+Human Base Meshes v1.4.1 by Blender Studio (blender.org), CC0 1.0 Universal (public domain). Used by Pose (assets/humans).
+Universal Base Characters by Quaternius (quaternius.com), CC0 1.0 Universal (public domain). Pose's stylised figures.

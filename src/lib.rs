@@ -5,26 +5,23 @@ pub mod gfx;
 pub mod lang;
 pub mod platform;
 pub mod services;
-mod svgprev;
 pub mod ui;
-pub use app::{backdrop, examples, hearth, home, home_guide, loader, overview, shell, suite, wallpaper};
+pub use app::{backdrop, hearth, home, home_guide, loader, overview, shell, suite, wallpaper};
 pub use audio::sfx;
-pub use formats::{export, import, psd, rigasset};
+pub use formats::{export, godot_props, import, psd, rigasset};
 pub use gfx::{gpu, screenfx, texgen};
 #[cfg(feature = "m-engine")]
 pub use lang::dap;
 pub use lang::{ember, lint_worker, lsp, lsp_engine};
-pub use platform::{blender_scripts, engine_command, ffmpeg, github_login, open_target, secret, update, winsetup};
+pub use platform::{ffmpeg, github_login, open_target, quiet_command, secret, update, winsetup};
 pub use project::{auto_export, team, workspace};
-pub use services::{csharp, server, unity};
+pub use services::{csharp, server};
 #[cfg(any(feature = "accesskit", test))]
 pub use ui::a11y;
 pub use ui::{forge_ui, theme};
 pub use util::{geom, imgfmt};
-pub mod blender;
 #[path = "modules/rig2d/doc.rs"]
 pub mod doc;
-pub mod inject;
 #[path = "modules/rig2d/import_types.rs"]
 pub mod model;
 pub mod modules;
@@ -88,6 +85,8 @@ pub fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+// Dev hooks (KILN_* variables, --shot, --probe, --auto-shot) only work under `cargo test` or a `--features dev`
+// build; shipped builds ignore them. KILN_AUDIO and KILN_DATA_DIR are read directly and stay available.
 pub fn dev_env(name: &str) -> Result<String, std::env::VarError> {
     if cfg!(any(test, feature = "dev")) { std::env::var(name) } else { Err(std::env::VarError::NotPresent) }
 }

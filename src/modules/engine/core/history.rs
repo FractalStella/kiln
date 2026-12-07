@@ -202,7 +202,10 @@ impl Engine {
             {
                 let old_name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let new_name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let _ = crate::util::save_file(&new_gd, text.replace(&format!("# kiln-generated-from: {old_name}"), &format!("# kiln-generated-from: {new_name}")));
+                let _ = crate::util::files::save_file(
+                    &new_gd,
+                    text.replace(&format!("# kiln-generated-from: {old_name}"), &format!("# kiln-generated-from: {new_name}")),
+                );
                 let side = PathBuf::from(format!("{}.uid", old_gd.display()));
                 if side.exists() {
                     let _ = std::fs::rename(&side, PathBuf::from(format!("{}.uid", new_gd.display())));
@@ -316,7 +319,7 @@ impl Engine {
             self.open_files.insert(i, f);
             true
         } else {
-            crate::util::save_file(path, text).is_ok()
+            crate::util::files::save_file(path, text).is_ok()
         }
     }
 
@@ -508,7 +511,10 @@ pub(super) fn rename_csharp_class(text: &str, old: &str, new: &str) -> String {
             while let Some(at) = rest.find(old) {
                 let before_ok = rest[..at].chars().last().is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
                 let after_ok = rest[at + old.len()..].chars().next().is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
-                let is_ctor = before_ok && after_ok && rest[..at].trim_end().ends_with("public") && rest[at + old.len()..].trim_start().starts_with('(');
+                let is_ctor = before_ok
+                    && after_ok
+                    && rest[..at].trim_end().ends_with("public")
+                    && rest[at + old.len()..].trim_start().starts_with('(');
                 done.push_str(&rest[..at]);
                 done.push_str(if is_ctor { new } else { old });
                 rest = &rest[at + old.len()..];

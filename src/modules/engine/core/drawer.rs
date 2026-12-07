@@ -24,7 +24,7 @@ impl Engine {
         let width: f32 = (screen.width() * 0.62).clamp(520.0, 1100.0);
         let height: f32 = (screen.height() * 0.42).clamp(300.0, 460.0);
         let mut close = false;
-        egui::Area::new(egui::Id::new("kiln_content_drawer"))
+        egui::Area::new(egui::Id::unique("kiln_content_drawer"))
             .order(egui::Order::Foreground)
             .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -14.0))
             .show(ctx, |ui| {

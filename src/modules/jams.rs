@@ -1,10 +1,7 @@
 use crate::{
-    tabs::{
-        Level, Tab, TabCtx,
-        desk::{civil, days},
-        fd, mailbox, notify,
-    },
+    tabs::{Level, Tab, TabCtx, fd, mailbox, notify},
     theme,
+    util::time::{civil, days},
 };
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
@@ -157,13 +154,13 @@ fn store() -> Option<std::path::PathBuf> {
         .map(|d| d.join("jams"))
 }
 
-use crate::util::shared::unix_now as now;
+use crate::util::time::unix_now as now;
 fn offset() -> i64 {
     static O: OnceLock<i64> = OnceLock::new();
     *O.get_or_init(|| {
         #[cfg(unix)]
         {
-            if let Some(s) = crate::engine_command::engine_command("date")
+            if let Some(s) = crate::quiet_command::quiet_command("date")
                 .arg("+%z")
                 .output()
                 .ok()
@@ -314,7 +311,7 @@ fn pill(ui: &mut egui::Ui, text: &str, c: Color32, tip: &str) {
     let tip = if t != text { format!("{text}\n{tip}") } else { tip.to_string() };
     resp.on_hover_text(tip);
 }
-use crate::util::shared::rgb;
+use crate::ui::egui_util::rgb;
 fn focus(jams: &[Jam], t: i64) -> Option<&Jam> {
     jams.iter().filter(|j| running(j, t) && j.submitted == 0 && j.status < 3).max_by_key(|j| (j.priority, -j.end))
 }
@@ -574,7 +571,7 @@ fn fetch(url: &str) -> Result<Page, String> {
                 let r = im.to_rgba8();
                 let (w, h) = (r.width(), r.height());
                 let px = r.into_raw();
-                let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
+                let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
                 p.banner = Some((w, h, px, png));
             }
         }
@@ -622,7 +619,7 @@ impl Jams {
                 continue;
             }
             if let Some(png) = std::fs::read(dir.join(format!("img/{}.png", j.banner))).ok() {
-                if let Some((w, h, px)) = crate::project::decode_rgba(&png) {
+                if let Some((w, h, px)) = crate::imgfmt::decode_rgba(&png) {
                     self.imgs.insert(j.banner, Img { png: Arc::new(png), rgba: Arc::new(px), w, h, tex: None });
                 }
             }
@@ -1148,7 +1145,7 @@ impl Jams {
         egui::Panel::right("jams_detail").default_size(420.0).size_range(380.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let j = &mut self.doc.jams[k]; let soft = |s: &str| egui::RichText::new(s).color(theme::BONE2); let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
             if let Some(tex) = self.imgs.get(&j.banner).and_then(|m| m.tex.clone()) { let w = ui.available_width(); let sz = tex.size_vec2(); ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(w, (w * sz.y / sz.x.max(1.0)).min(170.0))).maintain_aspect_ratio(true).corner_radius(6.0)); }
-            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::new("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
+            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::unique("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
             ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if crate::theme::btn(ui, "Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
                 if crate::theme::btn(ui, "Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
                 if j.end > 0 && crate::theme::btn(ui, "Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
@@ -1509,7 +1506,7 @@ impl Tab for Jams {
             }
             if let Some((w, h, px)) = e
                 .get(&format!("img/{}.png", j.banner))
-                .and_then(|b| crate::project::decode_rgba(b).map(|d| (d, b.clone())))
+                .and_then(|b| crate::imgfmt::decode_rgba(b).map(|d| (d, b.clone())))
                 .map(|((w, h, px), png)| (w, h, (px, png)))
             {
                 self.doc.next += 1;

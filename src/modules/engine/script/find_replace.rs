@@ -151,7 +151,7 @@ impl Engine {
             for path in files {
                 let Ok(content) = std::fs::read_to_string(&path) else { continue };
                 let (edited, count) = replace_in(&content, &state.find, &state.replace, state.case, state.whole_word);
-                if count > 0 && crate::util::save_file(&path, edited).is_ok() {
+                if count > 0 && crate::util::files::save_file(&path, edited).is_ok() {
                     total += count;
                     changed += 1;
                 }

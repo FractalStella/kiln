@@ -106,6 +106,7 @@ impl Mind {
         View { org: self.org, zoom: self.zoom }
     }
     fn centre(&self) -> Pos2 {
+        // Before the board is first drawn there is no screen size: return zero, or NaN positions get saved and the file reads as damaged.
         if self.canvas.is_finite() && self.canvas.is_positive() { self.view().b(self.canvas.center()) } else { Pos2::ZERO }
     }
     fn fit(&mut self, r: Option<Rect>) {
@@ -319,7 +320,7 @@ impl Mind {
                 let mut sh = vec![egui::Shape::rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32)), 0.0, theme::INK0)];
                 sh.extend(self.shapes(&p, &v, only.as_ref(), None));
                 match render::rgba(ctx, cx.rs, sh, w, h, false)
-                    .and_then(|px| crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok())
+                    .and_then(|px| crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).ok())
                 {
                     Some(b) => fd::save_bytes(
                         || crate::tabs::fd::Dialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"),
@@ -751,7 +752,10 @@ impl Mind {
                                 self.doc.ungroup(&sel);
                             }
                             let locked = first.locked;
-                            if crate::theme::btn_any(ui, if locked { "Unlock" } else { "Lock" }).on_hover_text("Locked things cannot be moved").clicked() {
+                            if crate::theme::btn_any(ui, if locked { "Unlock" } else { "Lock" })
+                                .on_hover_text("Locked things cannot be moved")
+                                .clicked()
+                            {
                                 each(&mut self.doc, &|o| o.locked = !locked);
                             }
                             if crate::theme::btn(ui, "Duplicate   Ctrl+D").clicked() {

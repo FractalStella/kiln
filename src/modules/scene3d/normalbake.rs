@@ -5,7 +5,7 @@ use std::sync::{Arc, mpsc};
 const SIZES: [u32; 4] = [512, 1024, 2048, 4096];
 
 struct Job {
-    from: mpsc::Receiver<crate::blender::Event>,
+    from: mpsc::Receiver<crate::platform::blender::Event>,
     cancel: Arc<AtomicBool>,
     folder: std::path::PathBuf,
     low: ObjId,
@@ -113,7 +113,7 @@ pub(super) fn apply_normal_map(scene: &mut BuildScene, low: ObjId, texture: u32)
 
 impl BuildTab {
     pub(super) fn open_normal_bake(&mut self) {
-        if !crate::blender::ui::require("Baking a normal map") {
+        if !crate::platform::blender::ui::require("Baking a normal map") {
             return;
         }
         self.nbake.open = true;
@@ -128,11 +128,12 @@ impl BuildTab {
 
     fn start_normal_bake(&mut self, scene: &BuildScene, shared: &Shared) -> Result<(), String> {
         let (low, high) = self.bake_pair(scene).ok_or("Select the detailed model, then Shift+click the simple one")?;
-        let program = crate::blender::find().ok_or(crate::blender::MISSING)?;
-        if let Some(why) = crate::blender::ready_version().as_deref().and_then(crate::blender::too_old) {
+        let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING)?;
+        if let Some(why) = crate::platform::blender::ready_version().as_deref().and_then(crate::platform::blender::too_old) {
             return Err(why);
         }
-        let script = crate::blender::script("kiln_bake_normal.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+        let script =
+            crate::platform::blender::script("kiln_bake_normal.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
         if let Some(why) = scene.obj(low).and_then(|o| uv_problem(&o.mesh)) {
             return Err(why.into());
         }
@@ -145,7 +146,7 @@ impl BuildTab {
         }
         let args = vec![self.nbake.size.to_string(), self.nbake.cage.to_string(), self.nbake.reach.to_string()];
         let cancel = Arc::new(AtomicBool::new(false));
-        let from = crate::blender::run(program, script, folder.clone(), args, cancel.clone());
+        let from = crate::platform::blender::run(program, script, folder.clone(), args, cancel.clone());
         self.nbake.job = Some(Job { from, cancel, folder, low, rev });
         self.nbake.share = 0.0;
         self.nbake.status = "Starting Blender".into();
@@ -156,11 +157,11 @@ impl BuildTab {
         let Some(job) = &self.nbake.job else { return };
         let done = loop {
             match job.from.try_recv() {
-                Ok(crate::blender::Event::Progress(share, text)) => {
+                Ok(crate::platform::blender::Event::Progress(share, text)) => {
                     self.nbake.share = share;
                     self.nbake.status = text;
                 }
-                Ok(crate::blender::Event::Done(done)) => break done,
+                Ok(crate::platform::blender::Event::Done(done)) => break done,
                 Err(mpsc::TryRecvError::Empty) => {
                     ctx.request_repaint_after(std::time::Duration::from_millis(150));
                     return;
@@ -196,7 +197,7 @@ impl BuildTab {
         if !self.nbake.open {
             return;
         }
-        let found = crate::blender::ready_version();
+        let found = crate::platform::blender::ready_version();
         let pair = self.bake_pair(scene);
         let names = pair.as_ref().map(|(low, high)| (scene.obj(*low).map(|o| o.name.clone()).unwrap_or_default(), high.len()));
         let mut open = true;
@@ -204,9 +205,9 @@ impl BuildTab {
         egui::Window::new("Bake normal map").open(&mut open).collapsible(false).resizable(false).default_width(340.0).show(ctx, |ui| {
             ui.set_max_width(340.0);
             if found.is_none() {
-                ui.add(egui::Label::new(crate::blender::MISSING).wrap());
+                ui.add(egui::Label::new(crate::platform::blender::MISSING).wrap());
                 if crate::theme::btn(ui, "Set up Blender…").clicked() {
-                    crate::blender::ui::ask("Baking a normal map");
+                    crate::platform::blender::ui::ask("Baking a normal map");
                 }
                 ui.separator();
             }

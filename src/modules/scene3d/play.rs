@@ -502,10 +502,6 @@ impl BuildTab {
     }
 
     pub(super) fn run_in_godot(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
-        if crate::unity::is_unity() {
-            self.toast("Run in Godot needs the Godot export (switch the engine in Settings)");
-            return;
-        }
         let Some(dir) = scene.godot_dir.clone().filter(|d| d.is_dir()) else {
             self.toast("Export to Godot once first (Export > bundle into your Godot project), then Run in Godot");
             return;
@@ -559,7 +555,7 @@ impl BuildTab {
             return;
         }
         let scene_res = format!("{res}/{base}_play.tscn");
-        match crate::engine_command::engine_command(&exe)
+        match crate::quiet_command::quiet_command(&exe)
             .arg("--path")
             .arg(&root)
             .arg(&scene_res)
@@ -612,4 +608,4 @@ pub fn remember_godot(p: &std::path::Path) {
     }
 }
 
-const PLAYER_GD: &str = include_str!("../../../assets/godot/kiln_test_player.gd");
+const PLAYER_GD: &str = include_str!("../../../engine/export/kiln_test_player.gd");

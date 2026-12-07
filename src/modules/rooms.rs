@@ -1112,7 +1112,7 @@ impl Rooms {
                         let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2);
                         let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
                         let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-                        let b = crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+                        let b = crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
                         std::fs::write(path, b).map_err(|e| e.to_string())?;
                         let extra = if doc.guides_file {
                             let g = guide_png(&doc, w as usize, h as usize);
@@ -1120,7 +1120,7 @@ impl Rooms {
                                 "{}_guides.png",
                                 path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string())
                             ));
-                            std::fs::write(&gp, crate::project::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
+                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
                                 .map_err(|e| e.to_string())?;
                             format!(" and the guides to {}", gp.display())
                         } else {
@@ -1702,7 +1702,7 @@ impl Tab for Rooms {
             let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2);
             let Some(big) = image::RgbaImage::from_raw(w * 2, h * 2, px) else { return vec![] };
             let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-            crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default()
+            crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default()
         })]
     }
     fn id(&self) -> &'static str {
@@ -2089,8 +2089,7 @@ impl Tab for Rooms {
     fn help(&self) -> &'static str {
         "Floor plan: draw square rooms (R) or any shape (P), add doors (D) and windows (W) on walls, labelled blockout boxes (B) and connections (L). Give rooms a purpose, what the player finds and what is locked; the level check says what cannot be reached. 3D blockout shows it with prototype textures, and it saves as SVG or OBJ\nBackground shot: 3D view: drag turns and tilts, Shift / middle / right drag or Q / E raise and lower the camera, wheel goes nearer; drag the bar between plan and 3D to resize them\nThe floor plan and the finished picture; Plan, Plan + 3D and 3D (top left) switch between them\nAdd furniture: click its picture in the catalogue on the left, or drag it onto the plan or the view; windows, doors, paintings and shelves go on the nearest wall\nDrag a piece to move it (snaps to 5 cm); on the plan, drag its orange handle to turn it (15° steps, Shift for 1°)\nR / Shift+R turn 90°, arrow keys nudge (Shift for bigger steps), Ctrl+D duplicate, Del delete, Ctrl+Z / Ctrl+Shift+Z undo / redo\nIn the view, drag empty space to turn round the room and scroll to come closer (the Free camera); the presets frame the usual shots\nRender (top right) picks the size and saves the background as PNG\nWith nothing picked (Esc, or click empty floor) the right panel edits the room itself"
     }
-    #[cfg(test)]
-    fn make_example(&mut self, _cx: &mut TabCtx) {
+    fn load_example(&mut self, _cx: &mut TabCtx) {
         let square = |x: f32, y: f32, w: f32, h: f32| vec![[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
         let plan = &mut self.doc.plan;
         let start = plan.add_area(square(0.0, 0.0, 5.0, 4.0));

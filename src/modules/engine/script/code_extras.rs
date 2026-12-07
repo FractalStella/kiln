@@ -1,12 +1,12 @@
 use super::*;
 #[cfg(test)]
-use eframe::egui::FontId;
-use eframe::egui::{Rect, RichText, pos2, vec2};
-use std::collections::{BTreeMap, BTreeSet};
-#[cfg(test)]
 use crate::ui::code::carets::{Op, apply_carets};
-pub(super) use crate::ui::code::{drag::*, fold::*, outline::*, refactor::*, spelling::*};
 pub(super) use crate::ui::code::text::{convert_indent, ide_word, trim_lines};
+pub(super) use crate::ui::code::{drag::*, fold::*, outline::*, refactor::*, spelling::*};
+#[cfg(test)]
+use eframe::egui::FontId;
+use eframe::egui::RichText;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
 pub struct CodeState {
@@ -54,6 +54,7 @@ impl Engine {
         let template: String = self.xf.x.ep.prefs.external_editor.trim().to_string();
         let Some((program, args)) = external_command(&template, file, line) else { return false };
         let found = super::ide_pick::find_program(&program).unwrap_or_else(|| PathBuf::from(&program));
+        // Not quiet_command: the editor may be a terminal program that needs its console.
         match std::process::Command::new(&found).args(args).spawn() {
             Ok(mut child) => {
                 std::thread::spawn(move || {
@@ -262,10 +263,8 @@ impl Engine {
             });
         });
     }
-
 }
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/code_extras/tests.rs"]
 mod tests;
-

@@ -23,7 +23,10 @@ fn blame_text(project: &Path, file: &str) -> Result<String, String> {
             Some(hunk) if !hunk.final_commit_id().is_zero() => {
                 let sig = hunk.final_signature();
                 let (name, email) = (sig.name().unwrap_or("").to_string(), sig.email().unwrap_or("").to_string());
-                let shown = team.who(&email).or_else(|| team.who(&name)).map_or(name, |m| if m.name == team.me { "you".into() } else { m.name.clone() });
+                let shown = team
+                    .who(&email)
+                    .or_else(|| team.who(&name))
+                    .map_or(name, |m| if m.name == team.me { "you".into() } else { m.name.clone() });
                 format!("{:<14.14}", shown)
             }
             _ => format!("{:<14}", "not committed"),
@@ -38,7 +41,12 @@ impl Engine {
         let Some(project) = self.project() else { return };
         let repo_root = git2::Repository::discover(&project).ok().and_then(|r| r.workdir().map(Path::to_path_buf));
         let Some(root) = repo_root else {
-            crate::forge_ui::empty(ui, "plus", "This game is not tracked with git", "Open Git Tracker from the Kiln home to start tracking it.");
+            crate::forge_ui::empty(
+                ui,
+                "plus",
+                "This game is not tracked with git",
+                "Open Git Tracker from the Kiln home to start tracking it.",
+            );
             return;
         };
         if self.xf.x.gitv.branches_at.is_none_or(|at| at.elapsed() > Duration::from_secs(3)) {

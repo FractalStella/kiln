@@ -121,7 +121,7 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Playtest::fresh())
 }
 fn today() -> String {
-    let (y, m, d) = crate::tabs::desk::today();
+    let (y, m, d) = crate::util::time::today();
     format!("{y:04}-{m:02}-{d:02}")
 }
 fn sev_col(s: u8) -> Color32 {
@@ -177,7 +177,7 @@ impl Playtest {
         };
         self.doc.next_shot += 1;
         let n = self.doc.next_shot;
-        let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
+        let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
         self.shots.insert(n, Shot { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None });
         let slot = self.into;
         if let Some(r) = self.doc.reports.iter_mut().find(|r| r.id == id) {
@@ -210,7 +210,7 @@ impl Playtest {
         Some(id)
     }
     fn add_shot_file(&mut self, p: &std::path::Path) -> bool {
-        match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+        match std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
             Some((w, h, px)) => {
                 self.add_shot(w, h, px);
                 true
@@ -401,7 +401,7 @@ impl Playtest {
             };
             ui.add(
                 egui::TextEdit::singleline(&mut r.title)
-                    .id(egui::Id::new("playtest_title"))
+                    .id(egui::Id::unique("playtest_title"))
                     .hint_text("What happened, in a few words")
                     .desired_width(f32::INFINITY)
                     .font(egui::FontId::new(16.0, theme::semibold())),
@@ -503,7 +503,7 @@ impl Playtest {
                         });
                         ui.add(
                             egui::TextEdit::multiline(text)
-                                .id(egui::Id::new(("pt_field", id, title)))
+                                .id(egui::Id::unique(("pt_field", id, title)))
                                 .hint_text(hint)
                                 .desired_rows(rows)
                                 .desired_width(f32::INFINITY),
@@ -789,7 +789,8 @@ impl Tab for Playtest {
                 });
                 let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
                 theme::export_window(&r, |ui| {
-                    if crate::theme::btn(ui, "Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() {
+                    if crate::theme::btn(ui, "Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked()
+                    {
                         self.todo.push("md");
                         ui.close();
                     }
@@ -992,7 +993,7 @@ impl Tab for Playtest {
         self.doc = e.get("reports.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         for r in &self.doc.reports {
             for s in &r.all_pictures().collect::<Vec<_>>() {
-                if let Some((w, h, px)) = e.get(&format!("shot/{s}.png")).and_then(|b| crate::project::decode_rgba(b)) {
+                if let Some((w, h, px)) = e.get(&format!("shot/{s}.png")).and_then(|b| crate::imgfmt::decode_rgba(b)) {
                     self.shots.insert(*s, Shot { png: Arc::new(e[&format!("shot/{s}.png")].clone()), rgba: Arc::new(px), w, h, tex: None });
                 }
             }

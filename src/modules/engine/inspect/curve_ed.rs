@@ -89,7 +89,7 @@ impl Engine {
                     .collect();
                 painter.add(egui::Shape::line(shape, Stroke::new(2.0, theme::EMBER_HI)));
             }
-            let id: egui::Id = ui.id().with("curve_drag");
+            let id: egui::Id = ui.scope_id().with("curve_drag");
             let mut dragging: Option<usize> = ui.data_mut(|d| d.get_temp::<Option<usize>>(id)).flatten();
             let pointer: Option<egui::Pos2> = response.interact_pointer_pos().or(response.hover_pos());
             let near = |p: egui::Pos2| points.iter().position(|(x, y)| to_screen(*x, *y).distance(p) < 8.0);

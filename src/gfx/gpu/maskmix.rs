@@ -5,7 +5,7 @@ pub struct MaskMix {
     bgl: wgpu::BindGroupLayout,
     tmp: Option<wgpu::Texture>,
 }
-const SRC: &str = include_str!("../../../assets/shaders/maskmix.wgsl");
+const SRC: &str = include_str!("maskmix.wgsl");
 impl MaskMix {
     pub fn new(g: &Gpu) -> Self {
         let d = &g.device;

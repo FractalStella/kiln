@@ -314,7 +314,7 @@ impl<W: Write> Session<W> {
         };
         let engine = engine_binary().ok_or("The Kiln engine is not installed")?;
         let dbg = Dbg::listen(None).ok_or("Could not open the debugger port")?;
-        let mut command = crate::engine_command::engine_command(&engine);
+        let mut command = crate::quiet_command::quiet_command(&engine);
         command
             .arg("--path")
             .arg(&project)

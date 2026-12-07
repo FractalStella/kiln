@@ -104,7 +104,9 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
             "{\"sample\": {\"title\": \"Sample quest\", \"desc\": \"Shows how a quest looks\", \"steps\": [{\"id\": \"look\", \"text\": \"Look at the journal\"}]}}\n",
         ),
         "relations" => ("kiln/relations.json", "{\"sam\": {\"name\": \"Sam\", \"max\": 100}}\n"),
-        "achievements" => ("kiln/achievements.json", "[{\"id\": \"sample\", \"name\": \"First try\", \"desc\": \"Pressed the sample button\"}]\n"),
+        "achievements" => {
+            ("kiln/achievements.json", "[{\"id\": \"sample\", \"name\": \"First try\", \"desc\": \"Pressed the sample button\"}]\n")
+        }
         "puzzle" => ("kiln/puzzles.json", "{\"gems\": {\"width\": 8, \"height\": 8, \"colors\": 5, \"moves\": 20, \"target\": 600}}\n"),
         _ => return None,
     })
@@ -156,9 +158,7 @@ fn setup(kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
     match autoload {
         Some((name, file)) => {
             steps.push(format!("1. The plugin is the script res://addons/kiln_kit/{file}."));
-            steps.push(format!(
-                "2. Kiln added it as the autoload “{name}” (Project settings, Autoload), so every scene can use {name}."
-            ));
+            steps.push(format!("2. Kiln added it as the autoload “{name}” (Project settings, Autoload), so every scene can use {name}."));
         }
         None => steps.push("1. The plugin's scripts are in res://addons/kiln_kit/. Add its nodes to your own scene.".to_string()),
     }
@@ -183,9 +183,7 @@ pub(super) fn script(title: &str, about: &str, kit: &str, autoload: Option<(&str
     };
     let mut blocks = format!("\t_heading(box, \"How it is set up\")\n\t_add(box, \"{}\")\n", quoted(&setup(kit, autoload, readme)));
     if let Some((file, _)) = data(kit) {
-        blocks += &format!(
-            "\t_heading(box, \"res://{file}\")\n\t_code(box, FileAccess.get_file_as_string(\"res://{file}\"))\n"
-        );
+        blocks += &format!("\t_heading(box, \"res://{file}\")\n\t_code(box, FileAccess.get_file_as_string(\"res://{file}\"))\n");
     }
     if let Some(code) = body {
         let shown = unwrap_plugins(code).replace("_say(", "print(");
@@ -269,7 +267,13 @@ pub(super) fn write(
     let mut files = vec![
         (format!("{FOLDER}/{kit}/sample.gd"), script(title, about, kit, autoload, readme)),
         (path(kit), scene(kit)),
-        (format!("{FOLDER}/{kit}/WHAT_IS_THIS.txt"), format!("{title}: a sample scene\n\n{about}\n\nOpen sample.tscn and press Play this scene. Delete this folder whenever you like: it is not part of your game, and Kiln does not push it to git.\n"))];
+        (
+            format!("{FOLDER}/{kit}/WHAT_IS_THIS.txt"),
+            format!(
+                "{title}: a sample scene\n\n{about}\n\nOpen sample.tscn and press Play this scene. Delete this folder whenever you like: it is not part of your game, and Kiln does not push it to git.\n"
+            ),
+        ),
+    ];
     if let Some((name, text)) = data(kit) {
         files.push((name.to_string(), text.to_string()));
     }

@@ -3,8 +3,6 @@ use crate::gfx::gfx3d::camera::Cam;
 use glam::{Vec2, Vec3};
 use serde_json::{Value, json};
 
-const NEAR: f32 = 0.05;
-const ORTHO_BACKOFF: f32 = 2000.0;
 const ORTHO_SIZE: f32 = 1.53;
 const RING_POINTS: usize = 49;
 const RING_PIXELS: f32 = 70.0;

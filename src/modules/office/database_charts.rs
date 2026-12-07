@@ -185,7 +185,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
         }
     }
     if let Some(tip) = tip {
-        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::new("db_chart_tip"), egui::PopupAnchor::Pointer)
+        egui::Tooltip::always_open(ui.ctx().clone(), ui.layer_id(), egui::Id::unique("db_chart_tip"), egui::PopupAnchor::Pointer)
             .show(|ui| ui.label(tip));
     }
 }
@@ -249,7 +249,7 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
             let a = chart.area;
             ui.add(
                 egui::TextEdit::singleline(&mut chart.title)
-                    .id(egui::Id::new(("db_chart_title", k)))
+                    .id(egui::Id::unique(("db_chart_title", k)))
                     .hint_text(format!("Chart of {}:{}", formula::name_of(a.0.0, a.0.1), formula::name_of(a.1.0, a.1.1)))
                     .desired_width((inner.width() - 150.0).max(60.0)),
             );

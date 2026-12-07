@@ -190,10 +190,6 @@ impl Code {
         self.with_ide(|ide, c| ide.keys(ctx, c));
     }
 
-    pub(super) fn ask_completion(&mut self) {
-        self.with_ide(|ide, c| ide.ask_completion(c));
-    }
-
     pub(super) fn accept_comp(&mut self) {
         let Some(c) = self.comp.take() else { return };
         let Some(item) = c.items.get(c.sel).cloned() else { return };
@@ -232,23 +228,21 @@ impl Code {
         use crate::csharp::install;
         if self.csharp_missing() {
             let job = install::job();
-            ui.horizontal(|ui| {
-                match &job {
-                    install::Job::Working(step) => {
-                        ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::BONE2));
-                        ui.add(egui::ProgressBar::new(install::fraction()).desired_width(160.0));
-                        ui.ctx().request_repaint_after(Duration::from_millis(300));
+            ui.horizontal(|ui| match &job {
+                install::Job::Working(step) => {
+                    ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::BONE2));
+                    ui.add(egui::ProgressBar::new(install::fraction()).desired_width(160.0));
+                    ui.ctx().request_repaint_after(Duration::from_millis(300));
+                }
+                other => {
+                    ui.label(RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::BONE2));
+                    if let install::Job::Failed(e) = other {
+                        ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
                     }
-                    other => {
-                        ui.label(RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::BONE2));
-                        if let install::Job::Failed(e) = other {
-                            ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
-                        }
-                        if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
-                            if let Some(setup) = crate::csharp::setup() {
-                                let wake = ui.ctx().clone();
-                                install::start(setup, None, move || wake.request_repaint());
-                            }
+                    if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
+                        if let Some(setup) = crate::csharp::setup() {
+                            let wake = ui.ctx().clone();
+                            install::start(setup, None, move || wake.request_repaint());
                         }
                     }
                 }
@@ -260,7 +254,10 @@ impl Code {
         {
             let mut add = false;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?").color(theme::BONE2));
+                ui.label(
+                    RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?")
+                        .color(theme::BONE2),
+                );
                 if ui.add(egui::Button::new(RichText::new("Turn on").strong()).fill(theme::ACTION_FILL)).clicked() {
                     add = true;
                 }
@@ -290,14 +287,14 @@ impl Code {
     pub(super) fn cs_popups(&mut self, ctx: &egui::Context, caret: Option<egui::Pos2>) {
         if let (Some(c), Some(at)) = (self.comp.clone(), caret) {
             let rows: Vec<(char, &str, &str)> = c.items.iter().map(|s| (s.kind, s.label.as_str(), s.detail.as_str())).collect();
-            if let Some(i) = crate::lang::ide::popups::completion_popup(ctx, egui::Id::new("code_comp"), at, &rows, c.sel) {
+            if let Some(i) = crate::lang::ide::popups::completion_popup(ctx, egui::Id::unique("code_comp"), at, &rows, c.sel) {
                 if let Some(c) = &mut self.comp {
                     c.sel = i;
                 }
                 self.accept_comp();
             }
         } else if let (Some(sig), Some(at)) = (self.with_ide(|ide, c| ide.signature(&*c)), caret) {
-            crate::lang::ide::popups::signature_card(ctx, egui::Id::new("code_sig"), at, &sig);
+            crate::lang::ide::popups::signature_card(ctx, egui::Id::unique("code_sig"), at, &sig);
         }
         self.with_ide(|ide, c| ide.popups(ctx, c, caret));
     }

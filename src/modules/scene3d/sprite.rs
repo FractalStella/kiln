@@ -102,7 +102,7 @@ impl BuildTab {
     }
     pub(super) fn poll_sprites(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         let Some(p) = crate::tabs::fd::take("sprite_img") else { return };
-        match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+        match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
             Some((w, h, px)) => {
                 let n = p.file_stem().map_or("Sprite".to_string(), |s| s.to_string_lossy().to_string());
                 let pl = self.place(self.view_center(), 0.0);
@@ -195,7 +195,9 @@ impl BuildTab {
             }
         });
         if s.rig.is_some()
-            && crate::theme::btn(ui, "Reload from Rig asset").on_hover_text("After saving the asset again in Rig: new size and still").clicked()
+            && crate::theme::btn(ui, "Reload from Rig asset")
+                .on_hover_text("After saving the asset again in Rig: new size and still")
+                .clicked()
         {
             reload = true;
         }
@@ -309,7 +311,7 @@ pub fn godot_nodes(scene: &BuildScene, shared: &Shared, res: &str, files: &mut V
                 continue;
             };
             let rel = format!("sprites/{n}.png");
-            let Ok(png) = crate::project::png(tex.w, tex.h, &tex.rgba, image::ExtendedColorType::Rgba8) else { continue };
+            let Ok(png) = crate::imgfmt::png(tex.w, tex.h, &tex.rgba, image::ExtendedColorType::Rgba8) else { continue };
             files.push((rel.clone(), png));
             let id = format!("sp{i}");
             ext.push(format!("[ext_resource type=\"Texture2D\" path=\"{res}/{rel}\" id=\"{id}\"]"));

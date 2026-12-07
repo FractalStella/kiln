@@ -108,7 +108,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                     egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }),
                     egui::StrokeKind::Inside,
                 );
-                response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, name));
+                response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
                 if response
                     .on_hover_text(if moves { "This one moves slowly" } else { "This one stays still, which saves a little power" })
                     .clicked()
@@ -220,12 +220,12 @@ impl Tab for Customize {
         if self.page == Page::Storage {
             egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16)))
-                .show_inside(ui, |ui| self.storage.ui(ui));
+                .show(ui, |ui| self.storage.ui(ui));
             return;
         }
         let mut cfg = wallpaper::config();
         let before = cfg.clone();
-        egui::Panel::left("customize_look").default_size(300.0).size_range(260.0..=380.0).frame(theme::card()).show_inside(ui, |ui| {
+        egui::Panel::left("customize_look").default_size(300.0).size_range(260.0..=380.0).frame(theme::card()).show(ui, |ui| {
             theme::fixed_panel(ui, |ui| {
                 f::slab(ui, "Speed", "", "gauge", |ui| {
                     ui.label(RichText::new("Scene view").font(egui::FontId::new(12.0, theme::medium())).color(theme::BONE2));
@@ -251,7 +251,7 @@ impl Tab for Customize {
                 }
             })
         });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "", "layers", |ui| {
@@ -282,7 +282,7 @@ impl Tab for Customize {
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), Color32::WHITE); }
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(12.0), Color32::WHITE);
-                            response.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
+                            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
                             if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
                             if response.on_hover_text(if cfg.builtin_random { "Click to add it to the random ones, or take it out" } else { "Click to use this one" }).clicked() {
                                 if cfg.builtin_random { if on { cfg.builtin_pool.retain(|p| *p != id); } else { cfg.builtin_pool.push(id); } } else { cfg.builtin = id; }
@@ -316,7 +316,7 @@ impl Tab for Customize {
                     ui.add_space(4.0);
                     f::toggle(ui, &mut cfg.builtin_views, "Also over the scene view and the running game", "Off keeps the scene view and the game at their true colours. The 'Show here' switches below also hide the background on that Engine screen.");
                 });
-                let fold_id: egui::Id = ui.id().with("own_pictures_open");
+                let fold_id: egui::Id = ui.scope_id().with("own_pictures_open");
                 let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold_id)).unwrap_or(false);
                 f::slab_fold(ui, &mut open, "Your own pictures", "A picture of your own for one screen; it shows as well as the background", "layers", |ui| {
                     f::field(ui, "Strength", "How strongly your own pictures show.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); });

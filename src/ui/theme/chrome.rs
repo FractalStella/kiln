@@ -10,6 +10,7 @@ pub fn heat_on() -> bool {
     HEAT_ON.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+// Draws the user's chosen backdrop pattern (app/backdrop.rs) behind `rect`; caching and repaint live there.
 pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
         return;
@@ -50,7 +51,7 @@ pub fn delete_twice(ui: &egui::Ui, what: &str, name: &str) -> bool {
     if !delete_here(ui) {
         return false;
     }
-    let id = egui::Id::new(("delete_twice", what.to_string()));
+    let id = egui::Id::unique(("delete_twice", what.to_string()));
     let now = ui.input(|i| i.time);
     let before: Option<(String, f64)> = ui.data(|d| d.get_temp(id));
     if before.is_some_and(|(n, at)| n == name && now - at < 4.0) {
@@ -63,7 +64,7 @@ pub fn delete_twice(ui: &egui::Ui, what: &str, name: &str) -> bool {
 }
 
 pub fn focus_field(ctx: &egui::Context, id: &str) {
-    ctx.memory_mut(|m| m.request_focus(egui::Id::new(id)));
+    ctx.memory_mut(|m| m.request_focus(egui::Id::unique(id)));
 }
 
 pub fn dialog_look(ui: &mut egui::Ui) {

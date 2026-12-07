@@ -27,21 +27,24 @@ impl Ide {
         let Some((file, actions)) = self.actions.clone() else { return };
         let mut run: Option<serde_json::Value> = None;
         let mut close = false;
-        egui::Window::new("Quick fixes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
-            theme::dialog_look(ui);
-            ui.set_min_width(360.0);
-            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                for a in &actions {
-                    let title = a.get("title").and_then(|t| t.as_str()).unwrap_or("Fix");
-                    if crate::theme::btn_any(ui, title).clicked() {
-                        run = Some(a.clone());
+        egui::Window::new("Quick fixes").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(
+            ctx,
+            |ui| {
+                theme::dialog_look(ui);
+                ui.set_min_width(360.0);
+                egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    for a in &actions {
+                        let title = a.get("title").and_then(|t| t.as_str()).unwrap_or("Fix");
+                        if crate::theme::btn_any(ui, title).clicked() {
+                            run = Some(a.clone());
+                        }
                     }
+                });
+                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    close = true;
                 }
-            });
-            if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
-                close = true;
-            }
-        });
+            },
+        );
         if let Some(a) = run {
             self.run_action(host, &file, &a);
             close = true;
@@ -81,7 +84,7 @@ impl Ide {
         let Some(p) = self.peek.clone() else { return };
         let at = caret.map_or(egui::pos2(240.0, 160.0), |c| c + vec2(0.0, 4.0));
         let mut open = false;
-        egui::Area::new(egui::Id::new("ide_peek")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("ide_peek")).order(egui::Order::Foreground).fixed_pos(at).show(ctx, |ui| {
             theme::card().show(ui, |ui| {
                 ui.set_max_width(640.0);
                 ui.horizontal(|ui| {
@@ -114,7 +117,11 @@ impl Ide {
             }
             self.project_syms.iter().map(|(n, d, s)| (n.clone(), d.clone(), s.file.clone(), s.line as usize)).collect()
         } else {
-            host.symbols_here().into_iter().filter(|(n, _)| subsequence(&pk.query, n)).map(|(n, l)| (n, String::new(), PathBuf::new(), l)).collect()
+            host.symbols_here()
+                .into_iter()
+                .filter(|(n, _)| subsequence(&pk.query, n))
+                .map(|(n, l)| (n, String::new(), PathBuf::new(), l))
+                .collect()
         };
         let mut go: Option<(PathBuf, usize)> = None;
         let mut close = false;

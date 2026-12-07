@@ -3,7 +3,7 @@ use eframe::egui;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-const SIGNER: &str = include_str!("../../../../assets/engine/kiln_mod_sign.gd");
+const SIGNER: &str = include_str!("../../../../engine/tools/kiln_mod_sign.gd");
 
 pub(super) fn template(project: &Path, id: &str, out: &Path) -> Result<PathBuf, String> {
     let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
@@ -46,7 +46,7 @@ fn run_signer(args: &[&str]) -> Result<String, String> {
     let engine = crate::lint_worker::engine_binary().ok_or("The engine is not installed")?;
     let script = std::env::temp_dir().join(format!("kiln-mod-sign-{}.gd", std::process::id()));
     std::fs::write(&script, SIGNER).map_err(|e| e.to_string())?;
-    let out = crate::engine_command::engine_command(&engine)
+    let out = crate::quiet_command::quiet_command(&engine)
         .args(["--headless", "-s"])
         .arg(&script)
         .arg("--")
@@ -126,13 +126,16 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
             Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
         }
     }
-    let key = egui::Id::new("mod_template_id");
+    let key = egui::Id::unique("mod_template_id");
     let mut text: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
     let id = &mut text;
     egui::CollapsingHeader::new("Mods: template and signing").show(ui, |ui| {
         theme::row(ui, |ui| {
             ui.add(egui::TextEdit::singleline(id).hint_text("mod id").desired_width(120.0));
-            if crate::theme::btn(ui, "Make a mod template").on_hover_text("A starter .zip players can fill and drop into the mods folder").clicked() {
+            if crate::theme::btn(ui, "Make a mod template")
+                .on_hover_text("A starter .zip players can fill and drop into the mods folder")
+                .clicked()
+            {
                 let out = project.join("builds");
                 let _ = std::fs::create_dir_all(&out);
                 match template(project, id, &out) {

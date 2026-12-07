@@ -149,39 +149,11 @@ impl ShadersTab {
     }
     fn download(&mut self) {
         let Some(i) = self.cur else { return };
-        if let Some(p) = crate::unity::pipeline() {
-            let n = safe_name(&self.shaders[i].name);
-            let name = format!("{n}.shader");
-            let code = crate::unity::shader::spatial(&self.code(), &n, p).into_bytes();
-            super::fd::save_bytes(
-                move || crate::tabs::fd::Dialog::new().set_file_name(&name).add_filter("Unity shader", &["shader"]),
-                code,
-            );
-            return;
-        }
         let name = format!("{}.gdshader", safe_name(&self.shaders[i].name));
         let code = self.code().into_bytes();
         super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&name).add_filter("Godot shader", &["gdshader"]), code);
     }
     fn export_all(&mut self) {
-        if let Some(p) = crate::unity::pipeline() {
-            let files: Vec<(String, String)> = self
-                .shaders
-                .iter()
-                .map(|s| {
-                    let n = safe_name(&s.name);
-                    (format!("{n}.shader"), crate::unity::shader::spatial(&generate_godot_shader(s), &n, p))
-                })
-                .collect();
-            super::fd::save_into(
-                || crate::tabs::fd::Dialog::new().set_title("Save every shader into this folder"),
-                move |dir| {
-                    let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count();
-                    Ok(format!("Wrote {n} .shader files to {}", dir.display()))
-                },
-            );
-            return;
-        }
         let files: Vec<(String, String)> =
             self.shaders.iter().map(|s| (format!("{}.gdshader", safe_name(&s.name)), generate_godot_shader(s))).collect();
         super::fd::save_into(
@@ -318,16 +290,7 @@ impl ShadersTab {
         let code = self.code();
         let (mut copy, mut toggle, mut reset) = (false, false, false);
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(if crate::unity::is_unity() {
-                    "SOURCE (GODOT SHADER LANGUAGE, TRANSLATED FOR UNITY ON EXPORT)"
-                } else {
-                    "GODOT 4 SHADER"
-                })
-                .size(11.0)
-                .extra_letter_spacing(1.4)
-                .color(theme::BONE3),
-            );
+            ui.label(RichText::new("GODOT 4 SHADER").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new("Hide").small()).on_hover_text("Hide the code (the Code button brings it back)").clicked() {
                     self.show_code = false;
@@ -479,9 +442,8 @@ impl ShadersTab {
         ui.ctx().request_repaint();
     }
     fn export_menu(&mut self, ui: &mut egui::Ui) {
-        let unity = crate::unity::is_unity();
-        let ext = if unity { "shader" } else { "gdshader" };
-        theme::section(ui, if unity { "Unity" } else { "Godot" });
+        let ext = "gdshader";
+        theme::section(ui, "Godot");
         if let Some(i) = self.cur {
             if ui
                 .button(format!("{}.{ext}…", safe_name(&self.shaders[i].name)))
@@ -626,13 +588,7 @@ impl Tab for ShadersTab {
                     detail: "Godot 4 shader".into(),
                     files: std::sync::Arc::new(move || {
                         let n = name.replace(['/', '\\', ' '], "_");
-                        match crate::unity::pipeline() {
-                            Some(p) => vec![(
-                                format!("{n}.shader"),
-                                crate::unity::shader::spatial(&generate_godot_shader(&def), &n, p).into_bytes(),
-                            )],
-                            None => vec![(format!("{n}.gdshader"), generate_godot_shader(&def).into_bytes())],
-                        }
+                        vec![(format!("{n}.gdshader"), generate_godot_shader(&def).into_bytes())]
                     }),
                 }
             })

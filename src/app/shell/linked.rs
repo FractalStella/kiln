@@ -89,7 +89,8 @@ impl Shell {
                     .on_hover_text(path.display().to_string());
                 save = ui.add(theme::main_button("Save to game")).on_hover_text("Ctrl+S").clicked();
                 back = crate::theme::btn(ui, "Back to Forge").clicked();
-                drop = crate::theme::btn(ui, "Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();
+                drop =
+                    crate::theme::btn(ui, "Stop editing the game file").on_hover_text("Ctrl+S saves a normal module file again").clicked();
             });
         });
         if save {
@@ -104,8 +105,11 @@ impl Shell {
     }
 }
 
+// Only the engine's linked-file saving keeps copies.
+#[cfg(feature = "m-engine")]
 const COPIES_KEPT: usize = 10;
 
+#[cfg(feature = "m-engine")]
 fn keep_copy(path: &std::path::Path) -> std::io::Result<()> {
     if !path.is_file() {
         return Ok(());

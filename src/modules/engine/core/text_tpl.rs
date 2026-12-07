@@ -567,7 +567,7 @@ impl TextTemplates {
                 });
                 if changed {
                     let text = serde_json::to_string_pretty(&self.samples).unwrap_or_default() + "\n";
-                    let _ = crate::util::save_file(Self::samples_path(project), text.as_bytes());
+                    let _ = crate::util::files::save_file(Self::samples_path(project), text.as_bytes());
                 }
             });
         });

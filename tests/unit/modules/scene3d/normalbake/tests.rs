@@ -28,8 +28,8 @@ fn blender_bakes_a_real_normal_map() {
         std::fs::write(folder.join(name), glb::export_glb_plain(&only(&s, &[id]), &sh).unwrap()).unwrap();
     }
     let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tools/blender/kiln_bake_normal.py");
-    let events = crate::blender::run(
-        crate::blender::program(),
+    let events = crate::platform::blender::run(
+        crate::platform::blender::program(),
         script,
         folder.clone(),
         vec!["128".into(), "0.4".into(), "0".into()],
@@ -38,7 +38,7 @@ fn blender_bakes_a_real_normal_map() {
     let done = events
         .iter()
         .find_map(|e| match e {
-            crate::blender::Event::Done(d) => Some(d),
+            crate::platform::blender::Event::Done(d) => Some(d),
             _ => None,
         })
         .unwrap();

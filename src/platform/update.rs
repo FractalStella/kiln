@@ -40,6 +40,7 @@ pub fn newer(remote: &str, local: &str) -> bool {
     parse(remote) > parse(local)
 }
 
+// Builds run from target/ never update themselves: an update would replace the binary cargo just built.
 pub fn is_dev_build() -> bool {
     std::env::current_exe().map(|p| p.components().any(|c| c.as_os_str() == "target")).unwrap_or(true)
 }
@@ -76,7 +77,7 @@ pub fn check(ctx: &eframe::egui::Context) {
             Ok(State::Available {
                 ver,
                 url,
-                scripts: link(crate::blender_scripts::ASSET),
+                scripts: link(crate::platform::blender::scripts::ASSET),
                 notes: v["body"].as_str().unwrap_or("").chars().take(4000).collect(),
             })
         })();
@@ -120,7 +121,7 @@ pub fn install(ctx: &eframe::egui::Context) {
                 std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
             }
             if let Some(scripts) = &scripts {
-                crate::blender_scripts::fetch(scripts)?;
+                crate::platform::blender::scripts::fetch(scripts)?;
             }
             #[cfg(windows)]
             {
@@ -145,7 +146,7 @@ pub fn request_relaunch() {
 pub fn relaunch_if_requested() {
     if RELAUNCH.load(Ordering::Relaxed) {
         if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).spawn();
+            let _ = crate::quiet_command::quiet_command(exe).spawn();
         }
     }
 }

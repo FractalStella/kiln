@@ -371,7 +371,7 @@ impl Engine {
                     acts.push(Act::SetProp("script".into(), String::new()));
                 }
             });
-            let id = egui::Id::new(("script_variables", &source));
+            let id = egui::Id::unique(("script_variables", &source));
             let now = std::time::Instant::now();
             type Cached = (std::time::Instant, std::sync::Arc<Vec<(String, String, u32)>>);
             let cached: Option<Cached> = ui.data(|d| d.get_temp(id));
@@ -388,7 +388,9 @@ impl Engine {
             if !variables.is_empty() {
                 let open_id = id.with("open");
                 let open: bool = ui.data(|d| d.get_temp::<bool>(open_id)).unwrap_or(false);
-                if theme::disclosure(ui, open, RichText::new(format!("Variables in this script ({})", variables.len())).color(theme::BONE2)).clicked() {
+                if theme::disclosure(ui, open, RichText::new(format!("Variables in this script ({})", variables.len())).color(theme::BONE2))
+                    .clicked()
+                {
                     ui.data_mut(|d| d.insert_temp(open_id, !open));
                 }
                 if open {
@@ -409,7 +411,8 @@ impl Engine {
 
     fn attach_menu(&self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
         let entries: Vec<ScriptEntry> = user_scripts(project, script_entries(&self.files), false);
-        let button = theme::icon_text_button(ui, "import", "Attach existing", false, "Give this node a script that is already in the project");
+        let button =
+            theme::icon_text_button(ui, "import", "Attach existing", false, "Give this node a script that is already in the project");
         egui::Popup::menu(&button).show(|ui| {
             ui.set_min_width(300.0);
             if entries.is_empty() {
@@ -428,9 +431,27 @@ impl Engine {
                     }
                     p.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 5.0), vec2(3.0, rect.height() - 10.0)), 1.5, tint);
                     kind_glyphs::paint(p, rect.left_center() + vec2(20.0, 0.0), Glyph::Script, tint);
-                    p.text(rect.left_center() + vec2(40.0, -7.0), Align2::LEFT_CENTER, file, FontId::new(13.0, theme::semibold()), theme::BONE);
-                    p.text(rect.left_center() + vec2(40.0, 9.0), Align2::LEFT_CENTER, if folder.is_empty() { "project root" } else { folder }, FontId::proportional(11.0), theme::BONE3);
-                    p.text(rect.right_center() + vec2(-10.0, 0.0), Align2::RIGHT_CENTER, language, FontId::new(11.0, theme::semibold()), tint);
+                    p.text(
+                        rect.left_center() + vec2(40.0, -7.0),
+                        Align2::LEFT_CENTER,
+                        file,
+                        FontId::new(13.0, theme::semibold()),
+                        theme::BONE,
+                    );
+                    p.text(
+                        rect.left_center() + vec2(40.0, 9.0),
+                        Align2::LEFT_CENTER,
+                        if folder.is_empty() { "project root" } else { folder },
+                        FontId::proportional(11.0),
+                        theme::BONE3,
+                    );
+                    p.text(
+                        rect.right_center() + vec2(-10.0, 0.0),
+                        Align2::RIGHT_CENTER,
+                        language,
+                        FontId::new(11.0, theme::semibold()),
+                        tint,
+                    );
                     if resp.clicked() {
                         match runtime_for(&entry.path) {
                             Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(project, &runtime))),

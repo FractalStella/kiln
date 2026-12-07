@@ -32,7 +32,7 @@ impl Default for Roadmap {
     }
 }
 pub(super) fn span_of(start: &str, due: &str) -> Option<(i64, i64)> {
-    let read = |s: &str| super::super::is_date(s).then(|| days(s)).flatten();
+    let read = |s: &str| crate::util::time::is_date(s).then(|| days(s)).flatten();
     match (read(start), read(due)) {
         (Some(a), Some(z)) => Some((a.min(z), a.max(z))),
         (Some(a), None) => Some((a, a)),
@@ -318,7 +318,7 @@ impl Board {
                 if x + day < ui.clip_rect().left() || x > ui.clip_rect().right() {
                     continue;
                 }
-                let (_, m, dd) = super::super::civil(d);
+                let (_, m, dd) = crate::util::time::civil(d);
                 if dd == 1 || d == first {
                     p.text(
                         pos2(x + 2.0, head_y + 2.0),

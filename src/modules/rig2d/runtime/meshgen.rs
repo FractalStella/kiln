@@ -143,6 +143,7 @@ fn area(l: &[[f64; 2]]) -> f64 {
         .sum::<f64>()
         / 2.0
 }
+// The f64 twin of util::geom::segment_distance: mesh generation works in f64 throughout.
 fn seg_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let l2 = (dx * dx + dy * dy).max(1e-12);

@@ -2,7 +2,7 @@ use super::*;
 use egui_kittest::Harness;
 type H = Harness<'static, DialogueTab>;
 fn at(h: &H, world: Pos2) -> Pos2 {
-    let rect: Rect = h.ctx.data(|d| d.get_temp(egui::Id::new("story_canvas_for_tests"))).unwrap();
+    let rect: Rect = h.ctx.data(|d| d.get_temp(egui::Id::unique("story_canvas_for_tests"))).unwrap();
     let cv = &h.state().cv;
     rect.min + cv.pan + world.to_vec2() * cv.zoom
 }

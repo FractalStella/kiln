@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::sync::Arc;
 
-const SHELL: &str = include_str!("../../../../assets/web/shell.html");
-const SITE: &str = include_str!("../../../../assets/web/site.html");
+const SHELL: &str = include_str!("../../../../engine/export/web/fullscreen.html");
+const SITE: &str = include_str!("../../../../engine/export/web/landing.html");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -193,11 +193,11 @@ pub(super) fn load(project: &Path) -> WebOpts {
 
 pub(super) fn save(project: &Path, o: &WebOpts) -> Result<(), String> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::save_file(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n")
+    crate::util::files::save_file(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n")
         .map_err(|e| e.to_string())
 }
 
-pub(super) use crate::util::xml_attr as esc;
+pub(super) use crate::util::text::xml_attr as esc;
 fn js(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()).replace("</", "<\\/")
 }
@@ -528,7 +528,7 @@ pub(super) fn prepare(project: &Path) -> Result<(), String> {
     if let Ok(t) = std::fs::read_to_string(&f) {
         let n = set_web_options(&t, &option_values(&o, project_info(project).has_icon));
         if n != t {
-            crate::util::save_file(&f, n).map_err(|e| e.to_string())?;
+            crate::util::files::save_file(&f, n).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
@@ -809,7 +809,7 @@ pub(super) fn page_picture(url: &str, width: u32, height: u32, target: &Path) ->
         ),
     ];
     for (program, args) in tries {
-        if std::process::Command::new(program).args(&args).output().is_ok() && target.is_file() {
+        if crate::quiet_command::quiet_command(program).args(&args).output().is_ok() && target.is_file() {
             return Ok(());
         }
     }
@@ -1027,7 +1027,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             ui.add(egui::DragValue::new(&mut h).range(120..=4320).suffix(" px"));
             o.width = w as u32;
             o.height = h as u32;
-            if f::tip(crate::theme::btn(ui, "From project"), "Read the size from the project", "Uses the window size in Project > General.").clicked() {
+            if f::tip(crate::theme::btn(ui, "From project"), "Read the size from the project", "Uses the window size in Project > General.")
+                .clicked()
+            {
                 let i = project_info(proj);
                 o.width = i.width;
                 o.height = i.height;
@@ -1091,7 +1093,8 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut st.new_link.0).hint_text("Label").desired_width(110.0));
                 ui.add(egui::TextEdit::singleline(&mut st.new_link.1).hint_text("https://...").desired_width(260.0));
-                if f::tip(crate::theme::btn(ui, "+ Link"), "Add a link", "Itch page, Discord, press kit, anything with an address.").clicked()
+                if f::tip(crate::theme::btn(ui, "+ Link"), "Add a link", "Itch page, Discord, press kit, anything with an address.")
+                    .clicked()
                     && !st.new_link.0.trim().is_empty()
                 {
                     o.links.push(Link { label: st.new_link.0.trim().into(), url: st.new_link.1.trim().into() });
@@ -1225,7 +1228,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     } else {
                         "xdg-open"
                     };
-                    let _ = crate::engine_command::engine_command(program).arg(&out).spawn();
+                    let _ = crate::quiet_command::quiet_command(program).arg(&out).spawn();
                 }
                 if st.preview.is_none() {
                     if theme::quiet_button(ui, "Test in the browser", "Starts a small local web server for the export and opens it")
@@ -1241,7 +1244,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                                 } else {
                                     "xdg-open"
                                 };
-                                let _ = crate::engine_command::engine_command(program).arg(&url).spawn();
+                                let _ = crate::quiet_command::quiet_command(program).arg(&url).spawn();
                                 st.msg = format!("Serving {} at {url}", out.display());
                                 st.preview = Some(p);
                             }

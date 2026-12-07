@@ -11,7 +11,7 @@ impl Engine {
             let got: u32 = self.host.as_ref().map_or(0, |host| host.proto());
             if got < super::host::HOST_PROTO {
                 let msg: String = format!(
-                    "The engine program is out of date (speaks version {got}, Kiln needs {}). Run ./install.sh to rebuild and reinstall it, or the game view will stay empty.",
+                    "The engine is out of date (version {got}, Kiln needs {}), so the game view stays empty. Download the latest engine from the Kiln releases page.",
                     super::host::HOST_PROTO
                 );
                 self.status = msg.clone();
@@ -72,12 +72,7 @@ impl Engine {
             self.call("view3", json!([{"move_mode": move_mode}]), Rk::Quiet);
         }
         let mut wanted: nav::HostView = self.xf.nav.wanted();
-        if self.xf.nav.preview
-            && !self.xf.nav.cinematic
-            && self.xf.nav.look_through.is_empty()
-            && !self.playing
-            && !self.xf.mode2d
-        {
+        if self.xf.nav.preview && !self.xf.nav.cinematic && self.xf.nav.look_through.is_empty() && !self.playing && !self.xf.mode2d {
             if self.sel_class() == "Camera3D" {
                 wanted.pip = self.sel.clone();
             } else if let Some(path) = self.scene.as_ref().and_then(|s| first_camera(&s.tree)) {

@@ -80,7 +80,7 @@ pub(super) fn steam_upload(project: &Path, app: &str, user: &str, log: &(dyn Fn(
     let exe = crate::tabs::projects::remote::steamcmd(log)?;
     log(format!("Uploading with steamcmd as {user}… (the first time Steam may ask for a Guard code in a terminal)"));
     crate::tabs::projects::net::run(
-        crate::engine_command::engine_command(exe).args(["+login", user.trim(), "+run_app_build"]).arg(&vdf).arg("+quit"),
+        crate::quiet_command::quiet_command(exe).args(["+login", user.trim(), "+run_app_build"]).arg(&vdf).arg("+quit"),
         log,
     )?;
     Ok("Uploaded to Steam".into())
@@ -118,13 +118,7 @@ pub(super) fn history_ui(ui: &mut egui::Ui, project: &Path) {
                 for a in e["artifacts"].as_array().into_iter().flatten().filter_map(|a| a.as_str()) {
                     if theme::sbtn(ui, a.rsplit('/').next().unwrap_or(a)).on_hover_text(a).clicked() {
                         let dir = Path::new(a);
-                        let _ = if cfg!(windows) {
-                            crate::engine_command::engine_command("explorer").arg(dir.parent().unwrap_or(dir)).spawn()
-                        } else if cfg!(target_os = "macos") {
-                            crate::engine_command::engine_command("open").arg(dir.parent().unwrap_or(dir)).spawn()
-                        } else {
-                            crate::engine_command::engine_command("xdg-open").arg(dir.parent().unwrap_or(dir)).spawn()
-                        };
+                        let _ = crate::open_target::open_target(&dir.parent().unwrap_or(dir).to_string_lossy());
                     }
                 }
             });

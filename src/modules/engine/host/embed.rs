@@ -80,6 +80,8 @@ impl Engine {
         true
     }
 
+    // Only the tests use this.
+    #[cfg(test)]
     pub(super) fn open_editor_tab(&mut self, path: PathBuf) -> bool {
         let Some((title, tab_id, _)) = editor_for(&path) else {
             notify(Level::Info, "Kiln has no editor for this kind of file");
@@ -275,50 +277,47 @@ impl Engine {
 }
 
 pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> Result<usize, String> {
-        let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
-        if ext == "png" {
-            tab
-                .assets()
-                .iter()
-                .flat_map(|p| (p.files)())
-                .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
-                .map(|f| crate::util::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
-                .unwrap_or_else(|| write_blank_like(&path))
-        } else if ext == "wav" {
-            tab
-                .forge_files("sound", cx)
-                .into_iter()
-                .next()
-                .map(|mut made| {
-                    made.make();
-                    crate::util::save_file(path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
-                })
-                .unwrap_or(Err("there is no sound to save".into()))
-        } else if ext == "glb" {
-            tab.asset_bytes("glb", cx).unwrap_or(Err("this editor cannot write a model".into())).and_then(|bytes| {
-                keep_original(&path)?;
-                crate::util::save_file(path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
+    let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+    if ext == "png" {
+        tab.assets()
+            .iter()
+            .flat_map(|p| (p.files)())
+            .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
+            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
+            .unwrap_or_else(|| write_blank_like(&path))
+    } else if ext == "wav" {
+        tab.forge_files("sound", cx)
+            .into_iter()
+            .next()
+            .map(|mut made| {
+                made.make();
+                crate::util::files::save_file(path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
             })
-        } else if ext == "kdlg" {
-            tab
-                .assets()
-                .iter()
-                .flat_map(|p| (p.files)())
-                .find(|f| f.0.ends_with(".kdlg"))
-                .map(|f| crate::util::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
-                .unwrap_or(Err("no dialogue to save yet".into()))
-        } else {
-            let mut entries = tab.save_entries(cx);
-            entries.insert(0, ("manifest.json".into(), crate::project::manifest()));
-            crate::project::write_zip(&path, &entries).map(|_| entries.len()).map_err(|er| er.to_string())
-        }
+            .unwrap_or(Err("there is no sound to save".into()))
+    } else if ext == "glb" {
+        tab.asset_bytes("glb", cx).unwrap_or(Err("this editor cannot write a model".into())).and_then(|bytes| {
+            keep_original(&path)?;
+            crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
+        })
+    } else if ext == "kdlg" {
+        tab.assets()
+            .iter()
+            .flat_map(|p| (p.files)())
+            .find(|f| f.0.ends_with(".kdlg"))
+            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
+            .unwrap_or(Err("no dialogue to save yet".into()))
+    } else {
+        let mut entries = tab.save_entries(cx);
+        entries.insert(0, ("manifest.json".into(), crate::project::manifest()));
+        crate::project::write_zip(&path, &entries).map(|_| entries.len()).map_err(|er| er.to_string())
+    }
 }
 
 fn write_blank_like(path: &Path) -> Result<usize, String> {
     let (w, h) = image::image_dimensions(path).map_err(|e| e.to_string())?;
     let empty = vec![0u8; w as usize * h as usize * 4];
-    let bytes = crate::project::png(w, h, &empty, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-    crate::util::save_file(path, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string())
+    let bytes = crate::imgfmt::png(w, h, &empty, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string())
 }
 
 pub(super) fn addable_editors() -> Vec<(&'static str, &'static str)> {
@@ -339,7 +338,7 @@ pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> Result<
     let target =
         (1..1000).map(|n| folder.join(format!("{stem}_{n}.{ext}"))).find(|p| !p.exists()).ok_or("too many files of this kind already")?;
     if ext == "png" {
-        let blank = crate::project::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+        let blank = crate::imgfmt::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
         std::fs::write(&target, blank).map_err(|e| e.to_string())?;
     } else {
         let entries = vec![("manifest.json".to_string(), crate::project::manifest())];

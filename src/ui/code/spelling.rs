@@ -14,7 +14,7 @@ pub fn dictionary() -> Option<&'static crate::tabs::office::scribe::rich::proof:
 
 pub fn spelling_marks(ctx: &egui::Context, text: &str, style: crate::ember::Style) -> Vec<(usize, usize)> {
     let Some(words) = dictionary() else { return Vec::new() };
-    let key = egui::Id::new(("spelling", super::text::hash_of(text)));
+    let key = egui::Id::unique(("spelling", super::text::hash_of(text)));
     if let Some(found) = ctx.data(|d| d.get_temp::<std::sync::Arc<Vec<(usize, usize)>>>(key)) {
         return found.to_vec();
     }

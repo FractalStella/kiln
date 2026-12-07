@@ -278,7 +278,9 @@ impl Default for Ep {
             open: false,
             cat: 0,
             query: String::new(),
-            doc_open: false, doc_seen: false, doc_front: false,
+            doc_open: false,
+            doc_seen: false,
+            doc_front: false,
             doc_query: String::new(),
             doc_for_query: String::new(),
             report_open: false,
@@ -426,7 +428,7 @@ impl Engine {
 
     fn apply_editor_prefs(&mut self, ctx: &egui::Context) {
         let prefs: EditorPrefs = self.xf.x.ep.prefs.clone();
-        ctx.data_mut(|data| data.insert_temp(egui::Id::new("ep_code_font"), prefs.code_font));
+        ctx.data_mut(|data| data.insert_temp(egui::Id::unique("ep_code_font"), prefs.code_font));
         if (self.xf.x.ep.zoom_set - prefs.ui_scale).abs() > 0.001 {
             ctx.set_zoom_factor(prefs.ui_scale);
             self.xf.x.ep.zoom_set = prefs.ui_scale;

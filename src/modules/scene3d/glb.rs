@@ -153,7 +153,7 @@ pub fn godot_paths(scene: &BuildScene) -> HashMap<ObjId, String> {
     out
 }
 pub(super) fn png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>> {
-    Ok(crate::util::png_rgba(w, h, px)?)
+    Ok(crate::util::imgfmt::png_small(w, h, px)?)
 }
 
 struct Bin {
@@ -645,12 +645,12 @@ pub fn env_tres_files(e: &Env, shared: &Shared, res: &str, files: &mut Vec<(Stri
     } else {
         "ProceduralSkyMaterial"
     };
-    let sky = crate::unity::godot_links(&[cls], &e.links, shared, res, files, &mut ext);
+    let sky = crate::godot_props::godot_links(&[cls], &e.links, shared, res, files, &mut ext);
     if let Some(j) = s.find("\n\n[sub_resource type=\"Sky\"") {
         s.insert_str(j, &format!("\n{}", sky.trim_end()));
     }
-    s += &crate::unity::godot_links(&["Environment"], &e.links, shared, res, files, &mut ext);
-    crate::unity::with_ext(s, &ext)
+    s += &crate::godot_props::godot_links(&["Environment"], &e.links, shared, res, files, &mut ext);
+    crate::godot_props::with_ext(s, &ext)
 }
 pub fn env_tres(e: &Env) -> String {
     let tone = match e.tonemap.as_str() {
@@ -683,10 +683,10 @@ pub fn env_tres(e: &Env) -> String {
         let c = if e.sky_panorama { "PanoramaSkyMaterial" } else { "PhysicalSkyMaterial" };
         s.replace_range(
             i..j,
-            &format!("[sub_resource type=\"{c}\" id=\"sky_mat\"]\n{}", crate::unity::godot_lines(&[c], &e.extra).trim_end()),
+            &format!("[sub_resource type=\"{c}\" id=\"sky_mat\"]\n{}", crate::godot_props::godot_lines(&[c], &e.extra).trim_end()),
         );
     } else {
-        s.insert_str(j, &format!("\n{}", crate::unity::godot_lines(&["ProceduralSkyMaterial"], &e.extra).trim_end()));
+        s.insert_str(j, &format!("\n{}", crate::godot_props::godot_lines(&["ProceduralSkyMaterial"], &e.extra).trim_end()));
     }
     let (f, v) = (&e.fog, &e.vol);
     s += &format!(
@@ -716,7 +716,7 @@ pub fn env_tres(e: &Env) -> String {
             num(v.temporal_amount)
         );
     }
-    s += &crate::unity::godot_lines(&["Environment"], &e.extra);
+    s += &crate::godot_props::godot_lines(&["Environment"], &e.extra);
     s
 }
 const POST_IMPORT: &str = "@tool\n# KILN post-import script: gives plain materials a crisp PSX-style nearest filter.\n# Use: select the .glb in FileSystem > Import dock > Advanced... > Root Script, and pick this file.\nextends EditorScenePostImport\n\nfunc _post_import(scene: Node) -> Object:\n\t_walk(scene)\n\treturn scene\n\nfunc _walk(n: Node) -> void:\n\tif n is MeshInstance3D and n.mesh:\n\t\tfor s in n.mesh.get_surface_count():\n\t\t\tvar m: Material = n.mesh.surface_get_material(s)\n\t\t\tif m is BaseMaterial3D:\n\t\t\t\tm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS\n\tfor c in n.get_children():\n\t\t_walk(c)\n";
@@ -793,13 +793,13 @@ pub fn material_godot(
         };
     let Some(kind) = kind else {
         let mut lext = vec![];
-        let lk = crate::unity::godot_links(&["BaseMaterial3D"], &m.links, shared, res, &mut files, &mut lext);
+        let lk = crate::godot_props::godot_links(&["BaseMaterial3D"], &m.links, shared, res, &mut files, &mut lext);
         let body = format!(
             "{}{}{lk}",
             crate::tabs::library::export::material_tres(m, res, tex, None),
-            crate::unity::godot_lines(&["BaseMaterial3D"], &m.engine)
+            crate::godot_props::godot_lines(&["BaseMaterial3D"], &m.engine)
         );
-        return (crate::unity::with_ext(body, &lext), files);
+        return (crate::godot_props::with_ext(body, &lext), files);
     };
     let (shader_path, uniforms) = match &kind {
         CustomKind::Shader(sd) => {
@@ -898,18 +898,11 @@ fn sfx_folder(scene: &BuildScene) -> String {
     format!("{}_sfx", slug(&scene.name))
 }
 fn without_fog(scene: &BuildScene) -> Option<BuildScene> {
-    without_fog_for(scene, false)
-}
-fn without_fog_for(scene: &BuildScene, unity: bool) -> Option<BuildScene> {
     let ids: HashSet<ObjId> = scene
         .objects
         .iter()
         .filter(|o| {
-            o.fog.is_some()
-                || o.cutter
-                || o.reference
-                || (!unity && (o.sprite.is_some() || super::terrain::is_decal(o)))
-                || super::entities::is_volume(o)
+            o.fog.is_some() || o.cutter || o.reference || o.sprite.is_some() || super::terrain::is_decal(o) || super::entities::is_volume(o)
         })
         .map(|o| o.id)
         .collect();
@@ -979,199 +972,11 @@ fn fog_nodes(scene: &BuildScene) -> (String, String, usize) {
     }
     (subs, nodes, k)
 }
-pub fn env_json(e: &Env) -> Value {
-    let uf = e.unity_fog();
-    json!({"skyTop": e.sky.top, "skyHorizon": e.sky.horizon, "skyGround": e.sky.ground, "ambient": e.ambient, "ambientEnergy": e.ambient_energy, "fog": uf.0, "fogMode": uf.1, "fogColor": uf.2, "fogNear": e.fog.near, "fogFar": e.fog.far, "fogDensity": uf.3,
-        "sun": e.sun.on, "sunColor": e.sun.color, "sunEnergy": e.sun.energy, "sunDir": crate::unity::to_unity_pos(e.sun_dir())})
-}
-pub fn unity_env_doc(scene: &BuildScene, p: crate::unity::Pipeline) -> Value {
-    json!({"kind": "environment", "name": format!("{}_env", slug(&scene.name)), "pipeline": p.key(), "hasEnv": true, "env": env_json(&scene.env), "settings": crate::unity::unity_props(&["RenderSettings"], &scene.env.extra), "volume": if p == crate::unity::Pipeline::Urp { crate::unity::unity_props(crate::unity::unity_table::VOLUME, &scene.env.extra) } else { vec![] }})
-}
-fn uniform_props(l: &[(String, crate::tabs::shaders::GodotValue)]) -> Vec<Value> {
-    use crate::tabs::shaders::GodotValue as V;
-    l.iter()
-        .map(|(n, v)| match v {
-            V::Float(f) => json!({"name": n, "type": "float", "v": [f]}),
-            V::Int(i) => json!({"name": n, "type": "int", "v": [i]}),
-            V::Vec2(a) => json!({"name": n, "type": "vector", "v": a}),
-            V::Color(c) => json!({"name": n, "type": "color", "v": c}),
-        })
-        .collect()
-}
-pub fn unity_material(m: &Material, tex: Option<&str>, shader: Option<&str>, props: Vec<Value>) -> Value {
-    let alpha = match m.alpha {
-        AlphaMode::Opaque => "opaque",
-        AlphaMode::Cutout => "cutout",
-        AlphaMode::Blend => "blend",
-    };
-    json!({"name": slug(&m.name), "shader": shader.unwrap_or(""), "tex": tex.unwrap_or(""), "color": m.color, "unlit": m.unlit, "alpha": alpha, "cutoff": m.cutoff, "doubleSided": m.double_sided, "emissive": [m.emissive[0], m.emissive[1], m.emissive[2], m.emissive_strength], "roughness": m.roughness, "metallic": m.metallic, "props": props})
-}
-pub fn anim_props(g: &crate::texgen::anim::Graph) -> Vec<Value> {
-    vec![
-        json!({"name": "glow_color", "type": "color", "v": [g.glow[0] as f32 / 255.0, g.glow[1] as f32 / 255.0, g.glow[2] as f32 / 255.0]}),
-        json!({"name": "flip_cols", "type": "float", "v": [g.cols.max(1)]}),
-        json!({"name": "flip_rows", "type": "float", "v": [g.rows.max(1)]}),
-    ]
-}
-pub fn unity_bundle(scene: &BuildScene, shared: &Shared, pipe: crate::unity::Pipeline) -> Result<Vec<(String, Vec<u8>)>> {
-    if let Some(s) = scene.with_modifiers(true) {
-        return unity_bundle(&s, shared, pipe);
-    }
-    use crate::tabs::shaders::{generate_godot_shader, godot_uniforms};
-    use crate::unity::{shader, to_unity_pos, to_unity_rot};
-    let (world, vis) = (scene.world_matrices(), scene.effective_visible());
-    let mut used: HashSet<String> = HashSet::new();
-    let mut fogs = vec![];
-    for (i, o) in scene.objects.iter().enumerate() {
-        let Some(f) = &o.fog else { continue };
-        if !vis[i] || o.mesh.verts.is_empty() {
-            continue;
-        }
-        let (mn, mx) = BuildScene::local_bounds(o);
-        let (s, r, _) = world[i].to_scale_rotation_translation();
-        let size = ((mx - mn) * s).abs().max(Vec3::splat(0.01));
-        let at = world[i].transform_point3((mn + mx) * 0.5);
-        let base = slug(&o.name);
-        let (mut n, mut c) = (base.clone(), 1);
-        while !used.insert(n.clone()) {
-            c += 1;
-            n = format!("{base}_{c}");
-        }
-        fogs.push(json!({"name": n, "pos": to_unity_pos(at), "rot": to_unity_rot(r), "size": size.to_array(), "color": f.color, "density": f.density, "edge": f.edge, "shape": f.kind(), "emission": f.emission, "falloff": f.height_falloff, "blocks": f.blocks}));
-    }
-    let scene_full = scene;
-    let names_full = plain_names(scene);
-    let stripped = without_fog_for(scene, true);
-    let scene = stripped.as_ref().unwrap_or(scene);
-    let base = slug(&scene.name);
-    let mut files = vec![(format!("{base}.glb"), export_glb_plain(scene, shared)?)];
-    let names = plain_names(scene);
-    let colliders: Vec<Value> = scene
-        .objects
-        .iter()
-        .filter(|o| o.is_mesh() && o.collision != Collision::None && !o.mesh.faces.is_empty())
-        .map(|o| json!({"node": names[&o.id], "convex": o.collision.convex(), "only": o.collision.role() == 2}))
-        .collect();
-    let (_, shaders) = crate::tabs::shaders::published_shaders();
-    let mut mats = vec![];
-    let mut custom: HashSet<MatId> = HashSet::new();
-    let mut seen = HashSet::new();
-    for m in &scene.materials {
-        let Some(kind) = custom_kind(m, &shaders) else { continue };
-        custom.insert(m.id);
-        let t = m.tex.and_then(|t| shared.texture(t));
-        let tex = t.map(|t| format!("textures/{}.png", slug(&t.name)));
-        if let (Some(t), Some(p)) = (t, &tex) {
-            if seen.insert(p.clone()) {
-                files.push((p.clone(), png(t.w, t.h, &t.rgba)?));
-            }
-        }
-        let (path, props) = match &kind {
-            CustomKind::Shader(sd) => {
-                let n = slug(&sd.name);
-                let p = format!("shaders/{n}.shader");
-                if seen.insert(p.clone()) {
-                    files.push((p.clone(), shader::spatial(&generate_godot_shader(sd), &n, pipe).into_bytes()));
-                }
-                (p, uniform_props(&godot_uniforms(sd)))
-            }
-            CustomKind::Anim(g) => {
-                let n = format!("{}_anim", slug(&m.name));
-                let p = format!("shaders/{n}.shader");
-                if seen.insert(p.clone()) {
-                    files.push((p.clone(), shader::spatial(&g.godot_shader(&m.name).unwrap_or_default(), &n, pipe).into_bytes()));
-                }
-                (p, anim_props(g))
-            }
-        };
-        mats.push(unity_material(m, tex.as_deref(), Some(&path), props));
-    }
-    for m in &scene.materials {
-        if custom.contains(&m.id) || (m.engine.is_empty() && m.links.is_empty()) {
-            continue;
-        }
-        custom.insert(m.id);
-        let t = m.tex.and_then(|t| shared.texture(t));
-        let tex = t.map(|t| format!("textures/{}.png", slug(&t.name)));
-        if let (Some(t), Some(p)) = (t, &tex) {
-            if seen.insert(p.clone()) {
-                files.push((p.clone(), png(t.w, t.h, &t.rgba)?));
-            }
-        }
-        let props: Vec<Value> = crate::unity::unity_props(&["Material"], &m.engine)
-            .into_iter()
-            .map(|mut v| {
-                v["type"] = json!("float");
-                v
-            })
-            .collect();
-        let mut props = props;
-        props.extend(crate::unity::unity_links(&["Material"], &m.links, shared, &mut files));
-        mats.push(unity_material(m, tex.as_deref(), None, props));
-    }
-    let mut node_props: Vec<Value> = vec![];
-    for o in &scene.objects {
-        let n = names[&o.id].clone();
-        let mut l = crate::unity::unity_props(&["Light", "Camera", "Renderer"], &o.engine);
-        l.extend(crate::unity::unity_links(&["Light"], &o.links, shared, &mut files));
-        for mut v in l {
-            v["node"] = json!(n.clone());
-            node_props.push(v);
-        }
-    }
-    let mut volume = if pipe == crate::unity::Pipeline::Urp {
-        crate::unity::unity_props(crate::unity::unity_table::VOLUME, &scene.env.extra)
-    } else {
-        vec![]
-    };
-    if pipe == crate::unity::Pipeline::Urp {
-        volume.extend(crate::unity::unity_links(crate::unity::unity_table::VOLUME, &scene.env.links, shared, &mut files));
-    }
-    let panorama = if scene.env.sky_panorama {
-        crate::unity::unity_links(&["PanoramaSkyMaterial"], &scene.env.links, shared, &mut files)
-            .first()
-            .and_then(|v| v["path"].as_str().map(String::from))
-            .unwrap_or_default()
-    } else {
-        String::new()
-    };
-    let mut overrides = vec![];
-    for o in scene.objects.iter().filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()) {
-        for (mid, slot) in surface_of(&o.mesh) {
-            if custom.contains(&mid) {
-                if let Some(m) = scene.mat(mid) {
-                    overrides.push(json!({"node": names[&o.id], "slot": slot, "material": slug(&m.name)}));
-                }
-            }
-        }
-    }
-    let table = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene));
-    let clips: Vec<(String, bool)> = scene
-        .anims
-        .iter()
-        .map(|a| {
-            let n = a.export_name();
-            (n.trim_end_matches("-loop").to_string(), n.ends_with("-loop"))
-        })
-        .collect();
-    if let Some((_, sf)) = &table {
-        files.extend(sf.iter().cloned());
-    }
-    let mut ent_files = vec![];
-    let ents = super::entities::unity_records(scene_full, &names_full, &mut ent_files);
-    files.extend(ent_files);
-    let doc = json!({"kind": "level", "name": base, "pipeline": pipe.key(), "glb": format!("{base}.glb"), "sfxFolder": sfx_folder(scene), "hasEnv": scene.export_env, "env": env_json(&scene.env), "colliders": colliders, "materials": mats, "overrides": overrides, "fogs": fogs, "settings": if scene.export_env { crate::unity::unity_props(&["RenderSettings"], &scene.env.extra) } else { vec![] }, "volume": volume, "panorama": panorama, "nodeProps": node_props, "clips": crate::unity::clip_events(table.as_ref().map(|t| &t.0), &clips), "entities": ents, "bakeGI": scene_full.bake_gi});
-    files.push((format!("{base}.kiln.json"), serde_json::to_vec_pretty(&doc)?));
-    Ok(files)
-}
 pub fn engine_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> Result<Vec<(String, Vec<u8>)>> {
     if let Some(s) = scene.with_modifiers(true) {
         return engine_bundle(&s, shared, dir);
     }
-    match crate::unity::pipeline() {
-        Some(p) => unity_bundle(scene, shared, p),
-        None => godot_bundle(scene, shared, &crate::export::res_path(dir)),
-    }
+    godot_bundle(scene, shared, &crate::export::res_path(dir))
 }
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
     if let Some(s) = scene.with_modifiers(true) {
@@ -1262,7 +1067,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
         if o.is_mesh() && (o.mesh.faces.is_empty() || o.collision == Collision::ColOnly || o.collision == Collision::ConvColOnly) {
             continue;
         }
-        let props = crate::unity::godot_lines(
+        let props = crate::godot_props::godot_lines(
             match (&o.light, &o.cam) {
                 (Some(l), _) => match l.kind {
                     LightKind::Omni => &["Light3D", "OmniLight3D"][..],
@@ -1291,7 +1096,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
             } else {
                 &["GeometryInstance3D"]
             };
-            let l = crate::unity::godot_links(c, &o.links, shared, res, &mut files, &mut ext);
+            let l = crate::godot_props::godot_links(c, &o.links, shared, res, &mut files, &mut ext);
             if !l.is_empty() {
                 ov.push(l.trim_end().to_string());
             }
@@ -1310,7 +1115,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     if overridden {
         editable = "\n[editable path=\"Level\"]\n";
     }
-    let cam_attr = crate::unity::godot_lines(&["CameraAttributesPractical"], &e.extra);
+    let cam_attr = crate::godot_props::godot_lines(&["CameraAttributesPractical"], &e.extra);
     let cam_sub = if scene.export_env && !cam_attr.is_empty() {
         format!("[sub_resource type=\"CameraAttributesPractical\" id=\"cam_attr\"]\n{cam_attr}\n")
     } else {
@@ -1321,7 +1126,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
             "\n[node name=\"WorldEnvironment\" type=\"WorldEnvironment\" parent=\".\"]\nenvironment = ExtResource(\"2\")\n{}",
             if cam_sub.is_empty() { "" } else { "camera_attributes = SubResource(\"cam_attr\")\n" }
         );
-        nodes += &crate::unity::godot_links(&["WorldEnvironment"], &e.links, shared, res, &mut files, &mut ext);
+        nodes += &crate::godot_props::godot_links(&["WorldEnvironment"], &e.links, shared, res, &mut files, &mut ext);
     }
     if scene.export_env && e.sun.on {
         let d = e.sun_dir();
@@ -1335,8 +1140,8 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
             num(e.sun.energy),
             format!(
                 "{}{}",
-                crate::unity::godot_lines(&["Light3D", "DirectionalLight3D"], &e.extra),
-                crate::unity::godot_links(&["Light3D"], &e.links, shared, res, &mut files, &mut ext)
+                crate::godot_props::godot_lines(&["Light3D", "DirectionalLight3D"], &e.extra),
+                crate::godot_props::godot_links(&["Light3D"], &e.links, shared, res, &mut files, &mut ext)
             )
         );
     }

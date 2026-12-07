@@ -31,8 +31,8 @@ fn round_trips_through_the_importer() {
     std::fs::remove_dir_all(dir).ok();
 }
 
-/// Writes assets/examples/character.psd, a layered sample character for the Rig screenshots
-/// (run with --ignored, then KILN_SHOT_FILE=assets/examples/character.psd for the rig2d shot).
+/// Writes target/character.psd, a layered sample character for the Rig screenshots
+/// (run with --ignored, then KILN_SHOT_FILE=target/character.psd for the rig2d shot).
 #[test]
 #[ignore]
 fn make_sample_layered_character() {
@@ -72,5 +72,5 @@ fn make_sample_layered_character() {
     let nodes: Vec<Node> =
         parts.iter().map(|(name, x, y, w, h, c, round)| Node::layer(name, *x, *y, *w, *h, blob(*w, *h, *c, *round))).collect();
     let bytes = write(560, 820, &[Node::group("character", nodes)], None);
-    std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/examples/character.psd"), bytes).unwrap();
+    std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/target/character.psd"), bytes).unwrap();
 }

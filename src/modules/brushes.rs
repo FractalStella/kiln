@@ -778,7 +778,7 @@ impl Tab for Brushes {
                 let b = &mut self.set[self.info.cur];
                 ui.add(
                     egui::TextEdit::singleline(&mut b.name)
-                        .id(egui::Id::new("brushes_name"))
+                        .id(egui::Id::unique("brushes_name"))
                         .desired_width(170.0)
                         .font(egui::FontId::new(16.0, theme::semibold())),
                 )

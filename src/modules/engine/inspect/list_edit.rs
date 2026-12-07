@@ -133,10 +133,6 @@ pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut eg
         .0
 }
 
-pub(crate) fn editor(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str) -> Option<String> {
-    editor_with(ui, id, label, text, &[])
-}
-
 pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &str, choices: &[String]) -> Option<String> {
     let mut literal = read(text)?;
     let before = literal.clone();

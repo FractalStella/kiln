@@ -380,7 +380,7 @@ impl Music {
                 let k = self.sfx_current();
                 ui.add(
                     egui::TextEdit::singleline(&mut self.d.sfx[k].name)
-                        .id(egui::Id::new("soundfx_name"))
+                        .id(egui::Id::unique("soundfx_name"))
                         .hint_text("Name")
                         .desired_width(280.0)
                         .font(egui::FontId::new(16.0, theme::semibold())),

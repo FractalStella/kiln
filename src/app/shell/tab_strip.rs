@@ -7,7 +7,6 @@ impl Shell {
         let (mut pop, mut dock): (Option<&'static Module>, Option<&'static str>) = (None, None);
         let mut newtab: Option<&'static Module> = None;
         let ctx = ui.ctx().clone();
-        crate::unity::set_engine(0);
         egui::Panel::top("tabs").exact_size(TAB_H).resizable(false).show_separator_line(false).frame(egui::Frame::NONE.fill(HEADER)).show(
             ui,
             |ui| {
@@ -84,7 +83,15 @@ impl Shell {
                                 self.switch_to(Some(m));
                             }
                         }
-                        if theme::icon_text_button(ui, "search", "Search  Ctrl K", false, "Jump to a module, a workspace or a command (Ctrl+K)").clicked() {
+                        if theme::icon_text_button(
+                            ui,
+                            "search",
+                            "Search  Ctrl K",
+                            false,
+                            "Jump to a module, a workspace or a command (Ctrl+K)",
+                        )
+                        .clicked()
+                        {
                             self.palette = Some(Palette::default());
                         }
                         if self.ws.current.is_some()
@@ -102,7 +109,15 @@ impl Shell {
                                 (d, a) => format!("{d} changed files, {a} commits not on the server yet. Click to commit, pull and push"),
                             };
                             if ui
-                                .add(egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 { theme::WARN } else { theme::BONE2 })).frame_when_inactive(false).min_size(vec2(0.0, 28.0)))
+                                .add(
+                                    egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 {
+                                        theme::WARN
+                                    } else {
+                                        theme::BONE2
+                                    }))
+                                    .frame_when_inactive(false)
+                                    .min_size(vec2(0.0, 28.0)),
+                                )
                                 .on_hover_text(tip)
                                 .clicked()
                                 && let Some(m) = suite::module("projects")
@@ -197,7 +212,7 @@ impl Shell {
                                 for (redo, glyph, tip) in [(true, "redo", "Redo (Ctrl+Shift+Z)"), (false, "undo", "Undo (Ctrl+Z)")] {
                                     let r = theme::icon_btn(ui, glyph, "").on_hover_text(tip);
                                     r.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::WidgetType::Button, !busy, if redo { "Redo" } else { "Undo" })
+                                        egui::WidgetInfo::labeled(egui::Role::Button, !busy, if redo { "Redo" } else { "Undo" })
                                     });
                                     if r.clicked() && !busy {
                                         self.undo_redo(&ctx, redo);
@@ -207,6 +222,7 @@ impl Shell {
                         }
                     },
                 );
+                // The right side is laid out first and measured: its width changes with icons, language and text size, so never guess it.
                 let right_w = full.right() - right.response.rect.left();
                 let idx: Vec<usize> = module.map(|m| self.tabs_of(m)).unwrap_or_default();
                 let seg_font = egui::FontId::new(12.0, theme::semibold());
@@ -319,7 +335,7 @@ impl Shell {
                             clip.rect_stroke(cr, 5.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
                             clip.text(cr.center(), egui::Align2::CENTER_CENTER, chip_text(k), seg_font.clone(), theme::BONE);
                             chip.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Tab group {}", groups[k].name))
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tab group {}", groups[k].name))
                             });
                             if chip.clicked() {
                                 ops.push(tab_groups::TabOp::Toggle(k));
@@ -330,7 +346,7 @@ impl Shell {
                                 if ui
                                     .add(
                                         egui::TextEdit::singleline(&mut name)
-                                            .id(egui::Id::new(("tab_group_name", k)))
+                                            .id(egui::Id::unique(("tab_group_name", k)))
                                             .hint_text("Name this group")
                                             .desired_width(180.0),
                                     )
@@ -517,7 +533,8 @@ impl Shell {
                             });
                         }
                         if mine.is_some()
-                            && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER)).clicked()
+                            && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER))
+                                .clicked()
                         {
                             ops.push(tab_groups::TabOp::Leave(m.id.to_string()));
                             ui.close();

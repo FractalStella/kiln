@@ -25,7 +25,7 @@ fn the_editor_draws_a_full_scene_file_without_changing_it() {
     let ctx = egui::Context::default();
     for _ in 0..3 {
         let _ = ctx.run_ui(Default::default(), |ui| {
-            egui::CentralPanel::default().show_inside(ui, |ui| editor.ui(ui, &project));
+            egui::CentralPanel::default().show(ui, |ui| editor.ui(ui, &project));
         });
     }
     assert_eq!(editor.document, full);

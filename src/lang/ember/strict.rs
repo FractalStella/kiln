@@ -1,12 +1,12 @@
 use super::{ast::*, ide::Db, names, warnings::Code};
 use std::collections::{HashMap, HashSet};
 
-const ENGINE_ENUMS: &str = include_str!("../../../assets/engine/enums.txt");
-const READONLY: &str = include_str!("../../../assets/engine/readonly_props.txt");
-const PACKED_PROPS: &str = include_str!("../../../assets/engine/packed_props.txt");
+const ENGINE_ENUMS: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_api/enums.txt"));
+const READONLY: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_api/readonly_props.txt"));
+const PACKED_PROPS: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_api/packed_props.txt"));
 const MUTATORS: &[&str] =
     &["append", "append_array", "clear", "push_back", "resize", "reverse", "sort", "fill", "insert", "remove_at", "set"];
-const MEMBERS: &str = include_str!("../../../assets/engine/members.txt");
+const MEMBERS: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_api/members.txt"));
 const SINGLETONS: &[&str] = &["Time", "Engine", "OS", "Input", "ProjectSettings", "ResourceLoader", "RenderingServer", "ClassDB", "IP"];
 const NOT_NODES: &[&str] = &["RefCounted", "Resource", "Object"];
 const ENUM_EXPORTS: &[&str] = &[
@@ -26,7 +26,6 @@ const NUMERIC_UTILITIES: &[&str] = &["floor", "ceil", "round", "sign", "snapped"
 struct Var {
     ty: Option<String>,
     constant: bool,
-    line: u32,
     loose: bool,
 }
 
@@ -200,7 +199,7 @@ fn collect_class<'a>(name: &str, parent: &str, items: &'a [Item], abstract_names
             Item::Extends(p) => class.parent = p.trim_matches('"').to_string(),
             Item::ClassName(n) => {
                 class.inner.insert(n.clone());
-                class.members.insert(n.clone(), Var { ty: None, constant: true, line: 0, loose: false });
+                class.members.insert(n.clone(), Var { ty: None, constant: true, loose: false });
             }
             Item::Var(v) => {
                 let ty = match v.ty.as_deref() {
@@ -208,7 +207,7 @@ fn collect_class<'a>(name: &str, parent: &str, items: &'a [Item], abstract_names
                     other => other.map(str::to_string),
                 };
                 let ty = if v.kind == VarKind::Const { v.init.as_ref().and_then(array_of_literals).or(ty) } else { ty };
-                class.members.insert(v.name.clone(), Var { ty, constant: v.kind == VarKind::Const, line: v.line, loose: v.ty.is_none() });
+                class.members.insert(v.name.clone(), Var { ty, constant: v.kind == VarKind::Const, loose: v.ty.is_none() });
             }
             Item::Func(f) => {
                 class.funcs.insert(f.name.clone(), f);
@@ -229,7 +228,7 @@ fn collect_class<'a>(name: &str, parent: &str, items: &'a [Item], abstract_names
                 }
                 None => {
                     for (n, _) in &e.items {
-                        class.members.insert(n.clone(), Var { ty: Some("int".into()), constant: true, line: e.line, loose: false });
+                        class.members.insert(n.clone(), Var { ty: Some("int".into()), constant: true, loose: false });
                     }
                 }
             },
@@ -1126,7 +1125,7 @@ impl<'a> Check<'a> {
                 self.in_lambda += 1;
                 self.lambda_floor.push(mark);
                 for p in params {
-                    self.locals.push((p.name.clone(), Var { ty: p.ty.clone(), constant: false, line, loose: p.ty.is_none() }));
+                    self.locals.push((p.name.clone(), Var { ty: p.ty.clone(), constant: false, loose: p.ty.is_none() }));
                 }
                 self.body(body);
                 self.lambda_floor.pop();
@@ -1257,7 +1256,7 @@ impl<'a> Check<'a> {
                             format!("The variable \"{}\" is declared below in the parent block.", d.name),
                         );
                     }
-                    self.locals.push((d.name.clone(), Var { ty, constant: d.kind == VarKind::Const, line, loose: d.ty.is_none() }));
+                    self.locals.push((d.name.clone(), Var { ty, constant: d.kind == VarKind::Const, loose: d.ty.is_none() }));
                 }
                 SK::Expr(e) => {
                     self.standalone(e, line);
@@ -1358,7 +1357,7 @@ impl<'a> Check<'a> {
                     }
                     let mark = self.locals.len();
                     let held = ty.clone().or_else(|| over_type.as_deref().and_then(element_of).map(str::to_string));
-                    self.locals.push((name.clone(), Var { ty: held, constant: false, line, loose: false }));
+                    self.locals.push((name.clone(), Var { ty: held, constant: false, loose: false }));
                     self.body(inner);
                     self.locals.truncate(mark);
                 }
@@ -1602,7 +1601,7 @@ impl<'a> Check<'a> {
                     for accessor in &d.acc {
                         let mark = self.locals.len();
                         if let Some(p) = &accessor.param {
-                            self.locals.push((p.clone(), Var { ty: property.clone(), constant: false, line: d.line, loose: false }));
+                            self.locals.push((p.clone(), Var { ty: property.clone(), constant: false, loose: false }));
                         }
                         self.returns = if accessor.kind == "get" { property.clone() } else { None };
                         self.body(&accessor.body);
@@ -1655,8 +1654,7 @@ impl<'a> Check<'a> {
                     }
                     let mark = self.locals.len();
                     self.in_static = f.is_static;
-                    self.locals
-                        .push(("\u{0}function".to_string(), Var { ty: Some(f.name.clone()), constant: true, line: f.line, loose: false }));
+                    self.locals.push(("\u{0}function".to_string(), Var { ty: Some(f.name.clone()), constant: true, loose: false }));
                     for (k, p) in f.params.iter().enumerate() {
                         if let Some(ty) = p.ty.as_deref().filter(|t| *t != ":=") {
                             self.type_exists(f.line, ty);
@@ -1680,7 +1678,7 @@ impl<'a> Check<'a> {
                             Some(":=") => p.default.as_ref().and_then(|d| self.type_of(d)),
                             other => other.map(str::to_string),
                         };
-                        self.locals.push((p.name.clone(), Var { ty, constant: false, line: f.line, loose: p.ty.is_none() }));
+                        self.locals.push((p.name.clone(), Var { ty, constant: false, loose: p.ty.is_none() }));
                     }
                     self.returns = f.ret.clone().filter(|r| r != ":=");
                     self.untyped_override(f);

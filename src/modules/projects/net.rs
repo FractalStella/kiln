@@ -76,7 +76,15 @@ fn e(x: git2::Error) -> String {
 
 pub fn friendly(message: &str) -> String {
     let m = message.to_lowercase();
-    let offline = ["failed to resolve", "could not resolve", "failed to connect", "network is unreachable", "timed out", "connection refused", "no route to host"];
+    let offline = [
+        "failed to resolve",
+        "could not resolve",
+        "failed to connect",
+        "network is unreachable",
+        "timed out",
+        "connection refused",
+        "no route to host",
+    ];
     if offline.iter().any(|w| m.contains(w)) {
         return format!("Could not reach the server. Check the internet connection, then try again ({message})");
     }
@@ -256,7 +264,10 @@ fn arrived(repo: &Repository, from: git2::Oid, to: git2::Oid) -> String {
             newest = c.summary().unwrap_or("").trim().to_string();
         }
         let (name, email) = (c.author().name().unwrap_or("").to_string(), c.author().email().unwrap_or("").to_string());
-        let who = team.who(&email).or_else(|| team.who(&name)).map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
+        let who = team
+            .who(&email)
+            .or_else(|| team.who(&name))
+            .map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
         if !people.contains(&who) {
             people.push(who);
         }
@@ -321,7 +332,12 @@ pub fn shelve(path: &Path) -> Result<Vec<Shelved>, String> {
 fn keep_theirs(path: &Path, file: &str, bytes: &[u8]) {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let to = path.join(".git").join(super::vcs::RESCUE).join(format!("{stamp}-merged")).join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("theirs-{name}"));
+    let to = path
+        .join(".git")
+        .join(super::vcs::RESCUE)
+        .join(format!("{stamp}-merged"))
+        .join(Path::new(file).parent().unwrap_or(Path::new("")))
+        .join(format!("theirs-{name}"));
     let _ = to.parent().map(std::fs::create_dir_all);
     let _ = std::fs::write(to, bytes);
 }
@@ -461,6 +477,7 @@ fn pull_with(path: &Path, token: &str, before: &mut dyn FnMut() -> Result<(), St
     Ok(if news.is_empty() { "Pulled new commits".into() } else { format!("Pulled {news}") })
 }
 
+// Check out the target tree first, move the branch after: the other order leaves old files that look like the user's own changes.
 pub fn forward(repo: &Repository, branch: &str, to: git2::Oid, why: &str) -> Result<(), String> {
     let target = repo.find_object(to, None).map_err(e)?;
     repo.checkout_tree(&target, Some(git2::build::CheckoutBuilder::new().safe())).map_err(|x| {

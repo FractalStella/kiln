@@ -231,7 +231,7 @@ impl SceneDefs {
             if let Some(folder) = file.parent() {
                 let _ = std::fs::create_dir_all(folder);
             }
-            match crate::util::save_file(&file, text.as_bytes()) {
+            match crate::util::files::save_file(&file, text.as_bytes()) {
                 Ok(()) => self.dirty = false,
                 Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save the scene: {why}")),
             }

@@ -4,8 +4,8 @@ use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
 static MADE: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
 
-pub(super) fn extension(unity: bool) -> &'static str {
-    if unity { "mp4" } else { "ogv" }
+pub(super) fn extension() -> &'static str {
+    "ogv"
 }
 
 pub(super) fn fingerprint(doc: &Doc, ext: &str) -> u64 {
@@ -67,7 +67,7 @@ pub(super) fn files(doc: &Doc, stem: &str) -> Vec<ForgeFile> {
     if !doc.clips.iter().any(|c| c.track == 0) {
         return vec![];
     }
-    let ext = extension(crate::unity::is_unity());
+    let ext = extension();
     let name = format!("{stem}.{ext}");
     let print = fingerprint(doc, ext);
     let place = crate::auto_export::game_folder()

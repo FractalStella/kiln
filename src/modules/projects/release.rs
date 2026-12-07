@@ -52,6 +52,7 @@ pub fn build_dir(path: &Path, p: &Preset) -> PathBuf {
         .join(slug(&p.name))
 }
 
+// Forge builds go to <project>/builds/<preset>; Kiln only empties folders carrying this mark.
 const BUILD_MARK: &str = ".kiln-build";
 
 pub fn project_build_dir(project: &Path, p: &Preset) -> PathBuf {
@@ -82,6 +83,7 @@ pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), 
     Ok(())
 }
 
+// Never return a relative path: the engine resolves a relative export path against the game folder.
 pub fn new_build_dir(path: &Path, p: &Preset) -> Result<PathBuf, String> {
     let project = crate::workspace::current_folder().filter(|f| path.starts_with(f));
     let out = project.as_deref().map_or_else(|| build_dir(path, p), |f| project_build_dir(f, p));
@@ -95,7 +97,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String>
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
     net::run(
-        crate::engine_command::engine_command(super::core::godot_tool_for(path))
+        crate::quiet_command::quiet_command(super::core::godot_tool_for(path))
             .args(["--headless", "--path"])
             .arg(path)
             .args(["--export-release", &p.name])
@@ -154,7 +156,7 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
     log("Getting butler…".into());
     let b = butler()?;
     net::run(
-        crate::engine_command::engine_command(b)
+        crate::quiet_command::quiet_command(b)
             .env("BUTLER_API_KEY", key.trim())
             .arg("push")
             .arg(dir)
@@ -209,7 +211,7 @@ pub fn steam_push(vdf: &Path, user: &str, log: Log) -> Result<(), String> {
     if user.trim().is_empty() {
         return Err("Enter your Steam build account name".into());
     }
-    net::run(crate::engine_command::engine_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log)
+    net::run(crate::quiet_command::quiet_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log)
 }
 
 #[cfg(test)]

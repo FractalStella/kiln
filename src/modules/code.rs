@@ -4,8 +4,8 @@ mod debug;
 mod files;
 mod history;
 mod nav;
-mod preview;
 mod prefs;
+mod preview;
 pub mod run;
 mod sample;
 mod search;
@@ -258,7 +258,7 @@ impl Code {
         if d.saved != d.text {
             history::keep(&d.path, &d.saved);
         }
-        crate::project::write_bytes_atomic(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
         d.saved = d.text.clone();
         let path = d.path.clone();
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {
@@ -432,7 +432,6 @@ impl Code {
             self.last_run = Some((code, took));
             self.runner = None;
         }
-
     }
 
     pub fn problems(&self) -> Vec<Row> {
@@ -486,8 +485,12 @@ impl Code {
             self.palette = Some(prefs::Palette { query: String::new(), sel: 0 });
         }
         if kc(Modifiers::COMMAND, Key::G) {
-            self.find =
-                Some(search::FindBar { q: search::Query { text: ":".into(), ..Default::default() }, replacing: false, line_mode: true, focus: true });
+            self.find = Some(search::FindBar {
+                q: search::Query { text: ":".into(), ..Default::default() },
+                replacing: false,
+                line_mode: true,
+                focus: true,
+            });
         }
         if kc(Modifiers::COMMAND, Key::F) {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
@@ -728,7 +731,6 @@ impl Code {
                     Bottom::Terminal => ("text", egui::Color32::from_rgb(110, 205, 130)),
                     Bottom::Tests => ("check", theme::SUCCESS),
                     Bottom::Search | Bottom::Found => ("search", egui::Color32::from_rgb(240, 190, 80)),
-                    _ => ("menu", theme::BONE2),
                 };
                 if crate::forge_ui::tab_chip_icon(ui, self.bottom == b, glyph, tint, &label, "").clicked() {
                     self.bottom = b;
@@ -819,9 +821,18 @@ impl Code {
                         } else {
                             theme::BONE2
                         };
-                        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), if spot.is_some() { egui::Sense::click() } else { egui::Sense::hover() });
+                        let (rect, resp) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), row_h),
+                            if spot.is_some() { egui::Sense::click() } else { egui::Sense::hover() },
+                        );
                         let painter = ui.painter_at(rect);
-                        let at = painter.text(rect.left_center() + vec2(2.0, 0.0), egui::Align2::LEFT_CENTER, line, egui::FontId::monospace(12.0), ink);
+                        let at = painter.text(
+                            rect.left_center() + vec2(2.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            line,
+                            egui::FontId::monospace(12.0),
+                            ink,
+                        );
                         if spot.is_some() {
                             painter.hline(at.x_range(), at.bottom(), egui::Stroke::new(1.0, ink));
                             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -883,15 +894,18 @@ impl Code {
             }
         }
         if let Some(t) = &mut self.term {
-            t.ui(ui, egui::Id::new("code_terminal"));
+            t.ui(ui, egui::Id::unique("code_terminal"));
         }
     }
 
     fn quick_ui(&mut self, ctx: &egui::Context) {
         let Some((mut q, mut sel)) = self.quick.clone() else { return };
         let root = self.root.clone().unwrap_or_default();
-        let mut hits: Vec<(i32, PathBuf)> =
-            self.all_files().into_iter().filter_map(|p| tree::fuzzy(&q, &tree::relative(&root, &p)).map(|s| (s, p))).collect();
+        let mut hits: Vec<(i32, PathBuf)> = self
+            .all_files()
+            .into_iter()
+            .filter_map(|p| crate::util::text::fuzzy_score(&q, &tree::relative(&root, &p)).map(|s| (s, p)))
+            .collect();
         hits.sort_by(|a, b| b.0.cmp(&a.0));
         hits.truncate(40);
         let mut pick: Option<PathBuf> = None;
@@ -971,7 +985,7 @@ impl Code {
             return;
         }
         let hover_tip = {
-            let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::new("code_hover_at")));
+            let at = ui.ctx().data(|d| d.get_temp::<usize>(egui::Id::unique("code_hover_at")));
             let mut tips: Vec<String> = Vec::new();
             if let Some(i) = at {
                 let word = self.docs.get(self.cur).map(|d| crate::ui::code::text::ide_word(&d.text, i)).unwrap_or_default();
@@ -1004,10 +1018,10 @@ impl Code {
         }
         match out.hover {
             Some(i) => ui.ctx().data_mut(|d| {
-                d.insert_temp(egui::Id::new("code_hover_at"), i);
+                d.insert_temp(egui::Id::unique("code_hover_at"), i);
             }),
             None => ui.ctx().data_mut(|d| {
-                d.remove::<usize>(egui::Id::new("code_hover_at"));
+                d.remove::<usize>(egui::Id::unique("code_hover_at"));
             }),
         }
         if let Some(i) = out.definition {
@@ -1169,9 +1183,9 @@ impl Tab for Code {
             self.new_project_window(&ctx);
             return;
         }
-        egui::Panel::left(egui::Id::new("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
-        egui::Panel::bottom(egui::Id::new("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
-        egui::CentralPanel::default().show_inside(ui, |ui| {
+        egui::Panel::left(egui::Id::unique("code_tree_panel")).resizable(true).default_size(220.0).show(ui, |ui| self.tree_panel(ui));
+        egui::Panel::bottom(egui::Id::unique("code_bottom_panel")).resizable(true).default_size(180.0).show(ui, |ui| self.bottom_ui(ui));
+        egui::CentralPanel::default().show(ui, |ui| {
             if self.docs.is_empty() {
                 let rect = ui.available_rect_before_wrap();
                 if theme::empty_state(ui, rect, "No file open", "", &["Go to file"]) == Some(0) {

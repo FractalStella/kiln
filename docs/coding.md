@@ -1,0 +1,28 @@
+# Coding guideline
+
+How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rules about the interface are in docs/design.md.
+
+## Rust
+- Errors: `anyhow::Result` with `.context("what we were doing")` (moving there: docs/refactor.md). No `unwrap()` / `expect()` on anything that can fail at run time (files, network, user input); fine on invariants and in tests.
+- Small pieces: a function does one job; split a file that grows past about 1,000 lines.
+- Names say what something is or does; no abbreviations beyond common ones (`ui`, `ctx`, `id`).
+- No `unsafe` unless there is no other way, with a comment saying why.
+- Reuse before writing: search for an existing helper first; shared code goes in a shared engine, never copied into a module.
+- Comments are short and say why, not what.
+- No magic numbers. Sizes, colours, spacing and timings come from named constants. A visual value (colour, text size, spacing) must be one already defined in docs/design.md; if you need a new one, ask the user to add it to docs/design.md first, then add its constant. A raw number is fine only when its meaning is obvious where it stands (0, 1, a loop bound).
+- Format with rustfmt (`cargo fmt`, the repo's rustfmt.toml): CI refuses unformatted code.
+- No warnings: CI refuses them. Never silence warnings for the whole crate (no crate-wide `allow(dead_code)`); if one item must stay unused, allow it on that item with a comment saying why.
+- File pickers use `tabs::fd::Dialog`, not `rfd`.
+- Writing over a file the user owns goes through `util::files::save_file` (or `save_with` to write as a stream), never `std::fs::write`: a crash must never leave a half-written file.
+- New art or fonts: their licence text goes in `assets/licenses/` and a line in `assets/licenses/credits.txt`.
+
+## egui
+- Buttons use `theme::btn(ui, "Label")`, not `ui.button`: it adds the icon and colour the label asks for. On/off uses `chip_toggle`. A new icon word in `theme::infer_glyph` makes every button with that word wider (it gains an icon): run the `panel_overflow` test after adding one. (Moving to explicit icons: docs/refactor.md.)
+- Side panel contents go through `theme::fixed_panel`, so content never resizes a panel (only dragging does); rows inside panels use `horizontal_wrapped`.
+- A text box that must keep focus needs an explicit id: automatic ids change when a widget above it is added.
+- No `f32::clamp` on layout values: it panics when a narrow panel makes min > max. Use `.min(hi).max(lo)`.
+- Never call `ctx` or `ui` methods inside a `ctx.input_mut` / `input` / `memory` / `data` closure: the lock is not re-entrant and Kiln freezes. Return a value and act after the closure.
+- Keep `auto_shrink` off on scroll lists that can become empty: a scroll area under 12 px tall with a visible bar panics when the bar is used.
+
+## Godot exports
+- After changing anything Kiln exports for Godot, run the Godot export check (docs/testing.md).

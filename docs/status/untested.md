@@ -1,0 +1,43 @@
+# Untested: only compiled, or only tested headless
+
+Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
+
+## Never used in a real window (headless tests only)
+- Forge toolbar buttons and tool rail, the centred pill, list-select popup, force-3D screen on flat scenes, scene-view resize smoothness.
+- Forge feedback 2026-12-05 (branch tasks-forge-feedback).
+- Files previews for real media; PureRef .pur import in the app; the Game chip.
+- Console run of a real C# program (e2e passes against real dotnet).
+- The five newly shipped examples (Pose, Rooms, Rig, Model, Assets).
+
+## Never run on real Windows
+- The Windows build (cross-built with llvm-mingw). Engine and C# packs are separate downloads, still 0.30.0.
+- The exe icon (ICO with PNG entries, generated from `assets/icons/kiln.svg`), pixel-checked only.
+
+## Written, never run
+- CI (2026-12-06): ci.yml ran on PR #4 (Linux compile both editions and unit tests). It is now split into check.yml (compile on every push) and tests.yml (tests on ready for review or by hand, Linux and Windows); the split and the Windows test job never ran. GPU tests on the Windows runner have no GPU and may fail.
+- `install.sh` engine lookup (2026-12-06): finds the engine in KILN_GODOT_BUILD, then ../godot-src, then ../kiln-godot-linux-src (where build_engine_linux.sh builds). Syntax-checked only.
+- `tools/release.sh` (2026-12-06): tested only in a throwaway clone with fake cargo/gh/build tools (flow, undo, checksums). `--engine` cross-builds the Windows engine with `use_mingw=yes use_llvm=yes`, never tried.
+- `release.yml`: manual-only, YAML-checked. Unknown: `dist` build time and memory on GitHub runners, the native Windows build, the `KILN_RELEASES_TOKEN` secret, `tools/build_engine_linux.sh` on a runner.
+
+## Tests changed, not run
+- Forge Stage help without the Guide tab (2026-12-06): the help window e2e test now loops over 2 tabs. Compiled, not run.
+- Emptying ember.txt (2026-12-06): docs test, e2e reference-pages test and the shots list now use `cmd:battle` instead of `guide:*`/`kw:*` pages. Compiled (`cargo check --tests`), not run.
+
+## Engine version check (2026-12-06)
+- tools/build_engine.sh (patches + incremental build + bin/kiln-patches.txt) never run; build_engine_linux.sh and build_engine_windows.sh now call it. Forge's "built for another Kiln version" message is compiled only; engines built before this have no kiln-patches.txt, so they are never flagged.
+
+## Agents
+- `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
+
+## Compiled, tests not run (no tests until the test split)
+- Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
+- Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
+- SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.
+- One WAV writer, reading through symphonia only (2026-12-07): compiled only; the music, sound bank and wave editor tests run in CI. 16-bit sound bank and wave editor files now round like Music's (negatives reach -32768) instead of truncating.
+- GIF and APNG export through the gif and png crates (2026-12-07): compiled only; animenc tests run in CI. APNG frames are now compressed one after another (png crate) instead of in parallel: if big exports get slow, set the encoder to Compression::Fast.
+- Word (.docx) and XLIFF import on roxmltree (2026-12-07): compiled only; docx and loc_extra tests run in CI. Not tried on real Word files.
+- Vector's SVG import on usvg (2026-12-07): compiled only; Vector's SVG tests run in CI. Not tried on real files from other programs (Inkscape, Illustrator, Figma).
+- Tokens in the system password store through keyring-core (2026-12-07): compiled on Linux only; the Windows code is first compiled by the Windows CI job. Not tried with a real keyring. Check: a new GitHub sign-in is saved and survives a restart; a token saved by the old code (secret-tool on Linux, DPAPI on Windows) still opens and moves to the store on the next save; a locked keyring does not freeze Kiln (5 s limit).
+- One safe save on tempfile (2026-12-07): compiled only. Saves now also create missing folders. Check on Windows: saving over a file open in another program, and over a read-only file (should refuse).
+- PNG helpers merged into util::imgfmt (2026-12-07): compiled only. Same compression settings as before for each caller.
+- Review fixes on PR #4 (2026-12-07): compiled only. New files saved through save_file get 0644 on Linux (tempfile makes them 0600); unb64_lossy decodes a cut-off end again; GIF first frame through the gif crate (weezl dropped); impossible dates like 2026-02-31 now give no date in Board, Jams and Database formulas (the old code rolled them into March).

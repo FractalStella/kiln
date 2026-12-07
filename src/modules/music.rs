@@ -1967,7 +1967,7 @@ impl Music {
             self.eng = None;
             self.rt_cache.clear();
             if let Some(p) = audio_prefs_path() {
-                if let Err(e) = crate::project::write_bytes_atomic(&p, &serde_json::to_vec_pretty(&self.audio).unwrap_or_default()) {
+                if let Err(e) = crate::util::files::save_file(&p, &serde_json::to_vec_pretty(&self.audio).unwrap_or_default()) {
                     notify(Level::Warn, format!("Could not remember the audio settings: {e}"));
                 }
             }

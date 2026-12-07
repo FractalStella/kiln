@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-const SCRIPT: &str = include_str!("../../../assets/engine/convert_model.gd");
+const SCRIPT: &str = include_str!("../../../engine/tools/convert_model.gd");
 
 /// Where the engine binary (Kiln's own Godot) lives, if it is installed.
 pub fn engine_bin() -> Option<PathBuf> {
@@ -36,7 +36,7 @@ pub fn dae_to_glb(src: &Path) -> Result<PathBuf, String> {
             let _ = std::fs::copy(&path, dir.join("in").join(beside.file_name()));
         }
     }
-    let import = crate::engine_command::engine_command(&bin)
+    let import = crate::quiet_command::quiet_command(&bin)
         .args(["--headless", "--path"])
         .arg(&dir)
         .arg("--import")
@@ -52,7 +52,7 @@ pub fn dae_to_glb(src: &Path) -> Result<PathBuf, String> {
 }
 
 fn run_script(bin: &Path, dir: &Path, src: &Path, out: &Path) -> Result<(), String> {
-    let r = crate::engine_command::engine_command(bin)
+    let r = crate::quiet_command::quiet_command(bin)
         .args(["--headless", "--path"])
         .arg(dir)
         .args(["--script", "convert.gd", "--"])

@@ -3,8 +3,8 @@ use eframe::egui::{Color32, Rect, TextureHandle, TextureOptions};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-const ATLAS: &[u8] = include_bytes!("../../../../assets/godot_icons/atlas.png");
-const NAMES: &str = include_str!("../../../../assets/godot_icons/names.txt");
+const ATLAS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/godot_icons/atlas.png"));
+const NAMES: &str = include_str!(concat!(env!("OUT_DIR"), "/godot_icons/names.txt"));
 const COLS: usize = 32;
 
 struct Atlas {
@@ -200,7 +200,9 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
     match name.to_ascii_lowercase().as_str() {
         "scenes" | "levels" | "rooms" | "stages" => "PackedScene",
         "maps" | "tilemaps" | "tiles" | "tilesets" => "TileMapLayer",
-        "layers" | "sheets" | "atlases" | "art" | "images" | "pictures" | "graphics" | "gfx" | "textures" | "backgrounds" | "cg" => "ImageTexture",
+        "layers" | "sheets" | "atlases" | "art" | "images" | "pictures" | "graphics" | "gfx" | "textures" | "backgrounds" | "cg" => {
+            "ImageTexture"
+        }
         "sprites" => "Sprite2D",
         "models" | "meshes" | "3d" | "props" => "MeshInstance3D",
         "audio" | "sounds" | "sound" | "sfx" | "music" | "voices" | "voice" => "AudioStreamPlayer",
@@ -216,7 +218,9 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
         "worlds" | "environments" | "skies" => "Environment",
         "rigs" | "skeletons" => "Skeleton3D",
         "data" | "config" | "saves" => "Key",
-        "tools" | "utils" | "kiln_kit" | "kiln" | "kiln_samples" | "addons" | "plugins" | "builds" | "export" | "exports" | "templates" => "Tools",
+        "tools" | "utils" | "kiln_kit" | "kiln" | "kiln_samples" | "addons" | "plugins" | "builds" | "export" | "exports" | "templates" => {
+            "Tools"
+        }
         "dialogue" | "dialog" | "dialogues" | "story" | "stories" | "cutscenes" | "cinematics" | "videos" | "movies" => "PackedScene",
         "portraits" | "faces" | "avatars" => "CharacterBody2D",
         "poses" | "rig" | "bones" => "Skeleton3D",
@@ -276,7 +280,8 @@ impl FolderColors {
             let _ = std::fs::create_dir_all(d);
         }
         let old = std::fs::read_to_string(&p).unwrap_or_default();
-        let _ = crate::util::save_file(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)]));
+        let _ =
+            crate::util::files::save_file(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)]));
     }
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
         let picked: Color32 = self.picked_color(proj, dir);

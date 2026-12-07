@@ -21,7 +21,7 @@ fn e2e_live_edits_reach_a_running_game() {
     std::fs::write(folder.join("ramp.tres"), "[gd_resource type=\"GradientTexture1D\" format=3]\n\n[resource]\nwidth = 16\n").unwrap();
     std::fs::write(folder.join("watch.gd"), "extends Node2D\n\nvar frames := 0\n\nfunc _process(_d):\n\tframes += 1\n\tif frames == 420:\n\t\tvar names := []\n\t\tfor c in get_children():\n\t\t\tnames.append(str(c.name))\n\t\tvar f := FileAccess.open(\"res://seen.txt\", FileAccess.WRITE)\n\t\tf.store_string(str(get_node(\"Box\").position) + \" \" + str(names) + \" light=\" + str(get_node(\"Glow\").material.light_mode) + \" width=\" + str(get_node(\"Glow\").texture.width))\n\t\tf.close()\n\t\tget_tree().quit()\n").unwrap();
     let server = dbg::Dbg::listen(None).expect("listen");
-    let mut game = crate::engine_command::engine_command(engine)
+    let mut game = crate::quiet_command::quiet_command(engine)
         .arg("--headless")
         .arg("--path")
         .arg(&folder)

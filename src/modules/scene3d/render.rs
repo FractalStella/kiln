@@ -1727,27 +1727,17 @@ impl Renderer {
         let sc = lin3(env.sun.color);
         let ac = lin3(env.ambient);
         let fc = lin3(env.fog.color);
-        let unity = crate::unity::is_unity();
         let f = &env.fog;
         let v = &env.vol;
-        let (ufog, umode, ucol, udens) = env.unity_fog();
-        let (fog_on, fog_mode, fog_density) =
-            if unity { (ufog, if umode == 0 { 3.0 } else { umode as f32 }, udens) } else { (f.on, f.exp as u32 as f32, f.density) };
-        let fc = if unity { lin3(ucol) } else { fc };
-        let fe = if unity { 1.0 } else { f.light_energy };
-        let vol_on = game && v.on && !unity;
+        let (fog_on, fog_mode, fog_density) = (f.on, f.exp as u32 as f32, f.density);
+        let fc = fc;
+        let fe = f.light_energy;
+        let vol_on = game && v.on;
         let (va, ve) = (lin3(v.albedo), lin3(v.emission));
         let sun_pi = if env.sun.on { env.sun.energy * std::f32::consts::PI } else { 0.0 };
         let xo = &env.extra;
-        let g_ = crate::unity::get;
-        let post2 = if unity {
-            [
-                2f32.powf(g_(xo, "ColorAdjustments", "postExposure", 0.0)),
-                1.0,
-                (g_(xo, "ColorAdjustments", "contrast", 0.0) + 100.0) / 100.0,
-                (g_(xo, "ColorAdjustments", "saturation", 0.0) + 100.0) / 100.0,
-            ]
-        } else {
+        let g_ = crate::godot_props::get;
+        let post2 = {
             let adj = g_(xo, "Environment", "adjustment_enabled", 0.0) > 0.5;
             [
                 g_(xo, "Environment", "tonemap_exposure", 1.0),
@@ -1756,9 +1746,7 @@ impl Renderer {
                 if adj { g_(xo, "Environment", "adjustment_saturation", 1.0) } else { 1.0 },
             ]
         };
-        let bg = if unity {
-            [1.0, 0.0, 0.0, 0.0]
-        } else {
+        let bg = {
             let m = g_(xo, "Environment", "background_mode", 2.0) as i32;
             if m == 2 {
                 [g_(xo, "Environment", "background_energy_multiplier", 1.0), 0.0, 0.0, 0.0]
@@ -1809,17 +1797,12 @@ impl Renderer {
                 fp.work_y,
                 view.wire as u32 as f32,
             ],
-            fog2: if unity { [0.0, 0.0, 0.0, 1.0] } else { [f.sun_scatter, f.aerial, f.sky_affect, f.strength] },
-            fog3: [
-                if unity { 0.0 } else { f.height },
-                if unity { 0.0 } else { f.height_density },
-                if unity { 1.0 } else { f.curve },
-                fv.n as f32,
-            ],
+            fog2: [f.sun_scatter, f.aerial, f.sky_affect, f.strength],
+            fog3: [f.height, f.height_density, f.curve, fv.n as f32],
             vol0: [va[0], va[1], va[2], if vol_on { v.density } else { 0.0 }],
             vol1: [ve[0] * v.emission_energy, ve[1] * v.emission_energy, ve[2] * v.emission_energy, v.length],
             vol2: [v.anisotropy, v.ambient_inject, v.sky_affect, vol_on as u32 as f32],
-            vol3: [sc[0] * sun_pi, sc[1] * sun_pi, sc[2] * sun_pi, unity as u32 as f32],
+            vol3: [sc[0] * sun_pi, sc[1] * sun_pi, sc[2] * sun_pi, 0.0],
             fv_inv: fv.inv,
             fv_col: fv.col,
             fv_emi: fv.emi,

@@ -200,7 +200,10 @@ impl Proofing {
                         ui.horizontal_wrapped(|ui| {
                             for f in &i.fixes {
                                 let shown = if f.trim().is_empty() { "one space".to_string() } else { f.clone() };
-                                if crate::theme::btn_any(ui, RichText::new(shown).color(theme::EMBER_HI)).on_hover_text("Change it to this").clicked() {
+                                if crate::theme::btn_any(ui, RichText::new(shown).color(theme::EMBER_HI))
+                                    .on_hover_text("Change it to this")
+                                    .clicked()
+                                {
                                     fix = Some((i.clone(), f.clone()));
                                 }
                             }
@@ -250,7 +253,10 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
                     ui.close();
                 }
             }
-            if crate::theme::btn(ui, "Add a font file…").on_hover_text("TrueType or OpenType (.ttf, .otf). Kiln keeps its own copy").clicked() {
+            if crate::theme::btn(ui, "Add a font file…")
+                .on_hover_text("TrueType or OpenType (.ttf, .otf). Kiln keeps its own copy")
+                .clicked()
+            {
                 fd::pick("scribe_face", || crate::tabs::fd::Dialog::new().set_title("Add a font").add_filter("Fonts", &["ttf", "otf"]));
                 ui.close();
             }
@@ -471,7 +477,7 @@ impl Scribe {
                     });
                 });
                 if item(ui, "Today's date", "") {
-                    let (y, m, d) = crate::tabs::desk::today();
+                    let (y, m, d) = crate::util::time::today();
                     self.ed.insert_text(&format!("{y:04}-{m:02}-{d:02}"));
                 }
             });

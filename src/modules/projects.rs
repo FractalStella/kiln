@@ -12,10 +12,10 @@ mod cloud_ui;
 pub(crate) mod commit;
 pub(crate) mod core;
 pub mod history;
+pub mod kiln_merge;
 pub mod net;
 pub(crate) mod release;
 pub mod remote;
-pub mod kiln_merge;
 mod tools;
 pub mod vcs;
 use core::{Kind, Project, Row};
@@ -64,7 +64,6 @@ enum Msg {
 enum After {
     None,
     Refresh,
-    Login(String),
     Cloned(PathBuf),
 }
 struct Job {
@@ -306,7 +305,7 @@ impl Projects {
         let editor = self.pcfg(&p.path).editor;
         let r = match p.kind {
             _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
-            Kind::Godot => crate::engine_command::engine_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),
+            Kind::Godot => crate::quiet_command::quiet_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),
             _ => {
                 open_url(&p.path.to_string_lossy());
                 Ok(())
@@ -357,8 +356,8 @@ impl Projects {
             match r {
                 Ok(m) => {
                     notify(Level::Success, &m);
-                    self.log.push(m.clone());
-                    self.after_ok(j.after, m);
+                    self.log.push(m);
+                    self.after_ok(j.after);
                 }
                 Err(e) => {
                     if !crate::github_login::ask_if_auth(&e) {
@@ -386,22 +385,11 @@ impl Projects {
             }
         }
     }
-    fn after_ok(&mut self, a: After, msg: String) {
+    fn after_ok(&mut self, a: After) {
         match a {
             After::None => {}
             After::Refresh => {
                 self.refresh_selected();
-            }
-            After::Login(t) => {
-                self.cfg.token = t;
-                self.cfg.login = msg;
-                net::save(&self.cfg);
-                self.account = None;
-                self.repos_rx = None;
-                self.repos = None;
-                self.cloud.clear();
-                self.sel_cloud = None;
-                self.load_repos();
             }
             After::Cloned(d) => {
                 self.sel = Some(d);
@@ -415,7 +403,7 @@ impl Projects {
         let Some(mut name) = self.invite.take() else { return };
         let Some(slug) = slug else { return };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("projects_invite")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("projects_invite")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Add a collaborator");
             ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::BONE2));
@@ -843,8 +831,7 @@ impl Tab for Projects {
                     {
                         self.invite = Some(String::new());
                     }
-                    if p.is_git
-                        && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
+                    if p.is_git && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
                     {
                         self.tools.open = true;
                     }
@@ -925,7 +912,10 @@ impl Tab for Projects {
                                 ui.painter().rect_filled(rect, 4.0, theme::INK2);
                             }
                             hit.context_menu(|ui| {
-                                if crate::theme::btn(ui, "Revert this commit…").on_hover_text("A new commit that undoes it (git revert)").clicked() {
+                                if crate::theme::btn(ui, "Revert this commit…")
+                                    .on_hover_text("A new commit that undoes it (git revert)")
+                                    .clicked()
+                                {
                                     undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
@@ -974,11 +964,8 @@ impl Tab for Projects {
                                 Some(m) => m.name.as_str(),
                                 None => r.author.as_str(),
                             };
-                            let who = pa.layout_no_wrap(
-                                format!("{name} · {} · {}", r.when, r.hash),
-                                egui::FontId::monospace(11.0),
-                                theme::BONE3,
-                            );
+                            let who =
+                                pa.layout_no_wrap(format!("{name} · {} · {}", r.when, r.hash), egui::FontId::monospace(11.0), theme::BONE3);
                             let left = rect.right() - 6.0 - who.size().x;
                             let room = (left - 20.0 - tx).max(30.0);
                             let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(13.0), room, false);
@@ -1056,7 +1043,10 @@ impl Tab for Projects {
                     }
                     Page::Tasks => {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.").color(theme::BONE3));
+                            ui.label(
+                                egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.")
+                                    .color(theme::BONE3),
+                            );
                             if crate::theme::btn(ui, "Open Board").clicked() {
                                 crate::tabs::mailbox::post("workspace", "module", "board".to_string());
                             }
@@ -1475,7 +1465,9 @@ impl Projects {
                 if let Some(f) = &self.clone {
                     let (url, dest, tok) = (f.url.clone(), self.root.join(&f.name), self.cfg.token.clone());
                     let d2 = dest.clone();
-                    self.spawn("Cloning…", After::Cloned(d2), move |log| net::clone_logged(&url, &dest, &tok, log).map(|_| "Cloned".into()));
+                    self.spawn("Cloning…", After::Cloned(d2), move |log| {
+                        net::clone_logged(&url, &dest, &tok, log).map(|_| "Cloned".into())
+                    });
                 }
             } else if cancel {
                 self.clone = None;

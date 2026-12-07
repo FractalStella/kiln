@@ -3,16 +3,12 @@
 fn panel_overflow() {
     use eframe::egui;
     let (gpu, rs) = crate::test_support::gpu::headless();
-    for (engine, (sw, sh)) in [(0u8, (1600.0f32, 900.0f32)), (1, (1600.0, 900.0)), (0, (1280.0, 720.0))] {
-        crate::unity::set_engine(engine);
+    for (sw, sh) in [(1600.0f32, 900.0f32), (1280.0, 720.0)] {
         for i in 0..crate::shell::n_tabs() {
             let mut tab = crate::shell::make_tab(i, &gpu, &rs);
             let mut shared = super::Shared::default();
             let title = tab.title();
             for stage in ["empty", "sample"] {
-                if stage == "sample" && engine != 0 {
-                    continue;
-                }
                 if stage == "sample" {
                     let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx))).is_err() {
@@ -58,7 +54,7 @@ fn panel_overflow() {
                 seen.dedup();
                 for (x, o) in seen {
                     println!(
-                        "OVERFLOW {sw} engine {engine} {title} [{stage}] {} panel: {o}px too wide",
+                        "OVERFLOW {sw} {title} [{stage}] {} panel: {o}px too wide",
                         if (x as f32) < sw / 2.0 { "left" } else { "right" }
                     );
                 }

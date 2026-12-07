@@ -287,7 +287,7 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Board::fresh())
 }
 
-use crate::util::shared::rgb;
+use crate::ui::egui_util::rgb;
 fn key(bd: &Bd, id: u32) -> String {
     format!("{}-{id}", bd.key)
 }
@@ -309,7 +309,7 @@ fn describe_link(link: &str) -> (String, String, Option<&'static crate::suite::M
     )
 }
 fn calendar_days(start: &str, due: &str) -> Vec<String> {
-    match (super::is_date(start).then(|| days(start)).flatten(), super::is_date(due).then(|| days(due)).flatten()) {
+    match (crate::util::time::is_date(start).then(|| days(start)).flatten(), crate::util::time::is_date(due).then(|| days(due)).flatten()) {
         (Some(a), Some(z)) if a <= z => (a.max(z - 61)..=z).map(ymd).collect(),
         (_, Some(_)) => vec![due.to_string()],
         (Some(_), None) => vec![start.to_string()],
@@ -317,19 +317,19 @@ fn calendar_days(start: &str, due: &str) -> Vec<String> {
     }
 }
 fn today_s() -> String {
-    let (y, m, d) = super::today();
+    let (y, m, d) = crate::util::time::today();
     format!("{y:04}-{m:02}-{d:02}")
 }
-use super::days;
+use crate::util::time::days;
 fn ymd(n: i64) -> String {
-    let (y, m, d) = super::civil(n);
+    let (y, m, d) = crate::util::time::civil(n);
     format!("{y:04}-{m:02}-{d:02}")
 }
 fn shift(s: &str, n: i64) -> String {
     ymd(days(s).unwrap_or(0) + n)
 }
 fn short_date(s: &str, today: &str) -> String {
-    if !super::is_date(s) {
+    if !crate::util::time::is_date(s) {
         return s.to_string();
     }
     let m = s[5..7].parse::<usize>().unwrap_or(1).clamp(1, 12);
@@ -389,7 +389,7 @@ fn shows(f: &Flt, bd: &Bd, col: &Column, c: &Card, blocked: &HashSet<u32>) -> bo
     }
     let q = &f.q;
     let open = col.state < 3;
-    let dated = super::is_date(&c.due);
+    let dated = crate::util::time::is_date(&c.due);
     !(q.overdue && !(open && dated && c.due < f.today)
         || q.soon && !(open && dated && c.due >= f.today && c.due <= f.soon)
         || q.high && c.priority < 3
@@ -601,7 +601,7 @@ fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
     changed
 }
 fn date_edit(ui: &mut egui::Ui, s: &mut String, id: &str, today: &str) {
-    let ok = s.is_empty() || super::is_date(s);
+    let ok = s.is_empty() || crate::util::time::is_date(s);
     ui.add(egui::TextEdit::singleline(s).hint_text("YYYY-MM-DD").desired_width(112.0).text_color(if ok {
         theme::BONE
     } else {
@@ -701,8 +701,8 @@ fn card_ui(
             let done_checks = c.checks.iter().filter(|k| k.0).count();
             let mut bits: Vec<(String, Color32, &str)> = vec![];
             if s.dates && !c.due.is_empty() {
-                let late = !done && super::is_date(&c.due) && c.due.as_str() < today;
-                let near = !done && !late && super::is_date(&c.due) && c.due <= shift(today, 2);
+                let late = !done && crate::util::time::is_date(&c.due) && c.due.as_str() < today;
+                let near = !done && !late && crate::util::time::is_date(&c.due) && c.due <= shift(today, 2);
                 bits.push((
                     short_date(&c.due, today),
                     if late {
@@ -844,7 +844,7 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
 
 impl Board {
     fn fresh() -> Board {
-        let (y, m, _) = super::today();
+        let (y, m, _) = crate::util::time::today();
         Board {
             doc: Doc::default(),
             seen: Doc::default(),
@@ -936,7 +936,7 @@ impl Board {
         };
         self.doc.next_img += 1;
         let im = self.doc.next_img;
-        let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
+        let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
         self.imgs.insert(im, Img { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None });
         if let Some(c) = card_mut(&mut self.doc.boards[b], id) {
             c.images.push(im);
@@ -1287,7 +1287,7 @@ impl Board {
                         .iter()
                         .filter_map(|im| {
                             let png = get(&format!("img/{im}.png"))?;
-                            let (w, h, px) = crate::project::decode_rgba(png)?;
+                            let (w, h, px) = crate::imgfmt::decode_rgba(png)?;
                             self.doc.next_img += 1;
                             self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
                             Some(self.doc.next_img)
@@ -1346,7 +1346,7 @@ impl Board {
                     .iter()
                     .filter_map(|im| {
                         let png = get(&format!("img/{im}.png"))?;
-                        let (w, h, px) = crate::project::decode_rgba(png)?;
+                        let (w, h, px) = crate::imgfmt::decode_rgba(png)?;
                         self.doc.next_img += 1;
                         self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
                         Some(self.doc.next_img)
@@ -1805,7 +1805,7 @@ impl Board {
                 let add = ui
                     .add_sized([32.0, 32.0], egui::Button::new("+").wrap_mode(egui::TextWrapMode::Extend).min_size(vec2(32.0, 32.0)))
                     .on_hover_text("Add a column");
-                add.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "+ Column"));
+                add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "+ Column"));
                 if add.clicked() {
                     acts.push(Act::Cmd("column"));
                 }
@@ -2103,10 +2103,9 @@ impl Board {
                     });
                     ui.label(if c.points > 0 { c.points.to_string() } else { String::new() });
                     ui.label(short_date(&c.start, &f.today));
-                    ui.label(
-                        egui::RichText::new(short_date(&c.due, &f.today))
-                            .color(if col.state < 3 && super::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 }),
-                    );
+                    ui.label(egui::RichText::new(short_date(&c.due, &f.today)).color(
+                        if col.state < 3 && crate::util::time::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 },
+                    ));
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         for l in &c.labels {
@@ -2142,7 +2141,7 @@ impl Board {
                 self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
             }
             if crate::theme::btn(ui, "Today").clicked() {
-                let (ty, tm, _) = super::today();
+                let (ty, tm, _) = crate::util::time::today();
                 self.month = (ty, tm);
             }
         });
@@ -2375,7 +2374,7 @@ impl Board {
                     });
                     ui.add(
                         egui::TextEdit::multiline(&mut c.title)
-                            .id(egui::Id::new(("board_title", b, id)))
+                            .id(egui::Id::unique(("board_title", b, id)))
                             .hint_text("Card title")
                             .desired_rows(1)
                             .desired_width(f32::INFINITY)
@@ -2486,7 +2485,7 @@ impl Board {
                         }
                         let e = ui.add(
                             egui::TextEdit::singleline(&mut self.new_label)
-                                .id(egui::Id::new("board_new_label"))
+                                .id(egui::Id::unique("board_new_label"))
                                 .hint_text("+ label")
                                 .desired_width(80.0),
                         );
@@ -2502,7 +2501,7 @@ impl Board {
                             ui.selectable_value(&mut self.edit_md, true, "Edit");
                         });
                     });
-                    let desc_id = egui::Id::new(("board_desc", b, id));
+                    let desc_id = egui::Id::unique(("board_desc", b, id));
                     let desc_focus = ui.ctx().memory(|m| m.has_focus(desc_id));
                     if self.edit_md || desc_focus || c.text.trim().is_empty() {
                         ui.add(
@@ -2546,7 +2545,7 @@ impl Board {
                     }
                     let e = ui.add(
                         egui::TextEdit::singleline(&mut self.new_sub)
-                            .id(egui::Id::new("board_new_sub"))
+                            .id(egui::Id::unique("board_new_sub"))
                             .hint_text("Add a sub-task, then Enter")
                             .desired_width(f32::INFINITY),
                     );
@@ -2593,7 +2592,7 @@ impl Board {
                                 }
                                 ui.add(
                                     egui::TextEdit::singleline(text)
-                                        .id(egui::Id::new(("board_check", b, id, n)))
+                                        .id(egui::Id::unique(("board_check", b, id, n)))
                                         .desired_width(f32::INFINITY),
                                 );
                             })
@@ -2617,7 +2616,7 @@ impl Board {
                     }
                     let e = ui.add(
                         egui::TextEdit::singleline(&mut self.new_check)
-                            .id(egui::Id::new("board_new_check"))
+                            .id(egui::Id::unique("board_new_check"))
                             .hint_text("Add a step, then Enter")
                             .desired_width(f32::INFINITY),
                     );
@@ -2802,7 +2801,7 @@ impl Board {
                     }
                     ui.add(
                         egui::TextEdit::multiline(&mut self.new_comment)
-                            .id(egui::Id::new("board_new_comment"))
+                            .id(egui::Id::unique("board_new_comment"))
                             .hint_text("Write a comment (Ctrl+Enter)")
                             .desired_rows(2)
                             .desired_width(f32::INFINITY),
@@ -2930,7 +2929,7 @@ impl Board {
                     ui.horizontal(|ui| {
                         ui.label(soft("Due"));
                         date_edit(ui, &mut self.bulk_due, "bbulkdue", &today);
-                        let ok = self.bulk_due.is_empty() || super::is_date(&self.bulk_due);
+                        let ok = self.bulk_due.is_empty() || crate::util::time::is_date(&self.bulk_due);
                         if ui
                             .add_enabled(ok, egui::Button::new("Set").small())
                             .on_disabled_hover_text("Write a full date, or leave it empty")
@@ -3089,7 +3088,9 @@ impl Board {
             ui.horizontal(|ui| {
                 if n_boards > 1 {
                     if self.confirm_del == Some(k) {
-                        if crate::theme::btn_any(ui, egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER))
+                            .clicked()
+                        {
                             del_board = true;
                         }
                     } else if crate::theme::btn_any(ui, egui::RichText::new("Delete board…").color(theme::DANGER)).clicked() {
@@ -3414,7 +3415,7 @@ impl Tab for Board {
                 if label == "Bug" {
                     c.kind = 1;
                 }
-                if let Some(d) = v["due"].as_str().filter(|d| super::is_date(d)) {
+                if let Some(d) = v["due"].as_str().filter(|d| crate::util::time::is_date(d)) {
                     c.due = d.to_string();
                 }
                 if let Some(k) = v["kind"].as_u64() {
@@ -3453,7 +3454,7 @@ impl Tab for Board {
         }
         if let Some(ps) = fd::take_many("board_imgs") {
             for p in ps {
-                match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+                match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                     Some((w, h, px)) => self.add_image(w, h, px),
                     None => notify(Level::Warn, format!("Couldn't read {}", p.display())),
                 }
@@ -3851,7 +3852,7 @@ impl Tab for Board {
                 for c in &col.cards {
                     for id in &c.images {
                         if let Some(png) = e.get(&format!("img/{id}.png")) {
-                            if let Some((w, h, px)) = crate::project::decode_rgba(png) {
+                            if let Some((w, h, px)) = crate::imgfmt::decode_rgba(png) {
                                 self.imgs.insert(*id, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
                             }
                         }
@@ -3894,7 +3895,7 @@ impl Tab for Board {
         if !crate::imgfmt::is_ext(&ext) {
             return false;
         }
-        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) else {
+        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else {
             notify(Level::Warn, format!("Couldn't read {}", p.display()));
             return true;
         };

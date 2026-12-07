@@ -610,7 +610,7 @@ impl Music {
                 ui.add_space(4.0);
                 let mut field = egui::TextEdit::singleline(&mut tm.name).desired_width(78.0);
                 if self.arr.track == ti {
-                    field = field.id(egui::Id::new("music_track_name"));
+                    field = field.id(egui::Id::unique("music_track_name"));
                 }
                 let te = ui.add(field);
                 if te.lost_focus() {

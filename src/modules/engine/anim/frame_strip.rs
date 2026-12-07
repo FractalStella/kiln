@@ -55,7 +55,7 @@ impl Engine {
             if let Some(picked) = fd::take_many("frames_from_pictures") {
                 let mut paths: Vec<String> = picked.iter().filter(|p| p.starts_with(&project)).map(|p| res_path(&project, p)).collect();
                 paths.sort();
-                let target: String = ui.data(|d| d.get_temp::<String>(egui::Id::new("frames_pick_for"))).unwrap_or_default();
+                let target: String = ui.data(|d| d.get_temp::<String>(egui::Id::unique("frames_pick_for"))).unwrap_or_default();
                 if paths.is_empty() {
                     crate::tabs::notify(crate::tabs::Level::Warn, "Pick pictures inside the project");
                 } else if target.is_empty() {
@@ -74,7 +74,7 @@ impl Engine {
                 if theme::quiet_button(ui, "Pick pictures…", "One picture per frame, in file name order").clicked()
                     && !self.xf.fname.trim().is_empty()
                 {
-                    ui.data_mut(|d| d.insert_temp(egui::Id::new("frames_pick_for"), String::new()));
+                    ui.data_mut(|d| d.insert_temp(egui::Id::unique("frames_pick_for"), String::new()));
                     let dir = project.clone();
                     fd::pick_many("frames_from_pictures", move || {
                         crate::tabs::fd::Dialog::new().set_directory(dir).add_filter("Pictures", &images)
@@ -105,7 +105,7 @@ impl Engine {
                         send(acts, "loop", json!(repeat));
                     }
                     if theme::quiet_button(ui, "Add pictures…", "Add one frame per picture at the end").clicked() {
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new("frames_pick_for"), name.clone()));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("frames_pick_for"), name.clone()));
                         let dir = project.clone();
                         fd::pick_many("frames_from_pictures", move || {
                             crate::tabs::fd::Dialog::new().set_directory(dir).add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg"])
@@ -128,7 +128,7 @@ impl Engine {
                         let (rect, response) = ui.allocate_exact_size(vec2(CELL, CELL + 14.0), Sense::click());
                         let picked = self.xf.x.frame_pick == (name.clone(), index);
                         response.widget_info(|| {
-                            egui::WidgetInfo::selected(egui::WidgetType::Button, true, picked, format!("Frame {} of {name}", index + 1))
+                            egui::WidgetInfo::selected(egui::Role::Button, true, picked, format!("Frame {} of {name}", index + 1))
                         });
                         if !ui.is_rect_visible(rect) {
                             continue;
@@ -180,7 +180,9 @@ impl Engine {
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER))
+                                .clicked()
+                            {
                                 send(acts, "frame_del", json!(index));
                                 self.xf.poll_at = None;
                                 ui.close();
@@ -189,8 +191,7 @@ impl Engine {
                     }
                     if !cells.is_empty() {
                         let (rect, response) = ui.allocate_exact_size(vec2(CELL, CELL + 14.0), Sense::click());
-                        response
-                            .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Add a frame to {name}")));
+                        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a frame to {name}")));
                         ui.painter().rect_stroke(
                             rect,
                             6.0,

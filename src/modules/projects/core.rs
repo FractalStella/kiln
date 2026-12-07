@@ -169,6 +169,7 @@ pub fn fill_git(p: &mut Project) {
 }
 
 pub fn changes(path: &Path) -> Vec<(char, String)> {
+    #[cfg(feature = "m-engine")]
     crate::modules::engine::newgame::tidy_git_once(path);
     let Ok(repo) = Repository::open(path) else { return vec![] };
     let mut o = StatusOptions::new();
@@ -243,7 +244,8 @@ pub fn suggest_message(path: &Path) -> String {
     s.chars().take(72).collect()
 }
 
-#[cfg(any(test, feature = "m-engine"))]
+// Only the tests use this.
+#[cfg(test)]
 pub fn commit_all(path: &Path, msg: &str) -> Result<String, String> {
     let e = |x: git2::Error| x.message().to_string();
     let repo = Repository::open(path).map_err(e)?;
@@ -558,7 +560,7 @@ pub fn scaffold(dest: &Path, template: &str) -> Result<(), String> {
         if let Some(p) = f.parent() {
             std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
-        crate::util::save_file(f, text).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(f, text).map_err(|e| e.to_string())?;
     }
     init_repo(dest)
 }

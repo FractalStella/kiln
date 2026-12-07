@@ -118,7 +118,7 @@ fn main() -> anyhow::Result<()> {
     let mut options = eframe::NativeOptions::default();
     let (size, pos) = shell::restore_geometry(&prefs);
     let mut vp = eframe::egui::ViewportBuilder::default().with_inner_size(size).with_title("Kiln").with_maximized(prefs.maximized);
-    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../assets/kiln-256.png")) {
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/icons/kiln-256.png"))) {
         vp = vp.with_icon(std::sync::Arc::new(icon));
     }
     if let Some(p) = pos {

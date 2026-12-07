@@ -379,7 +379,7 @@ pub fn draw_obj(cv: &mut Canvas, o: &Obj, s: f32, th: &Theme, imgs: &HashMap<Str
         let e = line_end(o);
         let col = o.stroke.rgba(th);
         let w = o.stroke_w.max(1.0);
-        draw_sd(cv, s, b, w + 40.0, |p| seg_dist(p, a, e) - w / 2.0, col, None);
+        draw_sd(cv, s, b, w + 40.0, |p| crate::util::geom::segment_distance(p, a, e) - w / 2.0, col, None);
         if o.kind == Kind::Arrow {
             let h = head(o);
             draw_sd(cv, s, b, w * 4.0 + 40.0, |p| sd_poly(p, &h), col, None);
@@ -435,7 +435,7 @@ pub fn cover(w: f32, h: f32) -> Obj {
     Obj { kind: Kind::Image, x: (SW - w) / 2.0, y: (SH - h) / 2.0, w, h, ..Default::default() }
 }
 pub fn png_rgb(cv: &Canvas) -> Vec<u8> {
-    crate::project::png(cv.w as u32, cv.h as u32, &cv.rgb(), image::ExtendedColorType::Rgb8).unwrap_or_default()
+    crate::imgfmt::png(cv.w as u32, cv.h as u32, &cv.rgb(), image::ExtendedColorType::Rgb8).unwrap_or_default()
 }
 
 fn idat(png: &[u8]) -> Vec<u8> {
@@ -496,7 +496,7 @@ pub fn pdf(deck: &Deck, media: &Media, w: usize) -> Vec<u8> {
     out
 }
 
-pub use crate::util::crc32;
+pub use crc32fast::hash as crc32;
 pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let (mut out, mut cd) = (vec![], vec![]);
     let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
@@ -541,10 +541,10 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-pub use crate::util::xml_attr as esc;
+pub use crate::util::text::xml_attr as esc;
 const EMU: f32 = 6350.0;
 fn hex(c: [u8; 4]) -> String {
-    format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+    crate::modules::office::scribe::rich::docx::ooxml_hex([c[0], c[1], c[2]])
 }
 fn solid(c: [u8; 4]) -> String {
     if c[3] == 0 {
@@ -699,7 +699,7 @@ pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
             let name = format!("image{}.png", pics.len() + 1);
             files.push((
                 format!("ppt/media/{name}"),
-                crate::project::png(img.width(), img.height(), img.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default(),
+                crate::imgfmt::png(img.width(), img.height(), img.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default(),
             ));
             pics.insert(k, name);
         }
@@ -779,7 +779,7 @@ pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
     zip(&files)
 }
 
-pub use crate::util::b64;
+pub use crate::util::text::b64;
 fn mime(d: &[u8]) -> &'static str {
     if d.starts_with(b"\x89PNG") {
         "image/png"

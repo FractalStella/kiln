@@ -565,7 +565,10 @@ impl Tab for Scribe {
                     "Save a copy as Word, a printable web page (PDF), Markdown or plain text",
                 );
                 crate::theme::export_window(&r, |ui| {
-                    if crate::theme::btn(ui, "Word document (.docx)").on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages").clicked() {
+                    if crate::theme::btn(ui, "Word document (.docx)")
+                        .on_hover_text("Opens in Word, LibreOffice, Google Docs, Pages")
+                        .clicked()
+                    {
                         self.todo.push("docx");
                         ui.close();
                     }
@@ -587,7 +590,10 @@ impl Tab for Scribe {
                     }
                 });
                 theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Open a document (.docx, .md, .txt)…").on_hover_text("Replaces what is in Scribe now").clicked() {
+                    if crate::theme::btn(ui, "Open a document (.docx, .md, .txt)…")
+                        .on_hover_text("Replaces what is in Scribe now")
+                        .clicked()
+                    {
                         self.todo.push("open");
                         ui.close();
                     }

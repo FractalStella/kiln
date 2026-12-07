@@ -394,7 +394,8 @@ impl Shell {
         let out = home::thumb_path(&dir, &file);
         ctx.request_screenshot(move |img| {
             std::thread::spawn(move || {
-                let inside = rect.intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(img.size[0] as f32, img.size[1] as f32) / ppp));
+                let inside =
+                    rect.intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(img.size[0] as f32, img.size[1] as f32) / ppp));
                 if !inside.is_positive() {
                     return;
                 }
@@ -406,9 +407,9 @@ impl Shell {
                 let px: Vec<u8> = part.pixels.iter().flat_map(|c| c.to_array()).collect();
                 let Some(full) = image::RgbaImage::from_raw(w, h, px) else { return };
                 let small = image::imageops::resize(&full, 360, (360 * h / w).max(1), image::imageops::FilterType::Triangle);
-                if let Ok(b) = project::png(small.width(), small.height(), small.as_raw(), image::ExtendedColorType::Rgba8) {
+                if let Ok(b) = crate::imgfmt::png(small.width(), small.height(), small.as_raw(), image::ExtendedColorType::Rgba8) {
                     let _ = std::fs::create_dir_all(&dir);
-                    let _ = project::write_bytes_atomic(&out, &b);
+                    let _ = crate::util::files::save_file(&out, &b);
                 }
             });
         });

@@ -50,7 +50,11 @@ fn a_group_nobody_uses_is_warned_about_but_known_groups_are_not() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("scripts")).unwrap();
     std::fs::write(dir.join("project.godot"), "config_version=5\n").unwrap();
-    std::fs::write(dir.join("main.tscn"), "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n\n[node name=\"E\" type=\"Node\" parent=\".\" groups=[\"enemies\"]]\n").unwrap();
+    std::fs::write(
+        dir.join("main.tscn"),
+        "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node\"]\n\n[node name=\"E\" type=\"Node\" parent=\".\" groups=[\"enemies\"]]\n",
+    )
+    .unwrap();
     std::fs::write(dir.join("scripts/boss.gd"), "func _ready():\n\tadd_to_group(\"bosses\")\n").unwrap();
     let text = "func f():\n\tget_tree().get_nodes_in_group(\"enemies\")\n\tget_tree().get_nodes_in_group(\"bosses\")\n\tget_tree().get_nodes_in_group(\"enemys\")\n\tis_in_group(name)\n";
     let found = super::unknown_group_diags(&dir, text);

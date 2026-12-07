@@ -162,7 +162,7 @@ impl Tab for Pose {
             }
         }
         if let Some(p) = fd::take("pose_fig")
-            && (!figure_needs_blender(&p) || crate::blender::ui::require("Opening this figure"))
+            && (!figure_needs_blender(&p) || crate::platform::blender::ui::require("Opening this figure"))
         {
             let (tx, rx) = std::sync::mpsc::channel();
             self.pending = Some(rx);
@@ -1112,8 +1112,7 @@ impl Tab for Pose {
     fn help(&self) -> &'static str {
         "Scenes (left) each keep a set, props and camera: Posing corner (grid floor and two white walls), Grid floor, White void, Room\nMove: hold the right button to look round and fly with WASD (Q / E down and up, Shift faster, scroll to change speed); drag empty space to orbit, middle-drag to pan, scroll to move in; F frames the picked thing, Home resets the camera\nPose the mannequin: drag a body part to swing it from its joint; drag a hand or foot to reach with the whole arm or leg (Shift swings just that part); Ctrl+drag twists; the dots pick joints, even hidden ones; exact angles on the right\nMove props: drag to slide on the floor, Shift+drag to raise, Ctrl+drag to turn; R / Shift+R turn 15°; Shift+D duplicate, Del delete, M mirror a pose\nPresets: stand, walk, run, sit (feet stay on the floor, so it sits on a chair), kneel, lie down and more\nShaded or Line art (white with black outlines), perspective Guides, Render saves the scene as PNG"
     }
-    #[cfg(test)]
-    fn make_example(&mut self, _cx: &mut TabCtx) {
+    fn load_example(&mut self, _cx: &mut TabCtx) {
         let mut left = mannequin(-0.55, 0.0);
         apply_preset(&mut left, 1);
         left.pos[1] -= lowest(&left);

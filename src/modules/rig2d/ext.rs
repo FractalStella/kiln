@@ -33,7 +33,6 @@ impl Fill {
 pub struct ExportTo {
     pub kind: u8,
     pub dest: String,
-    pub unity: bool,
     pub on_save: bool,
 }
 

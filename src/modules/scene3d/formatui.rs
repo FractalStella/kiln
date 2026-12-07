@@ -43,7 +43,7 @@ impl BuildTab {
             self.toast("Still writing the last export");
             return;
         }
-        if !matches!(kind, "obj" | "stl" | "ply") && !crate::blender::ui::require("Exporting this format") {
+        if !matches!(kind, "obj" | "stl" | "ply") && !crate::platform::blender::ui::require("Exporting this format") {
             return;
         }
         self.formats.want = Some(kind);

@@ -121,7 +121,7 @@ pub fn pressed(settings: &settings::Settings, ctx: &egui::Context) -> Vec<&'stat
 }
 
 impl Engine {
-    pub(super) fn engine_command(&mut self, id: &str, acts: &mut Vec<Act>) {
+    pub(super) fn quiet_command(&mut self, id: &str, acts: &mut Vec<Act>) {
         let in_scene: bool = self.center == 0 && self.scene.is_some();
         let targets: Vec<String> = self.arrange_targets();
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };
@@ -188,7 +188,8 @@ impl Engine {
             "rename" if in_scene && !self.sel.is_empty() && self.sel != "." => acts.push(Act::StartRename(self.sel.clone())),
             "add_node" if in_scene => acts.push(Act::Dlg(Dlg::AddNode { parent, q: String::new(), name: String::new() })),
             "instance_scene" if in_scene => {
-                let list: Vec<String> = self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != current).collect();
+                let list: Vec<String> =
+                    self.project().map(|p| panels::scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != current).collect();
                 acts.push(Act::Dlg(Dlg::Instance { parent, q: String::new(), list }));
             }
             "play" => self.play(None),

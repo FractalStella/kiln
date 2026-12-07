@@ -2440,7 +2440,7 @@ impl Tab for PatternsTab {
         if let Ok(b) = serde_json::to_vec_pretty(&st) {
             v.push(("state.json".to_string(), b));
         }
-        if let Ok(b) = crate::project::png(d.n, d.n, &d.img, image::ExtendedColorType::Rgba8) {
+        if let Ok(b) = crate::imgfmt::png(d.n, d.n, &d.img, image::ExtendedColorType::Rgba8) {
             v.push(("design.png".to_string(), b));
         }
         v
@@ -2568,7 +2568,7 @@ impl Tab for PatternsTab {
         }
         let png = e
             .get("design.png")
-            .and_then(|b| crate::project::decode_rgba(b))
+            .and_then(|b| crate::imgfmt::decode_rgba(b))
             .filter(|(w, h, px)| w == h && (4..=2048).contains(w) && px.len() == (*w as usize) * (*h as usize) * 4);
         let d = &mut self.d;
         match png {
@@ -2774,7 +2774,10 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             if crate::theme::btn(ui, "Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() {
                 out = Some(ramp(h, s, 8, false));
             }
-            if crate::theme::btn(ui, "Hue-shifted ramp (8)").on_hover_text("Shadows lean violet, highlights warm: the pixel-art way").clicked() {
+            if crate::theme::btn(ui, "Hue-shifted ramp (8)")
+                .on_hover_text("Shadows lean violet, highlights warm: the pixel-art way")
+                .clicked()
+            {
                 out = Some(ramp(h, s, 8, true));
             }
             for (nm, offs) in [

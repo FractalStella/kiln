@@ -349,7 +349,7 @@ pub(super) fn edit_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], fil
         *obj = json!({});
     }
     for fd in fields {
-        let id = ui.id().with(("data_field", fd.key));
+        let id = ui.scope_id().with(("data_field", fd.key));
         edit_field(ui, obj, fd, files, id);
     }
 }
@@ -699,7 +699,7 @@ impl DataEditors {
 
     fn save(&mut self, project: &Path) {
         let text = serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n";
-        match crate::util::save_file(project.join(DOCS[self.doc].file), text.as_bytes()) {
+        match crate::util::files::save_file(project.join(DOCS[self.doc].file), text.as_bytes()) {
             Ok(()) => self.dirty = false,
             Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save {}: {why}", DOCS[self.doc].file)),
         }

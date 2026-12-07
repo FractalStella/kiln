@@ -1,4 +1,4 @@
-use crate::{project, tabs::Shared};
+use crate::tabs::Shared;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -18,7 +18,7 @@ fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) 
         let Some(held) = shared.textures.iter().find(|t| t.id == id) else { continue };
         let differs = all
             .get(&format!("shared/{id}.png"))
-            .and_then(|b| project::decode_rgba(b))
+            .and_then(|b| crate::imgfmt::decode_rgba(b))
             .is_some_and(|(w, h, px)| w != held.w || h != held.h || px != *held.rgba);
         if differs {
             out.push(id);
@@ -28,6 +28,7 @@ fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) 
     (out, top)
 }
 
+// Shared textures are numbered from 1 per session, so two files can use the same numbers. A module that starts saving a texture number must be added to this file, or opening a clashing file breaks that reference.
 pub fn textures_clash(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> bool {
     !clashing(shared, all).0.is_empty()
 }
@@ -74,7 +75,9 @@ fn swap_links(holder: &mut Value, numbers: &Numbers) -> bool {
     let Some(links) = holder.get_mut("links").and_then(Value::as_object_mut) else { return false };
     let mut changed = false;
     for (key, value) in links.iter_mut() {
-        let is_picture = crate::unity::LINKS.iter().any(|l| matches!(l.kind, crate::unity::LK::Tex) && crate::unity::link_key(l) == *key);
+        let is_picture = crate::godot_props::LINKS
+            .iter()
+            .any(|l| matches!(l.kind, crate::godot_props::LK::Tex) && crate::godot_props::link_key(l) == *key);
         if !is_picture {
             continue;
         }

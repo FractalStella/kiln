@@ -129,9 +129,11 @@ impl Played {
     fn has_label(&self, label: &str) -> bool {
         self.h.query_all_by_label(label).next().is_some()
     }
+    // A real keyboard sends Key and then Text for one press, in the same frame: send both, or tests miss what users hit.
     fn tap(&mut self, k: Key, mods: Modifiers, text: Option<&str>) {
         let mut down = vec![];
         if mods != Modifiers::NONE {
+            // egui only updates Shift/Ctrl through ModifiersChanged, never from the modifiers carried by a key event.
             down.push(Event::ModifiersChanged(mods));
         }
         down.push(key(k, true, mods));
@@ -158,7 +160,7 @@ impl Played {
         self.h.state_mut().app.tabs[i].run_command("go:forge");
     }
     fn pane(&self) -> egui::Rect {
-        self.h.ctx.read_response(egui::Id::new("kiln_game_pane")).expect("the game pane was not drawn").rect
+        self.h.ctx.read_response(egui::Id::unique("kiln_game_pane")).expect("the game pane was not drawn").rect
     }
     fn index_of(&self, exact: &str) -> Option<usize> {
         self.lines().iter().position(|l| l == exact)

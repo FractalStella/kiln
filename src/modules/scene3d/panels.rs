@@ -146,7 +146,6 @@ impl BuildTab {
 
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level;
-        let _engine = crate::unity::name();
         let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
         crate::theme::top_bar(
             ui,
@@ -512,7 +511,7 @@ impl BuildTab {
         self.poll_refs(scene, cx);
     }
     pub(super) fn export_menu(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let engine = crate::unity::name();
+        let engine = "Godot";
         let level = self.kind == Kind::Level;
         let animating = self.animating;
         let owner = if animating { Some("animate") } else { None };
@@ -560,7 +559,7 @@ impl BuildTab {
             }
         }
         let bundle = |ui: &mut egui::Ui| {
-            let r = ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text(if crate::unity::is_unity() { "Pick a folder inside your project's Assets: glb + data file that Kiln's editor scripts turn into a ready-to-drag prefab with colliders, fog walls, materials, sounds and environment" } else { "Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)" });
+            let r = ui.add(egui::Button::new(egui::RichText::new(format!("{engine} bundle…")).strong()).min_size(vec2(ui.available_width(), 26.0))).on_hover_text("Pick a folder inside your Godot project: glb + textures + environment + ready-to-drag scene + post-import script (paths follow the folder you pick)");
             ui.label(
                 egui::RichText::new(format!("Ready to drag into {engine}: colliders, materials, lights, clips"))
                     .small()
@@ -588,7 +587,7 @@ impl BuildTab {
                     let clicked = if matches!(key, "obj" | "stl" | "ply") {
                         crate::theme::btn_any(ui, label).on_hover_text(tip).clicked()
                     } else {
-                        crate::blender::ui::button(ui, label, tip, "Exporting this format")
+                        crate::platform::blender::ui::button(ui, label, tip, "Exporting this format")
                     };
                     if clicked {
                         self.ask_format_export(key);
@@ -623,21 +622,14 @@ impl BuildTab {
             ui.close();
         }
         crate::theme::section(ui, "Bundle options");
-        ui.checkbox(&mut scene.export_env, "Include environment").on_hover_text(if scene.objects.iter().any(|o| o.fog.is_some()) && !crate::unity::is_unity() { "Include the sky, fog, ambient light and sun in the bundle. Off: fog walls need volumetric fog turned on in your own environment" } else { "Include the sky, fog, ambient light and sun in the bundle. Off: the level uses your scene's own" });
+        ui.checkbox(&mut scene.export_env, "Include environment").on_hover_text(if scene.objects.iter().any(|o| o.fog.is_some()) { "Include the sky, fog, ambient light and sun in the bundle. Off: fog walls need volumetric fog turned on in your own environment" } else { "Include the sky, fog, ambient light and sun in the bundle. Off: the level uses your scene's own" });
         if level {
-            if ui
-                .button(if crate::unity::is_unity() { "Environment only…" } else { "Environment only (_env.tres)…" })
-                .on_hover_text(if crate::unity::is_unity() {
-                    "Just the sky, fog and light settings, for your own scene"
-                } else {
-                    "Just a WorldEnvironment resource, for your own scene"
-                })
-                .clicked()
+            if ui.button("Environment only (_env.tres)…").on_hover_text("Just a WorldEnvironment resource, for your own scene").clicked()
             {
                 crate::tabs::world::save_env_only(scene, cx.shared);
                 ui.close();
             }
-            if !crate::unity::is_unity() {
+            {
                 egui::CollapsingHeader::new("The .tres text").id_salt("env_tres_text").show(ui, |ui| {
                     let mut t = glb::env_tres(&scene.env);
                     egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
@@ -802,7 +794,9 @@ impl BuildTab {
             if ui.add(egui::Button::new("Fog wall").shortcut_text("Shift+F")).clicked() { self.set_tool(Tool::Fog); ui.close(); }
             self.sprite_menu(ui, scene, cx);
         } else if crate::theme::btn(ui, "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
-        if !level && crate::theme::btn(ui, "Single vertex").on_hover_text("One point at the 3D cursor. Extrude it (E) to draw edges").clicked() {
+        if !level
+            && crate::theme::btn(ui, "Single vertex").on_hover_text("One point at the 3D cursor. Extrude it (E) to draw edges").clicked()
+        {
             self.single_vertex(scene);
             ui.close();
         }
@@ -958,7 +952,7 @@ impl BuildTab {
         let mut out = None;
         if self.kind == Kind::Model {
             let tip = "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender";
-            if crate::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
+            if crate::platform::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
                 out = Some(ObjOp::BakeNormal);
                 ui.close();
             }
@@ -1409,8 +1403,8 @@ impl BuildTab {
     pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> Result<String, String> {
         let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
         let other = p.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| formats::CONVERTED.contains(&e.as_str()));
-        if other && !cfg!(test) && !crate::blender::ui::require("Opening this kind of model") {
-            return Err(format!("{}. Open the file again once it is ready", crate::blender::MISSING));
+        if other && !cfg!(test) && !crate::platform::blender::ui::require("Opening this kind of model") {
+            return Err(format!("{}. Open the file again once it is ready", crate::platform::blender::MISSING));
         }
         if (is_fbx || other) && !cfg!(test) {
             if self.converting.is_some() {
@@ -1615,7 +1609,7 @@ impl BuildTab {
         self.poll_sprites(scene, cx);
         for (k, key) in [(0u8, "ref_0"), (1, "ref_1"), (2, "ref_2")] {
             if let Some(p) = crate::tabs::fd::take(key) {
-                match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+                match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                     Some((w, h, px)) => {
                         let n = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().to_string());
                         ops::add_reference(scene, &mut self.sel, cx.shared, &n, w, h, px, k, self.ref_opacity);
@@ -2321,11 +2315,7 @@ impl BuildTab {
             ch = true;
             done = true;
         }
-        ui.small(if crate::unity::is_unity() {
-            "On URP, turn on Depth Texture in the pipeline asset"
-        } else {
-            "Godot needs the Forward+ renderer for volumetric fog"
-        });
+        ui.small("Godot needs the Forward+ renderer for volumetric fog");
         if ch {
             for id in &ids {
                 if let Some(o) = scene.obj_mut(*id) {
@@ -2468,42 +2458,23 @@ impl BuildTab {
             ui.small("Child bones start at this bone's tail. Ctrl+P parents meshes to a bone.");
         }
         {
-            let unity = crate::unity::is_unity();
             let classes: &[&str] = match (&o.light, &o.cam, o.is_mesh()) {
-                (Some(l), _, _) => {
-                    if unity {
-                        &["Light"]
-                    } else {
-                        match l.kind {
-                            LightKind::Omni => &["Light3D", "OmniLight3D"],
-                            LightKind::Spot => &["Light3D", "SpotLight3D"],
-                            _ => &["Light3D", "DirectionalLight3D"],
-                        }
-                    }
-                }
-                (_, Some(_), _) => {
-                    if unity {
-                        &["Camera"]
-                    } else {
-                        &["Camera3D"]
-                    }
-                }
-                (_, _, true) => {
-                    if unity {
-                        &["Renderer"]
-                    } else {
-                        &["GeometryInstance3D"]
-                    }
-                }
+                (Some(l), _, _) => match l.kind {
+                    LightKind::Omni => &["Light3D", "OmniLight3D"],
+                    LightKind::Spot => &["Light3D", "SpotLight3D"],
+                    _ => &["Light3D", "DirectionalLight3D"],
+                },
+                (_, Some(_), _) => &["Camera3D"],
+                (_, _, true) => &["GeometryInstance3D"],
                 _ => &[],
             };
             if !classes.is_empty() {
-                egui::CollapsingHeader::new(format!("All {} settings", crate::unity::name())).id_salt(("obj_engine", id)).show(ui, |ui| {
-                    if crate::unity::props_ui(ui, classes, &mut o.engine, "obj") {
+                egui::CollapsingHeader::new("All Godot settings").id_salt(("obj_engine", id)).show(ui, |ui| {
+                    if crate::godot_props::props_ui(ui, classes, &mut o.engine, "obj") {
                         changed = true;
                         done = true;
                     }
-                    if crate::unity::links_ui(ui, classes, &mut o.links, cx.shared, "objl") {
+                    if crate::godot_props::links_ui(ui, classes, &mut o.links, cx.shared, "objl") {
                         changed = true;
                         done = true;
                     }
@@ -2816,15 +2787,9 @@ impl BuildTab {
             ui.label("name");
             ui.text_edit_singleline(&mut m.name);
         });
-        egui::CollapsingHeader::new(format!("All {} settings", crate::unity::name())).id_salt(("mat_engine", mid)).show(ui, |ui| {
-            crate::unity::props_ui(ui, if crate::unity::is_unity() { &["Material"] } else { &["BaseMaterial3D"] }, &mut m.engine, "mat");
-            crate::unity::links_ui(
-                ui,
-                if crate::unity::is_unity() { &["Material"] } else { &["BaseMaterial3D"] },
-                &mut m.links,
-                cx.shared,
-                "matl",
-            );
+        egui::CollapsingHeader::new("All Godot settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
+            crate::godot_props::props_ui(ui, &["BaseMaterial3D"], &mut m.engine, "mat");
+            crate::godot_props::links_ui(ui, &["BaseMaterial3D"], &mut m.links, cx.shared, "matl");
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("texture");
@@ -3072,13 +3037,6 @@ pub(super) enum MeshOp {
 }
 pub(super) fn write_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path) -> anyhow::Result<usize> {
     let files = glb::engine_bundle(scene, shared, dir)?;
-    if crate::unity::is_unity() {
-        let msg = crate::unity::write_export(dir, &files)?;
-        if crate::unity::project_root(dir).is_none() {
-            notify(Level::Warn, msg);
-        }
-        return Ok(files.len());
-    }
     let n = glb::write_files(dir, &files)?;
     let note = glb::export_note(scene);
     if !note.is_empty() {
@@ -3330,27 +3288,14 @@ impl Tab for BuildTab {
         }
         let Some(d) = g.godot_dir.as_ref() else { return };
         if !d.is_dir() {
-            notify(Level::Warn, format!("{} sync skipped: {} no longer exists", crate::unity::name(), d.display()));
-            return;
-        }
-        if (crate::unity::is_unity() && d.ancestors().any(|a| a.join("project.godot").exists()))
-            || (!crate::unity::is_unity() && crate::unity::project_root(d).is_some())
-        {
-            notify(
-                Level::Warn,
-                format!(
-                    "Sync skipped: {} is not a {} project folder. Export the bundle again to choose one",
-                    d.display(),
-                    crate::unity::name()
-                ),
-            );
+            notify(Level::Warn, format!("Godot sync skipped: {} no longer exists", d.display()));
             return;
         }
         let (copy, textures, d) = (g.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id }, d.clone());
         drop(g);
         crate::auto_export::in_background(move || match write_bundle(&copy, &textures, &d) {
             Ok(n) => notify(Level::Success, format!("Synced {n} files to {}", d.display())),
-            Err(e) => notify(Level::Error, format!("{} sync failed: {e}", crate::unity::name())),
+            Err(e) => notify(Level::Error, format!("Godot sync failed: {e}")),
         });
     }
     fn commands(&self) -> Vec<(String, String)> {
@@ -3387,8 +3332,7 @@ impl Tab for BuildTab {
     fn run_command(&mut self, id: &str) {
         self.pending = Some(id.to_string());
     }
-    #[cfg(test)]
-    fn make_example(&mut self, cx: &mut TabCtx) {
+    fn load_example(&mut self, cx: &mut TabCtx) {
         if self.kind == Kind::Level {
             self.scenario(cx);
             return;

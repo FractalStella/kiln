@@ -46,6 +46,7 @@ static FORM: Mutex<Option<Form>> = Mutex::new(None);
 static LAST: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
 
 fn memory_file() -> Option<PathBuf> {
+    // The last folder per project, module and file type is kept as a kind, so editing project folders still applies.
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("save_folders.json"))
 }
 fn remembered(key: &str) -> Option<String> {
@@ -64,7 +65,7 @@ fn remember(key: String, value: String) {
         if let Some(file) = memory_file()
             && let Ok(bytes) = serde_json::to_vec(all)
         {
-            let _ = crate::project::write_bytes_atomic(&file, &bytes);
+            let _ = crate::util::files::save_file(&file, &bytes);
         }
     }
 }
@@ -240,7 +241,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
     let form = slot.get_or_insert_with(|| Form { name: ask.name.clone(), folder: ask.folder.clone(), focus: true });
     let project = ask.project.file_name().map_or_else(|| ask.project.display().to_string(), |n| n.to_string_lossy().into_owned());
     let mut answer: Option<Answer> = None;
-    egui::Modal::new(egui::Id::new("kiln_save_into_project")).show(ctx, |ui| {
+    egui::Modal::new(egui::Id::unique("kiln_save_into_project")).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width((ctx.content_rect().width() - 80.0).clamp(300.0, 480.0));
         let game = ask.game;
@@ -250,7 +251,8 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.add_space(8.0);
         if !ask.folder_only {
             ui.label(RichText::new("Name").small().color(theme::BONE3));
-            let name = ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::new("kiln_save_name")).desired_width(f32::INFINITY));
+            let name =
+                ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::unique("kiln_save_name")).desired_width(f32::INFINITY));
             if form.focus {
                 name.request_focus();
             }
@@ -260,7 +262,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.label(RichText::new("Folder in the project").small().color(theme::BONE3));
         ui.add(
             egui::TextEdit::singleline(&mut form.folder)
-                .id(egui::Id::new("kiln_save_folder"))
+                .id(egui::Id::unique("kiln_save_folder"))
                 .hint_text("the project folder itself")
                 .desired_width(f32::INFINITY),
         );
@@ -304,7 +306,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                     {
                         answer = Some(Answer::Path(numbered(path)));
                     }
-                    if crate::theme::btn_any(ui, RichText::new("Replace").color(theme::DANGER)).on_hover_text("Write over the file that is there").clicked()
+                    if crate::theme::btn_any(ui, RichText::new("Replace").color(theme::DANGER))
+                        .on_hover_text("Write over the file that is there")
+                        .clicked()
                     {
                         answer = Some(Answer::Path(path.clone()));
                     }
@@ -328,7 +332,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
             }
             if ask.library
                 && full.is_some()
-                && crate::theme::btn(ui, "Save to assets library").on_hover_text("Keeps it in this project's Assets, not as a loose file").clicked()
+                && crate::theme::btn(ui, "Save to assets library")
+                    .on_hover_text("Keeps it in this project's Assets, not as a loose file")
+                    .clicked()
             {
                 match super::inbox::open(&ask.project) {
                     Ok(stage) => {

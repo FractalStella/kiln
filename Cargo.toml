@@ -2,6 +2,7 @@
 name = "kiln-rs"
 version = "0.31.3"
 edition = "2024"
+build = "build/main.rs"
 license-file = "EULA.md"
 publish = false
 
@@ -44,6 +45,14 @@ gilrs = { version = "0.11", optional = true }
 portable-pty = "0.9"
 vt100 = "0.18"
 regex = "1"
+base64 = "0.22"
+crc32fast = "1.5"
+time = "0.3"
+gif = "0.13"
+png = "0.18"
+roxmltree = "0.20"
+# SVG pictures (Vector, Forge) and Vector's SVG import; "text" lets Vector import SVG text as editable text.
+resvg = { version = "0.45", default-features = false, features = ["raster-images", "text"] }
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }
 glam = "0.34.1"
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength", "extras", "names"] }
@@ -58,7 +67,6 @@ rusqlite = { version = "0.41.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 symphonia = { version = "0.6.1", default-features = false, features = ["ogg", "vorbis", "mp3", "flac", "wav", "pcm"] }
-weezl = "0.2.1"
 tiny_http = "0.12"
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
@@ -66,6 +74,17 @@ getrandom = "0.3"
 md5 = { version = "0.7", optional = true }
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
+tempfile = "3"
+
+keyring-core = "1"
+
+# System password stores for platform/secret.rs: Windows Credential Manager, and the
+# Secret Service on Linux (pure Rust over D-Bus, no libdbus or secret-tool needed).
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 
 [dev-dependencies]
 egui_kittest = "0.37.0"
@@ -95,3 +114,7 @@ debug = "line-tables-only"
 
 [build-dependencies]
 winresource = "0.1"
+roxmltree = "0.20"
+serde_json = "1"
+flate2 = "1"
+resvg = "0.45"

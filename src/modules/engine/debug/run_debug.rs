@@ -97,7 +97,7 @@ impl Engine {
         let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) else { return };
         let port = self.dbg.as_ref().map(|d| d.port);
         for i in 0..o.instances as usize {
-            match crate::engine_command::engine_command(&bin)
+            match crate::quiet_command::quiet_command(&bin)
                 .args(instance_args(&project, scene, &o, port, i))
                 .stdout(std::process::Stdio::null())
                 .stderr(std::process::Stdio::null())
@@ -121,7 +121,7 @@ impl Engine {
         if self.dbg.as_ref().is_some_and(|d| d.is_connected()) {
             return Err("Stop the running game first: the debugger takes one game at a time".into());
         }
-        crate::engine_command::engine_command(program)
+        crate::quiet_command::quiet_command(program)
             .args(["--remote-debug", &format!("tcp://127.0.0.1:{port}")])
             .current_dir(program.parent().unwrap_or(Path::new(".")))
             .spawn()
@@ -130,7 +130,9 @@ impl Engine {
     }
 
     pub(super) fn menu_debug_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if crate::theme::btn(ui, "Debug a built game…").on_hover_text("Run an exported debug build and stop at breakpoints, like Play does").clicked()
+        if crate::theme::btn(ui, "Debug a built game…")
+            .on_hover_text("Run an exported debug build and stop at breakpoints, like Play does")
+            .clicked()
         {
             let dir = self.project().map(|p| p.join("builds")).unwrap_or_default();
             fd::pick_many("debug_built_game", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(dir));

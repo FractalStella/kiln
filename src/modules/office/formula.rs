@@ -1,4 +1,4 @@
-use crate::tabs::desk::{civil, days};
+use crate::util::time::{civil, days};
 use std::{cell::RefCell, collections::HashMap};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -843,7 +843,7 @@ impl Parse<'_, '_> {
                     .and_then(|row| row.get(column.wrapping_sub(1)).cloned().ok_or("REF"))
             }
             "TODAY" => {
-                let (y, m, d) = crate::tabs::desk::today();
+                let (y, m, d) = crate::util::time::today();
                 Ok(Val::Num(days(&format!("{y:04}-{m:02}-{d:02}")).unwrap_or(0) as f64, Unit::Date))
             }
             _ => Err("NAME"),

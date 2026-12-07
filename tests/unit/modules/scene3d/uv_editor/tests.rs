@@ -66,5 +66,5 @@ fn layout_png_decodes() {
     let all: Vec<usize> = (0..6).collect();
     unwrap_grid(&mut m, &all, 0.0);
     let b = layout_png(&m, &all, 64, 64);
-    assert!(crate::project::decode_rgba(&b).is_some_and(|(_, _, p)| p.chunks(4).any(|c| c[3] == 255)));
+    assert!(crate::imgfmt::decode_rgba(&b).is_some_and(|(_, _, p)| p.chunks(4).any(|c| c[3] == 255)));
 }

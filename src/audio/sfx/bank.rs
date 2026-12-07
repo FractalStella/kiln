@@ -310,68 +310,13 @@ pub fn render(src: &Pcm, e: &Edit) -> Pcm {
     Pcm { data: d, rate: src.rate }
 }
 pub fn wav(p: &Pcm) -> Vec<u8> {
-    let n = p.data.len();
-    let rate = p.rate.round() as u32;
-    let mut o = Vec::with_capacity(44 + n * 2);
-    o.extend_from_slice(b"RIFF");
-    o.extend_from_slice(&((36 + n * 2) as u32).to_le_bytes());
-    o.extend_from_slice(b"WAVEfmt ");
-    o.extend_from_slice(&16u32.to_le_bytes());
-    o.extend_from_slice(&1u16.to_le_bytes());
-    o.extend_from_slice(&1u16.to_le_bytes());
-    o.extend_from_slice(&rate.to_le_bytes());
-    o.extend_from_slice(&(rate * 2).to_le_bytes());
-    o.extend_from_slice(&2u16.to_le_bytes());
-    o.extend_from_slice(&16u16.to_le_bytes());
-    o.extend_from_slice(b"data");
-    o.extend_from_slice(&((n * 2) as u32).to_le_bytes());
-    for v in &p.data {
-        o.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
-    }
-    o
+    crate::audio::wav::encode(&[&p.data], p.rate.round() as u32, crate::audio::wav::Format::I16, None)
 }
 pub fn wav_f32(p: &Pcm) -> Vec<u8> {
-    let n = p.data.len();
-    let rate = p.rate.round() as u32;
-    let mut o = Vec::with_capacity(44 + n * 4);
-    o.extend_from_slice(b"RIFF");
-    o.extend_from_slice(&((36 + n * 4) as u32).to_le_bytes());
-    o.extend_from_slice(b"WAVEfmt ");
-    o.extend_from_slice(&16u32.to_le_bytes());
-    o.extend_from_slice(&3u16.to_le_bytes());
-    o.extend_from_slice(&1u16.to_le_bytes());
-    o.extend_from_slice(&rate.to_le_bytes());
-    o.extend_from_slice(&(rate * 4).to_le_bytes());
-    o.extend_from_slice(&4u16.to_le_bytes());
-    o.extend_from_slice(&32u16.to_le_bytes());
-    o.extend_from_slice(b"data");
-    o.extend_from_slice(&((n * 4) as u32).to_le_bytes());
-    for v in &p.data {
-        o.extend_from_slice(&v.to_le_bytes());
-    }
-    o
+    crate::audio::wav::encode(&[&p.data], p.rate.round() as u32, crate::audio::wav::Format::F32, None)
 }
 pub fn wav24(p: &Pcm) -> Vec<u8> {
-    let n = p.data.len();
-    let rate = p.rate.round() as u32;
-    let mut o = Vec::with_capacity(44 + n * 3);
-    o.extend_from_slice(b"RIFF");
-    o.extend_from_slice(&((36 + n * 3) as u32).to_le_bytes());
-    o.extend_from_slice(b"WAVEfmt ");
-    o.extend_from_slice(&16u32.to_le_bytes());
-    o.extend_from_slice(&1u16.to_le_bytes());
-    o.extend_from_slice(&1u16.to_le_bytes());
-    o.extend_from_slice(&rate.to_le_bytes());
-    o.extend_from_slice(&(rate * 3).to_le_bytes());
-    o.extend_from_slice(&3u16.to_le_bytes());
-    o.extend_from_slice(&24u16.to_le_bytes());
-    o.extend_from_slice(b"data");
-    o.extend_from_slice(&((n * 3) as u32).to_le_bytes());
-    for v in &p.data {
-        let q = (v.clamp(-1.0, 1.0) * 8388607.0) as i32;
-        o.extend_from_slice(&q.to_le_bytes()[..3]);
-    }
-    o
+    crate::audio::wav::encode(&[&p.data], p.rate.round() as u32, crate::audio::wav::Format::I24, None)
 }
 pub fn split(p: &Pcm, thresh_db: f32, min_gap: f32, min_len: f32, pad: f32) -> Vec<(f32, f32)> {
     let win = ((p.rate * 0.01) as usize).max(1);

@@ -1,7 +1,11 @@
 use super::{history, net, remote, vcs};
 use crate::theme;
 use eframe::egui::{self, RichText};
-use std::{path::Path, sync::mpsc, time::{Duration, Instant}};
+use std::{
+    path::Path,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, PartialEq, Default)]
 pub enum TTab {
@@ -132,16 +136,22 @@ impl GitTools {
     fn confirm(&mut self, ctx: &egui::Context, path: &Path) {
         let Some(sure) = self.sure.clone() else { return };
         let (title, warning, button) = match &sure {
-            Sure::Discard(f) => ("Discard changes?".to_string(), format!("Your edits to {f} are thrown away. New files are deleted."), "Discard"),
+            Sure::Discard(f) => {
+                ("Discard changes?".to_string(), format!("Your edits to {f} are thrown away. New files are deleted."), "Discard")
+            }
             Sure::DropStash(_, s) => ("Delete this stash?".to_string(), format!("The changes saved in “{s}” are lost."), "Delete stash"),
-            Sure::DeleteBranch(b) => (format!("Delete branch {b}?"), "Commits that are only on this branch can be lost.".to_string(), "Delete branch"),
+            Sure::DeleteBranch(b) => {
+                (format!("Delete branch {b}?"), "Commits that are only on this branch can be lost.".to_string(), "Delete branch")
+            }
             Sure::DeleteTag(t) => (format!("Delete tag {t}?"), "The commit stays; only the tag goes.".to_string(), "Delete tag"),
             Sure::Side(f, side) => (
                 format!("Keep {} version of {f}?", if *side == "ours" { "your" } else { "their" }),
                 "The other side's changes to this file are thrown away.".to_string(),
                 "Keep this version",
             ),
-            Sure::AbortMerge => ("Stop the merge?".to_string(), "Anything you fixed during this merge is lost.".to_string(), "Stop the merge"),
+            Sure::AbortMerge => {
+                ("Stop the merge?".to_string(), "Anything you fixed during this merge is lost.".to_string(), "Stop the merge")
+            }
             Sure::Rewrite => (
                 "Rewrite history?".to_string(),
                 "Dropped and joined commits are changed for good. Only do this to commits you have not pushed.".to_string(),
@@ -149,7 +159,7 @@ impl GitTools {
             ),
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("gt_confirm")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("gt_confirm")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);
@@ -320,7 +330,10 @@ impl GitTools {
                                     let d = vcs::diff(path, &f.path, staged).unwrap_or_else(|e| e);
                                     self.diff = Some((f.path.clone(), staged, d));
                                 }
-                                if crate::theme::small(ui, crate::theme::danger("Discard")).on_hover_text("Throw away your edits to this file").clicked() {
+                                if crate::theme::small(ui, crate::theme::danger("Discard"))
+                                    .on_hover_text("Throw away your edits to this file")
+                                    .clicked()
+                                {
                                     self.sure = Some(Sure::Discard(f.path.clone()));
                                 }
                             });
@@ -521,7 +534,7 @@ impl GitTools {
                             ui.add(egui::TextEdit::multiline(t).code_editor().desired_width(f32::INFINITY).desired_rows(10));
                         });
                         if crate::theme::btn(ui, "Save and mark resolved").clicked() {
-                            let r = crate::util::save_file(path.join(&*f), t.as_bytes())
+                            let r = crate::util::files::save_file(path.join(&*f), t.as_bytes())
                                 .map_err(|e| format!("{f} could not be saved, so it is still marked as a conflict: {e}"))
                                 .and_then(|_| vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")));
                             self.out = match r {

@@ -383,7 +383,7 @@ impl Library {
             let decoded: Vec<Option<(String, u32, u32, Vec<u8>)>> = imgs
                 .par_iter()
                 .map(|p| {
-                    let r = std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| (stem(p), w, h, px));
+                    let r = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| (stem(p), w, h, px));
                     pr.fetch_add(1, Ordering::Relaxed);
                     r
                 })
@@ -444,7 +444,7 @@ impl Library {
     pub fn keep_export(&mut self, name: &str, ext: &str, bytes: Vec<u8>, replaces: Option<u32>, shared: &mut crate::tabs::Shared) -> u32 {
         self.dirty = true;
         if matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga")
-            && let Some((w, h, px)) = crate::project::decode_rgba(&bytes)
+            && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes)
         {
             if let Some(id) = replaces.filter(|id| shared.texture(*id).is_some()) {
                 shared.update_texture(id, w, h, px);
@@ -1001,7 +1001,7 @@ impl Library {
                 .add_enabled(
                     renamable,
                     egui::TextEdit::singleline(&mut self.rename_buf.1)
-                        .id(egui::Id::new("library_name"))
+                        .id(egui::Id::unique("library_name"))
                         .font(egui::TextStyle::Heading)
                         .desired_width(f32::INFINITY),
                 )
@@ -1091,7 +1091,10 @@ impl Library {
                 {
                     self.confirm = Some(vec![it.key]);
                 }
-                if crate::theme::btn(ui, "Export this…").on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...").clicked() {
+                if crate::theme::btn(ui, "Export this…")
+                    .on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...")
+                    .clicked()
+                {
                     self.exp = Some(ExportReq { scope: Scope::One(it.key), opts: ExportOpts::default() });
                 }
             });
@@ -1206,12 +1209,11 @@ impl Library {
         let mut go = false;
         let mut close = false;
         let title = match &req.scope {
-            Scope::All => format!("Export for {}: whole project", crate::unity::name()),
+            Scope::All => format!("Export for {}: whole project", "Godot"),
             Scope::Selected => format!("Export {} selected", self.sel.len()),
             Scope::One(_) => "Export asset".to_string(),
         };
-        let eng = crate::unity::name();
-        let unity = crate::unity::is_unity();
+        let eng = "Godot";
         let engine_files = ExportOpts { sheet: false, frames: false, ..Default::default() };
         let mut pre: Vec<(String, ExportOpts, &str)> = vec![];
         match one {
@@ -1229,17 +1231,11 @@ impl Library {
                     if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Webm) {
                         pre.push(("WebM".into(), ExportOpts::webm_only(), "VP9 video with alpha"));
                     }
-                    pre.push((
-                        if unity { ".shader".into() } else { ".gdshader".into() },
-                        ExportOpts::shader_only(),
-                        "The animation as a shader",
-                    ));
+                    pre.push((".gdshader".into(), ExportOpts::shader_only(), "The animation as a shader"));
                 }
             }
             Some((Key::Model(_), _)) => pre.push(("GLB + materials".into(), engine_files.clone(), "")),
-            Some((Key::Mat(_), _)) => {
-                pre.push((if unity { "Material + textures".into() } else { ".tres + textures".into() }, engine_files.clone(), ""))
-            }
+            Some((Key::Mat(_), _)) => pre.push((".tres + textures".into(), engine_files.clone(), "")),
             Some(_) => pre.push(("A copy of the file".into(), ExportOpts::default(), "")),
             None => {
                 pre.push(("Everything".into(), ExportOpts::default(), "Every format below that applies (recommended)"));
@@ -1255,7 +1251,7 @@ impl Library {
                 if b.clicked() { let keep = o.clone(); *o = p.clone(); o.fps = keep.fps; o.grid = keep.grid; o.frame_px = keep.frame_px; o.seconds = keep.seconds; o.res = keep.res; } } });
             egui::CollapsingHeader::new("Exactly what to write").default_open(one.is_none()).show(ui, |ui| {
                 crate::forge_ui::toggle(ui, &mut o.png, "Textures as PNG", ""); crate::forge_ui::toggle(ui, &mut o.materials, "Godot materials (.tres) for textures / models that use them", "");
-                ui.checkbox(&mut o.anim_shader, if unity { "Animated textures: .shader" } else { "Animated textures: .gdshader" }); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
+                ui.checkbox(&mut o.anim_shader, "Animated textures: .gdshader"); crate::forge_ui::toggle(ui, &mut o.sheet, "Animated textures: baked sprite sheet", ""); crate::forge_ui::toggle(ui, &mut o.frames, "Animated textures: PNG frame sequence", "");
                 crate::forge_ui::toggle(ui, &mut o.gif, "Animated textures: GIF (transparent)", ""); crate::forge_ui::toggle(ui, &mut o.apng, "Animated textures: APNG (lossless, alpha)", ""); crate::forge_ui::toggle(ui, &mut o.mp4, "Animated textures: MP4 video", ""); crate::forge_ui::toggle(ui, &mut o.webm, "Animated textures: WebM video (alpha)", "");
                 if matches!(req.scope, Scope::All) { crate::forge_ui::toggle(ui, &mut o.level, "Build scene as a level folder (glb + environment + tscn)", ""); }
             });
@@ -1263,9 +1259,9 @@ impl Library {
             if o.sheet || o.frames || o.gif || o.apng || o.mp4 || o.webm { ui.horizontal(|ui| { if o.sheet || o.frames { ui.label("frames"); egui::ComboBox::from_id_salt("lib_grid").selected_text(format!("{0} x {0} = {1}", o.grid, o.grid * o.grid)).show_ui(ui, |ui| { for g in [2u32, 3, 4, 6, 8] { ui.selectable_value(&mut o.grid, g, format!("{g} x {g} = {}", g * g)); } }); }
                 ui.label("px"); egui::ComboBox::from_id_salt("lib_fpx").selected_text(o.frame_px.to_string()).show_ui(ui, |ui| { for s in [32u32, 64, 128, 256, 512] { ui.selectable_value(&mut o.frame_px, s, s.to_string()); } });
                 ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
-            if !unity { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(egui::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
+            { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(egui::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
             crate::theme::section(ui, "Where");
-            ui.label(RichText::new(if unity { "Into the folder you choose (pick one inside Assets): textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md" } else { "Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md" }).small().color(Color32::GRAY));
+            ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(Color32::GRAY));
             ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(Color32::GRAY));
             ui.add_space(8.0);
             ui.horizontal(|ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
@@ -1407,7 +1403,12 @@ impl Library {
                     self.folders.push(format!("{f}/new folder"));
                     ui.close();
                 }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(
+                    ui,
+                    eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER),
+                )
+                .clicked()
+                {
                     del = Some(f.clone());
                     ui.close();
                 }
@@ -1895,8 +1896,7 @@ impl Tab for Library {
         }
         Some(h)
     }
-    #[cfg(test)]
-    fn make_example(&mut self, cx: &mut TabCtx) {
+    fn load_example(&mut self, cx: &mut TabCtx) {
         for (name, base, line) in
             [("brick", [168u8, 82, 52], [92u8, 66, 54]), ("stone", [128, 124, 118], [78, 74, 70]), ("planks", [164, 120, 76], [96, 68, 44])]
         {

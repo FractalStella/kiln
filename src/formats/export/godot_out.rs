@@ -36,13 +36,13 @@ pub fn refresh_fx_scripts(folder: &std::path::Path) -> usize {
     written
 }
 
-pub const KILN_FX_SCRIPT: &str = include_str!("../../../assets/godot/kiln_fx.gd");
+pub const KILN_FX_SCRIPT: &str = include_str!("../../../engine/export/kiln_fx.gd");
 
 pub fn glb_has_fx(bytes: &[u8]) -> bool {
     bytes.windows(7).any(|w| w == b"kiln_fx")
 }
 
-pub const RIG_IMPORT_SCRIPT: &str = include_str!("../../../assets/godot/kiln_rig_import.gd");
+pub const RIG_IMPORT_SCRIPT: &str = include_str!("../../../engine/export/kiln_rig_import.gd");
 
 pub fn rig_import_file(existing: Option<&str>, script: &str) -> Option<String> {
     let line = format!("import_script/path=\"{script}\"");
@@ -74,12 +74,6 @@ pub(super) fn sfx_clips(doc: &Doc) -> Vec<(String, &[crate::sfx::SfxEvent])> {
 
 pub fn sfx_files(doc: &Doc) -> Vec<(String, Vec<u8>)> {
     crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx").map(|t| t.1).unwrap_or_default()
-}
-
-pub fn unity_model_doc(doc: &Doc, glb_name: &str, p: crate::unity::Pipeline) -> Vec<u8> {
-    let table = crate::sfx::godot_table(&sfx_clips(doc), "rig2d_sfx");
-    let clips: Vec<(String, bool)> = clip_names(doc).into_iter().zip(&doc.anims).map(|(n, a)| (n, a.looping)).collect();
-    serde_json::to_vec_pretty(&json!({"kind": "model", "name": glb_name.trim_end_matches(".glb"), "pipeline": p.key(), "glb": glb_name, "sfxFolder": "rig2d_sfx", "clips": crate::unity::clip_events(table.as_ref().map(|t| &t.0), &clips)})).unwrap_or_default()
 }
 
 pub fn godot_scene(name: &str, res_dir: &str, with_fx: bool) -> String {

@@ -1009,7 +1009,8 @@ impl Animator {
                 }
                 ui.close();
             }
-            if ui.add_enabled(has, egui::Button::new(crate::theme::danger("Delete"))).on_disabled_hover_text("Make a clip first").clicked() {
+            if ui.add_enabled(has, egui::Button::new(crate::theme::danger("Delete"))).on_disabled_hover_text("Make a clip first").clicked()
+            {
                 if let Some(c) = self.cur {
                     real.anims.retain(|a| a.id != c);
                     self.cur = real.anims.first().map(|a| a.id);
@@ -1310,6 +1311,7 @@ impl Animator {
             }
         }
         let pps = match &self.tl_drag {
+            // While the end bar is dragged the timeline scale stays fixed, or the clip shrinks under the pointer.
             Some(TlDrag::Length { pps }) => *pps,
             _ => ((rect.width() - LW - 40.0) / a.length.max(0.1) * self.tl_zoom).max(10.0),
         };

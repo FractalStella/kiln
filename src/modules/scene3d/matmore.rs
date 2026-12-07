@@ -465,7 +465,10 @@ impl BuildTab {
             {
                 choose = Some((active, 3));
             }
-            if crate::theme::btn(ui, "+ New slot").on_hover_text("A new material, given to the selected faces or the whole object").clicked() {
+            if crate::theme::btn(ui, "+ New slot")
+                .on_hover_text("A new material, given to the selected faces or the whole object")
+                .clicked()
+            {
                 let name = format!("material {}", scene.materials.len() + 1);
                 let m = scene.new_material(&name, None);
                 self.active_mat = Some(m);
@@ -679,7 +682,7 @@ impl BuildTab {
                     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hdr")) {
                         read_hdr(&bytes).map(|(w, h, p)| (w, h, expose(&p)))
                     } else {
-                        crate::project::decode_rgba(&bytes).ok_or_else(|| "That picture could not be read".to_string())
+                        crate::imgfmt::decode_rgba(&bytes).ok_or_else(|| "That picture could not be read".to_string())
                     }
                 });
                 match made {

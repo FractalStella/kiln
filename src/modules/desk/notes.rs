@@ -448,7 +448,7 @@ impl Tab for Notes {
         let mut go: Option<String> = None;
         let has = !self.doc.notes.is_empty();
         let roomy = ui.available_width() >= 900.0;
-        let details_id = egui::Id::new("notes_details");
+        let details_id = egui::Id::unique("notes_details");
         let mut details: bool = ui.data(|d| d.get_temp(details_id)).unwrap_or(roomy);
         theme::top_bar(
             ui,
@@ -464,7 +464,12 @@ impl Tab for Notes {
                             (2, "Read", "Only the finished note; links are bold"),
                         ],
                     );
-                    crate::forge_ui::toggle(ui, &mut details, "Details", "Folder, links and tags beside the note. Off gives the note more room");
+                    crate::forge_ui::toggle(
+                        ui,
+                        &mut details,
+                        "Details",
+                        "Folder, links and tags beside the note. Off gives the note more room",
+                    );
                 }
             },
             |ui| {
@@ -535,7 +540,7 @@ impl Tab for Notes {
                 if let Some(mut name) = self.new_folder.take() {
                     let e = ui.add(
                         egui::TextEdit::singleline(&mut name)
-                            .id(egui::Id::new("notes_new_folder"))
+                            .id(egui::Id::unique("notes_new_folder"))
                             .hint_text("Folder name, then Enter")
                             .desired_width(f32::INFINITY),
                     );
@@ -605,7 +610,9 @@ impl Tab for Notes {
                                 }
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, egui::RichText::new("Remove folder (notes are kept)").color(theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, egui::RichText::new("Remove folder (notes are kept)").color(theme::DANGER))
+                                .clicked()
+                            {
                                 gone = Some(folder.clone());
                                 ui.close();
                             }
@@ -660,62 +667,62 @@ impl Tab for Notes {
             let my_tags = tags(&self.doc.notes[self.cur].text);
             let widest = (ui.available_width() - 360.0).clamp(170.0, 360.0);
             if details {
-            egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=widest).frame(theme::card()).show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        let head = |ui: &mut egui::Ui, t: &str| {
-                            ui.add_space(8.0);
-                            ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
-                        };
-                        let n = &mut self.doc.notes[self.cur];
-                        theme::section(ui, "Properties");
-                        ui.label(egui::RichText::new("Folder").color(theme::BONE2));
-                        ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));
-                        crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
-                        head(ui, "Links from this note");
-                        if out.is_empty() {
-                            ui.label(egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::BONE3));
-                        }
-                        for l in &out {
-                            let exists = self.find(l).is_some();
-                            if ui
-                                .link(egui::RichText::new(l).color(if exists { theme::EMBER_HI } else { theme::BONE2 }))
-                                .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
-                                .clicked()
-                            {
-                                go = Some(l.clone());
+                egui::Panel::right("notes_right").default_size(220.0).size_range(170.0..=widest).frame(theme::card()).show(ui, |ui| {
+                    theme::fixed_panel(ui, |ui| {
+                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                            let head = |ui: &mut egui::Ui, t: &str| {
+                                ui.add_space(8.0);
+                                ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                            };
+                            let n = &mut self.doc.notes[self.cur];
+                            theme::section(ui, "Properties");
+                            ui.label(egui::RichText::new("Folder").color(theme::BONE2));
+                            ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));
+                            crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
+                            head(ui, "Links from this note");
+                            if out.is_empty() {
+                                ui.label(egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::BONE3));
                             }
-                        }
-                        head(ui, "Mentioned in");
-                        if back.is_empty() {
-                            ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::BONE3));
-                        }
-                        for i in &back {
-                            let t = self.doc.notes[*i].title.clone();
-                            if ui.link(&t).clicked() {
-                                go = Some(t);
-                            }
-                        }
-                        if !my_tags.is_empty() {
-                            head(ui, "Tags");
-                            ui.horizontal_wrapped(|ui| {
-                                for t in &my_tags {
-                                    if ui.link(format!("#{t}")).clicked() {
-                                        self.tag = Some(t.clone());
-                                    }
+                            for l in &out {
+                                let exists = self.find(l).is_some();
+                                if ui
+                                    .link(egui::RichText::new(l).color(if exists { theme::EMBER_HI } else { theme::BONE2 }))
+                                    .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
+                                    .clicked()
+                                {
+                                    go = Some(l.clone());
                                 }
-                            });
-                        }
-                    });
-                })
-            });
+                            }
+                            head(ui, "Mentioned in");
+                            if back.is_empty() {
+                                ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::BONE3));
+                            }
+                            for i in &back {
+                                let t = self.doc.notes[*i].title.clone();
+                                if ui.link(&t).clicked() {
+                                    go = Some(t);
+                                }
+                            }
+                            if !my_tags.is_empty() {
+                                head(ui, "Tags");
+                                ui.horizontal_wrapped(|ui| {
+                                    for t in &my_tags {
+                                        if ui.link(format!("#{t}")).clicked() {
+                                            self.tag = Some(t.clone());
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                    })
+                });
             }
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::symmetric(16, 10))).show(
                 ui,
                 |ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.doc.notes[self.cur].title)
-                            .id(egui::Id::new("notes_title"))
+                            .id(egui::Id::unique("notes_title"))
                             .hint_text("Title")
                             .desired_width(f32::INFINITY)
                             .frame(egui::Frame::NONE)
@@ -726,7 +733,7 @@ impl Tab for Notes {
                     let edit = |ui: &mut egui::Ui, s: &mut Self| {
                         egui::ScrollArea::vertical().id_salt("notes_edit").auto_shrink([false, false]).show(ui, |ui| {
                             let out = egui::TextEdit::multiline(&mut s.doc.notes[cur].text)
-                                .id(egui::Id::new(("notes_text", cur)))
+                                .id(egui::Id::unique(("notes_text", cur)))
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(26)
                                 .frame(egui::Frame::NONE)

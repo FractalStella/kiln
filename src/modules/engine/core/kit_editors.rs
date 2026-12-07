@@ -144,7 +144,7 @@ impl KitEditors {
             }
             if ui.add_enabled(self.skins_dirty, egui::Button::new("Save looks")).on_disabled_hover_text("Nothing changed").clicked() {
                 let text = serde_json::to_string_pretty(&self.skins).unwrap_or_default();
-                match crate::util::save_file(project.join("kiln/ui_skins.json"), text.as_bytes()) {
+                match crate::util::files::save_file(project.join("kiln/ui_skins.json"), text.as_bytes()) {
                     Ok(()) => self.skins_dirty = false,
                     Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save the looks: {why}")),
                 }
@@ -374,7 +374,7 @@ impl KitEditors {
         }
         if ui.add_enabled(self.regions_dirty, egui::Button::new("Save areas")).on_disabled_hover_text("Nothing changed").clicked() {
             let text = serde_json::to_string_pretty(&self.document).unwrap_or_default();
-            match crate::util::save_file(&file, text.as_bytes()) {
+            match crate::util::files::save_file(&file, text.as_bytes()) {
                 Ok(()) => self.regions_dirty = false,
                 Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save the areas: {why}")),
             }

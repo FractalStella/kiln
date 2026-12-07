@@ -41,7 +41,7 @@ pub fn mark_above(marks: &[Mark], line: usize) -> Option<String> {
 }
 
 pub fn minimap_marks(ui: &egui::Ui, path: &Path, text: &str, style: crate::ember::Style, real_cs: bool) -> std::sync::Arc<Vec<Mark>> {
-    let id: egui::Id = egui::Id::new(("minimap_marks", path));
+    let id: egui::Id = egui::Id::unique(("minimap_marks", path));
     let key: u64 = super::text::hash_of(text);
     if let Some((had, marks)) = ui.data(|data| data.get_temp::<(u64, std::sync::Arc<Vec<Mark>>)>(id)) {
         if had == key {

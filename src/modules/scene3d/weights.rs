@@ -820,7 +820,10 @@ impl BuildTab {
             if crate::theme::btn(ui, "Smooth all").on_hover_text("Softens every joint").clicked() && smooth_all(scene, mesh, 1) {
                 self.commit(scene, "smooth weights");
             }
-            if crate::theme::btn(ui, "Normalise all").on_hover_text("Every corner's weights add up to one. Locked bones keep theirs").clicked() {
+            if crate::theme::btn(ui, "Normalise all")
+                .on_hover_text("Every corner's weights add up to one. Locked bones keep theirs")
+                .clicked()
+            {
                 if let Some(mut skin) = scene.obj(mesh).and_then(|o| o.skin.clone()) {
                     let locked: Vec<u16> =
                         skin.joints.iter().enumerate().filter(|(_, j)| self.wp.locked.contains(j)).map(|(i, _)| i as u16).collect();

@@ -99,9 +99,10 @@ pub fn load_all() -> (BTreeMap<String, PoseV>, BTreeMap<String, Keys>) {
 pub fn save_all(poses: &BTreeMap<String, PoseV>, clips: &BTreeMap<String, Keys>) -> Result<(), String> {
     let d = dir().ok_or("No data folder")?;
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    crate::util::save_file(d.join("library.json"), serde_json::to_string_pretty(poses).map_err(|e| e.to_string())?)
+    crate::util::files::save_file(d.join("library.json"), serde_json::to_string_pretty(poses).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    crate::util::save_file(d.join("clips.json"), serde_json::to_string_pretty(clips).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::files::save_file(d.join("clips.json"), serde_json::to_string_pretty(clips).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
 }
 
 /// Keys resampled at a fixed frame rate; `smooth` eases in and out between the original keys.

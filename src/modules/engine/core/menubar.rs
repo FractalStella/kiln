@@ -80,7 +80,10 @@ impl Engine {
                     ui.label("Nothing to undo yet");
                 }
                 for (index, (_, name)) in rows.iter().enumerate().take(30) {
-                    if crate::theme::btn_any(ui, format!("{}   {}", index + 1, name)).on_hover_text("Undo this and everything after it").clicked() {
+                    if crate::theme::btn_any(ui, format!("{}   {}", index + 1, name))
+                        .on_hover_text("Undo this and everything after it")
+                        .clicked()
+                    {
                         for _ in 0..=index {
                             acts.push(Act::UndoAny);
                         }
@@ -144,21 +147,35 @@ impl Engine {
                     cmds.stop = true;
                 }
                 let paused = self.xf.paused_game;
-                let (glyph, label, tip) = if paused { ("play", "Resume", "Carry on (F7)") } else { ("pause", "Pause", "Freeze the game (F7)") };
+                let (glyph, label, tip) =
+                    if paused { ("play", "Resume", "Carry on (F7)") } else { ("pause", "Pause", "Freeze the game (F7)") };
                 if play_chip(ui, glyph, label, tip, theme::INK3, if paused { theme::MOSS } else { theme::WARN }, compact).clicked() {
                     cmds.pause = true;
                 }
                 if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::INK3, theme::BONE, compact).clicked() {
                     cmds.step = true;
                 }
-                if self.xf.station != forge::Station::Anvil && play_chip(ui, "eye", "Game", "Show the running game", theme::INK3, theme::MOSS, compact).clicked() {
+                if self.xf.station != forge::Station::Anvil
+                    && play_chip(ui, "eye", "Game", "Show the running game", theme::INK3, theme::MOSS, compact).clicked()
+                {
                     cmds.show_game = true;
                 }
             } else {
-                if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY_FILL, white, compact).clicked() {
+                if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY_FILL, white, compact).clicked()
+                {
                     cmds.play = true;
                 }
-                if play_chip(ui, "play_scene", "Play scene", "Play only the scene that is open (F6)", theme::PLAY_FILL.gamma_multiply(0.45), Color32::from_rgb(170, 220, 150), compact).clicked() {
+                if play_chip(
+                    ui,
+                    "play_scene",
+                    "Play scene",
+                    "Play only the scene that is open (F6)",
+                    theme::PLAY_FILL.gamma_multiply(0.45),
+                    Color32::from_rgb(170, 220, 150),
+                    compact,
+                )
+                .clicked()
+                {
                     cmds.play_scene = true;
                 }
             }
@@ -190,7 +207,7 @@ pub(super) const DEBUG_STEPS: [(&str, &str, &str, &str); 4] = [
 
 pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip: &str, primary: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(TRANSPORT_BUTTON, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let on = ui.is_enabled();
     let fill = if !on {
         theme::INK2
@@ -224,12 +241,26 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
     resp.on_hover_text(tip)
 }
 
-pub(super) fn play_chip(ui: &mut egui::Ui, glyph_id: &str, label: &str, tip: &str, fill: Color32, fg: Color32, compact: bool) -> egui::Response {
+pub(super) fn play_chip(
+    ui: &mut egui::Ui,
+    glyph_id: &str,
+    label: &str,
+    tip: &str,
+    fill: Color32,
+    fg: Color32,
+    compact: bool,
+) -> egui::Response {
     let on: bool = ui.is_enabled();
     let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(13.0), fg);
     let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 26.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, on, label));
-    let shade: Color32 = if !on { theme::INK2 } else if resp.hovered() { fill.gamma_multiply(1.25) } else { fill };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
+    let shade: Color32 = if !on {
+        theme::INK2
+    } else if resp.hovered() {
+        fill.gamma_multiply(1.25)
+    } else {
+        fill
+    };
     ui.painter().rect_filled(rect, 6.0, shade);
     if compact {
         theme::glyph(ui.painter(), glyph_id, rect.center(), if on { fg } else { theme::BONE3 });
@@ -239,4 +270,3 @@ pub(super) fn play_chip(ui: &mut egui::Ui, glyph_id: &str, label: &str, tip: &st
     }
     resp.on_hover_text(tip)
 }
-

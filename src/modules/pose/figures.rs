@@ -51,7 +51,7 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
         return;
     }
     egui::CollapsingHeader::new("Joint markers").id_salt("pose_markers").show(ui, |ui| {
-        let slot = egui::Id::new(("pose_marker_edit", key));
+        let slot = egui::Id::unique(("pose_marker_edit", key));
         let mut at = ui.data_mut(|d| d.get_temp::<Vec<[f32; 3]>>(slot)).unwrap_or_else(|| source.p.clone());
         let when = slot.with("changed");
         let mut edited = false;
@@ -1041,14 +1041,14 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
         out
     } else if matches!(ext.as_str(), "fbx" | "blend" | "dae") {
         let out = std::env::temp_dir().join(format!("kiln_figure_{}.glb", std::process::id()));
-        let program = crate::blender::find().ok_or(crate::blender::MISSING)?;
-        let script = crate::blender::script("kiln_figure.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
-        let mut cmd = crate::engine_command::engine_command(program);
+        let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING)?;
+        let script = crate::platform::blender::script("kiln_figure.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+        let mut cmd = crate::quiet_command::quiet_command(program);
         cmd.args(["-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python"]);
         cmd.arg(script).arg("--").arg(p).arg(&out);
         let ran = cmd.output().map_err(|e| format!("Blender did not start: {e}"))?;
         if !out.exists() {
-            return Err(format!("Blender couldn't convert {}: {}", p.display(), crate::blender::why(&ran)));
+            return Err(format!("Blender couldn't convert {}: {}", p.display(), crate::platform::blender::why(&ran)));
         }
         tmp = Some(out.clone());
         out

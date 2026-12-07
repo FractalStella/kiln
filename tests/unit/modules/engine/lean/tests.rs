@@ -7,12 +7,12 @@ fn project(name: &str) -> PathBuf {
 }
 #[test]
 fn globs_match_like_the_exporter() {
-    assert!(glob("builds/*", "builds/linux/game.x86_64"));
-    assert!(glob("*.kn", "scripts/a.kn"));
-    assert!(!glob("*.kn", "scripts/a.gd"));
-    assert!(glob("*_optimised/*", "cg_optimised/a.png"));
-    assert!(glob("kiln/i18n/*.po", "kiln/i18n/es.po"));
-    assert!(!glob("kiln/i18n/*.po", "kiln/i18n/es.json"));
+    assert!(crate::util::text::wildcard("builds/*", "builds/linux/game.x86_64"));
+    assert!(crate::util::text::wildcard("*.kn", "scripts/a.kn"));
+    assert!(!crate::util::text::wildcard("*.kn", "scripts/a.gd"));
+    assert!(crate::util::text::wildcard("*_optimised/*", "cg_optimised/a.png"));
+    assert!(crate::util::text::wildcard("kiln/i18n/*.po", "kiln/i18n/es.po"));
+    assert!(!crate::util::text::wildcard("kiln/i18n/*.po", "kiln/i18n/es.json"));
 }
 #[test]
 fn editor_files_are_left_out_and_game_files_stay() {
@@ -76,7 +76,8 @@ fn exports_always_include_plain_data_files() {
     let dir = std::env::temp_dir().join(format!("kiln-lean-include-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("export_presets.cfg"), "[preset.0]\n\nname=\"Linux\"\ninclude_filter=\"levels/*.dat\"\nexclude_filter=\"\"\n").unwrap();
+    std::fs::write(dir.join("export_presets.cfg"), "[preset.0]\n\nname=\"Linux\"\ninclude_filter=\"levels/*.dat\"\nexclude_filter=\"\"\n")
+        .unwrap();
     apply(&dir).unwrap();
     let text = std::fs::read_to_string(dir.join("export_presets.cfg")).unwrap();
     assert!(text.contains("include_filter=\"levels/*.dat, *.json, *.txt, *.kdlg\""), "{text}");

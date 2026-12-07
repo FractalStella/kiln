@@ -244,10 +244,12 @@ impl Engine {
             Act::OpenFile(p)
                 if p.extension().is_some_and(|e| e == "gd")
                     && p.with_extension("kn").is_file()
-                    && std::fs::read_to_string(&p).is_ok_and(|t| t.trim_end().ends_with(&format!(
-                        "# kiln-generated-from: {}",
-                        p.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                    ))) =>
+                    && std::fs::read_to_string(&p).is_ok_and(|t| {
+                        t.trim_end().ends_with(&format!(
+                            "# kiln-generated-from: {}",
+                            p.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                        ))
+                    }) =>
             {
                 if let Some(i) = self.open_files.iter().position(|f| f.path == p) {
                     self.center = i + 1;

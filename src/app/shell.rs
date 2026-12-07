@@ -1,8 +1,7 @@
 use crate::{
+    app::inject::Script,
     gpu::Gpu,
-    hearth, home,
-    inject::Script,
-    project,
+    hearth, home, project,
     suite::{self, Module},
     tabs::{self, library, *},
     theme,
@@ -72,6 +71,7 @@ const AUTOSAVE_PROJECT: &str = "kiln-project.json";
 pub(crate) fn n_tabs() -> usize {
     crate::suite::tab_ids().len()
 }
+// Tab indices past n_tabs() are second copies of a module; this panics for them.
 pub(crate) fn make_tab(i: usize, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     make_tab_id(crate::suite::tab_ids()[i], g, rs)
 }
@@ -106,7 +106,9 @@ type PendingPng = Vec<(u32, u32, u32, Arc<Vec<u8>>)>;
 fn encode_shared(texs: PendingPng) -> Vec<(String, Vec<u8>)> {
     use rayon::prelude::*;
     texs.into_par_iter()
-        .filter_map(|(id, w, h, px)| project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok().map(|b| (format!("shared/{id}.png"), b)))
+        .filter_map(|(id, w, h, px)| {
+            crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).ok().map(|b| (format!("shared/{id}.png"), b))
+        })
         .collect()
 }
 
@@ -246,12 +248,12 @@ struct ModDoc {
     unsaved: bool,
 }
 
-#[path = "shell/projects_ui.rs"]
-mod projects_ui;
 #[path = "shell/linked.rs"]
 mod linked;
 #[path = "shell/pinned_version.rs"]
 mod pinned_version;
+#[path = "shell/projects_ui.rs"]
+mod projects_ui;
 #[path = "shell/renumber.rs"]
 mod renumber;
 pub mod tab_groups;
@@ -520,7 +522,6 @@ impl Shell {
                     crate::wallpaper::apply_look(&cc.egui_ctx);
                     prefs.no_heat = false;
                 }
-                crate::unity::set_engine(prefs.engine);
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 if prefs.ui_scale > 0.1 {
                     cc.egui_ctx.set_zoom_factor(prefs.ui_scale);
@@ -989,14 +990,13 @@ impl eframe::App for Shell {
             self.popped_windows(ctx, dt);
             self.palette_window(ctx);
             self.prefs_window(ctx);
-        self.sheet_window(ctx);
+            self.sheet_window(ctx);
             self.about_window(ctx);
             self.help_window(ctx);
             self.session_windows(ctx);
-            self.examples_window(ctx);
             crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
             self.library_inbox(ctx);
-            crate::blender::ui::window(ctx);
+            crate::platform::blender::ui::window(ctx);
             self.project_windows(ctx);
             self.switching_screen(ctx);
             self.toasts(ctx);
@@ -1126,10 +1126,9 @@ impl eframe::App for Shell {
         self.about_window(ctx);
         self.help_window(ctx);
         self.session_windows(ctx);
-        self.examples_window(ctx);
         crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
-        crate::blender::ui::window(ctx);
+        crate::platform::blender::ui::window(ctx);
         self.project_windows(ctx);
         self.switching_screen(ctx);
         self.toasts(ctx);
@@ -1184,6 +1183,7 @@ impl eframe::App for Shell {
     }
 }
 
+// Exact match: egui's consume_key ignores an extra Shift or Alt, so Ctrl+S would also take Ctrl+Shift+S.
 fn take_key(ctx: &egui::Context, mods: egui::Modifiers, key: egui::Key) -> bool {
     ctx.input_mut(|i| {
         let mut hit = false;
@@ -1249,7 +1249,7 @@ fn update_ui(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
     match update::state() {
         State::Available { ver, notes, .. } => {
-            let flag = egui::Id::new("update_window_open");
+            let flag = egui::Id::unique("update_window_open");
             if ui
                 .add_sized(
                     [112.0, 26.0],
@@ -1263,32 +1263,54 @@ fn update_ui(ui: &mut egui::Ui) {
             if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
                 let mut open = true;
                 let mut install = false;
-                egui::Window::new(format!("Kiln {ver} is ready")).open(&mut open).collapsible(false).resizable(true).default_width(460.0).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(&ctx, |ui| {
-                    theme::dialog_look(ui);
-                    ui.label(egui::RichText::new(format!("You have {}. Nothing is downloaded until you press Install update.", update::VERSION)).color(theme::BONE2));
-                    ui.add_space(6.0);
-                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                        for line in notes.lines() {
-                            let t = line.trim();
-                            if t.is_empty() {
-                                ui.add_space(4.0);
-                            } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
-                                ui.label(egui::RichText::new(h).strong().color(theme::BONE));
-                            } else {
-                                ui.add(egui::Label::new(egui::RichText::new(t.trim_start_matches("- ")).size(12.0).color(theme::BONE2)).wrap());
+                egui::Window::new(format!("Kiln {ver} is ready"))
+                    .open(&mut open)
+                    .collapsible(false)
+                    .resizable(true)
+                    .default_width(460.0)
+                    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                    .show(&ctx, |ui| {
+                        theme::dialog_look(ui);
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "You have {}. Nothing is downloaded until you press Install update.",
+                                update::VERSION
+                            ))
+                            .color(theme::BONE2),
+                        );
+                        ui.add_space(6.0);
+                        egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                            for line in notes.lines() {
+                                let t = line.trim();
+                                if t.is_empty() {
+                                    ui.add_space(4.0);
+                                } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
+                                    ui.label(egui::RichText::new(h).strong().color(theme::BONE));
+                                } else {
+                                    ui.add(
+                                        egui::Label::new(egui::RichText::new(t.trim_start_matches("- ")).size(12.0).color(theme::BONE2))
+                                            .wrap(),
+                                    );
+                                }
                             }
-                        }
+                        });
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add(
+                                    egui::Button::new(egui::RichText::new("Install update").strong())
+                                        .fill(theme::ACTION_FILL)
+                                        .min_size(egui::vec2(130.0, 28.0)),
+                                )
+                                .clicked()
+                            {
+                                install = true;
+                            }
+                            if crate::theme::btn(ui, "Later").clicked() {
+                                ctx.data_mut(|d| d.insert_temp(flag, false));
+                            }
+                        });
                     });
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new(egui::RichText::new("Install update").strong()).fill(theme::ACTION_FILL).min_size(egui::vec2(130.0, 28.0))).clicked() {
-                            install = true;
-                        }
-                        if crate::theme::btn(ui, "Later").clicked() {
-                            ctx.data_mut(|d| d.insert_temp(flag, false));
-                        }
-                    });
-                });
                 if install {
                     ctx.data_mut(|d| d.insert_temp(flag, false));
                     update::install(&ctx);

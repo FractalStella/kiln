@@ -117,16 +117,14 @@ fn godot_key(k: egui::Key) -> Option<i64> {
     })
 }
 
-use crate::util::shared::seg_dist;
+use crate::ui::egui_util::seg_dist;
 
 impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        egui::CentralPanel::default()
-            .frame(theme::card().inner_margin(egui::Margin::same(6)))
-            .show_inside(ui, |ui| {
-                crate::wallpaper::dim(ui.max_rect());
-                self.draw_center_inner(ui, acts)
-            });
+        egui::CentralPanel::default().frame(theme::card().inner_margin(egui::Margin::same(6))).show(ui, |ui| {
+            crate::wallpaper::dim(ui.max_rect());
+            self.draw_center_inner(ui, acts)
+        });
     }
 
     pub(super) fn center_after_close(&mut self, closed: usize) {
@@ -145,7 +143,7 @@ impl Engine {
         let mut go: Option<String> = None;
         let mut reorder: Option<(usize, usize)> = None;
         ui.spacing_mut().item_spacing.x = 3.0;
-        let seen_id = egui::Id::new("scene_tabs_seen");
+        let seen_id = egui::Id::unique("scene_tabs_seen");
         let switched: bool = ui.ctx().data_mut(|d| d.get_temp::<String>(seen_id).as_deref() != Some(cur.as_str()));
         if switched {
             ui.ctx().data_mut(|d| d.insert_temp(seen_id, cur.clone()));
@@ -266,61 +264,61 @@ impl Engine {
         let center = self.center;
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt("engine_center_tabs")
-                .auto_shrink([false, true])
-                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
-                        if self.xf.station != forge::Station::Code {
-                            self.main_screen_switcher(ui, dirty);
-                            if !self.open_files.is_empty() || !self.emb.is_empty() {
-                                ui.separator();
+                egui::ScrollArea::horizontal()
+                    .id_salt("engine_center_tabs")
+                    .auto_shrink([false, true])
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let dirty = self.scene.as_ref().is_some_and(|s| s.dirty);
+                            if self.xf.station != forge::Station::Code {
+                                self.main_screen_switcher(ui, dirty);
+                                if !self.open_files.is_empty() || !self.emb.is_empty() {
+                                    ui.separator();
+                                }
                             }
-                        }
-                        if self.xf.station != forge::Station::Code {
-                            self.scene_tabs(ui, acts, dirty);
-                        }
-                        for (i, f) in self.open_files.iter().enumerate() {
-                            let n = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            let (clicked, closed, _) =
-                                tab_chip(ui, center == i + 1, &format!("{}{}", n, if f.text != f.saved { " •" } else { "" }), "Close");
-                            if clicked {
-                                self.center = i + 1;
-                                self.xf.x.ep.doc_front = false;
+                            if self.xf.station != forge::Station::Code {
+                                self.scene_tabs(ui, acts, dirty);
                             }
-                            if closed {
-                                close = Some(i);
+                            for (i, f) in self.open_files.iter().enumerate() {
+                                let n = f.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                let (clicked, closed, _) =
+                                    tab_chip(ui, center == i + 1, &format!("{}{}", n, if f.text != f.saved { " •" } else { "" }), "Close");
+                                if clicked {
+                                    self.center = i + 1;
+                                    self.xf.x.ep.doc_front = false;
+                                }
+                                if closed {
+                                    close = Some(i);
+                                }
                             }
-                        }
-                        if docs_here {
-                            let (clicked, closed, _) = tab_chip(ui, self.xf.x.ep.doc_front, "Reference", "Close the Reference");
-                            if clicked {
-                                self.xf.x.ep.doc_front = true;
+                            if docs_here {
+                                let (clicked, closed, _) = tab_chip(ui, self.xf.x.ep.doc_front, "Reference", "Close the Reference");
+                                if clicked {
+                                    self.xf.x.ep.doc_front = true;
+                                }
+                                if closed {
+                                    self.xf.x.ep.doc_open = false;
+                                }
                             }
-                            if closed {
-                                self.xf.x.ep.doc_open = false;
+                            let n_files: usize = self.open_files.len();
+                            let mut close_emb: Option<usize> = None;
+                            for (k, e) in self.emb.iter().enumerate() {
+                                let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                let (clicked, closed, _) =
+                                    tab_chip(ui, center == n_files + 1 + k, &format!("✎ {nm}"), "Close this editor (saves first)");
+                                if clicked {
+                                    self.center = n_files + 1 + k;
+                                }
+                                if closed {
+                                    close_emb = Some(k);
+                                }
                             }
-                        }
-                        let n_files: usize = self.open_files.len();
-                        let mut close_emb: Option<usize> = None;
-                        for (k, e) in self.emb.iter().enumerate() {
-                            let nm = e.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                            let (clicked, closed, _) =
-                                tab_chip(ui, center == n_files + 1 + k, &format!("✎ {nm}"), "Close this editor (saves first)");
-                            if clicked {
-                                self.center = n_files + 1 + k;
+                            if let Some(k) = close_emb {
+                                self.close_embedded(k);
                             }
-                            if closed {
-                                close_emb = Some(k);
-                            }
-                        }
-                        if let Some(k) = close_emb {
-                            self.close_embedded(k);
-                        }
+                        });
                     });
-                });
             });
         });
         if let Some(i) = close.filter(|i| *i < self.open_files.len()) {
@@ -1496,7 +1494,12 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
         ui.painter().rect_filled(rect, 2.0, theme::INK2);
     }
     if let Some((glyph_id, tint)) = kind {
-        theme::glyph(ui.painter(), glyph_id, pos2(rect.left() + pad + 7.0, rect.center().y), if selected { tint } else { tint.gamma_multiply(0.8) });
+        theme::glyph(
+            ui.painter(),
+            glyph_id,
+            pos2(rect.left() + pad + 7.0, rect.center().y),
+            if selected { tint } else { tint.gamma_multiply(0.8) },
+        );
     }
     ui.painter().text(
         pos2(rect.left() + pad + icon_w, rect.center().y),

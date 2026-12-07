@@ -44,7 +44,7 @@ pub const MODULES: &[Module] = &[
         group: "levels",
         title: "Level",
         tagline: "Brush level editor",
-        blurb: "Block out 3D levels with brushes and rooms, texture faces, add colliders, fog and lights, export to Godot or Unity",
+        blurb: "Block out 3D levels with brushes and rooms, texture faces, add colliders, fog and lights, export to Godot",
         tabs: &["level"],
         ext: "klevel",
     },

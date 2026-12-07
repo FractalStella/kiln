@@ -405,7 +405,7 @@ impl PSet {
             None => pcfg::remove(&t, name),
         };
         if n != t {
-            match crate::util::save_file(&p, n) {
+            match crate::util::files::save_file(&p, n) {
                 Ok(_) => {
                     self.restart_needed = true;
                     self.msg.clear();
@@ -442,7 +442,7 @@ fn to_res(proj: &Path, p: &Path) -> String {
 }
 
 fn preview(ctx: &egui::Context, proj: &Path, res: &str) -> Option<(egui::TextureId, egui::Vec2)> {
-    let id = egui::Id::new(("ps_preview", res));
+    let id = egui::Id::unique(("ps_preview", res));
     if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
         return t.map(|h| (h.id(), h.size_vec2()));
     }
@@ -450,7 +450,7 @@ fn preview(ctx: &egui::Context, proj: &Path, res: &str) -> Option<(egui::Texture
     let tex = if res.to_lowercase().ends_with(".svg") {
         std::fs::read_to_string(&path)
             .ok()
-            .and_then(|t| super::svgprev::rasterize(&t, 320, 180))
+            .and_then(|t| crate::util::svg::rasterize(&t, 320, 180))
             .map(|(w, h, px)| crate::ui::texture::upload(ctx, format!("ps:{res}"), [w, h], &px, egui::TextureOptions::LINEAR))
     } else {
         crate::imgfmt::open(&path).ok().map(|im| {

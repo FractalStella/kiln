@@ -1,15 +1,35 @@
 # Kiln
 
-**Start: read docs/vault/Brain/Now.md (the only handover) and docs/vault/Brain/Tokens.md. Nothing else until the task needs it.** Index: docs/vault/Kiln.md.
-- Do not rely on chat history. Update Now.md as you go, so a new session can continue. One task per session. No agents.
-- Search with `tools/s.sh PATTERN [path]` (lines here are very long). Compile with `tools/check.sh`; after editing assets/engine/*.gd also run `tools/gdcheck.sh` (parse check); after editing assets/kit/*.gd or src/modules/dialogue/addon/*.gd run `tools/kitcheck.sh`.
-- The code has no comments by design: reasons live in docs/vault/Brain (Gotchas.md, Why.md per file, Decisions.md). Search them, do not read them whole.
-- Before editing a module, check docs/vault/Modules/<Name>.md.
+**Start: read docs/status/tasks.md. Nothing else until the task needs it.**
+
+Status files in docs/status/, kept current in the same turn (finished lines are deleted; the commit message says how):
+- `tasks.md`: what to do next, in order. For a big task in progress (several steps or sessions), note what is done and what is next, so a new session can continue.
+- `broken.md`: known bugs.
+- `untested.md`: anything skipped, partial, only compiled or only tested headless. Never claim those work.
+- `questions.md`: decisions waiting for the user. Ask, do not guess.
+
+Rules:
+- Do not rely on chat history.
+- Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
+- Agents: use only the ones in .claude/agents/. Never create a new agent unless the user asks. Use `explorer` for searches that would read many files; use `architect` only when a task looks too big for one sitting.
+- Search with `tools/s.sh`. While coding, run `tools/check.sh` (a quick `cargo check`, errors only) when a piece of the feature is ready, not after every edit; the full build and tests run in CI on the pull request. After editing .gd files also run `tools/gdcheck.sh` (engine/host, engine/tools) or `tools/kitcheck.sh` (engine/kit, dialogue addon). What each tool does: docs/tools.md.
+- Before you start, read the guide for what you are changing: docs/coding.md for how code is written, docs/architecture.md for where code goes (shared engines, modules, folders), docs/design.md for how the interface looks and behaves (including the Forge habit and identity tests).
+- Reasons for odd code go in a short comment next to it.
+- If a change breaks a rule in docs/coding.md, docs/architecture.md or docs/design.md, either fix the change, or ask the user to update the guide, or, if the user wants an exception, leave a short comment in the code saying why.
+- Before building anything, check whether Kiln already has it. Never duplicate.
+- Get the user's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
+- Never commit generated files: generate them at build time (the build script in build/ writes to OUT_DIR).
+- Before editing a module, check docs/modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
-- One engine per kind of work (owner): one IDE core (src/lang/ide) for Code and Forge, one 2D canvas (src/ui/canvas2d), one 3D engine (src/gfx/gfx3d). Put new behaviour in the shared module, never in a per-module copy.
-- After each change: one line appended (`>>`) to docs/vault/Brain/Log/<YYYY-MM>.md; update Now.md and the module note.
-- Engine Stage work: read docs/vault/Plans/Design.md (habit test and identity test) and docs/vault/Modules/Engine.md before touching src/modules/engine*.
-- Build + install: ./install.sh. Never launch the GUI.
-- Full coverage: anything skipped, partial or untested goes into docs/vault/Plans/Gaps.md in the same turn; finished lines are deleted from it and logged in Brain/Log (no archive file).
-- Master only. Make a local commit after each finished piece that compiles. **Push, publish or release only when the owner asks.**
-- **Hard UI rule (owner, 2026-12-02): favour icons and colour over plain lists of text** (buttons, menus, toolbars, dropdowns, controls). Every action that can have an icon gets one; related things share a colour. Use theme::glyph / icon_text_button / infer_glyph; ordinary buttons are `crate::theme::btn(ui, "Label")` (not `ui.button`), which adds the icon and colour its label asks for.
+- After each change: a commit message that says what changed and why; update the status files and the module note.
+- Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to release or master. Until the test split in docs/status/tasks.md is done, compile only. Commands for a single test: docs/testing.md.
+- Don't open Kiln's window unless the user asks: it appears on their desktop. To see a screen, use the windowless screenshots (the `screenshot_every_module` test). Do not run tools/install.sh: the user installs by hand.
+- Git workflow:
+  1. Never work on master or release: make your own branch. Commit when a piece of work is finished, not after every small edit.
+  2. When done, push the branch and open a pull request to release (the beta) as a draft. When the work is ready, mark it ready for review; that runs the tests on Linux and Windows. Check that CI passes.
+  3. Run the `code-reviewer` agent on the pull request, and `design-reviewer` too if it touches UI; they enforce these rules. Fix what they find.
+  4. When the review passes, ask the user whether to merge and release now or later. Release only when the user says so (tools/release.sh).
+  Never git checkout/reset/stash/clean without asking.
+- Ask the user before removing, moving or simplifying an existing feature or control.
+- Module names are generic (Model, Paint, Code...), never the name of an existing program.
+- Product limits: Kiln runs on Windows and Linux only. No AI-powered features. No Kiln accounts or Kiln servers, and everything must still work offline (online extras such as updates, downloads or GitHub are optional). Be transparent about licences and careful with third-party code, formats and services: check the licence first and credit it (assets/licenses). Never add GPL, AGPL or LGPL code to Kiln; the only GPL part is tools/blender/ (scripts that run inside Blender): keep Kiln code out of it and never embed those scripts in the program.

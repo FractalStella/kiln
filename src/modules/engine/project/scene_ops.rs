@@ -95,30 +95,6 @@ const FLAGS: [(&str, i64, &str); 4] = [
     ("Shrink end", 8, "Stay small, at the far end"),
 ];
 
-fn fuzzy(q: &str, item: &str) -> Option<i32> {
-    if q.is_empty() {
-        return Some(0);
-    }
-    let hay: Vec<char> = item.to_lowercase().chars().collect();
-    let name_start: usize = item.rfind('/').map_or(0, |i| item[..i].chars().count() + 1);
-    let mut at: usize = 0;
-    let mut score: i32 = 0;
-    let mut last: Option<usize> = None;
-    for c in q.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
-        let found = hay[at..].iter().position(|h| *h == c)? + at;
-        score += match last {
-            Some(l) if found == l + 1 => 0,
-            _ => 3,
-        };
-        if found < name_start {
-            score += 1;
-        }
-        last = Some(found);
-        at = found + 1;
-    }
-    Some(score + (hay.len() as i32) / 8)
-}
-
 pub(super) fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
     fn walk(d: &Path, root: &Path, exts: &[&str], out: &mut Vec<String>) {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
@@ -355,7 +331,7 @@ impl Engine {
             if let Some(folder) = file.parent() {
                 let _ = std::fs::create_dir_all(folder);
             }
-            let _ = crate::util::save_file(&file, &now);
+            let _ = crate::util::files::save_file(&file, &now);
             self.xf.x.ops.kept_tabs = Some(now);
         }
     }
@@ -409,7 +385,7 @@ impl Engine {
         }
         if let Some(p) = self.xf.x.ops.res_edit.clone() {
             egui::Window::new(format!("Editing {}", p.rsplit('/').next().unwrap_or(&p)))
-                .id(egui::Id::new("ops_res_edit"))
+                .id(egui::Id::unique("ops_res_edit"))
                 .anchor(egui::Align2::RIGHT_TOP, [-12.0, 48.0])
                 .collapsible(false)
                 .resizable(false)
@@ -480,8 +456,9 @@ impl Engine {
                         if !r.has_focus() {
                             r.request_focus();
                         }
-                        let mut hits: Vec<(i32, &String)> = items.iter().filter_map(|i| fuzzy(q, i).map(|s| (s, i))).collect();
-                        hits.sort_by_key(|h| h.0);
+                        let mut hits: Vec<(i32, &String)> =
+                            items.iter().filter_map(|i| crate::util::text::fuzzy_score(q, i).map(|s| (s, i))).collect();
+                        hits.sort_by(|a, b| b.0.cmp(&a.0));
                         if ui.input(|i| i.key_pressed(Key::Enter)) {
                             chosen = hits.first().map(|h| h.1.clone());
                         }
@@ -509,16 +486,42 @@ impl Engine {
                                 let texture = if is_picture { super::library::thumb(ctx, &proj, relative, &mut budget) } else { None };
                                 match texture {
                                     Some(id) => {
-                                        p.image(id, tile.shrink(1.0), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                                        p.image(
+                                            id,
+                                            tile.shrink(1.0),
+                                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                            egui::Color32::WHITE,
+                                        );
                                     }
                                     None => {
                                         p.rect_stroke(tile, 5.0, egui::Stroke::new(1.0, theme::a(tint, 120)), egui::StrokeKind::Inside);
-                                        p.text(tile.center(), egui::Align2::CENTER_CENTER, ext.to_uppercase().chars().take(4).collect::<String>(), egui::FontId::new(11.0, theme::semibold()), tint);
+                                        p.text(
+                                            tile.center(),
+                                            egui::Align2::CENTER_CENTER,
+                                            ext.to_uppercase().chars().take(4).collect::<String>(),
+                                            egui::FontId::new(11.0, theme::semibold()),
+                                            tint,
+                                        );
                                     }
                                 }
-                                let (folder, name) = relative.trim_start_matches("res://").rsplit_once('/').map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
-                                p.text(rect.left_center() + egui::vec2(48.0, -8.0), egui::Align2::LEFT_CENTER, name, egui::FontId::new(13.0, theme::semibold()), theme::BONE);
-                                p.text(rect.left_center() + egui::vec2(48.0, 9.0), egui::Align2::LEFT_CENTER, if folder.is_empty() { "project root" } else { folder }, egui::FontId::proportional(11.0), theme::BONE3);
+                                let (folder, name) = relative
+                                    .trim_start_matches("res://")
+                                    .rsplit_once('/')
+                                    .map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
+                                p.text(
+                                    rect.left_center() + egui::vec2(48.0, -8.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    name,
+                                    egui::FontId::new(13.0, theme::semibold()),
+                                    theme::BONE,
+                                );
+                                p.text(
+                                    rect.left_center() + egui::vec2(48.0, 9.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    if folder.is_empty() { "project root" } else { folder },
+                                    egui::FontId::proportional(11.0),
+                                    theme::BONE3,
+                                );
                                 if resp.clicked() {
                                     chosen = Some((*item).clone());
                                 }
@@ -913,7 +916,7 @@ impl Engine {
             }
         }
         ui.menu_button("Groups", |ui| {
-            let id = egui::Id::new("ops_groups");
+            let id = egui::Id::unique("ops_groups");
             let cached: Option<(Instant, Vec<String>)> = ui.data(|d| d.get_temp(id));
             let all: Vec<String> = match cached {
                 Some((at, v)) if at.elapsed() < Duration::from_secs(5) => v,
@@ -1006,7 +1009,10 @@ impl Engine {
             return class.to_string();
         }
         let Some(project) = self.project() else { return class.to_string() };
-        super::class_cache::gdscript_entries(&project).into_iter().find(|e| e.class == class).map_or_else(|| class.to_string(), |e| format!("script:{}", e.path))
+        super::class_cache::gdscript_entries(&project)
+            .into_iter()
+            .find(|e| e.class == class)
+            .map_or_else(|| class.to_string(), |e| format!("script:{}", e.path))
     }
 
     pub(super) fn res_slot_menu(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>) {
@@ -1020,7 +1026,11 @@ impl Engine {
                     egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for class in list {
                             if crate::theme::btn_any(ui, class).clicked() {
-                                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(class)]), Rk::Mut));
+                                acts.push(Act::Call(
+                                    "newres",
+                                    json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(class)]),
+                                    Rk::Mut,
+                                ));
                                 ui.close();
                             }
                         }

@@ -349,7 +349,7 @@ impl TexMix {
     fn save_png(&self, normals: bool) {
         let base = render(&self.mix, self.size);
         let px = if normals { normal_map(&base, self.size, self.mix.bump) } else { base };
-        match crate::project::png(self.size as u32, self.size as u32, &px, image::ExtendedColorType::Rgba8) {
+        match crate::imgfmt::png(self.size as u32, self.size as u32, &px, image::ExtendedColorType::Rgba8) {
             Ok(b) => {
                 let name = self.file(if normals { "_normal" } else { "" });
                 fd::save_bytes(
@@ -372,11 +372,11 @@ impl Tab for TexMix {
         }
         let base = render(&self.mix, self.size);
         let mut out = vec![];
-        if let Ok(b) = crate::project::png(self.size as u32, self.size as u32, &base, image::ExtendedColorType::Rgba8) {
+        if let Ok(b) = crate::imgfmt::png(self.size as u32, self.size as u32, &base, image::ExtendedColorType::Rgba8) {
             out.push(crate::auto_export::ForgeFile::new("textures", format!("{stem}.png"), b));
         }
         if self.normals
-            && let Ok(b) = crate::project::png(
+            && let Ok(b) = crate::imgfmt::png(
                 self.size as u32,
                 self.size as u32,
                 &normal_map(&base, self.size, self.mix.bump),

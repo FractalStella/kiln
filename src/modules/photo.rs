@@ -751,7 +751,7 @@ impl PhotoTab {
                 if k == self.sel {
                     ui.add(
                         egui::TextEdit::singleline(&mut l.name)
-                            .id(egui::Id::new("photo_layer_name"))
+                            .id(egui::Id::unique("photo_layer_name"))
                             .desired_width((ui.available_width() - 4.0).max(40.0)),
                     )
                     .on_hover_text("Layer name");
@@ -781,7 +781,11 @@ impl PhotoTab {
             if crate::theme::btn(ui, "Copy layer").clicked() {
                 act = Some((self.sel, 2));
             }
-            if ui.add_enabled(count > 1, egui::Button::new(crate::theme::danger("Delete"))).on_disabled_hover_text("Needs at least two layers").clicked() {
+            if ui
+                .add_enabled(count > 1, egui::Button::new(crate::theme::danger("Delete")))
+                .on_disabled_hover_text("Needs at least two layers")
+                .clicked()
+            {
                 act = Some((self.sel, 3));
             }
             if ui.add_enabled(count > 1, egui::Button::new("Merge all")).on_disabled_hover_text("Needs at least two layers").clicked() {

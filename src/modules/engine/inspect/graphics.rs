@@ -275,7 +275,7 @@ pub(super) fn apply(project: &Path, preset: usize) -> Result<usize, String> {
             text = new;
         }
     }
-    crate::util::save_file(&f, text).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(&f, text).map_err(|e| e.to_string())?;
     write_json(project)?;
     Ok(n)
 }
@@ -296,7 +296,7 @@ pub(super) fn write_json(project: &Path) -> Result<(), String> {
         presets.insert(name.to_string(), serde_json::Value::Object(m));
     }
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::save_file(
+    crate::util::files::save_file(
         project.join("kiln").join("graphics.json"),
         serde_json::to_string_pretty(&serde_json::json!({"presets": presets})).unwrap_or_default() + "\n",
     )

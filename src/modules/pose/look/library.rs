@@ -122,7 +122,7 @@ pub fn keep(folder: &Path, name: &str, p: &Prop) -> Result<PathBuf, String> {
 
 pub fn ui(ui: &mut egui::Ui, p: &Prop) {
     let Some(folder) = dir() else { return };
-    let name_id = egui::Id::new("character_library_name");
+    let name_id = egui::Id::unique("character_library_name");
     let mut name = ui.data_mut(|d| d.get_temp::<String>(name_id)).unwrap_or_default();
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(&mut name).hint_text("Name").desired_width(120.0));
@@ -139,7 +139,7 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
             let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
             let picture = path.with_extension("png");
             let stamp = std::fs::metadata(&picture).and_then(|m| m.modified()).ok();
-            let key = egui::Id::new(("character_thumb", &picture, stamp));
+            let key = egui::Id::unique(("character_thumb", &picture, stamp));
             let texture = ui.data_mut(|d| d.get_temp::<egui::TextureHandle>(key)).or_else(|| {
                 let img = image::open(&picture).ok()?.to_rgba8();
                 let size = [img.width() as usize, img.height() as usize];

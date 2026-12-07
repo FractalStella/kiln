@@ -653,7 +653,10 @@ impl Code {
                     for (id, name) in s.threads.clone() {
                         let on = id == s.thread;
                         let text = if name.is_empty() { format!("Thread {id}") } else { name };
-                        if ui.selectable_label(on, RichText::new(text).size(12.0).color(if on { theme::EMBER_HI } else { theme::BONE2 })).clicked() {
+                        if ui
+                            .selectable_label(on, RichText::new(text).size(12.0).color(if on { theme::EMBER_HI } else { theme::BONE2 }))
+                            .clicked()
+                        {
                             switch_thread = Some(id);
                         }
                     }
@@ -680,7 +683,10 @@ impl Code {
                 ui.label(RichText::new("Watch").size(12.0).color(theme::BONE3));
             });
             let width = cols[2].available_width();
-            let r = cols[2].add_sized(vec2(width, 24.0), egui::TextEdit::singleline(&mut self.dbg.watch_input).hint_text("Add a variable or expression to watch"));
+            let r = cols[2].add_sized(
+                vec2(width, 24.0),
+                egui::TextEdit::singleline(&mut self.dbg.watch_input).hint_text("Add a variable or expression to watch"),
+            );
             if r.lost_focus() && cols[2].input(|i| i.key_pressed(Key::Enter)) && !self.dbg.watch_input.trim().is_empty() {
                 add_watch = Some(self.dbg.watch_input.trim().to_string());
             }
@@ -705,7 +711,11 @@ impl Code {
                     ui.separator();
                 }
                 if self.dbg.watch.is_empty() {
-                    ui.label(RichText::new("Type a variable above and press Enter. It shows here with everything inside it.").size(11.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new("Type a variable above and press Enter. It shows here with everything inside it.")
+                            .size(11.0)
+                            .color(theme::BONE3),
+                    );
                 }
             });
             cols[2].add_space(4.0);

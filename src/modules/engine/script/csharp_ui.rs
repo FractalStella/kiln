@@ -1,8 +1,5 @@
 use super::*;
-use crate::csharp::{
-    self, install,
-    server::Suggestion,
-};
+use crate::csharp::{self, install, server::Suggestion};
 use crate::ember::{Diag, ide as eide};
 use crate::lang::ide::Ide;
 use eframe::egui::RichText;
@@ -32,12 +29,9 @@ pub(super) fn needs_reload(loaded: Option<u64>, built: &csharp::Built) -> bool {
     built.ok && loaded != Some(built.exports)
 }
 
-const SHOWN: usize = 60;
-
 pub(super) fn is_cs_path(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "cs")
 }
-
 
 pub(super) fn item_of(s: &Suggestion) -> eide::Item2 {
     eide::Item2 { label: s.label.clone(), insert: s.insert.clone(), detail: s.detail.clone(), kind: s.kind }
@@ -109,6 +103,7 @@ impl Engine {
             self.xf.x.cs.swap = None;
             return;
         }
+        // Swapping to the C# engine waits until nothing is in flight and the scene is saved; never stop the host before that.
         if self.starting.is_some() || self.playing || self.play_import.is_some() {
             return;
         }
@@ -365,7 +360,7 @@ impl Engine {
 fn badge(ui: &mut egui::Ui, text: &str, tint: egui::Color32, tip: &str) {
     let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::new(12.0, theme::semibold()), theme::BONE);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(galley.size().x + 18.0, 22.0), egui::Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     ui.painter().rect_filled(rect, 11.0, tint.gamma_multiply(0.3));
     ui.painter().rect_stroke(rect, 11.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
     ui.painter().galley(rect.center() - galley.size() * 0.5, galley, theme::BONE);

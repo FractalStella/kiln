@@ -1,6 +1,7 @@
 use super::*;
 
 impl Engine {
+    // The engine can freeze during its own start, before kiln_host.gd runs, and never exit: restart it after 60 s of silence.
     pub(super) fn watch_boot(&mut self, ctx: &egui::Context) {
         let Some(h) = self.host.as_ref().filter(|h| !h.is_ready()) else {
             self.crash.booting = None;
@@ -410,16 +411,26 @@ impl Engine {
                     if script.ends_with(".gd") && !script.contains("::") {
                         let mut file: PathBuf = project.join(script.trim_start_matches("res://"));
                         let source = file.with_extension("kn");
-                        let generated = source.is_file() && std::fs::read_to_string(&file).is_ok_and(|t| t.contains("# kiln-generated-from:"));
+                        let generated =
+                            source.is_file() && std::fs::read_to_string(&file).is_ok_and(|t| t.contains("# kiln-generated-from:"));
                         if generated {
                             file = source;
                         }
                         let open_text: Option<String> = self.open_files.iter().find(|f| f.path == file).map(|f| f.text.clone());
                         let disk_text: String = std::fs::read_to_string(&file).unwrap_or_default();
-                        let csharp_like = generated && crate::ember::detect(open_text.as_deref().unwrap_or(&disk_text)) == crate::ember::Style::Cs;
+                        let csharp_like =
+                            generated && crate::ember::detect(open_text.as_deref().unwrap_or(&disk_text)) == crate::ember::Style::Cs;
                         if csharp_like {
-                            notify(Level::Info, format!("Connected. Add a {method} method to {} to handle it", file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
-                        } else if let Some(current) = open_text.filter(|_| self.open_files.iter().any(|f| f.path == file && f.text != f.saved)) {
+                            notify(
+                                Level::Info,
+                                format!(
+                                    "Connected. Add a {method} method to {} to handle it",
+                                    file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                                ),
+                            );
+                        } else if let Some(current) =
+                            open_text.filter(|_| self.open_files.iter().any(|f| f.path == file && f.text != f.saved))
+                        {
                             match wiring::with_method(&current, &method, v["args"].as_str().unwrap_or("")) {
                                 Ok(Some(next)) => {
                                     let line = next.lines().count().saturating_sub(2);
@@ -440,7 +451,7 @@ impl Engine {
                                         f.text = next;
                                         self.save_open_file(&mut f);
                                         self.open_files.insert(i, f);
-                                    } else if crate::util::save_file(&file, &next).is_ok() {
+                                    } else if crate::util::files::save_file(&file, &next).is_ok() {
                                         let _ = self.compile_kn(&file, &next);
                                     }
                                     notify(Level::Success, format!("Added {method}() to the script"));
@@ -635,7 +646,8 @@ impl Engine {
             Rk::ResClasses(b) => {
                 let mut l: Vec<String> =
                     v["classes"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-                let mut own: Vec<String> = self.db.user_classes.keys().filter(|c| self.db.chain(c).iter().any(|x| *x == b)).cloned().collect();
+                let mut own: Vec<String> =
+                    self.db.user_classes.keys().filter(|c| self.db.chain(c).iter().any(|x| *x == b)).cloned().collect();
                 own.sort();
                 for c in own {
                     if !l.contains(&c) {

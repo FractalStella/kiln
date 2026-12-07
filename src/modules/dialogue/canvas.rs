@@ -41,7 +41,7 @@ pub fn port_pos(n: &Node, i: usize) -> Pos2 {
 pub fn in_pos(n: &Node) -> Pos2 {
     pos2(n.x, n.y + HDR / 2.0)
 }
-use crate::util::shared::rgb;
+use crate::ui::egui_util::rgb;
 
 fn glyph(t: Ty) -> &'static str {
     match t {
@@ -88,7 +88,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
         r.right() - tile.right() - 14.0,
         false,
     );
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, t.label()));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, t.label()));
     resp.on_hover_text(t.desc()).clicked()
 }
 
@@ -492,7 +492,7 @@ impl DialogueTab {
         painter.rect_filled(rect, 0.0, BG);
         self.cv.size = rect.size();
         #[cfg(test)]
-        ui.data_mut(|d| d.insert_temp(egui::Id::new("story_canvas_for_tests"), rect));
+        ui.data_mut(|d| d.insert_temp(egui::Id::unique("story_canvas_for_tests"), rect));
         let ctx = ui.ctx().clone();
         if self.prompt.is_none() && !self.sel.is_empty() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)) {
             self.add_after_selected(rect);
@@ -1047,7 +1047,7 @@ impl DialogueTab {
         let mut child: Option<Ty> = None;
         let mut detach = false;
         let colour = rgb(n.ty.color());
-        egui::Area::new(egui::Id::new("story_node_card")).order(egui::Order::Middle).fixed_pos(corner).constrain_to(view).show(
+        egui::Area::new(egui::Id::unique("story_node_card")).order(egui::Order::Middle).fixed_pos(corner).constrain_to(view).show(
             &ctx,
             |ui| {
                 if let Some(look) = &self.look {
@@ -1066,7 +1066,7 @@ impl DialogueTab {
                     );
                     let x = Rect::from_center_size(bar.right_center() - vec2(14.0, 0.0), vec2(20.0, 20.0));
                     let shut = ui.interact(x, ui.scope_id().with("card_close"), Sense::click()).on_hover_text("Fold back (Esc)");
-                    shut.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Fold the node"));
+                    shut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Fold the node"));
                     ui.painter().text(
                         x.center(),
                         Align2::CENTER_CENTER,
@@ -1202,7 +1202,7 @@ impl DialogueTab {
             self.inline = None;
             return;
         }
-        let id = egui::Id::new(("story_inline", format!("{target:?}")));
+        let id = egui::Id::unique(("story_inline", format!("{target:?}")));
         let editor = if lines { egui::TextEdit::multiline(text) } else { egui::TextEdit::singleline(text) };
         let fresh = !ui.memory(|m| m.data.get_temp::<bool>(id).unwrap_or(false));
         let out = ui.put(
@@ -1229,7 +1229,7 @@ impl DialogueTab {
     }
 }
 
-use crate::util::shared::seg_dist as dist_seg;
+use crate::ui::egui_util::seg_dist as dist_seg;
 
 #[allow(clippy::too_many_arguments)]
 fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, d: &Dialogue, n: &Node, r: Rect, z: f32, sel: bool) {

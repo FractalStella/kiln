@@ -18,7 +18,7 @@ impl Engine {
                 } else {
                     "xdg-open"
                 };
-                let _ = crate::engine_command::engine_command(opener).arg(p).spawn();
+                let _ = crate::quiet_command::quiet_command(opener).arg(p).spawn();
             }
             ui.close();
         }

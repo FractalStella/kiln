@@ -1,0 +1,104 @@
+# Dependencies
+
+Direct dependencies only (not the dependencies of these). Adding one needs the user's approval. Licences of everything shipped, transitive ones included, are collected by the build script (build/credits.rs) for the About credits.
+
+## Rust crates (Cargo.toml)
+
+| Crate | Version | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|---|
+| ab_glyph | 0.2 | Apache-2.0 | font rasteriser | draws text into pictures (font sheets, previews) |
+| anyhow | 1.0 | MIT/Apache-2.0 | simple error type | error handling |
+| arboard | 3.7 | MIT/Apache-2.0 | clipboard access | system clipboard (text and pictures) |
+| argon2 | 0.5 | MIT/Apache-2.0 | password hashing | password hashing in the self-hosted server (to be deleted, see docs/refactor.md) |
+| base64 | 0.22 | MIT/Apache-2.0 | base64 encoding | base64 in Story, Forge's clipboard, Model's glTF import, Mind, Music, Present |
+| brotli | 8.0 | BSD-3-Clause and MIT | Brotli compression | compresses web exports |
+| bytemuck | 1.25 | Zlib/Apache-2.0/MIT | safe casting of plain data | turns data into GPU buffers |
+| color_quant | 2.0 | MIT | colour palette reduction (NeuQuant) | reduces colours for GIF export |
+| cpal | 0.18 | Apache-2.0 | cross-platform audio input/output | audio playback and recording |
+| crc32fast | 1.5 | MIT/Apache-2.0 | CRC32 checksums | checksums in the PNG/APNG writers and Present's export |
+| eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop |
+| egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
+| egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
+| flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build script credits) |
+| getrandom | 0.3 | MIT/Apache-2.0 | OS random numbers | random ids and seeds |
+| gif | 0.13 | MIT/Apache-2.0 | GIF writer | animated GIF export of textures (Kiln keeps its own colour reduction and frame cropping) |
+| gilrs | 0.11 | Apache-2.0/MIT | gamepad input | gamepads (Forge) |
+| git2 | 0.20 | MIT/Apache-2.0 | git library (libgit2 bindings) | git inside Kiln (Git Tracker, project merges) |
+| glam | 0.34 | MIT/Apache-2.0 | vector and matrix maths | 3D maths |
+| gltf | 1.4 | MIT/Apache-2.0 | glTF 3D model reader | reads glTF/GLB models |
+| image | 0.25 | MIT/Apache-2.0 | picture decoding and encoding | reads and writes pictures |
+| keyring-core | 1 | MIT/Apache-2.0 | one API over system password stores | keeps the GitHub token and itch key out of the settings file (platform/secret.rs) |
+| md5 | 0.7 | Apache-2.0/MIT | MD5 hashing | file hashes (web export, Forge assets) |
+| png | 0.18 | MIT/Apache-2.0 | PNG and APNG writer | animated PNG export of textures |
+| portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
+| rayon | 1.12 | MIT/Apache-2.0 | parallel processing | runs work on several cores |
+| regex | 1.13 | MIT/Apache-2.0 | regular expressions | find and replace in the code editor; matching engine messages |
+| resvg | 0.45 | Apache-2.0/MIT | SVG renderer and parser | draws SVG pictures in Vector and Forge; reads SVG files into Vector (its text feature adds fontdb, rustybuzz and three unicode crates, all MIT/Apache) |
+| rfd | 0.17 | MIT | native file dialogs | native file dialogs |
+| roxmltree | 0.20 | MIT/Apache-2.0 | XML reader | reading Word files (Scribe) and XLIFF translations (Forge) |
+| rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |
+| rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), brush files (.sut), the self-hosted server |
+| rustls | 0.23 | Apache-2.0/ISC/MIT | TLS (encrypted connections) | TLS for the self-hosted server (to be deleted, see docs/refactor.md) |
+| serde | 1.0 | MIT/Apache-2.0 | serialisation framework | saving and loading |
+| serde_json | 1.0 | MIT/Apache-2.0 | JSON reader and writer | JSON files (also the build script) |
+| sha2 | 0.10 | MIT/Apache-2.0 | SHA-256 hashing | checks downloads against their SHA256 |
+| symphonia | 0.6 | MPL-2.0 | audio decoders (MP3, OGG, FLAC, WAV...) | decodes audio files |
+| tar | 0.4 | MIT/Apache-2.0 | tar archives | unpacks downloads (engine, C# pack) |
+| tempfile | 3 | MIT/Apache-2.0 | temporary files with unique names, deleted on failure | safe saves: the temporary file a save writes before swapping it in (util/files.rs) |
+| time | 0.3 | MIT/Apache-2.0 | calendar dates | dates in Board, Jams, Database formulas, Playtest, Scribe (util::time) |
+| tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview, self-hosted server) |
+| ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
+| ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
+| vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
+| windows-native-keyring-store | 1 (Windows only) | MIT/Apache-2.0 | Windows Credential Manager store for keyring-core | the password store on Windows |
+| zbus-secret-service-keyring-store | 1 (Linux only) | MIT/Apache-2.0 | Secret Service store for keyring-core, pure Rust | the password store on Linux (GNOME Keyring, KWallet), no secret-tool needed |
+| zip | 9.1 | MIT | zip archives | zip files (project files, add-ons, downloads) |
+
+
+### Build only (the build script in build/, never shipped)
+
+| Crate | Version | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|---|
+| flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | compresses the About credits |
+| resvg | 0.45 | Apache-2.0/MIT | SVG renderer | draws the Kiln logo into the app icons and Godot's editor SVGs into Forge's node icon atlas |
+| roxmltree | 0.20 | MIT/Apache-2.0 | XML reader | reads Godot's doc XML for the API lists and class reference |
+| serde_json | 1.0 | MIT/Apache-2.0 | JSON reader and writer | writes the generated Godot docs |
+| winresource | 0.1 | MIT | Windows resource compiler | puts the icon and program details into the Windows .exe |
+
+### Tests only (never shipped)
+
+| Crate | Version | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|---|
+| egui_kittest | 0.37 | MIT/Apache-2.0 | egui test harness | runs the UI without a window, so tests can click and take screenshots |
+| naga | 30 | MIT/Apache-2.0 | shader translator | checks that Kiln's WGSL shaders are valid |
+
+## Outside programs
+
+### Downloaded by Kiln when first needed
+
+| Program | Version | Licence | What it is | What Kiln uses it for | From | Checked |
+|---|---|---|---|---|---|---|
+| Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases | SHA256 from GitHub |
+| Export templates, Kiln build | 4.7 (zip from 0.30.0) | MIT | per-platform game player | exporting games (Linux, Windows; moving to kiln-releases, all platforms: docs/refactor.md) | kiln.genofrac.com/downloads | SHA256 in code |
+| Export templates, Godot official | 4.7 | MIT | per-platform game player, plain Godot | web and Android exports (to be removed: docs/refactor.md) | GitHub godot-builds | no |
+| C# pack | 0.30.0 (Godot 4.7 .NET) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
+| Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | version only |
+| .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | version only |
+| netcoredbg | 3.2.0-1092 | MIT | Samsung's .NET debugger | C# debugger in the Code module (Microsoft's vsdbg may not be used outside its products) | GitHub | SHA256 |
+| rust-analyzer | 2026-11-30 | MIT/Apache-2.0 | Rust language server | Rust editing help in the Code module | GitHub | SHA256 |
+| clangd | 23.1.0 | Apache-2.0 with LLVM exception | C/C++ language server | C/C++ editing help in the Code module | GitHub | SHA256 |
+| ffmpeg (Windows only) | latest | GPL build | audio and video converter | video in Cut, MP4/WebM/MOV export | GitHub BtbN | no (pinned LGPL build: docs/refactor.md) |
+| Blender | 5.2.5 | GPL | 3D suite, run as a separate program | heavy 3D jobs (normal-map bake); Kiln's Blender scripts are GPL and ship separately | blender.org | SHA256 |
+| butler | latest | MIT | itch.io's upload tool | uploading games to itch.io | itch.io | no |
+| steamcmd | latest | Valve, proprietary | Steam's command-line tool | uploading games to Steam | Valve | no (Valve only publishes the latest) |
+
+### Used only if installed
+
+| Program | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|
+| ffmpeg, ffprobe (Linux) | LGPL/GPL | audio and video converter | video in Cut, MP4/WebM/MOV export, Rig export |
+| tar (Linux) | GPL | archive tool | unpacking Blender (.tar.xz) |
+| git | GPLv2 | version control | two calls when creating a Forge game (the rest uses git2; switch: docs/refactor.md) |
+| Java, keytool | GPLv2 with Classpath exception (OpenJDK) | Java runtime and key tool | Android export, signing keys |
+| openssl | Apache-2.0 | crypto toolkit | a certificate for the self-hosted server (to be deleted: docs/refactor.md) |
+| pyright, typescript-language-server, gopls | MIT, MIT, BSD-3-Clause | language servers | Python, TypeScript and Go editing help |

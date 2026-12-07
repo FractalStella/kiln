@@ -428,6 +428,7 @@ pub fn take_dims() -> Vec<Rect> {
     DIMS.lock().map(|mut d| std::mem::take(&mut *d)).unwrap_or_default()
 }
 
+// Every drawing canvas must call this or the module pattern is painted over it. At most 16 holes per frame.
 pub fn exclude(rect: Rect) {
     if let Ok(mut h) = HOLES.lock() {
         if h.len() < 16 {
@@ -549,7 +550,7 @@ pub fn draw_pattern_overlay(ctx: &egui::Context, module: &str, area: Rect, holes
     for hole in holes {
         pieces = pieces.into_iter().flat_map(|p| subtract(p, *hole)).collect();
     }
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("kiln_pattern_overlay")));
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("kiln_pattern_overlay")));
     for piece in pieces {
         crate::backdrop::paint(&painter.with_clip_rect(piece), ctx, area, &pattern, 0.32 * cfg.pattern_strength.clamp(0.1, 2.5));
     }
@@ -585,7 +586,7 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
     for hole in holes {
         pieces = pieces.into_iter().flat_map(|p| subtract(p, hole)).collect();
     }
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("kiln_builtin_background")));
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("kiln_builtin_background")));
     let tint: Color32 = Color32::WHITE.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6));
     let faint: Color32 = Color32::WHITE.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6) * 0.3);
     let mut faint_pieces: Vec<Rect> = vec![];

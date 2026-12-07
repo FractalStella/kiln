@@ -95,7 +95,7 @@ impl Code {
     pub(super) fn find_bar(&mut self, ui: &mut egui::Ui) {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         let mut t = crate::ui::code::find::Target { text: &mut d.text, cursor: &mut d.cursor, goto: &mut d.goto, select: &mut d.select };
-        if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut self.find, &mut t, egui::Id::new("code_find_bar")) {
+        if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut self.find, &mut t, egui::Id::unique("code_find_bar")) {
             self.output.push(message);
         }
     }
@@ -144,7 +144,7 @@ impl Code {
                     }
                 } else if let Ok(text) = std::fs::read_to_string(&f) {
                     let (t, n) = replace_all(&text, &self.folder.q);
-                    if n > 0 && crate::project::write_bytes_atomic(&f, t.as_bytes()).is_ok() {
+                    if n > 0 && crate::util::files::save_file(&f, t.as_bytes()).is_ok() {
                         changed += n;
                     }
                 }

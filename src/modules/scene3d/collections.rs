@@ -235,7 +235,8 @@ impl BuildTab {
                         if fresh {
                             field.request_focus();
                         }
-                        if crate::theme::btn(ui, "Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        if crate::theme::btn(ui, "Create").clicked() || field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        {
                             make = true;
                         }
                     });
@@ -327,7 +328,10 @@ impl BuildTab {
                                 export = Some((c.id, c.name.clone()));
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove the collection").color(crate::theme::DANGER)).on_hover_text("The objects stay in the scene").clicked() {
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove the collection").color(crate::theme::DANGER))
+                                .on_hover_text("The objects stay in the scene")
+                                .clicked()
+                            {
                                 remove = Some(c.id);
                                 ui.close();
                             }

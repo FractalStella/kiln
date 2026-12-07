@@ -200,7 +200,8 @@ fn mem(name: String, kind: Kind) -> Member {
 
 fn godot_classes() -> HashMap<String, ClassDoc> {
     let mut raw = Vec::new();
-    let _ = flate2::read::GzDecoder::new(&include_bytes!("../../../assets/docs/godot_docs.json.gz")[..]).read_to_end(&mut raw);
+    let _ =
+        flate2::read::GzDecoder::new(&include_bytes!(concat!(env!("OUT_DIR"), "/godot_api/godot_docs.json.gz"))[..]).read_to_end(&mut raw);
     let parsed: HashMap<String, JClass> = serde_json::from_slice(&raw).unwrap_or_default();
     let mut out = HashMap::new();
     for (name, c) in parsed {
@@ -903,7 +904,7 @@ fn build() -> Docs {
             classes.insert(c.name.clone(), c);
         }
     }
-    let mut entries = parse_entries(include_str!("../../../assets/docs/ember.txt"));
+    let mut entries = parse_entries(include_str!("../../../assets/help/ember.txt"));
     entries.extend(super::docs_generated_entries());
     let mut by_id = HashMap::new();
     for (i, e) in entries.iter().enumerate() {

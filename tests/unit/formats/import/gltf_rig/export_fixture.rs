@@ -31,7 +31,7 @@ fn write_godot_fixture() {
         let pre = all.keys().find_map(|k| k.strip_suffix("doc.json")).expect("no rig in project").to_string();
         let mine: std::collections::HashMap<String, Vec<u8>> =
             all.iter().filter_map(|(k, v)| k.strip_prefix(&pre).map(|r| (r.to_string(), v.clone()))).collect();
-        crate::project::from_entries(&g, &mine).unwrap()
+        crate::modules::rig2d::save::from_entries(&g, &mine).unwrap()
     });
     let from_kiln = kdoc.is_some();
     let mut doc = match kdoc {

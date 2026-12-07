@@ -56,8 +56,8 @@ pub const TEMPLATES: &[Template] = &[
     },
 ];
 
-/// The picture every project gets until its owner picks another. Replace assets/kiln-logo.svg to change it.
-pub const KILN_LOGO: &str = include_str!("../../../../assets/kiln-logo.svg");
+/// The picture every project gets until its owner picks another. Replace assets/icons/kiln.svg to change it.
+pub const KILN_LOGO: &str = include_str!("../../../../assets/icons/kiln.svg");
 
 /// Writes the Kiln logo into the project and points the project icon at it. Never overwrites a file.
 pub fn use_kiln_icon(project: &Path) -> Option<String> {
@@ -76,7 +76,7 @@ pub fn ensure_default_icon(project: &Path) {
         return;
     }
     if let Some(res) = use_kiln_icon(project) {
-        let _ = crate::util::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\"")));
+        let _ = crate::util::files::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\"")));
     }
 }
 
@@ -146,9 +146,14 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
     }
     let file = game.join(".gitignore");
     let old = std::fs::read_to_string(&file).unwrap_or_default();
-    let have = |line: &str| old.lines().any(|l| l.trim().trim_start_matches('/') == line.trim_end_matches('/') || l.trim().trim_start_matches('/') == line);
+    let have = |line: &str| {
+        old.lines().any(|l| l.trim().trim_start_matches('/') == line.trim_end_matches('/') || l.trim().trim_start_matches('/') == line)
+    };
     let missing: Vec<&str> = KILN_IGNORED.iter().copied().filter(|l| !have(l)).collect();
-    untrack(game, &["addons", "kiln_samples", "kiln/builds.json", "kiln/thumbs", "kiln/web", "kiln/stage.json", "kiln/played", ".kiln_preview"]);
+    untrack(
+        game,
+        &["addons", "kiln_samples", "kiln/builds.json", "kiln/thumbs", "kiln/web", "kiln/stage.json", "kiln/played", ".kiln_preview"],
+    );
     if missing.is_empty() {
         return false;
     }
@@ -164,15 +169,21 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
         text.push_str(line);
         text.push('\n');
     }
-    crate::util::save_file(&file, text).is_ok()
+    crate::util::files::save_file(&file, text).is_ok()
 }
 
 /// Takes folders that git already tracks out of the index (the files stay on disk), so ignoring them works for old projects too.
 fn untrack(game: &Path, folders: &[&str]) {
     for folder in folders {
-        let tracked = std::process::Command::new("git").arg("-C").arg(game).args(["ls-files", "--", folder]).output().is_ok_and(|o| !o.stdout.is_empty());
+        let tracked = crate::quiet_command::quiet_command("git")
+            .arg("-C")
+            .arg(game)
+            .args(["ls-files", "--", folder])
+            .output()
+            .is_ok_and(|o| !o.stdout.is_empty());
         if tracked {
-            let _ = std::process::Command::new("git").arg("-C").arg(game).args(["rm", "-r", "-q", "--cached", "--", folder]).output();
+            let _ =
+                crate::quiet_command::quiet_command("git").arg("-C").arg(game).args(["rm", "-r", "-q", "--cached", "--", folder]).output();
         }
     }
 }
@@ -260,7 +271,7 @@ pub fn enable_plugin(game: &Path, dir: &str) -> bool {
         lines.push(String::new());
         lines.push(format!("enabled=PackedStringArray({entry})"));
     }
-    crate::util::save_file(&file, lines.join("\n") + "\n").is_ok()
+    crate::util::files::save_file(&file, lines.join("\n") + "\n").is_ok()
 }
 
 static TIDIED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());

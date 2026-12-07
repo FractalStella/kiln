@@ -26,7 +26,12 @@ fn head_of(text: &str) -> Head {
         if line.is_empty() {
             continue;
         }
-        if line.starts_with("func ") || line.starts_with("var ") || line.starts_with("const ") || line.starts_with("signal ") || line.starts_with("static func ") {
+        if line.starts_with("func ")
+            || line.starts_with("var ")
+            || line.starts_with("const ")
+            || line.starts_with("signal ")
+            || line.starts_with("static func ")
+        {
             break;
         }
         let mut rest = line;
@@ -86,7 +91,8 @@ fn res(project: &Path, file: &Path) -> String {
 pub(crate) fn gdscript_entries(project: &Path) -> Vec<Entry> {
     let mut files = vec![];
     scripts(project, &mut files);
-    let heads: Vec<(String, Head)> = files.iter().filter_map(|f| std::fs::read_to_string(f).ok().map(|t| (res(project, f), head_of(&t)))).collect();
+    let heads: Vec<(String, Head)> =
+        files.iter().filter_map(|f| std::fs::read_to_string(f).ok().map(|t| (res(project, f), head_of(&t)))).collect();
     let base_of = |start: &Option<String>| -> String {
         let mut current = start.clone();
         for _ in 0..16 {
@@ -186,7 +192,7 @@ pub(crate) fn sync(project: &Path) -> bool {
     if had == wanted && !old_text.is_empty() {
         return false;
     }
-    crate::util::save_file(&file, write(&wanted)).is_ok()
+    crate::util::files::save_file(&file, write(&wanted)).is_ok()
 }
 
 #[cfg(test)]

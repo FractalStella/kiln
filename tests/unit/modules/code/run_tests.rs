@@ -68,7 +68,8 @@ fn solutions_and_nested_projects_are_found() {
     std::fs::create_dir_all(dir.join("Zirk").join("Controllers")).unwrap();
     std::fs::create_dir_all(dir.join("Tests")).unwrap();
     std::fs::write(dir.join("Zirk.sln"), "").unwrap();
-    std::fs::write(dir.join("Zirk").join("Zirk.csproj"), "<Project><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>").unwrap();
+    std::fs::write(dir.join("Zirk").join("Zirk.csproj"), "<Project><PropertyGroup><OutputType>Exe</OutputType></PropertyGroup></Project>")
+        .unwrap();
     std::fs::write(dir.join("Tests").join("Tests.csproj"), "<Project />").unwrap();
     assert_eq!(find_project(&dir), Some(dir.join("Zirk.sln")));
     let file = dir.join("Zirk").join("Controllers").join("Auth.cs");

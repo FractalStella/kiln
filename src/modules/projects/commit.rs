@@ -119,7 +119,11 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
         let b = text.pos_from_cursor(egui::text::CCursor::new(to));
         let strong = if row.kind == '+' { theme::SUCCESS } else { theme::DANGER };
         let at = rect.left_top() + vec2(gutter, (17.0 - text.size().y) / 2.0);
-        paint.rect_filled(egui::Rect::from_min_max(at + vec2(a.min.x, 1.0), at + vec2(b.min.x.max(a.min.x + 3.0), 16.0)), 2.0, theme::a(strong, 90));
+        paint.rect_filled(
+            egui::Rect::from_min_max(at + vec2(a.min.x, 1.0), at + vec2(b.min.x.max(a.min.x + 3.0), 16.0)),
+            2.0,
+            theme::a(strong, 90),
+        );
     }
     for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
         if let Some(n) = n {
@@ -133,7 +137,13 @@ pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
     let (r, _) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::hover());
     ui.painter().circle_filled(r.center(), 9.0, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
     let initials: String = m.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect();
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, initials.to_uppercase(), egui::FontId::new(11.0, theme::semibold()), Color32::WHITE);
+    ui.painter().text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        initials.to_uppercase(),
+        egui::FontId::new(11.0, theme::semibold()),
+        Color32::WHITE,
+    );
 }
 
 #[derive(Default)]
@@ -195,9 +205,10 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
     }
     if file.conflicted {
         return match std::fs::read(&full) {
-            Ok(bytes) if !bytes.contains(&0) => Preview::Text(
-                format!("Both versions are below, between the <<<<<<< and >>>>>>> lines.\nPick one with “Keep mine” or “Use theirs”.\n\n{}", String::from_utf8_lossy(&bytes)),
-            ),
+            Ok(bytes) if !bytes.contains(&0) => Preview::Text(format!(
+                "Both versions are below, between the <<<<<<< and >>>>>>> lines.\nPick one with “Keep mine” or “Use theirs”.\n\n{}",
+                String::from_utf8_lossy(&bytes)
+            )),
             _ => Preview::Note("Pick “Keep mine” or “Use theirs” for this file".into()),
         };
     }
@@ -219,10 +230,13 @@ fn look(ctx: &egui::Context, project: &Path, file: &FileState) -> Preview {
 }
 
 impl Commit {
+    // Used by Forge's git dock only.
+    #[cfg(feature = "m-engine")]
     pub(crate) fn picked(&self) -> Option<&str> {
         self.picked.as_deref()
     }
 
+    #[cfg(feature = "m-engine")]
     pub(crate) fn follow(&mut self, project: &Path) {
         if self.project != project {
             self.open(project);
@@ -389,11 +403,11 @@ impl Commit {
                 self.skip = if all { Default::default() } else { self.files.iter().map(|f| f.path.clone()).collect() };
             }
             let count = self.files.len();
-            ui.label(
-                RichText::new(format!("{count} changed file{}", if count == 1 { "" } else { "s" }))
-                    .strong()
-                    .color(if count == 0 { theme::BONE2 } else { theme::WARN }),
-            );
+            ui.label(RichText::new(format!("{count} changed file{}", if count == 1 { "" } else { "s" })).strong().color(if count == 0 {
+                theme::BONE2
+            } else {
+                theme::WARN
+            }));
             if !self.files.is_empty()
                 && !merging
                 && ui
@@ -405,11 +419,12 @@ impl Commit {
             }
         });
         let mut click = None;
-        egui::ScrollArea::vertical().id_salt("commit_files").max_height(list_height.max(90.0)).min_scrolled_height(90.0).auto_shrink([false, false]).show_rows(
-            ui,
-            24.0,
-            self.files.len(),
-            |ui, range| {
+        egui::ScrollArea::vertical()
+            .id_salt("commit_files")
+            .max_height(list_height.max(90.0))
+            .min_scrolled_height(90.0)
+            .auto_shrink([false, false])
+            .show_rows(ui, 24.0, self.files.len(), |ui, range| {
                 for f in &self.files[range] {
                     ui.horizontal(|ui| {
                         ui.visuals_mut().selection.bg_fill = theme::INK3;
@@ -456,8 +471,7 @@ impl Commit {
                         });
                     });
                 }
-            },
-        );
+            });
         if let Some(path) = click {
             self.picked = Some(path);
             self.preview = None;
@@ -467,13 +481,13 @@ impl Commit {
         self.identity(ui, &team);
         ui.add(
             egui::TextEdit::singleline(&mut self.summary)
-                .id(egui::Id::new("commit_summary"))
+                .id(egui::Id::unique("commit_summary"))
                 .desired_width(f32::INFINITY)
                 .hint_text("Summary: what changed"),
         );
         ui.add(
             egui::TextEdit::multiline(&mut self.body)
-                .id(egui::Id::new("commit_body"))
+                .id(egui::Id::unique("commit_body"))
                 .desired_rows(2)
                 .desired_width(f32::INFINITY)
                 .hint_text("Description (optional)"),
@@ -720,7 +734,7 @@ impl Commit {
             Danger::Revert { hash, subject } => (format!("Revert {hash}?"), format!("A new commit is made that undoes “{subject}”. History is kept."), "Revert"),
         };
         let (mut go, mut close) = (false, false);
-        let window = egui::Modal::new(egui::Id::new("commit_confirm")).show(ctx, |ui| {
+        let window = egui::Modal::new(egui::Id::unique("commit_confirm")).show(ctx, |ui| {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);
@@ -740,9 +754,7 @@ impl Commit {
         if go {
             let project = self.project.clone();
             let result = match &danger {
-                Danger::Discard(file) => {
-                    vcs::discard(&project, file).map(|_| "Discarded".to_string())
-                }
+                Danger::Discard(file) => vcs::discard(&project, file).map(|_| "Discarded".to_string()),
                 Danger::ResetAll => vcs::discard_all(&project).map(|_| "All changes discarded. Copies are in .git/kiln-rescue".to_string()),
                 Danger::Side(file, side) => vcs::resolve(&project, file, side).map(|_| format!("Solved {file}")),
                 Danger::AbortMerge => vcs::merge_abort(&project).map(|_| "Merge cancelled".to_string()),

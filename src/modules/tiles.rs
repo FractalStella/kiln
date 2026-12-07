@@ -2,7 +2,7 @@ use crate::{
     tabs::{Level, Tab, TabCtx, fd, mailbox, notify},
     theme,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
@@ -209,7 +209,7 @@ impl Map {
                 }
             }
         }
-        crate::project::png(w, h, &o, image::ExtendedColorType::Rgba8).unwrap_or_else(|_| png.to_vec())
+        crate::imgfmt::png(w, h, &o, image::ExtendedColorType::Rgba8).unwrap_or_else(|_| png.to_vec())
     }
     fn godot_scene(&self, name: &str) -> String {
         let mut s = format!(
@@ -421,7 +421,7 @@ pub fn godot_sample_files(name: &str) -> Vec<(String, Vec<u8>)> {
             px_b[k..k + 4].copy_from_slice(&[255, 0, 0, 255]);
         }
     }
-    let enc = |w, h, px: &[u8]| crate::project::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap();
+    let enc = |w, h, px: &[u8]| crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap();
     let (pa, pb) = (enc(64, 64, &px_a), enc(66, 32, &px_b));
     vec![
         (format!("{name}.tres"), m.godot_tileset(name).into_bytes()),
@@ -618,7 +618,7 @@ impl Tiles {
         cur
     }
     fn add_sheet(&mut self, p: &std::path::Path) {
-        match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b).map(|d| (d, b))) {
+        match std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b).map(|d| (d, b))) {
             Some(((w, h, px), b)) => {
                 let tile = if self.map.sets.is_empty() {
                     [16u32, 32, 48, 64, 24, 8].into_iter().find(|t| w % t == 0 && h % t == 0).unwrap_or(16)
@@ -681,7 +681,7 @@ impl Tiles {
     }
     fn encode(&mut self, i: usize) {
         let Some(ts) = self.map.sets.get(i) else { return };
-        if let Ok(b) = crate::project::png(ts.w, ts.h, &self.sheets[i].rgba, image::ExtendedColorType::Rgba8) {
+        if let Ok(b) = crate::imgfmt::png(ts.w, ts.h, &self.sheets[i].rgba, image::ExtendedColorType::Rgba8) {
             self.sheets[i].png = Arc::new(b);
         }
     }
@@ -1064,7 +1064,10 @@ impl Tiles {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = theme::tool_button(ui, "plus", false, "Add a tileset", "", "Draw a new one, or import a PNG sheet");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    if crate::theme::btn(ui, "New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
+                    if crate::theme::btn(ui, "New tileset…")
+                        .on_hover_text("A blank sheet to draw tiles in, or a terrain template")
+                        .clicked()
+                    {
                         self.todo.push("newset");
                         ui.close();
                     }
@@ -1566,7 +1569,7 @@ impl Tiles {
             }
             "png" => {
                 let (w, h, px) = self.render();
-                match crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8) {
+                match crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8) {
                     Ok(b) => fd::save_bytes(
                         || {
                             crate::tabs::fd::Dialog::new()
@@ -1756,7 +1759,7 @@ impl Tab for Tiles {
             }
         }
         let p = std::env::temp_dir().join("kiln_sample_tiles.png");
-        if let Ok(b) = crate::project::png(n * t, t, &px, image::ExtendedColorType::Rgba8) {
+        if let Ok(b) = crate::imgfmt::png(n * t, t, &px, image::ExtendedColorType::Rgba8) {
             let _ = std::fs::write(&p, b);
             self.add_sheet(&p);
         }
@@ -1893,7 +1896,10 @@ impl Tab for Tiles {
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot scene, a PNG of the map, JSON or CSV"));
                 theme::more_menu(ui, "Map", |ui| {
-                    if crate::theme::btn(ui, "New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
+                    if crate::theme::btn(ui, "New tileset…")
+                        .on_hover_text("A blank sheet to draw tiles in, or a terrain template")
+                        .clicked()
+                    {
                         more.push("newset");
                         ui.close();
                     }
@@ -1985,7 +1991,14 @@ impl Tab for Tiles {
             let org = rect.min + self.cam.pan;
             let map_r = self.draw_map(&ctx, &p, org, z, rect);
             if self.grid && t * z >= 6.0 {
-                crate::ui::canvas2d::unit_grid(&p, map_r, self.map.w as u32, self.map.h as u32, t * z, Stroke::new(1.0, Color32::from_white_alpha(14)));
+                crate::ui::canvas2d::unit_grid(
+                    &p,
+                    map_r,
+                    self.map.w as u32,
+                    self.map.h as u32,
+                    t * z,
+                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                );
             }
             p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
             let note = |p: &egui::Painter, t: String| {
@@ -2160,7 +2173,7 @@ impl Tab for Tiles {
         self.map = e.get("map.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         for i in 0..self.map.sets.len() {
             let b = e.get(&format!("set/{i}.png")).cloned().unwrap_or_default();
-            let px = crate::project::decode_rgba(&b)
+            let px = crate::imgfmt::decode_rgba(&b)
                 .map(|d| d.2)
                 .unwrap_or_else(|| vec![0; (self.map.sets[i].w * self.map.sets[i].h * 4) as usize]);
             self.sheets.push(Sheet { png: Arc::new(b), rgba: Arc::new(px), tex: None, stale: false });

@@ -199,7 +199,7 @@ impl Home {
                 return tex.clone();
             }
         }
-        let tex = std::fs::read(&path).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| {
+        let tex = std::fs::read(&path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| {
             crate::ui::texture::upload(
                 ctx,
                 format!("thumb_{}", path.display()),
@@ -386,7 +386,7 @@ impl Home {
                             let words = file_count(count);
                             project_card(&q, r, m, &words, resp.hovered());
                             resp.widget_info(|| {
-                                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("In this project: {} {words}", m.title))
+                                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("In this project: {} {words}", m.title))
                             });
                             if resp.clicked() {
                                 acts.push(Act::Open(m));
@@ -428,7 +428,7 @@ impl Home {
                             pq.multiply_opacity(0.28);
                         }
                         pin_tile(&pq, r, m, k, resp.hovered() || over, resp.is_pointer_button_down_on());
-                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("Pinned {}", m.title)));
+                        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("Pinned {}", m.title)));
                         if resp.clicked() {
                             acts.push(Act::Open(m));
                         }
@@ -515,7 +515,7 @@ impl Home {
                             false,
                         );
                         resp.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} {}", file_name(file), m.title))
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", file_name(file), m.title))
                         });
                         if resp
                             .on_hover_text(format!("{}\n{}", file.display(), folder(file)))
@@ -605,9 +605,7 @@ impl Home {
                                     let b = Rect::from_min_size(pos2(x + cw - 44.0 + k as f32 * 22.0, y), vec2(20.0, 18.0));
                                     let hit =
                                         ui.interact(b, ui.scope_id().with(("shelf_move", *g, k)), egui::Sense::click()).on_hover_text(tip);
-                                    hit.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{tip}: {label}"))
-                                    });
+                                    hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}")));
                                     q.rect_filled(b, 4.0, if hit.hovered() { theme::INK3 } else { theme::INK2 });
                                     theme::glyph(&q, glyph, b.center(), theme::BONE2);
                                     if hit.clicked() {
@@ -668,7 +666,7 @@ impl Home {
                                 }
                                 if !faded {
                                     resp.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &format!("{} {}", m.title, m.tagline))
+                                        egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", m.title, m.tagline))
                                     });
                                 }
                                 if self.arranging {
@@ -744,7 +742,7 @@ impl Home {
                         } else {
                             format!("{} more {} you can add", missing.len(), if missing.len() == 1 { "module" } else { "modules" })
                         });
-                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Add module"));
+                    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Add module"));
                     slot(&q, r, resp.hovered(), "Add module");
                     if resp.clicked() {
                         self.adding = true;
@@ -768,7 +766,7 @@ impl Home {
                 }
                 self.drag = None;
             } else if let Some(at) = pointer {
-                let ghost = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("home_pin_drag")));
+                let ghost = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("home_pin_drag")));
                 shelf_row(&ghost, Rect::from_min_size(at + vec2(10.0, 10.0), vec2(180.0, 36.0)), m, true, false, true);
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 ctx.request_repaint();
@@ -814,7 +812,10 @@ impl Home {
                                         }
                                     }
                                 });
-                            if crate::theme::small(ui, crate::theme::danger("Remove")).on_hover_text("Forget this collection (the files stay)").clicked() {
+                            if crate::theme::small(ui, crate::theme::danger("Remove"))
+                                .on_hover_text("Forget this collection (the files stay)")
+                                .clicked()
+                            {
                                 acts.push(Act::RemoveCollection(cur));
                             }
                         }
@@ -1000,7 +1001,7 @@ impl Home {
                 }
                 let find = ui.add(
                     egui::TextEdit::singleline(&mut self.add_find)
-                        .id(egui::Id::new("home_add_find"))
+                        .id(egui::Id::unique("home_add_find"))
                         .hint_text("Search modules: paint, sound, dialogue...")
                         .desired_width(f32::INFINITY)
                         .margin(egui::Margin::symmetric(10, 7)),
@@ -1127,7 +1128,7 @@ impl Home {
                 if hot { Color32::WHITE } else { theme::EMBER_HI },
             );
         }
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("Add {}", m.title)));
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
         if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             acts.push(Act::Add(m));
         }
@@ -1153,40 +1154,7 @@ fn from_overview(d: crate::overview::Do) -> Act {
     }
 }
 
-fn picture_of(id: &str) -> Option<&'static [u8]> {
-    Some(match id {
-        "assets" => include_bytes!("../../assets/modules/assets.jpg"),
-        "audio" => include_bytes!("../../assets/modules/audio.jpg"),
-        "board" => include_bytes!("../../assets/modules/board.jpg"),
-        "brushes" => include_bytes!("../../assets/modules/brushes.jpg"),
-        "cut" => include_bytes!("../../assets/modules/cut.jpg"),
-        "database" => include_bytes!("../../assets/modules/database.jpg"),
-        "engine" => include_bytes!("../../assets/modules/engine.jpg"),
-        "foley" => include_bytes!("../../assets/modules/foley.jpg"),
-        "fonts" => include_bytes!("../../assets/modules/fonts.jpg"),
-        "jams" => include_bytes!("../../assets/modules/jams.jpg"),
-        "level" => include_bytes!("../../assets/modules/level.jpg"),
-        "mind" => include_bytes!("../../assets/modules/mind.jpg"),
-        "model" => include_bytes!("../../assets/modules/model.jpg"),
-        "notes" => include_bytes!("../../assets/modules/notes.jpg"),
-        "paint" => include_bytes!("../../assets/modules/paint.jpg"),
-        "particles" => include_bytes!("../../assets/modules/particles.jpg"),
-        "pixel" => include_bytes!("../../assets/modules/pixel.jpg"),
-        "playtest" => include_bytes!("../../assets/modules/playtest.jpg"),
-        "pose" => include_bytes!("../../assets/modules/pose.jpg"),
-        "present" => include_bytes!("../../assets/modules/present.jpg"),
-        "ref" => include_bytes!("../../assets/modules/ref.jpg"),
-        "rig" => include_bytes!("../../assets/modules/rig.jpg"),
-        "rooms" => include_bytes!("../../assets/modules/rooms.jpg"),
-        "scenes" => include_bytes!("../../assets/modules/scenes.jpg"),
-        "scribe" => include_bytes!("../../assets/modules/scribe.jpg"),
-        "story" => include_bytes!("../../assets/modules/story.jpg"),
-        "texture" => include_bytes!("../../assets/modules/texture.jpg"),
-        "tiles" => include_bytes!("../../assets/modules/tiles.jpg"),
-        "ui" => include_bytes!("../../assets/modules/ui.jpg"),
-        _ => return None,
-    })
-}
+include!(concat!(env!("OUT_DIR"), "/module_pictures.rs"));
 
 fn float_card(p: &Painter, r: Rect) {
     p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(90) }.as_shape(r, 12));

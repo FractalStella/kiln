@@ -45,7 +45,7 @@ pub fn picture(shared: &crate::tabs::Shared, id: Option<u32>, stem: &str) -> Opt
     let (w, h, pixels) = (texture.w, texture.h, texture.rgba.clone());
     let name: String = texture.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
     Some(ForgeFile::later("textures", format!("{stem} {}.png", name.trim()), move || {
-        crate::project::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()
+        crate::imgfmt::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()
     }))
 }
 
@@ -199,7 +199,7 @@ fn write<T: Serialize>(file: &Path, value: &T) -> Result<(), String> {
     if let Some(d) = file.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    crate::project::write_bytes_atomic(file, &serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::files::save_file(file, &serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 pub fn list(project: &Path) -> List {
     read(&project.join(LIST))
@@ -296,14 +296,14 @@ fn keep_ids(project: &Path) -> Result<Vec<String>, String> {
                 }
                 (Some(saved), Some(now)) if saved != now => {
                     if uid_in(&saved).is_some() && uid_in(&saved) != uid_in(&now) {
-                        crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
+                        crate::util::files::save_file(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
                         restored.push(name);
                     } else {
                         ids.sidecars.insert(name, now);
                     }
                 }
                 (Some(saved), None) if output.is_file() => {
-                    crate::project::write_bytes_atomic(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
+                    crate::util::files::save_file(&file, saved.as_bytes()).map_err(|e| e.to_string())?;
                     restored.push(name);
                 }
                 _ => {}
@@ -317,7 +317,7 @@ fn keep_ids(project: &Path) -> Result<Vec<String>, String> {
                     ids.scenes.insert(rel.clone(), now);
                 }
                 (Some(saved), now) if now.as_deref() != Some(saved.as_str()) => {
-                    crate::project::write_bytes_atomic(&output, &with_header_uid(&bytes, &saved)).map_err(|e| e.to_string())?;
+                    crate::util::files::save_file(&output, &with_header_uid(&bytes, &saved)).map_err(|e| e.to_string())?;
                     restored.push(rel.clone());
                 }
                 _ => {}
@@ -385,7 +385,7 @@ pub fn ignore(project: &Path, commit_outputs: bool) -> Result<(), String> {
     let old = std::fs::read_to_string(&file).unwrap_or_default();
     let new = with_block(&old, &paths);
     if new != old {
-        crate::util::save_file(file, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(file, new).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -415,7 +415,7 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
                 if let Some(d) = path.parent() {
                     std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
                 }
-                crate::project::write_bytes_atomic(&path, &file.bytes).map_err(|e| e.to_string())?;
+                crate::util::files::save_file(&path, &file.bytes).map_err(|e| e.to_string())?;
             }
             continue;
         }
@@ -451,7 +451,7 @@ pub fn apply(project: &Path, game: &Path, source: &Path, files: &[ForgeFile], co
             Some(uid) if header_uid(&file.bytes).is_none() => with_header_uid(&file.bytes, uid),
             _ => file.bytes.clone(),
         };
-        crate::project::write_bytes_atomic(&path, &content).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&path, &content).map_err(|e| e.to_string())?;
         made.outputs.insert(rel.clone(), fresh);
         outputs.insert(rel.clone());
         report.written.push(rel);

@@ -311,7 +311,7 @@ impl Engine {
                         self.tile_change(acts, "terrain_color", json!([set_at, terrain_at, color[0], color[1], color[2]]));
                     }
                     let current: String = terrain["name"].as_str().unwrap_or("").to_string();
-                    let id: egui::Id = egui::Id::new(("terrain_name", set_at, terrain_at));
+                    let id: egui::Id = egui::Id::unique(("terrain_name", set_at, terrain_at));
                     let mut name: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
                     let field = ui.add(egui::TextEdit::singleline(&mut name).desired_width(90.0));
                     if !field.has_focus() && !field.lost_focus() {

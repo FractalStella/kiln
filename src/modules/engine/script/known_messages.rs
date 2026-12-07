@@ -1,6 +1,7 @@
 use super::console::is_continuation;
 use super::*;
 
+// Stopping a game makes Godot run its full shutdown, which prints leak reports plain Godot never shows; these are recognised and hidden. Every reader of the engine log goes through visible_log.
 const KNOWN_MARKERS: [&str; 2] = ["resources still in use at exit", "leaked at exit"];
 const LABEL: &str = "Known Godot issue";
 const LEVEL_PREFIXES: [&str; 2] = ["ERROR: ", "WARNING: "];

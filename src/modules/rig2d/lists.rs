@@ -308,7 +308,10 @@ impl Rig2d {
             ui.separator();
         }
         let mut done = true;
-        if crate::theme::btn(ui, "Lock selected").on_hover_text("Locked items cannot be picked, box-selected or moved on the canvas").clicked() {
+        if crate::theme::btn(ui, "Lock selected")
+            .on_hover_text("Locked items cannot be picked, box-selected or moved on the canvas")
+            .clicked()
+        {
             self.set_locks(&nodes, &bones, true);
         } else if crate::theme::btn(ui, "Unlock selected").clicked() {
             self.set_locks(&nodes, &bones, false);
@@ -523,7 +526,9 @@ impl Rig2d {
         }
         if chrome::sec(ui, "multi_act", "Actions", true) {
             ui.horizontal_wrapped(|ui| {
-                if nodes.len() > 1 && crate::theme::btn(ui, "Group").on_hover_text("Put the selected layers into a new group (Ctrl+G)").clicked() {
+                if nodes.len() > 1
+                    && crate::theme::btn(ui, "Group").on_hover_text("Put the selected layers into a new group (Ctrl+G)").clicked()
+                {
                     self.group_selection();
                 }
                 if nodes.len() > 1
@@ -545,7 +550,10 @@ impl Rig2d {
                 if !nodes.is_empty() && crate::theme::btn(ui, "Duplicate").on_hover_text("Ctrl+D").clicked() {
                     self.duplicate_selection();
                 }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).on_hover_text("Del").clicked() {
+                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER))
+                    .on_hover_text("Del")
+                    .clicked()
+                {
                     self.request_delete();
                 }
             });

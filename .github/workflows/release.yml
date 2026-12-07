@@ -1,29 +1,147 @@
+# The same release as tools/release.sh, on GitHub's machines (Windows built natively). Manual only for now (Actions,
+# release, Run workflow, pick the tag). It needs the KILN_RELEASES_TOKEN secret: a fine-grained token with Contents
+# read and write on FractalStella/kiln-releases only. To switch over: add the secret, set the trigger back to
+# `push: tags: ["v*"]`, and make release.sh stop after pushing the tag.
 name: release
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 permissions:
-  contents: write
+  contents: read
+env:
+  RELEASES_REPO: FractalStella/kiln-releases
+  CARGO_TERM_COLOR: always
+  KILN_AUDIO: "off"
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      engine: ${{ steps.engine.outputs.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag matches Cargo.toml
+        id: version
+        run: |
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "Run this on a tag (Use workflow from: vX.Y.Z)"; exit 1; }
+          tag="${GITHUB_REF_NAME#v}"
+          cargo_version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "$tag" != "$cargo_version" ]; then
+            echo "The tag says $tag but Cargo.toml says $cargo_version"
+            exit 1
+          fi
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+      - name: Did the engine change since the last release?
+        id: engine
+        run: |
+          previous=$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- engine/patches; then
+            echo "engine=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "engine=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Fetch the tag message
+        run: git fetch --force --tags origin
+      - name: Create a draft release in kiln-releases
+        env:
+          GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
+        run: |
+          notes=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")
+          gh release create "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --draft \
+            --title "Kiln ${{ steps.version.outputs.version }}" --notes "$notes"
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Unit tests
+        run: env -u WAYLAND_DISPLAY -u DISPLAY cargo test --profile quick --lib -- --test-threads=4
+
+  linux:
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev libx11-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Build
+        run: cargo build --profile dist
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp target/dist/kiln-rs dist/kiln-linux-x86_64
+          (cd tools && python3 -m zipfile -c ../dist/kiln-blender-scripts.zip blender/)
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --clobber dist/kiln-linux-x86_64 dist/kiln-blender-scripts.zip
+
   windows:
+    needs: [prepare, test]
     runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo build --release
-      - name: Attach the program to a release of this repository (artifact storage is full on this account)
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Godot docs (the build script reads them)
+        run: tools/fetch_godot_docs.sh
+      - name: Build
+        run: cargo build --profile dist
+      - name: Package
         run: |
-          cp target/release/kiln-rs.exe kiln-windows-x86_64.exe
-          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program built by CI for Kiln $VER"
-          7z a kiln-blender-scripts.zip ./tools/blender
-          gh release upload "build-$VER" kiln-windows-x86_64.exe kiln-blender-scripts.zip --clobber
+          mkdir -p dist
+          cp target/dist/kiln-rs.exe dist/kiln-windows-x86_64.exe
+          cp dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --clobber dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe
+
+  engine-linux:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.engine == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential scons pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev
+      - name: Build the Linux engine
+        run: GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_linux.sh
+      - name: Upload to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --clobber dist/kiln-engine-linux-x86_64.tar.gz
+
   engine-windows:
+    needs: [prepare, test]
+    if: needs.prepare.outputs.engine == 'true'
     runs-on: windows-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,14 +149,43 @@ jobs:
           python-version: "3.12"
       - run: pip install scons
       - name: Build the Windows engine
-        shell: bash
-        run: |
-          GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_windows.sh
-      - name: Attach the engine to a release of this repository
-        shell: bash
+        run: GODOT_SRC="$RUNNER_TEMP/godot" tools/build_engine_windows.sh
+      - name: Upload to the draft release
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --clobber dist/kiln-engine-windows-x86_64.tar.gz
+
+  publish:
+    needs: [prepare, linux, windows, engine-linux, engine-windows]
+    if: >-
+      !cancelled()
+      && needs.linux.result == 'success'
+      && needs.windows.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.engine-linux.result)
+      && contains(fromJSON('["success", "skipped"]'), needs.engine-windows.result)
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.KILN_RELEASES_TOKEN }}
+    steps:
+      - name: Check every file is there and arrived intact
         run: |
-          VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          gh release view "build-$VER" >/dev/null 2>&1 || gh release create "build-$VER" --prerelease --title "Build $VER" --notes "Windows program and engine built by CI for Kiln $VER"
-          gh release upload "build-$VER" dist/kiln-engine-windows-x86_64.tar.gz --clobber
+          required="kiln-linux-x86_64 kiln-windows-x86_64.exe kiln-setup-windows-x86_64.exe kiln-blender-scripts.zip"
+          gh release download "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --dir assets
+          for name in $required; do
+            [ -f "assets/$name" ] || { echo "Missing: $name"; exit 1; }
+          done
+          gh api "repos/$RELEASES_REPO/releases/tags/$GITHUB_REF_NAME" --jq '.assets[] | "\(.name) \(.digest)"' > digests.txt
+          while read -r name digest; do
+            expected="${digest#sha256:}"
+            actual=$(sha256sum "assets/$name" | cut -d' ' -f1)
+            if [ "$expected" != "$actual" ]; then
+              echo "Checksum mismatch: $name"
+              exit 1
+            fi
+            echo "$actual  $name" >> SHA256SUMS.txt
+          done < digests.txt
+          cat SHA256SUMS.txt
+      - name: Attach the checksums and publish
+        run: |
+          gh release upload "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --clobber SHA256SUMS.txt
+          gh release edit "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --draft=false --latest

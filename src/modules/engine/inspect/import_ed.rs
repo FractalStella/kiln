@@ -165,7 +165,7 @@ impl Engine {
                 let path: PathBuf = project.join("project.godot");
                 let entries: Vec<(String, String)> = pcfg::section(&text, "params");
                 let result: std::io::Result<()> = std::fs::read_to_string(&path)
-                    .and_then(|old| crate::util::save_file(&path, assets::write_importer_defaults(&old, &importer, &entries)));
+                    .and_then(|old| crate::util::files::save_file(&path, assets::write_importer_defaults(&old, &importer, &entries)));
                 self.xf.x.import_ed.msg = match result {
                     Ok(()) => "Saved as the default for new files".into(),
                     Err(error) => format!("Could not save: {error}"),
@@ -174,7 +174,7 @@ impl Engine {
         }
         if apply {
             let file: PathBuf = self.xf.x.import_ed.file.clone();
-            match crate::util::save_file(&file, &text) {
+            match crate::util::files::save_file(&file, &text) {
                 Ok(()) => {
                     self.xf.x.import_ed.msg = "Saved. Importing…".into();
                     if let (Some(bin), Some(project)) = (self.bin.clone(), self.project()) {

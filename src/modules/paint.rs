@@ -279,7 +279,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
     })
 }
 
-use crate::util::shared::rgb as c32;
+use crate::ui::egui_util::rgb as c32;
 fn rgba(c: [u8; 3]) -> [u8; 4] {
     [c[0], c[1], c[2], 255]
 }
@@ -893,7 +893,7 @@ impl Paint {
     }
     fn export_png(&mut self, doc: &Doc, name: &str) {
         let n = format!("{name}.png");
-        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8)
+        match crate::imgfmt::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8)
             .map(|b| super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
         {
             Ok(_) => {}
@@ -905,7 +905,7 @@ impl Paint {
             self.status = format!("Could not read {}", p.display());
             return;
         };
-        let Some((w, h, d)) = crate::project::decode_rgba(&b) else {
+        let Some((w, h, d)) = crate::imgfmt::decode_rgba(&b) else {
             self.status = "Could not decode image".into();
             return;
         };
@@ -960,7 +960,7 @@ impl Paint {
             ui.add_space(6.0);
             let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
             let lit = self.layers_open;
-            toggle.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, lit, "Layers"));
+            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Layers"));
             if lit || toggle.hovered() {
                 ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::CARD_SEL } else { crate::theme::INK3 });
             }
@@ -1395,12 +1395,15 @@ impl Paint {
                             act = Some("dup");
                             ui.close();
                         }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked()
+                        {
                             act = Some("delete");
                             ui.close();
                         }
                         ui.separator();
-                        if crate::theme::btn(ui, "Open in Generate…").on_hover_text("Open Generate with this texture as the starting point").clicked()
+                        if crate::theme::btn(ui, "Open in Generate…")
+                            .on_hover_text("Open Generate with this texture as the starting point")
+                            .clicked()
                         {
                             act = Some("generate");
                             ui.close();
@@ -1858,14 +1861,17 @@ impl Paint {
         if qa.kind != Kind::None {
             ui.label(format!("Applied to \"{name}\"."));
         }
-        if qa.kind != Kind::None && crate::theme::btn(ui, "Open in Anim nodes").on_hover_text("Keep building this animation as a node graph").clicked()
+        if qa.kind != Kind::None
+            && crate::theme::btn(ui, "Open in Anim nodes").on_hover_text("Keep building this animation as a node graph").clicked()
         {
             if let Some(g) = qa.graph_json() {
                 mailbox::post("nodes", "graph", serde_json::json!({"texture": d.id, "graph": g}).to_string());
                 request_tab("nodes");
             }
         }
-        if qa.kind != Kind::None && crate::theme::btn(ui, "Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() {
+        if qa.kind != Kind::None
+            && crate::theme::btn(ui, "Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked()
+        {
             if let Some(g) = qa.graph_json() {
                 ui.ctx().copy_text(g.to_string());
             }
@@ -2584,7 +2590,7 @@ impl Tab for Paint {
         let Some(doc) = self.cur.and_then(|id| self.docs.get(&id)) else { return vec![] };
         let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
         vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
-            crate::project::png(w, h, &flat, image::ExtendedColorType::Rgba8).unwrap_or_default()
+            crate::imgfmt::png(w, h, &flat, image::ExtendedColorType::Rgba8).unwrap_or_default()
         })]
     }
     fn id(&self) -> &'static str {

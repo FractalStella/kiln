@@ -155,7 +155,7 @@ pub(super) fn ago(now: u64, t: u64) -> String {
 
 // ---------------------------------------------------------------- Ledger wall
 fn thumb(ctx: &egui::Context, proj: &Path, rel: &str) -> Option<egui::TextureId> {
-    let id = egui::Id::new(("wall_thumb", rel));
+    let id = egui::Id::unique(("wall_thumb", rel));
     if let Some(t) = ctx.data(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
         return t.map(|h| h.id());
     }
@@ -177,7 +177,7 @@ fn thumb(ctx: &egui::Context, proj: &Path, rel: &str) -> Option<egui::TextureId>
 
 pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &Heat) -> Option<usize> {
     let ctx = ui.ctx().clone();
-    let fid = egui::Id::new("wall_filter");
+    let fid = egui::Id::unique("wall_filter");
     let (mut q, mut tag, mut profile): (String, String, usize) = ctx.data(|d| d.get_temp(fid)).unwrap_or_default();
     let tags: Vec<String> = {
         let mut t: Vec<String> = hs.ledger.iter().flat_map(|r| r.2.clone()).collect();
@@ -701,7 +701,7 @@ impl Engine {
         let mut open: bool = true;
         let mut next: Station = st;
         let resp = egui::Window::new(title)
-            .id(egui::Id::new("engine_page_window"))
+            .id(egui::Id::unique("engine_page_window"))
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
@@ -755,14 +755,14 @@ impl Engine {
                 .default_size(170.0)
                 .size_range(60.0..=520.0)
                 .frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::symmetric(8, 4)))
-                .show_inside(ui, |ui| {
+                .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Output").size(12.0).color(theme::BONE2));
                     });
                     self.output_panel(ui, acts);
                 });
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show_inside(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show(ui, |ui| {
             if !ready {
                 let rect: egui::Rect = ui.max_rect();
                 let status: String = self.status.lines().next().unwrap_or("").to_string();

@@ -72,6 +72,7 @@ impl Setup {
             ("PATH", path),
             ("KILN_NUPKGS", self.nupkgs().display().to_string()),
             ("NUGET_PACKAGES", self.packages().display().to_string()),
+            // .NET leaves VBCSCompiler running unless shared compilation is off.
             ("UseSharedCompilation", "false".into()),
             ("MSBUILDDISABLENODEREUSE", "1".into()),
             ("DOTNET_CLI_USE_MSBUILD_SERVER", "0".into()),
@@ -84,12 +85,13 @@ impl Setup {
     }
 
     pub fn command(&self) -> std::process::Command {
-        let mut c = crate::engine_command::engine_command(self.dotnet_binary());
+        let mut c = crate::quiet_command::quiet_command(self.dotnet_binary());
         c.envs(self.env());
         c
     }
 
     #[cfg(windows)]
+    // Linux: a launcher script sets DOTNET_ROOT and KILN_NUPKGS (nuget.config reads %KILN_NUPKGS%). Windows: no script, the variables are set on Kiln's own process, because a .cmd wrapper leaves the engine running when killed.
     pub fn write_launcher(&self) -> std::io::Result<PathBuf> {
         for (key, value) in self.env() {
             if std::env::var(key).ok().as_deref() != Some(value.as_str()) {
@@ -113,7 +115,7 @@ impl Setup {
         text.push_str(&format!("exec {} \"$@\"\n", quote(&self.engine_binary().display().to_string())));
         let out = self.launcher();
         if std::fs::read_to_string(&out).ok().as_deref() != Some(&text) {
-            crate::project::write_bytes_atomic(&out, text.as_bytes()).map_err(std::io::Error::other)?;
+            crate::util::files::save_file(&out, text.as_bytes()).map_err(std::io::Error::other)?;
         }
         #[cfg(unix)]
         {
@@ -211,13 +213,13 @@ pub fn solution_text(assembly: &str) -> String {
 
 pub fn ensure_solution(root: &Path) -> Result<(), String> {
     let Some(csproj) = project_file(root) else { return Ok(()) };
+    // Godot refuses to export a C# game without a .sln file.
     let out = csproj.with_extension("sln");
     if out.exists() {
         return Ok(());
     }
     let assembly = csproj.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    crate::project::write_bytes_atomic(&out, solution_text(&assembly).as_bytes())
-        .map_err(|e| format!("Could not write {}: {e}", out.display()))
+    crate::util::files::save_file(&out, solution_text(&assembly).as_bytes()).map_err(|e| format!("Could not write {}: {e}", out.display()))
 }
 
 pub fn ensure_project(root: &Path) -> Result<PathBuf, String> {
@@ -234,9 +236,8 @@ pub fn ensure_project(root: &Path) -> Result<PathBuf, String> {
     let text = format!(
         "<Project Sdk=\"Godot.NET.Sdk/{SDK_VERSION}\">\n  <PropertyGroup>\n    <TargetFramework>{FRAMEWORK}</TargetFramework>\n    <EnableDynamicLoading>true</EnableDynamicLoading>\n    <Nullable>enable</Nullable>\n    <RootNamespace>{assembly}</RootNamespace>\n    <AnalysisLevel>latest</AnalysisLevel>\n    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>\n  </PropertyGroup>\n</Project>\n"
     );
-    let write = |p: &Path, t: &str| {
-        crate::project::write_bytes_atomic(p, t.as_bytes()).map_err(|e| format!("Could not write {}: {e}", p.display()))
-    };
+    let write =
+        |p: &Path, t: &str| crate::util::files::save_file(p, t.as_bytes()).map_err(|e| format!("Could not write {}: {e}", p.display()));
     write(&csproj, &text)?;
     for (name, content) in [(".editorconfig", EDITORCONFIG), ("nuget.config", NUGET)] {
         let p = root.join(name);

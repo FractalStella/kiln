@@ -28,7 +28,7 @@ pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
         }
         if name.ends_with(".svg") {
             let text = std::fs::read_to_string(&path).ok()?;
-            let (w, h, pixels) = crate::svgprev::rasterize(&text, 96, 96)?;
+            let (w, h, pixels) = crate::util::svg::rasterize(&text, 96, 96)?;
             return image::RgbaImage::from_raw(w as u32, h as u32, pixels);
         }
         if let Ok(loaded) = image::open(&path) {
@@ -150,113 +150,105 @@ impl Engine {
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
         let mut open: Option<PathBuf> = None;
         let mut template: Option<usize> = None;
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(
-            ui,
-            |ui| {
-                theme::heat_lines(ui, ui.max_rect(), 0.5);
-                crate::wallpaper::draw(ui, ui.max_rect(), "engine_start");
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.add_space((ui.available_height() * 0.14).clamp(20.0, 120.0));
-                        ui.set_max_width(720.0);
-                        let title = |ui: &mut egui::Ui, head: &str, about: &str| {
-                            ui.label(RichText::new(head).size(22.0).strong().color(theme::BONE));
-                            ui.add_space(6.0);
-                            ui.add(egui::Label::new(RichText::new(about).size(13.0).color(theme::BONE2)).wrap());
-                            ui.add_space(18.0);
-                        };
-                        if project.is_none() {
-                            title(
-                                ui,
-                                "Open a project first",
-                                "Pick a project on the Kiln home, make a new one, or bring in a Godot game you have.",
-                            );
-                            if theme::primary_button(ui, "", "Go to the Kiln home", "Choose a project there").clicked() {
-                                crate::tabs::mailbox::post("workspace", "home", String::new());
-                            }
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+            theme::heat_lines(ui, ui.max_rect(), 0.5);
+            crate::wallpaper::draw(ui, ui.max_rect(), "engine_start");
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space((ui.available_height() * 0.14).clamp(20.0, 120.0));
+                    ui.set_max_width(720.0);
+                    let title = |ui: &mut egui::Ui, head: &str, about: &str| {
+                        ui.label(RichText::new(head).size(22.0).strong().color(theme::BONE));
+                        ui.add_space(6.0);
+                        ui.add(egui::Label::new(RichText::new(about).size(13.0).color(theme::BONE2)).wrap());
+                        ui.add_space(18.0);
+                    };
+                    if project.is_none() {
+                        title(
+                            ui,
+                            "Open a project first",
+                            "Pick a project on the Kiln home, make a new one, or bring in a Godot game you have.",
+                        );
+                        if theme::primary_button(ui, "", "Go to the Kiln home", "Choose a project there").clicked() {
+                            crate::tabs::mailbox::post("workspace", "home", String::new());
+                        }
+                        ui.add_space(8.0);
+                        if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
+                            crate::tabs::mailbox::post("workspace", "new", String::new());
+                        }
+                        if crate::theme::btn_wide(ui, "Import a Godot project…", 230.0).clicked() {
+                            crate::tabs::mailbox::post("workspace", "import", String::new());
+                        }
+                        if let Some(open_now) = self.proj.clone() {
                             ui.add_space(8.0);
-                            if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
-                                crate::tabs::mailbox::post("workspace", "new", String::new());
-                            }
-                            if crate::theme::btn_wide(ui, "Import a Godot project…", 230.0).clicked() {
-                                crate::tabs::mailbox::post("workspace", "import", String::new());
-                            }
-                            if let Some(open_now) = self.proj.clone() {
-                                ui.add_space(8.0);
-                                if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
-                                    open = Some(open_now);
-                                }
-                            }
-                        } else if games.is_empty() {
-                            title(
-                                ui,
-                                "This project has no game yet",
-                                "Pick a starting point. The game is made inside the project's folder.",
-                            );
-                            let width: f32 = ((ui.available_width().min(720.0) - 20.0) / 3.0).max(120.0);
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(width * 3.0 + 20.0, 90.0),
-                                egui::Layout::left_to_right(egui::Align::TOP),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 10.0;
-                                    for index in 0..TEMPLATES.len() {
-                                        if Self::template_tile(ui, index, false, width) {
-                                            template = Some(index);
-                                        }
-                                    }
-                                },
-                            );
-                            ui.add_space(16.0);
-                            if ui
-                                .button("Import a Godot project…")
-                                .on_hover_text("It is added to the Kiln home as a project of its own")
-                                .clicked()
-                            {
-                                crate::tabs::mailbox::post("workspace", "import", String::new());
-                            }
-                        } else {
-                            title(ui, "Games in this project", "Open one to work on it.");
-                            for game in &games {
-                                let name =
-                                    game.file_name().map_or_else(|| game.display().to_string(), |n| n.to_string_lossy().into_owned());
-                                let picture = self
-                                    .xf
-                                    .x
-                                    .gate
-                                    .pictures
-                                    .entry(game.clone())
-                                    .or_insert_with(|| {
-                                        game_picture(game).map(|small| {
-                                            let size = [small.width() as usize, small.height() as usize];
-                                            let pixels = egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw());
-                                            ui.ctx().load_texture(game.display().to_string(), pixels, Default::default())
-                                        })
-                                    })
-                                    .clone();
-                                let label = RichText::new(name).size(16.0);
-                                let button = match &picture {
-                                    Some(texture) => {
-                                        let shown = egui::Image::new(texture).fit_to_exact_size(egui::vec2(28.0, 28.0));
-                                        egui::Button::image_and_text(shown, label)
-                                    }
-                                    None => egui::Button::new(label),
-                                };
-                                if ui.add(button.min_size(egui::vec2(320.0, 36.0))).on_hover_text(game.display().to_string()).clicked() {
-                                    open = Some(game.clone());
-                                }
-                            }
-                            ui.add_space(12.0);
-                            if crate::theme::btn(ui, "Add another game…").clicked() {
-                                template = Some(0);
-                            }
-                            if crate::theme::btn(ui, "Show me around").on_hover_text("Five short notes on where things are").clicked() {
-                                self.xf.x.gate.tour = Some(0);
+                            if crate::theme::btn_wide(ui, "Back to the open game", 230.0).clicked() {
+                                open = Some(open_now);
                             }
                         }
-                    });
+                    } else if games.is_empty() {
+                        title(ui, "This project has no game yet", "Pick a starting point. The game is made inside the project's folder.");
+                        let width: f32 = ((ui.available_width().min(720.0) - 20.0) / 3.0).max(120.0);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(width * 3.0 + 20.0, 90.0),
+                            egui::Layout::left_to_right(egui::Align::TOP),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.x = 10.0;
+                                for index in 0..TEMPLATES.len() {
+                                    if Self::template_tile(ui, index, false, width) {
+                                        template = Some(index);
+                                    }
+                                }
+                            },
+                        );
+                        ui.add_space(16.0);
+                        if ui
+                            .button("Import a Godot project…")
+                            .on_hover_text("It is added to the Kiln home as a project of its own")
+                            .clicked()
+                        {
+                            crate::tabs::mailbox::post("workspace", "import", String::new());
+                        }
+                    } else {
+                        title(ui, "Games in this project", "Open one to work on it.");
+                        for game in &games {
+                            let name = game.file_name().map_or_else(|| game.display().to_string(), |n| n.to_string_lossy().into_owned());
+                            let picture = self
+                                .xf
+                                .x
+                                .gate
+                                .pictures
+                                .entry(game.clone())
+                                .or_insert_with(|| {
+                                    game_picture(game).map(|small| {
+                                        let size = [small.width() as usize, small.height() as usize];
+                                        let pixels = egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw());
+                                        ui.ctx().load_texture(game.display().to_string(), pixels, Default::default())
+                                    })
+                                })
+                                .clone();
+                            let label = RichText::new(name).size(16.0);
+                            let button = match &picture {
+                                Some(texture) => {
+                                    let shown = egui::Image::new(texture).fit_to_exact_size(egui::vec2(28.0, 28.0));
+                                    egui::Button::image_and_text(shown, label)
+                                }
+                                None => egui::Button::new(label),
+                            };
+                            if ui.add(button.min_size(egui::vec2(320.0, 36.0))).on_hover_text(game.display().to_string()).clicked() {
+                                open = Some(game.clone());
+                            }
+                        }
+                        ui.add_space(12.0);
+                        if crate::theme::btn(ui, "Add another game…").clicked() {
+                            template = Some(0);
+                        }
+                        if crate::theme::btn(ui, "Show me around").on_hover_text("Five short notes on where things are").clicked() {
+                            self.xf.x.gate.tour = Some(0);
+                        }
+                    }
                 });
-            },
-        );
+            });
+        });
         if let Some(index) = template
             && let Some(folder) = project.clone()
         {

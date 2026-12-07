@@ -133,7 +133,7 @@ pub fn parse_sfx_file(v: &Value) -> Result<SfxEntry, String> {
     Ok(SfxEntry { id: uid("s"), name: v.get("name").and_then(|n| n.as_str()).unwrap_or("Imported sfx").into(), params })
 }
 
-pub use crate::util::unb64_lossy as unb64;
+pub use crate::util::text::unb64_lossy as unb64;
 pub fn parse_project_music(v: &Value) -> Result<(MusicData, Vec<(String, Vec<u8>)>), String> {
     let m = v.get("music").unwrap_or(v);
     if m.get("songs").is_none() && m.get("instruments").is_none() {

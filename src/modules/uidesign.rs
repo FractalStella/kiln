@@ -1,4 +1,3 @@
-mod unity;
 use crate::{
     tabs::{Level, Tab, TabCtx, fd, notify},
     theme,
@@ -77,19 +76,6 @@ impl K {
     }
     fn has_text(self) -> bool {
         matches!(self, K::Label | K::Button | K::Check)
-    }
-    fn unity(self) -> &'static str {
-        match self {
-            K::Label => "Label",
-            K::Button => "Button",
-            K::Check => "Toggle",
-            K::Slider => "Slider",
-            K::Progress => "ProgressBar",
-            K::VBox => "VisualElement (column)",
-            K::HBox => "VisualElement (row)",
-            K::Center => "VisualElement (centred)",
-            _ => "VisualElement",
-        }
     }
 }
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -658,9 +644,9 @@ impl UiDesign {
     }
     fn add_image_file(&mut self, p: &std::path::Path) -> Option<u32> {
         let b = std::fs::read(p).ok()?;
-        let (w, h, rgba) = crate::project::decode_rgba(&b)?;
+        let (w, h, rgba) = crate::imgfmt::decode_rgba(&b)?;
         let id = self.doc.id();
-        let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).ok()?;
+        let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).ok()?;
         self.imgs.insert(id, Img { png, w, h, rgba, tex: None });
         Some(id)
     }
@@ -827,31 +813,7 @@ impl UiDesign {
         }
         files
     }
-    pub fn unity_files(&self) -> Vec<(String, Vec<u8>)> {
-        unity::files(self)
-    }
     fn export_to(&mut self, dir: &std::path::Path) {
-        if crate::unity::is_unity() {
-            let files = self.unity_files();
-            let mut n = 0;
-            for (rel, b) in &files {
-                let p = dir.join(rel);
-                if let Some(d) = p.parent() {
-                    let _ = std::fs::create_dir_all(d);
-                }
-                if std::fs::write(&p, b).is_ok() {
-                    n += 1;
-                }
-            }
-            let note = match crate::unity::project_root(dir) {
-                Some(r) if dir.starts_with(r.join("Assets")) => "add the KilnUI component to an empty GameObject (see README.txt)",
-                Some(_) => "export into the project's Assets folder so Unity imports it",
-                None => "copy this folder into your Unity project's Assets, then add the KilnUI component to an empty GameObject",
-            };
-            let lvl = if note.starts_with("add") { Level::Success } else { Level::Warn };
-            notify(lvl, format!("Wrote {n} files to {}: {note}", dir.display()));
-            return;
-        }
         let res = crate::export::res_path(dir);
         let files = self.godot_files(&res);
         let mut n = 0;
@@ -1007,7 +969,6 @@ impl UiDesign {
                 .and_then(|p| r.get(&p))
                 .map_or([self.doc.w, self.doc.h], |r| [r.width(), r.height()])
         };
-        let unity = crate::unity::is_unity();
         let mut act = None;
         let mut pick_img = false;
         let imgs: Vec<u32> = {
@@ -1017,13 +978,9 @@ impl UiDesign {
         };
         let Some(n) = self.node(id) else { return };
         ui.label(egui::RichText::new(n.kind.label()).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
-        ui.label(
-            egui::RichText::new(if unity { format!("Unity {}", n.kind.unity()) } else { format!("Godot {}", n.kind.godot()) })
-                .small()
-                .color(theme::BONE3),
-        );
+        ui.label(egui::RichText::new(format!("Godot {}", n.kind.godot())).small().color(theme::BONE3));
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
-            ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::new("ui_name"))); ui.end_row();
+            ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::unique("ui_name"))); ui.end_row();
             ui.label("Inside"); egui::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { ui.selectable_value(&mut n.parent, None, "The screen"); for (pid, pn) in &parents { ui.selectable_value(&mut n.parent, Some(*pid), pn); } }); ui.end_row();
             if !in_box {
                 ui.label("Stick to").on_hover_text("Where it stays when the game window is a different size (anchors). A dot = keep the distance to that point of the parent; a band = stretch along the parent. Turn on Sizes to see it");
@@ -1045,12 +1002,12 @@ impl UiDesign {
                 egui::ComboBox::from_id_salt("ui_act").width(150.0).selected_text(cur).show_ui(ui, |ui| {
                     if ui.selectable_label(matches!(n.action, Action::None), "Nothing").clicked() { n.action = Action::None; }
                     if ui.selectable_label(matches!(n.action, Action::Screen(_)), "Go to screen").clicked() { n.action = Action::Screen(screens.first().map_or(0, |s| s.0)); }
-                    if ui.selectable_label(matches!(n.action, Action::Scene(_)), "Open scene").on_hover_text(if unity { "Any Unity scene in Build Settings, by name" } else { "Any Godot scene, e.g. your game or a Kiln Scenes export" }).clicked() { n.action = Action::Scene(if unity { "Main".into() } else { "res://main.tscn".into() }); }
+                    if ui.selectable_label(matches!(n.action, Action::Scene(_)), "Open scene").on_hover_text("Any Godot scene, e.g. your game or a Kiln Scenes export").clicked() { n.action = Action::Scene("res://main.tscn".into()); }
                     if ui.selectable_label(matches!(n.action, Action::Quit), "Quit the game").clicked() { n.action = Action::Quit; }
-                    if ui.selectable_label(matches!(n.action, Action::Signal(_)), "Send signal").on_hover_text(if unity { "KilnUI raises its UiAction(name) event: subscribe in your own code" } else { "The screen's script emits ui_action(name): connect it in your own code" }).clicked() { n.action = Action::Signal(n.name.to_lowercase()); }
+                    if ui.selectable_label(matches!(n.action, Action::Signal(_)), "Send signal").on_hover_text("The screen's script emits ui_action(name): connect it in your own code").clicked() { n.action = Action::Signal(n.name.to_lowercase()); }
                 }); ui.end_row();
                 match &mut n.action { Action::Screen(t) => { ui.label("Screen"); egui::ComboBox::from_id_salt("ui_to").width(150.0).selected_text(screens.iter().find(|s| s.0 == *t).map_or("?", |s| s.1.as_str())).show_ui(ui, |ui| { for (sid, sn) in &screens { ui.selectable_value(t, *sid, sn); } }); ui.end_row(); }
-                    Action::Scene(p) => { ui.label("Scene"); ui.text_edit_singleline(p).on_hover_text(if unity { "Scene name (it must be in Build Settings); a res:// path becomes its file name" } else { "res:// path of the scene" }); ui.end_row(); }
+                    Action::Scene(p) => { ui.label("Scene"); ui.text_edit_singleline(p).on_hover_text("res:// path of the scene"); ui.end_row(); }
                     Action::Signal(sg) => { ui.label("Signal name"); ui.text_edit_singleline(sg); ui.end_row(); } _ => {} }
             }
         });
@@ -1371,14 +1328,7 @@ impl UiDesign {
                         }
                         Action::Scene(sc) => notify(Level::Info, format!("In the game this opens {sc}")),
                         Action::Quit => notify(Level::Info, "In the game this quits"),
-                        Action::Signal(sg) => notify(
-                            Level::Info,
-                            if crate::unity::is_unity() {
-                                format!("In the game this raises KilnUI.UiAction(\"{sg}\")")
-                            } else {
-                                format!("In the game this emits ui_action(\"{sg}\")")
-                            },
-                        ),
+                        Action::Signal(sg) => notify(Level::Info, format!("In the game this emits ui_action(\"{sg}\")")),
                         Action::None => {}
                     }
                 }
@@ -1656,7 +1606,7 @@ impl Tab for UiDesign {
         "UI"
     }
     fn help(&self) -> &'static str {
-        "Screens left: add one or start from a template (title / pause / options). Add controls with the buttons under Add: they go inside the selected Panel / Column / Row / Centre.\nCanvas: click to select, drag to move, drag the orange corner to resize (Alt = no 8 px snap). Arrow keys nudge, Del deletes, Ctrl+D duplicates, Ctrl+Z undoes.\nStick to (right): click a dot of the little grid to keep the control at that point of its parent, or a band to stretch it (Fill, full width top / middle / bottom, full height left / centre / right). On the canvas the selected control shows its parent outlined, the anchor dot, a dashed line and the offset in px.\nSizes (top bar): shows the screen at other window sizes under the canvas (pick them with Which); click a control there to select it.\nColumn / Row line their contents up like Godot's VBox / HBox: put menu buttons in a Column.\nButtons: When pressed = go to another screen, open a scene, quit, or send a signal. Preview tries them.\nExport (follows the engine in the header): Godot = one .tscn + .gd per screen (and the pictures) into a folder of your project; Unity = UI Toolkit .uxml per screen + .uss + a KilnUI component (add it to an empty GameObject, see README.txt)."
+        "Screens left: add one or start from a template (title / pause / options). Add controls with the buttons under Add: they go inside the selected Panel / Column / Row / Centre.\nCanvas: click to select, drag to move, drag the orange corner to resize (Alt = no 8 px snap). Arrow keys nudge, Del deletes, Ctrl+D duplicates, Ctrl+Z undoes.\nStick to (right): click a dot of the little grid to keep the control at that point of its parent, or a band to stretch it (Fill, full width top / middle / bottom, full height left / centre / right). On the canvas the selected control shows its parent outlined, the anchor dot, a dashed line and the offset in px.\nSizes (top bar): shows the screen at other window sizes under the canvas (pick them with Which); click a control there to select it.\nColumn / Row line their contents up like Godot's VBox / HBox: put menu buttons in a Column.\nButtons: When pressed = go to another screen, open a scene, quit, or send a signal. Preview tries them.\nExport: one .tscn + .gd per screen (and the pictures) into a folder of your Godot project."
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
@@ -1742,13 +1692,8 @@ impl Tab for UiDesign {
                 }
             },
             |ui| {
-                let unity = crate::unity::is_unity();
-                let engine = crate::unity::name();
-                let tip = if unity {
-                    "Pick a folder inside your Unity project's Assets: UI Toolkit screens (.uxml + .uss) and a KilnUI component that shows them and wires the buttons"
-                } else {
-                    "Pick a folder inside your Godot project: every screen becomes a .tscn with a script that wires its buttons"
-                };
+                let engine = "Godot";
+                let tip = "Pick a folder inside your Godot project: every screen becomes a .tscn with a script that wires its buttons";
                 if theme::primary_button(ui, "export", "Export", tip).clicked() {
                     if no_screens {
                         notify(Level::Info, "Add a screen first");
@@ -1795,7 +1740,7 @@ impl Tab for UiDesign {
         self.doc = e.get("ui.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         for (k, b) in e {
             if let Some(id) = k.strip_prefix("uiimg/").and_then(|s| s.strip_suffix(".png")).and_then(|s| s.parse::<u32>().ok()) {
-                if let Some((w, h, rgba)) = crate::project::decode_rgba(b) {
+                if let Some((w, h, rgba)) = crate::imgfmt::decode_rgba(b) {
                     self.imgs.insert(id, Img { png: b.clone(), w, h, rgba, tex: None });
                 }
             }

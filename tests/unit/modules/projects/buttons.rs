@@ -38,7 +38,7 @@ fn every_projects_button_can_be_clicked_without_a_crash() {
         };
         ctx.run_ui(input, |ui| {
             let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
-            egui::CentralPanel::default().show_inside(ui, |ui| tab.ui(ui, &mut cx));
+            egui::CentralPanel::default().show(ui, |ui| tab.ui(ui, &mut cx));
         })
     };
     for _ in 0..40 {

@@ -109,7 +109,10 @@ pub(super) fn renamed_script_class(text: &str, from: &Path, to: &Path) -> String
         return joined;
     }
     let class: Option<String> = text.lines().find_map(|l| {
-        l.split("class ").nth(1).map(|r| r.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>()).filter(|n| !n.is_empty())
+        l.split("class ")
+            .nth(1)
+            .map(|r| r.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect::<String>())
+            .filter(|n| !n.is_empty())
     });
     match class {
         Some(name) => super::history::rename_csharp_class(text, &name, &format!("{name}Copy")),
@@ -145,7 +148,7 @@ impl Engine {
         if let Some(folder) = file.parent() {
             let _ = std::fs::create_dir_all(folder);
         }
-        if let Err(error) = crate::util::save_file(file, text) {
+        if let Err(error) = crate::util::files::save_file(file, text) {
             notify(Level::Error, format!("Could not keep the favorite: {error}"));
         }
     }

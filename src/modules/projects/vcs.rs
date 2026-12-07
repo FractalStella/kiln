@@ -17,6 +17,7 @@ pub struct FileState {
 }
 
 pub fn file_states(p: &Path) -> Vec<FileState> {
+    #[cfg(feature = "m-engine")]
     crate::modules::engine::newgame::tidy_git_once(p);
     let Ok(repo) = Repository::open(p) else { return vec![] };
     let mut o = StatusOptions::new();
@@ -111,11 +112,8 @@ const RESCUES_KEPT: usize = 30;
 
 pub fn rescue(p: &Path, only: Option<&str>) -> Result<Option<std::path::PathBuf>, String> {
     let repo = open(p)?;
-    let files: Vec<String> = file_states(p)
-        .into_iter()
-        .map(|f| f.path)
-        .filter(|f| only.is_none_or(|o| o == f) && p.join(f).is_file())
-        .collect();
+    let files: Vec<String> =
+        file_states(p).into_iter().map(|f| f.path).filter(|f| only.is_none_or(|o| o == f) && p.join(f).is_file()).collect();
     if files.is_empty() {
         return Ok(None);
     }
@@ -427,9 +425,10 @@ pub fn resolve(p: &Path, file: &str, side: &str) -> Result<(), String> {
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
         let folder = repo.path().join(RESCUE).join(format!("{stamp}-not-kept"));
         let to = folder.join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("{label}-{name}"));
-        to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| std::fs::write(&to, blob.content())).map_err(|x| {
-            format!("Nothing was changed: the other version of {file} could not be kept ({x})")
-        })?;
+        to.parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|_| std::fs::write(&to, blob.content()))
+            .map_err(|x| format!("Nothing was changed: the other version of {file} could not be kept ({x})"))?;
     }
     let Some(entry) = idx.get_path(Path::new(file), want) else {
         if p.join(file).is_file() {
@@ -495,7 +494,12 @@ pub fn combine_conflict(p: &Path, file: &str) -> Result<String, String> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let name = Path::new(file).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let keep = |label: &str, bytes: &[u8]| {
-        let to = repo.path().join(RESCUE).join(format!("{stamp}-merged")).join(Path::new(file).parent().unwrap_or(Path::new(""))).join(format!("{label}-{name}"));
+        let to = repo
+            .path()
+            .join(RESCUE)
+            .join(format!("{stamp}-merged"))
+            .join(Path::new(file).parent().unwrap_or(Path::new("")))
+            .join(format!("{label}-{name}"));
         let _ = to.parent().map(std::fs::create_dir_all);
         let _ = std::fs::write(to, bytes);
     };
@@ -509,7 +513,7 @@ pub fn combine_conflict(p: &Path, file: &str) -> Result<String, String> {
         (None, Some(t)) => (t.clone(), "you deleted it, they changed it: kept theirs".into()),
         (None, None) => return Err("No version to keep".into()),
     };
-    crate::util::save_file(p.join(file), &merged).map_err(|x| x.to_string())?;
+    crate::util::files::save_file(p.join(file), &merged).map_err(|x| x.to_string())?;
     idx.conflict_remove(Path::new(file)).map_err(e)?;
     idx.add_path(Path::new(file)).map_err(e)?;
     idx.write().map_err(e)?;
@@ -606,7 +610,7 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
                 out.push('\n');
             }
         }
-        crate::util::save_file(f, out).map_err(|x| x.to_string())?;
+        crate::util::files::save_file(f, out).map_err(|x| x.to_string())?;
     }
     if let Some(l) = license {
         let t = LICENSES.iter().find(|g| g.0 == l).ok_or("Unknown licence")?.1;

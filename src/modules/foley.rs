@@ -615,7 +615,7 @@ impl Foley {
             }
             ui.add(
                 egui::TextEdit::singleline(&mut self.doc.sounds[k].name)
-                    .id(egui::Id::new("foley_name"))
+                    .id(egui::Id::unique("foley_name"))
                     .desired_width(f32::INFINITY)
                     .font(egui::FontId::new(16.0, theme::semibold())),
             );

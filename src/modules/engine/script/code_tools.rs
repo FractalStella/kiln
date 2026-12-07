@@ -110,7 +110,7 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     }
-    crate::util::save_file(path, serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::files::save_file(path, serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String> {
@@ -119,11 +119,11 @@ pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String
     std::thread::spawn(move || {
         let _working = crate::tabs::working(format!("Task: {name}"));
         let mut shell = if cfg!(windows) {
-            let mut c = crate::engine_command::engine_command("cmd");
+            let mut c = crate::quiet_command::quiet_command("cmd");
             c.args(["/C", &command]);
             c
         } else {
-            let mut c = crate::engine_command::engine_command("sh");
+            let mut c = crate::quiet_command::quiet_command("sh");
             c.args(["-c", &command]);
             c
         };
@@ -146,9 +146,9 @@ pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String
 
 pub fn test_scripts(project: &Path) -> Vec<String> {
     let mut files = vec![];
-    crate::util::files_into(
+    crate::util::files::files_into(
         project,
-        &crate::util::hidden,
+        &crate::util::files::hidden,
         &|p| p.extension().is_some_and(|x| x == "gd") && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("test_")),
         &mut files,
     );
@@ -379,9 +379,9 @@ impl Engine {
 
 fn stats_tab(ui: &mut egui::Ui, project: &Path) {
     let mut files = vec![];
-    crate::util::files_into(
+    crate::util::files::files_into(
         project,
-        &crate::util::hidden,
+        &crate::util::files::hidden,
         &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn" || x == "cs"),
         &mut files,
     );

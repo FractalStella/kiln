@@ -152,7 +152,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             StrokeKind::Outside,
         );
         painter.text(head.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, def.title, FontId::proportional(12.0), crate::theme::BONE);
-        let grip = ui.interact(head.intersect(area), ui.id().with(("node_head", id)), Sense::click_and_drag()).on_hover_text(def.tip);
+        let grip = ui.interact(head.intersect(area), ui.scope_id().with(("node_head", id)), Sense::click_and_drag()).on_hover_text(def.tip);
         if grip.clicked() || grip.drag_started() {
             view.picked = Some(id);
             view.picks.click(id, ui.input(|i| i.modifiers.command));
@@ -176,7 +176,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             painter.circle_filled(socket, 5.0, socket_colour(*ty));
             let hit = ui.interact(
                 Rect::from_center_size(socket, vec2(16.0, 16.0)).intersect(area),
-                ui.id().with(("node_out", id, k)),
+                ui.scope_id().with(("node_out", id, k)),
                 Sense::drag(),
             );
             if hit.drag_started() {
@@ -190,7 +190,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
                 painter.circle_filled(socket, 5.0, socket_colour(port.ty));
                 let hit = ui.interact(
                     Rect::from_center_size(socket, vec2(16.0, 16.0)).intersect(area),
-                    ui.id().with(("node_in", id, i)),
+                    ui.scope_id().with(("node_in", id, i)),
                     Sense::click_and_drag(),
                 );
                 if hit.drag_started() {
@@ -338,7 +338,17 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         }
         ui.ctx().request_repaint();
     }
-    let kit = nodekit::interact(ui, ("model_nodes", book.output), area, &mut graph.layout, &mut view.picks, &wires, &rects, &to_screen, &to_world);
+    let kit = nodekit::interact(
+        ui,
+        ("model_nodes", book.output),
+        area,
+        &mut graph.layout,
+        &mut view.picks,
+        &wires,
+        &rects,
+        &to_screen,
+        &to_world,
+    );
     for (id, d) in kit.moves {
         if let Some(n) = graph.nodes.iter_mut().find(|n| n.id == id) {
             n.at = [n.at[0] + d.x, n.at[1] + d.y];

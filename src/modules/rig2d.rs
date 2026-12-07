@@ -1,7 +1,7 @@
 use super::library;
 use super::{Tab, TabCtx};
 use crate::theme;
-use crate::{doc::*, export, gpu::*, import, model::*, project, rig::*, texgen::animenc::Format};
+use crate::{doc::*, export, gpu::*, import, model::*, rig::*, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use std::{
@@ -37,6 +37,7 @@ mod multi;
 mod opacity;
 mod qa;
 mod qol;
+pub mod save;
 mod scene_tracks;
 pub mod scene_ui;
 mod selection;
@@ -1957,39 +1958,6 @@ impl Rig2d {
         }
         let Some(doc) = &self.doc else { return };
         let anim = self.cur_anim().cloned().or_else(|| doc.anims.first().cloned());
-        if let (0, Some(pipe)) = (kind, crate::unity::pipeline()) {
-            match export::glb_plain(&self.gpu, doc, self.ppu, self.cutout) {
-                Ok((name, bytes, note)) => {
-                    let stem = name.trim_end_matches(".glb").to_string();
-                    let mut files = vec![(name.clone(), bytes), (format!("{stem}.kiln.json"), export::unity_model_doc(doc, &name, pipe))];
-                    files.extend(export::sfx_files(doc));
-                    if self.export_rx.is_none() {
-                        if let Some(ctx) = self.ectx.clone() {
-                            let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
-                            self.status = "Choose the folder to save the Unity export into…".into();
-                            self.export_rx = Some(super::dialog_thread(&ctx, move || {
-                                let dir = match forced {
-                                    Some(d) => d,
-                                    None => crate::tabs::fd::Dialog::new()
-                                        .set_title("Save the Unity export into this folder (inside your project's Assets)")
-                                        .export_folder()?,
-                                };
-                                if let Ok(mut r) = rec.lock() {
-                                    *r = Some((0, dir.clone()));
-                                }
-                                Some(match crate::unity::write_export(&dir, &files) {
-                                    Ok(m) => format!("{m} - {note}"),
-                                    Err(e) => format!("Export failed: {e}"),
-                                })
-                            }));
-                        }
-                    }
-                }
-                Err(e) => self.status = format!("Export failed: {e}"),
-            }
-            self.dirty = true;
-            return;
-        }
         if kind == 0 {
             match export::glb(&self.gpu, doc, self.ppu, self.cutout) {
                 Ok((name, bytes, note)) => {
@@ -2103,7 +2071,7 @@ fn heat(w: f32) -> Color32 {
 fn wrap_deg(a: f32) -> f32 {
     ((a + 540.0) % 360.0) - 180.0
 }
-use crate::util::shared::seg_dist;
+use crate::ui::egui_util::seg_dist;
 
 pub struct RigSnap {
     gpu: Gpu,
@@ -2229,13 +2197,13 @@ impl Tab for Rig2d {
         self.doc.as_ref().and_then(|d| d.ext.export_to.as_ref()).is_some_and(|t| t.on_save)
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default()
+        self.doc.as_ref().map(|d| save::entries(cx.gpu, d)).unwrap_or_default()
     }
     fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         if !e.contains_key("doc.json") {
             return;
         }
-        match project::from_entries(cx.gpu, e) {
+        match save::from_entries(cx.gpu, e) {
             Ok(doc) => {
                 self.multi.undo_rev += 1;
                 self.undo.clear();
@@ -2321,8 +2289,7 @@ impl Tab for Rig2d {
         }
         v
     }
-    #[cfg(test)]
-    fn make_example(&mut self, _cx: &mut TabCtx) {
+    fn load_example(&mut self, _cx: &mut TabCtx) {
         let layer = |name: &str, x: i32, y: i32, w: u32, h: u32, colour: [u8; 3], round: bool| {
             let mut rgba = vec![0u8; (w * h * 4) as usize];
             for j in 0..h {

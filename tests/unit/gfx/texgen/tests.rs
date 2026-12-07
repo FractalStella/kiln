@@ -133,6 +133,7 @@ fn noise_and_patterns_tile_seamlessly() {
     }
 }
 #[test]
+#[cfg_attr(windows, ignore = "the filt shader makes FXC abort on Windows CI: docs/status/broken.md")]
 fn seamless_filter_removes_seams() {
     let lab = Lab::new_uncached(&gpu());
     let g = &lab.gpu;
@@ -157,6 +158,7 @@ fn seamless_filter_removes_seams() {
     assert!(after.0 < before.0 * 0.5);
 }
 #[test]
+#[cfg_attr(windows, ignore = "the filt shader makes FXC abort on Windows CI: docs/status/broken.md")]
 fn filters_do_something() {
     let lab = Lab::new_uncached(&gpu());
     let g = &lab.gpu;

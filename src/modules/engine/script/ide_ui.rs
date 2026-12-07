@@ -1,17 +1,17 @@
 use super::*;
 use crate::ember::{self, Diag, Style, ide};
+pub(super) use crate::ui::code::highlight::CODE_THEMES;
+#[cfg(test)]
+pub(super) use crate::ui::code::highlight::highlight;
+use crate::ui::code::text::completed;
+#[cfg(test)]
+use crate::ui::code::text::empty_pair;
+pub(super) use crate::ui::code::text::{char_idx, hash_of, line_col, splice};
+use crate::ui::code::widget;
 use eframe::egui::{
     text::{CCursor, CCursorRange},
     vec2,
 };
-pub(super) use crate::ui::code::highlight::CODE_THEMES;
-#[cfg(test)]
-pub(super) use crate::ui::code::highlight::highlight;
-pub(super) use crate::ui::code::text::{char_idx, hash_of, line_col, splice};
-use crate::ui::code::text::completed;
-use crate::ui::code::widget;
-#[cfg(test)]
-use crate::ui::code::text::empty_pair;
 
 pub(super) fn kind_of_path(p: &Path) -> FKind {
     match p.extension().and_then(|e| e.to_str()).unwrap_or("") {
@@ -31,7 +31,7 @@ pub(super) fn check_script_files(bin: &Path, root: &Path, files: &[PathBuf]) -> 
                 .map(|file| {
                     scope.spawn(move || {
                         let rel = format!("res://{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
-                        crate::engine_command::engine_command(bin)
+                        crate::quiet_command::quiet_command(bin)
                             .args(["--headless", "--path"])
                             .arg(root)
                             .args(["--check-only", "--script", &rel])
@@ -83,7 +83,6 @@ fn keep_outside_copy(project: Option<&Path>, target: &Path, last_saved: &str, ne
     std::fs::write(&copy, disk)?;
     Ok(Some(copy))
 }
-
 
 /// What Forge wraps around the shared editor: its keys, the script list on the left, the shader preview and outline on the right.
 struct ForgeAround<'a> {
@@ -147,7 +146,10 @@ impl widget::Surround for ForgeAround<'_> {
                             _ => ("v", theme::BONE),
                         };
                         if ui
-                            .add(egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(12.0)).sense(egui::Sense::click()))
+                            .add(
+                                egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(12.0))
+                                    .sense(egui::Sense::click()),
+                            )
                             .clicked()
                         {
                             jump = Some(m.line);
@@ -275,6 +277,7 @@ impl Engine {
     }
 
     /// Writes the file; for Ember scripts also writes the generated GDScript next to it.
+    // The only way to write an open script: saves atomically and copies outside edits to .kiln/conflicts. Never fs::write an open script.
     pub(super) fn save_open_file(&mut self, f: &mut OpenFile) {
         if f.read_only {
             f.text = f.saved.clone();
@@ -295,7 +298,7 @@ impl Engine {
                 return;
             }
         }
-        if let Err(e) = crate::project::write_bytes_atomic(&target, f.text.as_bytes()) {
+        if let Err(e) = crate::util::files::save_file(&target, f.text.as_bytes()) {
             notify(Level::Error, format!("Could not save: {e}"));
             return;
         }
@@ -350,7 +353,7 @@ impl Engine {
             notify(Level::Warn, format!("{} exists already: remove it first", name(&backup)));
             return;
         }
-        if crate::util::save_file(&p, t).is_err() {
+        if crate::util::files::save_file(&p, t).is_err() {
             return;
         }
         let moved = std::fs::rename(&original, &backup).is_ok();
@@ -421,7 +424,7 @@ impl Engine {
         let Some(root) = self.project() else { return vec![] };
         let since: std::time::SystemTime = self.xf.x.scripts_checked;
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
         }
         let mut files = vec![];
         walk(&root, &mut files);
@@ -455,7 +458,7 @@ impl Engine {
         let Some(root) = self.project() else { return true };
         let mut ok = true;
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "kn"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "kn"), out)
         }
         let mut files = vec![];
         walk(&root, &mut files);
@@ -478,12 +481,13 @@ impl Engine {
         ok
     }
 
+    // A running game (and the engine checker) only knows global classes from .godot/global_script_class_cache.cfg, which only the Godot editor or --import rewrites, so Kiln keeps it in sync itself.
     pub(super) fn scan_project_classes(&mut self) {
         let Some(root) = self.project() else { return };
         let mut classes: Vec<String> = vec![];
         let mut parents = HashMap::new();
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
         }
         let mut files = vec![];
         walk(&root, &mut files);
@@ -585,7 +589,12 @@ impl Engine {
         } else {
             let root = self.project()?;
             let mut files = vec![];
-            crate::util::files_into(&root, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), &mut files);
+            crate::util::files::files_into(
+                &root,
+                &crate::util::files::hidden,
+                &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"),
+                &mut files,
+            );
             files.into_iter().find_map(|p| {
                 let text = std::fs::read_to_string(&p).ok()?;
                 first_line(&text).map(|line| (p, line, text))
@@ -718,12 +727,14 @@ impl Engine {
     fn edit_file(&mut self, ui: &mut egui::Ui, f: &mut OpenFile, acts: &mut Vec<Act>) {
         if f.read_only {
             let stamp = std::fs::metadata(&f.path).and_then(|m| m.modified()).ok();
-            if stamp.is_some() && ui.ctx().data(|d| d.get_temp::<Option<std::time::SystemTime>>(egui::Id::new(("ro_stamp", &f.path)))) != Some(stamp) {
+            if stamp.is_some()
+                && ui.ctx().data(|d| d.get_temp::<Option<std::time::SystemTime>>(egui::Id::unique(("ro_stamp", &f.path)))) != Some(stamp)
+            {
                 if let Ok(t) = std::fs::read_to_string(&f.path) {
                     f.saved = t.clone();
                     f.text = t;
                 }
-                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("ro_stamp", &f.path)), stamp));
+                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(("ro_stamp", &f.path)), stamp));
             }
         }
         let ctx = ui.ctx().clone();
@@ -770,7 +781,8 @@ impl Engine {
                 };
                 ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
                 if f.read_only {
-                    let from: String = f.path.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let from: String =
+                        f.path.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     ui.label(egui::RichText::new(format!("read-only, made from {from}")).color(theme::BONE3).size(12.0));
                 }
                 let unsaved = f.text != f.saved;
@@ -805,8 +817,7 @@ impl Engine {
                 if theme::quiet_button(ui, "Find", "Ctrl+F").clicked() {
                     do_find = true;
                 }
-                if f.kind == FKind::Kn
-                    && theme::quiet_button(ui, "GDScript", "See the GDScript made from this file (read-only)").clicked()
+                if f.kind == FKind::Kn && theme::quiet_button(ui, "GDScript", "See the GDScript made from this file (read-only)").clicked()
                 {
                     show_gd = true;
                 }
@@ -815,7 +826,7 @@ impl Engine {
                     do_outline = true;
                 }
                 if code && !cs {
-                    let chosen: (usize, usize) = egui::text_edit::TextEditState::load(&ctx, egui::Id::new(("ide_edit", &f.path)))
+                    let chosen: (usize, usize) = egui::text_edit::TextEditState::load(&ctx, egui::Id::unique(("ide_edit", &f.path)))
                         .and_then(|st| st.cursor.char_range())
                         .map(|r| {
                             let (a, b) = (r.primary.index.0, r.secondary.index.0);
@@ -901,8 +912,9 @@ impl Engine {
         if f.find.is_some() {
             let mut picked: Option<(usize, usize)> = None;
             egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-                let mut t = crate::ui::code::find::Target { text: &mut f.text, cursor: &mut f.cursor, goto: &mut f.goto, select: &mut picked };
-                if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut f.find, &mut t, egui::Id::new(("ide_find_bar", &f.path))) {
+                let mut t =
+                    crate::ui::code::find::Target { text: &mut f.text, cursor: &mut f.cursor, goto: &mut f.goto, select: &mut picked };
+                if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut f.find, &mut t, egui::Id::unique(("ide_find_bar", &f.path))) {
                     notify(Level::Info, message);
                 }
             });
@@ -910,21 +922,21 @@ impl Engine {
                 self.pending_sel = picked;
             }
         }
-        let selecting = egui::text_edit::TextEditState::load(&ctx, egui::Id::new(("ide_edit", &f.path)))
+        let selecting = egui::text_edit::TextEditState::load(&ctx, egui::Id::unique(("ide_edit", &f.path)))
             .and_then(|s| s.cursor.char_range())
             .is_some_and(|r| r.primary.index.0 != r.secondary.index.0);
         if cs
             && !selecting
-            && ctx.memory(|m| m.has_focus(egui::Id::new(("ide_edit", &f.path))))
+            && ctx.memory(|m| m.has_focus(egui::Id::unique(("ide_edit", &f.path))))
             && let Some(hint) = self.cs_signature(f)
         {
             float_hint(&ctx, &f.path, |ui| {
                 ui.label(egui::RichText::new(hint.replace('\n', "    ")).monospace().size(12.0).color(theme::EMBER_HI));
             });
         }
-        if code && !cs && !selecting && ctx.memory(|m| m.has_focus(egui::Id::new(("ide_edit", &f.path)))) {
+        if code && !cs && !selecting && ctx.memory(|m| m.has_focus(egui::Id::unique(("ide_edit", &f.path)))) {
             let (l, c) = line_col(&f.text, f.cursor);
-            let key = egui::Id::new(("sig", &f.path));
+            let key = egui::Id::unique(("sig", &f.path));
             let h = hash_of(&f.text) ^ (f.cursor as u64).wrapping_mul(0x9E37);
             let cached: Option<(u64, Option<ide::Sig2>)> = ctx.data(|d| d.get_temp(key));
             let sig = match cached {
@@ -966,7 +978,7 @@ impl Engine {
             }
         }
         // editor: Code and Forge draw the very same widget (ui::code::widget::code_view); Forge adds its shortcuts, side panels and popups around it
-        let id = egui::Id::new(("ide_edit", &f.path));
+        let id = egui::Id::unique(("ide_edit", &f.path));
         let focused = ctx.memory(|m| m.has_focus(id));
         let prefs: super::editor_prefs::EditorPrefs = self.xf.x.ep.prefs.clone();
         super::code_extras::undo_steps(&ctx, id, prefs.undo_pause);
@@ -987,10 +999,12 @@ impl Engine {
         let special: std::collections::BTreeSet<u32> = bps
             .iter()
             .copied()
-            .filter(|line| self.bp_target(f, *line).is_some_and(|(res, gl)| self.bp_cond.get(&(res, gl)).is_some_and(|c| !c.trim().is_empty())))
+            .filter(|line| {
+                self.bp_target(f, *line).is_some_and(|(res, gl)| self.bp_cond.get(&(res, gl)).is_some_and(|c| !c.trim().is_empty()))
+            })
             .collect();
         let exec: Option<u32> = self.exec.as_ref().filter(|e| e.0 == f.path).map(|e| e.1);
-        let hover_key = egui::Id::new(("ide_hover_idx", &f.path));
+        let hover_key = egui::Id::unique(("ide_hover_idx", &f.path));
         let hover_before: Option<usize> = ctx.data(|d| d.get_temp(hover_key));
         let tips: Vec<String> = match hover_before {
             Some(idx) => self.forge_tips(f, idx, style, cs, code),
@@ -1017,7 +1031,7 @@ impl Engine {
             ..Default::default()
         };
         let view_prefs = widget::ViewPrefs {
-            font_size: ctx.data(|d| d.get_temp::<f32>(egui::Id::new("ep_code_font"))).unwrap_or(13.5),
+            font_size: ctx.data(|d| d.get_temp::<f32>(egui::Id::unique("ep_code_font"))).unwrap_or(13.5),
             tab_size: prefs.tab_size,
             line_numbers: prefs.line_numbers,
             auto_indent: prefs.auto_indent,
@@ -1031,18 +1045,8 @@ impl Engine {
         let avail_y: f32 = ui.available_size_before_wrap().y;
         let before_text_len = f.text.len();
         let (res, jump) = {
-            let mut around = ForgeAround {
-                eng: &mut *self,
-                f: &mut *f,
-                acts: &mut *acts,
-                id,
-                style,
-                code,
-                shader,
-                syms,
-                avail_y,
-                jump: None,
-            };
+            let mut around =
+                ForgeAround { eng: &mut *self, f: &mut *f, acts: &mut *acts, id, style, code, shader, syms, avail_y, jump: None };
             let res = widget::code_view(ui, &mut doc, &view_prefs, exec, &tips, &mut around);
             (res, around.jump)
         };
@@ -1070,9 +1074,11 @@ impl Engine {
             });
         }
         if let Some(spot) = res.caret_top {
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new(("ide_hint_at", &f.path)), spot));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("ide_hint_at", &f.path)), spot));
         }
-        if let (Some(response), Some(drop)) = (&res.response, res.response.as_ref().and_then(|r| r.dnd_release_payload::<super::types::NodeDrop>())) {
+        if let (Some(response), Some(drop)) =
+            (&res.response, res.response.as_ref().and_then(|r| r.dnd_release_payload::<super::types::NodeDrop>()))
+        {
             let _ = response;
             let declare = ui.input(|i| i.modifiers.command);
             let text = super::types::node_drop_text(&drop, &f.path, declare);
@@ -1240,7 +1246,12 @@ impl Engine {
                     None => f.find = Some(FindBar::opened(false)),
                     Some(fb) => {
                         let mut picked: Option<(usize, usize)> = None;
-                        let mut t = crate::ui::code::find::Target { text: &mut f.text, cursor: &mut f.cursor, goto: &mut f.goto, select: &mut picked };
+                        let mut t = crate::ui::code::find::Target {
+                            text: &mut f.text,
+                            cursor: &mut f.cursor,
+                            goto: &mut f.goto,
+                            select: &mut picked,
+                        };
                         crate::ui::code::find::step(&mut t, &fb.q, !forward);
                         if picked.is_some() {
                             self.pending_sel = picked;
@@ -1377,7 +1388,7 @@ impl Engine {
         let Some(root) = self.project() else { return vec![] };
         let mut files = vec![];
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), out)
         }
         walk(&root, &mut files);
         let mut rows = vec![];
@@ -1412,7 +1423,15 @@ impl Engine {
         }
     }
 
-    fn editor_keys(&mut self, ctx: &egui::Context, f: &mut OpenFile, id: egui::Id, style: Style, code: bool, _acts: &mut Vec<Act>) -> bool {
+    fn editor_keys(
+        &mut self,
+        ctx: &egui::Context,
+        f: &mut OpenFile,
+        _id: egui::Id,
+        style: Style,
+        code: bool,
+        _acts: &mut Vec<Act>,
+    ) -> bool {
         use egui::{Key, Modifiers};
         let kc = |ctx: &egui::Context, m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if let Some(cp) = &mut f.comp {
@@ -1611,7 +1630,7 @@ impl Engine {
             return false;
         };
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(
+            crate::util::files::files_into(
                 d,
                 &|n| n.starts_with('.') || n == "addons",
                 &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"),
@@ -1702,8 +1721,8 @@ impl Engine {
 mod save_safety_tests;
 
 fn float_hint(ctx: &egui::Context, path: &Path, add: impl FnOnce(&mut egui::Ui)) {
-    let Some(at) = ctx.data(|d| d.get_temp::<egui::Pos2>(egui::Id::new(("ide_hint_at", path)))) else { return };
-    egui::Area::new(egui::Id::new(("ide_hint", path)))
+    let Some(at) = ctx.data(|d| d.get_temp::<egui::Pos2>(egui::Id::unique(("ide_hint_at", path)))) else { return };
+    egui::Area::new(egui::Id::unique(("ide_hint", path)))
         .order(egui::Order::Foreground)
         .pivot(egui::Align2::LEFT_BOTTOM)
         .fixed_pos(at - egui::vec2(0.0, 3.0))
@@ -1743,11 +1762,13 @@ pub(super) fn naming_spot(before: &str, braces: bool) -> bool {
         if matches!(last, "var" | "const" | "func" | "class" | "signal" | "enum" | "class_name" | "for") {
             return true;
         }
-        let in_params = toks.iter().any(|t| t == "func") && toks.iter().filter(|t| *t == "(").count() > toks.iter().filter(|t| *t == ")").count();
+        let in_params =
+            toks.iter().any(|t| t == "func") && toks.iter().filter(|t| *t == "(").count() > toks.iter().filter(|t| *t == ")").count();
         return in_params && matches!(last, "(" | ",");
     }
     const NOT_TYPES: [&str; 18] = [
-        "return", "new", "case", "in", "is", "as", "else", "await", "throw", "yield", "using", "goto", "out", "ref", "typeof", "nameof", "sizeof", "default",
+        "return", "new", "case", "in", "is", "as", "else", "await", "throw", "yield", "using", "goto", "out", "ref", "typeof", "nameof",
+        "sizeof", "default",
     ];
     if matches!(last, "class" | "struct" | "interface" | "enum" | "namespace" | "signal" | "delegate") {
         return true;
@@ -1785,7 +1806,28 @@ pub(super) fn naming_spot(before: &str, braces: bool) -> bool {
     match i.checked_sub(1).map(|k| toks[k].as_str()) {
         None => true,
         Some(prev) => {
-            matches!(prev, "(" | "," | "{" | ";" | "]" | "public" | "private" | "protected" | "internal" | "static" | "const" | "readonly" | "override" | "virtual" | "partial" | "async" | "abstract" | "sealed" | "params" | "this")
+            matches!(
+                prev,
+                "(" | ","
+                    | "{"
+                    | ";"
+                    | "]"
+                    | "public"
+                    | "private"
+                    | "protected"
+                    | "internal"
+                    | "static"
+                    | "const"
+                    | "readonly"
+                    | "override"
+                    | "virtual"
+                    | "partial"
+                    | "async"
+                    | "abstract"
+                    | "sealed"
+                    | "params"
+                    | "this"
+            )
         }
     }
 }

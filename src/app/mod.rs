@@ -1,8 +1,8 @@
 pub mod backdrop;
-pub mod examples;
 pub mod hearth;
 pub mod home;
 pub mod home_guide;
+pub mod inject;
 pub mod loader;
 pub mod overview;
 pub mod shell;

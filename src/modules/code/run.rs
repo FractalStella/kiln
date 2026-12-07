@@ -1,4 +1,3 @@
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
@@ -67,7 +66,10 @@ pub fn find_csproj_for(root: &Path, file: Option<&Path>) -> Option<PathBuf> {
     }
     let mut all = Vec::new();
     shallow(root, 3, &["csproj"], &mut all);
-    let runnable = all.iter().find(|p| std::fs::read_to_string(p).is_ok_and(|t| t.contains("<OutputType>Exe") || t.contains("Microsoft.NET.Sdk.Web") || t.contains("WinExe")));
+    let runnable = all.iter().find(|p| {
+        std::fs::read_to_string(p)
+            .is_ok_and(|t| t.contains("<OutputType>Exe") || t.contains("Microsoft.NET.Sdk.Web") || t.contains("WinExe"))
+    });
     runnable.cloned().or_else(|| all.into_iter().next())
 }
 
@@ -129,7 +131,7 @@ impl Runner {
     fn command_for(plan: &Plan) -> std::process::Command {
         match crate::csharp::setup() {
             Some(s) if plan.dotnet && s.dotnet_binary() == plan.program => s.command(),
-            _ => crate::engine_command::engine_command(&plan.program),
+            _ => crate::quiet_command::quiet_command(&plan.program),
         }
     }
 
@@ -297,8 +299,6 @@ pub fn spot_in(line: &str, root: &Path) -> Option<(PathBuf, usize, usize)> {
     let path = if path.is_absolute() { path } else { root.join(path) };
     path.is_file().then(|| (path, line_no.saturating_sub(1), col.saturating_sub(1)))
 }
-
-
 
 fn shell_quote(text: &str) -> String {
     if cfg!(windows) { format!("\"{}\"", text.replace('"', "\"\"")) } else { format!("'{}'", text.replace('\'', "'\\''")) }

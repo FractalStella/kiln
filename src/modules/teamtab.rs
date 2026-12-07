@@ -74,7 +74,10 @@ impl Tab for TeamTab {
                                 self.team.me = self.team.members[at].name.clone();
                                 self.sel = at;
                                 self.error = team::set_identity(Some(&self.team.members[at])).err().unwrap_or_default();
-                                crate::tabs::notify(crate::tabs::Level::Success, format!("Connected to GitHub as {}", self.team.members[at].name));
+                                crate::tabs::notify(
+                                    crate::tabs::Level::Success,
+                                    format!("Connected to GitHub as {}", self.team.members[at].name),
+                                );
                             }
                             for p in people {
                                 self.team.add(p);
@@ -109,7 +112,7 @@ impl Tab for TeamTab {
                 self.error = team::store(&self.team).err().unwrap_or_default();
             }
             if rename {
-                ui.ctx().memory_mut(|m| m.request_focus(egui::Id::new(("team_field", "Name"))));
+                ui.ctx().memory_mut(|m| m.request_focus(egui::Id::unique(("team_field", "Name"))));
             }
         }
         let before = self.team.clone();
@@ -141,9 +144,7 @@ impl Tab for TeamTab {
                         from_github = true;
                     }
                 });
-                if !known_me
-                    && theme::quiet_button(ui, "Use my git name", "Uses the name and e-mail your commits already have").clicked()
-                {
+                if !known_me && theme::quiet_button(ui, "Use my git name", "Uses the name and e-mail your commits already have").clicked() {
                     add_me = true;
                 }
                 if earlier && theme::quiet_button(ui, "Bring my earlier list", "Copies the people you saved before").clicked() {
@@ -159,10 +160,10 @@ impl Tab for TeamTab {
                 }
             },
         );
-        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("team_add"))).is_some() {
+        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("team_add"))).is_some() {
             add = true;
         }
-        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("team_github"))).is_some() {
+        if ui.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique("team_github"))).is_some() {
             if slug.is_some() {
                 from_github = true;
             } else {
@@ -247,13 +248,23 @@ impl Tab for TeamTab {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 let Some(m) = self.team.members.get_mut(self.sel) else {
                     let r = ui.max_rect();
-                    let shown = if self.slug.1.is_some() { &["Add people from GitHub", "Add person"][..] } else { &["Connect GitHub", "Add person"][..] };
-                    match theme::empty_state(ui, r, "Nobody here yet", "Add yourself and your teammates so cards, commits and files show whose work they are.", shown) {
+                    let shown = if self.slug.1.is_some() {
+                        &["Add people from GitHub", "Add person"][..]
+                    } else {
+                        &["Connect GitHub", "Add person"][..]
+                    };
+                    match theme::empty_state(
+                        ui,
+                        r,
+                        "Nobody here yet",
+                        "Add yourself and your teammates so cards, commits and files show whose work they are.",
+                        shown,
+                    ) {
                         Some(0) => {
-                            ui.data_mut(|d| d.insert_temp(egui::Id::new("team_github"), true));
+                            ui.data_mut(|d| d.insert_temp(egui::Id::unique("team_github"), true));
                         }
                         Some(_) => {
-                            ui.data_mut(|d| d.insert_temp(egui::Id::new("team_add"), true));
+                            ui.data_mut(|d| d.insert_temp(egui::Id::unique("team_add"), true));
                         }
                         None => {}
                     }
@@ -269,7 +280,10 @@ impl Tab for TeamTab {
                     ] {
                         ui.label(egui::RichText::new(label).color(theme::BONE2));
                         ui.add(
-                            egui::TextEdit::singleline(value).id(egui::Id::new(("team_field", label))).hint_text(hint).desired_width(320.0),
+                            egui::TextEdit::singleline(value)
+                                .id(egui::Id::unique(("team_field", label)))
+                                .hint_text(hint)
+                                .desired_width(320.0),
                         );
                         ui.end_row();
                     }
@@ -317,7 +331,7 @@ impl Tab for TeamTab {
                 if !m.name.trim().is_empty()
                     && let Some(folder) = crate::workspace::current_folder()
                 {
-                    let id = egui::Id::new(("team_work", &folder));
+                    let id = egui::Id::unique(("team_work", &folder));
                     let now = ui.input(|i| i.time);
                     type Slot = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<crate::overview::Data>>>>;
                     let mut held: (f64, Slot, std::sync::Arc<crate::overview::Data>) =
@@ -357,7 +371,10 @@ impl Tab for TeamTab {
                             git.commits.iter().filter(|c| crate::overview::mine(&person, &c.who, &c.email)).collect();
                         theme::section(ui, &format!("{whose} recent commits: {}", own.len()));
                         if own.is_empty() && m.email.trim().is_empty() {
-                            ui.label(egui::RichText::new("Add the e-mail their commits use, or Connect GitHub, to match their commits.").color(theme::BONE3));
+                            ui.label(
+                                egui::RichText::new("Add the e-mail their commits use, or Connect GitHub, to match their commits.")
+                                    .color(theme::BONE3),
+                            );
                         }
                         for c in own.iter().take(10) {
                             ui.label(format!("• {}", c.summary));

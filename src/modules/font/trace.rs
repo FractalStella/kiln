@@ -90,10 +90,6 @@ pub fn relax(p: &[P]) -> Vec<P> {
         .collect()
 }
 
-fn seg_dist(p: P, a: P, b: P) -> f32 {
-    crate::geom::segment_distance(p, a, b)
-}
-
 pub fn simplify(p: &[P], tol: f32) -> Vec<P> {
     let n = p.len();
     if n < 4 {
@@ -117,7 +113,7 @@ pub fn simplify(p: &[P], tol: f32) -> Vec<P> {
         }
         let (mut worst, mut wd) = (a, 0.0f32);
         for k in a + 1..b {
-            let d = seg_dist(at(k), at(a), at(b));
+            let d = crate::util::geom::segment_distance(at(k), at(a), at(b));
             if d > wd {
                 wd = d;
                 worst = k;

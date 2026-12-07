@@ -212,7 +212,7 @@ pub struct Brick<'a> {
 /// One fired brick: the choice tile used on Home, as a reusable widget. Returns the response; `selected` lights the ember edge.
 pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 62.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, b.title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, b.title));
     let (hot, down) = (resp.hovered(), resp.is_pointer_button_down_on());
     let p = ui.painter();
     bevel(p, rect, 9.0, hot, down);
@@ -331,17 +331,11 @@ pub fn slab_fold<R>(
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<R> {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, title));
     let p = ui.painter();
     bevel(p, rect, 10.0, resp.hovered(), false);
     well(p, Rect::from_min_size(rect.left_top() + vec2(14.0, 9.0), vec2(26.0, 26.0)), icon_id, EMBER_HI);
-    p.text(
-        pos2(rect.left() + 52.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        title,
-        FontId::new(16.0, theme::display()),
-        BONE,
-    );
+    p.text(pos2(rect.left() + 52.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(16.0, theme::display()), BONE);
     theme::glyph(
         p,
         if *open { "down" } else { "right" },
@@ -495,6 +489,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
         .stroke(Stroke::new(1.0, Color32::from_black_alpha(140)))
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
+            // A stroked Frame adds its border and margins to set_width: subtract them, or the box overflows narrow panels.
             ui.set_width((w - 30.0).max(80.0));
             ui.horizontal_top(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
@@ -517,7 +512,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
 pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -> Response {
     let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 22.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
     p.rect_filled(
         r,
@@ -553,13 +548,32 @@ pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -
 pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
     let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
-    p.rect_filled(r, 13.0, if selected { a(tint, 40) } else if resp.hovered() { INK3 } else { INK2 });
+    p.rect_filled(
+        r,
+        13.0,
+        if selected {
+            a(tint, 40)
+        } else if resp.hovered() {
+            INK3
+        } else {
+            INK2
+        },
+    );
     p.rect_stroke(
         r,
         13.0,
-        Stroke::new(1.0, if selected { a(tint, 190) } else if resp.hovered() { a(tint, 90) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }),
+        Stroke::new(
+            1.0,
+            if selected {
+                a(tint, 190)
+            } else if resp.hovered() {
+                a(tint, 90)
+            } else {
+                Color32::from_rgba_unmultiplied(255, 236, 220, 16)
+            },
+        ),
         StrokeKind::Inside,
     );
     theme::glyph(p, glyph_id, pos2(r.left() + 16.0, r.center().y), if selected { tint } else { a(tint, 200) });

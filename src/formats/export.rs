@@ -24,11 +24,10 @@ mod godot_out;
 use godot_out::*;
 pub use godot_out::{
     KILN_FX_SCRIPT, RIG_IMPORT_SCRIPT, glb_has_fx, glb_needs_script, godot_scene, refresh_fx_scripts, res_path, rig_import_file, sfx_files,
-    unity_model_doc,
 };
 
 fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
-    Ok(crate::util::png_rgba(w, h, rgba)?)
+    Ok(crate::util::imgfmt::png_small(w, h, rgba)?)
 }
 
 struct Bin {
@@ -198,7 +197,7 @@ pub fn glb_plain(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, 
     glb_for(g, doc, ppu, cutout, false)
 }
 
-use crate::util::crc32;
+use crc32fast::hash as crc32;
 
 #[cfg(test)]
 #[path = "../../tests/unit/formats/export/deform_godot.rs"]

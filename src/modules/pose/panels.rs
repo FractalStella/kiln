@@ -55,7 +55,7 @@ impl Pose {
             let font = egui::FontId::proportional(13.0);
             let shown = theme::elide(ui.painter(), name, &font, r.width() - 30.0, false);
             ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
-            resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
             resp.on_hover_text(name).on_hover_cursor(egui::CursorIcon::Grab)
         };
         theme::section(ui, "Add a figure");
@@ -85,7 +85,7 @@ impl Pose {
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
         else if crate::theme::btn(ui, "Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend (.blend is read through Blender). It should stand in a T- or A-pose").clicked() {
             fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend"])); }
-        if !crate::blender::ready() {
+        if !crate::platform::blender::ready() {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(".blend figures need Blender. .glb, .gltf and .obj work without it.").small().color(theme::BONE3),
@@ -93,7 +93,7 @@ impl Pose {
                 .wrap(),
             );
             if ui.small_button("Set up Blender…").clicked() {
-                crate::blender::ui::ask("Opening a .blend figure");
+                crate::platform::blender::ui::ask("Opening a .blend figure");
             }
         }
         theme::section(ui, "Add a prop");
@@ -244,7 +244,9 @@ impl Pose {
                                     .hint_text("name this pose")
                                     .desired_width(ui.available_width() - 60.0),
                             );
-                            if crate::theme::btn(ui, "Save").on_hover_text("Keep this pose for any figure").clicked() && !st.name.trim().is_empty() {
+                            if crate::theme::btn(ui, "Save").on_hover_text("Keep this pose for any figure").clicked()
+                                && !st.name.trim().is_empty()
+                            {
                                 let mut v = p.pose.clone();
                                 v.resize(17, [0.0; 3]);
                                 st.poses.insert(st.name.trim().to_string(), v);
@@ -711,7 +713,7 @@ impl Pose {
                 theme::section(ui, "Scene");
                 row(ui, "Name", |ui| {
                     ui.add(
-                        egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("pose_name")).desired_width(ui.available_width() - 8.0),
+                        egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("pose_name")).desired_width(ui.available_width() - 8.0),
                     );
                 });
                 row(ui, "Set", |ui| {

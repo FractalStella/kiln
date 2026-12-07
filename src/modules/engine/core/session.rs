@@ -137,6 +137,7 @@ impl Engine {
         if m == "save" {
             self.xf.x.self_write_at = Instant::now();
         }
+        // Any other call wakes the engine to draw for a few frames; these background polls must not, or it never idles.
         if !matches!(
             k,
             Rk::Handles
@@ -198,6 +199,7 @@ impl Engine {
         );
     }
 
+    // Use this for node-type data, not props_cls: at that moment props_cls is still the previously selected node's class.
     pub(super) fn sel_class(&self) -> String {
         self.scene.as_ref().and_then(|s| find(&s.tree, &self.sel)).and_then(|n| n["c"].as_str()).unwrap_or("").to_string()
     }
@@ -228,6 +230,13 @@ impl Engine {
         let (tx, rx) = mpsc::channel();
         let c = ctx.clone();
         self.starting = Some(rx);
+        // The engine still starts, so the progress text stays; the mismatch is a separate warning.
+        if crate::modules::engine::engine_out_of_date(&bin) {
+            notify(
+                Level::Warn,
+                "This engine was made for another Kiln version, so some tools may not work. Download the latest engine from the Kiln releases page.",
+            );
+        }
         self.status = "Importing the project and warming up the kiln…".into();
         self.sent_size = (0, 0);
         std::thread::spawn(move || {
@@ -307,7 +316,7 @@ impl Engine {
         let file: PathBuf = root.join("project.godot");
         let Ok(text) = std::fs::read_to_string(&file) else { return };
         let next: String = pcfg::set(&text, "application/run/main_scene", &format!("\"{res}\""));
-        match crate::util::save_file(&file, next) {
+        match crate::util::files::save_file(&file, next) {
             Ok(_) => notify(Level::Success, format!("{} is now the main scene", res.trim_start_matches("res://"))),
             Err(e) => notify(Level::Error, format!("Could not save project.godot: {e}")),
         }

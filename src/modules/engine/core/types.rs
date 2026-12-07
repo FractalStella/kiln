@@ -74,7 +74,7 @@ pub(super) struct Scene {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct PropItem {
+pub(crate) struct PropItem {
     pub(super) n: String,
     pub(super) t: i64,
     pub(super) h: i64,

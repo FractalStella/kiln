@@ -42,6 +42,8 @@ fn quoted(label: &str, text: &str) -> String {
     out
 }
 
+// Only the tests use this.
+#[cfg(test)]
 pub(super) fn to_po(lang: &str, source: &BTreeMap<String, String>, table: &BTreeMap<String, String>, template: bool) -> String {
     to_po_notes(lang, source, table, template, &BTreeMap::new())
 }

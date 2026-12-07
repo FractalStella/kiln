@@ -9,7 +9,14 @@ impl Engine {
         thread_local! {
             static RECENT: std::cell::RefCell<Option<(Instant, usize, Option<PathBuf>, Vec<PathBuf>)>> = const { std::cell::RefCell::new(None) };
         }
-        if let Some(list) = RECENT.with(|c| c.borrow().as_ref().filter(|(at, n, project, _)| *n == self.files.len() && *project == self.project() && at.elapsed() < Duration::from_millis(1500)).map(|e| e.3.clone())) {
+        if let Some(list) = RECENT.with(|c| {
+            c.borrow()
+                .as_ref()
+                .filter(|(at, n, project, _)| {
+                    *n == self.files.len() && *project == self.project() && at.elapsed() < Duration::from_millis(1500)
+                })
+                .map(|e| e.3.clone())
+        }) {
             return list;
         }
         let list = self.recent_scenes_from_disk();

@@ -11,10 +11,11 @@ mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    ACTION_FILL, PLAY_FILL, STOP_FILL, CARD, CARD_HOVER, CARD_SEL, DANGER, EXPORT_WIDTH, FRAME, GOLD, PANEL_BG, SUCCESS, WARN, WELL, a_ember, accent, bar_row,
-    color_rgb, color_rgba, danger, destroys, disclosure, drag_value, export_window, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, main_button,
-    more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent, slider, sub_menu, stretch_symbol, stretch_button,
-    small, tool_button, top_bar, tinted_icon_button, glyph_tint, infer_glyph, menu_item, editor_entry, btn, btn_any, btn_wide, chip_toggle,
+    ACTION_FILL, CARD, CARD_HOVER, CARD_SEL, DANGER, EXPORT_WIDTH, FRAME, GOLD, PANEL_BG, PLAY_FILL, STOP_FILL, SUCCESS, WARN, WELL,
+    a_ember, accent, bar_row, btn, btn_any, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value,
+    editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, infer_glyph, main_button,
+    menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent,
+    slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
 };
 mod chrome;
 #[allow(unused_imports)]
@@ -24,18 +25,20 @@ pub use chrome::{
     scrollbar, set_heat, window_heat,
 };
 mod textcheck;
+#[cfg(test)]
+pub use textcheck::text_overlaps;
 #[allow(unused_imports)]
 use textcheck::*;
 pub use textcheck::{elide, text_fit};
 #[cfg(test)]
-pub use textcheck::{long_text, run_headless, small_text, text_cropped, text_overlaps, uncovered};
+pub use textcheck::{long_text, run_headless, small_text, text_cropped, uncovered};
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
 pub use spacing::{DENSITIES, density, set_density};
 pub use spacing::{
-    GAP, LABEL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules, row, sbtn, sbtn_on,
-    spacing_rules, submitted, pressed_outside_windows,
+    GAP, LABEL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules, pressed_outside_windows,
+    row, sbtn, sbtn_on, spacing_rules, submitted,
 };
 
 pub const DEEP: Color32 = Color32::from_rgb(11, 8, 8);
@@ -91,7 +94,11 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
                         primary_button(ui, "", b, "").clicked()
                     } else {
                         let g = infer_glyph(b);
-                        if g.is_empty() { ui.add(egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked() } else { quiet_button(ui, b, "").clicked() }
+                        if g.is_empty() {
+                            ui.add(egui::Button::new(egui::RichText::new(*b).strong()).min_size(vec2(0.0, 30.0))).clicked()
+                        } else {
+                            quiet_button(ui, b, "").clicked()
+                        }
                     };
                     if clicked {
                         out = Some(i);
@@ -344,7 +351,13 @@ pub fn terminal(ui: &mut egui::Ui, id: &str, lines: &[String], height: f32) {
         ui.set_width(ui.available_width());
         egui::ScrollArea::vertical().id_salt(id).max_height(height).stick_to_bottom(true).auto_shrink([false, true]).show(ui, |ui| {
             for line in lines.iter().rev().take(300).rev() {
-                let colour = if line.starts_with("fatal") { DANGER } else if line.starts_with('$') { EMBER_HI } else { BONE2 };
+                let colour = if line.starts_with("fatal") {
+                    DANGER
+                } else if line.starts_with('$') {
+                    EMBER_HI
+                } else {
+                    BONE2
+                };
                 ui.add(egui::Label::new(egui::RichText::new(line).monospace().size(12.0).color(colour)).wrap());
             }
         });

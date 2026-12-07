@@ -170,7 +170,7 @@ impl Engine {
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         let updated: String = ini_set(&text, section, key, if on { "true" } else { "false" });
         if updated != text {
-            let _ = crate::util::save_file(&path, updated);
+            let _ = crate::util::files::save_file(&path, updated);
             notify(Level::Info, "Saved. Restart the engine to use it.");
         }
     }

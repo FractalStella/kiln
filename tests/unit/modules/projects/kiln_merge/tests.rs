@@ -91,7 +91,7 @@ fn counters_take_the_larger_number() {
 }
 
 fn png(px: &[u8]) -> Vec<u8> {
-    crate::project::png(2, 1, px, image::ExtendedColorType::Rgba8).unwrap()
+    crate::imgfmt::png(2, 1, px, image::ExtendedColorType::Rgba8).unwrap()
 }
 
 #[test]
@@ -100,16 +100,25 @@ fn two_painters_on_one_layer_keep_both_strokes() {
     let mine = png(&[255, 0, 0, 255, 0, 0, 0, 255]);
     let theirs = png(&[0, 0, 0, 255, 0, 0, 255, 255]);
     let (out, r) = merge_file("l.png", Some(&base), &mine, &theirs).unwrap();
-    assert_eq!(crate::project::decode_rgba(&out).unwrap().2, vec![255, 0, 0, 255, 0, 0, 255, 255]);
+    assert_eq!(crate::imgfmt::decode_rgba(&out).unwrap().2, vec![255, 0, 0, 255, 0, 0, 255, 255]);
     assert!(r.both_changed.is_empty());
 }
 
 #[test]
 fn new_pictures_with_the_same_number_are_renumbered_with_their_links() {
     let doc = |name: &str| json!({"images": [{"id": 1, "name": "base"}, {"id": 2, "name": name}], "characters": [{"id": format!("c-{name}"), "portraits": [{"name": "neutral", "tex": 2}]}]});
-    let base = zip(&[("d/doc.json".into(), serde_json::to_vec(&json!({"images": [{"id": 1, "name": "base"}], "characters": []})).unwrap()), ("d/img/1.png".into(), b"base".to_vec())]).unwrap();
+    let base = zip(&[
+        ("d/doc.json".into(), serde_json::to_vec(&json!({"images": [{"id": 1, "name": "base"}], "characters": []})).unwrap()),
+        ("d/img/1.png".into(), b"base".to_vec()),
+    ])
+    .unwrap();
     let side = |name: &str, px: &[u8]| {
-        zip(&[("d/doc.json".into(), serde_json::to_vec(&doc(name)).unwrap()), ("d/img/1.png".into(), b"base".to_vec()), ("d/img/2.png".into(), px.to_vec())]).unwrap()
+        zip(&[
+            ("d/doc.json".into(), serde_json::to_vec(&doc(name)).unwrap()),
+            ("d/img/1.png".into(), b"base".to_vec()),
+            ("d/img/2.png".into(), px.to_vec()),
+        ])
+        .unwrap()
     };
     let (out, _) = merge_file("s.kstory", Some(&base), &side("mine", b"MINE"), &side("theirs", b"THEIRS")).unwrap();
     let e = unzip(&out).unwrap();

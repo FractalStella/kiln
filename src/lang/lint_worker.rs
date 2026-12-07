@@ -7,7 +7,8 @@ use std::{
     time::Duration,
 };
 
-const SERVER_SCRIPT: &str = include_str!("../../assets/engine/kiln_lint_server.gd");
+// A headless engine answering lint requests as JSON lines on stdin (replies prefixed \u0001LINT on stdout). Godot returns numbers as floats, so ids are compared as floats; an empty stdin read means end of input.
+const SERVER_SCRIPT: &str = include_str!("../../engine/tools/kiln_lint_server.gd");
 const MARKER: &str = "\u{1}LINT ";
 
 pub struct LintWorker {
@@ -38,7 +39,7 @@ impl LintWorker {
     pub fn start(engine: &Path, project: &Path) -> Result<LintWorker, String> {
         let script: PathBuf = std::env::temp_dir().join(format!("kiln-lint-server-{}.gd", std::process::id()));
         std::fs::write(&script, SERVER_SCRIPT).map_err(|error| format!("Could not write the check script: {error}"))?;
-        let mut child: Child = crate::engine_command::engine_command(engine)
+        let mut child: Child = crate::quiet_command::quiet_command(engine)
             .args(["--headless", "--path"])
             .arg(project)
             .arg("-s")

@@ -148,6 +148,7 @@ impl Engine {
         self.playing && self.xf.x.game.dock
     }
 
+    // A real second window: egui_kittest's embedded viewports do not behave like one, so this cannot be tested windowless.
     pub(super) fn game_window(&mut self, ctx: &egui::Context, acts: &mut Vec<Act>) {
         if !(self.game_active() && self.xf.x.game.popped) {
             return;
@@ -317,7 +318,7 @@ impl Engine {
             if let Some(frame) = host.game_frame() {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 if let Ok(path) = std::env::var("KILN_DUMP_GAME") {
-                    if let Ok(bytes) = crate::project::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) {
+                    if let Ok(bytes) = crate::imgfmt::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) {
                         let _ = std::fs::write(path, bytes);
                     }
                 }
@@ -352,8 +353,20 @@ impl Engine {
                 painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
                 let c = response.rect.center();
                 let place = format!("{}:{}", top.0.trim_start_matches("res://"), top.1);
-                painter.text(c + vec2(0.0, -14.0), egui::Align2::CENTER_CENTER, "Stopped at a breakpoint", egui::FontId::new(22.0, theme::semibold()), theme::BONE);
-                painter.text(c + vec2(0.0, 14.0), egui::Align2::CENTER_CENTER, format!("{place} - the game starts when you continue"), egui::FontId::proportional(13.0), theme::BONE2);
+                painter.text(
+                    c + vec2(0.0, -14.0),
+                    egui::Align2::CENTER_CENTER,
+                    "Stopped at a breakpoint",
+                    egui::FontId::new(22.0, theme::semibold()),
+                    theme::BONE,
+                );
+                painter.text(
+                    c + vec2(0.0, 14.0),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{place} - the game starts when you continue"),
+                    egui::FontId::proportional(13.0),
+                    theme::BONE2,
+                );
                 return;
             }
             boot_screen(&painter, response.rect, ctx.input(|i| i.time), &name, waited.as_secs());
@@ -497,7 +510,7 @@ impl Engine {
                     let ppp: f32 = ctx.pixels_per_point();
                     let top_left: Pos2 = pointer - vec2(hx, hy) / ppp;
                     let rect: Rect = Rect::from_min_size(top_left, vec2(w as f32, h as f32) / ppp);
-                    ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("game_cursor"))).image(
+                    ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("game_cursor"))).image(
                         texture.id(),
                         rect,
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
@@ -719,7 +732,7 @@ impl Engine {
 }
 
 pub fn game_pane_id() -> egui::Id {
-    egui::Id::new("kiln_game_pane")
+    egui::Id::unique("kiln_game_pane")
 }
 
 const MODIFIER_KEYS: [(i64, i32); 3] = [(4194325, 1), (4194326, 2), (4194328, 4)];
@@ -747,6 +760,7 @@ pub fn wheel_ticks(unit: egui::MouseWheelUnit, amount: f32) -> f32 {
     }
 }
 
+/// A real keyboard sends a Key event and then a Text event for the same press; the text is folded into the key press here.
 pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
     let mut out: Vec<KeyOut> = vec![];
     let mut index: usize = 0;

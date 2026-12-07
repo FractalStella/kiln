@@ -96,7 +96,7 @@ impl Engine {
         painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
         for (index, (name, want_flat)) in [("3D", false), ("2D", true)].iter().enumerate() {
             let button: Rect = Rect::from_min_size(pill.min + vec2(4.0 + index as f32 * 56.0, 3.0), vec2(54.0, 24.0));
-            let response: egui::Response = ui.interact(button, egui::Id::new(("viewmode", index)), egui::Sense::click());
+            let response: egui::Response = ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click());
             let active: bool = self.xf.mode2d == *want_flat;
             if active {
                 painter.rect_filled(button, 12.0, theme::EMBER_DIM);
@@ -118,17 +118,15 @@ impl Engine {
     }
 
     fn view_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
-        let button: Rect = Rect::from_min_size(
-            pos2(area.center().x + 28.0, area.top() + 9.0),
-            vec2(84.0, 30.0),
-        );
+        let button: Rect = Rect::from_min_size(pos2(area.center().x + 28.0, area.top() + 9.0), vec2(84.0, 30.0));
         let selected_is_camera: bool = is3d && self.sel_class() == "Camera3D";
         let selected: String = self.sel.clone();
         let current_cam: [f32; 6] = self.cam3;
         let mut recall: Option<[f32; 6]> = None;
         let mut remove: Option<usize> = None;
         let mut save_view: bool = false;
-        let view_resp = toolbar_menu_icon(ui, button, "eye", Color32::from_rgb(235, 190, 90), "View: grid, gizmos, statistics, saved views and more");
+        let view_resp =
+            toolbar_menu_icon(ui, button, "eye", Color32::from_rgb(235, 190, 90), "View: grid, gizmos, statistics, saved views and more");
         egui::Popup::menu(&view_resp).show(|ui| {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
@@ -376,11 +374,15 @@ impl Engine {
         let flat_rulers: bool = !is3d && self.xf.nav.rulers;
         let bar_top: f32 = area.top() + if flat_rulers { grid2d::RULER_HEIGHT } else { 0.0 };
         let (_, rail_right): (f32, f32) = self.toolbar(ui, area, bar_top, is3d);
-        let pill_id = egui::Id::new("view_pill_width");
+        let pill_id = egui::Id::unique("view_pill_width");
         let last_width: f32 = ctx.data(|d| d.get_temp::<f32>(pill_id)).unwrap_or(330.0);
         let start: f32 = (area.center().x - last_width / 2.0).min(area.right() - last_width - 8.0).max(rail_right + 12.0);
         let pill_at = painter.add(egui::Shape::Noop);
-        ui.interact(Rect::from_min_size(pos2(start, bar_top + 3.0), vec2(last_width, 40.0)), egui::Id::new("view_pill_bg"), egui::Sense::click_and_drag());
+        ui.interact(
+            Rect::from_min_size(pos2(start, bar_top + 3.0), vec2(last_width, 40.0)),
+            egui::Id::unique("view_pill_bg"),
+            egui::Sense::click_and_drag(),
+        );
         let mut x: f32 = start + 8.0;
         let at = |cx: f32| Rect::from_min_max(pos2(cx - 1.0, bar_top), pos2(cx + 1.0, bar_top + 10.0));
         if scene3 {
@@ -416,16 +418,19 @@ impl Engine {
             let under: Vec<String> = self.xf.x.arrange.under_mouse.clone();
             if !under.is_empty() {
                 let mut chosen: Option<String> = None;
-                let shown = egui::Area::new(egui::Id::new("list_select_popup")).order(egui::Order::Foreground).fixed_pos(at + vec2(8.0, 8.0)).show(ctx, |ui| {
-                    egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        ui.label(RichText::new("Nodes under the pointer").size(11.0).color(theme::BONE3));
-                        for path in &under {
-                            if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
-                                chosen = Some(path.clone());
+                let shown = egui::Area::new(egui::Id::unique("list_select_popup"))
+                    .order(egui::Order::Foreground)
+                    .fixed_pos(at + vec2(8.0, 8.0))
+                    .show(ctx, |ui| {
+                        egui::Frame::popup(ui.style()).show(ui, |ui| {
+                            ui.label(RichText::new("Nodes under the pointer").size(11.0).color(theme::BONE3));
+                            for path in &under {
+                                if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
+                                    chosen = Some(path.clone());
+                                }
                             }
-                        }
+                        });
                     });
-                });
                 let outside: bool = ctx.input(|i| i.pointer.primary_pressed()) && !shown.response.hovered() && !resp.hovered();
                 if let Some(path) = chosen {
                     self.xf.x.arrange.list_at = None;
@@ -495,7 +500,6 @@ impl Engine {
     }
 }
 
-
 fn tint(name: &str) -> Color32 {
     match name {
         "select" | "list" | "local" => Color32::from_rgb(125, 170, 255),
@@ -516,12 +520,18 @@ fn small_glyph(p: &egui::Painter, c: Pos2, name: &str, col: Color32) {
         "lock" => {
             p.rect_filled(sq(c + vec2(0.0, 3.0), 12.0, 9.0), 1.5, col);
             let top = c + vec2(0.0, -2.0);
-            p.add(egui::Shape::line(vec![top + vec2(-4.0, 0.0), top + vec2(-4.0, -4.0), top + vec2(0.0, -7.0), top + vec2(4.0, -4.0), top + vec2(4.0, 0.0)], st));
+            p.add(egui::Shape::line(
+                vec![top + vec2(-4.0, 0.0), top + vec2(-4.0, -4.0), top + vec2(0.0, -7.0), top + vec2(4.0, -4.0), top + vec2(4.0, 0.0)],
+                st,
+            ));
         }
         "unlock" => {
             p.rect_stroke(sq(c + vec2(0.0, 3.0), 12.0, 9.0), 1.5, st, egui::StrokeKind::Middle);
             let top = c + vec2(0.0, -2.0);
-            p.add(egui::Shape::line(vec![top + vec2(1.0, 0.0), top + vec2(1.0, -4.0), top + vec2(5.0, -7.0), top + vec2(9.0, -4.0), top + vec2(9.0, -2.0)], st));
+            p.add(egui::Shape::line(
+                vec![top + vec2(1.0, 0.0), top + vec2(1.0, -4.0), top + vec2(5.0, -7.0), top + vec2(9.0, -4.0), top + vec2(9.0, -2.0)],
+                st,
+            ));
         }
         "group" | "ungroup" => {
             let gap = if name == "group" { 0.0 } else { 3.0 };
@@ -538,7 +548,17 @@ fn small_glyph(p: &egui::Painter, c: Pos2, name: &str, col: Color32) {
             }
         }
         "smart" => {
-            p.add(egui::Shape::line(vec![c + vec2(-6.0, -8.0), c + vec2(-6.0, 2.0), c + vec2(-3.0, 7.0), c + vec2(3.0, 7.0), c + vec2(6.0, 2.0), c + vec2(6.0, -8.0)], st));
+            p.add(egui::Shape::line(
+                vec![
+                    c + vec2(-6.0, -8.0),
+                    c + vec2(-6.0, 2.0),
+                    c + vec2(-3.0, 7.0),
+                    c + vec2(3.0, 7.0),
+                    c + vec2(6.0, 2.0),
+                    c + vec2(6.0, -8.0),
+                ],
+                st,
+            ));
             p.line_segment([c + vec2(-6.0, -4.0), c + vec2(-2.0, -4.0)], st);
             p.line_segment([c + vec2(2.0, -4.0), c + vec2(6.0, -4.0)], st);
         }
@@ -609,7 +629,7 @@ impl Engine {
         let bg_at: egui::layers::ShapeIdx = painter.add(egui::Shape::Noop);
         painter.set(bg_at, egui::Shape::rect_filled(rail, 10.0, theme::INK0));
         painter.add(egui::Shape::rect_stroke(rail, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside));
-        ui.interact(rail, egui::Id::new("view_rail_bg"), egui::Sense::click_and_drag());
+        ui.interact(rail, egui::Id::unique("view_rail_bg"), egui::Sense::click_and_drag());
         let mut x: (f32, f32) = (edge + 7.0, y0);
         let step = move |at: &mut (f32, f32)| {
             at.1 += 34.0;
@@ -621,28 +641,40 @@ impl Engine {
         let one = |ui: &mut egui::Ui, x: &mut (f32, f32), id: &str, name: &str, on: bool, enabled: bool, tip: &str| -> bool {
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
             step(x);
-            let response: egui::Response = ui.interact(rect, egui::Id::new(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+            let response: egui::Response =
+                ui.interact(rect, egui::Id::unique(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
             let p: &egui::Painter = ui.painter();
             if on {
                 p.rect_filled(rect, 7.0, theme::EMBER_DIM);
             } else if response.hovered() && enabled {
                 p.rect_filled(rect, 7.0, theme::INK2);
             }
-            let col: Color32 = if !enabled { theme::BONE3.gamma_multiply(0.5) } else if on { tint(name) } else { tint(name).gamma_multiply(0.8) };
+            let col: Color32 = if !enabled {
+                theme::BONE3.gamma_multiply(0.5)
+            } else if on {
+                tint(name)
+            } else {
+                tint(name).gamma_multiply(0.8)
+            };
             small_glyph(p, rect.center(), name, col);
             response.on_hover_text(tip).clicked() && enabled
         };
         for index in 0..5usize {
             let active: bool = self.xf.tool == index as u8;
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
-            let response: egui::Response = ui.interact(rect, egui::Id::new(("tool", index)), egui::Sense::click());
+            let response: egui::Response = ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click());
             if active {
                 painter.rect_filled(rect, 7.0, theme::EMBER_DIM);
             } else if response.hovered() {
                 painter.rect_filled(rect, 7.0, theme::INK2);
             }
             let key: &str = ["select", "move", "rotate", "scale", "rect"][index];
-            tool_glyph(&painter, rect.center(), index, if active && !self.xf.x.arrange.pan_mode { tint(key) } else { tint(key).gamma_multiply(0.75) });
+            tool_glyph(
+                &painter,
+                rect.center(),
+                index,
+                if active && !self.xf.x.arrange.pan_mode { tint(key) } else { tint(key).gamma_multiply(0.75) },
+            );
             if response.on_hover_text(TOOL_NAMES[index]).clicked() {
                 self.xf.tool = index as u8;
                 self.xf.x.arrange.pan_mode = false;
@@ -650,7 +682,15 @@ impl Engine {
             step(&mut x);
         }
         let pan_on: bool = self.xf.x.arrange.pan_mode;
-        if one(ui, &mut x, "pan", "pan", pan_on, true, "Pan tool: drag with the left button to move the view (the middle button always does)") {
+        if one(
+            ui,
+            &mut x,
+            "pan",
+            "pan",
+            pan_on,
+            true,
+            "Pan tool: drag with the left button to move the view (the middle button always does)",
+        ) {
             self.xf.x.arrange.pan_mode = !self.xf.x.arrange.pan_mode;
         }
         let list_on: bool = self.xf.x.arrange.list_select;
@@ -726,7 +766,9 @@ impl Engine {
             sep(&mut x);
             let flags: Vec<(&str, i64)> = [("size_flags_horizontal", 0), ("size_flags_vertical", 1)]
                 .iter()
-                .map(|(prop, k)| (*prop, self.props.iter().find(|i| i.n == *prop).and_then(|i| i.s.trim().parse::<i64>().ok()).unwrap_or(-(1 + *k))))
+                .map(|(prop, k)| {
+                    (*prop, self.props.iter().find(|i| i.n == *prop).and_then(|i| i.s.trim().parse::<i64>().ok()).unwrap_or(-(1 + *k)))
+                })
                 .collect();
             icon_popup(ui, x, y, "anchor", blue, "Layout: where this node sticks to its parent and how it grows", |ui| {
                 ui.label(RichText::new("Stick to the parent").size(12.0).color(theme::BONE3));
@@ -782,9 +824,25 @@ impl Engine {
                             let on = current >= 0 && current & bit != 0;
                             let (rect, resp) = ui.allocate_exact_size(vec2(52.0, 26.0), egui::Sense::click());
                             let p = ui.painter();
-                            p.rect_filled(rect, 13.0, if on { theme::a(col, 90) } else if resp.hovered() { theme::a(col, 36) } else { theme::INK1 });
+                            p.rect_filled(
+                                rect,
+                                13.0,
+                                if on {
+                                    theme::a(col, 90)
+                                } else if resp.hovered() {
+                                    theme::a(col, 36)
+                                } else {
+                                    theme::INK1
+                                },
+                            );
                             p.rect_stroke(rect, 13.0, Stroke::new(1.0, theme::a(col, if on { 220 } else { 80 })), egui::StrokeKind::Inside);
-                            p.text(rect.center(), egui::Align2::CENTER_CENTER, label, egui::FontId::new(11.0, theme::semibold()), if on { theme::BONE } else { col });
+                            p.text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                label,
+                                egui::FontId::new(11.0, theme::semibold()),
+                                if on { theme::BONE } else { col },
+                            );
                             if resp.on_hover_text(tip).clicked() && current >= 0 {
                                 later.push(Act::SetProp(prop.into(), (if on { current & !bit } else { current | bit }).to_string()));
                             }
@@ -809,7 +867,9 @@ impl Engine {
                     }
                 }
                 ui.separator();
-                if theme::icon_text_button(ui, "inset", "Outline mesh", false, "A slightly bigger copy next to this mesh: an outline look").clicked() {
+                if theme::icon_text_button(ui, "inset", "Outline mesh", false, "A slightly bigger copy next to this mesh: an outline look")
+                    .clicked()
+                {
                     later.push(Act::Call("mesh_outline", json!([sel.clone(), 0.05]), Rk::Mut));
                     ui.close();
                 }
@@ -819,7 +879,15 @@ impl Engine {
         if super::kinds::is_a(&class, "Sprite2D") && x + 48.0 < right {
             sep(&mut x);
             icon_popup(ui, x, y, "collider", pink, "Sprite: make a collider from the picture", |ui| {
-                if theme::icon_text_button(ui, "collider", "Outline collider", false, "A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
+                if theme::icon_text_button(
+                    ui,
+                    "collider",
+                    "Outline collider",
+                    false,
+                    "A CollisionPolygon2D next to this sprite that follows the solid pixels",
+                )
+                .clicked()
+                {
                     later.push(Act::Call("sprite_collision", json!([sel.clone()]), Rk::Mut));
                     ui.close();
                 }
@@ -831,7 +899,15 @@ impl Engine {
             let picked: Vec<String> = targets.clone();
             icon_popup(ui, x, y, "bone", violet, "Bones: build a skeleton from the selected parts", |ui| {
                 theme::enabled_group(ui, picked.len() > 1, "Select two or more parts first", |ui| {
-                    if theme::icon_text_button(ui, "bone", "Make bones", false, "Select the parts of a limb from its start to its end (two or more)").clicked() {
+                    if theme::icon_text_button(
+                        ui,
+                        "bone",
+                        "Make bones",
+                        false,
+                        "Select the parts of a limb from its start to its end (two or more)",
+                    )
+                    .clicked()
+                    {
                         later.push(Act::Call("make_bones", json!([picked.clone()]), Rk::Mut));
                         ui.close();
                     }
@@ -850,7 +926,7 @@ impl Engine {
 /// A toolbar icon that opens a popup of pictures instead of a text list.
 pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, tint: Color32, tip: &str) -> egui::Response {
     let rect = Rect::from_min_size(rect.min, vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::new(("toolbar_menu_icon", glyph_id)), egui::Sense::click());
+    let resp = ui.interact(rect, egui::Id::unique(("toolbar_menu_icon", glyph_id)), egui::Sense::click());
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));
@@ -866,7 +942,7 @@ pub(super) fn toolbar_menu_icon(ui: &mut egui::Ui, rect: Rect, glyph_id: &str, t
 
 fn icon_popup(ui: &mut egui::Ui, x: f32, y: f32, glyph_id: &str, tint: Color32, tip: &str, add: impl FnOnce(&mut egui::Ui)) {
     let rect = Rect::from_min_size(pos2(x, y), vec2(42.0, 32.0));
-    let resp = ui.interact(rect, egui::Id::new(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click());
+    let resp = ui.interact(rect, egui::Id::unique(("toolbar_popup", glyph_id, x as i32)), egui::Sense::click());
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 7.0, theme::a(tint, 36));

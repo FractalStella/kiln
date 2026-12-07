@@ -132,7 +132,7 @@ pub struct Plan {
 }
 
 pub fn png_bytes(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
-    crate::project::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default()
+    crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default()
 }
 
 fn f3(c: [f32; 3]) -> String {
@@ -231,10 +231,7 @@ impl Plan {
             Some(p) => p.clone(),
             None => {
                 let txt = g.godot_shader(&t.name)?;
-                let (ext, txt) = match crate::unity::pipeline() {
-                    Some(pl) => ("shader", crate::unity::shader::spatial(&txt, &format!("{}_anim", slug(&t.name)), pl)),
-                    None => ("gdshader", txt),
-                };
+                let (ext, txt) = ("gdshader", txt);
                 let p = self.push(format!("shaders/{}_anim.{ext}", slug(&t.name)), Gen::Text(txt));
                 self.shader_paths.insert(id, p.clone());
                 p
@@ -248,18 +245,6 @@ impl Plan {
         }
         let m = self.scene.mat(mid)?.clone();
         let tex = m.tex.and_then(|t| self.ensure_tex(t));
-        if let Some(pl) = crate::unity::pipeline() {
-            let sh = m.tex.and_then(|t| self.ensure_shader(t));
-            let props = m.tex.and_then(|t| self.anims.get(&t)).map_or(vec![], |g| glb::anim_props(g));
-            let (t, s) = (tex.as_ref().map(|p| format!("../{p}")), sh.as_ref().map(|(p, _, _)| format!("../{p}")));
-            let d = serde_json::json!({"kind": "material", "name": slug(&m.name), "pipeline": pl.key(), "materials": [glb::unity_material(&m, t.as_deref(), s.as_deref(), props)]});
-            return Some(
-                self.push(
-                    format!("materials/{}.kiln.json", slug(&m.name)),
-                    Gen::Text(serde_json::to_string_pretty(&d).unwrap_or_default()),
-                ),
-            );
-        }
         let (_, shaders) = crate::tabs::shaders::published_shaders();
         let stem = self.uniq(format!("materials/{}.tres", slug(&m.name)));
         let shared = Shared { textures: self.textures.to_vec(), next_id: 0 };
@@ -480,7 +465,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
             s.materials.retain(|m| used.contains(&m.id));
             let tids: HashSet<u32> = s.materials.iter().filter_map(|m| m.tex).collect();
             let sh = Shared { textures: textures.iter().filter(|t| tids.contains(&t.id)).cloned().collect(), next_id: 0 };
-            vec![(String::new(), glb::export_glb_for(&s, &sh, !crate::unity::is_unity()).map_err(|e| e.to_string())?)]
+            vec![(String::new(), glb::export_glb_for(&s, &sh, true).map_err(|e| e.to_string())?)]
         }
         Gen::Sheet { w, h, rgba, graph, grid, fpx, secs } => {
             let gpu = gpu.ok_or("no GPU")?;
@@ -501,11 +486,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
         Gen::Multi(f) => f(),
         Gen::Level { res } => {
             let sh = Shared { textures: textures.to_vec(), next_id: 0 };
-            match crate::unity::pipeline() {
-                Some(p) => glb::unity_bundle(scene, &sh, p),
-                None => glb::godot_bundle(scene, &sh, res),
-            }
-            .map_err(|e| e.to_string())?
+            glb::godot_bundle(scene, &sh, res).map_err(|e| e.to_string())?
         }
     })
 }
@@ -543,9 +524,6 @@ pub struct Report {
 }
 
 pub fn run(plan: &Plan, root: &Path, gpu: &Gpu, progress: &AtomicUsize) -> Report {
-    if crate::unity::is_unity() {
-        let _ = crate::unity::install_package(root);
-    }
     let (gpu_e, cpu_e): (Vec<&Entry>, Vec<&Entry>) = plan.entries.iter().partition(|e| e.src.needs_gpu());
     let do_one = |e: &&Entry| -> (usize, Option<String>) {
         let r = match generate(&e.src, Some(gpu), &plan.scene, &plan.textures) {

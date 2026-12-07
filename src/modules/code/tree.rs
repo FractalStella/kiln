@@ -39,26 +39,6 @@ pub fn files(entries: &[Entry], out: &mut Vec<PathBuf>) {
     }
 }
 
-pub fn fuzzy(query: &str, text: &str) -> Option<i32> {
-    if query.is_empty() {
-        return Some(0);
-    }
-    let text_l: Vec<char> = text.to_lowercase().chars().collect();
-    let mut score: i32 = 0;
-    let mut at: usize = 0;
-    let mut last: Option<usize> = None;
-    for q in query.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
-        let found = (at..text_l.len()).find(|&i| text_l[i] == q)?;
-        score += if last.is_some_and(|l| l + 1 == found) { 3 } else { 1 };
-        if found == 0 || matches!(text_l.get(found.wrapping_sub(1)), Some('/' | '\\' | '_' | '-' | '.' | ' ')) {
-            score += 2;
-        }
-        last = Some(found);
-        at = found + 1;
-    }
-    Some(score * 100 - text_l.len() as i32)
-}
-
 pub fn relative(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/")
 }

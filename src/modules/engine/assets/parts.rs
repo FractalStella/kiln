@@ -930,7 +930,7 @@ pub(super) fn registry(project: &Path) -> BTreeMap<String, Installed> {
 }
 fn save_registry(project: &Path, r: &BTreeMap<String, Installed>) -> Result<(), String> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::save_file(registry_path(project), serde_json::to_string_pretty(r).map_err(|e| e.to_string())? + "\n")
+    crate::util::files::save_file(registry_path(project), serde_json::to_string_pretty(r).map_err(|e| e.to_string())? + "\n")
         .map_err(|e| e.to_string())
 }
 
@@ -1077,7 +1077,8 @@ fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &
         return Some((m.text.into_bytes(), if bits.is_empty() { "combined".into() } else { bits.join(", ") }));
     }
     super::merge::merge_text(&base, &local, &theirs).map(|t| (t.into_bytes(), "combined line by line".into())).or_else(|| {
-        let (bytes, report) = crate::tabs::projects::kiln_merge::merge_file(rel, Some(base.as_bytes()), local.as_bytes(), theirs.as_bytes()).ok()?;
+        let (bytes, report) =
+            crate::tabs::projects::kiln_merge::merge_file(rel, Some(base.as_bytes()), local.as_bytes(), theirs.as_bytes()).ok()?;
         (!report.both_changed.iter().any(|x| x == rel)).then(|| {
             let note = report.summary();
             (bytes, if note.is_empty() { "combined".to_string() } else { note })

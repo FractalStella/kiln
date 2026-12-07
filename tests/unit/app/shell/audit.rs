@@ -14,39 +14,6 @@ fn setup() -> (egui::Context, egui_wgpu::RenderState, Shell, eframe::Frame) {
 }
 #[test]
 #[ignore]
-fn write_example() {
-    let id = std::env::var("KILN_EXAMPLE").expect("KILN_EXAMPLE");
-    let out = std::path::PathBuf::from(std::env::var("KILN_EXAMPLE_OUT").expect("KILN_EXAMPLE_OUT"));
-    let m = suite::module(&id).expect("module");
-    let (ctx, _rs, mut app, mut frame) = setup();
-    let mut input = egui::RawInput::default();
-    input.screen_rect = Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0)));
-    app.switch_to(Some(m));
-    app.reset_scope();
-    app.shared.reset();
-    app.project_path = None;
-    for _ in 0..3 {
-        let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame));
-    }
-    {
-        let i = app.cur;
-        let mut cx = cx!(app, 0.016);
-        app.tabs[i].make_example(&mut cx);
-    }
-    for _ in 0..6 {
-        let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame));
-    }
-    app.quiet_save = true;
-    std::fs::create_dir_all(&out).unwrap();
-    let file = out.join(format!("{id}.{}", m.ext));
-    assert!(app.save_to(file.clone()), "{id} did not save");
-    let entries = crate::project::read_zip(&file).unwrap();
-    let own: Vec<&String> = entries.keys().filter(|k| k.contains('/') && !k.starts_with("shared/")).collect();
-    println!("{id}: {} bytes, parts {:?}", std::fs::metadata(&file).unwrap().len(), own);
-    assert!(!own.is_empty(), "{id}: the example holds nothing of its own");
-}
-#[test]
-#[ignore]
 fn undo_gives_back_exactly_what_it_took() {
     let (_ctx, rs, mut app, _frame) = setup();
     let mut bad = vec![];
@@ -179,36 +146,25 @@ fn every_module_with_undo_buttons_answers_them() {
 #[ignore]
 fn every_example_opens_with_its_work() {
     let (ctx, _rs, mut app, mut frame) = setup();
-    let dir = std::env::temp_dir().join(format!("kiln-open-examples-{}", std::process::id()));
-    crate::examples::write_all(&dir).unwrap();
     let mut input = egui::RawInput::default();
     input.screen_rect = Some(egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0)));
     let mut bad = vec![];
-    for (id, _, _) in crate::examples::ALL {
+    for id in app.example_ids() {
         let m = suite::module(id).unwrap();
         app.switch_to(Some(m));
         app.shared.reset();
         for _ in 0..2 {
             let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame));
         }
-        let file = crate::examples::file_in(&dir, id).unwrap();
-        let _ = crate::project::take_damage();
-        if !app.open_project(&file, true) {
-            bad.push(format!("{id}: did not open"));
-            continue;
-        }
+        app.open_example();
         for _ in 0..4 {
             let _ = ctx.run_ui(input.clone(), |ui| app.ui(ui, &mut frame));
-        }
-        if app.project_path.is_none() {
-            bad.push(format!("{id}: damaged"));
         }
         let (entries, _) = app.collect_entries();
         if !entries.iter().any(|(k, _)| k.contains('/') && !k.starts_with("shared/") && !k.starts_with("sounds/")) {
             bad.push(format!("{id}: came back empty"));
         }
     }
-    let _ = std::fs::remove_dir_all(dir);
     assert!(bad.is_empty(), "{bad:?}");
 }
 struct Rng(u64);

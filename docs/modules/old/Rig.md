@@ -1,0 +1,32 @@
+# Rig
+
+- Tab ids: `rig2d`
+- Source: src/modules/rig2d.rs + src/modules/rig2d/*
+- Reference apps: Spine, Moho, Live2D
+- See [[Design system]] · [[Workflow]] · [[Kiln]]
+
+## Target layout
+Tools left/top, layers left, inspector right, timeline bottom. Has Simple mode (0.12) and an Export window (0.13). Light pass only: keep.
+
+## Code map
+- `Rig2d` in rig2d.rs; `ui` lays out: top toolbar (`chrome.rs` `toolbar()`), optional tool options bar, timeline bottom, layers left, inspector right, canvas centre.
+- `chrome.rs`: `toolbar()` = clustered icon row (Level / Tools / Scene / Mode / View / Edit / File) in a sideways-scrolling area, plus Export pinned right-most outside it (`theme::primary_button`, disabled until a file is open). Also `sec()` inspector headers, `coach()`, the empty state.
+- Export window: `exportui.rs` (`open_export()`), formats and settings in one place.
+
+## Status
+- 2026-11-17: light pass. Export became the ember primary, pinned right of the scrolling toolbar so it never scrolls away; the Import options button is icon-only to make room; cluster renamed "File"; labelled/compact switch at 1255 px. Hand-test: toolbar at 1280 and narrower, Export enabled after opening a file.
+- 2026-11-17: new bones are named after their parent's chain (arm -> arm_2 -> arm_3); root bones boneN (create_bone).
+- 2026-11-17: bone list 'Groups' section (bonesui.rs): bones sharing a base name (penis, penis_2… / tail1, tail2) get a collapsible folder; click selects all, Skin binds the selected layers to the whole group.
+- 2026-11-18: dope sheet has a pinned "All keys" summary row (timeline.rs, keyops::key_groups): one diamond per time for every key; click/shift/marquee/drag selects or moves the whole frame. With All targets, header rows get per-target summary diamonds. Keys menu: Select frame at playhead, Duplicate at playhead. Loop uses the selected keys' targets (else selection, else all). Timeline "Reset" menu: bones to Setup + key (Shift+R now always keys) and mesh deform to Setup + key (qol::reset_deform). Not hand tested. 2026-11-18 later: All keys row also covers visibility, switch, drive and effect-param keys via a frame selection (x.frames; keyops XRef extras: move/copy/paste/delete/loop carry them; x.xclip, clip_frames pastes onto the same targets).
+- 2026-11-18: GLB export: opacity ~0 = hidden (hide morph / scale 0), fades = KHR_animation_pointer baseColorFactor (Godot 4.7 imports as mesh:surface_0/material:albedo_color); deform bake limit (480) now counts only clips with ffd keys for that layer. Found via friend's monsterpeniscg.krig (opacity-key swaps, Hard edges ticked).
+- 2026-11-18: RIG_IMPORT_SCRIPT _fix_tracks repairs Godot's KHR_animation_pointer albedo_color track paths (name-only, broke for skinned layers under Skeleton2D/Skeleton3D). Released 0.16.3.
+- 2026-11-18 Godot export audit (export.rs): camera zoom = ymag pointer only, import script doubles Camera3D size; clip_names() unique + "-once" for non-looping names Godot would loop (import script strips, LOOP_NONE; sfx/Unity/morph names share it); blend mul/add/sub via material-name suffix applied by import script (multiply pre-whitened, can't fade); tint = linear baseColorFactor, animated colour written sRGB (Godot doesn't convert tracks); flicker/tint fx -> colour track, not morphs; painted masks + clipping baked into texture alpha; import script re-inserts hold keys before scale-0 switches (Godot resamples at 30 fps); cutout exports partial/animated-opacity or blended layers as BLEND; notes for group blend, animated screen-fx params, shade, >256 layers, >16384 px. Regression: check_rig2d in tests/godot_export/check.gd + rig_fixture in dump_godot_exports. Left: non-30-multiple fps can shift switches by 1/30 s.
+- 2026-11-18: Layered PSD export (src/formats/psd.rs writer, export::psd_layers): Export window 'Layered PSD' (kind 9) writes source layers/folders/opacity/blend at canvas positions; also Pixel 'This frame with layers (PSD)'. Not hand tested.
+- 2026-11-18: Setup locks the playhead (scrub/drag/goto/frame keys nudge "Switch to Animate"; Play switches to Animate); dope sheet in Setup is teal-washed, read-only, curves hidden. Mode colour coding: every card edge (toolbar, layers, inspector, timeline) + canvas frame + badge = teal in Setup, red in Animate (`mode_col`, `playhead_locked` in rig2d.rs).
+- 2026-11-18: Export window kind 10 "Kiln asset (Level, Scenes)": `rigasset::bake` renders every clip into same-size sheets (union bounds, ≤8192 px) to data_dir/rig_assets/<name>/ (asset.json + <clip>.png). Used by Level rig sprites and Scenes. `export::render_frames_in` = render with fixed bounds.
+- 2026-11-22: clip order: drag clips up / down in the timeline clip dropdown (timeline.rs `clip_list` (returns pick + drop), `drop_clip`, `slot_index`; one undo step). `doc.anims` order = dropdown order = exported clip order (.glb animations, Godot, Unity). Windowless test: `cargo test --release clip_order_tests` (drags inside an open egui ComboBox). Note: Godot's AnimationPlayer lists clips alphabetically, so a game that sorts by name ignores this order.
+
+## Godot export, screen effects and sounds (moved from Developer notes, to sort when this note is rewritten)
+- Screen effects travel as shader passes in the glTF extras of a `Kiln_FX` marker node; `kiln_fx.gd` renders a hidden copy of the model in per-slice SubViewports (layers between two effect layers are one slice, so an effect only changes what is below it), runs each effect as a pass and shows the result on a canvas-sized plane. Every frame the copy mirrors the original's bone poses, node transforms, visibility and material overrides, so animate and edit the ORIGINAL model as usual (AnimationPlayer blends, AnimationTree and scripts all show).
+- Clip sounds travel as an event table on a `Kiln_SFX` node; the same script plays them when the AnimationPlayer passes their time. 3D bundles from BUILD / WORLD attach the script to the scene root when clips have sounds.
+- Effects match Kiln in Compatibility and Forward+ / Mobile (the display plane decodes the passes from display to linear light there); in Forward+ translucent layers of the model itself blend in linear light, so they look slightly stronger.

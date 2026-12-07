@@ -24,14 +24,14 @@ mod arrange;
 mod asset_lib;
 #[path = "engine/core/bg.rs"]
 mod bg;
+#[path = "engine/project/class_cache.rs"]
+mod class_cache;
 #[path = "engine/script/code_extras.rs"]
 mod code_extras;
 #[path = "engine/script/code_tools.rs"]
 mod code_tools;
 #[path = "engine/script/csharp_ui.rs"]
 mod csharp_ui;
-#[path = "engine/script/ide_host.rs"]
-mod ide_host;
 #[path = "engine/core/cutscene_ed.rs"]
 mod cutscene_ed;
 #[path = "engine/core/data_editors.rs"]
@@ -74,6 +74,8 @@ mod hub;
 mod hub_history;
 #[path = "engine/core/icons.rs"]
 mod icons;
+#[path = "engine/script/ide_host.rs"]
+mod ide_host;
 #[path = "engine/script/ide_ui.rs"]
 mod ide_ui;
 #[path = "engine/inspect/inspector_bar.rs"]
@@ -88,12 +90,8 @@ mod kit_editors;
 mod kit_samples;
 #[path = "engine/project/lean.rs"]
 mod lean;
-#[path = "engine/project/class_cache.rs"]
-mod class_cache;
 #[path = "engine/assets/library_bar.rs"]
 mod library_bar;
-#[path = "engine/assets/previews.rs"]
-mod previews;
 #[path = "engine/assets/libx.rs"]
 mod libx;
 #[path = "engine/host/live_sync.rs"]
@@ -125,6 +123,8 @@ mod pictures;
 mod plugins;
 #[path = "engine/project/po.rs"]
 mod po;
+#[path = "engine/assets/previews.rs"]
+mod previews;
 #[path = "engine/script/problems.rs"]
 mod problems;
 #[path = "engine/inspect/projset.rs"]
@@ -177,9 +177,7 @@ use pump::*;
 mod actions;
 #[allow(unused_imports)]
 use actions::*;
-mod panels_git {
-    pub use crate::tabs::projects::core::Row;
-}
+mod panels_git {}
 #[path = "engine/assets/add_part.rs"]
 mod add_part;
 #[path = "engine/assets/assets.rs"]
@@ -201,6 +199,8 @@ mod editor_prefs;
 #[path = "engine/host/embed.rs"]
 mod embed;
 pub(crate) use embed::{editor_for, write_back};
+#[path = "engine/inspect/curve_ed.rs"]
+mod curve_ed;
 #[path = "engine/script/engine_complete.rs"]
 mod engine_complete;
 #[path = "engine/host/engine_lint.rs"]
@@ -209,16 +209,24 @@ mod engine_lint;
 mod extras;
 #[path = "engine/core/file_kinds.rs"]
 mod file_kinds;
+#[path = "engine/script/find_replace.rs"]
+mod find_replace;
 #[path = "engine/debug/fn_profile.rs"]
 mod fn_profile;
 #[path = "engine/stage/game_view.rs"]
 mod game_view;
+#[path = "engine/stage/gm_paint.rs"]
+mod gm_paint;
+#[path = "engine/inspect/gradient_ed.rs"]
+mod gradient_ed;
 #[path = "engine/stage/grid2d.rs"]
 mod grid2d;
 #[path = "engine/core/help.rs"]
 mod help;
 #[path = "engine/script/ide_pick.rs"]
 mod ide_pick;
+#[path = "engine/inspect/import_ed.rs"]
+mod import_ed;
 #[path = "engine/core/kind_glyphs.rs"]
 mod kind_glyphs;
 #[path = "engine/core/kinds.rs"]
@@ -245,6 +253,10 @@ mod panels;
 mod playheat;
 #[path = "engine/stage/poly_edit.rs"]
 mod poly_edit;
+#[path = "engine/project/pot.rs"]
+mod pot;
+#[path = "engine/inspect/presets_ed.rs"]
+mod presets_ed;
 #[path = "engine/debug/profiler.rs"]
 mod profiler;
 #[path = "engine/project/project_menu.rs"]
@@ -283,6 +295,8 @@ mod stage_sync;
 mod start;
 #[path = "engine/inspect/state_editor.rs"]
 mod state_editor;
+#[path = "engine/inspect/theme_ed.rs"]
+mod theme_ed;
 #[path = "engine/inspect/traits_card.rs"]
 mod traits_card;
 #[path = "engine/stage/view.rs"]
@@ -291,27 +305,10 @@ mod view;
 mod viewcube;
 #[path = "engine/core/welcome.rs"]
 mod welcome;
-use crate::svgprev;
-#[path = "engine/inspect/curve_ed.rs"]
-mod curve_ed;
-#[path = "engine/script/find_replace.rs"]
-mod find_replace;
-#[path = "engine/stage/gm_paint.rs"]
-mod gm_paint;
-#[path = "engine/inspect/gradient_ed.rs"]
-mod gradient_ed;
-#[path = "engine/inspect/import_ed.rs"]
-mod import_ed;
-#[path = "engine/project/pot.rs"]
-mod pot;
-#[path = "engine/inspect/presets_ed.rs"]
-mod presets_ed;
-#[path = "engine/inspect/theme_ed.rs"]
-mod theme_ed;
 use crate::ember::{self, Diag, ide as eide};
 use host::Host;
 
-const HOST_SCRIPT: &str = include_str!("../../assets/engine/kiln_host.gd");
+const HOST_SCRIPT: &str = include_str!("../../engine/host/kiln_host.gd");
 
 pub struct Engine {
     crash: Crash,
@@ -396,8 +393,6 @@ pub struct Engine {
     project_diags: Vec<(PathBuf, Diag)>,
     project_lint_pending: usize,
     project_lint_notify: bool,
-    git_msg: String,
-    git_at: Instant,
     dbg_connected: bool,
     dbg: Option<dbg::Dbg>,
     paused: Option<Pause>,
@@ -428,6 +423,12 @@ fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
         }
     }
     None
+}
+
+pub(crate) fn engine_out_of_date(bin: &std::path::Path) -> bool {
+    let ours = env!("KILN_ENGINE_PATCHES");
+    let built = std::fs::read_to_string(bin.with_file_name("kiln-patches.txt")).unwrap_or_default();
+    !ours.is_empty() && !built.trim().is_empty() && built.trim() != ours
 }
 
 fn bin_path() -> Option<PathBuf> {
@@ -547,8 +548,6 @@ fn make() -> Engine {
         project_diags: vec![],
         project_lint_pending: 0,
         project_lint_notify: false,
-        git_msg: String::new(),
-        git_at: now - Duration::from_secs(60),
         dbg_connected: false,
         dbg: None,
         paused: None,
@@ -610,6 +609,7 @@ pub(super) fn res_path(project: &Path, p: &Path) -> String {
 }
 
 impl Tab for Engine {
+    // The engine keeps no .kiln project data, so the shell cannot see changes by fingerprint and asks here; scene saving is async, so closing waits for it.
     fn unsaved_work(&self) -> bool {
         self.scene.as_ref().is_some_and(|s| s.dirty) || self.open_files.iter().any(|f| f.text != f.saved) || self.embedded_unsaved()
     }
@@ -701,7 +701,7 @@ impl Engine {
         self.visual_shader_window(&ctx);
         self.asset_library_window(&ctx);
         if let Some(pr) = self.project() {
-            let id = egui::Id::new(("version_checked", pr.clone()));
+            let id = egui::Id::unique(("version_checked", pr.clone()));
             if !ctx.data(|d| d.get_temp::<bool>(id).unwrap_or(false)) {
                 ctx.data_mut(|d| d.insert_temp(id, true));
                 if let Some(msg) = pcfg::version_warning(&pr) {
@@ -1053,9 +1053,11 @@ impl Engine {
                             ui.add(egui::Label::new(egui::RichText::new(&why).color(theme::BONE2)).wrap());
                             ui.add_space(6.0);
                             ui.label(
-                                egui::RichText::new("Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.")
-                                    .small()
-                                    .color(theme::BONE3),
+                                egui::RichText::new(
+                                    "Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.",
+                                )
+                                .small()
+                                .color(theme::BONE3),
                             );
                             ui.add_space(10.0);
                             ui.horizontal_wrapped(|ui| {
@@ -1122,7 +1124,7 @@ impl Engine {
             forge::Station::Stage => {
                 let game_full: bool = false;
                 if game_full {
-                    egui::CentralPanel::default().frame(theme::card()).show_inside(ui, |ui| {
+                    egui::CentralPanel::default().frame(theme::card()).show(ui, |ui| {
                         self.game_pane_ui(ui, &mut acts);
                     });
                 } else {
@@ -1367,13 +1369,13 @@ impl Engine {
         let hits: Vec<&'static str> = if self.xf.x.rebinding.is_some() { vec![] } else { keymap::pressed(&self.xf.x.settings, ctx) };
         if game_focus {
             if hits.contains(&"stop") {
-                self.engine_command("stop", acts);
+                self.quiet_command("stop", acts);
             }
             return;
         }
         if self.playing {
             if hits.contains(&"stop") || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                self.engine_command("stop", acts);
+                self.quiet_command("stop", acts);
                 return;
             }
             for id in hits.iter().filter(|id| {
@@ -1382,7 +1384,7 @@ impl Engine {
                     "settings" | "maximize" | "drawer" | "focus_mode" | "screen_2d" | "screen_3d" | "screen_script" | "screen_game"
                 )
             }) {
-                self.engine_command(id, acts);
+                self.quiet_command(id, acts);
             }
             return;
         }
@@ -1413,7 +1415,7 @@ impl Engine {
         let _ = (ctrl, shift);
         for id in hits {
             if id != "stop" {
-                self.engine_command(id, acts);
+                self.quiet_command(id, acts);
             }
         }
     }
@@ -1483,7 +1485,7 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
         egui::StrokeKind::Middle,
     );
     ui.painter().galley(pos2(rect.left() + 14.0 + 18.0, rect.center().y - galley.size().y * 0.5), galley, theme::BONE);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -1504,7 +1506,7 @@ fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Resp
     let at: egui::Pos2 = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
     let _ = Rect::NOTHING;
     ui.painter().galley(at, galley, theme::BONE);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

@@ -268,7 +268,7 @@ pub(super) fn with_signing(credentials: &str, index: usize, path: &str, user: &s
     let mut inside = false;
     let mut found = false;
     let mut written = false;
-    let mut flush = |out: &mut Vec<String>| {
+    let flush = |out: &mut Vec<String>| {
         for (key, value) in wanted {
             out.push(format!("{key}={}", quote(value)));
         }
@@ -326,7 +326,7 @@ pub(super) fn make_release_key(target: &Path, alias: &str, password: &str, who: 
         .filter(|p| p.is_file())
         .unwrap_or_else(|| PathBuf::from("keytool"));
     let name = who.replace([',', '=', '"', '\\'], " ");
-    let out = crate::engine_command::engine_command(keytool)
+    let out = crate::quiet_command::quiet_command(keytool)
         .args(["-genkeypair", "-keystore"])
         .arg(target)
         .args(["-alias", alias, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-storepass", password, "-keypass", password])
@@ -344,9 +344,9 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
     let file = proj.join(".godot").join("export_credentials.cfg");
     let credentials = std::fs::read_to_string(&file).unwrap_or_default();
     let current = signing_of(&credentials, index);
-    let mut store = |path: &str, user: &str, password: &str| -> Result<(), String> {
+    let store = |path: &str, user: &str, password: &str| -> Result<(), String> {
         std::fs::create_dir_all(file.parent().unwrap_or(proj)).map_err(|e| e.to_string())?;
-        crate::util::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(|e| e.to_string())
+        crate::util::files::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(|e| e.to_string())
     };
     crate::forge_ui::slab(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
         match &current {
@@ -440,7 +440,7 @@ fn save(proj: &Path, ed: &mut Ed) -> bool {
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
-    let id = ui.id().with(("presets_ed", proj.to_path_buf()));
+    let id = ui.scope_id().with(("presets_ed", proj.to_path_buf()));
     let mut ed: Ed = ui.data_mut(|d| d.get_temp::<Ed>(id)).unwrap_or_default();
     let mut renamed: Option<(String, String)> = None;
     let mut changed = false;
@@ -574,18 +574,29 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             crate::forge_ui::field(ui, "Output file", "Where the exported game is written, for example ../exports/game.exe.", |ui| {
                 ui.add(egui::TextEdit::singleline(&mut p.path).desired_width(340.0));
             });
-            crate::forge_ui::field(ui, "Game icon", "The picture used for the exported game's window and file. Change it in Project settings > Icon.", |ui| {
-                let icon: String = std::fs::read_to_string(proj.join("project.godot"))
-                    .ok()
-                    .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
-                    .map(|v| v.trim().trim_matches('"').to_string())
-                    .unwrap_or_default();
-                let kiln: bool = icon.is_empty() || icon.contains("kiln_icon");
-                ui.label(RichText::new(if icon.is_empty() { "none set".to_string() } else { icon }).color(if kiln { crate::theme::WARN } else { theme::BONE }));
-                if kiln {
-                    ui.label(RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.").size(12.0).color(theme::BONE3));
-                }
-            });
+            crate::forge_ui::field(
+                ui,
+                "Game icon",
+                "The picture used for the exported game's window and file. Change it in Project settings > Icon.",
+                |ui| {
+                    let icon: String = std::fs::read_to_string(proj.join("project.godot"))
+                        .ok()
+                        .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
+                        .map(|v| v.trim().trim_matches('"').to_string())
+                        .unwrap_or_default();
+                    let kiln: bool = icon.is_empty() || icon.contains("kiln_icon");
+                    ui.label(RichText::new(if icon.is_empty() { "none set".to_string() } else { icon }).color(if kiln {
+                        crate::theme::WARN
+                    } else {
+                        theme::BONE
+                    }));
+                    if kiln {
+                        ui.label(
+                            RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.").size(12.0).color(theme::BONE3),
+                        );
+                    }
+                },
+            );
         });
         crate::forge_ui::slab(ui, "What goes in", "Which files are packed into the game", "folder", |ui| {
             crate::forge_ui::field(ui, "Resources", "Everything in the project, or only what the chosen scenes use.", |ui| {

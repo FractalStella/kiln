@@ -60,11 +60,6 @@ pub(super) fn original(base: &Base, name: &str) -> Option<String> {
     }
 }
 
-fn short(value: f64) -> String {
-    let text: String = format!("{value:.3}");
-    text.trim_end_matches('0').trim_end_matches('.').to_string()
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/runtime_xform/tests.rs"]
 mod tests;

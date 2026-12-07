@@ -34,7 +34,7 @@ impl Shell {
                         if m < 120 { format!(" from {m} min ago") } else { format!(" from {} h ago", m / 60) }
                     });
                     ui.label(format!("Kiln found work that was not saved when it last closed{age}."));
-                    let known = egui::Id::new(("recover_project", &a));
+                    let known = egui::Id::unique(("recover_project", &a));
                     let from: Option<String> = ui.data(|d| d.get_temp::<Option<String>>(known)).unwrap_or_else(|| {
                         let found = project::read_zip(&a)
                             .ok()

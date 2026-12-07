@@ -223,7 +223,10 @@ pub fn html_text(html: &str) -> String {
             '>' if inside => {
                 inside = false;
                 let name = tag.trim_start_matches('/').split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or("").to_lowercase();
-                if name == "br" || (tag.starts_with('/') && matches!(name.as_str(), "p" | "div" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "tr")) {
+                if name == "br"
+                    || (tag.starts_with('/')
+                        && matches!(name.as_str(), "p" | "div" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "tr"))
+                {
                     out.push('\n');
                 }
             }
@@ -231,7 +234,13 @@ pub fn html_text(html: &str) -> String {
             _ => out.push(c),
         }
     }
-    let out = out.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+    let out = out
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&");
     let mut lines: Vec<&str> = out.lines().map(|l| l.trim_end()).collect();
     while lines.last().is_some_and(|l| l.is_empty()) {
         lines.pop();
@@ -303,7 +312,8 @@ pub fn read(file: &[u8], folder: Option<&Path>) -> Result<Board, String> {
                 let source = text_cell(row.get_ref(4).map_err(bad)?);
                 bytes = linked_file(&source, folder);
             }
-            let (w, h): (f64, f64) = (row.get::<_, Option<f64>>(2).map_err(bad)?.unwrap_or(0.0), row.get::<_, Option<f64>>(3).map_err(bad)?.unwrap_or(0.0));
+            let (w, h): (f64, f64) =
+                (row.get::<_, Option<f64>>(2).map_err(bad)?.unwrap_or(0.0), row.get::<_, Option<f64>>(3).map_err(bad)?.unwrap_or(0.0));
             if let Some(bytes) = bytes {
                 board.pictures.push(Picture { bytes });
                 picture_of.insert(id, (board.pictures.len() - 1, w, h));
@@ -319,7 +329,14 @@ pub fn read(file: &[u8], folder: Option<&Path>) -> Result<Board, String> {
         while let Some(row) = rows.next().map_err(bad)? {
             let id: i64 = row.get(0).map_err(bad)?;
             let z: f64 = row.get::<_, Option<f64>>(4).map_err(bad)?.unwrap_or(0.0);
-            nodes.insert(id, Node { parent: row.get::<_, Option<i64>>(1).map_err(bad)?.unwrap_or(-1), matrix: transform(&cell(row.get_ref(3).map_err(bad)?)), z });
+            nodes.insert(
+                id,
+                Node {
+                    parent: row.get::<_, Option<i64>>(1).map_err(bad)?.unwrap_or(-1),
+                    matrix: transform(&cell(row.get_ref(3).map_err(bad)?)),
+                    z,
+                },
+            );
             common.insert(
                 id,
                 (
@@ -379,7 +396,20 @@ pub fn read(file: &[u8], folder: Option<&Path>) -> Result<Board, String> {
             keyed.push((
                 zs,
                 id,
-                Placed { picture: Some(index), note: None, name, comment, center, size, angle, flip, crop, opacity, locked, grey: flags & 2 != 0 },
+                Placed {
+                    picture: Some(index),
+                    note: None,
+                    name,
+                    comment,
+                    center,
+                    size,
+                    angle,
+                    flip,
+                    crop,
+                    opacity,
+                    locked,
+                    grey: flags & 2 != 0,
+                },
             ));
         }
     }
@@ -396,7 +426,24 @@ pub fn read(file: &[u8], folder: Option<&Path>) -> Result<Board, String> {
             let own_size = fixed.unwrap_or([(longest * 8.5 + 24.0).clamp(120.0, 420.0), lines * 22.0 + 20.0]);
             let (center, size, angle, flip) = place(&world, 0.0, 0.0, own_size[0], own_size[1]);
             let (name, comment, opacity, locked) = common.get(&id).cloned().unwrap_or_default();
-            keyed.push((zs, id, Placed { picture: None, note: Some(text), name, comment, center, size, angle, flip, crop: [0.0, 0.0, 1.0, 1.0], opacity, locked, grey: false }));
+            keyed.push((
+                zs,
+                id,
+                Placed {
+                    picture: None,
+                    note: Some(text),
+                    name,
+                    comment,
+                    center,
+                    size,
+                    angle,
+                    flip,
+                    crop: [0.0, 0.0, 1.0, 1.0],
+                    opacity,
+                    locked,
+                    grey: false,
+                },
+            ));
         }
     }
     board.drawings = conn.query_row("SELECT count(*) FROM items_drawings", [], |r| r.get::<_, i64>(0)).unwrap_or(0) as usize;

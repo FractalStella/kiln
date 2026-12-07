@@ -177,7 +177,9 @@ impl Code {
             if theme::tinted_icon_button(ui, "up", egui::Color32::from_rgb(160, 165, 178), "Close every folder", "").clicked() {
                 self.expanded.clear();
             }
-            if theme::tinted_icon_button(ui, "select", egui::Color32::from_rgb(78, 176, 186), "Find the open file in the tree", "").clicked() {
+            if theme::tinted_icon_button(ui, "select", egui::Color32::from_rgb(78, 176, 186), "Find the open file in the tree", "")
+                .clicked()
+            {
                 self.reveal_current();
             }
         });

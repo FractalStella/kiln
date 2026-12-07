@@ -1,7 +1,7 @@
 use super::*;
 
 fn picture(pixel: u8) -> Vec<u8> {
-    project::png(2, 2, &[pixel; 16], image::ExtendedColorType::Rgba8).unwrap()
+    crate::imgfmt::png(2, 2, &[pixel; 16], image::ExtendedColorType::Rgba8).unwrap()
 }
 fn put(all: &mut HashMap<String, Vec<u8>>, name: &str, value: Value) {
     all.insert(name.into(), serde_json::to_vec(&value).unwrap());
@@ -23,7 +23,8 @@ fn file() -> HashMap<String, Vec<u8>> {
     put(&mut all, "shared.json", json!({"next_id": 2, "textures": [{"id": 1, "name": "a"}, {"id": 2, "name": "b"}]}));
     all.insert("shared/1.png".into(), picture(200));
     all.insert("shared/2.png".into(), picture(30));
-    let sky = crate::unity::LINKS.iter().find(|l| matches!(l.kind, crate::unity::LK::Tex)).map(crate::unity::link_key).unwrap();
+    let sky =
+        crate::godot_props::LINKS.iter().find(|l| matches!(l.kind, crate::godot_props::LK::Tex)).map(crate::godot_props::link_key).unwrap();
     put(
         &mut all,
         "model/scene.json",

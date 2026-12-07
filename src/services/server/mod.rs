@@ -131,7 +131,7 @@ impl Handle {
     }
 }
 
-use crate::util::shared::unix_now as now;
+use crate::util::time::unix_now as now;
 fn rand_hex(n: usize) -> String {
     let mut b = vec![0u8; n];
     let _ = getrandom::fill(&mut b);
@@ -160,7 +160,7 @@ pub fn self_signed(dir: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf
         return Ok((cert, key));
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let status = std::process::Command::new("openssl")
+    let status = crate::quiet_command::quiet_command("openssl")
         .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825", "-subj", "/CN=Kiln test server", "-keyout"])
         .arg(&key)
         .arg("-out")

@@ -84,7 +84,7 @@ fn check(token: String, state: &mut State, ctx: &egui::Context) {
 }
 
 fn from_command_line() -> Option<String> {
-    let out = crate::engine_command::engine_command("gh").args(["auth", "token"]).output().ok().filter(|o| o.status.success())?;
+    let out = crate::quiet_command::quiet_command("gh").args(["auth", "token"]).output().ok().filter(|o| o.status.success())?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|t| !t.is_empty())
 }
 
@@ -173,7 +173,7 @@ pub fn window(ctx: &egui::Context) {
             let _ = tx.send(remote::device_poll(&client, &device));
         });
     }
-    let shown = egui::Modal::new(egui::Id::new("kiln_github_login")).show(ctx, |ui| {
+    let shown = egui::Modal::new(egui::Id::unique("kiln_github_login")).show(ctx, |ui| {
         theme::window_heat(ui);
         ui.set_width(460.0f32.min(ctx.content_rect().width() - 60.0));
         ui.heading("Sign in to GitHub");
@@ -230,7 +230,7 @@ pub fn window(ctx: &egui::Context) {
                 }
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut state.token)
-                        .id(egui::Id::new("github_login_token"))
+                        .id(egui::Id::unique("github_login_token"))
                         .password(true)
                         .hint_text("Paste the key here")
                         .desired_width(f32::INFINITY),

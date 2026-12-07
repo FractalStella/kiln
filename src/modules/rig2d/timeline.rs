@@ -280,7 +280,7 @@ impl Rig2d {
             if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
                 ui.horizontal(|ui| {
                     ui.label("Name");
-                    let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0).vertical_align(egui::Align::Center));
+                    let r = ui.add(egui::TextEdit::singleline(&mut a.name).desired_width(120.0).align(egui::Align2::LEFT_CENTER));
                     done = r.lost_focus();
                 });
             }
@@ -364,7 +364,11 @@ impl Rig2d {
             self.paste_keys_cmd();
             ui.close();
         }
-        if ui.add_enabled(any, egui::Button::new(crate::theme::danger("Delete  (Del)"))).on_disabled_hover_text("Select keys first").clicked() {
+        if ui
+            .add_enabled(any, egui::Button::new(crate::theme::danger("Delete  (Del)")))
+            .on_disabled_hover_text("Select keys first")
+            .clicked()
+        {
             self.delete_key();
             ui.close();
         }

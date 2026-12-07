@@ -13,7 +13,6 @@ pub struct Prefs {
     pub tab: Option<String>,
     pub last_project: Option<String>,
     pub recent: Vec<String>,
-    pub engine: u8,
     pub ui_scale: f32,
     pub density: u8,
     pub rail_small: bool,
@@ -21,7 +20,6 @@ pub struct Prefs {
     pub off_wall: Vec<String>,
     pub recent_by: BTreeMap<String, Vec<String>>,
     pub last_by: BTreeMap<String, String>,
-    pub examples_asked: bool,
     pub popped: Vec<String>,
     pub popped_size: BTreeMap<String, [f32; 2]>,
     pub collections: Vec<String>,
@@ -41,7 +39,7 @@ impl Prefs {
     }
 
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> {
-        project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?)
+        Ok(crate::util::files::save_file(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?)?)
     }
 
     pub(super) fn add_recent(&mut self, module: &str, p: &Path) {
@@ -75,6 +73,7 @@ pub fn restore_geometry(p: &Prefs) -> ([f32; 2], Option<[f32; 2]>) {
     (size, pos)
 }
 
+// Test runs get no data folder unless KILN_DATA_DIR is set, so they never overwrite the user's real preferences or autosave.
 pub fn data_dir(test_mode: bool) -> Option<PathBuf> {
     if let Ok(d) = std::env::var("KILN_DATA_DIR") {
         return Some(PathBuf::from(d));

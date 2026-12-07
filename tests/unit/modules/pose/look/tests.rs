@@ -1,5 +1,4 @@
 use super::*;
-use crate::modules::pose::*;
 
 fn woman() -> Prop {
     Prop { kind: 0, figure: 1, color: [214, 168, 130], ..Default::default() }

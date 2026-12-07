@@ -255,7 +255,7 @@ impl Stack {
         let pictures = (0..self.list.len())
             .map(|k| {
                 let b = self.pixels(k, live);
-                crate::project::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default()
+                crate::imgfmt::png(b.w as u32, b.h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap_or_default()
             })
             .collect();
         Some((meta, pictures))
@@ -267,7 +267,7 @@ impl Stack {
         }
         let mut stack = Stack { list: vec![], active: 0, next: 0, history: vec![], undone: vec![], removed: None };
         for (k, (m, bytes)) in list.iter().zip(pictures).enumerate() {
-            let (pw, ph, px) = crate::project::decode_rgba(bytes)?;
+            let (pw, ph, px) = crate::imgfmt::decode_rgba(bytes)?;
             if (pw as i32, ph as i32) != (w, h) {
                 return None;
             }
@@ -286,6 +286,7 @@ impl Stack {
         let live = stack.list[active].buf.take()?;
         stack.active = active;
         let made = stack.flat(&live);
+        // Layers are kept beside the shared texture: if another module changed the texture, the saved layers no longer match and are dropped (the flat picture wins).
         let close = made.len() == flat.len() && made.iter().zip(flat).all(|(a, b)| a.abs_diff(*b) <= 2);
         close.then_some((stack, live))
     }

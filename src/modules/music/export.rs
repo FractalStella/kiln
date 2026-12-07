@@ -97,48 +97,9 @@ pub fn normalize(ch: &mut [Vec<f32>], target: f32) {
 }
 
 pub fn encode_wav(channels: &[Vec<f32>], sr: u32, loop_: Option<(u32, u32)>, bits: u16) -> Vec<u8> {
-    let n = channels[0].len();
-    let nc = channels.len() as u16;
-    let bytes = (bits / 8) as usize;
-    let data_len = n * nc as usize * bytes;
-    let smpl = if loop_.is_some() { 8 + 60 } else { 0 };
-    let total = 12 + 24 + 8 + data_len + (data_len & 1) + smpl;
-    let mut o = Vec::with_capacity(total);
-    o.extend(b"RIFF");
-    o.extend(((total - 8) as u32).to_le_bytes());
-    o.extend(b"WAVE");
-    o.extend(b"fmt ");
-    o.extend(16u32.to_le_bytes());
-    o.extend(1u16.to_le_bytes());
-    o.extend(nc.to_le_bytes());
-    o.extend(sr.to_le_bytes());
-    o.extend((sr * nc as u32 * bytes as u32).to_le_bytes());
-    o.extend((nc * bytes as u16).to_le_bytes());
-    o.extend(bits.to_le_bytes());
-    o.extend(b"data");
-    o.extend((data_len as u32).to_le_bytes());
-    for i in 0..n {
-        for c in channels {
-            let x = c[i].clamp(-1.0, 1.0);
-            if bits == 16 {
-                o.extend(((if x < 0.0 { x * 32768.0 } else { x * 32767.0 }).round() as i16).to_le_bytes());
-            } else {
-                o.push(((x * 0.5 + 0.5) * 255.0).round() as u8);
-            }
-        }
-    }
-    if data_len & 1 == 1 {
-        o.push(0);
-    }
-    if let Some((s, e)) = loop_ {
-        o.extend(b"smpl");
-        o.extend(60u32.to_le_bytes());
-        let e = (e + 1).min(n as u32);
-        for v in [0u32, 0, (1e9 / sr as f64).round() as u32, 60, 0, 0, 0, 1, 0, 0, 0, s, e, 0, 0] {
-            o.extend(v.to_le_bytes());
-        }
-    }
-    o
+    let channels: Vec<&[f32]> = channels.iter().map(|c| c.as_slice()).collect();
+    let format = if bits == 16 { crate::audio::wav::Format::I16 } else { crate::audio::wav::Format::U8 };
+    crate::audio::wav::encode(&channels, sr, format, loop_)
 }
 
 fn vlq(mut n: u32) -> Vec<u8> {

@@ -478,18 +478,21 @@ impl Engine {
         if is_image(&path) {
             ui.vertical(|ui| {
                 ui.label(RichText::new("Preset").color(theme::BONE2).size(12.0));
-                egui::ComboBox::from_id_salt("import_preset").selected_text("Choose...").width((ui.available_width() - 30.0).max(60.0)).show_ui(ui, |ui| {
-                    for (name, keys) in IMAGE_PRESETS {
-                        if ui.selectable_label(false, *name).clicked() {
-                            for (key, value) in *keys {
-                                updated = write_value(&updated, key, value);
-                            }
-                            if *name == "2D pixel art" {
-                                self.set_project_setting(PIXEL_FILTER.0, PIXEL_FILTER.1, PIXEL_FILTER.2);
+                egui::ComboBox::from_id_salt("import_preset")
+                    .selected_text("Choose...")
+                    .width((ui.available_width() - 30.0).max(60.0))
+                    .show_ui(ui, |ui| {
+                        for (name, keys) in IMAGE_PRESETS {
+                            if ui.selectable_label(false, *name).clicked() {
+                                for (key, value) in *keys {
+                                    updated = write_value(&updated, key, value);
+                                }
+                                if *name == "2D pixel art" {
+                                    self.set_project_setting(PIXEL_FILTER.0, PIXEL_FILTER.1, PIXEL_FILTER.2);
+                                }
                             }
                         }
-                    }
-                });
+                    });
             })
             .response
             .on_hover_text("Fills the settings below. Pixel art also sets the project's default texture filter to Nearest");
@@ -514,7 +517,10 @@ impl Engine {
         if crate::theme::btn_wide(ui, "Reimport", wide).on_hover_text("Import it again now").clicked() {
             reimport = true;
         }
-        if crate::theme::btn_wide(ui, "Set as default for this type", wide).on_hover_text("New files of this kind will start with these settings").clicked() {
+        if crate::theme::btn_wide(ui, "Set as default for this type", wide)
+            .on_hover_text("New files of this kind will start with these settings")
+            .clicked()
+        {
             set_default = true;
         }
         if set_default {
@@ -525,7 +531,7 @@ impl Engine {
             acts.push(Act::Reimport);
         }
         if updated != text {
-            let _ = crate::util::save_file(&side, &updated);
+            let _ = crate::util::files::save_file(&side, &updated);
             self.xf.x.import_dirty = true;
         }
         if self.xf.x.import_dirty && theme::primary_button(ui, "", "Apply", "Import it again with these settings").clicked() {
@@ -591,7 +597,7 @@ impl Engine {
         }
         if let Some(new_text) = updated {
             if new_text != text {
-                match crate::util::save_file(&path, new_text) {
+                match crate::util::files::save_file(&path, new_text) {
                     Ok(_) => notify(Level::Success, "Import defaults saved"),
                     Err(error) => notify(Level::Error, error.to_string()),
                 }
@@ -605,7 +611,7 @@ impl Engine {
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         let updated: String = ini_set(&text, section, key, value);
         if updated != text {
-            let _ = crate::util::save_file(&path, updated);
+            let _ = crate::util::files::save_file(&path, updated);
         }
     }
 
@@ -615,7 +621,7 @@ impl Engine {
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         match set_import_default(&text, sidecar_text, params) {
             Some(updated) => {
-                let _ = crate::util::save_file(&path, updated);
+                let _ = crate::util::files::save_file(&path, updated);
                 notify(Level::Success, "Saved as the default for this type");
             }
             None => notify(Level::Info, "Nothing to save yet"),

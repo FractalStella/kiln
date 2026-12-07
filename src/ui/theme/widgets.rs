@@ -6,7 +6,7 @@ pub fn a_ember(al: u8) -> Color32 {
 
 pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), selected, title));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title));
     let p = ui.painter();
     let on = ui.is_enabled();
     let hot = resp.hovered() && on;
@@ -51,7 +51,7 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), BONE);
     let w = 35.0 + gal.size().x;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, text));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
     let hot = resp.hovered();
     let down = resp.is_pointer_button_down_on();
@@ -252,7 +252,34 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "open"
     } else if has(&["load", "fetch", "bring", "i already have", "put back", "put the"]) {
         "import"
-    } else if has(&["write", "upload", "send", "png", "jpg", "gif", "webp", "pdf", "pptx", "docx", "csv", "svg", "obj", "fbx", "vrm", "wav", "sf2", "json file", "markdown", "plain text", "word document", "web page", "spreadsheet", "powerpoint", "zip", "(."]) {
+    } else if has(&[
+        "write",
+        "upload",
+        "send",
+        "png",
+        "jpg",
+        "gif",
+        "webp",
+        "pdf",
+        "pptx",
+        "docx",
+        "csv",
+        "svg",
+        "obj",
+        "fbx",
+        "vrm",
+        "wav",
+        "sf2",
+        "json file",
+        "markdown",
+        "plain text",
+        "word document",
+        "web page",
+        "spreadsheet",
+        "powerpoint",
+        "zip",
+        "(.",
+    ]) {
         "export"
     } else if has(&["edit", "change", "override", "rename", "comment", "label"]) {
         "pen"
@@ -282,7 +309,20 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "play"
     } else if has(&["measure"]) {
         "measure"
-    } else if has(&["random", "reroll", "shuffle", "suggest", "glass", "fill", "hue-shifted", "shade ramp", "default colour", "colours", "flat color", "re-skin"]) {
+    } else if has(&[
+        "random",
+        "reroll",
+        "shuffle",
+        "suggest",
+        "glass",
+        "fill",
+        "hue-shifted",
+        "shade ramp",
+        "default colour",
+        "colours",
+        "flat color",
+        "re-skin",
+    ]) {
         "sparkle"
     } else if has(&["bake", "build", "generate", "upgrade", "convert"]) {
         "build"
@@ -306,7 +346,19 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "library"
     } else if has(&["report", "online", "docs", "about", "help"]) {
         "help"
-    } else if has(&["plugins", "input map", "games in", "set ", "switch", "toggle", "auto", "automatic", "change projects", "setup", "set up"]) {
+    } else if has(&[
+        "plugins",
+        "input map",
+        "games in",
+        "set ",
+        "switch",
+        "toggle",
+        "auto",
+        "automatic",
+        "change projects",
+        "setup",
+        "set up",
+    ]) {
         "gear"
     } else if has(&["start tracking", "fetch submodules", "history", "rewrite history", "stash changes"]) {
         "git"
@@ -337,7 +389,7 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
     let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(13.0, semibold()), Color32::WHITE);
     let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let p = ui.painter();
     let on = ui.is_enabled();
     let fill = if !on {
@@ -359,9 +411,24 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
 }
 
 pub fn destroys(label: &str) -> bool {
-    ["Delete", "Remove", "Discard", "Clear all", "Clear this", "Clear keys", "Clear palette", "Erase", "Uninstall", "Sign out", "Reset all", "Wipe", "Forget", "Cancel the merge"]
-        .iter()
-        .any(|w| label.starts_with(w))
+    [
+        "Delete",
+        "Remove",
+        "Discard",
+        "Clear all",
+        "Clear this",
+        "Clear keys",
+        "Clear palette",
+        "Erase",
+        "Uninstall",
+        "Sign out",
+        "Reset all",
+        "Wipe",
+        "Forget",
+        "Cancel the merge",
+    ]
+    .iter()
+    .any(|w| label.starts_with(w))
 }
 
 pub fn danger(text: &str) -> egui::RichText {
@@ -390,7 +457,7 @@ pub fn glyph_tint(id: &str) -> Color32 {
 /// A flat icon button in its own colour, for toolbars: Continue green, Stop red and so on. Greyed when the group is disabled.
 pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &str, shortcut: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), title));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
     let on = ui.is_enabled();
     let p = ui.painter();
     if resp.is_pointer_button_down_on() && on {
@@ -410,8 +477,9 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
     let gal = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(13.0), BONE);
     let keys_gal = ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(11.0), BONE3);
     let content = 30.0 + gal.size().x + if keys.is_empty() { 0.0 } else { 28.0 + keys_gal.size().x } + 10.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let p = ui.painter();
     if resp.hovered() && enabled {
         p.rect_filled(rect, 4.0, INK3);
@@ -441,7 +509,7 @@ pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response
     let gal = egui::WidgetText::from(shown).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
     let size = vec2((gal.size().x + 22.0 + pad.x * 2.0).max(min_width), (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let visuals = ui.style().interact(&resp).clone();
     let p = ui.painter();
     p.rect_filled(rect.expand(visuals.expansion), visuals.corner_radius, visuals.weak_bg_fill);
@@ -460,13 +528,19 @@ pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
     let pad = ui.spacing().button_padding;
     let size = vec2(gal.size().x + 30.0 + pad.x, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, ui.is_enabled(), *on, text));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), *on, text));
     if resp.clicked() {
         *on = !*on;
         resp.mark_changed();
     }
     let p = ui.painter();
-    let fill = if *on { a(EMBER, 38) } else if resp.hovered() { INK3 } else { INK2 };
+    let fill = if *on {
+        a(EMBER, 38)
+    } else if resp.hovered() {
+        INK3
+    } else {
+        INK2
+    };
     p.rect_filled(rect, 6.0, fill);
     p.rect_stroke(rect, 6.0, Stroke::new(1.0, if *on { a(EMBER, 170) } else { LINE }), StrokeKind::Inside);
     if *on {
@@ -494,7 +568,7 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let content = gal.size().x + 40.0;
     // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
     let (rect, resp) = ui.allocate_exact_size(vec2(content, 24.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let on = ui.is_enabled();
     let p = ui.painter();
     if resp.hovered() && on {
@@ -530,7 +604,7 @@ pub fn stretch_symbol(painter: &egui::Painter, rect: egui::Rect, preset: i64, co
 /// A button that shows a stretch preset as a picture.
 pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(36.0, 28.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, tip));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     let p = ui.painter();
     p.rect_filled(rect, 5.0, if resp.hovered() { a(colour, 48) } else { INK1 });
     stretch_symbol(p, rect.shrink2(vec2(8.0, 6.0)), preset, colour);
@@ -541,7 +615,7 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
 pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), BONE);
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     let p = ui.painter();
     if resp.hovered() {
         p.rect_filled(rect, 4.0, INK3);
@@ -579,17 +653,22 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
     let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::proportional(13.0), ink);
     let (rect, r) = ui.allocate_exact_size(vec2(gal.size().x + 34.0, 28.0), egui::Sense::click());
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let p = ui.painter();
     if r.hovered() {
         p.rect_filled(rect, 6.0, INK3);
     }
     let tint = if ui.is_enabled() { glyph_tint(id) } else { glyph_tint(id).gamma_multiply(0.5) };
     glyph(p, id, pos2(rect.min.x + 14.0, rect.center().y - 0.5), tint);
-    p.galley(pos2(rect.min.x + 27.0, rect.center().y - gal.size().y / 2.0), gal, if ui.is_enabled() { ink } else { ink.gamma_multiply(0.5) });
+    p.galley(
+        pos2(rect.min.x + 27.0, rect.center().y - gal.size().y / 2.0),
+        gal,
+        if ui.is_enabled() { ink } else { ink.gamma_multiply(0.5) },
+    );
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 
+// Never wrap this in ui.scope: a scope takes the rest of the row, so horizontal_wrapped rows stop wrapping.
 pub fn small(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     let padding = ui.spacing().button_padding;
     ui.spacing_mut().button_padding = vec2(6.0, 2.0);
@@ -666,7 +745,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         let r = Rect::from_min_size(pos2(rect.min.x + 2.0 + x, rect.min.y + 2.0 + row as f32 * 24.0), vec2(ws[i], 24.0));
         let resp = ui.interact(r, ui.scope_id().with(("seg", i, *t)), egui::Sense::click());
         let on = *value == *v;
-        resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, *t));
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *t));
         let named = infer_glyph(t);
         let accent_col = label_tint(t).unwrap_or(if named.is_empty() { EMBER } else { glyph_tint(named) });
         if on {
@@ -724,7 +803,7 @@ pub fn named(resp: egui::Response, label: &str) -> egui::Response {
 
 pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), if tip.is_empty() { id } else { tip }));
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), if tip.is_empty() { id } else { tip }));
     let on = ui.is_enabled();
     let hot = resp.hovered() && on;
     if ui.is_rect_visible(rect) {
@@ -827,7 +906,7 @@ pub fn bar_row(
     left: impl FnOnce(&mut egui::Ui),
     right: impl FnOnce(&mut egui::Ui),
 ) {
-    let key = ui.id().with(("kiln_bar_row_widths", id));
+    let key = ui.scope_id().with(("kiln_bar_row_widths", id));
     let avail: f32 = ui.available_width();
     let (nat_l, nat_r): (f32, f32) = ui.data(|d| d.get_temp(key)).unwrap_or((0.0, 0.0));
     if nat_l + nat_r + 14.0 > avail && nat_l > 0.0 {
@@ -866,6 +945,7 @@ pub fn bar_row(
     }
 }
 
+// `right` is laid out right to left: add the main action first so it ends up right-most.
 pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), right: impl FnOnce(&mut egui::Ui)) {
     egui::Panel::top(egui::Id::unique(id).with("kiln_top_bar")).frame(bar_card()).show(ui, |ui| {
         heat_lines(ui, ui.max_rect().expand2(vec2(10.0, 6.0)), 0.4);

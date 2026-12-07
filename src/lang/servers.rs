@@ -116,7 +116,16 @@ pub const SPECS: &[Spec] = &[
         download: None,
         install: "npm install -g typescript typescript-language-server",
     },
-    Spec { key: "go", language: "go", name: "Go", exts: &["go"], programs: &["gopls"], args: &[], download: None, install: "go install golang.org/x/tools/gopls@latest" },
+    Spec {
+        key: "go",
+        language: "go",
+        name: "Go",
+        exts: &["go"],
+        programs: &["gopls"],
+        args: &[],
+        download: None,
+        install: "go install golang.org/x/tools/gopls@latest",
+    },
 ];
 
 pub fn spec_for(path: &Path) -> Option<&'static Spec> {
@@ -134,7 +143,8 @@ pub fn language_id(spec: &Spec, path: &Path) -> &'static str {
 }
 
 pub fn own_dir(spec: &Spec) -> Option<PathBuf> {
-    let base = std::env::var_os("KILN_SERVERS_DIR").map(PathBuf::from).or_else(|| crate::shell::data_dir(false).map(|d| d.join("servers")))?;
+    let base =
+        std::env::var_os("KILN_SERVERS_DIR").map(PathBuf::from).or_else(|| crate::shell::data_dir(false).map(|d| d.join("servers")))?;
     Some(base.join(spec.key))
 }
 

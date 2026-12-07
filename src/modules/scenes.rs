@@ -253,7 +253,7 @@ impl Scenes {
         self.imgs
             .entry(path.to_string())
             .or_insert_with(|| {
-                std::fs::read(path).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| {
+                std::fs::read(path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| {
                     crate::ui::texture::upload(ctx, format!("sc_img_{path}"), [w as usize, h as usize], &px, egui::TextureOptions::LINEAR)
                 })
             })
@@ -506,7 +506,11 @@ impl Scenes {
                     ui.label("Background");
                     ui.horizontal(|ui| {
                         theme::color_rgb(ui, &mut self.g.menu_col);
-                        if crate::theme::btn_any(ui, if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) }).clicked()
+                        if crate::theme::btn_any(
+                            ui,
+                            if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) },
+                        )
+                        .clicked()
                         {
                             self.pick("sc_pick", "menu_bg", Sel::Menu, 0);
                         }
@@ -568,7 +572,7 @@ impl Scenes {
                 ui.label(egui::RichText::new("Scene").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                 egui::Grid::new("sc_scene").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Name");
-                    ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::new("scenes_name")));
+                    ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("scenes_name")));
                     ui.end_row();
                     ui.label("Character");
                     egui::ComboBox::from_id_salt("sc_rig")
@@ -610,7 +614,9 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Music");
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_any(ui, if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) }).clicked() {
+                        if crate::theme::btn_any(ui, if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) })
+                            .clicked()
+                        {
                             picks.push("music");
                         }
                         if !s.music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -622,7 +628,9 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Menu picture");
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_any(ui, if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) }).clicked() {
+                        if crate::theme::btn_any(ui, if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) })
+                            .clicked()
+                        {
                             picks.push("thumb");
                         }
                         if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -725,7 +733,10 @@ impl Scenes {
         ] {
             ui.horizontal(|ui| {
                 ui.label(label).on_hover_text(tip);
-                if crate::theme::btn_any(ui, if path.is_empty() { "Add picture…".to_string() } else { file_name(path) }).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, if path.is_empty() { "Add picture…".to_string() } else { file_name(path) })
+                    .on_hover_text(tip)
+                    .clicked()
+                {
                     pick_pic = Some(what);
                 }
                 if !path.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -747,8 +758,9 @@ impl Scenes {
                 }
             });
         }
-        let add =
-            crate::theme::btn(ui, "+ Sound").on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)").clicked();
+        let add = crate::theme::btn(ui, "+ Sound")
+            .on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)")
+            .clicked();
         if let Some(n) = drop_snd {
             st.sounds.remove(n);
         }
@@ -1330,11 +1342,11 @@ impl Tab for Scenes {
     }
 }
 
-const COMMON_GD: &str = include_str!("../../assets/godot/kiln_scenes_common.gd");
+const COMMON_GD: &str = include_str!("../../engine/export/kiln_scenes_common.gd");
 
-const MENU_GD: &str = include_str!("../../assets/godot/kiln_scene_menu.gd");
+const MENU_GD: &str = include_str!("../../engine/export/kiln_scene_menu.gd");
 
-const VIEWER_GD: &str = include_str!("../../assets/godot/kiln_scene_viewer.gd");
+const VIEWER_GD: &str = include_str!("../../engine/export/kiln_scene_viewer.gd");
 
 #[cfg(test)]
 #[path = "../../tests/unit/modules/scenes/tests.rs"]

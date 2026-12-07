@@ -16,7 +16,7 @@ pub fn exe(name: &str) -> PathBuf {
 }
 pub fn command(name: &str) -> Command {
     #[allow(unused_mut)]
-    let mut c = crate::engine_command::engine_command(exe(name));
+    let mut c = crate::quiet_command::quiet_command(exe(name));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

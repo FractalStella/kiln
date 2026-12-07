@@ -89,7 +89,9 @@ impl BuildTab {
             .response
             .on_hover_text("Non-destructive: the mesh stays as you modelled it; the view and the export show the result");
             if !mods.is_empty()
-                && crate::theme::btn(ui, "Apply all").on_hover_text("Bake every modifier shown in the view into the mesh and clear the stack").clicked()
+                && crate::theme::btn(ui, "Apply all")
+                    .on_hover_text("Bake every modifier shown in the view into the mesh and clear the stack")
+                    .clicked()
             {
                 apply = Some(None);
             }

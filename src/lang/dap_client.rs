@@ -78,7 +78,7 @@ impl DapClient {
         env: Vec<(String, String)>,
         wake: impl Fn() + Send + 'static,
     ) -> Result<DapClient, String> {
-        let mut command = crate::engine_command::engine_command(&program);
+        let mut command = crate::quiet_command::quiet_command(&program);
         command.args(args).envs(env).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
         let mut child = command.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
         let stdin: ChildStdin = child.stdin.take().ok_or("no stdin")?;

@@ -77,6 +77,7 @@ fn sounds(module: &str, title: &str) -> &'static [&'static str] {
     }
 }
 
+// A new export or file type must be added here (with a test), or it opens on the documents or project folder.
 pub fn candidates(module: &str, extension: &str, title: &str, folder_only: bool) -> Vec<&'static str> {
     let title = title.to_lowercase();
     if let Some(owner) = crate::suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == extension) {

@@ -1,0 +1,212 @@
+# Architecture: target layout and merge list (review 2026-12-05)
+
+"Today" describes the code as it is; the target tree and the merge list are the plan. When a step is done, update "Today" and delete the step.
+
+Goal: merge all code that does the same thing (example: Code module vs code editing in Forge) and split the source by what it does (generic UI, code, art, 3D...). Tasks for this live in docs/status/tasks.md; this note is the map. Numbers are line counts at 71e34cd (325k lines, 265k of them in `src/modules`).
+
+Why Rust: Kiln's tools are native Rust (eframe/egui + wgpu), not Godot; the web version of Kiln was removed. The browser was too slow for heavy canvases, and a proper language was wanted. Games still run on Godot.
+
+## Rule
+Two layers only.
+- **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
+- **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
+- Today's shared engines:
+  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code`) and Forge's script editor (`src/modules/engine/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
+  - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
+  - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/modules/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
+- General rule: merge whatever does the same job into one shared piece; the merge list is below.
+- UI widgets live in `src/ui/theme/` and `src/ui/forge_ui.rs`: use them, never build a new one for the same thing.
+- Split the biggest source files while reworking each module, so a search or a read costs less.
+- Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/projects/kiln_merge.rs (3-way). Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
+- Node editors (2026-12-02): src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
+
+## Editions
+- **Kiln Studio**: every module plus the game engine (Forge, a patched Godot 4.7; patches in engine/patches/, rebuilt with tools/build_engine.sh). The default build.
+- **Kiln**: the modules without the engine (`--no-default-features --features kiln`). Engine-only code sits behind the `m-engine` feature, so both editions must compile (tools/check.sh checks both).
+
+## Folders
+- `src/`: Kiln's code (layout below).
+- `engine/`: everything that runs inside Godot (Forge's engine), shipped with Kiln.
+  - `patches/`: Kiln's changes to Godot 4.7 and the C++ host, applied by tools/build_engine.sh.
+  - `host/`: the GDScript half of Forge's host, answering Forge's commands in the engine process.
+  - `tools/`: one-shot headless scripts (model conversion, WebP, mod signing, the GDScript checker).
+  - `export/`: scripts Kiln writes into exported Godot projects; `export/web/` holds the web export pages.
+- `assets/`: art and data built into Kiln: wallpapers, fonts (KilnIcons holds every icon, rebuilt with tools/build_icon_font.py), help text, Pose's body models, the Kiln logo (the only source of every app icon), licence texts, home card pictures, the GitHub app id.
+- `tests/unit/`: tests, mirroring `src/`.
+- `tools/`: scripts (docs/tools.md).
+- `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, release.yml is manual-only for now.
+- Generated at build time, never in git (the build script in build/, OUT_DIR): Godot's API lists and class reference, the Godot settings table, Forge's node icon atlas, the credits, the app PNG and ICO.
+
+## Today
+- One crate: the library `src/lib.rs` and the program `src/main.rs`.
+- `src/app/shell.rs` owns the window, the open project, the tab strip, undo and saving.
+- Every module screen implements `Tab` (`src/modules/mod.rs`): `id`, `title` and `ui` are required; the rest have defaults (save and load, undo, opening files, commands, examples).
+- `src/app/suite.rs` lists the modules on the home wall and which tabs each one opens.
+- Tabs get a `TabCtx` (`cx.shared` is the shared library); how they talk to each other: Rule above. A `.kiln` project: comment on `project::write_zip`.
+- Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
+- Undo has two kinds: a tab with `shell_undo() == true` uses the shell's snapshots (`undo_entries` / `undo_restore`); the others keep their own history and answer `undo_step`.
+- The engine (`src/modules/engine.rs`, `src/modules/engine/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `engine/patches/`, rebuilt with tools/build_engine.sh.
+- Adding a module touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`); the 2D rig runtime (`crate::doc`, `crate::model`, `crate::rig`) lives in `modules/rig2d/`.
+
+| `src/` folder | Holds |
+|---|---|
+| `app/` | the shell, home wall, module list, wallpaper and loading screens |
+| `modules/` | the module screens |
+| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names |
+| `project/` | the project file, workspace, team, automatic export |
+| `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
+| `gfx/` | GPU passes, screen effects, generated textures |
+| `audio/` | sound synthesis |
+| `lang/` | the Ember language and script checking |
+| `services/` | the `--serve` server, optional C# |
+| `platform/` | operating system and network: commands, secrets, updates, ffmpeg |
+| `util/` | small helpers with no interface: geometry, image formats, text, files |
+
+## Target tree
+```
+src/
+  util/        math (lerp, hsv, hex, colour lerp), typed_value expression parser, geom
+  ui/          theme, widgets, history (undo)
+    canvas2d/  the 2D engine
+    code/      the editor widget
+    timeline/  NEW: ruler, playhead, zoom/scroll, key diamonds, move/scale keys, snap
+    inspect/   NEW: property rows, vector/colour/gradient fields
+    files/     NEW: file tree with git badges, fuzzy file finder
+  lang/
+    ide/       the IDE core: + C# glue, find in files, test runner, problems list, debugger UI
+  gfx/
+    gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
+    gpu/       2D GPU compositing (layer.wgsl, Paint GpuDoc)
+  audio/  formats/  platform/  project/  services/
+  modules/
+    art/       paint pixel photo vector brushes patterns texmix generate shaders nodes font particles refboard rig2d
+    threed/    scene3d (Model + Level) pose rooms animate library(Assets) world
+    game/      engine(Forge) code uidesign scenes playtest
+    sound/     studio wavedit foley music cut
+    writing/   dialogue(Story) office(Scribe, Present)
+    planning/  desk(Board, Notes, Mind) jams projects teamtab fd(Database)
+    kiln/      customize
+```
+Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving.
+
+## Assets and docs
+- `kiln_host.gd` (6,939 lines, now `engine/host/`) to be split by job later.
+
+## Module interface `Tab`
+`src/modules/mod.rs` `Tab`: 3 required methods, ~30 defaults. Split into small traits by job (save/load, undo, files, shared assets, commands, example) so a module implements only what it does. Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Two undo systems live side by side (shell snapshots vs `undo_step`): pick one later. Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
+- Modules never call each other directly: they go through the shell (`tabs::request_tab` to switch module, `tabs::mailbox` to pass data, `Shared` events to follow the shared library).
+
+## Web export pages, next task
+In `engine/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed on 2026-12-06.
+
+## Merge list (found 2026-12-05)
+### Code vs Forge (into `lang::ide`)
+| Same job | Code module | Forge |
+|---|---|---|
+| C# language service glue (typed, hover, definition, references, format, fixes, rename) | `code/cs.rs` 304 | `engine/script/csharp_ui.rs` 408 |
+| Find / replace in files | `code/search.rs` 281 | `engine/script/find_replace.rs` 172 |
+| Test runner + results | `code/checks.rs` (parse_trx, run_tests, tests_ui) | `engine/script/code_tools.rs` (test_runner, tests_tab) |
+| Problems list | diagnostics in `code/checks.rs`, `code.rs` | `engine/script/problems.rs` 257 |
+| Fold all, bookmarks, editor menu | `code/nav.rs` | `engine/script/code_extras.rs` |
+| File tree + fuzzy open | `code/files.rs`, `code/tree.rs` | script list in `scripts.rs` |
+| Debugger UI (breakpoints, stack, variables) | `code/debug.rs` 823 (DAP via `lang::debug`) | `engine/debug/*` (Godot remote, `dbg.rs`) |
+Protocols differ for debugging (DAP vs Godot remote): share the UI behind a trait, keep both back ends. Run/terminal (`code/run.rs`) vs Forge console (`engine/debug/console.rs`) do different jobs: leave.
+
+### Languages: one `Language` trait
+Today, GDScript is checked in two layers: Kiln's own Rust checker (src/lang/ember/lint.rs, warnings.rs) answers instantly while typing and when no engine runs (it copies 9 of Godot's 48 warnings, with Godot's default levels, project settings and @warning_ignore); when the engine runs, Godot's own analyzer answers (KilnLint in the engine, or the headless lint worker), exactly like Godot's editor, matching 496 of 496 of Godot's GDScript tests (tools/engine_lint_conformance.py).
+
+Today a language is spread over six places, each matching on the extension: `lang/servers.rs Spec` (LSP), `ui/code/syntax.rs syntax_for` (colours), `code/run.rs plan_for` (run), `code/debug.rs debug_start` (cargo/python only), `code/search.rs template_for` + `engine/script/scripts.rs gd_template` (new file), `lang/ember` + `lint_worker` (checks). Adding a language means touching all of them.
+Target: `lang/language/` with one trait and a registry; each language is one file (`lang/language/csharp.rs`...). Everything optional except id/name/matches.
+```
+trait Language: Sync {
+  id, name, matches(path)                       // exts + file names (Dockerfile, Cargo.toml)
+  syntax() -> Option<&Syntax>                   // colours
+  server() -> Option<&Spec>                     // LSP, install/download
+  checker() -> Option<Box<dyn Checker>>         // in-process checks (Ember, GDScript via lint worker)
+  template(root, file) -> String                // new file text
+  build(project) -> Build                       // see below
+  debugger() -> Option<&dyn DebugBackend>       // DAP (lldb, debugpy, netcoredbg) or Godot remote
+}
+enum Build {
+  Source { run }                                // runs as written: py, js, sh
+  Compiled { project, command, output }         // cs (csproj/sln), rust (Cargo.toml), c/c++
+  Transpiled { to, emit }                       // Ember -> GDScript or C#; emit returns text + line map
+  Hosted { engine }                             // runs inside Godot: GDScript, Forge C#; Run = play
+}
+```
+- Pipeline: `lang::build::resolve(file)` follows `Transpiled` until it reaches Source/Compiled/Hosted. Ember's `emit::gd`/`emit::cs` already return a line map (`Vec<u32>`): errors, breakpoints and stack frames from the later stage are mapped back through it, so the user always sees their own lines.
+- `build` takes the project because the target can depend on it (Ember to GDScript or C# per project; Forge C# is Hosted, a plain csproj is Compiled).
+- Code and Forge both ask the registry; their per-language `match ext` code goes away. Code vs Forge rows above become "implement for the trait once".
+- **One folder per language:** to change a language you look in one place only. `lang/language/<name>/` holds its parser, colours, checks, completion, transpiler, template and docs. Nothing outside it names the language; the rest of Kiln only calls the trait.
+- Ember today (`src/lang/ember` + ~25 outside files): the core is grouped, but Ember logic leaks into Forge `engine/script/ide_ui.rs` (28 refs), `engine_complete.rs` (C#-style cursor mapping), `scripts.rs`, `engine/host/engine_lint.rs` (compile + lint), `lang/lsp_engine.rs` (compile, cursor mapping), and even the generic editor widget (`ui/code/outline.rs`, `spelling.rs`, `highlight.rs` take `ember::Style`). These become trait methods (`outline`, `comment_prefix`, `map_cursor`...) implemented in the Ember folder. Wallpaper "Ember" names are art credits, not the language.
+- Order: trait + registry with id/matches/syntax/server (moves only) -> template -> build/run (`plan_for`) -> checker -> debugger.
+
+### Features per language (survey 2026-12-05)
+Ember (`.kn`) has two syntaxes. GD-style is GDScript itself (plain `.gd` files go through the same Ember tools); C#-style is turned into GDScript. Steps: lex -> parse -> (C#-style only) lower -> rename PascalCase API names to snake_case (`names.rs`) -> emit GDScript + line map -> Godot checks and runs it.
+
+K = Kiln's own code that understands the language; L = Kiln, simple (keyword colours, fixed template text, launching the language's build/run/test tool); S = outside helper Kiln talks to (language server, debugger, Godot); - = missing.
+
+| Feature | Ember | GD | C# | Rust | Py | C++ | JS/TS | Sh |
+|---|---|---|---|---|---|---|---|---|
+| Colours | K | K | L | L | L | L | L | L |
+| Builds to | GDScript (K) | Godot | .NET (L) | Native (L) | Script | Native (-) | Script | Script |
+| Checks | K+S | K+S | S | S | S | S | S | - |
+| Completion | K | K | S | S | S | S | S | - |
+| Hover | K | K | S | S | S | S | S | - |
+| Signature | K | K | S | S | S | S | S | - |
+| Definition | K | K | S | S | S | S | S | - |
+| References | K | K | S | S | S | S | S | - |
+| Rename | - | - | S | S | S | S | S | - |
+| Quick fixes | - | - | S | S | S | S | S | - |
+| Format | K | K | S | S | S | S | S | - |
+| Outline | K | K | S | S | S | S | S | - |
+| Case convert | K | - | - | - | - | - | - | - |
+| GD<->C# style | K | K | - | - | - | - | - | - |
+| API docs | K | K | S | S | S | S | S | - |
+| Template | L | L | L | - | - | - | - | - |
+| Tests | - | L | L (Code) | - | - | - | - | - |
+tree-sitter: use tree-sitter for colours and simple outlines of every language (replaces the keyword tables in `ui/code/syntax.rs`). Idea to evaluate: Ember grammars that extend existing ones (C#-style = fork/extend `tree-sitter-c-sharp`, GD-style = extend `tree-sitter-gdscript`, the way tree-sitter-typescript extends javascript) to replace `lex.rs` + `parse.rs` (~3000 lines) with a grammar file plus a walker from the tree-sitter tree into the Ember tree. Types, strict, lower, names, emit stay. Measure first: binary size (generated C parsers are large), Windows cross-build (C compiler via llvm-mingw), coverage of everything `parse.rs` accepts (layout keeping for format, error recovery for checks).
+
+**Decision: Ember C#-style = option A.** Roslyn reads and types the C#; Kiln keeps its own mapping (`names`, `lower`) and GDScript writer (`emit::gd`, line map). Rokojori's library is not used (no reachable source or licence); its feature list may still serve as a checklist.
+
+Rule: do not rebuild what others spent years on; use a library or keep our own code small. Options for Ember C#-style: (A) Roslyn (the real C# compiler, already in our C# pack) reads and types the code, a small C# tool maps it to GDScript (a Roslyn-based C# -> GDScript transpiler exists: Rokojori action library "Transpiler", check licence); needs .NET while editing, not in the game. Cost of option A measured 2026-12-05: writing GDScript is the cheap part and already exists (`emit::gd` ~260 lines + shared expression printer ~270, with line map). Plan: Roslyn tool builds the Ember tree and hands it to Kiln as JSON; Kiln's existing `names`/`lower`/`emit::gd` write the GDScript. New code: Roslyn -> Ember tree walker in C#. Removed: C#-style reading in `parse.rs`. Rokojori transpiler: source and licence not reachable from here (server refuses); it looks built for that library's own code (Rokojori type prefixes, `Rokojori.Null`, no method overloading), so use its feature list as a checklist for our mapping table, not as a dependency. (B) keep Ember's own parser (written and tested, no new dependency). (C) drop C#-style once Godot ships C# web export (official docs still say no; a .NET web prototype exists). GDScript itself: Godot's language server. Colours: tree-sitter.
+
+Generic naming and converting: case convert becomes a shared module; each language only returns its naming rules (types Pascal, members snake/Pascal, consts UPPER_SNAKE, locals kept) and the converter maps names between two rule sets. Engine API names that are not just case (`Vector2.Zero` -> `ZERO`, `GD.Print` -> `print`, `.Count` -> `.size()`) stay a mapping table per engine API, not per language. Converting between languages is generic the same way: a language that can read into the shared tree (`to_tree`) and write from it (`from_tree`) converts to any other that can (today Ember GD-style, Ember C#-style, GDScript; `ember::convert` already works this way). Real C# <-> GDScript is not covered: different runtimes, not just syntax.
+
+GDScript as an S language: GDScript only runs inside Godot, and Godot ships a GDScript language server (completion, hover, signature, definition, references, rename, symbols) plus a debug adapter. A headless editor serves both: `godot --path <project> --editor --headless --lsp-port N --dap-port M`. Plan: one headless Godot per project replaces the separate lint process (`lint_worker`); GDScript goes through the shared server client like C#/Rust; Godot debugging can move from the Godot remote protocol (`engine/debug/dbg.rs`) to the same DAP client as Rust/Python. Keep in Kiln: Ember (needs its own parser to transpile), and the scene-aware checks in `lsp_engine.rs` (missing node paths, missing connections, cyclic preload) as extra checks on top. Check first: our Godot build answers with these flags; startup time; Ember C#-style features that rely on Kiln's GDScript tools (cursor mapping `cs_bridge`).
+
+Run and debug belong to what the build produces, not to the language:
+
+| Runner | Run | Debug | Fed by |
+|---|---|---|---|
+| Native | L (exe) | S (lldb-dap) | Rust; C++ missing |
+| .NET | L (dotnet) | S (netcoredbg), Code only today | C# |
+| Script | L (python, node, sh) | S (Python only) | Python, JS/TS, shell |
+| Godot | L (play) | S (Godot remote) + K line map for Ember | GDScript, Ember via GDScript |
+
+Design: `Language::build(file) -> Output`, `enum Output { Native, DotNet, Script, Godot }` (closed set), `trait Runner { run, debug }`, `runner_for(&Output)` picks it. A transpiled language hands its result to the target language's build; the line map travels with the Output so errors and breakpoints point at the source. New language = build step only; new output kind = one Runner.
+Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging via Godot remote (`engine/debug/dbg.rs`); Ember debugging maps lines back (K). Kiln's own Ember tools are also served to outside editors by `lsp_engine.rs`. S servers go through the shared client (`services/csharp/server.rs`, started per `lang/servers.rs`). Ember/GD tooling is reached only from Forge; server languages only from Code (C# from both, by two copies of the glue).
+
+### 3D (into `gfx3d`)
+- The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
+- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`engine/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
+- View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
+- Then the leftovers already in docs/status/tasks.md (Pose/Rooms input, shader preview, texgen cube pipelines).
+
+### 2D and UI (into `ui`)
+- Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `engine/anim/*` (dope sheet, curve editor), `engine/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `engine/anim/anim_ed.rs` becomes its graph mode.
+- Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
+- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `engine/inspect/*`, `cut`, `uidesign`, `dialogue`: share row widgets in `ui::inspect`.
+- Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
+
+### Small helpers (into `util`)
+`lerp` x7 (`texmix`, `particles`, `rig2d/liquid2`, `engine/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
+
+## Order
+1. `util` helpers (small, proves the pattern).
+2. `Language` trait and registry, then the Code vs Forge merges, one row at a time.
+3. 3D: renderer + picking into gfx3d, then gizmo/xform/nav split, then Forge, Pose, Rooms onto it.
+4. `ui::timeline`, then one module at a time onto it.
+5. Folder move to `modules/<shelf>/` last, in one commit per shelf with `git mv` (paths only, no logic), so history and diffs stay readable.
+Each step: compile, commit, update this note (delete finished lines).

@@ -6,7 +6,7 @@ fn breakpoint_roundtrip() {
     let (Ok(bin), Ok(proj)) = (std::env::var("KILN_GODOT"), std::env::var("KILN_TEST_PROJECT")) else { return };
     let (bin, proj) = (std::path::PathBuf::from(bin), std::path::PathBuf::from(proj));
     let script = proj.join("kiln_host.gd");
-    std::fs::write(&script, include_str!("../../../../../assets/engine/kiln_host.gd")).unwrap();
+    std::fs::write(&script, include_str!("../../../../../engine/host/kiln_host.gd")).unwrap();
     crate::tabs::engine::host::import_project(&bin, &proj, false).unwrap();
     let d = Dbg::listen(None).unwrap();
     let mut h = Host::start(&bin, &proj, &script, None, Some(d.port)).unwrap();

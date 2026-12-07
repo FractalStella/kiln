@@ -702,7 +702,7 @@ impl FontTab {
                 std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
                 let g = sheet::grid(layout.paper, layout.cell);
                 for p in 0..layout.pages.len() {
-                    let png = crate::project::png(
+                    let png = crate::imgfmt::png(
                         g.w,
                         g.h,
                         &sheet::render(&layout, p, &name, &guides, faint, &labels),
@@ -2140,7 +2140,7 @@ impl Tab for FontTab {
         let mut keys: Vec<&char> = self.masks.keys().collect();
         keys.sort_unstable();
         for c in keys {
-            if let Ok(b) = crate::project::png(CELL as u32, CELL as u32, &self.masks[c], image::ExtendedColorType::L8) {
+            if let Ok(b) = crate::imgfmt::png(CELL as u32, CELL as u32, &self.masks[c], image::ExtendedColorType::L8) {
                 out.push((format!("g/{:04X}.png", *c as u32), b));
             }
         }

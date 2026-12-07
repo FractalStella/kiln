@@ -111,9 +111,9 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
 }
 
 fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
-    let (bw, bh, b) = crate::project::decode_rgba(base)?;
-    let (mw, mh, m) = crate::project::decode_rgba(mine)?;
-    let (tw, th, t) = crate::project::decode_rgba(theirs)?;
+    let (bw, bh, b) = crate::imgfmt::decode_rgba(base)?;
+    let (mw, mh, m) = crate::imgfmt::decode_rgba(mine)?;
+    let (tw, th, t) = crate::imgfmt::decode_rgba(theirs)?;
     if (bw, bh) != (mw, mh) || (mw, mh) != (tw, th) {
         return None;
     }
@@ -123,7 +123,7 @@ fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
             out[i..i + 4].copy_from_slice(&t[i..i + 4]);
         }
     }
-    crate::project::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
+    crate::imgfmt::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
 }
 
 fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {
@@ -261,8 +261,13 @@ fn find_clashes(b: Option<&Value>, m: &Value, t: &Value, path: &str, out: &mut V
 }
 
 fn ref_keys(array: &str) -> Vec<String> {
-    let one = array.strip_suffix("ies").map(|s| format!("{s}y")).or_else(|| array.strip_suffix('s').map(str::to_string)).unwrap_or(array.to_string());
-    let mut keys = vec![one.clone(), format!("{one}_id"), format!("{one}Id"), format!("{one}_ids"), format!("{one}s"), format!("{one}_ref")];
+    let one = array
+        .strip_suffix("ies")
+        .map(|s| format!("{s}y"))
+        .or_else(|| array.strip_suffix('s').map(str::to_string))
+        .unwrap_or(array.to_string());
+    let mut keys =
+        vec![one.clone(), format!("{one}_id"), format!("{one}Id"), format!("{one}_ids"), format!("{one}s"), format!("{one}_ref")];
     keys.extend(LINKS.iter().map(|s| s.to_string()));
     for (a, extra) in EXTRA_REFS {
         if a == array {
@@ -373,7 +378,11 @@ fn merge_val(b: Option<&Value>, m: &Value, t: &Value, path: &str, key: &str, r: 
         (Value::Object(mo), Value::Object(to)) => Value::Object(merge_obj(b.and_then(Value::as_object), mo, to, path, r)),
         (Value::Array(ma), Value::Array(ta)) => Value::Array(merge_arr(b.and_then(Value::as_array), ma, ta, path, key, r)),
         (Value::Number(a), Value::Number(c)) if counter(key) => {
-            if a.as_f64().unwrap_or(0.0) >= c.as_f64().unwrap_or(0.0) { m.clone() } else { t.clone() }
+            if a.as_f64().unwrap_or(0.0) >= c.as_f64().unwrap_or(0.0) {
+                m.clone()
+            } else {
+                t.clone()
+            }
         }
         (Value::String(a), Value::String(c)) if b.and_then(Value::as_str).is_some() && (a.contains('\n') || c.contains('\n')) => {
             match crate::util::textmerge::merge_text(b.and_then(Value::as_str).unwrap_or(""), a, c) {
@@ -391,7 +400,13 @@ fn merge_val(b: Option<&Value>, m: &Value, t: &Value, path: &str, key: &str, r: 
     }
 }
 
-fn merge_obj(b: Option<&Map<String, Value>>, m: &Map<String, Value>, t: &Map<String, Value>, path: &str, r: &mut Report) -> Map<String, Value> {
+fn merge_obj(
+    b: Option<&Map<String, Value>>,
+    m: &Map<String, Value>,
+    t: &Map<String, Value>,
+    path: &str,
+    r: &mut Report,
+) -> Map<String, Value> {
     let mut out = Map::new();
     for (k, mv) in m {
         let bv = b.and_then(|b| b.get(k));
@@ -426,7 +441,8 @@ fn merge_arr(b: Option<&Vec<Value>>, m: &[Value], t: &[Value], path: &str, key: 
     let line = |v: &Value| serde_json::to_string(v).unwrap_or_default();
     let join = |a: &[&Value]| a.iter().map(|v| line(v)).collect::<Vec<_>>().join("\n");
     if let Some(text) = crate::util::textmerge::merge_text(&join(&ba), &join(&mr), &join(&tr))
-        && let Some(parsed) = text.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str::<Value>(l).ok()).collect::<Option<Vec<_>>>()
+        && let Some(parsed) =
+            text.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str::<Value>(l).ok()).collect::<Option<Vec<_>>>()
     {
         return parsed;
     }

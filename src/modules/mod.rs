@@ -399,6 +399,7 @@ pub fn is_keyboard_owner(id: egui::Id) -> bool {
     KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id))
 }
 static RAW_KEY_OWNERS: Mutex<Vec<egui::Id>> = Mutex::new(Vec::new());
+/// A canvas that wants every key (a game view, a code editor) registers here; the Shell then takes no shortcut while it has focus.
 pub fn raw_key_owner(id: egui::Id) {
     keyboard_owner(id);
     if let Ok(mut v) = RAW_KEY_OWNERS.lock() {
@@ -488,6 +489,7 @@ pub trait Tab: AsAnyMut {
     fn takes_drop(&self, _p: &Path) -> bool {
         false
     }
+    // Examples are built on the fly (no example files ship): the default is test_scenario; modules with richer examples override this.
     fn load_example(&mut self, cx: &mut TabCtx) {
         self.test_scenario(cx);
     }

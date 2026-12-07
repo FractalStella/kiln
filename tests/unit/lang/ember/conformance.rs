@@ -181,7 +181,7 @@ fn kiln_against_the_whole_godot_gdscript_test_suite() {
     let root: PathBuf = std::env::var("KILN_GODOT_SRC")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Projects/kiln-godot-src"));
-    let db: Db = db_from_json(CLASS_TABLE);
+    let _db: Db = db_from_json(CLASS_TABLE);
     let mut scripts: Vec<PathBuf> = Vec::new();
     collect_scripts(&root.join("modules/gdscript/tests/scripts"), &mut scripts);
     scripts.sort();

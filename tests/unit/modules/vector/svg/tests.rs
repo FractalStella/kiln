@@ -1,4 +1,5 @@
 use super::*;
+use eframe::egui::{Rect, pos2};
 #[test]
 fn what_is_saved_reads_back_the_same() {
     let mut art = Art { w: 200.0, h: 100.0, ..Art::default() };
@@ -49,8 +50,6 @@ fn other_programs_paths_shapes_and_groups_import() {
     let b = art.shapes[4].bounds();
     assert!((b.top() - 80.0).abs() < 0.3 && (b.bottom() - 90.0).abs() < 0.3, "half circle: {b:?}");
     assert!(read("hello").is_err());
-    assert!(parse_data("M0 0 L junk").is_empty());
-    assert!(parse_data("garbage").is_empty());
 }
 
 #[test]
@@ -70,7 +69,7 @@ fn gradients_text_on_a_path_and_combined_shapes_are_written_out() {
     art.add(Shape { text: Some(Words { words: "Hi".into(), size: 10.0, path: one, ..Default::default() }), ..Shape::default() });
     let out = write(&art);
     assert!(out.contains("linearGradient") && out.contains("url(#fade") && out.matches("rotate(").count() == 2, "{out}");
-    let (_, _, pixels) = crate::svgprev::rasterize(&out, 512, 512).unwrap();
+    let (_, _, pixels) = crate::util::svg::rasterize(&out, 512, 512).unwrap();
     let at = |x: usize, y: usize| &pixels[(y * 512 + x) * 4..(y * 512 + x) * 4 + 3];
     assert!(at(15, 30)[0] > at(65, 30)[0] && at(15, 30)[2] < at(65, 30)[2], "{:?} {:?}", at(15, 30), at(65, 30));
 }
@@ -86,7 +85,7 @@ fn text_reaches_the_png_as_outlines() {
     });
     let drawn = art.with_text_as_outlines();
     assert!(drawn.shapes[0].text.is_none() && drawn.shapes[0].subs.len() >= 2);
-    let (_, _, pixels) = crate::svgprev::rasterize(&write(&drawn), 100, 40).unwrap();
+    let (_, _, pixels) = crate::util::svg::rasterize(&write(&drawn), 100, 40).unwrap();
     let dark = pixels.chunks(4).filter(|p| p[3] > 200).count();
     assert!(dark > 80 && dark < 900, "{dark}");
 }

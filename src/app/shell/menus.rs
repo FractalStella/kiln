@@ -4,7 +4,8 @@ impl Shell {
     pub(super) fn open_about(&mut self) {
         use std::io::Read;
         let mut text = String::new();
-        let _ = flate2::read::GzDecoder::new(&include_bytes!("../../../assets/third_party.txt.gz")[..]).read_to_string(&mut text);
+        let _ =
+            flate2::read::GzDecoder::new(&include_bytes!(concat!(env!("OUT_DIR"), "/third_party.txt.gz"))[..]).read_to_string(&mut text);
         self.about = Some(text.lines().map(String::from).collect());
     }
 
@@ -37,7 +38,7 @@ impl Shell {
         let mut cx = cx!(self, ctx.input(|i| i.stable_dt).min(0.1));
         let tab = &mut self.tabs[i];
         let mut crashed = false;
-        egui::Area::new(egui::Id::new(("kiln_sheet_scrim", m.id)))
+        egui::Area::new(egui::Id::unique(("kiln_sheet_scrim", m.id)))
             .order(egui::Order::Middle)
             .fixed_pos(screen.min)
             .interactable(false)
@@ -45,7 +46,7 @@ impl Shell {
                 ui.painter().rect_filled(screen, 0.0, egui::Color32::from_black_alpha(120));
             });
         egui::Window::new(m.title)
-            .id(egui::Id::new(("kiln_sheet", m.id)))
+            .id(egui::Id::unique(("kiln_sheet", m.id)))
             .title_bar(false)
             .collapsible(false)
             .resizable(false)
@@ -57,7 +58,7 @@ impl Shell {
                 let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), egui::Sense::hover());
                 ui.painter().text(head.center(), egui::Align2::CENTER_CENTER, m.title, egui::FontId::proportional(13.0), theme::BONE2);
                 let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
-                let hit = ui.interact(cross, egui::Id::new(("kiln_sheet_close", m.id)), egui::Sense::click());
+                let hit = ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click());
                 if hit.hovered() {
                     ui.painter().rect_filled(cross, 6.0, theme::INK3);
                 }
@@ -174,7 +175,9 @@ impl Shell {
         }
         cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs));
         cmds.push(("Settings".to_string(), "Project", Cmd::Prefs));
-        for (label, id) in [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")] {
+        for (label, id) in
+            [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")]
+        {
             if let Some(k) = suite::MODULES.iter().position(|m| m.id == id) {
                 cmds.push((label.to_string(), "Project", Cmd::Module(k)));
             }

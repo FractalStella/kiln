@@ -48,7 +48,7 @@ fn progress(done: usize, total: usize) {
     }
 }
 
-const WEBP: &str = include_str!("../../../../assets/engine/kiln_webp.gd");
+const WEBP: &str = include_str!("../../../../engine/tools/kiln_webp.gd");
 
 /// Re-encodes PNG copies as lossy WebP through the engine (Image.save_webp). Returns how many were made.
 pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> Result<usize, String> {
@@ -62,7 +62,7 @@ pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> Result<usize, String
     std::fs::write(&script, WEBP).map_err(|e| e.to_string())?;
     let lines: Vec<String> = files.iter().map(|f| format!("{}\t{}", f.display(), f.with_extension("webp").display())).collect();
     std::fs::write(&list, lines.join("\n")).map_err(|e| e.to_string())?;
-    let out = crate::engine_command::engine_command(&engine)
+    let out = crate::quiet_command::quiet_command(&engine)
         .args(["--headless", "-s"])
         .arg(&script)
         .arg("--")
@@ -211,7 +211,7 @@ pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -
         }
     }
     if made > 0 {
-        let _ = crate::util::save_file(&file, serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n");
+        let _ = crate::util::files::save_file(&file, serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n");
     }
     (made, notes)
 }
@@ -295,6 +295,8 @@ pub(super) fn extrude(sheet: &mut image::RgbaImage, x: u32, y: u32, w: u32, h: u
     }
 }
 
+// Only the tests use this.
+#[cfg(test)]
 pub(super) fn pack_atlas(project: &Path, folder: &Path, name: &str, page: u32) -> Result<(usize, usize), String> {
     pack_atlas_with(project, folder, name, page, 2, false)
 }
@@ -361,7 +363,7 @@ pub(super) fn platform_compression(project: &Path, folder: &Path, target: &str) 
         let file = project.join("project.godot");
         let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
         let text = super::pcfg::set(&text, "rendering/textures/vram_compression/import_etc2_astc", "true");
-        crate::util::save_file(&file, text).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&file, text).map_err(|e| e.to_string())?;
     }
     Ok(n)
 }
@@ -373,7 +375,7 @@ pub(super) fn batch_import_value(project: &Path, folder: &Path, key: &str, value
         if let Ok(t) = std::fs::read_to_string(&sc) {
             let new = super::assets::write_value(&t, key, value);
             if new != t {
-                let _ = crate::util::save_file(&sc, new);
+                let _ = crate::util::files::save_file(&sc, new);
                 n += 1;
             }
         }

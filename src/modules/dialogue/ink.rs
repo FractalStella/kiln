@@ -461,6 +461,7 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
                     let t = if op.text.trim().is_empty() { "…".to_string() } else { text(&op.text, vars, true) };
                     *o += &format!("{} {cond}[{t}] -> {}\n", if op.once { "*" } else { "+" }, target(d, g, &op.next, nm));
                 }
+                // Kiln's ink export writes a closing "+ -> END", conversation names in comments, Random as a shuffle and "x = x + 5" for "+="; the reader undoes each.
                 *o += "+ -> END // fallback: Kiln ends the conversation when no option is available\n";
                 None
             }

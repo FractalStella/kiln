@@ -14,6 +14,7 @@ pub(super) struct LintTarget {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+// Once the engine answered, its answer stays until the next one (no flicker through Kiln's quick check); a failed reply falls back to Kiln's own checker until the engine answers again.
 pub(crate) enum EngineLintMode {
     #[default]
     Unknown,
@@ -229,7 +230,14 @@ mod tests;
 /// Input actions the project defines in project.godot ([input] section).
 pub(super) fn project_actions(project: &Path) -> Option<Vec<String>> {
     let text = std::fs::read_to_string(project.join("project.godot")).ok()?;
-    Some(super::pcfg::parse(&text).items.into_iter().filter(|i| i.section == "input").map(|i| i.name.trim_start_matches("input/").to_string()).collect())
+    Some(
+        super::pcfg::parse(&text)
+            .items
+            .into_iter()
+            .filter(|i| i.section == "input")
+            .map(|i| i.name.trim_start_matches("input/").to_string())
+            .collect(),
+    )
 }
 
 const ACTION_CALLS: [&str; 18] = [
@@ -294,7 +302,11 @@ pub(crate) fn unknown_action_diags(text: &str, actions: &[String]) -> Vec<Diag> 
                     let Some(close) = after.find('"') else { break };
                     let name = &after[..close];
                     let at = offset + q + 1;
-                    if !name.is_empty() && !name.starts_with("ui_") && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ' || c == '-') && !actions.iter().any(|a| a == name) {
+                    if !name.is_empty()
+                        && !name.starts_with("ui_")
+                        && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == ' ' || c == '-')
+                        && !actions.iter().any(|a| a == name)
+                    {
                         let col = code[..at].chars().count() as u32;
                         out.push(Diag {
                             line: line_no as u32,
@@ -383,7 +395,9 @@ fn group_used_in_scripts(project: &Path, name: &str) -> bool {
     super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
     let wanted = format!("\"{name}\"");
     files.iter().any(|f| {
-        std::fs::read_to_string(f).is_ok_and(|t| t.lines().any(|l| l.contains(&wanted) && (l.contains("add_to_group") || l.contains("AddToGroup") || l.contains("groups"))))
+        std::fs::read_to_string(f).is_ok_and(|t| {
+            t.lines().any(|l| l.contains(&wanted) && (l.contains("add_to_group") || l.contains("AddToGroup") || l.contains("groups")))
+        })
     })
 }
 
@@ -451,7 +465,12 @@ fn animation_names_in_scenes(project: &Path) -> std::collections::HashSet<String
                 names.extend(line[at + 10..].split('"').next().map(String::from));
             }
             if line.ends_with("SubResource(\"Animation") || line.contains("\": SubResource(\"Animation") {
-                names.extend(line.trim_start_matches('&').strip_prefix('"').and_then(|l| l.split('"').next()).map(|n| n.rsplit('/').next().unwrap_or(n).to_string()));
+                names.extend(
+                    line.trim_start_matches('&')
+                        .strip_prefix('"')
+                        .and_then(|l| l.split('"').next())
+                        .map(|n| n.rsplit('/').next().unwrap_or(n).to_string()),
+                );
             }
         }
     }
@@ -475,7 +494,17 @@ pub(crate) fn unknown_animation_diags(project: &Path, text: &str) -> Vec<Diag> {
         let texts = script_cache.get_or_insert_with(|| {
             let mut files = vec![];
             super::hub::walk_files_pub(project, project, &mut files, &["gd", "kn", "cs"]);
-            files.iter().filter_map(|f| std::fs::read_to_string(f).ok()).filter(|t| t.contains("add_animation") || t.contains("AddAnimation") || t.contains("add_animation_library") || t.contains("Animation.new") || t.contains("SpriteFrames")).collect()
+            files
+                .iter()
+                .filter_map(|f| std::fs::read_to_string(f).ok())
+                .filter(|t| {
+                    t.contains("add_animation")
+                        || t.contains("AddAnimation")
+                        || t.contains("add_animation_library")
+                        || t.contains("Animation.new")
+                        || t.contains("SpriteFrames")
+                })
+                .collect()
         });
         let wanted = format!("\"{base}\"");
         if texts.iter().any(|t| t.contains(&wanted)) {
@@ -548,7 +577,9 @@ pub(crate) fn signal_argument_diags(text: &str) -> Vec<Diag> {
                 line: line_no as u32,
                 col,
                 end: col + inner.chars().count() as u32,
-                msg: format!("The signal \"{name}\" takes {want} value(s) but this sends {given}. Receivers get the wrong values or an error"),
+                msg: format!(
+                    "The signal \"{name}\" takes {want} value(s) but this sends {given}. Receivers get the wrong values or an error"
+                ),
                 warn: true,
                 code: None,
             });
@@ -571,7 +602,10 @@ pub(crate) fn missing_file_diags(project: &Path, text: &str) -> Vec<Diag> {
             if before.contains('#') && !before.contains('"') {
                 break;
             }
-            let dynamic = path.contains(['%', '{', '*', '<']) || path.ends_with('/') || line[start + len + 1..].trim_start().starts_with('+') || before.trim_end().ends_with('+');
+            let dynamic = path.contains(['%', '{', '*', '<'])
+                || path.ends_with('/')
+                || line[start + len + 1..].trim_start().starts_with('+')
+                || before.trim_end().ends_with('+');
             if dynamic || path.contains("::") {
                 continue;
             }

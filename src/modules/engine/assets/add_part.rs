@@ -77,7 +77,12 @@ pub(super) fn not_for_games(class: &str) -> bool {
         || class.starts_with("GridMapEditor")
         || matches!(
             class,
-            "MissingNode" | "InstancePlaceholder" | "FileSystemDock" | "ScriptCreateDialog" | "OpenXRBindingModifierEditor" | "OpenXRInteractionProfileEditorBase"
+            "MissingNode"
+                | "InstancePlaceholder"
+                | "FileSystemDock"
+                | "ScriptCreateDialog"
+                | "OpenXRBindingModifierEditor"
+                | "OpenXRInteractionProfileEditorBase"
         )
 }
 
@@ -134,7 +139,7 @@ fn class_row(
         rect.right() - x - 52.0,
         false,
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, class));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, class));
     (response, arrow_hit)
 }
 
@@ -150,8 +155,8 @@ pub(super) fn window(
 ) -> (bool, Option<String>) {
     let mut close: bool = false;
     let mut created: Option<String> = None;
-    let open_id: egui::Id = egui::Id::new("create_node_open");
-    let seeded_id: egui::Id = egui::Id::new("create_node_open_seeded");
+    let open_id: egui::Id = egui::Id::unique("create_node_open");
+    let seeded_id: egui::Id = egui::Id::unique("create_node_open_seeded");
     let mut open: std::collections::HashSet<String> = ctx
         .data_mut(|d| d.get_temp::<std::collections::HashSet<String>>(open_id))
         .unwrap_or_else(|| ["Node".to_string()].into_iter().collect());
@@ -203,7 +208,10 @@ pub(super) fn window(
                 if !customs.is_empty() {
                     theme::section(ui, "From add-ons");
                     for custom in customs {
-                        if crate::theme::btn_any(ui, &custom.name).on_hover_text(format!("{} with {}", custom.base, custom.script)).clicked() {
+                        if crate::theme::btn_any(ui, &custom.name)
+                            .on_hover_text(format!("{} with {}", custom.base, custom.script))
+                            .clicked()
+                        {
                             acts.push(Act::Call("add_custom", json!([parent, custom.base, custom.script, custom.name]), Rk::Mut));
                             close = true;
                         }

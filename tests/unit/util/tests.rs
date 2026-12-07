@@ -1,4 +1,4 @@
-use super::*;
+use super::{files::*, text::*, time::*};
 
 #[test]
 fn b64_matches_the_standard_vectors() {
@@ -15,12 +15,6 @@ fn b64_matches_the_standard_vectors() {
 fn xml_escapes() {
     assert_eq!(xml_text("a<b>&\"c"), "a&lt;b&gt;&amp;\"c");
     assert_eq!(xml_attr("a<b>&\"c"), "a&lt;b&gt;&amp;&quot;c");
-}
-
-#[test]
-fn crc32_matches_the_check_value() {
-    assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    assert_eq!(crc32(b""), 0);
 }
 
 #[test]
@@ -44,4 +38,48 @@ fn save_file_replaces_in_place_and_leaves_no_temp_file() {
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o755);
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn unb64_is_strict_and_reads_url_safe() {
+    assert_eq!(unb64("aGk=").as_deref(), Some(&b"hi"[..]));
+    assert_eq!(unb64("-_8=").as_deref(), Some(&[0xfb, 0xff][..]));
+    assert_eq!(unb64("aG k\n=").as_deref(), Some(&b"hi"[..]));
+    assert!(unb64("aG*k").is_none());
+    assert_eq!(unb64_lossy("aG*k"), b"hi");
+}
+
+#[test]
+fn fuzzy_prefers_tight_matches_and_rejects_missing_letters() {
+    assert!(fuzzy_score("d01", "Day01.cs").is_some());
+    assert!(fuzzy_score("xyz", "Day01.cs").is_none());
+    let tight = fuzzy_score("day", "src/Day01.cs").unwrap();
+    let loose = fuzzy_score("day", "src/data/yesterday.txt").unwrap();
+    assert!(tight > loose);
+    assert_eq!(fuzzy_score("", "anything"), Some(0));
+}
+
+#[test]
+fn wildcard_matches_like_a_shell() {
+    assert!(wildcard("*.json", "save.json"));
+    assert!(wildcard("level_??.tscn", "level_01.tscn"));
+    assert!(!wildcard("*.json", "save.json.bak"));
+    assert!(wildcard("a*b*", "aXbY"));
+    assert!(!wildcard("A*", "abc"));
+}
+
+#[test]
+fn dates() {
+    assert_eq!(civil(0), (1970, 1, 1));
+    assert_eq!(civil(19782), (2024, 2, 29));
+    assert_eq!(civil(20770), (2026, 11, 13));
+    assert!(is_date("2026-11-13") && !is_date("13/11/2026"));
+}
+
+#[test]
+fn days_refuses_dates_that_do_not_exist() {
+    assert_eq!(days("1970-01-01"), Some(0));
+    assert_eq!(days("2024-02-29"), Some(19782));
+    assert_eq!(days("2026-02-31"), None);
+    assert_eq!(civil(days("2026-11-13").unwrap()), (2026, 11, 13));
 }

@@ -110,7 +110,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() {
         return Ok(());
     }
-    let mut st = crate::engine_command::engine_command(bin)
+    let mut st = crate::quiet_command::quiet_command(bin)
         .args(["--headless", "--path"])
         .arg(project)
         .arg("--import")
@@ -120,7 +120,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
         .map_err(|e| format!("Could not start the engine: {e}"))?;
     if !st.success() {
         std::thread::sleep(std::time::Duration::from_millis(600));
-        st = crate::engine_command::engine_command(bin)
+        st = crate::quiet_command::quiet_command(bin)
             .args(["--headless", "--path"])
             .arg(project)
             .arg("--import")
@@ -129,6 +129,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
             .status()
             .map_err(|e| format!("Could not start the engine: {e}"))?;
     }
+    // `--import` has crashed on exit after doing its work; the class cache existing means the import itself succeeded.
     if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() {
         let _ = std::fs::write(project.join(".godot").join("kiln_import_stamp"), b"");
         if let Some(root) = crate::workspace::current_folder().filter(|root| project.starts_with(root)) {
@@ -177,7 +178,7 @@ pub fn repair_scene_uids(project: &Path) {
             continue;
         }
         if let Some(fixed) = std::fs::read_to_string(&file).ok().and_then(|t| matching_uids(&t, project)) {
-            let _ = crate::project::write_bytes_atomic(&file, fixed.as_bytes());
+            let _ = crate::util::files::save_file(&file, fixed.as_bytes());
         }
     }
 }
@@ -368,7 +369,7 @@ impl Host {
             shm_path()
         };
         let _ = std::fs::remove_file(&shm);
-        let mut cmd = crate::engine_command::engine_command(bin);
+        let mut cmd = crate::quiet_command::quiet_command(bin);
         if let Some(p) = debug_port {
             cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]);
         }
@@ -496,7 +497,7 @@ impl Host {
                         }
                     } else if let Some(v) = rest.strip_prefix("CLIP ") {
                         if let Ok(mut copied) = clip2.lock() {
-                            *copied = String::from_utf8(crate::util::unb64_lossy(v.trim())).ok();
+                            *copied = String::from_utf8(crate::util::text::unb64_lossy(v.trim())).ok();
                         }
                         if let Some(c) = &c2 {
                             c.request_repaint();
@@ -670,7 +671,7 @@ impl Host {
         if self.is_game { self.frame() } else { self.frame_game() }
     }
     pub fn set_clipboard(&mut self, text: &str) {
-        self.send(format!("clip {}\n", crate::util::b64(text.as_bytes())));
+        self.send(format!("clip {}\n", crate::util::text::b64(text.as_bytes())));
     }
     pub fn take_clipboard(&self) -> Option<String> {
         self.clipboard.lock().ok().and_then(|mut copied| copied.take())
@@ -757,13 +758,14 @@ impl Drop for Host {
     }
 }
 
+// Only Hyprland is asked for the refresh rate (hyprctl); other desktops get 60 Hz unless KILN_GAME_HZ is set.
 pub fn display_hz() -> u32 {
     static HZ: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *HZ.get_or_init(|| {
         if let Some(v) = std::env::var("KILN_GAME_HZ").ok().and_then(|v| v.parse::<u32>().ok()) {
             return v.clamp(15, 360);
         }
-        let out = crate::engine_command::engine_command("hyprctl").args(["monitors", "-j"]).output().ok().filter(|o| o.status.success());
+        let out = crate::quiet_command::quiet_command("hyprctl").args(["monitors", "-j"]).output().ok().filter(|o| o.status.success());
         let parsed: Option<u32> = out.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok()).and_then(|v| {
             let list = v.as_array()?;
             let m = list.iter().find(|m| m["focused"].as_bool() == Some(true)).or(list.first())?;

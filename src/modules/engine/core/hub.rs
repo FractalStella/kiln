@@ -7,46 +7,46 @@ pub(super) struct KitFile {
     pub text: &'static str,
 }
 pub(super) const KIT_FILES: &[KitFile] = &[
-    KitFile { kit: "mods", name: "mods.gd", text: include_str!("../../../../assets/kit/mods.gd") },
-    KitFile { kit: "save", name: "save.gd", text: include_str!("../../../../assets/kit/save.gd") },
-    KitFile { kit: "ui", name: "ui.gd", text: include_str!("../../../../assets/kit/ui.gd") },
-    KitFile { kit: "events", name: "events.gd", text: include_str!("../../../../assets/kit/events.gd") },
-    KitFile { kit: "events", name: "event_node.gd", text: include_str!("../../../../assets/kit/event_node.gd") },
-    KitFile { kit: "events", name: "screen.gd", text: include_str!("../../../../assets/kit/screen.gd") },
-    KitFile { kit: "maps", name: "maps.gd", text: include_str!("../../../../assets/kit/maps.gd") },
-    KitFile { kit: "maps", name: "player.gd", text: include_str!("../../../../assets/kit/player.gd") },
-    KitFile { kit: "maps", name: "warp.gd", text: include_str!("../../../../assets/kit/warp.gd") },
-    KitFile { kit: "maps", name: "spawn.gd", text: include_str!("../../../../assets/kit/spawn.gd") },
-    KitFile { kit: "maps", name: "npc.gd", text: include_str!("../../../../assets/kit/npc.gd") },
-    KitFile { kit: "maps", name: "path.gd", text: include_str!("../../../../assets/kit/path.gd") },
-    KitFile { kit: "achievements", name: "achievements.gd", text: include_str!("../../../../assets/kit/achievements.gd") },
-    KitFile { kit: "touch", name: "touch.gd", text: include_str!("../../../../assets/kit/touch.gd") },
-    KitFile { kit: "hub", name: "character_creator.gd", text: include_str!("../../../../assets/kit/character_creator.gd") },
-    KitFile { kit: "hub", name: "hub.gd", text: include_str!("../../../../assets/kit/hub.gd") },
-    KitFile { kit: "hub", name: "gallery.gd", text: include_str!("../../../../assets/kit/gallery.gd") },
-    KitFile { kit: "hub", name: "music_room.gd", text: include_str!("../../../../assets/kit/music_room.gd") },
-    KitFile { kit: "vn", name: "vn.gd", text: include_str!("../../../../assets/kit/vn.gd") },
-    KitFile { kit: "i18n", name: "i18n.gd", text: include_str!("../../../../assets/kit/i18n.gd") },
-    KitFile { kit: "text", name: "text.gd", text: include_str!("../../../../assets/kit/text.gd") },
-    KitFile { kit: "items", name: "items.gd", text: include_str!("../../../../assets/kit/items.gd") },
-    KitFile { kit: "battle", name: "battle.gd", text: include_str!("../../../../assets/kit/battle.gd") },
-    KitFile { kit: "time", name: "time.gd", text: include_str!("../../../../assets/kit/time.gd") },
-    KitFile { kit: "quests", name: "quests.gd", text: include_str!("../../../../assets/kit/quests.gd") },
-    KitFile { kit: "relations", name: "relations.gd", text: include_str!("../../../../assets/kit/relations.gd") },
-    KitFile { kit: "jiggle", name: "jiggle.gd", text: include_str!("../../../../assets/kit/jiggle.gd") },
-    KitFile { kit: "tests", name: "test.gd", text: include_str!("../../../../assets/kit/test.gd") },
-    KitFile { kit: "vn", name: "lipsync.gd", text: include_str!("../../../../assets/kit/lipsync.gd") },
-    KitFile { kit: "cutscene", name: "cutscene.gd", text: include_str!("../../../../assets/kit/cutscene.gd") },
-    KitFile { kit: "report", name: "report.gd", text: include_str!("../../../../assets/kit/report.gd") },
-    KitFile { kit: "graphics", name: "graphics.gd", text: include_str!("../../../../assets/kit/graphics.gd") },
-    KitFile { kit: "censor", name: "censor.gd", text: include_str!("../../../../assets/kit/censor.gd") },
-    KitFile { kit: "scene_player", name: "scene_player.gd", text: include_str!("../../../../assets/kit/scene_player.gd") },
-    KitFile { kit: "gacha", name: "gacha.gd", text: include_str!("../../../../assets/kit/gacha.gd") },
-    KitFile { kit: "online", name: "online.gd", text: include_str!("../../../../assets/kit/online.gd") },
-    KitFile { kit: "puzzle", name: "puzzle.gd", text: include_str!("../../../../assets/kit/puzzle.gd") },
-    KitFile { kit: "puzzle", name: "puzzle_board.gd", text: include_str!("../../../../assets/kit/puzzle_board.gd") },
+    KitFile { kit: "mods", name: "mods.gd", text: include_str!("../../../../engine/kit/mods.gd") },
+    KitFile { kit: "save", name: "save.gd", text: include_str!("../../../../engine/kit/save.gd") },
+    KitFile { kit: "ui", name: "ui.gd", text: include_str!("../../../../engine/kit/ui.gd") },
+    KitFile { kit: "events", name: "events.gd", text: include_str!("../../../../engine/kit/events.gd") },
+    KitFile { kit: "events", name: "event_node.gd", text: include_str!("../../../../engine/kit/event_node.gd") },
+    KitFile { kit: "events", name: "screen.gd", text: include_str!("../../../../engine/kit/screen.gd") },
+    KitFile { kit: "maps", name: "maps.gd", text: include_str!("../../../../engine/kit/maps.gd") },
+    KitFile { kit: "maps", name: "player.gd", text: include_str!("../../../../engine/kit/player.gd") },
+    KitFile { kit: "maps", name: "warp.gd", text: include_str!("../../../../engine/kit/warp.gd") },
+    KitFile { kit: "maps", name: "spawn.gd", text: include_str!("../../../../engine/kit/spawn.gd") },
+    KitFile { kit: "maps", name: "npc.gd", text: include_str!("../../../../engine/kit/npc.gd") },
+    KitFile { kit: "maps", name: "path.gd", text: include_str!("../../../../engine/kit/path.gd") },
+    KitFile { kit: "achievements", name: "achievements.gd", text: include_str!("../../../../engine/kit/achievements.gd") },
+    KitFile { kit: "touch", name: "touch.gd", text: include_str!("../../../../engine/kit/touch.gd") },
+    KitFile { kit: "hub", name: "character_creator.gd", text: include_str!("../../../../engine/kit/character_creator.gd") },
+    KitFile { kit: "hub", name: "hub.gd", text: include_str!("../../../../engine/kit/hub.gd") },
+    KitFile { kit: "hub", name: "gallery.gd", text: include_str!("../../../../engine/kit/gallery.gd") },
+    KitFile { kit: "hub", name: "music_room.gd", text: include_str!("../../../../engine/kit/music_room.gd") },
+    KitFile { kit: "vn", name: "vn.gd", text: include_str!("../../../../engine/kit/vn.gd") },
+    KitFile { kit: "i18n", name: "i18n.gd", text: include_str!("../../../../engine/kit/i18n.gd") },
+    KitFile { kit: "text", name: "text.gd", text: include_str!("../../../../engine/kit/text.gd") },
+    KitFile { kit: "items", name: "items.gd", text: include_str!("../../../../engine/kit/items.gd") },
+    KitFile { kit: "battle", name: "battle.gd", text: include_str!("../../../../engine/kit/battle.gd") },
+    KitFile { kit: "time", name: "time.gd", text: include_str!("../../../../engine/kit/time.gd") },
+    KitFile { kit: "quests", name: "quests.gd", text: include_str!("../../../../engine/kit/quests.gd") },
+    KitFile { kit: "relations", name: "relations.gd", text: include_str!("../../../../engine/kit/relations.gd") },
+    KitFile { kit: "jiggle", name: "jiggle.gd", text: include_str!("../../../../engine/kit/jiggle.gd") },
+    KitFile { kit: "tests", name: "test.gd", text: include_str!("../../../../engine/kit/test.gd") },
+    KitFile { kit: "vn", name: "lipsync.gd", text: include_str!("../../../../engine/kit/lipsync.gd") },
+    KitFile { kit: "cutscene", name: "cutscene.gd", text: include_str!("../../../../engine/kit/cutscene.gd") },
+    KitFile { kit: "report", name: "report.gd", text: include_str!("../../../../engine/kit/report.gd") },
+    KitFile { kit: "graphics", name: "graphics.gd", text: include_str!("../../../../engine/kit/graphics.gd") },
+    KitFile { kit: "censor", name: "censor.gd", text: include_str!("../../../../engine/kit/censor.gd") },
+    KitFile { kit: "scene_player", name: "scene_player.gd", text: include_str!("../../../../engine/kit/scene_player.gd") },
+    KitFile { kit: "gacha", name: "gacha.gd", text: include_str!("../../../../engine/kit/gacha.gd") },
+    KitFile { kit: "online", name: "online.gd", text: include_str!("../../../../engine/kit/online.gd") },
+    KitFile { kit: "puzzle", name: "puzzle.gd", text: include_str!("../../../../engine/kit/puzzle.gd") },
+    KitFile { kit: "puzzle", name: "puzzle_board.gd", text: include_str!("../../../../engine/kit/puzzle_board.gd") },
 ];
-const KIT_README: &str = include_str!("../../../../assets/kit/README.md");
+const KIT_README: &str = include_str!("../../../../engine/kit/README.md");
 pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
     (
         "mods",
@@ -316,7 +316,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
             if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
                 return Err(format!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
             }
-            crate::util::save_file(file, f.text).map_err(|e| e.to_string())?;
+            crate::util::files::save_file(file, f.text).map_err(|e| e.to_string())?;
         }
     }
     std::fs::write(dir.join("README.md"), KIT_README).map_err(|e| e.to_string())?;
@@ -339,7 +339,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
         .collect();
     let new = set_autoloads(&text, &entries, &[]);
     if new != text {
-        crate::util::save_file(&pg, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&pg, new).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -363,7 +363,7 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
     if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) {
         let pg = project.join("project.godot");
         if let Ok(t) = std::fs::read_to_string(&pg) {
-            let _ = crate::util::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()]));
+            let _ = crate::util::files::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()]));
         }
     }
     Ok(())
@@ -780,7 +780,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
     use crate::forge_ui::{Tone, card, chip, tip};
-    let cache_id = egui::Id::new("kit_unused").with(proj);
+    let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
     let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
     let unused: Vec<&'static str> = match cached {
@@ -792,7 +792,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
         }
     };
     let states: Vec<&'static str> = {
-        let key = egui::Id::new(("kit_states", proj));
+        let key = egui::Id::unique(("kit_states", proj));
         let at = ui.input(|i| i.time);
         match ui.data(|d| d.get_temp::<(f64, Vec<&'static str>)>(key)) {
             Some((when, list)) if at - when < 1.0 && list.len() == KITS.len() => list,
@@ -895,7 +895,7 @@ fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
             }
             K::Pick(opts) => {
                 let cur = show_val(&obj[fd.key]);
-                egui::ComboBox::from_id_salt(("pick", fd.key, ui.id()))
+                egui::ComboBox::from_id_salt(("pick", fd.key, ui.scope_id()))
                     .selected_text(if cur.is_empty() { opts[0].to_string() } else { cur.clone() })
                     .show_ui(ui, |ui| {
                         for o in opts {
@@ -962,7 +962,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
     };
     theme::row(ui, |ui| {
         let mut k = kind.to_string();
-        egui::ComboBox::from_id_salt(("cond", ui.id())).selected_text(kind).width(90.0).show_ui(ui, |ui| {
+        egui::ComboBox::from_id_salt(("cond", ui.scope_id())).selected_text(kind).width(90.0).show_ui(ui, |ui| {
             for o in ["always", "switch", "var", "item", "moment", "flag", "all of", "any of", "raw"] {
                 ui.selectable_value(&mut k, o.to_string(), o);
             }
@@ -1008,7 +1008,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
                     txt(ui, &mut a[0], 120.0);
                     known_menu(ui, "var", &mut a[0]);
                     let cur = show_val(&a[1]);
-                    egui::ComboBox::from_id_salt(("cmp", ui.id())).selected_text(cur.clone()).width(54.0).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt(("cmp", ui.scope_id())).selected_text(cur.clone()).width(54.0).show_ui(ui, |ui| {
                         for o in CMP {
                             if ui.selectable_label(cur == *o, *o).clicked() {
                                 a[1] = json!(o);
@@ -1053,7 +1053,7 @@ pub(super) fn cond_ui(ui: &mut egui::Ui, c: &mut Value) {
         _ => return,
     };
     let mut list: Vec<Value> = c[key].as_array().cloned().unwrap_or_default();
-    ui.indent(("conditions", ui.id()), |ui| {
+    ui.indent(("conditions", ui.scope_id()), |ui| {
         let mut gone = None;
         for (i, part) in list.iter_mut().enumerate() {
             ui.push_id(i, |ui| {
@@ -1085,7 +1085,7 @@ fn parts_of(c: &Value) -> Vec<Value> {
 }
 
 fn known_id() -> egui::Id {
-    egui::Id::new("kiln_known_names")
+    egui::Id::unique("kiln_known_names")
 }
 
 fn known_menu(ui: &mut egui::Ui, kind: &str, target: &mut Value) {
@@ -1227,7 +1227,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                 }
                 ui.separator();
             }
-            let have: Vec<String> = ui.data(|d| d.get_temp(egui::Id::new("kits_have"))).unwrap_or_default();
+            let have: Vec<String> = ui.data(|d| d.get_temp(egui::Id::unique("kits_have"))).unwrap_or_default();
             for (id, label, _) in CMDS {
                 if command_kit(id).is_some_and(|k| !have.iter().any(|h| h == k)) {
                     continue;
@@ -1257,11 +1257,11 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
     });
 }
 fn clipboard_id() -> egui::Id {
-    egui::Id::new("kiln_copied_command")
+    egui::Id::unique("kiln_copied_command")
 }
 fn sub_list(ui: &mut egui::Ui, parent: &mut Value, key: &str, files: &[String], depth: usize) {
     let mut v: Vec<Value> = parent[key].as_array().cloned().unwrap_or_default();
-    ui.indent(("sub", key, depth, ui.id()), |ui| cmd_list(ui, &mut v, files, depth));
+    ui.indent(("sub", key, depth, ui.scope_id()), |ui| cmd_list(ui, &mut v, files, depth));
     parent[key] = json!(v);
 }
 
@@ -1665,11 +1665,8 @@ impl Engine {
                         .max_height(ui.available_height().max(240.0) - 8.0)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
-                            let ready: Vec<(&str, &str)> = KITS
-                                .iter()
-                                .filter(|k| proj.join(super::kit_samples::path(k.0)).is_file())
-                                .map(|k| (k.0, k.1))
-                                .collect();
+                            let ready: Vec<(&str, &str)> =
+                                KITS.iter().filter(|k| proj.join(super::kit_samples::path(k.0)).is_file()).map(|k| (k.0, k.1)).collect();
                             if !ready.is_empty() {
                                 theme::section(ui, "How to use: open a sample, then press Play this scene");
                                 ui.horizontal_wrapped(|ui| {
@@ -1946,7 +1943,9 @@ impl Engine {
                                     ch = true;
                                 }
                                 theme::row(ui, |ui| {
-                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER))
+                                        .clicked()
+                                    {
                                         del = true;
                                     }
                                     if sel > 0 && crate::theme::btn(ui, "Move up").clicked() {
@@ -2055,7 +2054,9 @@ impl Engine {
                         self.save_changed_scripts();
                         if !self.compile_all() {
                             self.fix_errors_first();
-                        } else if self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://")) {
+                        } else if self.host.as_ref().is_some_and(|h| h.is_ready())
+                            && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://"))
+                        {
                             self.call("save", json!([]), Rk::SavedExport);
                         } else {
                             self.xf.desk.start(&proj, ctx);
@@ -2081,7 +2082,7 @@ impl Engine {
                         t.dedup();
                         t
                     };
-                    let fold = ui.id().with("fold_profiles");
+                    let fold = ui.scope_id().with("fold_profiles");
                     let mut profiles_open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold)).unwrap_or(false);
                     crate::forge_ui::slab_fold(ui, &mut profiles_open, "Advanced: release profiles", "", "export", |ui| {
                         theme::row(ui, |ui| {
@@ -2223,7 +2224,11 @@ impl Engine {
                                         );
                                         let mut pick = None;
                                         let desktop = v.as_deref() == Some(super::export::KILN_TEMPLATES_VERSION);
-                                        if desktop && !ok && !busy && crate::theme::btn(ui, "Download for Linux and Windows (138 MB)").clicked() {
+                                        if desktop
+                                            && !ok
+                                            && !busy
+                                            && crate::theme::btn(ui, "Download for Linux and Windows (138 MB)").clicked()
+                                        {
                                             pick = Some(false);
                                         }
                                         let full = v.as_deref().is_some_and(super::export::has_all_templates);
@@ -2265,7 +2270,7 @@ impl Engine {
                                         let app = show_val(&p["steam_app"]);
                                         if !app.is_empty() {
                                             theme::row(ui, |ui| {
-                                                let uid = ui.id().with("steam_user");
+                                                let uid = ui.scope_id().with("steam_user");
                                                 let mut user: String = ui.data_mut(|d| d.get_temp::<String>(uid)).unwrap_or_default();
                                                 ui.add(
                                                     egui::TextEdit::singleline(&mut user).hint_text("Steam account").desired_width(140.0),
@@ -2335,7 +2340,12 @@ impl Engine {
                                                 }
                                             },
                                         );
-                                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER)).clicked() {
+                                        if crate::theme::btn_any(
+                                            ui,
+                                            eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER),
+                                        )
+                                        .clicked()
+                                        {
                                             del = true;
                                         }
                                     });
@@ -2361,7 +2371,7 @@ impl Engine {
                     });
                     ui.data_mut(|d| d.insert_temp(fold, profiles_open));
                     {
-                        let id = ui.id().with("fold_web");
+                        let id = ui.scope_id().with("fold_web");
                         let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
                         crate::forge_ui::slab_fold(ui, &mut open, "Web hosting", "Page, website and hosting files", "globe", |ui| {
                             super::web::ui(ui, &mut self.xf.web, &proj, ctx);
@@ -2369,7 +2379,7 @@ impl Engine {
                         ui.data_mut(|d| d.insert_temp(id, open));
                     }
                     {
-                        let id = ui.id().with("fold_presets");
+                        let id = ui.scope_id().with("fold_presets");
                         let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(id)).unwrap_or(false);
                         crate::forge_ui::slab_fold(ui, &mut open, "Export presets", "One for each platform you ship to", "export", |ui| {
                             if let Some((old, new)) = super::presets_ed::ui(ui, &proj) {
@@ -2480,7 +2490,7 @@ impl Engine {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Pick an event on the left, or make one.");
                     {
                         let have = installed_kits(&proj);
-                        ui.data_mut(|d| d.insert_temp(egui::Id::new("kits_have"), have));
+                        ui.data_mut(|d| d.insert_temp(egui::Id::unique("kits_have"), have));
                     }
                     if embedded {
                         if self.xf.flow.as_ref().is_none_or(|f| f.2.elapsed() > Duration::from_secs(4)) {
@@ -2490,7 +2500,7 @@ impl Engine {
                         if let Some((n, e, _)) = self.xf.flow.clone() {
                             egui::CollapsingHeader::new("Story map").default_open(true).show(ui, |ui| {
                                 egui::ScrollArea::both().id_salt("flow_scroll").max_height(280.0).show(ui, |ui| {
-                                    super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.id().with("flow_hover"));
+                                    super::forge::flow_ui(ui, &n, &e, &mut self.xf.flow_open, ui.scope_id().with("flow_hover"));
                                 });
                             });
                             egui::CollapsingHeader::new("Story coverage").default_open(false).show(ui, |ui| {
@@ -2695,13 +2705,10 @@ impl Engine {
             }
         };
         if let Some(u) = embed {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show_inside(
-                u,
-                |ui| {
-                    crate::wallpaper::draw_here(ui, ui.max_rect());
-                    egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
-                },
-            );
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(u, |ui| {
+                crate::wallpaper::draw_here(ui, ui.max_rect());
+                egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
+            });
         } else {
             egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui));
         }
@@ -2758,9 +2765,9 @@ pub(super) fn write_event_preview(project: &Path, event: &Path) -> Result<String
         "extends Node\n\nfunc _ready() -> void:\n\tvar events := get_node_or_null(\"/root/KilnEvents\")\n\tif events == null:\n\t\tpush_error(\"Install the Events kit first\")\n\t\treturn\n\tawait events.run_file({})\n\tprint(\"Event preview finished\")\n",
         serde_json::to_string(&resource).map_err(|e| e.to_string())?
     );
-    crate::util::save_file(folder.join("event.gd"), script.as_bytes()).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(folder.join("event.gd"), script.as_bytes()).map_err(|e| e.to_string())?;
     let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://.kiln_preview/event.gd\" id=\"1\"]\n\n[node name=\"EventPreview\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
-    crate::util::save_file(folder.join("event.tscn"), scene.as_bytes()).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(folder.join("event.tscn"), scene.as_bytes()).map_err(|e| e.to_string())?;
     Ok("res://.kiln_preview/event.tscn".to_string())
 }
 

@@ -71,6 +71,7 @@ impl Dialog {
         self.name = name.into();
         self
     }
+    // Linux file portals often ignore the start folder, which is why the project case uses a Kiln window.
     pub fn set_directory(mut self, dir: impl AsRef<Path>) -> Self {
         self.directory = Some(dir.as_ref().to_path_buf());
         self
@@ -121,6 +122,7 @@ impl Dialog {
         let folder = self.start_folder();
         self.native(folder).pick_folder()
     }
+    // Blocks while the window is open: call from a worker thread. On the screen thread it falls back to the system dialog.
     pub fn save_file(self) -> Option<PathBuf> {
         self.choose(false)
     }

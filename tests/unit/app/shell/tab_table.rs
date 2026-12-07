@@ -1,3 +1,4 @@
+#[cfg(feature = "m-engine")]
 use super::*;
 
 #[test]

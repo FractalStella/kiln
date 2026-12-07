@@ -56,16 +56,19 @@ impl Engine {
     }
 
     pub(super) fn arrange_menu(&mut self, ui: &mut egui::Ui, area: Rect, is3d: bool) {
-        let button: Rect = Rect::from_min_size(
-            pos2(area.center().x + 118.0, area.top() + 9.0),
-            vec2(96.0, 30.0),
-        );
+        let button: Rect = Rect::from_min_size(pos2(area.center().x + 118.0, area.top() + 9.0), vec2(96.0, 30.0));
         let targets: Vec<String> = self.arrange_targets();
         let any: bool = !targets.is_empty();
         let mut calls: Vec<(&'static str, Value)> = vec![];
         let mut centre: bool = false;
         let mut full_size: bool = false;
-        let arrange_resp = super::stage_overlay::toolbar_menu_icon(ui, button, "layers", egui::Color32::from_rgb(100, 205, 200), "Arrange: lock, group, snap and measure");
+        let arrange_resp = super::stage_overlay::toolbar_menu_icon(
+            ui,
+            button,
+            "layers",
+            egui::Color32::from_rgb(100, 205, 200),
+            "Arrange: lock, group, snap and measure",
+        );
         egui::Popup::menu(&arrange_resp).show(|ui| {
             for (label, on) in [("Lock selected", true), ("Unlock selected", false)] {
                 if ui.add_enabled(any, egui::Button::new(label)).on_disabled_hover_text("Select one or more nodes first").clicked() {
@@ -254,7 +257,7 @@ impl Engine {
             return;
         }
         let Some(project) = self.project() else { return };
-        let id: egui::Id = egui::Id::new(("screen_size", &project));
+        let id: egui::Id = egui::Id::unique(("screen_size", &project));
         let cached: Option<(Instant, (f32, f32))> = painter.ctx().data(|data| data.get_temp(id));
         let size: (f32, f32) = match cached {
             Some((at, size)) if at.elapsed() < Duration::from_secs(5) => size,

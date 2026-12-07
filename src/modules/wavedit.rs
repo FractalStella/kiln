@@ -801,7 +801,10 @@ impl WaveEdit {
                     (Fx::Speed, "Change speed…", Some(1.25)),
                     (Fx::Gate, "Noise gate…", Some(-40.0)),
                 ] {
-                    if crate::theme::btn_any(ui, label).on_hover_text("Works on the selection, or on everything when nothing is selected").clicked() {
+                    if crate::theme::btn_any(ui, label)
+                        .on_hover_text("Works on the selection, or on everything when nothing is selected")
+                        .clicked()
+                    {
                         fx = Some((f, ask));
                         ui.close();
                     }
@@ -1118,7 +1121,7 @@ impl Tab for WaveEdit {
                 _ => ("Noise gate", "Silence anything quieter than", -80.0..=-10.0, " dB"),
             };
             let (mut go, mut close) = (false, false);
-            let window = egui::Modal::new(egui::Id::new("wave_effect")).show(&ctx, |ui| {
+            let window = egui::Modal::new(egui::Id::unique("wave_effect")).show(&ctx, |ui| {
                 ui.set_width(340.0);
                 ui.heading(title);
                 ui.label(label);

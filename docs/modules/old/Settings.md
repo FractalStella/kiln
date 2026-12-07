@@ -1,0 +1,10 @@
+# Settings
+
+- Tab ids: `customize` · module `customize` (shelf KILN, title SETTINGS). A panel over your work, not a document module (`suite::is_panel`); no undo buttons (`shell.rs` `has_undo_buttons`).
+- Source: src/modules/customize.rs, src/modules/customize/storage.rs
+- See [[Design system]] · [[Kiln]]
+
+## Code map
+- `customize.rs`: `Customize` (`new`), `Page` = Look | Storage (`theme::segmented` switch).
+- Look: heat lines, background pattern (strength, motion, "Also inside modules"), ligatures, and which built-in wallpapers or effects are shown per area (home screen, Forge/UI/Scenes, writing, planning, sound, art, levels).
+- Storage (`customize/storage.rs`): what you imported and the space it takes (`shelves`, `measure`, `size_of`, `human`). The examples card was removed 2026-12-05 (examples are built on the fly).
