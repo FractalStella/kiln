@@ -121,7 +121,7 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Playtest::fresh())
 }
 fn today() -> String {
-    let (y, m, d) = crate::tabs::desk::today();
+    let (y, m, d) = crate::util::time::today();
     format!("{y:04}-{m:02}-{d:02}")
 }
 fn sev_col(s: u8) -> Color32 {

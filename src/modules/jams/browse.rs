@@ -429,7 +429,7 @@ impl Browse {
             for d in 0..(BACK + AHEAD) {
                 let x = r.min.x + d as f32 * DAY;
                 let day = first + d;
-                let (_, m, dd) = crate::tabs::desk::civil(day);
+                let (_, m, dd) = crate::util::time::civil(day);
                 let weekend = (day + 3).rem_euclid(7) >= 5;
                 if weekend {
                     p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::INK1);
@@ -482,7 +482,7 @@ impl Browse {
             for d in 0..(BACK + AHEAD) {
                 let x = r.min.x + d as f32 * DAY + DAY * 0.5;
                 let day = first + d;
-                let (_, m, dd) = crate::tabs::desk::civil(day);
+                let (_, m, dd) = crate::util::time::civil(day);
                 if dd == 1 || d == 0 {
                     p.text(
                         pos2(x - DAY * 0.4, head_y + 2.0),

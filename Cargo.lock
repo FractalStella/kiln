@@ -2302,6 +2302,7 @@ dependencies = [
  "sha2",
  "symphonia",
  "tar",
+ "time",
  "tiny_http",
  "ttf-parser",
  "ureq",

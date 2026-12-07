@@ -504,8 +504,8 @@ impl Database {
                 if i.key_pressed(egui::Key::Semicolon) {
                     typed = Some(formula::show(&formula::Val::Num(
                         {
-                            let (y, mo, d) = crate::tabs::desk::today();
-                            crate::tabs::desk::days(&format!("{y:04}-{mo:02}-{d:02}")).unwrap_or(0) as f64
+                            let (y, mo, d) = crate::util::time::today();
+                            crate::util::time::days(&format!("{y:04}-{mo:02}-{d:02}")).unwrap_or(0) as f64
                         },
                         formula::Unit::Date,
                     )));

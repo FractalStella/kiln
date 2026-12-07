@@ -309,7 +309,7 @@ fn describe_link(link: &str) -> (String, String, Option<&'static crate::suite::M
     )
 }
 fn calendar_days(start: &str, due: &str) -> Vec<String> {
-    match (super::is_date(start).then(|| days(start)).flatten(), super::is_date(due).then(|| days(due)).flatten()) {
+    match (crate::util::time::is_date(start).then(|| days(start)).flatten(), crate::util::time::is_date(due).then(|| days(due)).flatten()) {
         (Some(a), Some(z)) if a <= z => (a.max(z - 61)..=z).map(ymd).collect(),
         (_, Some(_)) => vec![due.to_string()],
         (Some(_), None) => vec![start.to_string()],
@@ -317,19 +317,19 @@ fn calendar_days(start: &str, due: &str) -> Vec<String> {
     }
 }
 fn today_s() -> String {
-    let (y, m, d) = super::today();
+    let (y, m, d) = crate::util::time::today();
     format!("{y:04}-{m:02}-{d:02}")
 }
-use super::days;
+use crate::util::time::days;
 fn ymd(n: i64) -> String {
-    let (y, m, d) = super::civil(n);
+    let (y, m, d) = crate::util::time::civil(n);
     format!("{y:04}-{m:02}-{d:02}")
 }
 fn shift(s: &str, n: i64) -> String {
     ymd(days(s).unwrap_or(0) + n)
 }
 fn short_date(s: &str, today: &str) -> String {
-    if !super::is_date(s) {
+    if !crate::util::time::is_date(s) {
         return s.to_string();
     }
     let m = s[5..7].parse::<usize>().unwrap_or(1).clamp(1, 12);
@@ -389,7 +389,7 @@ fn shows(f: &Flt, bd: &Bd, col: &Column, c: &Card, blocked: &HashSet<u32>) -> bo
     }
     let q = &f.q;
     let open = col.state < 3;
-    let dated = super::is_date(&c.due);
+    let dated = crate::util::time::is_date(&c.due);
     !(q.overdue && !(open && dated && c.due < f.today)
         || q.soon && !(open && dated && c.due >= f.today && c.due <= f.soon)
         || q.high && c.priority < 3
@@ -601,7 +601,7 @@ fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
     changed
 }
 fn date_edit(ui: &mut egui::Ui, s: &mut String, id: &str, today: &str) {
-    let ok = s.is_empty() || super::is_date(s);
+    let ok = s.is_empty() || crate::util::time::is_date(s);
     ui.add(egui::TextEdit::singleline(s).hint_text("YYYY-MM-DD").desired_width(112.0).text_color(if ok {
         theme::BONE
     } else {
@@ -701,8 +701,8 @@ fn card_ui(
             let done_checks = c.checks.iter().filter(|k| k.0).count();
             let mut bits: Vec<(String, Color32, &str)> = vec![];
             if s.dates && !c.due.is_empty() {
-                let late = !done && super::is_date(&c.due) && c.due.as_str() < today;
-                let near = !done && !late && super::is_date(&c.due) && c.due <= shift(today, 2);
+                let late = !done && crate::util::time::is_date(&c.due) && c.due.as_str() < today;
+                let near = !done && !late && crate::util::time::is_date(&c.due) && c.due <= shift(today, 2);
                 bits.push((
                     short_date(&c.due, today),
                     if late {
@@ -844,7 +844,7 @@ fn card_menu(ui: &mut egui::Ui, boards: &[Bd], b: usize, acts: &mut Vec<Act>) {
 
 impl Board {
     fn fresh() -> Board {
-        let (y, m, _) = super::today();
+        let (y, m, _) = crate::util::time::today();
         Board {
             doc: Doc::default(),
             seen: Doc::default(),
@@ -2105,7 +2105,7 @@ impl Board {
                     ui.label(short_date(&c.start, &f.today));
                     ui.label(
                         egui::RichText::new(short_date(&c.due, &f.today))
-                            .color(if col.state < 3 && super::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 }),
+                            .color(if col.state < 3 && crate::util::time::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 }),
                     );
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
@@ -2142,7 +2142,7 @@ impl Board {
                 self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
             }
             if crate::theme::btn(ui, "Today").clicked() {
-                let (ty, tm, _) = super::today();
+                let (ty, tm, _) = crate::util::time::today();
                 self.month = (ty, tm);
             }
         });
@@ -2930,7 +2930,7 @@ impl Board {
                     ui.horizontal(|ui| {
                         ui.label(soft("Due"));
                         date_edit(ui, &mut self.bulk_due, "bbulkdue", &today);
-                        let ok = self.bulk_due.is_empty() || super::is_date(&self.bulk_due);
+                        let ok = self.bulk_due.is_empty() || crate::util::time::is_date(&self.bulk_due);
                         if ui
                             .add_enabled(ok, egui::Button::new("Set").small())
                             .on_disabled_hover_text("Write a full date, or leave it empty")
@@ -3416,7 +3416,7 @@ impl Tab for Board {
                 if label == "Bug" {
                     c.kind = 1;
                 }
-                if let Some(d) = v["due"].as_str().filter(|d| super::is_date(d)) {
+                if let Some(d) = v["due"].as_str().filter(|d| crate::util::time::is_date(d)) {
                     c.due = d.to_string();
                 }
                 if let Some(k) = v["kind"].as_u64() {

@@ -477,7 +477,7 @@ impl Scribe {
                     });
                 });
                 if item(ui, "Today's date", "") {
-                    let (y, m, d) = crate::tabs::desk::today();
+                    let (y, m, d) = crate::util::time::today();
                     self.ed.insert_text(&format!("{y:04}-{m:02}-{d:02}"));
                 }
             });

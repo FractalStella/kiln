@@ -1,10 +1,7 @@
 use crate::{
-    tabs::{
-        Level, Tab, TabCtx,
-        desk::{civil, days},
-        fd, mailbox, notify,
-    },
+    tabs::{Level, Tab, TabCtx, fd, mailbox, notify},
     theme,
+    util::time::{civil, days},
 };
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};

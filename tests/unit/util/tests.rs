@@ -1,4 +1,4 @@
-use super::{files::*, text::*};
+use super::{files::*, text::*, time::*};
 
 #[test]
 fn b64_matches_the_standard_vectors() {
@@ -66,4 +66,20 @@ fn wildcard_matches_like_a_shell() {
     assert!(!wildcard("*.json", "save.json.bak"));
     assert!(wildcard("a*b*", "aXbY"));
     assert!(!wildcard("A*", "abc"));
+}
+
+#[test]
+fn dates() {
+    assert_eq!(civil(0), (1970, 1, 1));
+    assert_eq!(civil(19782), (2024, 2, 29));
+    assert_eq!(civil(20770), (2026, 11, 13));
+    assert!(is_date("2026-11-13") && !is_date("13/11/2026"));
+}
+
+#[test]
+fn days_refuses_dates_that_do_not_exist() {
+    assert_eq!(days("1970-01-01"), Some(0));
+    assert_eq!(days("2024-02-29"), Some(19782));
+    assert_eq!(days("2026-02-31"), None);
+    assert_eq!(civil(days("2026-11-13").unwrap()), (2026, 11, 13));
 }
