@@ -48,3 +48,22 @@ fn unb64_is_strict_and_reads_url_safe() {
     assert!(unb64("aG*k").is_none());
     assert_eq!(unb64_lossy("aG*k"), b"hi");
 }
+
+#[test]
+fn fuzzy_prefers_tight_matches_and_rejects_missing_letters() {
+    assert!(fuzzy_score("d01", "Day01.cs").is_some());
+    assert!(fuzzy_score("xyz", "Day01.cs").is_none());
+    let tight = fuzzy_score("day", "src/Day01.cs").unwrap();
+    let loose = fuzzy_score("day", "src/data/yesterday.txt").unwrap();
+    assert!(tight > loose);
+    assert_eq!(fuzzy_score("", "anything"), Some(0));
+}
+
+#[test]
+fn wildcard_matches_like_a_shell() {
+    assert!(wildcard("*.json", "save.json"));
+    assert!(wildcard("level_??.tscn", "level_01.tscn"));
+    assert!(!wildcard("*.json", "save.json.bak"));
+    assert!(wildcard("a*b*", "aXbY"));
+    assert!(!wildcard("A*", "abc"));
+}

@@ -51,30 +51,6 @@ fn glyph_for(class: FileClass) -> Glyph {
     }
 }
 
-fn wild(pattern: &[char], text: &[char]) -> bool {
-    let (mut p, mut t, mut star, mut mark): (usize, usize, usize, usize) = (0, 0, usize::MAX, 0);
-    while t < text.len() {
-        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == text[t]) {
-            p += 1;
-            t += 1;
-        } else if p < pattern.len() && pattern[p] == '*' {
-            star = p;
-            mark = t;
-            p += 1;
-        } else if star != usize::MAX {
-            p = star + 1;
-            mark += 1;
-            t = mark;
-        } else {
-            return false;
-        }
-    }
-    while p < pattern.len() && pattern[p] == '*' {
-        p += 1;
-    }
-    p == pattern.len()
-}
-
 pub(super) fn glob_match(pattern: &str, text: &str) -> bool {
     let pattern_lower: String = pattern.trim().to_lowercase();
     let text_lower: String = text.to_lowercase();
@@ -86,7 +62,7 @@ pub(super) fn glob_match(pattern: &str, text: &str) -> bool {
     }
     let name: &str = text_lower.rsplit('/').next().unwrap_or(&text_lower);
     let subject: &str = if pattern_lower.contains('/') { &text_lower } else { name };
-    wild(&pattern_lower.chars().collect::<Vec<char>>(), &subject.chars().collect::<Vec<char>>())
+    crate::util::text::wildcard(&pattern_lower, subject)
 }
 
 pub(super) fn generated_parent(path: &Path) -> Option<PathBuf> {

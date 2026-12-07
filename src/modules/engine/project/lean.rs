@@ -23,37 +23,13 @@ pub(super) const EDITOR_ONLY: &[&str] = &[
 /// Plain data files games read with FileAccess: Godot leaves them out of exports unless the preset includes them.
 pub(super) const RUNTIME_DATA: &[&str] = &["*.json", "*.txt", "*.kdlg"];
 
-pub(super) fn glob(pattern: &str, text: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let t: Vec<char> = text.chars().collect();
-    let (mut pi, mut ti, mut star, mut mark) = (0usize, 0usize, None::<usize>, 0usize);
-    while ti < t.len() {
-        if pi < p.len() && p[pi] == '*' {
-            star = Some(pi);
-            mark = ti;
-            pi += 1;
-        } else if pi < p.len() && (p[pi] == t[ti] || p[pi] == '?') {
-            pi += 1;
-            ti += 1;
-        } else if let Some(s) = star {
-            pi = s + 1;
-            mark += 1;
-            ti = mark;
-        } else {
-            return false;
-        }
-    }
-    while pi < p.len() && p[pi] == '*' {
-        pi += 1;
-    }
-    pi == p.len()
-}
-
 pub(super) fn left_out(patterns: &[String], rel: &str) -> bool {
     patterns.iter().any(|p| {
         let p = p.trim();
         !p.is_empty()
-            && (glob(p, rel) || (!p.contains('*') && rel == p) || (!p.contains('/') && glob(p, rel.rsplit('/').next().unwrap_or(rel))))
+            && (crate::util::text::wildcard(p, rel)
+                || (!p.contains('*') && rel == p)
+                || (!p.contains('/') && crate::util::text::wildcard(p, rel.rsplit('/').next().unwrap_or(rel))))
     })
 }
 

@@ -7,12 +7,12 @@ fn project(name: &str) -> PathBuf {
 }
 #[test]
 fn globs_match_like_the_exporter() {
-    assert!(glob("builds/*", "builds/linux/game.x86_64"));
-    assert!(glob("*.kn", "scripts/a.kn"));
-    assert!(!glob("*.kn", "scripts/a.gd"));
-    assert!(glob("*_optimised/*", "cg_optimised/a.png"));
-    assert!(glob("kiln/i18n/*.po", "kiln/i18n/es.po"));
-    assert!(!glob("kiln/i18n/*.po", "kiln/i18n/es.json"));
+    assert!(crate::util::text::wildcard("builds/*", "builds/linux/game.x86_64"));
+    assert!(crate::util::text::wildcard("*.kn", "scripts/a.kn"));
+    assert!(!crate::util::text::wildcard("*.kn", "scripts/a.gd"));
+    assert!(crate::util::text::wildcard("*_optimised/*", "cg_optimised/a.png"));
+    assert!(crate::util::text::wildcard("kiln/i18n/*.po", "kiln/i18n/es.po"));
+    assert!(!crate::util::text::wildcard("kiln/i18n/*.po", "kiln/i18n/es.json"));
 }
 #[test]
 fn editor_files_are_left_out_and_game_files_stay() {

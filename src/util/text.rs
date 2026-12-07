@@ -36,3 +36,50 @@ pub fn xml_attr(t: &str) -> String {
 pub fn hex_bytes(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
+
+// Fuzzy search: every letter of the query must appear in order. Higher is better: letters next to each other,
+// letters starting a word, and letters in the file name (after the last '/') score more; shorter texts win ties.
+pub fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
+    if query.is_empty() {
+        return Some(0);
+    }
+    let hay: Vec<char> = text.to_lowercase().chars().collect();
+    let name_start = text.rfind('/').map_or(0, |i| text[..i].chars().count() + 1);
+    let (mut score, mut at, mut last) = (0i32, 0usize, None::<usize>);
+    for q in query.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
+        let found = (at..hay.len()).find(|&i| hay[i] == q)?;
+        score += if last.is_some_and(|l| l + 1 == found) { 3 } else { 1 };
+        if found == 0 || matches!(hay.get(found.wrapping_sub(1)), Some('/' | '\\' | '_' | '-' | '.' | ' ')) {
+            score += 2;
+        }
+        if found >= name_start {
+            score += 1;
+        }
+        last = Some(found);
+        at = found + 1;
+    }
+    Some(score * 100 - hay.len() as i32)
+}
+
+// Wildcards: `*` is any run of characters, `?` any one character. Case-sensitive; the whole text must match.
+pub fn wildcard(pattern: &str, text: &str) -> bool {
+    let (p, t): (Vec<char>, Vec<char>) = (pattern.chars().collect(), text.chars().collect());
+    let (mut pi, mut ti, mut star, mut mark) = (0usize, 0usize, None::<usize>, 0usize);
+    while ti < t.len() {
+        if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = ti;
+            pi += 1;
+        } else if pi < p.len() && (p[pi] == t[ti] || p[pi] == '?') {
+            pi += 1;
+            ti += 1;
+        } else if let Some(s) = star {
+            pi = s + 1;
+            mark += 1;
+            ti = mark;
+        } else {
+            return false;
+        }
+    }
+    p[pi..].iter().all(|c| *c == '*')
+}

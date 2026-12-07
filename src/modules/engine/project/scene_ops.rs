@@ -95,30 +95,6 @@ const FLAGS: [(&str, i64, &str); 4] = [
     ("Shrink end", 8, "Stay small, at the far end"),
 ];
 
-fn fuzzy(q: &str, item: &str) -> Option<i32> {
-    if q.is_empty() {
-        return Some(0);
-    }
-    let hay: Vec<char> = item.to_lowercase().chars().collect();
-    let name_start: usize = item.rfind('/').map_or(0, |i| item[..i].chars().count() + 1);
-    let mut at: usize = 0;
-    let mut score: i32 = 0;
-    let mut last: Option<usize> = None;
-    for c in q.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
-        let found = hay[at..].iter().position(|h| *h == c)? + at;
-        score += match last {
-            Some(l) if found == l + 1 => 0,
-            _ => 3,
-        };
-        if found < name_start {
-            score += 1;
-        }
-        last = Some(found);
-        at = found + 1;
-    }
-    Some(score + (hay.len() as i32) / 8)
-}
-
 pub(super) fn project_files(root: &Path, exts: &[&str]) -> Vec<String> {
     fn walk(d: &Path, root: &Path, exts: &[&str], out: &mut Vec<String>) {
         for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
@@ -480,8 +456,9 @@ impl Engine {
                         if !r.has_focus() {
                             r.request_focus();
                         }
-                        let mut hits: Vec<(i32, &String)> = items.iter().filter_map(|i| fuzzy(q, i).map(|s| (s, i))).collect();
-                        hits.sort_by_key(|h| h.0);
+                        let mut hits: Vec<(i32, &String)> =
+                            items.iter().filter_map(|i| crate::util::text::fuzzy_score(q, i).map(|s| (s, i))).collect();
+                        hits.sort_by(|a, b| b.0.cmp(&a.0));
                         if ui.input(|i| i.key_pressed(Key::Enter)) {
                             chosen = hits.first().map(|h| h.1.clone());
                         }

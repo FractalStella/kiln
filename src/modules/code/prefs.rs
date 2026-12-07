@@ -258,7 +258,7 @@ impl Code {
         let cmds: Vec<(String, String)> = super::Tab::commands(self)
             .into_iter()
             .chain(PALETTE_EXTRA.iter().map(|(a, b)| (a.to_string(), b.to_string())))
-            .filter(|(_, label)| super::tree::fuzzy(&p.query, label).is_some())
+            .filter(|(_, label)| crate::util::text::fuzzy_score(&p.query, label).is_some())
             .collect();
         let mut run: Option<String> = None;
         let mut close = false;

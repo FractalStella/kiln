@@ -901,8 +901,11 @@ impl Code {
     fn quick_ui(&mut self, ctx: &egui::Context) {
         let Some((mut q, mut sel)) = self.quick.clone() else { return };
         let root = self.root.clone().unwrap_or_default();
-        let mut hits: Vec<(i32, PathBuf)> =
-            self.all_files().into_iter().filter_map(|p| tree::fuzzy(&q, &tree::relative(&root, &p)).map(|s| (s, p))).collect();
+        let mut hits: Vec<(i32, PathBuf)> = self
+            .all_files()
+            .into_iter()
+            .filter_map(|p| crate::util::text::fuzzy_score(&q, &tree::relative(&root, &p)).map(|s| (s, p)))
+            .collect();
         hits.sort_by(|a, b| b.0.cmp(&a.0));
         hits.truncate(40);
         let mut pick: Option<PathBuf> = None;

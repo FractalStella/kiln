@@ -1,16 +1,6 @@
 use super::*;
 
 #[test]
-fn fuzzy_prefers_tight_matches_and_rejects_missing_letters() {
-    assert!(fuzzy("d01", "Day01.cs").is_some());
-    assert!(fuzzy("xyz", "Day01.cs").is_none());
-    let tight = fuzzy("day", "src/Day01.cs").unwrap();
-    let loose = fuzzy("day", "src/data/yesterday.txt").unwrap();
-    assert!(tight > loose);
-    assert_eq!(fuzzy("", "anything"), Some(0));
-}
-
-#[test]
 fn scan_skips_build_folders_and_lists_folders_first() {
     let dir = std::env::temp_dir().join(format!("kiln_code_tree_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
