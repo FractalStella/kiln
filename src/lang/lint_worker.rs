@@ -9,7 +9,7 @@ use std::{
 };
 
 // A headless engine answering lint requests as JSON lines on stdin (replies prefixed \u0001LINT on stdout). Godot returns numbers as floats, so ids are compared as floats; an empty stdin read means end of input.
-const SERVER_SCRIPT: &str = include_str!("../../engine/tools/kiln_lint_server.gd");
+const SERVER_SCRIPT: &str = include_str!("../../godot/tools/kiln_lint_server.gd");
 const MARKER: &str = "\u{1}LINT ";
 
 pub struct LintWorker {

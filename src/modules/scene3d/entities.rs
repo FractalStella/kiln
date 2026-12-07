@@ -522,7 +522,7 @@ pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Option<String>, St
     )
 }
 
-pub const ENTITIES_GD: &str = include_str!("../../../engine/export/kiln_entities.gd");
+pub const ENTITIES_GD: &str = include_str!("../../../godot/export/kiln_entities.gd");
 
 impl BuildTab {
     pub(super) fn level_drop(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, pl: &ops::Place) -> bool {

@@ -608,4 +608,4 @@ pub fn remember_godot(p: &std::path::Path) {
     }
 }
 
-const PLAYER_GD: &str = include_str!("../../../engine/export/kiln_test_player.gd");
+const PLAYER_GD: &str = include_str!("../../../godot/export/kiln_test_player.gd");

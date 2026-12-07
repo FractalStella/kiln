@@ -4,7 +4,7 @@ use eframe::egui;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-const SIGNER: &str = include_str!("../../../../engine/tools/kiln_mod_sign.gd");
+const SIGNER: &str = include_str!("../../../../godot/tools/kiln_mod_sign.gd");
 
 pub(super) fn template(project: &Path, id: &str, out: &Path) -> anyhow::Result<PathBuf> {
     let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();

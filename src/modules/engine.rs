@@ -308,7 +308,7 @@ mod welcome;
 use crate::ember::{self, Diag, ide as eide};
 use host::Host;
 
-const HOST_SCRIPT: &str = include_str!("../../engine/host/kiln_host.gd");
+const HOST_SCRIPT: &str = include_str!("../../godot/host/kiln_host.gd");
 
 pub struct Engine {
     crash: Crash,

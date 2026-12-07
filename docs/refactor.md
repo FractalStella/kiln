@@ -5,7 +5,7 @@ Every task here must be done as part of the refactor (the architecture review). 
 The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
 ## Delete the self-hosted server
-src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (engine/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
+src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (godot/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
 
 ## Replace md5 with sha2
 md5 only makes short ids and names in Forge (src/modules/engine/project/merge.rs, engine/assets/parts.rs, engine/project/web.rs, engine/core/studio.rs). sha2 is already a dependency (download checks) and does the same job, so use it there and drop md5. Existing files keep their ids; only new ones look different.
@@ -16,7 +16,7 @@ Every program Kiln downloads must be one pinned version checked against its SHA2
 Lines to change when done: docs/dependencies.md, the "Checked" column of each row.
 
 ## Build and publish the C# pack with each release
-The C# pack (Godot's .NET build, its export templates, NuGet packages) is built by hand with tools/package_csharp.sh and is still 0.30.0. release.sh builds it when engine/patches changed (like the engines and templates) and uploads it to kiln-releases. Users still download it only the first time they use C# (src/services/csharp/install.rs), checked against GitHub's SHA256.
+The C# pack (Godot's .NET build, its export templates, NuGet packages) is built by hand with tools/package_csharp.sh and is still 0.30.0. release.sh builds it when godot/patches changed (like the engines and templates) and uploads it to kiln-releases. Users still download it only the first time they use C# (src/services/csharp/install.rs), checked against GitHub's SHA256.
 Lines to change when done: docs/dependencies.md the C# pack version; release.sh ("Still by hand: ... the C# pack").
 
 ## No personal paths

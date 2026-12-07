@@ -36,13 +36,13 @@ pub fn refresh_fx_scripts(folder: &std::path::Path) -> usize {
     written
 }
 
-pub const KILN_FX_SCRIPT: &str = include_str!("../../../engine/export/kiln_fx.gd");
+pub const KILN_FX_SCRIPT: &str = include_str!("../../../godot/export/kiln_fx.gd");
 
 pub fn glb_has_fx(bytes: &[u8]) -> bool {
     bytes.windows(7).any(|w| w == b"kiln_fx")
 }
 
-pub const RIG_IMPORT_SCRIPT: &str = include_str!("../../../engine/export/kiln_rig_import.gd");
+pub const RIG_IMPORT_SCRIPT: &str = include_str!("../../../godot/export/kiln_rig_import.gd");
 
 pub fn rig_import_file(existing: Option<&str>, script: &str) -> Option<String> {
     let line = format!("import_script/path=\"{script}\"");

@@ -2,7 +2,7 @@ use super::*;
 #[test]
 fn real_scripts_have_no_type_errors() {
     let mut bad = vec![];
-    for e in std::fs::read_dir("engine/kit").unwrap().flatten() {
+    for e in std::fs::read_dir("godot/kit").unwrap().flatten() {
         let p = e.path();
         if p.extension().and_then(|x| x.to_str()) != Some("gd") {
             continue;

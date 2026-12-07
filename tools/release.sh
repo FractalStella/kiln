@@ -6,7 +6,7 @@
 #   tools/release.sh 0.32.0 "What changed, written for users"
 #   tools/release.sh 0.32.0 "What changed" --engine      also rebuild both engines and the export templates
 #   tools/release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines and templates
-#   Without a flag, the engines and templates are rebuilt only if engine/patches changed since the last tag; the web
+#   Without a flag, the engines and templates are rebuilt only if godot/patches changed since the last tag; the web
 #   and Android templates only if a change can reach those games (see "Which export templates" below).
 #   The notes become the tag message and the text of the GitHub release.
 #
@@ -67,7 +67,7 @@ case "$engine_flag" in
     --engine) engine=yes ;;
     --no-engine) engine=no ;;
     "")
-        if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- engine/patches; then engine=yes; else engine=no; fi ;;
+        if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- godot/patches; then engine=yes; else engine=no; fi ;;
     *) echo "Unknown option: $engine_flag"; exit 2 ;;
 esac
 
@@ -76,9 +76,9 @@ esac
 # earlier release. Anything else, --engine, a first release, or no web/Android pack among the releases Kiln looks
 # through (the last 12, this one included) rebuilds every platform.
 templates=all
-desktop_only='^engine/patches/(linuxbsd\.patch|windows\.patch|kiln/)'
+desktop_only='^godot/patches/(linuxbsd\.patch|windows\.patch|kiln/)'
 if [ "$engine" = yes ] && [ "$engine_flag" != --engine ] && [ -n "$previous" ] \
-    && ! git diff --name-only "$previous" HEAD -- engine/patches | grep -qvE "$desktop_only"; then
+    && ! git diff --name-only "$previous" HEAD -- godot/patches | grep -qvE "$desktop_only"; then
     recent=$(gh api "repos/$RELEASES_REPO/releases?per_page=11" --jq '[.[] | select(.draft | not) | .assets[].name] | join(" ")')
     if [[ " $recent " == *" kiln-templates-web.zip "* && " $recent " == *" kiln-templates-android.zip "* ]]; then
         templates=desktop

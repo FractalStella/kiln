@@ -49,7 +49,7 @@ fn progress(done: usize, total: usize) {
     }
 }
 
-const WEBP: &str = include_str!("../../../../engine/tools/kiln_webp.gd");
+const WEBP: &str = include_str!("../../../../godot/tools/kiln_webp.gd");
 
 /// Re-encodes PNG copies as lossy WebP through the engine (Image.save_webp). Returns how many were made.
 pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> anyhow::Result<usize> {
