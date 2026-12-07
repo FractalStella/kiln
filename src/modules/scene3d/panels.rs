@@ -588,7 +588,7 @@ impl BuildTab {
                     let clicked = if matches!(key, "obj" | "stl" | "ply") {
                         crate::theme::btn_any(ui, label).on_hover_text(tip).clicked()
                     } else {
-                        crate::blender::ui::button(ui, label, tip, "Exporting this format")
+                        crate::platform::blender::ui::button(ui, label, tip, "Exporting this format")
                     };
                     if clicked {
                         self.ask_format_export(key);
@@ -953,7 +953,7 @@ impl BuildTab {
         let mut out = None;
         if self.kind == Kind::Model {
             let tip = "Copies the detail of one model onto a simpler one as a picture. Uses the free program Blender";
-            if crate::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
+            if crate::platform::blender::ui::button(ui, "Bake normal map…", tip, "Baking a normal map") {
                 out = Some(ObjOp::BakeNormal);
                 ui.close();
             }
@@ -1404,8 +1404,8 @@ impl BuildTab {
     pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> Result<String, String> {
         let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
         let other = p.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| formats::CONVERTED.contains(&e.as_str()));
-        if other && !cfg!(test) && !crate::blender::ui::require("Opening this kind of model") {
-            return Err(format!("{}. Open the file again once it is ready", crate::blender::MISSING));
+        if other && !cfg!(test) && !crate::platform::blender::ui::require("Opening this kind of model") {
+            return Err(format!("{}. Open the file again once it is ready", crate::platform::blender::MISSING));
         }
         if (is_fbx || other) && !cfg!(test) {
             if self.converting.is_some() {

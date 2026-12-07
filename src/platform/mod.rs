@@ -1,4 +1,4 @@
-pub mod blender_scripts;
+pub mod blender;
 pub mod engine_command;
 pub mod ffmpeg;
 pub mod github_login;

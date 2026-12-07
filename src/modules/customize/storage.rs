@@ -139,7 +139,7 @@ impl Storage {
     }
 
     fn blender_card(&mut self, ui: &mut egui::Ui) {
-        use crate::blender::{self, get};
+        use crate::platform::blender::{self, get};
         let ours = get::installed().is_some();
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());

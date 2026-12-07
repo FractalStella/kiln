@@ -229,5 +229,5 @@ impl Script {
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/inject/tests.rs"]
+#[path = "../../tests/unit/app/inject/tests.rs"]
 mod tests;

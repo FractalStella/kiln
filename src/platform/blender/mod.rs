@@ -1,4 +1,7 @@
+// Everything Kiln does with Blender: finding and downloading it, running its scripts, the settings screen.
+// The Python scripts themselves are GPL and live apart in tools/blender/ (see LICENCE.md); keep Kiln code out of them.
 pub mod get;
+pub mod scripts;
 pub mod ui;
 
 use std::path::{Path, PathBuf};
@@ -207,5 +210,5 @@ fn run_here(
 }
 
 #[cfg(test)]
-#[path = "../tests/unit/blender/tests.rs"]
+#[path = "../../../tests/unit/platform/blender/tests.rs"]
 mod tests;

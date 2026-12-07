@@ -162,7 +162,7 @@ impl Tab for Pose {
             }
         }
         if let Some(p) = fd::take("pose_fig")
-            && (!figure_needs_blender(&p) || crate::blender::ui::require("Opening this figure"))
+            && (!figure_needs_blender(&p) || crate::platform::blender::ui::require("Opening this figure"))
         {
             let (tx, rx) = std::sync::mpsc::channel();
             self.pending = Some(rx);

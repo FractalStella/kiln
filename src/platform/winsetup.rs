@@ -156,7 +156,7 @@ pub fn handle(what: Asked, version: &str) -> bool {
             }
             match install(version) {
                 Ok(program) => {
-                    if let Err(e) = crate::blender_scripts::fetch(&crate::blender_scripts::url_for(version)) {
+                    if let Err(e) = crate::platform::blender::scripts::fetch(&crate::platform::blender::scripts::url_for(version)) {
                         say(
                             "One extra part is missing",
                             &format!(

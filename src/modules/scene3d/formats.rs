@@ -680,15 +680,15 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
 pub const CONVERTED: [&str; 6] = ["dae", "usd", "usda", "usdc", "usdz", "abc"];
 
 fn run_converter(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
-    let program = crate::blender::find().ok_or(crate::blender::MISSING)?;
-    let script = crate::blender::script("kiln_convert.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+    let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING)?;
+    let script = crate::platform::blender::script("kiln_convert.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
     let mut command = crate::engine_command::engine_command(program);
     command.args(["-b", "--factory-startup", "--python-exit-code", "1", "--python"]).arg(script).arg("--").arg(from).arg(to);
     let ran = command.output().map_err(|e| format!("Blender did not start: {e}"))?;
     if to.is_file() {
         return Ok(());
     }
-    Err(format!("Blender could not convert it: {}", crate::blender::why(&ran)))
+    Err(format!("Blender could not convert it: {}", crate::platform::blender::why(&ran)))
 }
 
 pub fn convert_in(source: &std::path::Path) -> Result<Vec<u8>, String> {

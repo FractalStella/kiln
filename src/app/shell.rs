@@ -1,8 +1,7 @@
 use crate::{
+    app::inject::Script,
     gpu::Gpu,
-    hearth, home,
-    inject::Script,
-    project,
+    hearth, home, project,
     suite::{self, Module},
     tabs::{self, library, *},
     theme,
@@ -995,7 +994,7 @@ impl eframe::App for Shell {
             self.session_windows(ctx);
             crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
             self.library_inbox(ctx);
-            crate::blender::ui::window(ctx);
+            crate::platform::blender::ui::window(ctx);
             self.project_windows(ctx);
             self.switching_screen(ctx);
             self.toasts(ctx);
@@ -1127,7 +1126,7 @@ impl eframe::App for Shell {
         self.session_windows(ctx);
         crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
-        crate::blender::ui::window(ctx);
+        crate::platform::blender::ui::window(ctx);
         self.project_windows(ctx);
         self.switching_screen(ctx);
         self.toasts(ctx);

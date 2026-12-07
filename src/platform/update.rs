@@ -77,7 +77,7 @@ pub fn check(ctx: &eframe::egui::Context) {
             Ok(State::Available {
                 ver,
                 url,
-                scripts: link(crate::blender_scripts::ASSET),
+                scripts: link(crate::platform::blender::scripts::ASSET),
                 notes: v["body"].as_str().unwrap_or("").chars().take(4000).collect(),
             })
         })();
@@ -121,7 +121,7 @@ pub fn install(ctx: &eframe::egui::Context) {
                 std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
             }
             if let Some(scripts) = &scripts {
-                crate::blender_scripts::fetch(scripts)?;
+                crate::platform::blender::scripts::fetch(scripts)?;
             }
             #[cfg(windows)]
             {
