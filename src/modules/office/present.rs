@@ -1604,7 +1604,7 @@ impl Tab for Present {
             std::thread::spawn(move || {
                 match save_slide_pictures(deck.slides.len(), &dir, |i| export::png_rgb(&export::render(&deck, i, &media, 1920))) {
                     Ok(n) => notify(Level::Info, format!("Saved {n} slide pictures in {}", dir.display())),
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             });
         }
@@ -1833,11 +1833,11 @@ impl Tab for Present {
     }
 }
 
-fn save_slide_pictures(count: usize, dir: &std::path::Path, mut picture: impl FnMut(usize) -> Vec<u8>) -> Result<usize, String> {
+fn save_slide_pictures(count: usize, dir: &std::path::Path, mut picture: impl FnMut(usize) -> Vec<u8>) -> anyhow::Result<usize> {
     for i in 0..count {
         let path = dir.join(format!("slide-{:02}.png", i + 1));
         std::fs::write(&path, picture(i))
-            .map_err(|e| format!("Only {i} of {count} slide pictures were saved. {} failed: {e}", path.display()))?;
+            .map_err(|e| anyhow::anyhow!("Only {i} of {count} slide pictures were saved. {} failed: {e}", path.display()))?;
     }
     Ok(count)
 }

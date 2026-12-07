@@ -124,7 +124,7 @@ impl Code {
         });
         if go {
             if let Err(e) = pattern(&self.folder.q) {
-                self.folder.note = e.lines().last().unwrap_or("bad pattern").to_string();
+                self.folder.note = format!("{e:#}").lines().last().unwrap_or("bad pattern").to_string();
             } else {
                 let files = self.all_files();
                 self.folder.rows = search_files(&files, &self.folder.q, 2000);
@@ -233,41 +233,45 @@ impl Code {
             });
         });
         if ok {
-            let result: Result<(), String> = match &ask {
+            let result: anyhow::Result<()> = match &ask {
                 FileAsk::NewFile(dir, name) => {
                     let p = dir.join(name.trim());
                     if p.exists() {
-                        Err("That name is taken".into())
+                        Err(anyhow::anyhow!("That name is taken"))
                     } else {
                         let root = self.root.clone().unwrap_or_default();
-                        std::fs::write(&p, template_for(&root, &p)).map_err(|e| e.to_string()).map(|_| {
-                            self.open_file(&p, None);
-                        })
+                        std::fs::write(&p, template_for(&root, &p))
+                            .map(|_| {
+                                self.open_file(&p, None);
+                            })
+                            .map_err(anyhow::Error::from)
                     }
                 }
-                FileAsk::NewFolder(dir, name) => std::fs::create_dir_all(dir.join(name.trim())).map_err(|e| e.to_string()),
+                FileAsk::NewFolder(dir, name) => std::fs::create_dir_all(dir.join(name.trim())).map_err(anyhow::Error::from),
                 FileAsk::Rename(p, name) => {
                     let to = p.with_file_name(name.trim());
                     if to.exists() {
-                        Err("That name is taken".into())
+                        Err(anyhow::anyhow!("That name is taken"))
                     } else {
-                        std::fs::rename(p, &to).map_err(|e| e.to_string()).map(|_| {
-                            for d in &mut self.docs {
-                                if let Ok(rest) = d.path.strip_prefix(p) {
-                                    d.path = if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) };
+                        std::fs::rename(p, &to)
+                            .map(|_| {
+                                for d in &mut self.docs {
+                                    if let Ok(rest) = d.path.strip_prefix(p) {
+                                        d.path = if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) };
+                                    }
                                 }
-                            }
-                        })
+                            })
+                            .map_err(anyhow::Error::from)
                     }
                 }
                 FileAsk::Delete(p) => {
                     let gone = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
-                    gone.map_err(|e| e.to_string()).map(|_| self.docs.retain(|d| !d.path.starts_with(p)))
+                    gone.map(|_| self.docs.retain(|d| !d.path.starts_with(p))).map_err(anyhow::Error::from)
                 }
             };
             match result {
                 Ok(()) => close = true,
-                Err(e) => self.output.push(e),
+                Err(e) => self.output.push(format!("{e:#}")),
             }
             self.cur = self.cur.min(self.docs.len().saturating_sub(1));
             self.refresh_tree();

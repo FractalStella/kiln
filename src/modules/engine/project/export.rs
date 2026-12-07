@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use std::io::Read;
 
 pub(super) const PLATFORMS: &[(&str, &str, &str)] = &[
@@ -23,12 +24,12 @@ pub(super) fn preset_text(index: usize, platform: &str, export_path: &str) -> St
     )
 }
 
-pub(super) fn add_preset(project: &Path, platform: &str) -> Result<String, String> {
-    let (_, path, _) = PLATFORMS.iter().find(|p| p.0 == platform).ok_or("Unknown platform")?;
+pub(super) fn add_preset(project: &Path, platform: &str) -> anyhow::Result<String> {
+    let (_, path, _) = PLATFORMS.iter().find(|p| p.0 == platform).context("Unknown platform")?;
     let f = project.join("export_presets.cfg");
     let old = std::fs::read_to_string(&f).unwrap_or_default();
     if old.contains(&format!("name=\"{platform}\"")) {
-        return Err(format!("There is already a {platform} preset"));
+        return Err(anyhow::anyhow!("There is already a {platform} preset"));
     }
     let n = old.lines().filter(|l| l.starts_with("[preset.") && !l.contains(".options")).count();
     let mut t = old.trim_end().to_string();
@@ -36,7 +37,7 @@ pub(super) fn add_preset(project: &Path, platform: &str) -> Result<String, Strin
         t.push_str("\n\n");
     }
     t.push_str(&preset_text(n, platform, path));
-    crate::util::files::save_file(&f, t).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(&f, t)?;
     Ok(format!("Added the {platform} preset"))
 }
 
@@ -54,7 +55,7 @@ pub(super) fn build(
     p: &crate::tabs::projects::core::Preset,
     profile: &Value,
     log: &(dyn Fn(String) + Sync),
-) -> Result<PathBuf, String> {
+) -> anyhow::Result<PathBuf> {
     use crate::tabs::projects::release as rel;
     let _ = super::lean::apply(path);
     let is_web = p.platform == "Web";
@@ -101,7 +102,7 @@ pub(super) fn build(
         log,
     )?;
     if !target.exists() {
-        return Err("Godot finished but made no file. Check the export templates are installed".into());
+        return Err(anyhow::anyhow!("Godot finished but made no file. Check the export templates are installed"));
     }
     if is_web && pack.is_empty() {
         super::web::finish(path, &out, log)?;
@@ -119,16 +120,6 @@ pub(super) fn template_version(version_line: &str) -> Option<String> {
     } else {
         Some(format!("{a}.{b}.{third}"))
     }
-}
-pub(super) fn template_url(version: &str) -> Option<String> {
-    let mut p = version.split('.');
-    let (a, b, c) = (p.next()?, p.next()?, p.next()?);
-    let (tag, status) = if c.chars().all(|x| x.is_ascii_digit()) {
-        (format!("{a}.{b}.{c}"), p.next()?.to_string())
-    } else {
-        (format!("{a}.{b}"), c.to_string())
-    };
-    Some(format!("https://github.com/godotengine/godot-builds/releases/download/{tag}-{status}/Godot_v{tag}-{status}_export_templates.tpz"))
 }
 pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
     let base = if cfg!(windows) {
@@ -162,7 +153,7 @@ fn has_templates(dir: &Path) -> bool {
         || dir.join("windows_release_x86_64.exe").exists()
         || dir.join("web_release.zip").exists()
 }
-/// Another patch release of the same minor version (4.7.2 for 4.7) can export for this engine: link it instead of downloading a gigabyte.
+/// Another patch release of the same minor version (4.7.2 for 4.7) can export for this engine: link it instead of downloading again.
 pub(super) fn adopt_close_templates(version: &str) -> bool {
     let Some(want) = templates_dir(version) else { return false };
     let Some(parent) = want.parent() else { return false };
@@ -174,35 +165,67 @@ pub(super) fn adopt_close_templates(version: &str) -> bool {
     adopt_in(parent, version)
 }
 
-pub(super) const KILN_TEMPLATES_VERSION: &str = "4.7.stable";
-const KILN_TEMPLATES_URL: &str = "https://kiln.genofrac.com/downloads/kiln-templates-4.7.stable-0.30.0.zip";
-const KILN_TEMPLATES_SHA256: &str = "b6653e42669ba4a834a668981e205c5a1325e1aa664a22e0a139286d492ba819";
-
-pub(super) fn has_all_templates(version: &str) -> bool {
-    templates_dir(version)
-        .is_some_and(|d| ["web_release.zip", "web_nothreads_release.zip", "android_release.apk"].iter().any(|f| d.join(f).exists()))
+/// Kiln's export templates come as three downloads in kiln-releases, built from the patched engine by tools/release.sh.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Pack {
+    Desktop,
+    Web,
+    Android,
+}
+impl Pack {
+    pub(super) fn asset(self) -> &'static str {
+        match self {
+            Pack::Desktop => "kiln-templates-desktop.zip",
+            Pack::Web => "kiln-templates-web.zip",
+            Pack::Android => "kiln-templates-android.zip",
+        }
+    }
+    pub(super) fn what(self) -> &'static str {
+        match self {
+            Pack::Desktop => "Linux and Windows",
+            Pack::Web => "the web",
+            Pack::Android => "Android",
+        }
+    }
+    /// The download an export to `platform` (a preset's platform name) needs.
+    pub(super) fn for_platform(platform: &str) -> Pack {
+        match platform {
+            "Web" => Pack::Web,
+            "Android" => Pack::Android,
+            _ => Pack::Desktop,
+        }
+    }
 }
 
-pub(super) fn unpack_kiln_templates(zip: &Path, dest: &Path) -> Result<usize, String> {
-    let mut z = zip::ZipArchive::new(std::fs::File::open(zip).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+pub(super) fn has_pack(version: &str, pack: Pack) -> bool {
+    let files: &[&str] = match pack {
+        Pack::Desktop => &["linux_release.x86_64", "windows_release_x86_64.exe"],
+        Pack::Web => &["web_release.zip", "web_nothreads_release.zip"],
+        Pack::Android => &["android_release.apk"],
+    };
+    templates_dir(version).is_some_and(|d| files.iter().any(|f| d.join(f).exists()))
+}
+
+pub(super) fn unpack_kiln_templates(zip: &Path, dest: &Path) -> anyhow::Result<usize> {
+    let mut z = zip::ZipArchive::new(std::fs::File::open(zip)?)?;
     let mut count = 0;
     for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let mut f = z.by_index(i)?;
         let Some(name) = f.enclosed_name() else { continue };
         if f.is_dir() {
             continue;
         }
         let out = dest.join(&name);
         if let Some(p) = out.parent() {
-            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(p)?;
         }
         let _ = std::fs::remove_file(&out);
-        let mut to = std::fs::File::create(&out).map_err(|e| e.to_string())?;
-        std::io::copy(&mut f, &mut to).map_err(|e| e.to_string())?;
+        let mut to = std::fs::File::create(&out)?;
+        std::io::copy(&mut f, &mut to)?;
         #[cfg(unix)]
         if name.extension().is_some_and(|x| x == "x86_64") {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+            std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755))?;
         }
         count += 1;
     }
@@ -224,38 +247,52 @@ fn file_sha256(path: &Path) -> std::io::Result<String> {
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-pub(super) fn install_kiln_templates(log: &(dyn Fn(String) + Sync), progress: &(dyn Fn(f32) + Sync)) -> Result<String, String> {
-    let v = tool_version().ok_or("Kiln's own engine program was not found (reinstall Kiln)")?;
-    if v != KILN_TEMPLATES_VERSION {
-        return Err(format!("Kiln's templates are for {KILN_TEMPLATES_VERSION}, this engine is {v}"));
+/// Downloads one of Kiln's template packs from the newest kiln-releases release that has it, checks it against GitHub's SHA256, unpacks it into Kiln's data folder and links it where the engine looks.
+pub(super) fn install_pack(pack: Pack, log: &(dyn Fn(String) + Sync), progress: &(dyn Fn(f32) + Sync)) -> anyhow::Result<String> {
+    let v = tool_version().context("Kiln's own engine program was not found (reinstall Kiln)")?;
+    let want = templates_dir(&v).context("No templates folder")?;
+    if adopt_close_templates(&v) && has_pack(&v, pack) {
+        return Ok(format!("The {} templates for {v} are already installed", pack.what()));
     }
-    let want = templates_dir(&v).ok_or("No templates folder")?;
-    if adopt_close_templates(&v) {
-        return Ok(format!("Templates for {v} are already installed"));
-    }
-    let base = crate::shell::data_dir(false).ok_or("No data folder")?.join("engine").join("templates");
-    log(format!("Downloading {KILN_TEMPLATES_URL} (138 MB)…"));
-    let mut r = ureq::get(KILN_TEMPLATES_URL).call().map_err(|e| format!("Download failed: {e}"))?;
-    let tmp = std::env::temp_dir().join(format!("kiln-desktop-templates-{}.zip", std::process::id()));
+    let (release, url, size, digest) =
+        super::engine_dl::release_asset(pack.asset())?.with_context(|| format!("No Kiln release has the {} templates yet", pack.what()))?;
+    let digest = digest.context("GitHub gives no checksum for the templates, so they were not downloaded")?;
+    let base = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("templates");
+    log(format!("Downloading the {} templates from Kiln {release} ({} MB)…", pack.what(), size / 1_000_000));
+    let mut r = ureq::get(&url).call().map_err(|e| anyhow::anyhow!("Download failed: {e}"))?;
+    let tmp = std::env::temp_dir().join(format!("kiln-templates-{}.zip", std::process::id()));
     let done = (|| {
         {
-            let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
-            let total: u64 = r.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
-            let mut rd = r.body_mut().with_config().limit(400_000_000).reader();
-            copy_reporting(&mut rd, &mut f, total, progress).map_err(|e| format!("The download stopped: {e}"))?;
+            let mut f = std::fs::File::create(&tmp)?;
+            let total = if size > 0 {
+                size
+            } else {
+                r.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0)
+            };
+            let mut rd = r.body_mut().with_config().limit(3_000_000_000).reader();
+            copy_reporting(&mut rd, &mut f, total, progress).map_err(|e| anyhow::anyhow!("The download stopped: {e}"))?;
         }
-        if file_sha256(&tmp).map_err(|e| e.to_string())? != KILN_TEMPLATES_SHA256 {
-            return Err("The download is damaged (checksum differs). Try again".to_string());
+        if file_sha256(&tmp)? != digest {
+            return Err(anyhow::anyhow!("The download is damaged (checksum differs). Try again"));
         }
         log("Unpacking…".into());
         unpack_kiln_templates(&tmp, &base)
     })();
     let _ = std::fs::remove_file(&tmp);
     done?;
-    if !adopt_bundled(&base.join(&v), &want) {
-        return Err("The templates were downloaded but could not be put in place".into());
+    let got = base.join(&v);
+    if !got.join("version.txt").is_file() {
+        return Err(anyhow::anyhow!("Kiln {release}'s templates are not for this engine ({v}): download the newest engine first"));
     }
-    Ok(format!("Installed templates for {v} (Linux and Windows)"))
+    // A link to another version's folder (adopt_in) is dropped, so the files go into this version's own folder.
+    if std::fs::symlink_metadata(&want).is_ok_and(|m| m.file_type().is_symlink()) {
+        std::fs::remove_file(&want).or_else(|_| std::fs::remove_dir(&want))?;
+    }
+    link_tree(&got, &want)?;
+    if !has_pack(&v, pack) {
+        return Err(anyhow::anyhow!("The templates were downloaded but could not be put in place"));
+    }
+    Ok(format!("Installed the {} templates for {v}", pack.what()))
 }
 
 pub(super) fn bundled_templates(version: &str) -> Option<PathBuf> {
@@ -308,7 +345,11 @@ fn link_tree(from: &Path, to: &Path) -> std::io::Result<()> {
         let (a, b) = (e.path(), to.join(e.file_name()));
         if a.is_dir() {
             link_tree(&a, &b)?;
-        } else if std::fs::hard_link(&a, &b).is_err() {
+            continue;
+        }
+        // Replaced, not written over: copying onto an old hard link of the same file would empty it.
+        let _ = std::fs::remove_file(&b);
+        if std::fs::hard_link(&a, &b).is_err() {
             std::fs::copy(&a, &b)?;
         }
     }
@@ -318,10 +359,6 @@ pub(super) fn templates_ready() -> (Option<String>, bool) {
     let v = tool_version();
     let ok = v.as_ref().is_some_and(|v| adopt_close_templates(v));
     (v, ok)
-}
-
-pub(super) fn install_templates(log: &(dyn Fn(String) + Sync)) -> Result<String, String> {
-    install_templates_with(log, &|_| {})
 }
 
 fn copy_reporting(from: &mut dyn Read, to: &mut dyn std::io::Write, total: u64, progress: &(dyn Fn(f32) + Sync)) -> std::io::Result<u64> {
@@ -343,49 +380,6 @@ fn copy_reporting(from: &mut dyn Read, to: &mut dyn std::io::Write, total: u64, 
         progress(1.0);
     }
     Ok(got)
-}
-
-pub(super) fn install_templates_with(log: &(dyn Fn(String) + Sync), progress: &(dyn Fn(f32) + Sync)) -> Result<String, String> {
-    let v = tool_version().ok_or("Kiln's own engine program was not found (reinstall Kiln)")?;
-    let dir = templates_dir(&v).ok_or("No templates folder")?;
-    if adopt_close_templates(&v) && has_all_templates(&v) {
-        return Ok(format!("Templates for {v} are already installed"));
-    }
-    if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.file_type().is_symlink()) {
-        std::fs::remove_file(&dir).map_err(|e| e.to_string())?;
-    }
-    let url = template_url(&v).ok_or("Could not work out the download address")?;
-    log(format!("Downloading {url} (about 1 GB)…"));
-    let mut r = ureq::get(&url).call().map_err(|e| format!("Download failed: {e}"))?;
-    let tmp = std::env::temp_dir().join("kiln-templates.tpz");
-    {
-        let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
-        let total: u64 = r.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
-        let mut rd = r.body_mut().with_config().limit(3_000_000_000).reader();
-        copy_reporting(&mut rd, &mut f, total, progress).map_err(|e| format!("The download stopped: {e}"))?;
-    }
-    log("Unpacking…".into());
-    let mut z = zip::ZipArchive::new(std::fs::File::open(&tmp).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let count = z.len().max(1);
-    for i in 0..z.len() {
-        progress(i as f32 / count as f32);
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
-        let Some(name) = f.enclosed_name() else { continue };
-        let Ok(rel) = name.strip_prefix("templates") else { continue };
-        if f.is_dir() || rel.as_os_str().is_empty() {
-            continue;
-        }
-        let out = dir.join(rel);
-        if let Some(p) = out.parent() {
-            let _ = std::fs::create_dir_all(p);
-        }
-        let _ = std::fs::remove_file(&out);
-        let mut to = std::fs::File::create(&out).map_err(|e| e.to_string())?;
-        std::io::copy(&mut f, &mut to).map_err(|e| e.to_string())?;
-    }
-    let _ = std::fs::remove_file(&tmp);
-    Ok(format!("Installed templates for {v}"))
 }
 
 #[cfg(test)]

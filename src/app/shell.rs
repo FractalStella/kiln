@@ -133,7 +133,7 @@ struct Toast {
     until: Instant,
 }
 struct AutosaveJob {
-    rx: mpsc::Receiver<Result<(), String>>,
+    rx: mpsc::Receiver<anyhow::Result<()>>,
     handle: Option<std::thread::JoinHandle<()>>,
 }
 

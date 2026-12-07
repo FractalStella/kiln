@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::{
     collections::VecDeque,
     fs::File,
@@ -106,7 +107,7 @@ pub fn shm_path() -> PathBuf {
     base.join(format!("kiln-engine-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
 }
 
-pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), String> {
+pub fn import_project(bin: &Path, project: &Path, force: bool) -> anyhow::Result<()> {
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() {
         return Ok(());
     }
@@ -117,7 +118,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map_err(|e| format!("Could not start the engine: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
     if !st.success() {
         std::thread::sleep(std::time::Duration::from_millis(600));
         st = crate::quiet_command::quiet_command(bin)
@@ -127,7 +128,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .map_err(|e| format!("Could not start the engine: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
     }
     // `--import` has crashed on exit after doing its work; the class cache existing means the import itself succeeded.
     if st.success() || project.join(".godot").join("global_script_class_cache.cfg").is_file() {
@@ -137,7 +138,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
         }
         Ok(())
     } else {
-        Err("The first import of the project failed".into())
+        Err(anyhow::anyhow!("The first import of the project failed"))
     }
 }
 
@@ -338,7 +339,7 @@ impl Host {
         script: &Path,
         ctx: Option<eframe::egui::Context>,
         debug_port: Option<u16>,
-    ) -> Result<Host, String> {
+    ) -> anyhow::Result<Host> {
         Self::start_any(bin, project, Some(script), None, ctx, debug_port, None)
     }
     pub fn start_game(
@@ -349,7 +350,7 @@ impl Host {
         ctx: Option<eframe::egui::Context>,
         debug_port: Option<u16>,
         log: Arc<Mutex<Vec<String>>>,
-    ) -> Result<Host, String> {
+    ) -> anyhow::Result<Host> {
         Self::start_any(bin, project, None, Some((scene, size)), ctx, debug_port, Some(log))
     }
     fn start_any(
@@ -360,7 +361,7 @@ impl Host {
         ctx: Option<eframe::egui::Context>,
         debug_port: Option<u16>,
         shared_log: Option<Arc<Mutex<Vec<String>>>>,
-    ) -> Result<Host, String> {
+    ) -> anyhow::Result<Host> {
         let shm = if game.is_some() {
             let mut p = shm_path().into_os_string();
             p.push("-game");
@@ -420,10 +421,10 @@ impl Host {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("Could not start the engine: {e}"))?;
-        let stdin = child.stdin.take().ok_or("no stdin")?;
-        let out = child.stdout.take().ok_or("no stdout")?;
-        let err = child.stderr.take().ok_or("no stderr")?;
+            .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+        let stdin = child.stdin.take().context("no stdin")?;
+        let out = child.stdout.take().context("no stdout")?;
+        let err = child.stderr.take().context("no stderr")?;
         if shared_log.is_none() {
             stamp_restart();
         }

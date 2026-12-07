@@ -59,7 +59,7 @@ fn a_damaged_download_is_refused_and_nothing_is_changed() {
     std::fs::create_dir_all(&dest).unwrap();
     std::fs::write(dest.join("kiln-godot"), "old").unwrap();
     let data = archive(&[("kiln-godot", b"new")]);
-    let err = install_from_bytes(&data, &dest, Some(&hex(b"something else"))).unwrap_err();
+    let err = install_from_bytes(&data, &dest, Some(&hex(b"something else"))).unwrap_err().to_string();
     assert!(err.contains("damaged"), "{err}");
     assert_eq!(std::fs::read_to_string(dest.join("kiln-godot")).unwrap(), "old");
     let _ = std::fs::remove_dir_all(&d);
@@ -70,7 +70,7 @@ fn an_archive_without_the_engine_or_with_paths_that_climb_out_is_not_installed()
     let d = dir("evil");
     let dest = d.join("engine");
     let data = archive(&[("notes.txt", b"hi")]);
-    assert!(install_from_bytes(&data, &dest, None).unwrap_err().contains("does not contain"));
+    assert!(format!("{:#}", install_from_bytes(&data, &dest, None).unwrap_err()).contains("does not contain"));
     let data = archive(&[("kiln-godot", b"x"), ("a/b/c/evil.txt", b"x")]);
     install_from_bytes(&data, &dest, None).unwrap();
     assert!(dest.join("kiln-godot").is_file() && !dest.join("evil.txt").exists() && !d.join("evil.txt").exists());

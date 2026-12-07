@@ -6,17 +6,15 @@ use crate::{
 use eframe::egui::{self, vec2};
 
 fn git_identity() -> Option<Member> {
-    let config = git2::Config::open_default().ok()?;
-    let name = config.get_string("user.name").ok().filter(|n| !n.trim().is_empty())?;
-    Some(Member { name, email: config.get_string("user.email").unwrap_or_default(), ..Default::default() })
+    let (name, email) = crate::platform::git::identity(None).filter(|(n, _)| !n.trim().is_empty())?;
+    Some(Member { name, email, ..Default::default() })
 }
 
-type Fetched = std::sync::mpsc::Receiver<Result<(Option<Member>, Vec<Member>), String>>;
+type Fetched = std::sync::mpsc::Receiver<anyhow::Result<(Option<Member>, Vec<Member>)>>;
 
 fn project_slug() -> Option<String> {
     let folder = crate::workspace::current_folder()?;
-    let repo = git2::Repository::open(folder).ok()?;
-    let url = repo.find_remote("origin").ok()?.url()?.to_string();
+    let url = crate::platform::git::remote_url(&folder, "origin")?;
     crate::tabs::projects::net::github_slug(&url)
 }
 
@@ -43,7 +41,7 @@ impl Tab for TeamTab {
         let Some(team) = e.get("team.json").and_then(|b| serde_json::from_slice::<Team>(b).ok()) else { return };
         self.team = team;
         self.sel = self.sel.min(self.team.members.len().saturating_sub(1));
-        self.error = team::store(&self.team).err().unwrap_or_default();
+        self.error = team::store(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
     }
     fn id(&self) -> &'static str {
         "team"
@@ -73,7 +71,8 @@ impl Tab for TeamTab {
                                 let at = self.team.add(me);
                                 self.team.me = self.team.members[at].name.clone();
                                 self.sel = at;
-                                self.error = team::set_identity(Some(&self.team.members[at])).err().unwrap_or_default();
+                                self.error =
+                                    team::set_identity(Some(&self.team.members[at])).err().map(|e| format!("{e:#}")).unwrap_or_default();
                                 crate::tabs::notify(
                                     crate::tabs::Level::Success,
                                     format!("Connected to GitHub as {}", self.team.members[at].name),
@@ -82,11 +81,11 @@ impl Tab for TeamTab {
                             for p in people {
                                 self.team.add(p);
                             }
-                            self.error = team::store(&self.team).err().unwrap_or_default();
+                            self.error = team::store(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
                         }
                         Err(e) => {
-                            if !crate::github_login::ask_if_auth(&e) {
-                                self.error = e;
+                            if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
+                                self.error = format!("{e:#}");
                             }
                         }
                     }
@@ -109,7 +108,7 @@ impl Tab for TeamTab {
                 }
                 self.team.members.remove(self.sel);
                 self.sel = self.sel.saturating_sub(1);
-                self.error = team::store(&self.team).err().unwrap_or_default();
+                self.error = team::store(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
             }
             if rename {
                 ui.ctx().memory_mut(|m| m.request_focus(egui::Id::unique(("team_field", "Name"))));
@@ -396,7 +395,7 @@ impl Tab for TeamTab {
         });
         if let Some(name) = claim {
             self.team.me = name;
-            self.error = team::set_identity(self.team.mine()).err().unwrap_or_default();
+            self.error = team::set_identity(self.team.mine()).err().map(|e| format!("{e:#}")).unwrap_or_default();
         }
         if let Some(k) = remove {
             crate::tabs::notify(crate::tabs::Level::Info, "Removed from the team. Ctrl+Z brings them back");
@@ -406,7 +405,7 @@ impl Tab for TeamTab {
             self.team.members.remove(k);
         }
         if self.team != before {
-            self.error = team::store(&self.team).err().unwrap_or_default();
+            self.error = team::store(&self.team).err().map(|e| format!("{e:#}")).unwrap_or_default();
         }
     }
     fn help(&self) -> &'static str {

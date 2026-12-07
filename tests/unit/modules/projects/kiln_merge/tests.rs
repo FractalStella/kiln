@@ -139,18 +139,19 @@ fn repo_pair(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         let _ = std::fs::remove_dir_all(&d);
         d
     };
-    let setup = |r: &git2::Repository| {
-        let mut c = r.config().unwrap();
-        c.set_str("user.name", "t").unwrap();
-        c.set_str("user.email", "t@example.com").unwrap();
+    let setup = |d: &std::path::Path| {
+        crate::platform::git::run(d, &["config", "user.name", "t"]).unwrap();
+        crate::platform::git::run(d, &["config", "user.email", "t@example.com"]).unwrap();
     };
     let origin = make("origin");
     std::fs::create_dir_all(&origin).unwrap();
-    setup(&git2::Repository::init(&origin).unwrap());
+    crate::platform::git::init(&origin).unwrap();
+    setup(&origin);
     std::fs::write(origin.join("plan.kboard"), kboard(&board(vec![card(1, "Base")], 1))).unwrap();
     commit(&origin, "base");
     let mine = make("mine");
-    setup(&git2::Repository::clone(origin.to_str().unwrap(), &mine).unwrap());
+    crate::platform::git::run_command(crate::platform::git::bare().args(["clone", "-q"]).arg(&origin).arg(&mine)).unwrap();
+    setup(&mine);
     (origin, mine)
 }
 fn commit(dir: &std::path::Path, msg: &str) {
@@ -165,7 +166,7 @@ fn a_pull_combines_a_board_both_teammates_changed() {
     commit(&origin, "theirs");
     std::fs::write(mine.join("plan.kboard"), kboard(&board(vec![card(1, "Base"), card(2, "Mine")], 2))).unwrap();
     commit(&mine, "mine");
-    let pulled = net::pull(&mine, "");
+    let pulled = net::pull(&mine);
     assert!(pulled.is_ok(), "{pulled:?}");
     assert!(!vcs::in_merge(&mine));
     let t = titles(&doc_of(&std::fs::read(mine.join("plan.kboard")).unwrap(), "board/boards.json"));
@@ -182,7 +183,7 @@ fn a_pull_keeps_work_that_was_not_committed() {
     std::fs::write(origin.join("notes.txt"), "from them\n").unwrap();
     commit(&origin, "theirs");
     std::fs::write(mine.join("plan.kboard"), kboard(&board(vec![card(1, "Base edited")], 1))).unwrap();
-    let pulled = net::pull(&mine, "");
+    let pulled = net::pull(&mine);
     assert!(pulled.is_ok(), "{pulled:?}");
     let t = titles(&doc_of(&std::fs::read(mine.join("plan.kboard")).unwrap(), "board/boards.json"));
     assert_eq!(t, vec!["Base edited", "Theirs"]);

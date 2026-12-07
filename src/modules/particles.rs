@@ -689,9 +689,9 @@ impl Particles {
                     || crate::tabs::fd::Dialog::new().set_title("Folder in your Godot project for the effect"),
                     move |dir| {
                         let scene: String = scene.replace(&format!("res://{name}_"), &format!("{}{name}_", fd::res_prefix(dir)));
-                        std::fs::write(dir.join(format!("{name}.tscn")), &scene).map_err(|e| e.to_string())?;
+                        std::fs::write(dir.join(format!("{name}.tscn")), &scene).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         for (n, b) in &pngs {
-                            std::fs::write(dir.join(n), b).map_err(|e| e.to_string())?;
+                            std::fs::write(dir.join(n), b).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         }
                         Ok(format!(
                             "Saved {name}.tscn and its textures. If the folder is not the Godot project root, fix the res:// paths in the scene"

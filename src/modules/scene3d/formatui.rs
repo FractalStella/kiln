@@ -8,7 +8,7 @@ pub(super) const OTHER_FORMATS: [(&str, &str, &str); 5] = [
     ("abc", "Alembic (.abc)…", "Written through the free program Blender"),
 ];
 
-type Job = std::sync::mpsc::Receiver<Result<String, String>>;
+type Job = std::sync::mpsc::Receiver<anyhow::Result<String>>;
 
 #[derive(Default)]
 pub struct FormatState {
@@ -16,11 +16,11 @@ pub struct FormatState {
     job: Option<Job>,
 }
 
-pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, folder: &std::path::Path) -> Result<String, String> {
+pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, folder: &std::path::Path) -> anyhow::Result<String> {
     let stem = glb::slug(&scene.name);
-    let put = |name: String, bytes: &[u8]| std::fs::write(folder.join(&name), bytes).map(|()| name).map_err(|e| e.to_string());
+    let put = |name: String, bytes: &[u8]| -> anyhow::Result<String> { Ok(std::fs::write(folder.join(&name), bytes).map(|()| name)?) };
     if formats::triangles_of(scene).is_empty() {
-        return Err("There is nothing visible with faces to export".into());
+        return Err(anyhow::anyhow!("There is nothing visible with faces to export"));
     }
     match kind {
         "obj" => {
@@ -33,7 +33,7 @@ pub(super) fn write_format(scene: &BuildScene, shared: &Shared, kind: &str, fold
         }
         "stl" => put(format!("{stem}.stl"), &formats::stl_out(scene, 1.0)),
         "ply" => put(format!("{stem}.ply"), &formats::ply_out(scene)),
-        _ => Err(format!("Unknown format {kind}")),
+        _ => Err(anyhow::anyhow!("Unknown format {kind}")),
     }
 }
 

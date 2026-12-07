@@ -252,7 +252,7 @@ impl Pose {
                                 st.poses.insert(st.name.trim().to_string(), v);
                                 st.msg = match clips::save_all(&st.poses, &st.clips) {
                                     Ok(_) => format!("Saved pose {}", st.name.trim()),
-                                    Err(e) => e,
+                                    Err(e) => format!("{e:#}"),
                                 };
                             }
                         });
@@ -369,7 +369,7 @@ impl Pose {
                                 st.clips.insert(st.clip_name.trim().to_string(), st.keys.clone());
                                 st.msg = match clips::save_all(&st.poses, &st.clips) {
                                     Ok(_) => format!("Saved clip {}", st.clip_name.trim()),
-                                    Err(e) => e,
+                                    Err(e) => format!("{e:#}"),
                                 };
                             }
                         });

@@ -107,8 +107,8 @@ fn a_clone_kept_elsewhere_is_not_listed_again() {
     let base = std::env::temp_dir().join(format!("kiln-elsewhere-{}", std::process::id()));
     let folder = base.join("another-name");
     std::fs::create_dir_all(&folder).unwrap();
-    let repository = git2::Repository::init(&folder).unwrap();
-    repository.remote("origin", "git@github.com:Me/Game.git").unwrap();
+    crate::platform::git::init(&folder).unwrap();
+    crate::platform::git::run(&folder, &["remote", "add", "origin", "git@github.com:Me/Game.git"]).unwrap();
     assert!(folder_has_remote(&folder, "me/game"));
     assert!(!folder_has_remote(&folder, "me/other"));
     assert!(!folder_has_remote(&base, "me/game"));

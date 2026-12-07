@@ -36,26 +36,26 @@ impl Report {
     }
 }
 
-pub fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+pub fn unzip(bytes: &[u8]) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
     let mut out = vec![];
     for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let mut f = z.by_index(i)?;
         let mut b = vec![];
-        f.read_to_end(&mut b).map_err(|e| e.to_string())?;
-        out.push((f.name().map_err(|e| e.to_string())?.to_string(), b));
+        f.read_to_end(&mut b)?;
+        out.push((f.name()?.to_string(), b));
     }
     Ok(out)
 }
 
-pub fn zip(entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+pub fn zip(entries: &[(String, Vec<u8>)]) -> anyhow::Result<Vec<u8>> {
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for (n, b) in entries {
-        z.start_file(n, opt).map_err(|e| e.to_string())?;
-        z.write_all(b).map_err(|e| e.to_string())?;
+        z.start_file(n, opt)?;
+        z.write_all(b)?;
     }
-    Ok(z.finish().map_err(|e| e.to_string())?.into_inner())
+    Ok(z.finish()?.into_inner())
 }
 
 fn is_zip(b: &[u8]) -> bool {
@@ -66,13 +66,13 @@ fn is_png(b: &[u8]) -> bool {
     b.starts_with(b"\x89PNG")
 }
 
-pub fn merge_file(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<(Vec<u8>, Report), String> {
+pub fn merge_file(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> anyhow::Result<(Vec<u8>, Report)> {
     let mut r = Report::default();
     let out = merge_bytes(name, base, mine, theirs, &mut r)?;
     Ok((out, r))
 }
 
-fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {
+fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> anyhow::Result<Vec<u8>> {
     if mine == theirs {
         return Ok(mine.to_vec());
     }
@@ -91,7 +91,11 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
         let b = base.and_then(|b| serde_json::from_slice::<Value>(b).ok());
         let merged = merge_json(b.as_ref(), &m, t, name, r);
         let pretty = mine.windows(2).any(|w| w == b"\n ");
-        return if pretty { serde_json::to_vec_pretty(&merged) } else { serde_json::to_vec(&merged) }.map_err(|e| e.to_string());
+        return if pretty {
+            serde_json::to_vec_pretty(&merged).map_err(anyhow::Error::from)
+        } else {
+            serde_json::to_vec(&merged).map_err(anyhow::Error::from)
+        };
     }
     if is_png(mine) && is_png(theirs) {
         if let Some(out) = base.and_then(|b| merge_pixels(b, mine, theirs)) {
@@ -104,6 +108,10 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
         let b = base.and_then(|b| std::str::from_utf8(b).ok()).unwrap_or("");
         if let Some(text) = crate::util::textmerge::merge_text(b, m, t) {
             return Ok(text.into_bytes());
+        }
+        // Kiln's line table gives up on big files: git's own text merge still combines changes in different places.
+        if let Ok((text, true)) = crate::platform::git::merge_file(b.as_bytes(), mine, theirs, ["yours", "common version", "theirs"]) {
+            return Ok(text);
         }
     }
     r.both_changed.push(name.to_string());
@@ -126,7 +134,7 @@ fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
     crate::imgfmt::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
 }
 
-fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {
+fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> anyhow::Result<Vec<u8>> {
     let m = unzip(mine)?;
     let mut t = unzip(theirs)?;
     let b: Vec<(String, Vec<u8>)> = base.and_then(|b| unzip(b).ok()).unwrap_or_default();
@@ -149,7 +157,7 @@ fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) ->
         for (name, tv) in tdocs.iter_mut() {
             apply_remap(tv, "", &remap);
             if let Some(e) = t.iter_mut().find(|e| &e.0 == name) {
-                e.1 = serde_json::to_vec(tv).map_err(|x| x.to_string())?;
+                e.1 = serde_json::to_vec(tv)?;
             }
         }
         rename_entries(&mut t, &bmap, &remap);
@@ -510,6 +518,85 @@ fn merge_keyed(ba: &[&Value], m: &[Value], t: &[Value], k: &str, path: &str, r: 
         out.insert(at, v);
     }
     out
+}
+
+/// The flag git's merge driver calls Kiln with: `kiln --git-merge-driver %O %A %B %P`.
+pub const DRIVER_FLAG: &str = "--git-merge-driver";
+
+/// Points git's `kiln` merge driver at this program and lists every file for it in .git/info/attributes, once per run and
+/// repository, so any git merge (Kiln's or the command line's) merges like Kiln. Both stay local to this copy: never committed.
+pub fn install_driver_once(dir: &std::path::Path) {
+    use crate::platform::git;
+    static DONE: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+    // Tests run as a test binary, which cannot act as the driver.
+    if cfg!(test) {
+        return;
+    }
+    let Ok(mut done) = DONE.lock() else { return };
+    if done.iter().any(|d| d == dir) {
+        return;
+    }
+    done.push(dir.to_path_buf());
+    drop(done);
+    let (Ok(exe), Ok(git_dir)) = (std::env::current_exe(), git::git_dir(dir)) else { return };
+    let exe = exe.to_string_lossy().replace('\\', "/");
+    let _ = git::run(dir, &["config", "merge.kiln.name", "Kiln merge"]);
+    let _ = git::run(dir, &["config", "merge.kiln.driver", &format!("\"{exe}\" {DRIVER_FLAG} %O %A %B %P")]);
+    let attributes = git_dir.join("info").join("attributes");
+    let old = std::fs::read_to_string(&attributes).unwrap_or_default();
+    if !old.lines().any(|l| l.trim() == "* merge=kiln") {
+        let _ = std::fs::create_dir_all(git_dir.join("info"));
+        let _ = crate::util::files::save_file(
+            &attributes,
+            format!("{old}{}* merge=kiln\n", if old.is_empty() || old.ends_with('\n') { "" } else { "\n" }),
+        );
+    }
+}
+
+/// Runs as git's merge driver: merges the base (%O), mine (%A) and theirs (%B) of the file named %P into %A.
+/// Returns the exit code: 0 when merged, 1 to leave the conflict to the person.
+pub fn run_driver(args: &[String]) -> i32 {
+    let [base, mine, theirs, name] = args else { return 2 };
+    let (Ok(m), Ok(t)) = (std::fs::read(mine), std::fs::read(theirs)) else { return 1 };
+    // git passes an empty file when there is no common version.
+    let b = std::fs::read(base).ok().filter(|b| !b.is_empty());
+    match super::vcs::merge_one(name, b.as_deref(), &m, &t) {
+        Ok(merged) if !merged.clash => {
+            if !merged.note.is_empty() {
+                eprintln!("Kiln merged {name}: {}", merged.note);
+            }
+            if std::fs::write(mine, merged.bytes).is_err() {
+                return 1;
+            }
+            0
+        }
+        // A real clash is left to the user, as git does: conflict markers in text files, yours in other files.
+        result => {
+            keep_sides(name, &m, &t);
+            if let Some(marked) = super::vcs::with_markers(b.as_deref(), &m, &t) {
+                let _ = std::fs::write(mine, marked);
+            }
+            match result {
+                Ok(_) => eprintln!(
+                    "Kiln could not merge {name}: you both changed the same spot. Pick a version in Git Tracker, or fix it by hand."
+                ),
+                Err(e) => eprintln!("Kiln could not merge {name}: {e:#}"),
+            }
+            1
+        }
+    }
+}
+
+/// Both versions go to .git/kiln-rescue/<time>-merged, as the Git Tracker's own merge does.
+fn keep_sides(name: &str, mine: &[u8], theirs: &[u8]) {
+    let Ok(git_dir) = crate::platform::git::git_dir(std::path::Path::new(".")) else { return };
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let file = std::path::Path::new(name);
+    let short = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let folder = git_dir.join(super::vcs::RESCUE).join(format!("{stamp}-merged")).join(file.parent().unwrap_or(std::path::Path::new("")));
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = std::fs::write(folder.join(format!("mine-{short}")), mine);
+    let _ = std::fs::write(folder.join(format!("theirs-{short}")), theirs);
 }
 
 #[cfg(test)]

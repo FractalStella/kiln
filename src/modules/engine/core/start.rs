@@ -188,7 +188,7 @@ impl Engine {
                     if theme::primary_button(ui, "", "Create and open", "Create the folder and open it (Enter)").clicked() || enter {
                         match newgame::create(Path::new(&self.xf.x.wizard.folder), &self.xf.x.wizard.name, template, self.xf.x.wizard.git) {
                             Ok(path) => created = Some(path),
-                            Err(error) => self.xf.x.wizard.error = error,
+                            Err(error) => self.xf.x.wizard.error = format!("{error:#}"),
                         }
                     }
                     if crate::theme::btn(ui, "Cancel").clicked() {

@@ -239,8 +239,8 @@ impl Engine {
                         self.files_at = Instant::now() - Duration::from_secs(60);
                     }
                     Err(e) => {
-                        self.status = e.clone();
-                        notify(Level::Error, e);
+                        self.status = format!("{e:#}");
+                        notify(Level::Error, self.status.clone());
                     }
                 }
             } else {

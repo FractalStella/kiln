@@ -123,7 +123,7 @@ impl pur::Placed {
 fn boards_from_pureref_one_or_other_programs_are_refused_with_a_reason() {
     let mut old = qstring("1.11.1");
     old.extend([0u8; 64]);
-    assert!(pur::read(&old, None).unwrap_err().contains("PureRef 1.11.1"));
+    assert!(format!("{:#}", pur::read(&old, None).unwrap_err()).contains("PureRef 1.11.1"));
     assert!(pur::read(b"not a board", None).is_err());
 }
 

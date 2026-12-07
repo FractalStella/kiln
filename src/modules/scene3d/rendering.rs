@@ -348,7 +348,7 @@ impl BuildTab {
         self.rendering.tracing = Some(start_tracing(world, lens, size, set, self.still.transparent));
     }
 
-    pub(super) fn quick_frame(&mut self, scene: &BuildScene, shared: &Shared) -> Result<(u32, u32, Vec<u8>), String> {
+    pub(super) fn quick_frame(&mut self, scene: &BuildScene, shared: &Shared) -> anyhow::Result<(u32, u32, Vec<u8>)> {
         let (w, h, px) = self.still_pixels(
             scene,
             shared,
@@ -400,7 +400,7 @@ impl BuildTab {
                 match result {
                     Ok((_, _, px)) => Some(px),
                     Err(e) => {
-                        self.still.status = e;
+                        self.still.status = format!("{e:#}");
                         return;
                     }
                 }
@@ -768,7 +768,7 @@ impl BuildTab {
                         let suffix = if self.still.directions > 1 { "sheet" } else { "render" };
                         self.save_picture(scene, w, h, &px, suffix);
                     }
-                    Err(e) => self.still.status = e,
+                    Err(e) => self.still.status = format!("{e:#}"),
                 }
             }
             ctx.request_repaint();

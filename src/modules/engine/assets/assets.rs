@@ -349,10 +349,10 @@ pub fn variant_scene_text(base_res: &str, root_name: &str) -> String {
     )
 }
 
-pub fn create_variant(project: &Path, base: &Path) -> Result<PathBuf, String> {
+pub fn create_variant(project: &Path, base: &Path) -> anyhow::Result<PathBuf> {
     let stem: String = base.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     if stem.is_empty() || !base.is_file() {
-        return Err("Pick a scene to make a variant of".into());
+        return Err(anyhow::anyhow!("Pick a scene to make a variant of"));
     }
     let folder: PathBuf = base.parent().map(Path::to_path_buf).unwrap_or_else(|| project.to_path_buf());
     let mut target: PathBuf = folder.join(format!("{stem}_variant.tscn"));
@@ -362,7 +362,7 @@ pub fn create_variant(project: &Path, base: &Path) -> Result<PathBuf, String> {
         number += 1;
     }
     let root_name: String = crate::ember::names::to_pascal(&stem);
-    std::fs::write(&target, variant_scene_text(&res_path(project, base), &root_name)).map_err(|error| error.to_string())?;
+    std::fs::write(&target, variant_scene_text(&res_path(project, base), &root_name))?;
     Ok(target)
 }
 

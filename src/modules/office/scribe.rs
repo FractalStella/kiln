@@ -130,11 +130,11 @@ impl Scribe {
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let stem = p.file_stem().map_or_else(String::new, |s| s.to_string_lossy().to_string());
         let doc = match ext.as_str() {
-            "docx" => std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| docx::read(&b)),
-            "md" | "markdown" => {
-                std::fs::read_to_string(p).map_err(|e| e.to_string()).map(|t| Doc { blocks: convert::from_markdown(&t), ..Doc::default() })
-            }
-            _ => std::fs::read_to_string(p).map_err(|e| e.to_string()).map(|t| Doc { blocks: convert::from_text(&t), ..Doc::default() }),
+            "docx" => std::fs::read(p).map_err(anyhow::Error::from).and_then(|b| docx::read(&b)),
+            "md" | "markdown" => std::fs::read_to_string(p)
+                .map_err(anyhow::Error::from)
+                .map(|t| Doc { blocks: convert::from_markdown(&t), ..Doc::default() }),
+            _ => std::fs::read_to_string(p).map_err(anyhow::Error::from).map(|t| Doc { blocks: convert::from_text(&t), ..Doc::default() }),
         };
         match doc {
             Ok(mut d) => {

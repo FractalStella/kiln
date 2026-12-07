@@ -120,11 +120,11 @@ pub struct Overview {
     pub data: Data,
     loading: Option<mpsc::Receiver<Data>>,
     loaded_at: Option<Instant>,
-    fetching: Option<mpsc::Receiver<Result<(), String>>>,
+    fetching: Option<mpsc::Receiver<anyhow::Result<()>>>,
     fetched: Option<PathBuf>,
     fetched_at: Option<Instant>,
     pub relaxed: bool,
-    pulling: Option<mpsc::Receiver<Result<String, String>>>,
+    pulling: Option<mpsc::Receiver<anyhow::Result<String>>>,
     pub welcome: Option<PathBuf>,
     pub changed: u64,
     pub needs_sign_in: Option<String>,
@@ -132,25 +132,15 @@ pub struct Overview {
 }
 
 pub fn read_git(folder: &Path) -> Option<Git> {
-    let repo = git2::Repository::open(folder).ok()?;
+    if !folder.join(".git").exists() {
+        return None;
+    }
     let mut project = core::Project { path: folder.to_path_buf(), is_git: true, ..Default::default() };
     core::fill_git(&mut project);
-    let mut commits = vec![];
-    if let Ok(mut walk) = repo.revwalk()
-        && walk.push_head().is_ok()
-    {
-        let _ = walk.set_sorting(git2::Sort::TIME);
-        for id in walk.flatten().take(30) {
-            if let Ok(c) = repo.find_commit(id) {
-                commits.push(Commit {
-                    summary: c.summary().unwrap_or("").to_string(),
-                    who: c.author().name().unwrap_or("").to_string(),
-                    email: c.author().email().unwrap_or("").to_string(),
-                    at: c.time().seconds(),
-                });
-            }
-        }
-    }
+    let commits = crate::platform::git::log(folder, &["--date-order", "-n", "30", "HEAD"])
+        .into_iter()
+        .map(|c| Commit { summary: c.subject, who: c.author, email: c.email, at: c.when })
+        .collect();
     Some(Git {
         branch: project.branch,
         dirty: project.dirty,
@@ -298,7 +288,7 @@ impl Overview {
         let folder = self.data.folder.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(net::pull(&folder, &net::load().token));
+            let _ = tx.send(net::pull(&folder).map_err(|e| anyhow::anyhow!("{e:#}")));
             ctx.request_repaint();
         });
     }
@@ -313,7 +303,7 @@ impl Overview {
         let folder = self.data.folder.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(net::fetch(&folder, &net::load().token));
+            let _ = tx.send(net::fetch(&folder).map_err(|e| anyhow::anyhow!("{e:#}")));
             ctx.request_repaint();
         });
     }
@@ -374,9 +364,9 @@ impl Overview {
             self.fetching = None;
             self.loaded_at = None;
             if let Err(e) = done
-                && crate::github_login::is_auth_error(&e)
+                && crate::github_login::is_auth_error(&format!("{:#}", e))
             {
-                self.needs_sign_in = Some(e);
+                self.needs_sign_in = Some(format!("{e:#}"));
             }
         }
         if let Some(rx) = &self.pulling
@@ -390,8 +380,8 @@ impl Overview {
                     notify(Level::Success, m);
                 }
                 Err(e) => {
-                    if !crate::github_login::ask_if_auth(&e) {
-                        notify(Level::Error, e)
+                    if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
+                        notify(Level::Error, format!("{e:#}"))
                     }
                 }
             }
@@ -569,7 +559,7 @@ impl Overview {
                                 let mut picked = who.clone();
                                 picked.me = m.name.clone();
                                 if let Err(e) = team::set_identity(picked.mine()).and_then(|_| team::store(&picked)) {
-                                    crate::tabs::notify(crate::tabs::Level::Error, e);
+                                    crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}"));
                                 }
                             }
                         }

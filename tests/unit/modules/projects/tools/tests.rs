@@ -4,9 +4,9 @@ fn every_page_draws() {
     let d = std::env::temp_dir().join(format!("kiln-tools-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    let r = git2::Repository::init(&d).unwrap();
-    r.config().unwrap().set_str("user.name", "T").unwrap();
-    r.config().unwrap().set_str("user.email", "t@t").unwrap();
+    crate::platform::git::init(&d).unwrap();
+    crate::platform::git::run(&d, &["config", "user.name", "T"]).unwrap();
+    crate::platform::git::run(&d, &["config", "user.email", "t@t"]).unwrap();
     std::fs::write(d.join("a.txt"), "x").unwrap();
     let ctx = egui::Context::default();
     let mut t = GitTools { open: true, ..Default::default() };

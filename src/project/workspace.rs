@@ -73,9 +73,8 @@ impl Workspace {
     pub fn load(data: &Path) -> Workspace {
         std::fs::read(data.join("workspace.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
-    pub fn save(&self, data: &Path) -> Result<(), String> {
-        crate::util::files::save_file(&data.join("workspace.json"), &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())
+    pub fn save(&self, data: &Path) -> anyhow::Result<()> {
+        crate::util::files::save_file(&data.join("workspace.json"), &serde_json::to_vec_pretty(self)?).map_err(anyhow::Error::from)
     }
     pub fn root(&self) -> PathBuf {
         self.save_root.clone().unwrap_or_else(|| {
@@ -100,16 +99,16 @@ impl Workspace {
         }
     }
 
-    pub fn create(&mut self, name: &str, parent: &Path, git: bool) -> Result<PathBuf, String> {
+    pub fn create(&mut self, name: &str, parent: &Path, git: bool) -> anyhow::Result<PathBuf> {
         let folder = parent.join(safe_name(name));
         if folder.join(MARK).exists() {
-            return Err(format!("{} is already a project", folder.display()));
+            return Err(anyhow::anyhow!("{} is already a project", folder.display()));
         }
-        std::fs::create_dir_all(&folder).map_err(|e| format!("Could not make {}: {e}", folder.display()))?;
+        std::fs::create_dir_all(&folder).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", folder.display()))?;
         let about = About { name: name.trim().to_string(), colour: COLOURS[self.projects.len() % COLOURS.len()], ..Default::default() };
         self.write_about(&folder, &about)?;
         if git && !folder.join(".git").exists() {
-            git2::Repository::init(&folder).map_err(|e| e.message().to_string())?;
+            crate::platform::git::init(&folder).map_err(|e| anyhow::anyhow!("{e:#}"))?;
             let ignore = folder.join(".gitignore");
             if !ignore.exists() {
                 let _ = std::fs::write(ignore, "*.bak\n.godot/\n.kiln/\n");
@@ -118,7 +117,7 @@ impl Workspace {
         self.remember(Project { about, folder: folder.clone(), pinned: false });
         Ok(folder)
     }
-    pub fn import_godot(&mut self, picked: &Path) -> Result<PathBuf, String> {
+    pub fn import_godot(&mut self, picked: &Path) -> anyhow::Result<PathBuf> {
         let game = godot_folder(picked)?;
         let known = self.projects.iter().any(|p| p.folder == game);
         let marked = game.join(MARK).exists();
@@ -134,9 +133,9 @@ impl Workspace {
         }
         Ok(folder)
     }
-    pub fn adopt(&mut self, folder: &Path) -> Result<PathBuf, String> {
+    pub fn adopt(&mut self, folder: &Path) -> anyhow::Result<PathBuf> {
         if !folder.is_dir() {
-            return Err(format!("{} is not a folder", folder.display()));
+            return Err(anyhow::anyhow!("{} is not a folder", folder.display()));
         }
         let about = match std::fs::read(folder.join(MARK)).ok().and_then(|b| serde_json::from_slice::<About>(&b).ok()) {
             Some(a) => a,
@@ -160,9 +159,8 @@ impl Workspace {
             None => self.projects.push(project),
         }
     }
-    pub fn write_about(&self, folder: &Path, about: &About) -> Result<(), String> {
-        crate::util::files::save_file(&folder.join(MARK), &serde_json::to_vec_pretty(about).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())
+    pub fn write_about(&self, folder: &Path, about: &About) -> anyhow::Result<()> {
+        crate::util::files::save_file(&folder.join(MARK), &serde_json::to_vec_pretty(about)?).map_err(anyhow::Error::from)
     }
     pub fn forget(&mut self, folder: &Path) {
         self.projects.retain(|p| p.folder != folder);
@@ -303,15 +301,15 @@ pub fn games_in(folder: &Path) -> Vec<PathBuf> {
     found
 }
 
-pub fn godot_folder(picked: &Path) -> Result<PathBuf, String> {
+pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
     if picked.file_name().is_some_and(|n| n == "project.godot") && picked.is_file() {
-        return picked.parent().map(Path::to_path_buf).ok_or_else(|| "That file has no folder".to_string());
+        return picked.parent().map(Path::to_path_buf).ok_or_else(|| "That file has no folder".to_string()).map_err(anyhow::Error::msg);
     }
     let games = games_in(picked);
     match games.len() {
-        0 => Err(format!("{} has no game in it. Pick the game's own folder", picked.display())),
+        0 => Err(anyhow::anyhow!("{} has no game in it. Pick the game's own folder", picked.display())),
         1 => Ok(games[0].clone()),
-        n => Err(format!("{} holds {n} Godot projects. Pick the folder of the one you want", picked.display())),
+        n => Err(anyhow::anyhow!("{} holds {n} Godot projects. Pick the folder of the one you want", picked.display())),
     }
 }
 

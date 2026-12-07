@@ -56,7 +56,7 @@ impl Cut {
         let (video, sound, masks) = match self.doc.play_plan(self.head, w, h, &dir) {
             Ok(p) => p,
             Err(e) => {
-                notify(Level::Warn, e);
+                notify(Level::Warn, format!("{e:#}"));
                 return;
             }
         };
@@ -69,7 +69,7 @@ impl Cut {
                 ctx2.request_repaint();
             };
             if let Err(e) = doc.write_masks(&masks) {
-                return fail(e);
+                return fail(format!("{e:#}"));
             }
             let mut pcm = vec![];
             if let Some(args) = sound

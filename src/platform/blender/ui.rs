@@ -50,7 +50,7 @@ pub fn window(ctx: &egui::Context) {
     if let Some(picked) = fd::take("get_blender") {
         match super::choose(&picked) {
             Ok(version) => notify(Level::Success, format!("Kiln will use {version}")),
-            Err(e) => notify(Level::Warn, e),
+            Err(e) => notify(Level::Warn, format!("{e:#}")),
         }
     }
     let job = get::job();

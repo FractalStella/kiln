@@ -667,7 +667,7 @@ impl Run<'_> {
                 match voxel::Field::of_mesh(&source, num(1)) {
                     Ok(f) => f.surface(),
                     Err(e) => {
-                        self.problem = Some(e);
+                        self.problem = Some(format!("{e:#}"));
                         (*source).clone()
                     }
                 }

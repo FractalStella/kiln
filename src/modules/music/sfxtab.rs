@@ -298,7 +298,7 @@ impl Music {
                 || crate::tabs::fd::Dialog::new().set_title("Folder for the WAV files"),
                 move |dir| {
                     for (file, p) in &list {
-                        std::fs::write(dir.join(file), sfx_wav(p)).map_err(|e| e.to_string())?;
+                        std::fs::write(dir.join(file), sfx_wav(p)).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                     }
                     Ok(format!("Exported {} sounds", list.len()))
                 },

@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 
 pub struct StillState {
     pub open: bool,
@@ -104,15 +105,15 @@ impl BuildTab {
         transparent: bool,
         directions: u32,
         fit: bool,
-    ) -> Result<(u32, u32, Vec<u8>), String> {
+    ) -> anyhow::Result<(u32, u32, Vec<u8>)> {
         let (w, h) = (size.0.clamp(16, 4096), size.1.clamp(16, 4096));
         let (cols, rows) = sheet_cells(directions);
         let limit = self.gpu.device.limits().max_texture_dimension_2d;
         if w.max(h) > limit {
-            return Err(format!("This graphics card draws at most {limit} px"));
+            return Err(anyhow::anyhow!("This graphics card draws at most {limit} px"));
         }
         if u64::from(w * cols) * u64::from(h * rows) > 8192 * 8192 {
-            return Err("That sheet is too big. Pick a smaller size or fewer directions".into());
+            return Err(anyhow::anyhow!("That sheet is too big. Pick a smaller size or fewer directions"));
         }
         let chosen: Vec<ObjId> = if self.sel.mode == Mode::Object { self.sel.objs.clone() } else { vec![] };
         let bounds = framed(scene, &chosen).or_else(|| framed(scene, &[]));
@@ -171,9 +172,9 @@ impl BuildTab {
             };
             self.r.forget_frame();
             self.r.render(&params);
-            let (rw, rh, mut px) = self.r.read_pixels().ok_or("Nothing was drawn")?;
+            let (rw, rh, mut px) = self.r.read_pixels().context("Nothing was drawn")?;
             if (rw, rh) != (w, h) {
-                let img = image::RgbaImage::from_raw(rw, rh, px).ok_or("Nothing was drawn")?;
+                let img = image::RgbaImage::from_raw(rw, rh, px).context("Nothing was drawn")?;
                 px = image::imageops::resize(&img, w, h, image::imageops::FilterType::Nearest).into_raw();
             }
             if transparent {

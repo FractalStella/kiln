@@ -109,21 +109,19 @@ pub fn key_bytes(key: egui::Key, mods: egui::Modifiers) -> Option<Vec<u8>> {
 }
 
 impl Terminal {
-    pub fn start(dir: &Path, wake: impl Fn() + Send + 'static) -> Result<Terminal, String> {
+    pub fn start(dir: &Path, wake: impl Fn() + Send + 'static) -> anyhow::Result<Terminal> {
         Terminal::start_with(dir, shell(), wake)
     }
 
-    pub fn start_with(dir: &Path, mut cmd: CommandBuilder, wake: impl Fn() + Send + 'static) -> Result<Terminal, String> {
+    pub fn start_with(dir: &Path, mut cmd: CommandBuilder, wake: impl Fn() + Send + 'static) -> anyhow::Result<Terminal> {
         let size = (24u16, 100u16);
-        let pair = native_pty_system()
-            .openpty(PtySize { rows: size.0, cols: size.1, pixel_width: 0, pixel_height: 0 })
-            .map_err(|e| e.to_string())?;
+        let pair = native_pty_system().openpty(PtySize { rows: size.0, cols: size.1, pixel_width: 0, pixel_height: 0 })?;
         cmd.cwd(dir);
         cmd.env("TERM", "xterm-256color");
-        let child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+        let child = pair.slave.spawn_command(cmd)?;
         drop(pair.slave);
-        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+        let mut reader = pair.master.try_clone_reader()?;
+        let writer = pair.master.take_writer()?;
         let parser = Arc::new(Mutex::new(vt100::Parser::new(nz(size.0), nz(size.1), 50_000)));
         let alive = Arc::new(Mutex::new(true));
         let (sink, live) = (parser.clone(), alive.clone());

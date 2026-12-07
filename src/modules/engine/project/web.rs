@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use eframe::egui::{Color32, RichText};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -191,10 +192,9 @@ pub(super) fn load(project: &Path) -> WebOpts {
     o
 }
 
-pub(super) fn save(project: &Path, o: &WebOpts) -> Result<(), String> {
+pub(super) fn save(project: &Path, o: &WebOpts) -> anyhow::Result<()> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::files::save_file(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n")
-        .map_err(|e| e.to_string())
+    crate::util::files::save_file(config_path(project), serde_json::to_string_pretty(o)? + "\n").map_err(anyhow::Error::from)
 }
 
 pub(super) use crate::util::text::xml_attr as esc;
@@ -519,16 +519,16 @@ pub(super) fn option_values(o: &WebOpts, has_icon: bool) -> Vec<(&'static str, S
     ]
 }
 
-pub(super) fn prepare(project: &Path) -> Result<(), String> {
+pub(super) fn prepare(project: &Path) -> anyhow::Result<()> {
     let o = load(project);
     let dir = project.join("kiln").join("web");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("shell.html"), shell(&o)).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("shell.html"), shell(&o))?;
     let f = project.join("export_presets.cfg");
     if let Ok(t) = std::fs::read_to_string(&f) {
         let n = set_web_options(&t, &option_values(&o, project_info(project).has_icon));
         if n != t {
-            crate::util::files::save_file(&f, n).map_err(|e| e.to_string())?;
+            crate::util::files::save_file(&f, n)?;
         }
     }
     Ok(())
@@ -570,34 +570,34 @@ pub(super) fn estimated_download(dir: &Path) -> f64 {
     total as f64 / 1_048_576.0
 }
 
-fn zip_dir(dir: &Path, target: &Path) -> Result<(), String> {
-    let file = std::fs::File::create(target).map_err(|e| e.to_string())?;
+fn zip_dir(dir: &Path, target: &Path) -> anyhow::Result<()> {
+    let file = std::fs::File::create(target)?;
     let mut z = zip::ZipWriter::new(file);
     let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    fn walk(root: &Path, d: &Path, z: &mut zip::ZipWriter<std::fs::File>, o: zip::write::SimpleFileOptions) -> Result<(), String> {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(d).map_err(|e| e.to_string())?.flatten().map(|e| e.path()).collect();
+    fn walk(root: &Path, d: &Path, z: &mut zip::ZipWriter<std::fs::File>, o: zip::write::SimpleFileOptions) -> anyhow::Result<()> {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(d)?.flatten().map(|e| e.path()).collect();
         entries.sort();
         for p in entries {
             if p.is_dir() {
                 walk(root, &p, z, o)?;
             } else {
                 let rel = p.strip_prefix(root).unwrap_or(&p).to_string_lossy().replace('\\', "/");
-                z.start_file(rel, o).map_err(|e| e.to_string())?;
-                z.write_all(&std::fs::read(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                z.start_file(rel, o)?;
+                z.write_all(&std::fs::read(&p)?)?;
             }
         }
         Ok(())
     }
     walk(dir, dir, &mut z, opts)?;
-    z.finish().map_err(|e| e.to_string())?;
+    z.finish()?;
     Ok(())
 }
 
-pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) -> Result<Vec<String>, String> {
+pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<Vec<String>> {
     let o = load(project);
     let mut notes: Vec<String> = vec![];
     if !out.join("index.html").exists() {
-        return Err("The export made no index.html".into());
+        return Err(anyhow::anyhow!("The export made no index.html"));
     }
     let mut media: Vec<String> = o.screenshots.clone();
     if o.bg_mode == "image" && !o.bg_image.trim().is_empty() {
@@ -621,31 +621,31 @@ pub(super) fn finish(project: &Path, out: &Path, log: &(dyn Fn(String) + Sync)) 
     }
     let mb = estimated_download(out);
     if site_template(&o) {
-        std::fs::rename(out.join("index.html"), out.join("play.html")).map_err(|e| e.to_string())?;
-        std::fs::write(out.join("index.html"), site_index(&o, Some(mb))).map_err(|e| e.to_string())?;
+        std::fs::rename(out.join("index.html"), out.join("play.html"))?;
+        std::fs::write(out.join("index.html"), site_index(&o, Some(mb)))?;
         log("Wrote the website (index.html) around the game page (play.html)".into());
     }
     if o.template == "embed" {
-        std::fs::write(out.join("embed-snippet.html"), embed_snippet(&o)).map_err(|e| e.to_string())?;
+        std::fs::write(out.join("embed-snippet.html"), embed_snippet(&o))?;
         log("Wrote embed-snippet.html".into());
     }
     for (name, text) in host_files(&o) {
-        std::fs::write(out.join(&name), text).map_err(|e| e.to_string())?;
+        std::fs::write(out.join(&name), text)?;
         log(format!("Wrote {name}"));
     }
     if o.pwa && site_template(&o) {
         let (sw, manifest) = site_pwa(&o, out);
-        std::fs::write(out.join("sw.js"), sw).map_err(|e| e.to_string())?;
-        std::fs::write(out.join("manifest.webmanifest"), manifest).map_err(|e| e.to_string())?;
+        std::fs::write(out.join("sw.js"), sw)?;
+        std::fs::write(out.join("manifest.webmanifest"), manifest)?;
         let index = std::fs::read_to_string(out.join("index.html")).unwrap_or_default();
-        std::fs::write(out.join("index.html"), with_pwa_tags(&index, &cache_version(out))).map_err(|e| e.to_string())?;
+        std::fs::write(out.join("index.html"), with_pwa_tags(&index, &cache_version(out)))?;
         log("Wrote sw.js and manifest.webmanifest: the site installs and works offline".into());
     }
     if o.precompress {
         let n = precompress(out)?;
         log(format!("Wrote .gz and .br copies of {n} file(s) for servers that send them"));
     }
-    std::fs::write(out.join("README-deploy.txt"), deploy_notes(&o)).map_err(|e| e.to_string())?;
+    std::fs::write(out.join("README-deploy.txt"), deploy_notes(&o))?;
     if o.zip {
         let target = out.parent().unwrap_or(out).join(format!("{}-web.zip", slug(&o.title)));
         zip_dir(out, &target)?;
@@ -734,7 +734,7 @@ pub(super) fn with_pwa_tags(index: &str, version: &str) -> String {
 }
 
 /// Writes name.gz and name.br next to the big text and binary files (wasm, pck, js, html, json, css, svg).
-pub(super) fn precompress(out: &Path) -> Result<usize, String> {
+pub(super) fn precompress(out: &Path) -> anyhow::Result<usize> {
     let mut names = vec![];
     files_under(out, out, &mut names);
     let mut made = 0;
@@ -744,26 +744,26 @@ pub(super) fn precompress(out: &Path) -> Result<usize, String> {
             continue;
         }
         let path = out.join(&n);
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let bytes = std::fs::read(&path)?;
         if bytes.len() < 1024 {
             continue;
         }
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-        std::io::Write::write_all(&mut gz, &bytes).map_err(|e| e.to_string())?;
-        std::fs::write(format!("{}.gz", path.display()), gz.finish().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut gz, &bytes)?;
+        std::fs::write(format!("{}.gz", path.display()), gz.finish()?)?;
         let mut br = Vec::new();
         {
             let mut w = brotli::CompressorWriter::new(&mut br, 4096, 9, 22);
-            std::io::Write::write_all(&mut w, &bytes).map_err(|e| e.to_string())?;
+            std::io::Write::write_all(&mut w, &bytes)?;
         }
-        std::fs::write(format!("{}.br", path.display()), br).map_err(|e| e.to_string())?;
+        std::fs::write(format!("{}.br", path.display()), br)?;
         made += 1;
     }
     Ok(made)
 }
 
 /// A picture of the page, taken by a headless browser if one is installed (Firefox, Chromium or Chrome).
-pub(super) fn page_picture(url: &str, width: u32, height: u32, target: &Path) -> Result<(), String> {
+pub(super) fn page_picture(url: &str, width: u32, height: u32, target: &Path) -> anyhow::Result<()> {
     let size = format!("{width},{height}");
     let tries: [(&str, Vec<String>); 4] = [
         (
@@ -813,7 +813,7 @@ pub(super) fn page_picture(url: &str, width: u32, height: u32, target: &Path) ->
             return Ok(());
         }
     }
-    Err("No headless browser found (Firefox, Chromium or Chrome)".into())
+    Err(anyhow::anyhow!("No headless browser found (Firefox, Chromium or Chrome)"))
 }
 
 fn mime(path: &Path) -> &'static str {
@@ -854,8 +854,8 @@ impl Preview {
     }
 }
 
-pub(super) fn serve(dir: PathBuf, isolate: bool) -> Result<Preview, String> {
-    let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").map_err(|e| e.to_string())?);
+pub(super) fn serve(dir: PathBuf, isolate: bool) -> anyhow::Result<Preview> {
+    let server = Arc::new(tiny_http::Server::http("127.0.0.1:0").map_err(|e| anyhow::anyhow!("{e}"))?);
     let port = server.server_addr().to_ip().map_or(0, |a| a.port());
     let srv = server.clone();
     let thread = std::thread::spawn(move || {
@@ -902,7 +902,7 @@ pub(crate) struct WebUi {
     pub folds: Option<[bool; 4]>,
     pub picture: Option<egui::TextureHandle>,
     pub https: Option<u16>,
-    pub picture_job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    pub picture_job: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
 }
 
 fn text_row(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut String, width: f32, hint: &str) -> bool {
@@ -1248,7 +1248,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                                 st.msg = format!("Serving {} at {url}", out.display());
                                 st.preview = Some(p);
                             }
-                            Err(e) => st.msg = e,
+                            Err(e) => st.msg = format!("{e:#}"),
                         }
                     }
                 } else if st.picture_job.is_none()
@@ -1290,13 +1290,13 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
         });
         if let Some(Ok(result)) = st.picture_job.as_ref().map(|rx| rx.try_recv()) {
             st.picture_job = None;
-            match result.and_then(|path| crate::imgfmt::open(&path).map_err(|e| e.to_string())) {
+            match result.and_then(|path| crate::imgfmt::open(&path).map_err(anyhow::Error::from)) {
                 Ok(img) => {
                     let rgba = img.to_rgba8();
                     let image = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
                     st.picture = Some(ctx.load_texture("web_preview", image, egui::TextureOptions::LINEAR));
                 }
-                Err(e) => st.msg = e,
+                Err(e) => st.msg = format!("{e:#}"),
             }
         }
         if let Some(tex) = &st.picture {
@@ -1340,7 +1340,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
     st.opts = Some(o);
 }
 
-pub(super) fn build_web(project: &Path, log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
+pub(super) fn build_web(project: &Path, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
     crate::csharp::check_export(project, "Web", false)?;
     let presets = crate::tabs::projects::core::godot_presets(project);
     let preset = match presets.iter().find(|p| p.platform == "Web") {
@@ -1351,7 +1351,7 @@ pub(super) fn build_web(project: &Path, log: &(dyn Fn(String) + Sync)) -> Result
             crate::tabs::projects::core::godot_presets(project)
                 .into_iter()
                 .find(|p| p.platform == "Web")
-                .ok_or("Could not add a Web preset")?
+                .context("Could not add a Web preset")?
         }
     };
     super::export::build(project, &preset, &serde_json::json!({}), log)

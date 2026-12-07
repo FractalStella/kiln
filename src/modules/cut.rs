@@ -33,7 +33,7 @@ pub enum Tool {
 #[derive(Clone)]
 pub struct Item(pub String);
 
-fn probe(path: &std::path::Path) -> Result<Media, String> {
+fn probe(path: &std::path::Path) -> anyhow::Result<Media> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let p = path.display().to_string();
     if crate::imgfmt::is_ext(&ext) {
@@ -44,7 +44,8 @@ fn probe(path: &std::path::Path) -> Result<Media, String> {
         .args(["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height", "-of", "default=nw=1"])
         .arg(path)
         .output()
-        .map_err(|_| "ffprobe was not found. Install ffmpeg to bring in video and audio".to_string())?;
+        .map_err(|_| "ffprobe was not found. Install ffmpeg to bring in video and audio".to_string())
+        .map_err(anyhow::Error::msg)?;
     let s = String::from_utf8_lossy(&o.stdout);
     let dur = s.lines().find_map(|l| l.strip_prefix("duration=")).and_then(|d| d.trim().parse::<f32>().ok()).unwrap_or(0.0);
     let num = |k: &str| s.lines().find_map(|l| l.strip_prefix(k)).and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(0);
@@ -58,7 +59,7 @@ fn probe(path: &std::path::Path) -> Result<Media, String> {
         vh: num("height="),
     };
     if dur <= 0.0 || !(m.video || m.audio) {
-        Err(format!("{} is not a video or audio file ffmpeg can read", path.display()))
+        Err(anyhow::anyhow!("{} is not a video or audio file ffmpeg can read", path.display()))
     } else {
         Ok(m)
     }
@@ -79,7 +80,7 @@ struct VDrag {
     pts: Vec<[f32; 2]>,
 }
 pub struct Cut {
-    probing: Vec<mpsc::Receiver<(Result<Media, String>, bool)>>,
+    probing: Vec<mpsc::Receiver<(anyhow::Result<Media>, bool)>>,
     doc: Doc,
     seen: Doc,
     rev: u64,
@@ -185,7 +186,7 @@ impl Cut {
                         self.add_clip(at);
                     }
                 }
-                Err(e) => notify(Level::Warn, e),
+                Err(e) => notify(Level::Warn, format!("{e:#}")),
             }
         }
     }
@@ -270,13 +271,17 @@ impl Cut {
                         let o = crate::ffmpeg::command("ffmpeg")
                             .args(&args)
                             .output()
-                            .map_err(|_| "ffmpeg was not found. Install it to export video".to_string())?;
+                            .map_err(|_| "ffmpeg was not found. Install it to export video".to_string())
+                            .map_err(anyhow::Error::msg)?;
                         let _ = std::fs::remove_dir_all(&dir);
                         if o.status.success() {
                             Ok(format!("Exported {}", path.display()))
                         } else {
                             let e = String::from_utf8_lossy(&o.stderr);
-                            Err(format!("ffmpeg could not make the video: {}", e.lines().rev().take(3).collect::<Vec<_>>().join(" | ")))
+                            Err(anyhow::anyhow!(
+                                "ffmpeg could not make the video: {}",
+                                e.lines().rev().take(3).collect::<Vec<_>>().join(" | ")
+                            ))
                         }
                     },
                 );

@@ -259,9 +259,9 @@ pub(super) fn preset_settings(preset: usize) -> serde_json::Value {
     serde_json::Value::Object(m)
 }
 
-pub(super) fn apply(project: &Path, preset: usize) -> Result<usize, String> {
+pub(super) fn apply(project: &Path, preset: usize) -> anyhow::Result<usize> {
     let f = project.join("project.godot");
-    let mut text = std::fs::read_to_string(&f).map_err(|e| e.to_string())?;
+    let mut text = std::fs::read_to_string(&f)?;
     let mut n = 0;
     for (full, _, _, values) in ROWS {
         let v = values[preset];
@@ -275,13 +275,13 @@ pub(super) fn apply(project: &Path, preset: usize) -> Result<usize, String> {
             text = new;
         }
     }
-    crate::util::files::save_file(&f, text).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(&f, text)?;
     write_json(project)?;
     Ok(n)
 }
 
 /// kiln/graphics.json: every preset's settings, read by the Graphics plugin so players can pick a quality in the game.
-pub(super) fn write_json(project: &Path) -> Result<(), String> {
+pub(super) fn write_json(project: &Path) -> anyhow::Result<()> {
     let mut presets = serde_json::Map::new();
     for (i, (name, ..)) in PRESETS.iter().enumerate() {
         let mut m = serde_json::Map::new();
@@ -300,7 +300,7 @@ pub(super) fn write_json(project: &Path) -> Result<(), String> {
         project.join("kiln").join("graphics.json"),
         serde_json::to_string_pretty(&serde_json::json!({"presets": presets})).unwrap_or_default() + "\n",
     )
-    .map_err(|e| e.to_string())
+    .map_err(anyhow::Error::from)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -465,7 +465,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                         }
                         format!("{n} setting(s) written to project.godot.")
                     }
-                    Err(e) => e,
+                    Err(e) => format!("{e:#}"),
                 };
             }
             if theme::quiet_button(ui, "Choose another", "Go back to the presets").clicked() {

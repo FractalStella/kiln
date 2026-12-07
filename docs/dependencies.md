@@ -23,7 +23,6 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | getrandom | 0.3 | MIT/Apache-2.0 | OS random numbers | random ids and seeds |
 | gif | 0.13 | MIT/Apache-2.0 | GIF writer | animated GIF export of textures (Kiln keeps its own colour reduction and frame cropping) |
 | gilrs | 0.11 | Apache-2.0/MIT | gamepad input | gamepads (Forge) |
-| git2 | 0.20 | MIT/Apache-2.0 | git library (libgit2 bindings) | git inside Kiln (Git Tracker, project merges) |
 | glam | 0.34 | MIT/Apache-2.0 | vector and matrix maths | 3D maths |
 | gltf | 1.4 | MIT/Apache-2.0 | glTF 3D model reader | reads glTF/GLB models |
 | image | 0.25 | MIT/Apache-2.0 | picture decoding and encoding | reads and writes pictures |
@@ -74,19 +73,25 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 
 ## Outside programs
 
+### Required, installed by the user
+
+| Program | Licence | What it is | What Kiln uses it for |
+|---|---|---|---|
+| git (Linux) | GPLv2 | version control | every git job: Git Tracker, merges (Kiln's merge runs as a git merge driver), Code and Forge git views. On Windows Kiln downloads MinGit instead (below) |
+
 ### Downloaded by Kiln when first needed
 
 | Program | Version | Licence | What it is | What Kiln uses it for | From | Checked |
 |---|---|---|---|---|---|---|
 | Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases | SHA256 from GitHub |
-| Export templates, Kiln build | 4.7 (zip from 0.30.0) | MIT | per-platform game player | exporting games (Linux, Windows; moving to kiln-releases, all platforms: docs/refactor.md) | kiln.genofrac.com/downloads | SHA256 in code |
-| Export templates, Godot official | 4.7 | MIT | per-platform game player, plain Godot | web and Android exports (to be removed: docs/refactor.md) | GitHub godot-builds | no |
+| Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (three downloads, each only when first exporting to it: Linux, Windows and slim 2D; web; Android) | exporting games | kiln-releases | SHA256 from GitHub |
 | C# pack | 0.30.0 (Godot 4.7 .NET) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
 | Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | version only |
 | .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | version only |
 | netcoredbg | 3.2.0-1092 | MIT | Samsung's .NET debugger | C# debugger in the Code module (Microsoft's vsdbg may not be used outside its products) | GitHub | SHA256 |
 | rust-analyzer | 2026-11-30 | MIT/Apache-2.0 | Rust language server | Rust editing help in the Code module | GitHub | SHA256 |
 | clangd | 23.1.0 | Apache-2.0 with LLVM exception | C/C++ language server | C/C++ editing help in the Code module | GitHub | SHA256 |
+| MinGit (Windows only) | 2.56.1.2 | GPLv2 | Git for Windows' build for apps, run as a separate program | every git job (Git Tracker, merges, Code and Forge git views); credited in assets/licenses/credits.txt | GitHub | SHA256 |
 | ffmpeg (Windows only) | latest | GPL build | audio and video converter | video in Cut, MP4/WebM/MOV export | GitHub BtbN | no (pinned LGPL build: docs/refactor.md) |
 | Blender | 5.2.5 | GPL | 3D suite, run as a separate program | heavy 3D jobs (normal-map bake); Kiln's Blender scripts are GPL and ship separately | blender.org | SHA256 |
 | butler | latest | MIT | itch.io's upload tool | uploading games to itch.io | itch.io | no |
@@ -98,7 +103,15 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 |---|---|---|---|
 | ffmpeg, ffprobe (Linux) | LGPL/GPL | audio and video converter | video in Cut, MP4/WebM/MOV export, Rig export |
 | tar (Linux) | GPL | archive tool | unpacking Blender (.tar.xz) |
-| git | GPLv2 | version control | two calls when creating a Forge game (the rest uses git2; switch: docs/refactor.md) |
 | Java, keytool | GPLv2 with Classpath exception (OpenJDK) | Java runtime and key tool | Android export, signing keys |
 | openssl | Apache-2.0 | crypto toolkit | a certificate for the self-hosted server (to be deleted: docs/refactor.md) |
 | pyright, typescript-language-server, gopls | MIT, MIT, BSD-3-Clause | language servers | Python, TypeScript and Go editing help |
+
+### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)
+
+| Program | Licence | What it is | What it builds |
+|---|---|---|---|
+| SCons | MIT | Godot's build tool | the engine and the export templates |
+| llvm-mingw | Apache-2.0 with LLVM exception, mingw-w64 (ZPL and others) | Windows cross-compiler | Kiln, the engine and the templates for Windows |
+| Emscripten (the version Godot's web builds use, through emsdk; fetched into ../toolchains on first use) | MIT / University of Illinois NCSA | C++ to WebAssembly compiler | the web export templates (its small JavaScript runtime is inside them) |
+| Android SDK (command-line tools 11076708, SHA256 checked, same packages as Kiln's Android setup; fetched into ../toolchains on first use, licences accepted by you), Java 17 | Android SDK License Agreement; OpenJDK GPLv2 with Classpath exception | Android build tools (Gradle) | the Android export templates (Godot's Android library, with AndroidX under Apache-2.0) |

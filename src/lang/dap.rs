@@ -2,6 +2,7 @@ use crate::{
     lint_worker::{engine_binary, project_root, resource_path},
     modules::engine::dbg::{Dbg, Msg, Var},
 };
+use anyhow::Context as _;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
@@ -124,7 +125,7 @@ impl<W: Write> Session<W> {
         write_msg(&mut self.out, &json!({"seq": seq, "type": "event", "event": name, "body": body}));
     }
 
-    fn reply(&mut self, request: &Value, result: Result<Value, String>) {
+    fn reply(&mut self, request: &Value, result: anyhow::Result<Value>) {
         let seq = self.seq;
         self.seq += 1;
         let command = request["command"].clone();
@@ -132,7 +133,7 @@ impl<W: Write> Session<W> {
         let message = match result {
             Ok(body) => json!({"seq": seq, "type": "response", "request_seq": id, "success": true, "command": command, "body": body}),
             Err(error) => {
-                json!({"seq": seq, "type": "response", "request_seq": id, "success": false, "command": command, "message": error})
+                json!({"seq": seq, "type": "response", "request_seq": id, "success": false, "command": command, "message": format!("{error:#}")})
             }
         };
         write_msg(&mut self.out, &message);
@@ -251,7 +252,7 @@ impl<W: Write> Session<W> {
 
     fn handle(&mut self, request: &Value) {
         let args = &request["arguments"];
-        let result: Result<Value, String> = match request["command"].as_str().unwrap_or("") {
+        let result: anyhow::Result<Value> = match request["command"].as_str().unwrap_or("") {
             "initialize" => {
                 self.reply(
                     request,
@@ -262,7 +263,7 @@ impl<W: Write> Session<W> {
                 return;
             }
             "launch" => self.launch(args),
-            "attach" => Err("Attach is not supported; use launch".into()),
+            "attach" => Err(anyhow::anyhow!("Attach is not supported; use launch")),
             "setBreakpoints" => self.set_breakpoints(args),
             "setExceptionBreakpoints" => Ok(json!({})),
             "configurationDone" => {
@@ -299,21 +300,21 @@ impl<W: Write> Session<W> {
                 self.quit = true;
                 Ok(json!({}))
             }
-            other => Err(format!("Unsupported request: {other}")),
+            other => Err(anyhow::anyhow!("Unsupported request: {other}")),
         };
         self.reply(request, result);
     }
 
-    fn launch(&mut self, args: &Value) -> Result<Value, String> {
+    fn launch(&mut self, args: &Value) -> anyhow::Result<Value> {
         let program: Option<PathBuf> = args["project"].as_str().or(args["cwd"].as_str()).map(PathBuf::from);
         let project: PathBuf = program.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let project = if project.join("project.godot").is_file() {
             project
         } else {
-            project_root(&project.join("x")).ok_or("No project.godot in the project folder")?
+            project_root(&project.join("x")).context("No project.godot in the project folder")?
         };
-        let engine = engine_binary().ok_or("The Kiln engine is not installed")?;
-        let dbg = Dbg::listen(None).ok_or("Could not open the debugger port")?;
+        let engine = engine_binary().context("The Kiln engine is not installed")?;
+        let dbg = Dbg::listen(None).context("Could not open the debugger port")?;
         let mut command = crate::quiet_command::quiet_command(&engine);
         command
             .arg("--path")
@@ -324,7 +325,7 @@ impl<W: Write> Session<W> {
         if let Some(scene) = args["scene"].as_str().filter(|s| !s.is_empty()) {
             command.arg(scene);
         }
-        let child = command.spawn().map_err(|error| format!("Could not start the engine: {error}"))?;
+        let child = command.spawn().map_err(|error| anyhow::anyhow!("Could not start the engine: {error}"))?;
         self.project = project;
         self.dbg = Some(dbg);
         self.child = Some(child);
@@ -332,8 +333,8 @@ impl<W: Write> Session<W> {
         Ok(json!({}))
     }
 
-    fn set_breakpoints(&mut self, args: &Value) -> Result<Value, String> {
-        let path = args["source"]["path"].as_str().ok_or("The breakpoint has no file")?;
+    fn set_breakpoints(&mut self, args: &Value) -> anyhow::Result<Value> {
+        let path = args["source"]["path"].as_str().context("The breakpoint has no file")?;
         let file = Path::new(path);
         if self.project.as_os_str().is_empty() {
             self.project = project_root(file).unwrap_or_default();
@@ -380,10 +381,10 @@ impl<W: Write> Session<W> {
         json!({"scopes": [scope("Locals", LOCALS), scope("Members", MEMBERS), scope("Globals", GLOBALS)]})
     }
 
-    fn variables(&mut self, args: &Value) -> Result<Value, String> {
+    fn variables(&mut self, args: &Value) -> anyhow::Result<Value> {
         let reference = args["variablesReference"].as_i64().unwrap_or(0);
         if reference >= OBJECT_BASE {
-            let id = *self.objects.get((reference - OBJECT_BASE) as usize).ok_or("That value is gone")?;
+            let id = *self.objects.get((reference - OBJECT_BASE) as usize).context("That value is gone")?;
             self.send("scene:inspect_objects", vec![Var::Arr(vec![Var::Int(id as i64)]), Var::Bool(false)]);
             let message = self.wait_for("scene:inspect_objects", 3000).or_else(|| self.wait_for("scene:inspect_object", 500));
             let fields = message.map(|m| crate::modules::engine::dbg::object_fields(&m.data)).unwrap_or_default();
@@ -393,7 +394,7 @@ impl<W: Write> Session<W> {
         let frame = (reference - SCOPE_BASE) / 3;
         let kind = (reference - SCOPE_BASE) % 3;
         self.send("get_stack_frame_vars", vec![Var::Int(frame)]);
-        let Some(head) = self.wait_for("stack_frame_vars", 3000) else { return Err("The game did not answer".into()) };
+        let Some(head) = self.wait_for("stack_frame_vars", 3000) else { return Err(anyhow::anyhow!("The game did not answer")) };
         let count = head.data.first().map(Var::int).unwrap_or(0);
         let mut found: Vec<Msg> = vec![];
         for _ in 0..count {
@@ -421,14 +422,14 @@ impl<W: Write> Session<W> {
         json!({"name": name, "value": format!("{}{extra}", value.show()), "variablesReference": reference})
     }
 
-    fn evaluate(&mut self, args: &Value) -> Result<Value, String> {
-        let expression = args["expression"].as_str().ok_or("Nothing to evaluate")?;
+    fn evaluate(&mut self, args: &Value) -> anyhow::Result<Value> {
+        let expression = args["expression"].as_str().context("Nothing to evaluate")?;
         if !self.connected() || self.frames.is_empty() {
-            return Err("The game is not stopped".into());
+            return Err(anyhow::anyhow!("The game is not stopped"));
         }
         let frame = args["frameId"].as_i64().unwrap_or(0);
         self.send("evaluate", vec![Var::Str(expression.into()), Var::Int(frame)]);
-        let message = self.wait_for("evaluation_return", 3000).ok_or("The game did not answer")?;
+        let message = self.wait_for("evaluation_return", 3000).context("The game did not answer")?;
         let value = message.data.get(3).or(message.data.last()).map(Var::show).unwrap_or_default();
         Ok(json!({"result": value, "variablesReference": 0}))
     }

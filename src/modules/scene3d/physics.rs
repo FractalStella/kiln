@@ -5,6 +5,7 @@ use super::{
     simulate as sim,
 };
 use crate::tabs::animate::clip::{Anim, Ease, Key, euler_of};
+use anyhow::Context as _;
 use glam::{Mat4, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -489,15 +490,15 @@ fn bake_bendy(scene: &mut BuildScene, anim: u32, id: ObjId, w: &World, tick: &dy
     true
 }
 
-pub fn bake(scene: &mut BuildScene, chosen: Option<u32>, w: &World, tick: &dyn Fn(f32) -> bool) -> Result<(u32, String), String> {
+pub fn bake(scene: &mut BuildScene, chosen: Option<u32>, w: &World, tick: &dyn Fn(f32) -> bool) -> anyhow::Result<(u32, String)> {
     let falls = scene.objects.iter().filter(|o| role_of(o) == Role::Falls && o.is_mesh()).count();
     let bendy: Vec<ObjId> = scene.objects.iter().filter(|o| role_of(o).bends() && o.is_mesh()).map(|o| o.id).collect();
     if falls == 0 && bendy.is_empty() {
-        return Err("Give at least one object the role Falls, Cloth or Soft body".into());
+        return Err(anyhow::anyhow!("Give at least one object the role Falls, Cloth or Soft body"));
     }
     for id in &bendy {
         if scene.obj(*id).is_some_and(|o| o.mesh.verts.len() > 6000) {
-            return Err(format!(
+            return Err(anyhow::anyhow!(
                 "{} has more than 6000 vertices: simulate a simpler mesh and add Subdivision as a modifier",
                 scene.obj(*id).map_or("", |o| o.name.as_str())
             ));
@@ -610,8 +611,9 @@ fn tubes_from(lines: &emesh::EMesh, segments: usize, width: f32, material: Optio
     out
 }
 
-pub fn grow(scene: &mut BuildScene, from: &HairFrom, target: Option<ObjId>) -> Result<ObjId, String> {
-    let source = scene.obj(from.source).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()).ok_or("The surface this grew from is gone")?;
+pub fn grow(scene: &mut BuildScene, from: &HairFrom, target: Option<ObjId>) -> anyhow::Result<ObjId> {
+    let source =
+        scene.obj(from.source).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()).context("The surface this grew from is gone")?;
     let mesh = source.mesh.clone();
     let skin = source.valid_skin().cloned();
     let name = format!("{} hair", source.name);
@@ -638,7 +640,7 @@ pub fn grow(scene: &mut BuildScene, from: &HairFrom, target: Option<ObjId>) -> R
         made = tubes_from(&made, style.segments.clamp(1, 32) as usize, from.hair.width * 0.35, material);
     }
     if made.verts.is_empty() {
-        return Err("No hair grew: check the chosen faces and the density group".into());
+        return Err(anyhow::anyhow!("No hair grew: check the chosen faces and the density group"));
     }
     let weights = skin.map(|s| {
         let tree: Vec<Vec3> = mesh.verts.iter().map(|p| Vec3::from(*p)).collect();
@@ -707,19 +709,19 @@ pub fn scatter(
     set: &Scatter,
     w: &World,
     chosen: Option<u32>,
-) -> Result<(ObjId, Option<u32>, usize), String> {
+) -> anyhow::Result<(ObjId, Option<u32>, usize)> {
     let source =
-        scene.obj(emitter).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()).ok_or("Select the surface the particles come from")?;
-    let thing_id = set.instance.filter(|i| *i != emitter).ok_or("Choose the object to copy")?;
-    let thing = scene.obj(thing_id).filter(|o| o.is_mesh() && !o.mesh.verts.is_empty()).ok_or("The object to copy needs a mesh")?;
+        scene.obj(emitter).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()).context("Select the surface the particles come from")?;
+    let thing_id = set.instance.filter(|i| *i != emitter).context("Choose the object to copy")?;
+    let thing = scene.obj(thing_id).filter(|o| o.is_mesh() && !o.mesh.verts.is_empty()).context("The object to copy needs a mesh")?;
     let (shape, size, smooth) = (thing.mesh.clone(), Vec3::from(thing.scl), thing.smooth);
     let count = set.burst.count.clamp(1, if set.join { 2000 } else { 400 });
     if set.join && shape.faces.len() as u64 * u64::from(count) > 200_000 {
-        return Err("That joins into more than 200 000 faces: use fewer or a simpler object".into());
+        return Err(anyhow::anyhow!("That joins into more than 200 000 faces: use fewer or a simpler object"));
     }
     let roots = sim::particle_roots(&source.mesh, count, set.burst.seed);
     if roots.is_empty() {
-        return Err("The surface has no area".into());
+        return Err(anyhow::anyhow!("The surface has no area"));
     }
     let emitter_name = source.name.clone();
     let matrices = scene.world_matrices();
@@ -831,7 +833,7 @@ pub fn scatter(
 }
 
 struct Job {
-    from: mpsc::Receiver<Result<(BuildScene, u32, String), String>>,
+    from: mpsc::Receiver<anyhow::Result<(BuildScene, u32, String)>>,
     share: Arc<AtomicU32>,
     sgen: u64,
 }
@@ -903,7 +905,7 @@ impl BuildTab {
                 let sgen = job.sgen;
                 self.phys.job = None;
                 match result {
-                    Err(e) => self.phys.status = e,
+                    Err(e) => self.phys.status = format!("{e:#}"),
                     Ok(_) if scene.sgen != sgen => {
                         self.phys.status = "The model changed while baking, so nothing was applied. Bake again".into()
                     }
@@ -1332,7 +1334,7 @@ impl BuildTab {
             if from != before {
                 match grow(scene, &from, Some(id)) {
                     Ok(_) => self.hair_dirty = true,
-                    Err(e) => self.phys.status = e,
+                    Err(e) => self.phys.status = format!("{e:#}"),
                 }
             }
             if self.hair_dirty && !ui.input(|i| i.pointer.any_down()) && !ui.ctx().egui_wants_keyboard_input() {
@@ -1353,7 +1355,7 @@ impl BuildTab {
                         self.sel.rev = model::next_gen();
                         self.commit(scene, "grow hair");
                     }
-                    Err(e) => self.phys.status = e,
+                    Err(e) => self.phys.status = format!("{e:#}"),
                 }
             }
         }
@@ -1452,7 +1454,7 @@ impl BuildTab {
                     self.phys.status = format!("Made {n} copies");
                     self.commit(scene, "scatter");
                 }
-                Err(e) => self.phys.status = e,
+                Err(e) => self.phys.status = format!("{e:#}"),
             }
         }
     }

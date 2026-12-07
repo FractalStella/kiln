@@ -442,7 +442,7 @@ pub(super) fn primitive_mesh(key: &str, segments: u32, rings: u32, size: f32) ->
     })
 }
 
-pub(super) fn rebuild(last: &Last, mesh: &mut emesh::EMesh) -> Result<Option<meshplus::Pick>, String> {
+pub(super) fn rebuild(last: &Last, mesh: &mut emesh::EMesh) -> anyhow::Result<Option<meshplus::Pick>> {
     if let Adjust::Plus { tool, values, pick, frame } = &last.what {
         let mut made = mesh.clone();
         let result = meshplus::run(*tool, &mut made, pick, values, frame)?;
@@ -463,7 +463,7 @@ pub(super) fn rebuild(last: &Last, mesh: &mut emesh::EMesh) -> Result<Option<mes
             let chosen: HashSet<usize> = if last.faces.is_empty() { (0..mesh.faces.len()).collect() } else { last.faces.clone() };
             let per = (*cuts as usize + 1).pow(2);
             if chosen.len() * per > 600_000 {
-                return Err("That many cuts would make more than 600,000 faces".into());
+                return Err(anyhow::anyhow!("That many cuts would make more than 600,000 faces"));
             }
             if last.faces.is_empty() && !mesh.wires.is_empty() {
                 let every = mesh.wire_edges().collect();
@@ -549,7 +549,7 @@ impl BuildTab {
         if self.undo_idx == last.step && last.step < self.undo.len() {
             let mut mesh = (*last.base.mesh).clone();
             match rebuild(&last, &mut mesh) {
-                Err(why) => last.error = Some(why),
+                Err(why) => last.error = Some(format!("{why:#}")),
                 Ok(picked) => {
                     last.error = None;
                     if !selects {
@@ -620,7 +620,7 @@ impl BuildTab {
         let adjustable = !tool.params().is_empty();
         match result {
             Err(why) => {
-                self.toast(why);
+                self.toast(format!("{why:#}"));
                 if adjustable && matches!(tool, meshplus::Plus::Bisect | meshplus::Plus::SelectSides | meshplus::Plus::SelectSharp) {
                     self.remember_adjust(
                         Adjust::Plus { tool, values, pick, frame },

@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use eframe::egui::{self, Color32, Rect, TextureHandle, TextureOptions, pos2};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -76,10 +77,10 @@ fn forget_own() {
         *held = None;
     }
 }
-pub fn add_own(src: &Path) -> Result<String, String> {
-    let folder = own_folder().ok_or("No data folder")?;
+pub fn add_own(src: &Path) -> anyhow::Result<String> {
+    let folder = own_folder().context("No data folder")?;
     let _ = std::fs::create_dir_all(&folder);
-    let img = crate::imgfmt::open(src).map_err(|_| "That file is not a picture Kiln can read".to_string())?;
+    let img = crate::imgfmt::open(src).map_err(|_| "That file is not a picture Kiln can read".to_string()).map_err(anyhow::Error::msg)?;
     let img = if img.width() > 2560 {
         img.resize(2560, (2560.0 * img.height() as f32 / img.width() as f32) as u32, image::imageops::FilterType::Lanczos3)
     } else {
@@ -96,7 +97,7 @@ pub fn add_own(src: &Path) -> Result<String, String> {
         name = format!("{stem} {n}");
         n += 1;
     }
-    img.save_with_format(folder.join(format!("{name}.png")), image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    img.save_with_format(folder.join(format!("{name}.png")), image::ImageFormat::Png)?;
     forget_own();
     Ok(format!("own:{name}"))
 }
@@ -310,18 +311,18 @@ pub fn has(key: &str) -> bool {
     path_of(key).is_some_and(|p| p.is_file())
 }
 
-pub fn set(key: &str, src: &Path) -> Result<(), String> {
-    let img = crate::imgfmt::open(src).map_err(|_| "That file is not a picture Kiln can read".to_string())?;
+pub fn set(key: &str, src: &Path) -> anyhow::Result<()> {
+    let img = crate::imgfmt::open(src).map_err(|_| "That file is not a picture Kiln can read".to_string()).map_err(anyhow::Error::msg)?;
     let img = if img.width() > 2560 {
         img.resize(2560, (2560.0 * img.height() as f32 / img.width() as f32) as u32, image::imageops::FilterType::Lanczos3)
     } else {
         img
     };
-    let to = path_of(key).ok_or("No data folder")?;
+    let to = path_of(key).context("No data folder")?;
     if let Some(d) = to.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    img.save_with_format(to, image::ImageFormat::Png).map_err(|e| e.to_string())
+    img.save_with_format(to, image::ImageFormat::Png).map_err(anyhow::Error::from)
 }
 
 pub fn remove(key: &str) {

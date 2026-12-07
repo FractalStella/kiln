@@ -7,7 +7,7 @@ pub const SOURCE_FOLDER: &str = "kiln";
 pub(super) struct FromGit {
     pub(super) url: String,
     pub(super) error: String,
-    pub(super) job: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    pub(super) job: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
     pub(super) log: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
 }
 
@@ -18,8 +18,8 @@ pub(super) struct ProjectUi {
     pub(super) new: Option<(String, PathBuf, bool)>,
     pub(super) settings: Option<PathBuf>,
     pub(super) confirm_off: bool,
-    pub(super) backing_up: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
-    pub(super) old_kiln: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
+    pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
+    pub(super) old_kiln: Option<std::sync::mpsc::Receiver<anyhow::Result<()>>>,
     pub(super) story_ready: Option<String>,
     pub(super) story_game: Option<std::path::PathBuf>,
 }
@@ -73,7 +73,7 @@ impl Shell {
                 self.home.overview.welcome = Some(folder.clone());
                 self.request(Act::Project(Some(folder)), ctx);
             }
-            Err(e) => notify(Level::Error, e),
+            Err(e) => notify(Level::Error, format!("{e:#}")),
         }
     }
     pub(super) fn project_files(&mut self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
@@ -284,11 +284,11 @@ impl Shell {
             self.renaming = Some((stem.to_string_lossy().into_owned(), String::new()));
         }
     }
-    pub(super) fn rename_file(&mut self, name: &str) -> Result<(), String> {
-        let Some(old) = self.project_path.clone() else { return Err("Save the file first".into()) };
+    pub(super) fn rename_file(&mut self, name: &str) -> anyhow::Result<()> {
+        let Some(old) = self.project_path.clone() else { return Err(anyhow::anyhow!("Save the file first")) };
         let name = name.trim();
         if name.is_empty() || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) || name.starts_with('.') {
-            return Err("Use a name without slashes or symbols such as : * ?".into());
+            return Err(anyhow::anyhow!("Use a name without slashes or symbols such as : * ?"));
         }
         let extension = old.extension().map_or_else(String::new, |e| e.to_string_lossy().into_owned());
         let new = old.with_file_name(format!("{name}.{extension}"));
@@ -296,9 +296,9 @@ impl Shell {
             return Ok(());
         }
         if new.exists() {
-            return Err("A file with that name is already there".into());
+            return Err(anyhow::anyhow!("A file with that name is already there"));
         }
-        std::fs::rename(&old, &new).map_err(|e| format!("The file could not be renamed: {e}"))?;
+        std::fs::rename(&old, &new).map_err(|e| anyhow::anyhow!("The file could not be renamed: {e}"))?;
         let (was, now) = (old.display().to_string(), new.display().to_string());
         for list in self.prefs.recent_by.values_mut() {
             for p in list.iter_mut().filter(|p| **p == was) {
@@ -349,7 +349,7 @@ impl Shell {
         if go {
             match self.rename_file(&name) {
                 Ok(()) => return,
-                Err(e) => error = e,
+                Err(e) => error = format!("{e:#}"),
             }
         }
         if !(close || window.should_close()) {
@@ -507,7 +507,7 @@ impl Shell {
             return;
         };
         if let Err(e) = crate::auto_export::forget_missing(&root).and_then(|_| crate::auto_export::keep_godot_ids(&root)) {
-            notify(Level::Warn, e);
+            notify(Level::Warn, format!("{e:#}"));
         }
         self.to_rebuild = if crate::auto_export::settings(&root).0 { crate::auto_export::stale(&root) } else { vec![] };
     }
@@ -643,11 +643,11 @@ impl Shell {
                         self.request(Act::Project(Some(f)), ctx);
                         return;
                     }
-                    Err(e) => form.error = e,
+                    Err(e) => form.error = format!("{e:#}"),
                 },
                 Err(e) => {
-                    crate::github_login::ask_if_auth(&e);
-                    form.error = e;
+                    crate::github_login::ask_if_auth(&format!("{:#}", e));
+                    form.error = format!("{e:#}");
                 }
             }
         }
@@ -729,7 +729,6 @@ impl Shell {
             let ctx = ctx.clone();
             let _ = std::fs::create_dir_all(&parent);
             std::thread::spawn(move || {
-                let token = crate::tabs::projects::net::load().token;
                 let wake = ctx.clone();
                 let log = move |line: String| {
                     if let Ok(mut l) = lines.lock() {
@@ -737,7 +736,7 @@ impl Shell {
                     }
                     wake.request_repaint();
                 };
-                let done = crate::tabs::projects::net::clone_logged(&url, &target, &token, &log);
+                let done = crate::tabs::projects::net::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
                 if let Err(e) = &done {
                     log(format!("fatal: {e}"));
                 }
@@ -763,7 +762,7 @@ impl Shell {
                     self.home.overview.welcome = Some(f.clone());
                     self.request(Act::Project(Some(f)), ctx);
                 }
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
         }
         crate::github_login::window(ctx);
@@ -843,7 +842,7 @@ impl Shell {
                     self.save_workspace();
                     self.request(Act::Project(Some(f)), ctx);
                 }
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
         }
         if let Some((mut name, parent, git)) = self.projects_ui.new.clone() {
@@ -900,7 +899,7 @@ impl Shell {
                         self.save_workspace();
                         self.request(Act::Project(Some(f)), ctx);
                     }
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             } else if close || window.should_close() {
                 self.projects_ui.new = None;
@@ -981,12 +980,12 @@ impl Shell {
                 if about != p.about
                     && let Err(e) = self.ws.write_about(&folder, &about)
                 {
-                    notify(Level::Warn, e);
+                    notify(Level::Warn, format!("{e:#}"));
                 }
                 if about.commit_exports != p.about.commit_exports
                     && let Err(e) = crate::auto_export::ignore(&folder, about.commit_exports)
                 {
-                    notify(Level::Warn, e);
+                    notify(Level::Warn, format!("{e:#}"));
                 }
                 if let Some(x) = self.ws.find_mut(&folder) {
                     x.about = about;

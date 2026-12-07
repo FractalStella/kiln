@@ -1,42 +1,39 @@
-use git2::{BlameOptions, DiffOptions, Patch, Repository};
+use crate::platform::git;
+use crate::util::textmerge::line_hunks;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const ADDED: u8 = 1;
 pub const CHANGED: u8 = 2;
 pub const REMOVED: u8 = 3;
 
-fn repo_and_rel(path: &Path) -> Option<(Repository, PathBuf)> {
-    let repo = Repository::discover(path.parent()?).ok()?;
-    let work = repo.workdir()?.canonicalize().ok()?;
+/// The repository top folder and the file's path inside it, with forward slashes as git writes them.
+fn repo_and_rel(path: &Path) -> Option<(std::path::PathBuf, String)> {
+    let work = git::toplevel(path.parent()?)?.canonicalize().ok()?;
     let full = path.canonicalize().ok()?;
-    let rel = full.strip_prefix(&work).ok()?.to_path_buf();
-    Some((repo, rel))
+    let rel = full.strip_prefix(&work).ok()?.to_string_lossy().replace('\\', "/");
+    Some((work, rel))
 }
 
 pub fn head_text(path: &Path) -> Option<String> {
-    let (repo, rel) = repo_and_rel(path)?;
-    let tree = repo.head().ok()?.peel_to_tree().ok()?;
-    let entry = tree.get_path(&rel).ok()?;
-    let blob = repo.find_blob(entry.id()).ok()?;
-    Some(String::from_utf8_lossy(blob.content()).replace("\r\n", "\n"))
+    let (work, rel) = repo_and_rel(path)?;
+    let bytes = git::show(&work, &format!("HEAD:{rel}"))?;
+    Some(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
 }
 
+/// Gutter marks (0-based line → kind) for the lines that differ from the committed version.
 pub fn line_marks(head: &str, now: &str) -> BTreeMap<u32, u8> {
     let mut marks = BTreeMap::new();
-    let Ok(patch) = Patch::from_buffers(head.as_bytes(), None, now.as_bytes(), None, Some(DiffOptions::new().context_lines(0))) else {
-        return marks;
-    };
-    for h in 0..patch.num_hunks() {
-        let Ok((hunk, _)) = patch.hunk(h) else { continue };
-        let (old_n, new_start, new_n) = (hunk.old_lines(), hunk.new_start(), hunk.new_lines());
-        if new_n == 0 {
-            marks.insert(new_start, REMOVED);
+    let (old, new): (Vec<&str>, Vec<&str>) = (head.lines().collect(), now.lines().collect());
+    let Some(hunks) = line_hunks(&old, &new) else { return marks };
+    for h in hunks {
+        if h.new.is_empty() {
+            marks.insert(h.new.start as u32, REMOVED);
             continue;
         }
-        let kind = if old_n == 0 { ADDED } else { CHANGED };
-        for l in new_start..new_start + new_n {
-            marks.insert(l.saturating_sub(1), kind);
+        let kind = if h.old.is_empty() { ADDED } else { CHANGED };
+        for l in h.new {
+            marks.insert(l as u32, kind);
         }
     }
     marks
@@ -50,24 +47,14 @@ pub struct BlameLine {
     pub id: String,
 }
 
+/// Who last changed each committed line of the file as it is on disk (0-based line → who).
 pub fn blame(path: &Path) -> BTreeMap<u32, BlameLine> {
     let mut out = BTreeMap::new();
-    let Some((repo, rel)) = repo_and_rel(path) else { return out };
-    let Ok(b) = repo.blame_file(&rel, Some(&mut BlameOptions::new())) else { return out };
-    for hunk in b.iter() {
-        let id = hunk.final_commit_id();
-        let summary = repo.find_commit(id).ok().and_then(|c| c.summary().map(String::from)).unwrap_or_default();
-        let sig = hunk.final_signature();
-        let line = BlameLine {
-            author: sig.name().unwrap_or("").to_string(),
-            when: sig.when().seconds(),
-            summary,
-            id: id.to_string().chars().take(8).collect(),
-        };
-        let start = hunk.final_start_line().saturating_sub(1) as u32;
-        for l in start..start + hunk.lines_in_hunk() as u32 {
-            out.insert(l, line.clone());
-        }
+    let Some((work, rel)) = repo_and_rel(path) else { return out };
+    let Ok(lines) = git::blame(&work, &rel) else { return out };
+    for (n, l) in lines.into_iter().enumerate() {
+        let Some(id) = l.id else { continue };
+        out.insert(n as u32, BlameLine { author: l.author, when: l.when, summary: l.summary, id: id.chars().take(8).collect() });
     }
     out
 }

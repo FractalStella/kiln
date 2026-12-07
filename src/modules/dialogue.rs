@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use egui::{Color32, RichText, pos2, vec2};
 use std::collections::HashSet;
 
@@ -98,27 +99,27 @@ struct PickTex {
     sel: Option<usize>,
 }
 
-pub fn script_lines(path: &std::path::Path) -> Result<Vec<(String, String)>, String> {
+pub fn script_lines(path: &std::path::Path) -> anyhow::Result<Vec<(String, String)>> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let story: model::Dialogue = match ext.as_str() {
         "ink" => {
-            let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-            ink_read::from_ink(&text, &model::Dialogue::default()).map_err(|e| e.join("; "))?
+            let text = std::fs::read_to_string(path)?;
+            ink_read::from_ink(&text, &model::Dialogue::default()).map_err(|e| e.join("; ")).map_err(anyhow::Error::msg)?
         }
         _ => {
-            let entries = crate::project::read_zip(path).map_err(|e| e.to_string())?;
+            let entries = crate::project::read_zip(path)?;
             let bytes = entries
                 .iter()
                 .find(|(n, _)| n.as_str() == "doc.json" || n.ends_with("/doc.json") && n.contains("dialogue"))
                 .map(|e| e.1)
-                .ok_or("That file has no Story dialogue in it")?;
-            let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-            serde_json::from_value(value["dialogue"].clone()).map_err(|e| format!("That file has no Story dialogue in it ({e})"))?
+                .context("That file has no Story dialogue in it")?;
+            let value: serde_json::Value = serde_json::from_slice(bytes)?;
+            serde_json::from_value(value["dialogue"].clone()).map_err(|e| anyhow::anyhow!("That file has no Story dialogue in it ({e})"))?
         }
     };
     let lines = walk_lines(&story);
     if lines.is_empty() {
-        return Err("No spoken lines were found in the first conversation".into());
+        return Err(anyhow::anyhow!("No spoken lines were found in the first conversation"));
     }
     Ok(lines)
 }
@@ -569,12 +570,12 @@ impl DialogueTab {
             .collect();
         serde_json::json!({"format": "kiln_dialogue_graphs", "version": 1, "dialogue": self.d, "images": imgs})
     }
-    fn import_json(&mut self, bytes: &[u8]) -> Result<String, String> {
-        let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    fn import_json(&mut self, bytes: &[u8]) -> anyhow::Result<String> {
+        let v: serde_json::Value = serde_json::from_slice(bytes)?;
         if v["format"] != "kiln_dialogue_graphs" {
-            return Err("not a KILN dialogue graphs file".into());
+            return Err(anyhow::anyhow!("not a KILN dialogue graphs file"));
         }
-        let mut d: Dialogue = serde_json::from_value(v["dialogue"].clone()).map_err(|e| e.to_string())?;
+        let mut d: Dialogue = serde_json::from_value(v["dialogue"].clone())?;
         let mut map = std::collections::HashMap::new();
         for im in v["images"].as_array().cloned().unwrap_or_default() {
             let Some((w, h, px)) = crate::imgfmt::decode_rgba(&unb64(im["png"].as_str().unwrap_or(""))) else { continue };
@@ -667,15 +668,15 @@ impl DialogueTab {
             }
         }
     }
-    fn import_kdlg(&mut self, p: &Path, cx: &mut TabCtx) -> Result<String, String> {
-        let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
-        let v: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    fn import_kdlg(&mut self, p: &Path, cx: &mut TabCtx) -> anyhow::Result<String> {
+        let bytes = std::fs::read(p)?;
+        let v: serde_json::Value = serde_json::from_slice(&bytes)?;
         let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "dialogue".into());
         self.import_kdlg_value(&v, p.parent().unwrap_or(Path::new("")), &stem, &mut *cx.shared)
     }
-    fn import_kdlg_value(&mut self, v: &serde_json::Value, dir: &Path, stem: &str, shared: &mut Shared) -> Result<String, String> {
+    fn import_kdlg_value(&mut self, v: &serde_json::Value, dir: &Path, stem: &str, shared: &mut Shared) -> anyhow::Result<String> {
         if v["format"] != model::FORMAT {
-            return Err("not a .kdlg dialogue file".into());
+            return Err(anyhow::anyhow!("not a .kdlg dialogue file"));
         }
         let mut cmap: HashMap<String, String> = HashMap::new();
         let mut gmap: HashMap<String, String> = HashMap::new();
@@ -755,7 +756,7 @@ impl DialogueTab {
             };
             if let Some(o) = g["nodes"].as_object() {
                 for (nid, nv) in o {
-                    let mut n: Node = serde_json::from_value(nv.clone()).map_err(|e| format!("node {nid}: {e}"))?;
+                    let mut n: Node = serde_json::from_value(nv.clone()).map_err(|e| anyhow::anyhow!("node {nid}: {e}"))?;
                     if n.id.is_empty() {
                         n.id = nid.clone();
                     }
@@ -1759,7 +1760,7 @@ impl DialogueTab {
                     move |dir| {
                         addon::write_dir(dir, &files)
                             .map(|_| format!("Wrote {} files into {}", files.len(), dir.display()))
-                            .map_err(|e| format!("Export failed: {e}"))
+                            .map_err(|e| anyhow::anyhow!("Export failed: {e}"))
                     },
                 );
             }
@@ -1771,7 +1772,7 @@ impl DialogueTab {
                     move |p| {
                         addon::write_zip(p, &files)
                             .map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display()))
-                            .map_err(|e| format!("Zip failed: {e}"))
+                            .map_err(|e| anyhow::anyhow!("Zip failed: {e}"))
                     },
                 );
             }
@@ -2064,7 +2065,7 @@ impl Tab for DialogueTab {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(sz + vec2(104.0, 0.0)));
         }
         if let Some(p) = super::fd::take("dlg_json") {
-            self.status = match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| self.import_json(&b)) {
+            self.status = match std::fs::read(&p).map_err(anyhow::Error::from).and_then(|b| self.import_json(&b)) {
                 Ok(s) => s,
                 Err(e) => format!("Import failed: {e}"),
             };
@@ -2218,7 +2219,7 @@ impl Tab for DialogueTab {
                 if serde_json::from_slice::<serde_json::Value>(&b).is_ok_and(|v| v["format"] == "kiln_dialogue_graphs") {
                     self.status = match self.import_json(&b) {
                         Ok(s) => s,
-                        Err(e) => e,
+                        Err(e) => format!("{e:#}"),
                     };
                     return true;
                 }

@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 // Everything Kiln does with Blender: finding and downloading it, running its scripts, the settings screen.
 // The Python scripts themselves are GPL and live apart in tools/blender/ (see LICENCE.md); keep Kiln code out of them.
 pub mod get;
@@ -63,7 +64,7 @@ fn saved() -> Option<PathBuf> {
     std::fs::read_to_string(saved_file()?).ok().map(|s| PathBuf::from(s.trim())).filter(|p| p.is_file())
 }
 
-pub fn choose(path: &Path) -> Result<String, String> {
+pub fn choose(path: &Path) -> anyhow::Result<String> {
     let program = if path.is_dir() {
         path.join(if cfg!(windows) {
             "blender.exe"
@@ -75,12 +76,12 @@ pub fn choose(path: &Path) -> Result<String, String> {
     } else {
         path.to_path_buf()
     };
-    let version = version(&program).ok_or("That is not a Blender program")?;
-    let file = saved_file().ok_or("There is no data folder to remember it in")?;
+    let version = version(&program).context("That is not a Blender program")?;
+    let file = saved_file().context("There is no data folder to remember it in")?;
     if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(file, program.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    std::fs::write(file, program.to_string_lossy().as_bytes())?;
     refresh();
     Ok(version)
 }
@@ -146,7 +147,7 @@ pub fn why(ran: &std::process::Output) -> String {
 
 pub enum Event {
     Progress(f32, String),
-    Done(Result<(), String>),
+    Done(anyhow::Result<()>),
 }
 
 pub fn run(program: PathBuf, script: PathBuf, folder: PathBuf, args: Vec<String>, cancel: Arc<AtomicBool>) -> mpsc::Receiver<Event> {
@@ -165,15 +166,15 @@ fn run_here(
     args: &[String],
     cancel: &AtomicBool,
     tx: &mpsc::Sender<Event>,
-) -> Result<(), String> {
+) -> anyhow::Result<()> {
     use std::io::BufRead;
     let log = folder.join("blender_errors.txt");
-    let errors = std::fs::File::create(&log).map_err(|e| e.to_string())?;
+    let errors = std::fs::File::create(&log)?;
     let mut command = crate::quiet_command::quiet_command(program);
     command.args(["-b", "--factory-startup", "--python-exit-code", "1", "--python"]).arg(script).arg("--").arg(folder).args(args);
     command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(errors);
-    let mut child = command.spawn().map_err(|e| format!("Blender did not start: {e}"))?;
-    let out = child.stdout.take().ok_or("Blender gave no output")?;
+    let mut child = command.spawn().map_err(|e| anyhow::anyhow!("Blender did not start: {e}"))?;
+    let out = child.stdout.take().context("Blender gave no output")?;
     let lines = tx.clone();
     let reader = std::thread::spawn(move || {
         let mut said = String::new();
@@ -192,9 +193,9 @@ fn run_here(
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("Cancelled".into());
+            return Err(anyhow::anyhow!("Cancelled"));
         }
-        match child.try_wait().map_err(|e| e.to_string())? {
+        match child.try_wait()? {
             Some(s) => break s,
             None => std::thread::sleep(std::time::Duration::from_millis(100)),
         }
@@ -206,7 +207,7 @@ fn run_here(
     let errors = std::fs::read_to_string(&log).unwrap_or_default();
     let last = errors.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no message");
     let text = if said.is_empty() { last.strip_prefix("KILN_ERROR ").unwrap_or(last).to_string() } else { said };
-    Err(format!("Blender could not do it: {text}"))
+    Err(anyhow::anyhow!("Blender could not do it: {text}"))
 }
 
 #[cfg(test)]

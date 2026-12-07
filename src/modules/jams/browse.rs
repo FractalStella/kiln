@@ -3,6 +3,7 @@ use crate::{
     tabs::{Level, notify},
     theme,
 };
+use anyhow::Context as _;
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -75,8 +76,8 @@ pub(super) struct Browse {
     hide_mine: bool,
     sort: u8,
     pub sel: Option<String>,
-    list_rx: Option<mpsc::Receiver<Result<Vec<Listed>, String>>>,
-    check_rx: Option<mpsc::Receiver<(String, Result<Page, String>)>>,
+    list_rx: Option<mpsc::Receiver<anyhow::Result<Vec<Listed>>>>,
+    check_rx: Option<mpsc::Receiver<(String, anyhow::Result<Page>)>>,
     stop: Arc<AtomicBool>,
     checking: (usize, usize),
     queue_one: Vec<String>,
@@ -107,13 +108,13 @@ impl Default for Browse {
     }
 }
 
-fn parse_list(html: &str) -> Result<Vec<Listed>, String> {
-    let k = html.find("FilteredJamCalendar(").ok_or("itch.io changed its jams page: no calendar found")? + "FilteredJamCalendar(".len();
+fn parse_list(html: &str) -> anyhow::Result<Vec<Listed>> {
+    let k = html.find("FilteredJamCalendar(").context("itch.io changed its jams page: no calendar found")? + "FilteredJamCalendar(".len();
     let v: serde_json::Value = serde_json::Deserializer::from_str(&html[k..])
         .into_iter::<serde_json::Value>()
         .next()
-        .ok_or("empty calendar")?
-        .map_err(|e| format!("couldn't read the calendar: {e}"))?;
+        .context("empty calendar")?
+        .map_err(|e| anyhow::anyhow!("couldn't read the calendar: {e}"))?;
     let s = |j: &serde_json::Value, k: &str| j[k].as_str().unwrap_or("").to_string();
     let d = |j: &serde_json::Value, k: &str| j[k].as_str().and_then(parse_dt).unwrap_or(0);
     Ok(v["jams"]
@@ -269,7 +270,7 @@ impl Browse {
                     self.save();
                 }
                 Ok(Err(e)) => {
-                    notify(Level::Error, e);
+                    notify(Level::Error, format!("{e:#}"));
                     self.list_rx = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.list_rx = None,
@@ -329,7 +330,7 @@ impl Browse {
                 }
                 Err(e) => {
                     if self.checking.1 <= 1 {
-                        notify(Level::Warn, e)
+                        notify(Level::Warn, format!("{e:#}"))
                     }
                 }
             }

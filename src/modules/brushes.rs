@@ -318,7 +318,7 @@ impl Brushes {
                                 .set_file_name(format!("{st}.sut"))
                         },
                         move |p| {
-                            std::fs::write(p, &bytes).map_err(|e| e.to_string())?;
+                            std::fs::write(p, &bytes).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                             if let Some(n) = note {
                                 let base = p.with_extension("");
                                 for (extension, bytes) in [
@@ -329,7 +329,7 @@ impl Brushes {
                                 ] {
                                     let side = base.with_extension(extension);
                                     std::fs::write(&side, bytes)
-                                        .map_err(|e| format!("The .sut was saved, but {} was not: {e}", side.display()))?;
+                                        .map_err(|e| anyhow::anyhow!("The .sut was saved, but {} was not: {e}", side.display()))?;
                                 }
                                 return Ok("Saved the .sut. Its pictures are beside it as PNGs (see README: Clip Studio can't take them inside a .sut)".into());
                             }

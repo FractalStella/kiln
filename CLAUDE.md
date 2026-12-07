@@ -9,6 +9,7 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 - `questions.md`: decisions waiting for the user. Ask, do not guess.
 
 Rules:
+- CLAUDE.md changes need the user's approval: you may suggest one, but edit it only after the user approves it.
 - Do not rely on chat history.
 - Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
 - Agents: use only the ones in .claude/agents/. Never create a new agent unless the user asks. Use `explorer` for searches that would read many files; use `architect` only when a task looks too big for one sitting.

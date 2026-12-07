@@ -3,6 +3,7 @@ use crate::{
     tabs::{Level, Tab, TabCtx, fd, notify},
     theme,
 };
+use anyhow::Context as _;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::Path, sync::Arc};
@@ -340,19 +341,19 @@ impl Scenes {
         }
     }
 
-    pub fn godot_files(&self, sub: &str) -> Result<Vec<(String, Vec<u8>)>, String> {
+    pub fn godot_files(&self, sub: &str) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
         let base = if sub.is_empty() { "res://".to_string() } else { format!("res://{sub}/") };
         let pre = if sub.is_empty() { String::new() } else { format!("{sub}/") };
         let mut files: Vec<(String, Vec<u8>)> = vec![];
         let mut copied: HashMap<String, String> = HashMap::new();
-        let mut copy = |path: &str, dir: &str, files: &mut Vec<(String, Vec<u8>)>| -> Result<String, String> {
+        let mut copy = |path: &str, dir: &str, files: &mut Vec<(String, Vec<u8>)>| -> anyhow::Result<String> {
             if path.is_empty() {
                 return Ok(String::new());
             }
             if let Some(r) = copied.get(path) {
                 return Ok(r.clone());
             }
-            let mut b = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let mut b = std::fs::read(path).map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
             let mut name = file_name(path);
             if dir == "images" {
                 let web = crate::imgfmt::web_bytes(b.clone());
@@ -380,21 +381,21 @@ impl Scenes {
                 r.clone()
             } else {
                 let a = rigasset::load(&s.rig)
-                    .ok_or_else(|| format!("the Rig asset '{}' is missing: save it again from Rig (Export > Kiln asset)", s.rig))?;
+                    .with_context(|| format!("the Rig asset '{}' is missing: save it again from Rig (Export > Kiln asset)", s.rig))?;
                 let d = format!("rigs/{}", crate::export::slug(&a.name));
-                let (fs, res) = rigasset::sprite_frames(&a, &format!("{pre}{d}"), &format!("{base}{d}")).map_err(|e| e.to_string())?;
+                let (fs, res) = rigasset::sprite_frames(&a, &format!("{pre}{d}"), &format!("{base}{d}"))?;
                 files.extend(fs);
                 rigs.insert(s.rig.clone(), res.clone());
                 res
             };
             let steps: Vec<serde_json::Value> = s.steps.iter().map(|st| Ok(serde_json::json!({"clip": st.clip, "loop": st.looping, "auto": st.auto, "speaker": st.speaker, "text": st.text, "bg": copy(&st.bg, "images", &mut files)?, "art": copy(&st.art, "images", &mut files)?,
-                "sounds": st.sounds.iter().filter(|x| !x.file.is_empty()).map(|x| Ok(serde_json::json!({"file": copy(&x.file, "sounds", &mut files)?, "at": x.at, "volume_db": 20.0 * x.volume.max(0.001).log10()}))).collect::<Result<Vec<_>, String>>()?}))).collect::<Result<Vec<_>, String>>()?;
+                "sounds": st.sounds.iter().filter(|x| !x.file.is_empty()).map(|x| Ok(serde_json::json!({"file": copy(&x.file, "sounds", &mut files)?, "at": x.at, "volume_db": 20.0 * x.volume.max(0.001).log10()}))).collect::<anyhow::Result<Vec<_>>>()?}))).collect::<anyhow::Result<Vec<_>>>()?;
             scenes.push(serde_json::json!({"name": s.name, "bg": copy(&s.bg, "images", &mut files)?, "bg_col": s.bg_col, "thumb": copy(&s.thumb, "images", &mut files)?, "frames": frames, "x": s.x, "y": s.y, "scale": s.scale, "flip": s.flip, "music": copy(&s.music, "music", &mut files)?, "end": if s.end == 1 { "next" } else { "menu" }, "steps": steps}));
         }
         let g = &self.g;
         let data = serde_json::json!({"title": g.title, "w": g.w, "h": g.h, "menu_bg": copy(&g.menu_bg, "images", &mut files)?, "menu_col": g.menu_col, "menu_music": copy(&g.menu_music, "music", &mut files)?, "accent": g.accent, "text_col": g.text_col, "font": g.font, "box_col": g.box_col, "typewriter": g.typewriter,
             "next": g.next_label, "back": g.back_label, "menu": g.menu_label, "menu_scene": format!("{base}menu.tscn"), "viewer_scene": format!("{base}viewer.tscn"), "scenes": scenes});
-        files.push((format!("{pre}scenes.json"), serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?));
+        files.push((format!("{pre}scenes.json"), serde_json::to_vec_pretty(&data)?));
         let scene = |script: &str, root: &str| {
             format!(
                 "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"{base}{script}\" id=\"1\"]\n\n[node name=\"{root}\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\nscript = ExtResource(\"1\")\n"
@@ -1250,7 +1251,7 @@ impl Tab for Scenes {
                         notify(Level::Success, format!("Added {n} line{} from the story", if n == 1 { "" } else { "s" }));
                     }
                 }
-                Err(e) => notify(Level::Warn, e),
+                Err(e) => notify(Level::Warn, format!("{e:#}")),
             }
         }
         if let Some(d) = fd::take("sc_export") {

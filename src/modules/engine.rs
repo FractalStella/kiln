@@ -318,7 +318,7 @@ pub struct Engine {
     projects: Vec<PathBuf>,
     proj: Option<PathBuf>,
     host: Option<Host>,
-    starting: Option<mpsc::Receiver<Result<Host, String>>>,
+    starting: Option<mpsc::Receiver<anyhow::Result<Host>>>,
     status: String,
     tex: Option<egui::TextureHandle>,
     frame_size: (usize, usize),
@@ -358,7 +358,7 @@ pub struct Engine {
     bottom: Bottom,
     show_bottom: bool,
     pending_play: Option<Option<String>>,
-    play_import: Option<(mpsc::Receiver<Result<(Vec<String>, std::time::SystemTime), String>>, Option<String>)>,
+    play_import: Option<(mpsc::Receiver<anyhow::Result<(Vec<String>, std::time::SystemTime)>>, Option<String>)>,
     recovery_seen: String,
     recovery_at: Instant,
     resting: bool,
@@ -733,7 +733,7 @@ impl Engine {
                 Ok(Err(e)) => {
                     self.play_import = None;
                     self.status = "Running".into();
-                    notify(Level::Error, e);
+                    notify(Level::Error, format!("{e:#}"));
                 }
                 Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)),
                 Err(mpsc::TryRecvError::Disconnected) => {

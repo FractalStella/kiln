@@ -32,9 +32,9 @@ pub struct Plan {
 }
 
 pub enum Reply {
-    List(Result<(Vec<Item>, i64), String>),
-    Detail(Result<Detail, String>),
-    Download(Result<Plan, String>),
+    List(anyhow::Result<(Vec<Item>, i64)>),
+    Detail(anyhow::Result<Detail>),
+    Download(anyhow::Result<Plan>),
 }
 
 #[derive(Default)]
@@ -68,16 +68,16 @@ fn item_of(value: &Value) -> Item {
     }
 }
 
-fn get_json(url: &str, query: &[(&str, String)]) -> Result<Value, String> {
+fn get_json(url: &str, query: &[(&str, String)]) -> anyhow::Result<Value> {
     let mut request = ureq::get(url).header("User-Agent", "kiln");
     for (key, value) in query {
         request = request.query(*key, value);
     }
-    let mut reply = request.call().map_err(|e| format!("Could not reach the library: {e}"))?;
-    reply.body_mut().read_json::<Value>().map_err(|e| format!("The library sent something unreadable: {e}"))
+    let mut reply = request.call().map_err(|e| anyhow::anyhow!("Could not reach the library: {e}"))?;
+    reply.body_mut().read_json::<Value>().map_err(|e| anyhow::anyhow!("The library sent something unreadable: {e}"))
 }
 
-fn search(query: String, sort: usize, page: i64) -> Result<(Vec<Item>, i64), String> {
+fn search(query: String, sort: usize, page: i64) -> anyhow::Result<(Vec<Item>, i64)> {
     let order: &str = SORTS[sort.min(SORTS.len() - 1)].0;
     let value: Value = get_json(
         &format!("{BASE}/asset"),
@@ -93,9 +93,9 @@ fn search(query: String, sort: usize, page: i64) -> Result<(Vec<Item>, i64), Str
     Ok((items, value["pages"].as_i64().unwrap_or(1)))
 }
 
-fn detail(id: String) -> Result<Detail, String> {
+fn detail(id: String) -> anyhow::Result<Detail> {
     if !id.chars().all(|c| c.is_ascii_digit()) {
-        return Err("That item has no number".into());
+        return Err(anyhow::anyhow!("That item has no number"));
     }
     let value: Value = get_json(&format!("{BASE}/asset/{id}"), &[])?;
     Ok(Detail {
@@ -136,18 +136,20 @@ pub(super) fn install_paths(names: &[String]) -> Vec<(usize, PathBuf)> {
         .collect()
 }
 
-fn download(url: String, title: String, project: PathBuf) -> Result<Plan, String> {
+fn download(url: String, title: String, project: PathBuf) -> anyhow::Result<Plan> {
     if !url.starts_with("https://") {
-        return Err("The download link is not secure, so it was not used".into());
+        return Err(anyhow::anyhow!("The download link is not secure, so it was not used"));
     }
-    let mut reply = ureq::get(&url).header("User-Agent", "kiln").call().map_err(|e| format!("Download failed: {e}"))?;
+    let mut reply = ureq::get(&url).header("User-Agent", "kiln").call().map_err(|e| anyhow::anyhow!("Download failed: {e}"))?;
     let bytes: Vec<u8> =
-        reply.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| format!("Download failed: {e}"))?;
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).map_err(|_| "The download is not a zip file".to_string())?;
+        reply.body_mut().with_config().limit(200 * 1024 * 1024).read_to_vec().map_err(|e| anyhow::anyhow!("Download failed: {e}"))?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice()))
+        .map_err(|_| "The download is not a zip file".to_string())
+        .map_err(anyhow::Error::msg)?;
     let mut names: Vec<String> = vec![];
     for index in 0..archive.len() {
-        let entry = archive.by_index(index).map_err(|e| e.to_string())?;
-        names.push(entry.name().map_err(|e| e.to_string())?.to_string());
+        let entry = archive.by_index(index)?;
+        names.push(entry.name()?.to_string());
     }
     drop(archive);
     let files: Vec<(usize, PathBuf, bool)> = install_paths(&names)
@@ -158,14 +160,14 @@ fn download(url: String, title: String, project: PathBuf) -> Result<Plan, String
         })
         .collect();
     if files.is_empty() {
-        return Err("There is nothing to install in that download".into());
+        return Err(anyhow::anyhow!("There is nothing to install in that download"));
     }
     Ok(Plan { title, bytes, files })
 }
 
-fn install(plan: &Plan, project: &Path) -> Result<usize, String> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(plan.bytes.as_slice())).map_err(|e| e.to_string())?;
-    let root: PathBuf = project.canonicalize().map_err(|e| e.to_string())?;
+fn install(plan: &Plan, project: &Path) -> anyhow::Result<usize> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(plan.bytes.as_slice()))?;
+    let root: PathBuf = project.canonicalize()?;
     let mut written: usize = 0;
     for (index, relative, wanted) in &plan.files {
         if !*wanted {
@@ -173,14 +175,14 @@ fn install(plan: &Plan, project: &Path) -> Result<usize, String> {
         }
         let target: PathBuf = root.join(relative);
         let Some(folder) = target.parent() else { continue };
-        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-        if !folder.canonicalize().map_err(|e| e.to_string())?.starts_with(&root) || target.is_symlink() {
-            return Err(format!("{} would leave the project, so nothing more was written", relative.display()));
+        std::fs::create_dir_all(folder)?;
+        if !folder.canonicalize()?.starts_with(&root) || target.is_symlink() {
+            return Err(anyhow::anyhow!("{} would leave the project, so nothing more was written", relative.display()));
         }
-        let mut entry = archive.by_index(*index).map_err(|e| e.to_string())?;
+        let mut entry = archive.by_index(*index)?;
         let mut data: Vec<u8> = vec![];
-        entry.read_to_end(&mut data).map_err(|e| e.to_string())?;
-        std::fs::write(&target, data).map_err(|e| e.to_string())?;
+        entry.read_to_end(&mut data)?;
+        std::fs::write(&target, data)?;
         written += 1;
     }
     Ok(written)
@@ -215,7 +217,7 @@ impl Engine {
                 }
                 Reply::Detail(Ok(found)) => self.xf.x.assets.detail = Some(found),
                 Reply::Download(Ok(plan)) => self.xf.x.assets.plan = Some(plan),
-                Reply::List(Err(e)) | Reply::Detail(Err(e)) | Reply::Download(Err(e)) => self.xf.x.assets.message = e,
+                Reply::List(Err(e)) | Reply::Detail(Err(e)) | Reply::Download(Err(e)) => self.xf.x.assets.message = format!("{e:#}"),
             }
         }
         let mut open: bool = true;
@@ -363,7 +365,7 @@ impl Engine {
                         );
                         self.scan_files();
                     }
-                    Err(error) => notify(Level::Error, error),
+                    Err(error) => notify(Level::Error, format!("{error:#}")),
                 }
             }
         }

@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 
 impl Pose {
     pub(super) fn fresh() -> Pose {
@@ -140,15 +141,14 @@ impl Pose {
                             .set_file_name(name)
                     },
                     move |path| {
-                        std::fs::write(path, picture(&sc, &meshes, w, h)?).map_err(|e| e.to_string())?;
+                        std::fs::write(path, picture(&sc, &meshes, w, h)?)?;
                         let extra = if sc.guides && sc.guides_file {
                             let g = rooms::lines_png(rooms::guides_cam(&cam_of(&sc.view), w as f32, h as f32), w as usize, h as usize);
                             let gp = path.with_file_name(format!(
                                 "{}_guides.png",
                                 path.file_stem().map_or_else(|| "pose".into(), |s| s.to_string_lossy().to_string())
                             ));
-                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
-                                .map_err(|e| e.to_string())?;
+                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
                             format!(" and the guides to {}", gp.display())
                         } else {
                             String::new()
@@ -231,11 +231,11 @@ impl Pose {
                                         let c = clips::with_character(c, kept.as_ref());
                                         std::fs::write(path, serde_json::to_string_pretty(&c).unwrap_or_default())
                                             .map(|_| format!("Saved {}", path.display()))
-                                            .map_err(|e| e.to_string())
+                                            .map_err(anyhow::Error::from)
                                     } else {
                                         let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                                         let bytes = glbfig::build(&p, vrm, &name)?;
-                                        std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+                                        std::fs::write(path, bytes)?;
                                         let retarget = !vrm && glbfig::godot_companions(path)?;
                                         Ok(if retarget {
                                             format!("Exported {} with humanoid retargeting set up for the engine", path.display())
@@ -263,7 +263,7 @@ impl Pose {
                         .unwrap_or_default();
                     match hand_to_animate(&p, &cname, &keys) {
                         Ok(file) => crate::tabs::mailbox::post("workspace", "animate", file.display().to_string()),
-                        Err(why) => notify(Level::Warn, why),
+                        Err(why) => notify(Level::Warn, format!("{why:#}")),
                     }
                 }
             }
@@ -302,7 +302,7 @@ impl Pose {
                                 if fbx {
                                     bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
                                 }
-                                std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string())
+                                std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(anyhow::Error::from)
                             },
                         );
                     }
@@ -355,7 +355,7 @@ impl Pose {
                                     if fbx {
                                         bytes = crate::export::fbx::from_glb(&bytes)?.into_bytes();
                                     }
-                                    std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(|e| e.to_string())
+                                    std::fs::write(path, bytes).map(|_| format!("Exported {}", path.display())).map_err(anyhow::Error::from)
                                 },
                             );
                         }
@@ -491,22 +491,22 @@ impl Pose {
     }
 }
 
-pub(super) fn picture(sc: &Scene, meshes: &[Arc<Mesh>], w: u32, h: u32) -> Result<Vec<u8>, String> {
+pub(super) fn picture(sc: &Scene, meshes: &[Arc<Mesh>], w: u32, h: u32) -> anyhow::Result<Vec<u8>> {
     let (px, _) = render(sc, meshes, w as usize * 2, h as usize * 2, None, 0);
-    let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
+    let big = image::RgbaImage::from_raw(w * 2, h * 2, px).context("render failed")?;
     let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-    crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+    crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(anyhow::Error::from)
 }
 
-pub(super) fn hand_to_animate(p: &Prop, clip: &str, keys: &clips::Keys) -> Result<std::path::PathBuf, String> {
+pub(super) fn hand_to_animate(p: &Prop, clip: &str, keys: &clips::Keys) -> anyhow::Result<std::path::PathBuf> {
     if p.figure == 9 || body_of(p).is_none() {
-        return Err("Pick Woman, Man or a stylised figure first".into());
+        return Err(anyhow::anyhow!("Pick Woman, Man or a stylised figure first"));
     }
     let safe: String = clip.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { '_' }).collect();
     let bytes = glbfig::build_clip(p, false, &safe, clip, keys)?;
     let folder = std::env::temp_dir().join(format!("kiln_to_animate_{}", std::process::id()));
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&folder)?;
     let file = folder.join(format!("{safe}.glb"));
-    std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&file, bytes)?;
     Ok(file)
 }

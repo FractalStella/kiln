@@ -371,7 +371,7 @@ impl Studio {
                 self.rec_err = None;
                 self.rec = Some(r);
             }
-            Err(e) => self.rec_err = Some(e),
+            Err(e) => self.rec_err = Some(format!("{e:#}")),
         }
     }
     fn folder_root(&self) -> String {

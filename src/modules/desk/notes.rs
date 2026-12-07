@@ -302,9 +302,10 @@ impl Notes {
                                 .map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' })
                                 .collect();
                             let d = if n.folder.trim().is_empty() { dir.to_path_buf() } else { dir.join(n.folder.trim()) };
-                            std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+                            std::fs::create_dir_all(&d).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                             std::fs::write(d.join(format!("{}.md", if name.trim().is_empty() { "note" } else { name.trim() })), &n.text)
-                                .map_err(|e| e.to_string())?;
+                                .map_err(|e| e.to_string())
+                                .map_err(anyhow::Error::msg)?;
                         }
                         Ok(format!("Wrote {} notes to {}", notes.len(), dir.display()))
                     },

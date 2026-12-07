@@ -1,4 +1,5 @@
 use super::{emesh::*, meshtools, model::*};
+use anyhow::Context as _;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -1032,9 +1033,9 @@ pub fn with_morphs(o: &Object, render: bool) -> (Object, bool) {
     }
     (d, true)
 }
-pub fn apply(o: &mut Object, idx: Option<usize>) -> Result<(), String> {
+pub fn apply(o: &mut Object, idx: Option<usize>) -> anyhow::Result<()> {
     let mods: Vec<Modifier> = match idx {
-        Some(i) => vec![o.mods.get(i).cloned().ok_or("No such modifier")?],
+        Some(i) => vec![o.mods.get(i).cloned().context("No such modifier")?],
         None => o.mods.iter().filter(|m| m.viewport).cloned().collect(),
     };
     let mut base = (*o.mesh).clone();

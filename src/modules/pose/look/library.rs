@@ -107,15 +107,15 @@ pub fn raster(tris: &[([Vec3; 3], Vec3, [f32; 3])], wide: u32, high: u32) -> ima
     img
 }
 
-pub fn keep(folder: &Path, name: &str, p: &Prop) -> Result<PathBuf, String> {
+pub fn keep(folder: &Path, name: &str, p: &Prop) -> anyhow::Result<PathBuf> {
     let clean: String = name.trim().chars().map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' }).collect();
     let stem = if clean.is_empty() { "character".to_string() } else { clean };
-    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(folder)?;
     let path = folder.join(format!("{stem}.kchar"));
-    let text = serde_json::to_string_pretty(&record(p)).map_err(|e| e.to_string())?;
-    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(&record(p))?;
+    std::fs::write(&path, text)?;
     if let Some(picture) = thumbnail(p) {
-        picture.save(folder.join(format!("{stem}.png"))).map_err(|e| e.to_string())?;
+        picture.save(folder.join(format!("{stem}.png")))?;
     }
     Ok(path)
 }
@@ -128,7 +128,7 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
         ui.add(egui::TextEdit::singleline(&mut name).hint_text("Name").desired_width(120.0));
         if crate::theme::btn(ui, "Keep in library").clicked() {
             if let Err(why) = keep(&folder, &name, p) {
-                crate::tabs::notify(crate::tabs::Level::Warn, why);
+                crate::tabs::notify(crate::tabs::Level::Warn, format!("{why:#}"));
             }
             ui.ctx().forget_all_images();
         }

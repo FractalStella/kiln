@@ -10,5 +10,5 @@ fn a_set_opens_into_its_files_and_keeps_its_errors() {
         files.iter().map(|f| (f.kind, f.name.as_str())).collect::<Vec<_>>(),
         [("meshes", "a.glb"), ("meshes", "a.tscn"), ("sfx", "b.wav")]
     );
-    assert!(ForgeFile::expand(vec![ForgeFile::set("meshes", || Err("no".into()))]).is_err());
+    assert!(ForgeFile::expand(vec![ForgeFile::set("meshes", || Err(anyhow::anyhow!("no")))]).is_err());
 }

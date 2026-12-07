@@ -443,28 +443,15 @@ type Owners = std::sync::Mutex<std::collections::HashMap<PathBuf, Option<Option<
 static OWNERS: std::sync::LazyLock<Owners> = std::sync::LazyLock::new(Default::default);
 
 fn last_change(file: &Path) -> Option<(String, i64)> {
-    let repo = git2::Repository::discover(file).ok()?;
-    let root = repo.workdir()?.to_path_buf();
-    let rel =
-        file.strip_prefix(std::fs::canonicalize(&root).unwrap_or(root.clone())).or_else(|_| file.strip_prefix(&root)).ok()?.to_path_buf();
-    let mut walk = repo.revwalk().ok()?;
-    walk.push_head().ok()?;
-    for id in walk.flatten().take(400) {
-        let commit = repo.find_commit(id).ok()?;
-        let tree = commit.tree().ok()?;
-        let mine = tree.get_path(&rel).ok().map(|e| e.id());
-        let before = commit.parent(0).ok().and_then(|p| p.tree().ok()).and_then(|t| t.get_path(&rel).ok().map(|e| e.id()));
-        if mine.is_some() && mine != before {
-            let team = crate::team::load();
-            let (name, email) = (commit.author().name().unwrap_or("").to_string(), commit.author().email().unwrap_or("").to_string());
-            let who = team
-                .who(&email)
-                .or_else(|| team.who(&name))
-                .map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
-            return Some((who, commit.time().seconds()));
-        }
-    }
-    None
+    let dir = file.parent()?;
+    let name = file.file_name()?.to_string_lossy().into_owned();
+    let commit = crate::platform::git::log(dir, &["-1", "HEAD", "--", &name]).into_iter().next()?;
+    let team = crate::team::load();
+    let who = team
+        .who(&commit.email)
+        .or_else(|| team.who(&commit.author))
+        .map_or(commit.author, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
+    Some((who, commit.when))
 }
 
 pub(super) fn owner_line(ui: &mut egui::Ui, file: &Path) {

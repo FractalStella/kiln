@@ -75,24 +75,20 @@ pub fn folder_colour(name: &str) -> Color32 {
 
 pub fn git_state(root: &Path) -> HashMap<PathBuf, char> {
     let mut out = HashMap::new();
-    let Ok(repo) = git2::Repository::discover(root) else { return out };
-    let Some(work) = repo.workdir().and_then(|w| w.canonicalize().ok()) else { return out };
-    let mut opts = git2::StatusOptions::new();
-    opts.include_untracked(true).recurse_untracked_dirs(true).include_ignored(false);
-    let Ok(list) = repo.statuses(Some(&mut opts)) else { return out };
-    for e in list.iter() {
-        let Some(rel) = e.path() else { continue };
-        let st = e.status();
-        let mark = if st.is_wt_new() || st.is_index_new() {
+    let Some(work) = crate::platform::git::toplevel(root).and_then(|w| w.canonicalize().ok()) else { return out };
+    let Ok(status) = crate::platform::git::status(&work) else { return out };
+    for c in status.changes {
+        let either = |x: char| c.staged == Some(x) || c.unstaged == Some(x);
+        let mark = if either('A') || either('?') {
             'A'
-        } else if st.is_conflicted() {
+        } else if c.conflicted {
             '!'
-        } else if st.is_wt_deleted() || st.is_index_deleted() {
+        } else if either('D') {
             'D'
         } else {
             'M'
         };
-        out.insert(work.join(rel), mark);
+        out.insert(work.join(&c.path), mark);
     }
     out
 }
@@ -136,12 +132,25 @@ fn paint_badge(p: &egui::Painter, at: Pos2, label: &str, colour: Color32) {
 }
 
 impl Code {
+    /// Starts reading the git state in the background; [`Self::take_git_state`] picks it up.
     pub(super) fn refresh_git_state(&mut self) {
-        self.git_files = match &self.root {
-            Some(r) => git_state(r),
-            None => HashMap::new(),
-        };
         self.git_at = Some(std::time::Instant::now());
+        let Some(root) = self.root.clone() else {
+            self.git_files = HashMap::new();
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.git_job = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(git_state(&root));
+        });
+    }
+
+    fn take_git_state(&mut self) {
+        if let Some(found) = self.git_job.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.git_files = found;
+            self.git_job = None;
+        }
     }
 
     pub(super) fn reveal_current(&mut self) {
@@ -157,7 +166,8 @@ impl Code {
     }
 
     pub(super) fn tree_panel(&mut self, ui: &mut egui::Ui) {
-        if self.git_at.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(4)) {
+        self.take_git_state();
+        if self.git_job.is_none() && self.git_at.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(4)) {
             self.refresh_git_state();
         }
         let mut pick: Option<(PathBuf, bool, &'static str)> = None;

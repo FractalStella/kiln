@@ -228,11 +228,10 @@ pub(super) fn read_table(project: &Path, lang: &str) -> BTreeMap<String, String>
         .and_then(|t| serde_json::from_str::<BTreeMap<String, String>>(&t).ok())
         .unwrap_or_default()
 }
-pub(super) fn write_table(project: &Path, lang: &str, t: &BTreeMap<String, String>) -> Result<(), String> {
+pub(super) fn write_table(project: &Path, lang: &str, t: &BTreeMap<String, String>) -> anyhow::Result<()> {
     let d = project.join("kiln").join("i18n");
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    crate::util::files::save_file(d.join(format!("{lang}.json")), serde_json::to_string_pretty(t).map_err(|e| e.to_string())? + "\n")
-        .map_err(|e| e.to_string())
+    std::fs::create_dir_all(&d)?;
+    crate::util::files::save_file(d.join(format!("{lang}.json")), serde_json::to_string_pretty(t)? + "\n").map_err(anyhow::Error::from)
 }
 
 fn csv_cell(s: &str) -> String {
@@ -617,7 +616,7 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     {
         match export_for_steam(proj, &st.goals) {
             Ok(folder) => notify(Level::Success, format!("Written to {}", folder.display())),
-            Err(why) => notify(Level::Error, why),
+            Err(why) => notify(Level::Error, format!("{why:#}")),
         }
     }
     if crate::theme::btn(ui, "+ Goal").clicked() {
@@ -647,12 +646,12 @@ pub(super) fn steam_files(goals: &[Value]) -> (String, String) {
     (table, localisation)
 }
 
-fn export_for_steam(project: &Path, goals: &[Value]) -> Result<PathBuf, String> {
+fn export_for_steam(project: &Path, goals: &[Value]) -> anyhow::Result<PathBuf> {
     let folder = project.join("store").join("steam");
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&folder)?;
     let (table, localisation) = steam_files(goals);
-    std::fs::write(folder.join("achievements.csv"), table).map_err(|e| e.to_string())?;
-    std::fs::write(folder.join("achievements_english.vdf"), localisation).map_err(|e| e.to_string())?;
+    std::fs::write(folder.join("achievements.csv"), table)?;
+    std::fs::write(folder.join("achievements_english.vdf"), localisation)?;
     Ok(folder)
 }
 

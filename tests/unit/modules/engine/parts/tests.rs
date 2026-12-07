@@ -393,7 +393,7 @@ fn sending_improvements_back_is_refused_while_the_library_is_newer() {
     let mut sp = spec(&[]);
     sp.update_of = Some("character-controller".into());
     save_part(&a, &store, &sp).unwrap();
-    assert!(plan_push(&b, &store, "character-controller").unwrap_err().contains("newer version"));
+    assert!(format!("{:#}", plan_push(&b, &store, "character-controller").unwrap_err()).contains("newer version"));
     assert!(push(&b, &store, "character-controller", &BTreeSet::new(), "", "B").is_err());
     apply_pull(&b, &store, "character-controller", &BTreeSet::new()).unwrap();
     assert!(plan_push(&b, &store, "character-controller").is_ok());

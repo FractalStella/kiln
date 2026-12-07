@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use egui::{Align2, Color32, Pos2, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -982,12 +983,12 @@ fn keeping_children(scene: &mut BuildScene, id: ObjId, change: impl FnOnce(&mut 
     }
 }
 
-pub(super) fn own_shape(scene: &BuildScene, ids: &[ObjId]) -> Result<(), String> {
+pub(super) fn own_shape(scene: &BuildScene, ids: &[ObjId]) -> anyhow::Result<()> {
     if let Some(o) = ids.iter().filter_map(|id| scene.obj(*id)).find(|o| o.curve.is_some() || o.text.is_some()) {
-        return Err(format!("{} is a {}: use Convert to Mesh first", o.name, if o.curve.is_some() { "curve" } else { "text" }));
+        return Err(anyhow::anyhow!("{} is a {}: use Convert to Mesh first", o.name, if o.curve.is_some() { "curve" } else { "text" }));
     }
     match ids.iter().find(|id| !scene.sharers(**id).is_empty()) {
-        Some(id) => Err(format!(
+        Some(id) => Err(anyhow::anyhow!(
             "{} shares its shape with another object. Use Make Single User first",
             scene.obj(*id).map_or("This object", |o| o.name.as_str())
         )),
@@ -1035,7 +1036,7 @@ pub(super) fn apply_transform(scene: &mut BuildScene, ids: &[ObjId], location: b
         done += 1;
     }
     if done == 0 {
-        return Err("Select a mesh object first".into());
+        return Err(anyhow::anyhow!("Select a mesh object first"));
     }
     if location {
         let chosen = Sel { objs: ids.to_vec(), ..Sel::default() };
@@ -1058,7 +1059,7 @@ fn middle(points: &[Vec3]) -> Option<Vec3> {
 }
 
 pub(super) fn selection_to(scene: &mut BuildScene, sel: &mut Sel, to: Vec3) -> ops::R {
-    let from = middle(&world_selection(scene, sel)).ok_or("Select something first")?;
+    let from = middle(&world_selection(scene, sel)).context("Select something first")?;
     let step = to - from;
     if sel.mode == Mode::Object {
         for id in sel.objs.clone() {
@@ -1071,9 +1072,9 @@ pub(super) fn selection_to(scene: &mut BuildScene, sel: &mut Sel, to: Vec3) -> o
             }
         }
     } else {
-        let id = sel.active().ok_or("Select a mesh")?;
+        let id = sel.active().context("Select a mesh")?;
         let local = scene.world_of(id).inverse().transform_vector3(step);
-        let o = scene.obj_mut(id).ok_or("Select a mesh")?;
+        let o = scene.obj_mut(id).context("Select a mesh")?;
         let picked = sel.sel_verts(&o.mesh);
         let m = o.mesh_mut();
         for v in picked {
@@ -1155,7 +1156,7 @@ impl BuildTab {
                         self.commit(scene, l);
                         self.start_transform(scene, GizmoMode::Translate);
                     }
-                    Err(e) => self.toast(e),
+                    Err(e) => self.toast(format!("{e:#}")),
                 }
             }
             Cmd::DuplicateLinked => {
@@ -1174,7 +1175,7 @@ impl BuildTab {
                         self.commit(scene, "linked duplicate");
                         self.start_transform(scene, GizmoMode::Translate);
                     }
-                    Err(e) => self.toast(e),
+                    Err(e) => self.toast(format!("{e:#}")),
                 }
             }
             Cmd::RenderImage => {
@@ -1190,7 +1191,7 @@ impl BuildTab {
             Cmd::MakeSingleUser => self.run(scene, |s, sel| {
                 let made = sel.objs.iter().filter(|id| s.make_single_user(**id)).count();
                 if made == 0 {
-                    return Err("Nothing selected shares its shape".into());
+                    return Err(anyhow::anyhow!("Nothing selected shares its shape"));
                 }
                 s.touch();
                 Ok("make single user")
@@ -1198,8 +1199,8 @@ impl BuildTab {
             Cmd::Subdivision(level) => self.set_subdivision(scene, level),
             Cmd::DeleteNow => self.run(scene, ops::delete_selection),
             Cmd::DeleteVerts => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 let verts = sel.sel_verts(&o.mesh);
                 emesh::delete_verts(o.mesh_mut(), &verts);
                 o.fix_morphs();
@@ -1208,8 +1209,8 @@ impl BuildTab {
                 Ok("delete vertices")
             }),
             Cmd::DeleteEdges => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 let edges = match sel.mode {
                     Mode::Edge => sel.edges.clone(),
                     Mode::Face => emesh::edges_of_faces(&o.mesh, &sel.faces),
@@ -1223,12 +1224,12 @@ impl BuildTab {
                 Ok("delete edges")
             }),
             Cmd::DeleteOnlyFaces => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 let faces =
                     if sel.mode == Mode::Face { sel.faces.clone() } else { emesh::faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
                 if faces.is_empty() {
-                    return Err("Select whole faces first".into());
+                    return Err(anyhow::anyhow!("Select whole faces first"));
                 }
                 emesh::delete_only_faces(o.mesh_mut(), &faces);
                 o.fix_morphs();
@@ -1265,10 +1266,10 @@ impl BuildTab {
             Cmd::WiresToCurve => self.curve_from_wires(scene),
             Cmd::Plus(tool) => self.run_plus(scene, tool),
             Cmd::SeparateMaterial => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
                 let mut made = vec![id];
                 loop {
-                    let o = s.obj(id).ok_or("Select a mesh")?;
+                    let o = s.obj(id).context("Select a mesh")?;
                     let Some(first) = o.mesh.faces.first().map(|f| f.m) else { break };
                     let Some(other) = o.mesh.faces.iter().map(|f| f.m).find(|m| *m != first) else { break };
                     let faces: HashSet<usize> = o.mesh.faces.iter().enumerate().filter(|(_, f)| f.m == other).map(|(i, _)| i).collect();
@@ -1281,15 +1282,15 @@ impl BuildTab {
                     }
                 }
                 if made.len() < 2 {
-                    return Err("This mesh uses one material".into());
+                    return Err(anyhow::anyhow!("This mesh uses one material"));
                 }
                 sel.mode = Mode::Object;
                 sel.set_objs(made, s);
                 Ok("separate by material")
             }),
             Cmd::DeleteFaces => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 let faces =
                     if sel.mode == Mode::Face { sel.faces.clone() } else { emesh::faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
                 emesh::delete_faces(o.mesh_mut(), &faces);
@@ -1489,12 +1490,12 @@ impl BuildTab {
             Cmd::SubdivideSmooth => self.run(scene, |s, sel| ops::subdivide(s, sel, true)),
             Cmd::SmoothVerts => self.mesh_op(scene, panels::MeshOp::Smooth),
             Cmd::Split => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 let faces =
                     if sel.mode == Mode::Face { sel.faces.clone() } else { emesh::faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
                 if faces.is_empty() {
-                    return Err("Select whole faces to split them off".into());
+                    return Err(anyhow::anyhow!("Select whole faces to split them off"));
                 }
                 split_faces(o.mesh_mut(), &faces);
                 o.fix_morphs();
@@ -1505,15 +1506,15 @@ impl BuildTab {
                 Ok("split")
             }),
             Cmd::Connect => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 let mut verts: Vec<u32> = sel.sel_verts(&o.mesh).into_iter().collect();
                 verts.sort_unstable();
                 if verts.len() != 2 {
-                    return Err("Select exactly two vertices on the same face".into());
+                    return Err(anyhow::anyhow!("Select exactly two vertices on the same face"));
                 }
                 if !connect(o.mesh_mut(), verts[0], verts[1]) {
-                    return Err("Those two vertices are not across the same face".into());
+                    return Err(anyhow::anyhow!("Those two vertices are not across the same face"));
                 }
                 o.fix_morphs();
                 s.touch();
@@ -1542,9 +1543,9 @@ impl BuildTab {
             }
             Cmd::MergeCursor => self.run(scene, |s, sel| {
                 ops::merge_center(s, sel, false).map(|_| ())?;
-                let id = sel.active().ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
                 let local = s.world_of(id).inverse().transform_point3(cursor);
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 if let Some(last) = o.mesh_mut().verts.last_mut() {
                     *last = local.to_array();
                 }
@@ -1564,10 +1565,10 @@ impl BuildTab {
                 self.run(scene, ops::separate);
             }
             Cmd::SeparateLoose => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
                 let mut made = vec![id];
                 loop {
-                    let o = s.obj(id).ok_or("Select a mesh")?;
+                    let o = s.obj(id).context("Select a mesh")?;
                     if o.mesh.faces.is_empty() {
                         break;
                     }
@@ -1584,7 +1585,7 @@ impl BuildTab {
                     }
                 }
                 if made.len() < 2 {
-                    return Err("This mesh is one connected piece".into());
+                    return Err(anyhow::anyhow!("This mesh is one connected piece"));
                 }
                 sel.mode = Mode::Object;
                 sel.set_objs(made, s);
@@ -1618,8 +1619,8 @@ impl BuildTab {
             Cmd::MarkSeam | Cmd::ClearSeam => {
                 let on = cmd == Cmd::MarkSeam;
                 self.run(scene, |s, sel| {
-                    let id = sel.active().ok_or("Select a mesh")?;
-                    let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                    let id = sel.active().context("Select a mesh")?;
+                    let o = s.obj_mut(id).context("Select a mesh")?;
                     let edges: HashSet<emesh::Edge> = match sel.mode {
                         Mode::Edge => sel.edges.clone(),
                         Mode::Face => emesh::edges_of_faces(&o.mesh, &sel.faces),
@@ -1629,7 +1630,7 @@ impl BuildTab {
                             .collect(),
                     };
                     if edges.is_empty() {
-                        return Err("Select edges to cut along first".into());
+                        return Err(anyhow::anyhow!("Select edges to cut along first"));
                     }
                     unwrap::mark(o.mesh_mut(), &edges, on);
                     s.touch();
@@ -1639,9 +1640,9 @@ impl BuildTab {
             Cmd::Unwrap | Cmd::LightmapPack | Cmd::UvCylinder | Cmd::UvSphere | Cmd::UvFromView => {
                 let (right, up) = (self.cam.right(), self.cam.up());
                 self.run(scene, |s, sel| {
-                    let id = sel.active().ok_or("Select a mesh")?;
+                    let id = sel.active().context("Select a mesh")?;
                     let local = s.world_of(id).inverse();
-                    let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                    let o = s.obj_mut(id).context("Select a mesh")?;
                     let faces: Vec<usize> = if sel.mode == Mode::Face && !sel.faces.is_empty() {
                         sel.faces.iter().copied().collect()
                     } else {
@@ -1650,7 +1651,7 @@ impl BuildTab {
                     let m = o.mesh_mut();
                     match cmd {
                         Cmd::Unwrap => {
-                            unwrap::unwrap(m, &faces, 0.005).map_err(String::from)?;
+                            unwrap::unwrap(m, &faces, 0.005).map_err(String::from).map_err(anyhow::Error::msg)?;
                         }
                         Cmd::LightmapPack => uv_editor::unwrap_grid(m, &faces, 0.004),
                         Cmd::UvCylinder => uv_editor::project_round(m, &faces, 0),
@@ -1763,7 +1764,7 @@ impl BuildTab {
                         self.modal_kind = GizmoMode::Translate;
                         self.grab_req = true;
                     }
-                    Err(e) => self.toast(e),
+                    Err(e) => self.toast(format!("{e:#}")),
                 }
             }
             Mode::Edge => {

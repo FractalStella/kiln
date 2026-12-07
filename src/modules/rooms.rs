@@ -2,6 +2,7 @@ use crate::{
     tabs::{Level, Tab, TabCtx, fd, notify},
     theme,
 };
+use anyhow::Context as _;
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -405,8 +406,8 @@ pub(crate) fn mesh_from_scene(
     }
     m.settle()
 }
-fn mesh_from_obj(p: &std::path::Path) -> Result<Mesh, String> {
-    let txt = std::fs::read_to_string(p).map_err(|e| e.to_string())?;
+fn mesh_from_obj(p: &std::path::Path) -> anyhow::Result<Mesh> {
+    let txt = std::fs::read_to_string(p)?;
     let dir = p.parent().map(|d| d.to_path_buf()).unwrap_or_default();
     let mut kd: HashMap<String, [u8; 3]> = HashMap::new();
     let mut v: Vec<Vec3> = vec![];
@@ -460,14 +461,14 @@ fn mesh_from_obj(p: &std::path::Path) -> Result<Mesh, String> {
     }
     Ok(m.settle())
 }
-pub(crate) fn mesh_from_file(p: &std::path::Path) -> Result<Mesh, String> {
+pub(crate) fn mesh_from_file(p: &std::path::Path) -> anyhow::Result<Mesh> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     if ext == "obj" {
         return mesh_from_obj(p);
     }
     let mut sc = crate::tabs::build::model::BuildScene::default();
     let mut sh = crate::tabs::Shared::default();
-    crate::tabs::build::import::import_file(&mut sc, &mut sh, p).map_err(|e| e.to_string())?;
+    crate::tabs::build::import::import_file(&mut sc, &mut sh, p)?;
     Ok(mesh_from_scene(&sc, &sh, None, &p.file_stem().map_or_else(|| "Mesh".into(), |s| s.to_string_lossy().to_string())))
 }
 fn placed(doc: &Doc, it: &Item) -> (Vec<([Vec3; 8], u8)>, f32) {
@@ -1110,18 +1111,17 @@ impl Rooms {
                     },
                     move |path| {
                         let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2);
-                        let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
+                        let big = image::RgbaImage::from_raw(w * 2, h * 2, px).context("render failed")?;
                         let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-                        let b = crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-                        std::fs::write(path, b).map_err(|e| e.to_string())?;
+                        let b = crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8)?;
+                        std::fs::write(path, b)?;
                         let extra = if doc.guides_file {
                             let g = guide_png(&doc, w as usize, h as usize);
                             let gp = path.with_file_name(format!(
                                 "{}_guides.png",
                                 path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string())
                             ));
-                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
-                                .map_err(|e| e.to_string())?;
+                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8)?)?;
                             format!(" and the guides to {}", gp.display())
                         } else {
                             String::new()

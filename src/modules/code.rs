@@ -84,6 +84,8 @@ pub struct Code {
     pub tree_filter: String,
     pub git_files: HashMap<PathBuf, char>,
     git_at: Option<Instant>,
+    /// The git state being read in the background (git_state runs the git program).
+    git_job: Option<std::sync::mpsc::Receiver<HashMap<PathBuf, char>>>,
     reveal: bool,
     stamps: HashMap<PathBuf, std::time::SystemTime>,
     stamp_at: Option<Instant>,
@@ -157,6 +159,7 @@ impl Code {
             tree_filter: String::new(),
             git_files: HashMap::new(),
             git_at: None,
+            git_job: None,
             reveal: false,
             stamps: HashMap::new(),
             stamp_at: None,
@@ -253,12 +256,12 @@ impl Code {
         }
     }
 
-    pub fn save(&mut self, i: usize) -> Result<(), String> {
+    pub fn save(&mut self, i: usize) -> anyhow::Result<()> {
         let Some(d) = self.docs.get_mut(i) else { return Ok(()) };
         if d.saved != d.text {
             history::keep(&d.path, &d.saved);
         }
-        crate::util::files::save_file(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&d.path, d.text.as_bytes())?;
         d.saved = d.text.clone();
         let path = d.path.clone();
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {

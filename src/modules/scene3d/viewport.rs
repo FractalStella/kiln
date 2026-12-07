@@ -2998,7 +2998,7 @@ impl BuildTab {
             }
         }
         if let Err(e) = ops::set_mode(scene, &mut self.sel, m) {
-            self.toast(e);
+            self.toast(format!("{e:#}"));
         }
         self.hover = Default::default();
     }

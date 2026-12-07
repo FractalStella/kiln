@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 
@@ -126,23 +127,23 @@ impl BuildTab {
         (!high.is_empty()).then_some((low, high))
     }
 
-    fn start_normal_bake(&mut self, scene: &BuildScene, shared: &Shared) -> Result<(), String> {
-        let (low, high) = self.bake_pair(scene).ok_or("Select the detailed model, then Shift+click the simple one")?;
-        let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING)?;
+    fn start_normal_bake(&mut self, scene: &BuildScene, shared: &Shared) -> anyhow::Result<()> {
+        let (low, high) = self.bake_pair(scene).context("Select the detailed model, then Shift+click the simple one")?;
+        let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING).map_err(anyhow::Error::msg)?;
         if let Some(why) = crate::platform::blender::ready_version().as_deref().and_then(crate::platform::blender::too_old) {
-            return Err(why);
+            return Err(anyhow::Error::msg(why));
         }
         let script =
-            crate::platform::blender::script("kiln_bake_normal.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+            crate::platform::blender::script("kiln_bake_normal.py").context("Kiln's Blender script is missing. Install Kiln again")?;
         if let Some(why) = scene.obj(low).and_then(|o| uv_problem(&o.mesh)) {
-            return Err(why.into());
+            return Err(anyhow::Error::msg(why));
         }
         let rev = scene.obj(low).map(|o| o.rev).unwrap_or_default();
         let folder = std::env::temp_dir().join(format!("kiln_bake_{}_{}", std::process::id(), model::next_gen()));
-        std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&folder)?;
         for (name, ids) in [("high.glb", high.as_slice()), ("low.glb", std::slice::from_ref(&low))] {
-            let bytes = glb::export_glb_plain(&only(scene, ids), shared).map_err(|e| e.to_string())?;
-            std::fs::write(folder.join(name), bytes).map_err(|e| e.to_string())?;
+            let bytes = glb::export_glb_plain(&only(scene, ids), shared)?;
+            std::fs::write(folder.join(name), bytes)?;
         }
         let args = vec![self.nbake.size.to_string(), self.nbake.cage.to_string(), self.nbake.reach.to_string()];
         let cancel = Arc::new(AtomicBool::new(false));
@@ -166,17 +167,19 @@ impl BuildTab {
                     ctx.request_repaint_after(std::time::Duration::from_millis(150));
                     return;
                 }
-                Err(mpsc::TryRecvError::Disconnected) => break Err("The bake stopped".into()),
+                Err(mpsc::TryRecvError::Disconnected) => break Err(anyhow::anyhow!("The bake stopped")),
             }
         };
         let (folder, low, rev) = (job.folder.clone(), job.low, job.rev);
         self.nbake.job = None;
         let picture = done.and_then(|()| {
-            image::open(folder.join("normal.png")).map(|i| i.to_rgba8()).map_err(|e| format!("The baked picture could not be read: {e}"))
+            image::open(folder.join("normal.png"))
+                .map(|i| i.to_rgba8())
+                .map_err(|e| anyhow::anyhow!("The baked picture could not be read: {e}"))
         });
         let _ = std::fs::remove_dir_all(&folder);
         match picture {
-            Err(e) => self.nbake.status = e,
+            Err(e) => self.nbake.status = format!("{e:#}"),
             Ok(_) if !scene.obj(low).is_some_and(|o| o.rev == rev) => {
                 self.nbake.status = "The simple model changed while baking, so nothing was applied. Bake again".into()
             }
@@ -261,7 +264,7 @@ impl BuildTab {
         self.nbake.open = open;
         if start {
             if let Err(e) = self.start_normal_bake(scene, shared) {
-                self.nbake.status = e;
+                self.nbake.status = format!("{e:#}");
             }
         }
     }

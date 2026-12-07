@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use eframe::egui::RichText;
 use std::sync::mpsc;
 
@@ -82,28 +83,31 @@ impl DeskUi {
                 ctx.request_repaint();
             };
             if let Err(e) = run(&project, &targets, &tell) {
-                tell(Msg::Failed(e));
+                tell(Msg::Failed(format!("{e:#}")));
             }
         });
     }
 }
 
-fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> Result<(), String> {
+fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow::Result<()> {
     for platform in targets {
         crate::csharp::check_export(project, platform, false)?;
     }
-    let (version, ready) = super::export::templates_ready();
-    if !ready && !crate::csharp::is_csharp_project(project) {
-        if version.is_none() {
-            return Err("Kiln's own engine program was not found. Reinstall Kiln".into());
-        }
-        tell(Msg::Stage("Downloading the export templates (138 MB, only the first time)".into()));
-        let stage = |l: String| tell(Msg::Stage(l));
-        let progress = |p: f32| tell(Msg::Progress(p));
-        if let Err(why) = super::export::install_kiln_templates(&stage, &progress) {
-            tell(Msg::Log(why));
-            tell(Msg::Stage("Downloading Godot's export templates instead (about 1 GB)".into()));
-            super::export::install_templates_with(&stage, &progress)?;
+    let (version, _) = super::export::templates_ready();
+    if !crate::csharp::is_csharp_project(project) {
+        let Some(version) = version else {
+            return Err(anyhow::anyhow!("Kiln's own engine program was not found. Reinstall Kiln"));
+        };
+        let mut packs: Vec<_> = targets.iter().map(|t| super::export::Pack::for_platform(t)).collect();
+        packs.dedup();
+        for pack in packs {
+            if super::export::has_pack(&version, pack) {
+                continue;
+            }
+            tell(Msg::Stage(format!("Downloading Kiln's {} export templates (only the first time)", pack.what())));
+            let stage = |l: String| tell(Msg::Stage(l));
+            let progress = |p: f32| tell(Msg::Progress(p));
+            super::export::install_pack(pack, &stage, &progress)?;
         }
     }
     for platform in targets {
@@ -112,7 +116,7 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> Result<
             Some(p) => p,
             None => {
                 super::export::add_preset(project, platform)?;
-                find().ok_or_else(|| format!("Could not set up the {platform} export"))?
+                find().with_context(|| format!("Could not set up the {platform} export"))?
             }
         };
         tell(Msg::Stage(format!("Building for {}", TARGETS.iter().find(|t| t.0 == *platform).map_or(*platform, |t| t.1))));

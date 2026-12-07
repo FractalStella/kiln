@@ -494,7 +494,7 @@ impl BuildTab {
         };
         let Some(original) = scene.obj(id).cloned() else { return };
         match voxel::retopology(&original.mesh, faces) {
-            Err(why) => self.toast(why),
+            Err(why) => self.toast(format!("{why:#}")),
             Ok(mut made) => {
                 let material = original.mesh.faces.first().and_then(|f| f.m);
                 for f in &mut made.faces {
@@ -525,7 +525,7 @@ impl BuildTab {
         };
         let Some(o) = scene.obj(id) else { return };
         match voxel::Field::of_mesh(&o.mesh, self.brush.voxel) {
-            Err(why) => self.toast(why),
+            Err(why) => self.toast(format!("{why:#}")),
             Ok(field) => {
                 let mut made = field.surface();
                 let material = o.mesh.faces.first().and_then(|f| f.m);

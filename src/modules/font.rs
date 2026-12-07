@@ -594,12 +594,12 @@ impl FontTab {
         }
         (!contours.is_empty()).then(|| ttf::Glyph { ch: c, advance: adv.round().min(60000.0) as u16, contours })
     }
-    fn build_font(&self) -> Result<Vec<u8>, String> {
+    fn build_font(&self) -> anyhow::Result<Vec<u8>> {
         use rayon::prelude::*;
         let all: Vec<(&char, &Vec<u8>)> = self.masks.iter().collect();
         let mut glyphs: Vec<ttf::Glyph> = all.par_iter().filter_map(|(c, m)| self.outline(**c, m)).collect();
         if glyphs.is_empty() {
-            return Err("Nothing to export yet: draw a character first, or import a filled-in template".into());
+            return Err(anyhow::anyhow!("Nothing to export yet: draw a character first, or import a filled-in template"));
         }
         let space = (self.doc.space + self.doc.tracking).max(0) as u16;
         for c in [' ', '\u{a0}'] {
@@ -673,7 +673,7 @@ impl FontTab {
                     bytes,
                 );
             }
-            Err(e) => notify(Level::Warn, e),
+            Err(e) => notify(Level::Warn, format!("{e:#}")),
         }
     }
     fn export_template(&mut self) {
@@ -699,7 +699,7 @@ impl FontTab {
             || crate::tabs::fd::Dialog::new().set_title("Where should the template folder go?"),
             move |chosen| {
                 let dir = chosen.join(format!("{}-template", slug(&name)));
-                std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+                std::fs::create_dir_all(&dir).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", dir.display()))?;
                 let g = sheet::grid(layout.paper, layout.cell);
                 for p in 0..layout.pages.len() {
                     let png = crate::imgfmt::png(
@@ -707,10 +707,9 @@ impl FontTab {
                         g.h,
                         &sheet::render(&layout, p, &name, &guides, faint, &labels),
                         image::ExtendedColorType::Rgb8,
-                    )
-                    .map_err(|e| e.to_string())?;
+                    )?;
                     let f = dir.join(format!("{}-template-{:02}.png", slug(&name), p + 1));
-                    std::fs::write(&f, png).map_err(|e| format!("Could not write {}: {e}", f.display()))?;
+                    std::fs::write(&f, png).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", f.display()))?;
                 }
                 Ok(format!(
                     "Saved {} template {} in one folder: {}. Print at 100% (no scaling), or draw over them in any paint program",

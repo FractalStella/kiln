@@ -142,16 +142,17 @@ impl Dictionary {
     pub fn from_list(text: &str) -> Dictionary {
         Dictionary { words: text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect(), mine: HashSet::new() }
     }
-    pub fn load(path: &Path) -> Result<Dictionary, String> {
-        let read =
-            |p: &Path| std::fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| format!("{}: {e}", p.display()));
+    pub fn load(path: &Path) -> anyhow::Result<Dictionary> {
+        let read = |p: &Path| {
+            std::fs::read(p).map(|b| String::from_utf8_lossy(&b).into_owned()).map_err(|e| anyhow::anyhow!("{}: {e}", p.display()))
+        };
         let text = read(path)?;
         let made = if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dic")) {
             Dictionary::from_hunspell(&text, &read(&path.with_extension("aff")).unwrap_or_default())
         } else {
             Dictionary::from_list(&text)
         };
-        if made.is_empty() { Err(format!("{} has no words in it", path.display())) } else { Ok(made) }
+        if made.is_empty() { Err(anyhow::anyhow!("{} has no words in it", path.display())) } else { Ok(made) }
     }
     pub fn learn(&mut self, word: &str) {
         self.mine.insert(word.to_string());

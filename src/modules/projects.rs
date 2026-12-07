@@ -59,7 +59,7 @@ struct CloneForm {
 }
 enum Msg {
     Line(String),
-    Done(Result<String, String>),
+    Done(anyhow::Result<String>),
 }
 enum After {
     None,
@@ -106,14 +106,14 @@ pub struct Projects {
     job: Option<Job>,
     log: Vec<String>,
     clone: Option<CloneForm>,
-    repos: Option<Result<Vec<net::Repo>, String>>,
-    repos_rx: Option<mpsc::Receiver<Result<Vec<net::Repo>, String>>>,
+    repos: Option<anyhow::Result<Vec<net::Repo>>>,
+    repos_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Repo>>>>,
     account: Option<String>,
     key_edit: Option<String>,
     branches: Vec<(String, bool)>,
     branch_in: String,
-    issues: Option<Result<Vec<net::Issue>, String>>,
-    issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
+    issues: Option<anyhow::Result<Vec<net::Issue>>>,
+    issues_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Issue>>>>,
     task_in: String,
     ms_in: String,
     steam_user: String,
@@ -259,7 +259,7 @@ impl Projects {
                 }
                 self.reading = Some((self.shown.clone(), rx));
                 std::thread::spawn(move || {
-                    let _ = tx.send(if history { (core::graph(&folder, 300), vec![]) } else { (vec![], net::branches(&folder)) });
+                    let _ = tx.send(if history { (core::graph(&folder, 300), vec![]) } else { (vec![], vcs::branches(&folder)) });
                     if let Some(c) = ctx {
                         c.request_repaint();
                     }
@@ -315,7 +315,12 @@ impl Projects {
             notify(Level::Error, format!("Could not open {}: {e}", p.name()));
         }
     }
-    fn spawn(&mut self, title: &str, after: After, f: impl FnOnce(&(dyn Fn(String) + Sync)) -> Result<String, String> + Send + 'static) {
+    fn spawn<E: std::fmt::Display>(
+        &mut self,
+        title: &str,
+        after: After,
+        f: impl FnOnce(&(dyn Fn(String) + Sync)) -> Result<String, E> + Send + 'static,
+    ) {
         if self.job.is_some() {
             notify(Level::Warn, "Another git task is still running. Wait for it to finish");
             return;
@@ -333,7 +338,8 @@ impl Projects {
                     c.request_repaint();
                 }
             };
-            let r = f(&log);
+            // {:#} also shows what an anyhow error was doing when it failed.
+            let r = f(&log).map_err(|e| anyhow::anyhow!("{e:#}"));
             let _ = tx.send(Msg::Done(r));
             if let Some(c) = &ctx {
                 c.request_repaint();
@@ -360,8 +366,8 @@ impl Projects {
                     self.after_ok(j.after);
                 }
                 Err(e) => {
-                    if !crate::github_login::ask_if_auth(&e) {
-                        notify(Level::Error, &e);
+                    if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
+                        notify(Level::Error, &format!("{:#}", e));
                     }
                     self.log.push(format!("Failed: {e}"));
                 }
@@ -433,7 +439,7 @@ impl Projects {
                 let login = who.trim_start_matches('@').to_string();
                 team.add(crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() });
                 crate::team::store(&team)?;
-                Ok(done)
+                Ok::<_, anyhow::Error>(done)
             });
         } else if !(close || window.should_close()) {
             self.invite = Some(name);
@@ -514,6 +520,7 @@ impl Tab for Projects {
         }
         self.poll(ui);
         self.poll_reading();
+        git_missing_note(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();
             let fresh = net::load();
@@ -1019,7 +1026,7 @@ impl Tab for Projects {
                                 ui.label(egui::RichText::new("Loading…").color(theme::BONE3));
                             }
                             Some(Err(e)) => {
-                                ui.label(egui::RichText::new(e).color(RED));
+                                ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
                             }
                             Some(Ok(v)) => {
                                 if v.is_empty() {
@@ -1198,19 +1205,19 @@ impl Tab for Projects {
                 }
                 Act::Init => match core::init_repo(&path) {
                     Ok(_) => self.refresh_selected(),
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 },
                 Act::Pull => {
-                    let (pa, tk) = (path.clone(), tok.clone());
-                    self.spawn("Pulling…", After::Refresh, move |_| net::pull(&pa, &tk));
+                    let pa = path.clone();
+                    self.spawn("Pulling…", After::Refresh, move |_| net::pull(&pa));
                 }
                 Act::Fetch => {
-                    let (pa, tk) = (path.clone(), tok.clone());
-                    self.spawn("Checking for new work…", After::Refresh, move |_| net::fetch(&pa, &tk).map(|_| "Checked".into()));
+                    let pa = path.clone();
+                    self.spawn("Checking for new work…", After::Refresh, move |_| net::fetch(&pa).map(|_| "Checked".into()));
                 }
                 Act::Push => {
-                    let (pa, tk) = (path.clone(), tok.clone());
-                    self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa, &tk));
+                    let pa = path.clone();
+                    self.spawn("Pushing…", After::Refresh, move |_| net::push(&pa));
                 }
                 Act::Publish(private) => {
                     if tok.is_empty() {
@@ -1226,13 +1233,13 @@ impl Tab for Projects {
                     Ok(_) => {
                         self.refresh_selected();
                     }
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 },
                 Act::NewBranch => {
                     let n = std::mem::take(&mut self.branch_in);
                     match net::new_branch(&path, n.trim()) {
                         Ok(_) => self.refresh_selected(),
-                        Err(e) => notify(Level::Error, e),
+                        Err(e) => notify(Level::Error, format!("{e:#}")),
                     }
                 }
                 Act::Url(u) => open_url(&u),
@@ -1280,7 +1287,7 @@ impl Tab for Projects {
                     let _ = slug;
                     let c = self.pcfg(&path);
                     match release::steam_files(Path::new(&dir), &c.steam_app, &c.steam_depot, &net::version(&path)) {
-                        Err(e) => notify(Level::Error, e),
+                        Err(e) => notify(Level::Error, format!("{e:#}")),
                         Ok(vdf) => {
                             if matches!(a, Act::SteamUp) {
                                 let u = self.steam_user.clone();
@@ -1323,6 +1330,7 @@ impl Projects {
             let (mut create, mut cancel) = (false, false);
             let err = core::valid_name(&f.name)
                 .err()
+                .map(|e| e.to_string())
                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
             egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
@@ -1339,7 +1347,7 @@ impl Projects {
                     });
                     ui.label(egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(12.0));
                     if let (Some(e), false) = (&err, f.name.is_empty()) {
-                        ui.label(egui::RichText::new(e).color(RED));
+                        ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
                     }
                     ui.horizontal(|ui| {
                         crate::theme::enabled_group(ui, err.is_none(), "Fix the problem shown above first", |ui| {
@@ -1363,7 +1371,7 @@ impl Projects {
                         self.new = None;
                         self.refresh();
                     }
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             } else if cancel {
                 self.new = None;
@@ -1391,7 +1399,7 @@ impl Projects {
                             ui.label(egui::RichText::new("Loading your repositories…").color(theme::BONE3));
                         }
                         Some(Err(e)) => {
-                            ui.label(egui::RichText::new(e).color(RED));
+                            ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
                         }
                         Some(Ok(v)) => {
                             egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
@@ -1433,6 +1441,7 @@ impl Projects {
                         } else {
                             core::valid_name(&f.name)
                                 .err()
+                                .map(|e| e.to_string())
                                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()))
                         };
                         if let Some(e) = &err {
@@ -1463,11 +1472,9 @@ impl Projects {
                 });
             if go {
                 if let Some(f) = &self.clone {
-                    let (url, dest, tok) = (f.url.clone(), self.root.join(&f.name), self.cfg.token.clone());
+                    let (url, dest) = (f.url.clone(), self.root.join(&f.name));
                     let d2 = dest.clone();
-                    self.spawn("Cloning…", After::Cloned(d2), move |log| {
-                        net::clone_logged(&url, &dest, &tok, log).map(|_| "Cloned".into())
-                    });
+                    self.spawn("Cloning…", After::Cloned(d2), move |log| net::clone_logged(&url, &dest, log).map(|_| "Cloned".into()));
                 }
             } else if cancel {
                 self.clone = None;
@@ -1538,3 +1545,45 @@ impl Projects {
 #[cfg(test)]
 #[path = "../../tests/unit/modules/projects/buttons.rs"]
 mod buttons;
+
+/// Shown while git cannot be used: how to install it on Linux, a download button on Windows.
+fn git_missing_note(ui: &mut egui::Ui) {
+    use crate::forge_ui::{Tone, callout};
+    use crate::platform::git::{self, State};
+    match git::state() {
+        State::Ready(_) => {}
+        State::Checking => {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        State::Missing => {
+            callout(ui, Tone::Gold, git::install_hint());
+            if git::CAN_DOWNLOAD {
+                let tip = format!("MinGit {} from GitHub (git-for-windows), about 50 MB", git::MINGIT_VERSION);
+                if theme::btn(ui, "Download git").on_hover_text(tip).clicked() {
+                    git::download(ui.ctx());
+                }
+            } else {
+                theme::row(ui, |ui| {
+                    if let Some(command) = git::install_command() {
+                        ui.label(egui::RichText::new(command).monospace());
+                        if theme::btn(ui, "Copy").clicked() {
+                            ui.ctx().copy_text(command.to_string());
+                        }
+                    }
+                    if theme::btn(ui, "Check again").clicked() {
+                        git::check_again();
+                    }
+                });
+            }
+        }
+        State::Downloading(done) => {
+            ui.add(egui::ProgressBar::new(done).text("Downloading git…"));
+        }
+        State::Failed(why) => {
+            callout(ui, Tone::Rust, &why);
+            if theme::btn(ui, "Download git again").clicked() {
+                git::download(ui.ctx());
+            }
+        }
+    }
+}

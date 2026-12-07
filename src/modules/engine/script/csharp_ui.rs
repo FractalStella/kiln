@@ -382,18 +382,18 @@ pub(super) fn preview(class: &str, base: &str, template: u8) -> String {
     text_for(class, base, template)
 }
 
-pub(super) fn add_script(project: &Path, dir: &Path, name: &str, template: u8, base: &str) -> Result<PathBuf, String> {
+pub(super) fn add_script(project: &Path, dir: &Path, name: &str, template: u8, base: &str) -> anyhow::Result<PathBuf> {
     let stem = csharp::identifier(name);
     if name.trim().is_empty() {
-        return Err("Enter a script name".into());
+        return Err(anyhow::anyhow!("Enter a script name"));
     }
     let source = dir.join(format!("{stem}.cs"));
     if source.exists() {
-        return Err("A script with that name already exists".into());
+        return Err(anyhow::anyhow!("A script with that name already exists"));
     }
     csharp::ensure_project(project)?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    std::fs::write(&source, text_for(&stem, base, template)).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(&source, text_for(&stem, base, template))?;
     super::scripts::ensure_uid(&source);
     Ok(source)
 }

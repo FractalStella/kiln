@@ -76,7 +76,7 @@ pub struct RefBoard {
     on_top: bool,
     editing: Option<u32>,
     todo: Vec<&'static str>,
-    loading: Vec<std::sync::mpsc::Receiver<Result<Fetched, String>>>,
+    loading: Vec<std::sync::mpsc::Receiver<anyhow::Result<Fetched>>>,
 }
 type Fetched = (u32, u32, Vec<u8>, Vec<u8>);
 #[derive(Debug, PartialEq)]
@@ -124,11 +124,11 @@ fn picture_link(text: &str) -> Option<Link> {
     (path.is_absolute() && path.is_file()).then_some(Link::File(path))
 }
 
-fn decoded(bytes: Vec<u8>) -> Result<Fetched, String> {
+fn decoded(bytes: Vec<u8>) -> anyhow::Result<Fetched> {
     let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes) else {
-        return Err("That link is not a picture Kiln can read. On a web page, use Copy Image rather than Copy Link".into());
+        return Err(anyhow::anyhow!("That link is not a picture Kiln can read. On a web page, use Copy Image rather than Copy Link"));
     };
-    let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+    let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8)?;
     Ok((w, h, px, png))
 }
 pub fn new() -> Box<dyn Tab> {
@@ -182,7 +182,7 @@ impl RefBoard {
     }
     fn add_pur(&mut self, p: &std::path::Path) -> bool {
         use rayon::prelude::*;
-        let board = match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| pur::read(&b, p.parent())) {
+        let board = match std::fs::read(p).map_err(anyhow::Error::from).and_then(|b| pur::read(&b, p.parent())) {
             Ok(b) => b,
             Err(e) => {
                 notify(Level::Warn, format!("{}: {e}", p.display()));
@@ -314,7 +314,7 @@ impl RefBoard {
             }
             Some(Link::Data(data)) => match decoded(crate::tabs::dialogue::unb64(data.trim())) {
                 Ok((w, h, px, png)) => self.add_picture(w, h, px, png),
-                Err(e) => notify(Level::Warn, e),
+                Err(e) => notify(Level::Warn, format!("{e:#}")),
             },
             Some(Link::Web(url)) => {
                 notify(Level::Info, "Fetching the picture…");
@@ -323,7 +323,7 @@ impl RefBoard {
                         .header("User-Agent", "Mozilla/5.0 Kiln")
                         .call()
                         .and_then(|mut r| r.body_mut().with_config().limit(40 << 20).read_to_vec())
-                        .map_err(|e| format!("Could not fetch that link: {e}"))
+                        .map_err(|e| anyhow::anyhow!("Could not fetch that link: {e}"))
                         .and_then(decoded);
                     let _ = tx.send(got);
                     if let Some(c) = wake {
@@ -351,7 +351,7 @@ impl RefBoard {
         for result in done {
             match result {
                 Ok((w, h, px, png)) => self.add_picture(w, h, px, png),
-                Err(e) => notify(Level::Warn, e),
+                Err(e) => notify(Level::Warn, format!("{e:#}")),
             }
         }
     }

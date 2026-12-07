@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 
 pub(super) const FIGS: [&str; 5] = ["Wooden mannequin", "Woman", "Man", "Stylised woman (rigged)", "Stylised man (rigged)"];
 
@@ -1031,7 +1032,7 @@ pub(super) fn figure_needs_blender(p: &std::path::Path) -> bool {
     }
 }
 
-pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
+pub(super) fn import_figure(p: &std::path::Path) -> anyhow::Result<(Rig, u64)> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     let mut tmp = None;
     let name = p.file_stem().map_or_else(|| "Figure".into(), |s| s.to_string_lossy().to_string());
@@ -1041,14 +1042,14 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
         out
     } else if matches!(ext.as_str(), "fbx" | "blend" | "dae") {
         let out = std::env::temp_dir().join(format!("kiln_figure_{}.glb", std::process::id()));
-        let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING)?;
-        let script = crate::platform::blender::script("kiln_figure.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+        let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING).map_err(anyhow::Error::msg)?;
+        let script = crate::platform::blender::script("kiln_figure.py").context("Kiln's Blender script is missing. Install Kiln again")?;
         let mut cmd = crate::quiet_command::quiet_command(program);
         cmd.args(["-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python"]);
         cmd.arg(script).arg("--").arg(p).arg(&out);
-        let ran = cmd.output().map_err(|e| format!("Blender did not start: {e}"))?;
+        let ran = cmd.output().map_err(|e| anyhow::anyhow!("Blender did not start: {e}"))?;
         if !out.exists() {
-            return Err(format!("Blender couldn't convert {}: {}", p.display(), crate::platform::blender::why(&ran)));
+            return Err(anyhow::anyhow!("Blender couldn't convert {}: {}", p.display(), crate::platform::blender::why(&ran)));
         }
         tmp = Some(out.clone());
         out
@@ -1068,7 +1069,7 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
     let rig = if matches!(src.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("glb" | "gltf" | "vrm")) {
         let mut sc = crate::tabs::build::model::BuildScene::default();
         let mut sh = crate::tabs::Shared::default();
-        let r = crate::tabs::build::import::import_file(&mut sc, &mut sh, &src).map_err(|e| e.to_string());
+        let r = crate::tabs::build::import::import_file(&mut sc, &mut sh, &src);
         if let Some(t) = &tmp {
             let _ = std::fs::remove_file(t);
         }
@@ -1078,13 +1079,13 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
             None => {
                 let m = rooms::mesh_from_scene(&sc, &sh, None, &name);
                 let (v, t, c) = weld(&m);
-                fit_rig(v, t, c, name.clone()).ok_or(NO_FIT)?
+                fit_rig(v, t, c, name.clone()).ok_or(NO_FIT).map_err(anyhow::Error::msg)?
             }
         }
     } else {
         let m = rooms::mesh_from_file(&src)?;
         let (v, t, c) = weld(&m);
-        fit_rig(v, t, c, name.clone()).ok_or(NO_FIT)?
+        fit_rig(v, t, c, name.clone()).ok_or(NO_FIT).map_err(anyhow::Error::msg)?
     };
     let mut rig = rig;
     if matches!(ext.as_str(), "vrm" | "glb")
@@ -1093,7 +1094,7 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
         let points: Vec<[f32; 3]> = rig.v.clone();
         rig.shapes = crate::import::vrm::fit_shapes(&crate::import::vrm::shapes(&bytes), &points);
     }
-    let key = register(&rig).ok_or(NO_FIT)?;
+    let key = register(&rig).ok_or(NO_FIT).map_err(anyhow::Error::msg)?;
     Ok((rig, key))
 }
 

@@ -33,17 +33,16 @@ fn presets_pack_dialogue_files() {
     assert!(preset_text(0, "Linux", "builds/linux/game.x86_64").contains("include_filter=\"*.kdlg\""));
 }
 #[test]
-fn versions_and_urls() {
+fn versions() {
     assert_eq!(template_version("4.7.2.stable.official.abcdef\n").as_deref(), Some("4.7.2.stable"));
     assert_eq!(template_version("4.7.stable.custom_build.5b4e").as_deref(), Some("4.7.stable"));
-    assert_eq!(
-        template_url("4.7.2.stable").unwrap(),
-        "https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz"
-    );
-    assert_eq!(
-        template_url("4.7.stable").unwrap(),
-        "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz"
-    );
+}
+#[test]
+fn each_platform_needs_its_pack() {
+    assert_eq!(Pack::for_platform("Web"), Pack::Web);
+    assert_eq!(Pack::for_platform("Android"), Pack::Android);
+    assert_eq!(Pack::for_platform("Linux"), Pack::Desktop);
+    assert_eq!(Pack::for_platform("Windows Desktop"), Pack::Desktop);
 }
 #[test]
 fn presets_are_added_once_and_numbered() {
@@ -97,7 +96,7 @@ fn kiln_templates_unpack_without_writing_through_hard_links() {
 #[ignore]
 fn net_kiln_templates_download_and_export_a_game_that_runs() {
     let d = std::path::PathBuf::from(std::env::var("KILN_NET_DIR").expect("KILN_NET_DIR"));
-    let said = super::install_kiln_templates(&|l| eprintln!("{l}"), &|_| {}).unwrap();
+    let said = super::install_pack(super::Pack::Desktop, &|l| eprintln!("{l}"), &|_| {}).unwrap();
     eprintln!("{said}");
     let proj = d.join("game");
     std::fs::create_dir_all(&proj).unwrap();

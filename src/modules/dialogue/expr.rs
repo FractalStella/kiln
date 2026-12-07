@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::fmt::Write;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,7 +77,7 @@ enum Tok {
     Op(&'static str),
 }
 
-fn lex(src: &str) -> Result<Vec<Tok>, String> {
+fn lex(src: &str) -> anyhow::Result<Vec<Tok>> {
     let c: Vec<char> = src.chars().collect();
     let mut i = 0;
     let mut out = vec![];
@@ -107,9 +108,9 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             }
             let t: String = c[s..i].iter().collect();
             out.push(Tok::Num(if float {
-                V::Float(t.parse().map_err(|_| format!("bad number {t}"))?)
+                V::Float(t.parse().map_err(|_| anyhow::anyhow!("bad number {t}"))?)
             } else {
-                t.parse::<i64>().map(V::Int).or_else(|_| t.parse::<f64>().map(V::Float)).map_err(|_| format!("bad number {t}"))?
+                t.parse::<i64>().map(V::Int).or_else(|_| t.parse::<f64>().map(V::Float)).map_err(|_| anyhow::anyhow!("bad number {t}"))?
             }));
             continue;
         }
@@ -118,13 +119,13 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             i += 1;
             let mut s = String::new();
             loop {
-                let Some(&d) = c.get(i) else { return Err("unterminated string".into()) };
+                let Some(&d) = c.get(i) else { return Err(anyhow::anyhow!("unterminated string")) };
                 i += 1;
                 if d == q {
                     break;
                 }
                 if d == '\\' {
-                    let Some(&e) = c.get(i) else { return Err("unterminated string".into()) };
+                    let Some(&e) = c.get(i) else { return Err(anyhow::anyhow!("unterminated string")) };
                     i += 1;
                     s.push(match e {
                         'n' => '\n',
@@ -173,7 +174,7 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             '<' => "<",
             '>' => ">",
             '!' => "!",
-            _ => return Err(format!("unexpected '{ch}'")),
+            _ => return Err(anyhow::anyhow!("unexpected '{ch}'")),
         };
         out.push(Tok::Op(o));
         i += 1;
@@ -215,7 +216,7 @@ impl P {
             false
         }
     }
-    fn or(&mut self) -> Result<Ex, String> {
+    fn or(&mut self) -> anyhow::Result<Ex> {
         let mut l = self.and()?;
         while self.eat_op("||") || self.eat_word("or") {
             let r = self.and()?;
@@ -223,7 +224,7 @@ impl P {
         }
         Ok(l)
     }
-    fn and(&mut self) -> Result<Ex, String> {
+    fn and(&mut self) -> anyhow::Result<Ex> {
         let mut l = self.not()?;
         while self.eat_op("&&") || self.eat_word("and") {
             let r = self.not()?;
@@ -231,13 +232,13 @@ impl P {
         }
         Ok(l)
     }
-    fn not(&mut self) -> Result<Ex, String> {
+    fn not(&mut self) -> anyhow::Result<Ex> {
         if self.eat_op("!") || self.eat_word("not") {
             return Ok(Ex::Not(self.not()?.into()));
         }
         self.cmp()
     }
-    fn cmp(&mut self) -> Result<Ex, String> {
+    fn cmp(&mut self) -> anyhow::Result<Ex> {
         let mut l = self.add()?;
         loop {
             let mut hit = None;
@@ -253,7 +254,7 @@ impl P {
         }
         Ok(l)
     }
-    fn add(&mut self) -> Result<Ex, String> {
+    fn add(&mut self) -> anyhow::Result<Ex> {
         let mut l = self.mul()?;
         loop {
             let o = if self.eat_op("+") {
@@ -268,7 +269,7 @@ impl P {
         }
         Ok(l)
     }
-    fn mul(&mut self) -> Result<Ex, String> {
+    fn mul(&mut self) -> anyhow::Result<Ex> {
         let mut l = self.unary()?;
         loop {
             let o = if self.eat_op("*") {
@@ -285,7 +286,7 @@ impl P {
         }
         Ok(l)
     }
-    fn unary(&mut self) -> Result<Ex, String> {
+    fn unary(&mut self) -> anyhow::Result<Ex> {
         if self.eat_op("-") {
             return Ok(Ex::Neg(self.unary()?.into()));
         }
@@ -297,8 +298,8 @@ impl P {
         }
         self.primary()
     }
-    fn primary(&mut self) -> Result<Ex, String> {
-        let t = self.t.get(self.i).cloned().ok_or("unexpected end of expression")?;
+    fn primary(&mut self) -> anyhow::Result<Ex> {
+        let t = self.t.get(self.i).cloned().context("unexpected end of expression")?;
         self.i += 1;
         match t {
             Tok::Num(v) => Ok(Ex::Lit(v)),
@@ -316,7 +317,7 @@ impl P {
                                 break;
                             }
                             if !self.eat_op(",") {
-                                return Err("expected ',' or ')'".into());
+                                return Err(anyhow::anyhow!("expected ',' or ')'"));
                             }
                         }
                     }
@@ -327,27 +328,27 @@ impl P {
             Tok::Op("(") => {
                 let e = self.or()?;
                 if !self.eat_op(")") {
-                    return Err("missing ')'".into());
+                    return Err(anyhow::anyhow!("missing ')'"));
                 }
                 Ok(e)
             }
-            Tok::Op(o) => Err(format!("unexpected '{o}'")),
+            Tok::Op(o) => Err(anyhow::anyhow!("unexpected '{o}'")),
         }
     }
 }
 
-pub fn parse(src: &str) -> Result<Ex, String> {
+pub fn parse(src: &str) -> anyhow::Result<Ex> {
     if src.trim().is_empty() {
-        return Err("empty".into());
+        return Err(anyhow::anyhow!("empty"));
     }
     let mut p = P { t: lex(src)?, i: 0 };
     let e = p.or()?;
     if let Some(t) = p.peek() {
         return Err(match t {
-            Tok::Id(s) => format!("unexpected '{s}'"),
-            Tok::Op(o) => format!("unexpected '{o}'"),
-            Tok::Num(_) => "unexpected number".into(),
-            Tok::Str(_) => "unexpected string".into(),
+            Tok::Id(s) => anyhow::anyhow!("unexpected '{s}'"),
+            Tok::Op(o) => anyhow::anyhow!("unexpected '{o}'"),
+            Tok::Num(_) => anyhow::anyhow!("unexpected number"),
+            Tok::Str(_) => anyhow::anyhow!("unexpected string"),
         });
     }
     Ok(e)
@@ -378,7 +379,7 @@ fn walk(e: &Ex, names: &[String], bad: &mut Option<String>) {
 }
 pub fn check(src: &str, names: &[String]) -> String {
     match parse(src) {
-        Err(e) => e,
+        Err(e) => format!("{e:#}"),
         Ok(ex) => {
             let mut bad = None;
             walk(&ex, names, &mut bad);
@@ -393,7 +394,7 @@ pub fn check_typed(src: &str, vars: &Vars) -> String {
         return m;
     }
     match eval(src, vars) {
-        Err(e) if e.contains(GODOT) => e,
+        Err(e) if e.to_string().contains(GODOT) => format!("{e:#}"),
         _ => String::new(),
     }
 }
@@ -408,7 +409,7 @@ fn kind(v: &V) -> &'static str {
     }
 }
 
-pub fn add(a: &V, b: &V) -> Result<V, String> {
+pub fn add(a: &V, b: &V) -> anyhow::Result<V> {
     Ok(match (a, b) {
         (V::Str(x), V::Str(y)) => {
             let mut s = x.clone();
@@ -416,29 +417,29 @@ pub fn add(a: &V, b: &V) -> Result<V, String> {
             V::Str(s)
         }
         (V::Str(_), _) | (_, V::Str(_)) => {
-            return Err(format!(
+            return Err(anyhow::anyhow!(
                 "cannot add {} and {} {GODOT}: wrap the other one in str(), e.g. \"Gold: \" + str(gold)",
                 kind(a),
                 kind(b)
             ));
         }
-        (V::Int(x), V::Int(y)) => V::Int(x.checked_add(*y).ok_or("integer overflow")?),
+        (V::Int(x), V::Int(y)) => V::Int(x.checked_add(*y).context("integer overflow")?),
         _ if a.is_num() && b.is_num() => V::Float(a.num().unwrap() + b.num().unwrap()),
-        _ => return Err(format!("cannot add {} and {} {GODOT}: use int() to turn a bool into a number", kind(a), kind(b))),
+        _ => return Err(anyhow::anyhow!("cannot add {} and {} {GODOT}: use int() to turn a bool into a number", kind(a), kind(b))),
     })
 }
-pub fn sub(a: &V, b: &V) -> Result<V, String> {
+pub fn sub(a: &V, b: &V) -> anyhow::Result<V> {
     Ok(match (a, b) {
-        (V::Int(x), V::Int(y)) => V::Int(x.checked_sub(*y).ok_or("integer overflow")?),
+        (V::Int(x), V::Int(y)) => V::Int(x.checked_sub(*y).context("integer overflow")?),
         _ if a.is_num() && b.is_num() => V::Float(a.num().unwrap() - b.num().unwrap()),
-        _ => return Err(format!("cannot subtract {} and {} {GODOT}", kind(a), kind(b))),
+        _ => return Err(anyhow::anyhow!("cannot subtract {} and {} {GODOT}", kind(a), kind(b))),
     })
 }
-fn eq_ok(a: &V, b: &V) -> Result<(), String> {
+fn eq_ok(a: &V, b: &V) -> anyhow::Result<()> {
     if matches!(a, V::Null) || matches!(b, V::Null) || kind(a) == kind(b) {
         return Ok(());
     }
-    Err(format!("cannot compare {} with {} {GODOT}: convert one side first, e.g. str(x), int(x) or x == true", kind(a), kind(b)))
+    Err(anyhow::anyhow!("cannot compare {} with {} {GODOT}: convert one side first, e.g. str(x), int(x) or x == true", kind(a), kind(b)))
 }
 fn eq(a: &V, b: &V) -> bool {
     match (a, b) {
@@ -451,26 +452,26 @@ fn eq(a: &V, b: &V) -> bool {
         },
     }
 }
-fn bin(op: &str, a: V, b: V) -> Result<V, String> {
-    let nums = |a: &V, b: &V| -> Result<(f64, f64), String> {
+fn bin(op: &str, a: V, b: V) -> anyhow::Result<V> {
+    let nums = |a: &V, b: &V| -> anyhow::Result<(f64, f64)> {
         if a.is_num() && b.is_num() {
             Ok((a.num().unwrap(), b.num().unwrap()))
         } else {
-            Err(format!("'{op}' needs numbers, got {} and {} {GODOT}", kind(a), kind(b)))
+            Err(anyhow::anyhow!("'{op}' needs numbers, got {} and {} {GODOT}", kind(a), kind(b)))
         }
     };
     Ok(match op {
         "+" => add(&a, &b)?,
         "-" => sub(&a, &b)?,
         "*" => match (&a, &b) {
-            (V::Int(x), V::Int(y)) => V::Int(x.checked_mul(*y).ok_or("integer overflow")?),
+            (V::Int(x), V::Int(y)) => V::Int(x.checked_mul(*y).context("integer overflow")?),
             _ => {
                 let (x, y) = nums(&a, &b)?;
                 V::Float(x * y)
             }
         },
         "/" => match (&a, &b) {
-            (V::Int(_), V::Int(0)) => return Err("division by zero".into()),
+            (V::Int(_), V::Int(0)) => return Err(anyhow::anyhow!("division by zero")),
             (V::Int(x), V::Int(y)) => V::Int(x / y),
             _ => {
                 let (x, y) = nums(&a, &b)?;
@@ -478,9 +479,9 @@ fn bin(op: &str, a: V, b: V) -> Result<V, String> {
             }
         },
         "%" => match (&a, &b) {
-            (V::Int(_), V::Int(0)) => return Err("division by zero".into()),
+            (V::Int(_), V::Int(0)) => return Err(anyhow::anyhow!("division by zero")),
             (V::Int(x), V::Int(y)) => V::Int(x % y),
-            _ => return Err(format!("'%' needs two whole numbers {GODOT}: use int() on both sides")),
+            _ => return Err(anyhow::anyhow!("'%' needs two whole numbers {GODOT}: use int() on both sides")),
         },
         "==" => {
             eq_ok(&a, &b)?;
@@ -512,12 +513,12 @@ fn bin(op: &str, a: V, b: V) -> Result<V, String> {
                 _ => ord >= 0.0,
             })
         }
-        _ => return Err(format!("bad operator {op}")),
+        _ => return Err(anyhow::anyhow!("bad operator {op}")),
     })
 }
-fn call(f: &str, a: &[V]) -> Result<V, String> {
-    let n = |i: usize| -> Result<f64, String> {
-        a.get(i).filter(|v| v.is_num()).and_then(|v| v.num()).ok_or_else(|| format!("{f}() needs a number argument {GODOT}"))
+fn call(f: &str, a: &[V]) -> anyhow::Result<V> {
+    let n = |i: usize| -> anyhow::Result<f64> {
+        a.get(i).filter(|v| v.is_num()).and_then(|v| v.num()).with_context(|| format!("{f}() needs a number argument {GODOT}"))
     };
     let keep_int = a.iter().all(|v| matches!(v, V::Int(_)));
     let wrap = |x: f64| if keep_int { V::Int(x as i64) } else { V::Float(x) };
@@ -540,18 +541,18 @@ fn call(f: &str, a: &[V]) -> Result<V, String> {
             _ => V::Float(n(0)?),
         },
         "str" => V::Str(a.first().map(|v| v.display()).unwrap_or_default()),
-        "len" => return Err(NO_LEN.into()),
-        _ => return Err(format!("unknown function '{f}'")),
+        "len" => return Err(anyhow::anyhow!(NO_LEN)),
+        _ => return Err(anyhow::anyhow!("unknown function '{f}'")),
     })
 }
-pub fn eval_ex(e: &Ex, vars: &Vars) -> Result<V, String> {
+pub fn eval_ex(e: &Ex, vars: &Vars) -> anyhow::Result<V> {
     Ok(match e {
         Ex::Lit(v) => v.clone(),
-        Ex::Var(n) => vars.get(n).cloned().ok_or_else(|| format!("unknown variable '{n}'"))?,
+        Ex::Var(n) => vars.get(n).cloned().with_context(|| format!("unknown variable '{n}'"))?,
         Ex::Neg(a) => match eval_ex(a, vars)? {
             V::Int(i) => V::Int(-i),
             V::Float(f) => V::Float(-f),
-            o => return Err(format!("cannot negate {} {GODOT}", kind(&o))),
+            o => return Err(anyhow::anyhow!("cannot negate {} {GODOT}", kind(&o))),
         },
         Ex::Not(a) => V::Bool(!eval_ex(a, vars)?.truthy()),
         Ex::Bin("&&", a, b) => {
@@ -564,12 +565,12 @@ pub fn eval_ex(e: &Ex, vars: &Vars) -> Result<V, String> {
         }
         Ex::Bin(op, a, b) => bin(op, eval_ex(a, vars)?, eval_ex(b, vars)?)?,
         Ex::Call(f, a) => {
-            let args: Result<Vec<V>, String> = a.iter().map(|x| eval_ex(x, vars)).collect();
+            let args: anyhow::Result<Vec<V>> = a.iter().map(|x| eval_ex(x, vars)).collect();
             call(f, &args?)?
         }
     })
 }
-pub fn eval(src: &str, vars: &Vars) -> Result<V, String> {
+pub fn eval(src: &str, vars: &Vars) -> anyhow::Result<V> {
     eval_ex(&parse(src)?, vars)
 }
 

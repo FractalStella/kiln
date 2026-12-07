@@ -17,7 +17,7 @@ Two layers only.
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
 - UI widgets live in `src/ui/theme/` and `src/ui/forge_ui.rs`: use them, never build a new one for the same thing.
 - Split the biggest source files while reworking each module, so a search or a read costs less.
-- Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/projects/kiln_merge.rs (3-way). Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
+- Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/projects/kiln_merge.rs (3-way), also run as git's merge driver (`kiln --git-merge-driver`), so command-line merges use it. Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
 - Node editors (2026-12-02): src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
 
 ## Editions
@@ -60,7 +60,7 @@ Two layers only.
 | `audio/` | sound synthesis |
 | `lang/` | the Ember language and script checking |
 | `services/` | the `--serve` server, optional C# |
-| `platform/` | operating system and network: commands, secrets, updates, ffmpeg |
+| `platform/` | operating system and network: commands, git, secrets, updates, ffmpeg |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
 ## Target tree

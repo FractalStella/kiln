@@ -42,7 +42,7 @@ fn blender_bakes_a_real_normal_map() {
             _ => None,
         })
         .unwrap();
-    assert_eq!(done, Ok(()));
+    assert!(done.is_ok(), "{done:?}");
     let picture = image::open(folder.join("normal.png")).unwrap().to_rgb8();
     let tilted = picture.pixels().filter(|p| (p[0] as i32 - 128).abs() > 20 || (p[1] as i32 - 128).abs() > 20).count();
     let _ = std::fs::remove_dir_all(&folder);

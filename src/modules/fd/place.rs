@@ -103,15 +103,15 @@ pub fn relative(project: &Path, folder: &Path) -> Option<String> {
     Some(rest.to_string_lossy().replace('\\', "/").trim_matches('/').to_string())
 }
 
-pub fn inside(project: &Path, folder: &str) -> Result<PathBuf, String> {
+pub fn inside(project: &Path, folder: &str) -> anyhow::Result<PathBuf> {
     let folder = folder.trim().replace('\\', "/");
     if folder.starts_with('/') || folder.contains(':') {
-        return Err("Type a folder inside the project. For a folder somewhere else, use Somewhere else".into());
+        return Err(anyhow::anyhow!("Type a folder inside the project. For a folder somewhere else, use Somewhere else"));
     }
     let mut out = project.to_path_buf();
     for part in folder.split('/').filter(|p| !p.is_empty() && *p != ".") {
         if part == ".." {
-            return Err("The folder has to stay inside the project".into());
+            return Err(anyhow::anyhow!("The folder has to stay inside the project"));
         }
         out.push(part);
     }
@@ -126,14 +126,14 @@ pub fn with_extension(name: &str, extensions: &[String]) -> String {
     }
 }
 
-pub fn target(ask: &Ask, folder: &str, name: &str) -> Result<PathBuf, String> {
+pub fn target(ask: &Ask, folder: &str, name: &str) -> anyhow::Result<PathBuf> {
     let dir = inside(&ask.project, folder)?;
     if ask.folder_only {
         return Ok(dir);
     }
     let name = name.trim();
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\']) {
-        return Err("Give the file a name without slashes".into());
+        return Err(anyhow::anyhow!("Give the file a name without slashes"));
     }
     Ok(dir.join(with_extension(name, &ask.extensions)))
 }
@@ -280,7 +280,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         let (exists, full) = match &made {
             Ok(path) => (!ask.folder_only && path.exists(), Some(path.clone())),
             Err(why) => {
-                ui.add(egui::Label::new(RichText::new(why).color(theme::WARN)).wrap());
+                ui.add(egui::Label::new(RichText::new(format!("{why:#}")).color(theme::WARN)).wrap());
                 (false, None)
             }
         };
@@ -341,7 +341,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                         let path = target(&ask, "", &form.name).ok().and_then(|p| p.file_name().map(|n| stage.join(n)));
                         answer = Some(Answer::Library(if ask.folder_only { stage } else { path.unwrap_or(stage) }));
                     }
-                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
                 }
             }
             if crate::theme::btn(ui, "Export to computer…").on_hover_text("Pick any place on this computer").clicked() {

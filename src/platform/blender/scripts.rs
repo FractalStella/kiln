@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::io::{Read, Seek};
 use std::path::Path;
 
@@ -8,32 +9,32 @@ pub fn url_for(version: &str) -> String {
     format!("https://github.com/{}/releases/download/v{version}/{ASSET}", crate::update::REPO)
 }
 
-pub fn unpack(zip: impl Read + Seek, into: &Path) -> Result<usize, String> {
-    let mut archive = zip::ZipArchive::new(zip).map_err(|e| format!("the Blender scripts archive is damaged ({e})"))?;
+pub fn unpack(zip: impl Read + Seek, into: &Path) -> anyhow::Result<usize> {
+    let mut archive = zip::ZipArchive::new(zip).map_err(|e| anyhow::anyhow!("the Blender scripts archive is damaged ({e})"))?;
     let mut files = Vec::new();
     for i in 0..archive.len() {
-        let entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let entry = archive.by_index(i)?;
         let Some(name) = entry.enclosed_name().and_then(|p| p.file_name().map(|n| n.to_os_string())) else { continue };
         if entry.is_dir() {
             continue;
         }
         let mut data = Vec::new();
-        entry.take(MOST).read_to_end(&mut data).map_err(|e| e.to_string())?;
+        entry.take(MOST).read_to_end(&mut data)?;
         files.push((name, data));
     }
     if !files.iter().any(|(n, _)| Path::new(n).extension().is_some_and(|e| e == "py")) {
-        return Err("the Blender scripts archive holds no scripts".into());
+        return Err(anyhow::anyhow!("the Blender scripts archive holds no scripts"));
     }
-    std::fs::create_dir_all(into).map_err(|e| format!("cannot make {} ({e})", into.display()))?;
+    std::fs::create_dir_all(into).map_err(|e| anyhow::anyhow!("cannot make {} ({e})", into.display()))?;
     for (name, data) in &files {
-        std::fs::write(into.join(name), data).map_err(|e| format!("cannot write the Blender scripts ({e})"))?;
+        std::fs::write(into.join(name), data).map_err(|e| anyhow::anyhow!("cannot write the Blender scripts ({e})"))?;
     }
     Ok(files.len())
 }
 
-pub fn fetch(url: &str) -> Result<(), String> {
-    let mut resp = ureq::get(url).header("User-Agent", "kiln-updater").call().map_err(|e| format!("Blender scripts: {e}"))?;
-    let data = resp.body_mut().with_config().limit(MOST).read_to_vec().map_err(|e| format!("Blender scripts: {e}"))?;
-    let folder = crate::shell::data_dir(true).ok_or("there is no Kiln data folder")?.join("blender");
+pub fn fetch(url: &str) -> anyhow::Result<()> {
+    let mut resp = ureq::get(url).header("User-Agent", "kiln-updater").call().map_err(|e| anyhow::anyhow!("Blender scripts: {e}"))?;
+    let data = resp.body_mut().with_config().limit(MOST).read_to_vec().map_err(|e| anyhow::anyhow!("Blender scripts: {e}"))?;
+    let folder = crate::shell::data_dir(true).context("there is no Kiln data folder")?.join("blender");
     unpack(std::io::Cursor::new(data), &folder).map(|_| ())
 }

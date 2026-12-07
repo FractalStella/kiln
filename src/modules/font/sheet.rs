@@ -1,5 +1,6 @@
 use super::{CELL, chars};
 use ab_glyph::{Font, ScaleFont};
+use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
 
 pub const PAPERS: [(&str, u32, u32); 2] = [("A4", 2480, 3508), ("US Letter", 2550, 3300)];
@@ -363,18 +364,20 @@ struct Lined<'a> {
     hgt: f32,
 }
 impl<'a> Lined<'a> {
-    fn new(gray: &'a Gray, paper: u8) -> Result<Lined<'a>, String> {
+    fn new(gray: &'a Gray, paper: u8) -> anyhow::Result<Lined<'a>> {
         let g = grid(paper, BOXES[0].1);
         let (wf, hf) = (g.w as f32, g.h as f32);
         let found = [gray.find_mark(false, false), gray.find_mark(true, false), gray.find_mark(false, true), gray.find_mark(true, true)];
         let (h, aligned) = match found {
             [Some(a), Some(b), Some(c), Some(d)] => {
-                (homography(&mark_centres(wf, hf), &[a, b, c, d]).ok_or("The corner squares could not be lined up")?, true)
+                (homography(&mark_centres(wf, hf), &[a, b, c, d]).context("The corner squares could not be lined up")?, true)
             }
             _ => {
                 let (ra, rb) = (gray.w as f32 / gray.h as f32, wf / hf);
                 if (ra / rb - 1.0).abs() > 0.05 {
-                    return Err("Could not find the four black corner squares. Scan or photograph the whole page, upright, with all four corners in view".into());
+                    return Err(anyhow::anyhow!(
+                        "Could not find the four black corner squares. Scan or photograph the whole page, upright, with all four corners in view"
+                    ));
                 }
                 ([gray.w as f64 / g.w as f64, 0.0, 0.0, 0.0, gray.h as f64 / g.h as f64, 0.0, 0.0, 0.0, 1.0], false)
             }
@@ -406,15 +409,15 @@ impl<'a> Lined<'a> {
     }
 }
 
-pub fn read(img: &image::RgbaImage, layouts: &[Layout], page_hint: usize, threshold: f32) -> Result<Read, String> {
+pub fn read(img: &image::RgbaImage, layouts: &[Layout], page_hint: usize, threshold: f32) -> anyhow::Result<Read> {
     use rayon::prelude::*;
     let usable = |l: &&Layout| !l.pages.is_empty();
     let Some(latest) = layouts.iter().rev().find(usable) else {
-        return Err("Export a template from this project first, so Kiln knows where each character is on the page".into());
+        return Err(anyhow::anyhow!("Export a template from this project first, so Kiln knows where each character is on the page"));
     };
     let gray = Gray::new(img);
     if gray.w < 200 || gray.h < 200 {
-        return Err("That picture is too small to be a template page".into());
+        return Err(anyhow::anyhow!("That picture is too small to be a template page"));
     }
     let mut lined = Lined::new(&gray, latest.paper)?;
     let layout = lined.code().and_then(|(_, batch)| layouts.iter().rev().filter(usable).find(|l| l.batch == batch)).unwrap_or(latest);

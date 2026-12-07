@@ -66,10 +66,10 @@ pub fn holds(path: &Path) -> bool {
     path.starts_with(root())
 }
 
-pub fn open(project: &Path) -> Result<PathBuf, String> {
+pub fn open(project: &Path) -> anyhow::Result<PathBuf> {
     let stamp = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let dir = root().join(format!("{stamp}_{}_{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not make {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", dir.display()))?;
     if let Ok(mut all) = STAGES.lock() {
         all.push(Stage { dir: dir.clone(), project: project.to_path_buf(), seen: vec![], since: Instant::now(), sent: HashMap::new() });
     }

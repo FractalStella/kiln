@@ -251,7 +251,7 @@ pub struct BuildTab {
     fonts: Option<Vec<(String, String)>>,
     mk: model_keys::State,
     side: SideTab,
-    converting: Option<(std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>, std::path::PathBuf)>,
+    converting: Option<(std::sync::mpsc::Receiver<anyhow::Result<std::path::PathBuf>>, std::path::PathBuf)>,
     toast: Option<(String, Instant)>,
     hud: String,
     vp_rect: Rect,
@@ -278,7 +278,7 @@ pub struct BuildTab {
     still: render_image::StillState,
     env_dirty: bool,
     export_asked: bool,
-    bundling: Option<crate::auto_export::Pending<(std::path::PathBuf, Result<usize, String>)>>,
+    bundling: Option<crate::auto_export::Pending<(std::path::PathBuf, anyhow::Result<usize>)>>,
     mp: mpaint::MPaint,
     bevel_w: f32,
     selftest: u8,
@@ -557,7 +557,7 @@ impl BuildTab {
                 self.sel.touch();
                 self.commit(scene, l);
             }
-            Err(e) => self.toast(e),
+            Err(e) => self.toast(format!("{e:#}")),
         }
     }
     fn place(&self, at: Vec3, rot: f32) -> ops::Place {

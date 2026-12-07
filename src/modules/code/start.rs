@@ -96,21 +96,21 @@ pub fn first_file(template: Template) -> Option<&'static str> {
     }
 }
 
-pub fn create(p: &NewProject) -> Result<PathBuf, String> {
+pub fn create(p: &NewProject) -> anyhow::Result<PathBuf> {
     if !valid_name(&p.name) {
-        return Err("Give it a name without / \\ : * ? \" < > |".into());
+        return Err(anyhow::anyhow!("Give it a name without / \\ : * ? \" < > |"));
     }
     let dir = p.parent.join(p.name.trim());
     if dir.exists() && std::fs::read_dir(&dir).map(|mut d| d.next().is_some()).unwrap_or(false) {
-        return Err("That folder already exists and is not empty".into());
+        return Err(anyhow::anyhow!("That folder already exists and is not empty"));
     }
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir)?;
     for (rel, text) in files_for(p.template, p.name.trim()) {
         let path = dir.join(&rel);
         if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(&path, text).map_err(|e| e.to_string())?;
+        std::fs::write(&path, text)?;
     }
     Ok(dir)
 }
@@ -273,7 +273,7 @@ impl Code {
                     }
                     close = true;
                 }
-                Err(e) => n.error = e,
+                Err(e) => n.error = format!("{e:#}"),
             }
         }
         self.new_project = if close { None } else { Some(n) };

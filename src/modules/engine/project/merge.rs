@@ -267,10 +267,10 @@ fn find_markers<'a>(text: &'a str, open: &str) -> Vec<&'a str> {
     out
 }
 
-pub(crate) fn merge_scene(base: &str, local: &str, incoming: &str) -> Result<Merged, String> {
+pub(crate) fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Result<Merged> {
     let (b, l, i) = (canonical(&parse_tscn(base)), canonical(&parse_tscn(local)), canonical(&parse_tscn(incoming)));
     if l.nodes.is_empty() && i.nodes.is_empty() {
-        return Err("not a scene".into());
+        return Err(anyhow::anyhow!("not a scene"));
     }
     let idx = |d: &CDoc| -> HashMap<String, usize> { d.nodes.iter().enumerate().map(|(n, x)| (x.path.clone(), n)).collect() };
     let (bi, li, ii) = (idx(&b), idx(&l), idx(&i));

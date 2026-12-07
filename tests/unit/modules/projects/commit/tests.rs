@@ -1,13 +1,26 @@
 use super::*;
+use crate::platform::git;
 use crate::tabs::projects::net;
+/// Runs git in `d` for the test's own setup.
+fn g(d: &Path, args: &[&str]) -> String {
+    git::run(d, args).unwrap().trim().to_string()
+}
+/// `git clone` of a folder on disk (net::clone only takes server addresses).
+fn clone_folder(from: &Path, to: &Path, bare: bool) {
+    let mut c = git::bare();
+    c.args(["clone", "-q"]);
+    if bare {
+        c.arg("--bare");
+    }
+    git::run_command(c.arg(from).arg(to)).unwrap();
+}
 fn repo(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kiln-commit-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let r = git2::Repository::init(&dir).unwrap();
-    let mut c = r.config().unwrap();
-    c.set_str("user.name", "t").unwrap();
-    c.set_str("user.email", "t@example.com").unwrap();
+    git::init(&dir).unwrap();
+    g(&dir, &["config", "user.name", "t"]);
+    g(&dir, &["config", "user.email", "t@example.com"]);
     dir
 }
 fn commit(dir: &Path, text: &str, message: &str) -> String {
@@ -62,14 +75,14 @@ fn pulled_commits_change_the_files_and_leave_nothing_to_commit() {
     commit(&theirs, "one", "first");
     let mine = std::env::temp_dir().join(format!("kiln-commit-pull-mine-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&mine);
-    git2::Repository::clone(theirs.to_str().unwrap(), &mine).unwrap();
+    clone_folder(&theirs, &mine, false);
     commit(&theirs, "two", "teammate");
-    crate::tabs::projects::net::pull(&mine, "").unwrap();
+    net::pull(&mine).unwrap();
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "two");
     assert!(vcs::file_states(&mine).is_empty(), "{:?}", vcs::file_states(&mine));
     commit(&theirs, "three", "again");
     std::fs::write(mine.join("a.txt"), "my own edit").unwrap();
-    let pulled = crate::tabs::projects::net::pull(&mine, "");
+    let pulled = net::pull(&mine);
     assert!(pulled.as_ref().is_ok_and(|m| m.contains("kept")), "{pulled:?}");
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "my own edit");
     let _ = std::fs::remove_dir_all(theirs);
@@ -101,10 +114,9 @@ fn a_patch_becomes_numbered_rows_without_the_git_headers() {
 fn clone_of(origin: &Path, name: &str) -> PathBuf {
     let mine = std::env::temp_dir().join(format!("kiln-commit-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&mine);
-    let r = git2::Repository::clone(origin.to_str().unwrap(), &mine).unwrap();
-    let mut c = r.config().unwrap();
-    c.set_str("user.name", "m").unwrap();
-    c.set_str("user.email", "m@example.com").unwrap();
+    clone_folder(origin, &mine, false);
+    g(&mine, &["config", "user.name", "m"]);
+    g(&mine, &["config", "user.email", "m@example.com"]);
     mine
 }
 fn rescued(dir: &Path, file: &str) -> Vec<String> {
@@ -119,16 +131,16 @@ fn rescued(dir: &Path, file: &str) -> Vec<String> {
 fn pull_takes_your_own_branch_not_whichever_the_server_listed_first() {
     let origin = repo("branches-origin");
     commit(&origin, "base", "first");
-    let main = net::branches(&origin)[0].0.clone();
+    let main = vcs::branches(&origin)[0].0.clone();
     net::new_branch(&origin, "aaa-experiment").unwrap();
     commit(&origin, "experiment", "someone else's branch");
     net::checkout(&origin, &main).unwrap();
     let mine = clone_of(&origin, "branches-mine");
     commit(&origin, "team", "team work");
-    net::pull(&mine, "").unwrap();
+    net::pull(&mine).unwrap();
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "team");
     net::new_branch(&mine, "only-here").unwrap();
-    assert!(net::pull(&mine, "").unwrap_err().contains("not on the server"));
+    assert!(net::pull(&mine).unwrap_err().to_string().contains("not on the server"));
     for d in [origin, mine] {
         let _ = std::fs::remove_dir_all(d);
     }
@@ -156,21 +168,26 @@ fn a_clash_never_loses_work_and_can_be_solved_or_cancelled() {
     let mine = clone_of(&origin, "clash-mine");
     commit(&origin, "theirs", "team");
     std::fs::write(mine.join("a.txt"), "not committed").unwrap();
-    let pulled = net::pull(&mine, "");
+    let pulled = net::pull(&mine);
     assert!(pulled.is_ok(), "{pulled:?}");
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "not committed");
     commit(&mine, "mine", "my work");
     commit(&origin, "theirs again", "team again");
-    let pulled = net::pull(&mine, "");
-    assert!(pulled.is_ok(), "{pulled:?}");
-    assert!(!vcs::in_merge(&mine));
-    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "mine");
+    // A real clash is never decided for the user: the pull stops and Git Tracker asks.
+    let pulled = net::pull(&mine);
+    assert!(format!("{:#}", pulled.unwrap_err()).contains("both changed a.txt"));
+    assert!(vcs::in_merge(&mine));
+    assert!(vcs::has_markers(&std::fs::read_to_string(mine.join("a.txt")).unwrap()));
     let saved: Vec<String> = std::fs::read_dir(mine.join(".git").join(vcs::RESCUE))
         .unwrap()
         .flatten()
         .filter_map(|e| std::fs::read_to_string(e.path().join("theirs-a.txt")).ok())
         .collect();
-    assert!(saved.iter().any(|s| s == "theirs again"), "the version not kept is saved: {saved:?}");
+    assert!(saved.iter().any(|s| s == "theirs again"), "their version is saved: {saved:?}");
+    vcs::resolve(&mine, "a.txt", "ours").unwrap();
+    vcs::finish_merge(&mine, "Merge remote changes").unwrap();
+    assert!(!vcs::in_merge(&mine));
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "mine");
     assert!(vcs::file_states(&mine).is_empty());
     for d in [origin, mine] {
         let _ = std::fs::remove_dir_all(d);
@@ -182,12 +199,12 @@ fn a_push_after_a_teammate_says_so_instead_of_pretending() {
     let _ = std::fs::remove_dir_all(&bare);
     let seed = repo("push-seed");
     commit(&seed, "base", "first");
-    git2::build::RepoBuilder::new().bare(true).clone(seed.to_str().unwrap(), &bare).unwrap();
+    clone_folder(&seed, &bare, true);
     let (one, two) = (clone_of(&bare, "push-one"), clone_of(&bare, "push-two"));
     commit(&one, "one", "one");
-    net::push(&one, "").unwrap();
+    net::push(&one).unwrap();
     commit(&two, "two", "two");
-    assert!(net::push(&two, "").is_err());
+    assert!(net::push(&two).is_err());
     for d in [bare, seed, one, two] {
         let _ = std::fs::remove_dir_all(d);
     }
@@ -227,7 +244,7 @@ fn changes_page_screenshots() {
     let mine = clone_of(&origin, "shot-clash");
     commit(&origin, "theirs\n", "team");
     commit(&mine, "mine\n", "me");
-    let _ = net::pull(&mine, "");
+    let _ = net::pull(&mine);
     shoot("changes_conflict", &mine, 1250.0, 640.0);
     for d in [origin, mine] {
         let _ = std::fs::remove_dir_all(d);
@@ -242,13 +259,13 @@ fn commits_use_who_you_are_in_kiln_even_without_git_setup() {
     assert_eq!(vcs::who_commits(rae("rae@x.dev", ""), None).unwrap(), ("Rae Ito".into(), "rae@x.dev".into()));
     assert_eq!(vcs::who_commits(rae("", "@raeito"), None).unwrap().1, "raeito@users.noreply.github.com");
     assert_eq!(vcs::who_commits(rae("", ""), Some(("git".into(), "g@x.dev".into()))).unwrap(), ("Rae Ito".into(), "g@x.dev".into()));
-    assert!(vcs::who_commits(rae("", ""), None).unwrap_err().contains("e-mail"));
-    assert!(vcs::who_commits(None, None).unwrap_err().contains("Who are you"));
+    assert!(format!("{:#}", vcs::who_commits(rae("", ""), None).unwrap_err()).contains("e-mail"));
+    assert!(format!("{:#}", vcs::who_commits(None, None).unwrap_err()).contains("Who are you"));
 }
 #[test]
 fn being_offline_is_said_plainly() {
-    assert!(net::friendly("failed to resolve address for github.com: Name or service not known").starts_with("Could not reach the server"));
-    assert_eq!(net::friendly("authentication required"), "authentication required");
+    assert!(git::friendly("failed to resolve address for github.com: Name or service not known").starts_with("Could not reach the server"));
+    assert_eq!(git::friendly("authentication required"), "authentication required");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use super::*;
 use super::{emesh::EMesh, meshplus, meshtools};
+use anyhow::Context as _;
 use glam::{Mat3, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -127,7 +128,7 @@ impl Multires {
         }
         Some(m)
     }
-    pub fn capture(&mut self, mesh: &EMesh) -> Result<(), String> {
+    pub fn capture(&mut self, mesh: &EMesh) -> anyhow::Result<()> {
         if self.current == 0 {
             let had = self.base_mesh();
             let reshaped = had.as_ref().is_some_and(|b| {
@@ -141,10 +142,10 @@ impl Multires {
             self.base = Bytes(Arc::new(model::encode_mesh(mesh, &[])));
             return Ok(());
         }
-        let below = self.build(self.current - 1).ok_or("The lower levels are damaged")?;
+        let below = self.build(self.current - 1).context("The lower levels are damaged")?;
         let under = meshtools::catmull_clark(&below);
         if under.verts.len() != mesh.verts.len() {
-            return Err(format!(
+            return Err(anyhow::anyhow!(
                 "Vertices were added or removed at level {}. Undo that, or use Apply to keep this mesh and drop the levels",
                 self.current
             ));
@@ -157,36 +158,36 @@ impl Multires {
         }
         Ok(())
     }
-    pub fn add_level(&mut self, mesh: &EMesh) -> Result<EMesh, String> {
+    pub fn add_level(&mut self, mesh: &EMesh) -> anyhow::Result<EMesh> {
         self.capture(mesh)?;
         if self.top() >= MOST_LEVELS {
-            return Err(format!("{MOST_LEVELS} levels is the most"));
+            return Err(anyhow::anyhow!("{MOST_LEVELS} levels is the most"));
         }
-        let highest = self.build(self.top()).ok_or("The levels are damaged")?;
+        let highest = self.build(self.top()).context("The levels are damaged")?;
         let corners: usize = highest.faces.iter().map(|f| f.v.len()).sum();
         if corners > MOST_FACES {
-            return Err(format!("The next level would have {corners} faces: too many to sculpt smoothly"));
+            return Err(anyhow::anyhow!("The next level would have {corners} faces: too many to sculpt smoothly"));
         }
         let count = meshtools::catmull_clark(&highest).verts.len();
         self.offsets.push(floats(&vec![[0.0; 3]; count]));
         self.current = self.top();
-        self.build(self.current).ok_or_else(|| "The levels are damaged".into())
+        self.build(self.current).ok_or_else(|| anyhow::anyhow!("The levels are damaged"))
     }
-    pub fn switch(&mut self, mesh: &EMesh, level: u8) -> Result<EMesh, String> {
+    pub fn switch(&mut self, mesh: &EMesh, level: u8) -> anyhow::Result<EMesh> {
         self.capture(mesh)?;
         self.current = level.min(self.top());
-        self.build(self.current).ok_or_else(|| "The levels are damaged".into())
+        self.build(self.current).ok_or_else(|| anyhow::anyhow!("The levels are damaged"))
     }
-    pub fn delete_higher(&mut self, mesh: &EMesh) -> Result<(), String> {
+    pub fn delete_higher(&mut self, mesh: &EMesh) -> anyhow::Result<()> {
         self.capture(mesh)?;
         self.offsets.truncate(usize::from(self.current));
         Ok(())
     }
-    pub fn reshape_below(&mut self, mesh: &EMesh) -> Result<EMesh, String> {
+    pub fn reshape_below(&mut self, mesh: &EMesh) -> anyhow::Result<EMesh> {
         self.capture(mesh)?;
         for level in (1..=self.current).rev() {
-            let above = self.build(level).ok_or("The levels are damaged")?;
-            let mut below = self.build(level - 1).ok_or("The levels are damaged")?;
+            let above = self.build(level).context("The levels are damaged")?;
+            let mut below = self.build(level - 1).context("The levels are damaged")?;
             for _ in 0..6 {
                 let smooth = meshtools::catmull_clark(&below);
                 for (i, p) in below.verts.iter_mut().enumerate() {
@@ -198,13 +199,13 @@ impl Multires {
             if level == 1 {
                 self.base = Bytes(Arc::new(model::encode_mesh(&below, &[])));
             } else {
-                let under = meshtools::catmull_clark(&self.build(level - 2).ok_or("The levels are damaged")?);
+                let under = meshtools::catmull_clark(&self.build(level - 2).context("The levels are damaged")?);
                 self.offsets[usize::from(level - 2)] = floats(&differences(&under, &below));
             }
-            let under = meshtools::catmull_clark(&self.build(level - 1).ok_or("The levels are damaged")?);
+            let under = meshtools::catmull_clark(&self.build(level - 1).context("The levels are damaged")?);
             self.offsets[usize::from(level - 1)] = floats(&differences(&under, &above));
         }
-        self.build(self.current).ok_or_else(|| "The levels are damaged".into())
+        self.build(self.current).ok_or_else(|| anyhow::anyhow!("The levels are damaged"))
     }
 }
 
@@ -232,16 +233,16 @@ pub enum Step {
     Apply,
 }
 
-pub fn act(scene: &mut BuildScene, id: ObjId, step: Step) -> Result<String, String> {
-    let o = scene.obj(id).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()).ok_or("Select a mesh")?;
+pub fn act(scene: &mut BuildScene, id: ObjId, step: Step) -> anyhow::Result<String> {
+    let o = scene.obj(id).filter(|o| o.is_mesh() && !o.mesh.faces.is_empty()).context("Select a mesh")?;
     if !o.morphs.is_empty() {
-        return Err("Remove the shape keys first: they cannot follow a change of level".into());
+        return Err(anyhow::anyhow!("Remove the shape keys first: they cannot follow a change of level"));
     }
     let mesh = (*o.mesh).clone();
     let had = o.multires.as_deref().cloned();
     if step == Step::Apply {
         if had.is_none() {
-            return Err("There are no levels to apply".into());
+            return Err(anyhow::anyhow!("There are no levels to apply"));
         }
         give(scene, id, mesh, None);
         return Ok("Kept the shown level and removed the others".into());
@@ -254,7 +255,7 @@ pub fn act(scene: &mut BuildScene, id: ObjId, step: Step) -> Result<String, Stri
         }
         Step::To(l) => {
             if l > levels.top() {
-                return Err("That level does not exist yet".into());
+                return Err(anyhow::anyhow!("That level does not exist yet"));
             }
             let before = levels.top();
             let m = levels.switch(&mesh, l)?;
@@ -292,7 +293,7 @@ impl BuildTab {
                 self.commit(scene, "multiresolution");
                 self.toast(told);
             }
-            Err(e) => self.toast(e),
+            Err(e) => self.toast(format!("{e:#}")),
         }
     }
 

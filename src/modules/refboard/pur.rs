@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use rusqlite::{Connection, OpenFlags, types::ValueRef};
 use std::path::{Path, PathBuf};
 
@@ -62,28 +63,28 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], String> {
-        let end = self.at.checked_add(n).filter(|e| *e <= self.bytes.len()).ok_or("The file ends too early")?;
+    fn take(&mut self, n: usize) -> anyhow::Result<&'a [u8]> {
+        let end = self.at.checked_add(n).filter(|e| *e <= self.bytes.len()).context("The file ends too early")?;
         let out = &self.bytes[self.at..end];
         self.at = end;
         Ok(out)
     }
-    fn u8(&mut self) -> Result<u8, String> {
+    fn u8(&mut self) -> anyhow::Result<u8> {
         Ok(self.take(1)?[0])
     }
-    fn u32(&mut self) -> Result<u32, String> {
-        Ok(u32::from_be_bytes(self.take(4)?.try_into().map_err(|_| "bad number")?))
+    fn u32(&mut self) -> anyhow::Result<u32> {
+        Ok(u32::from_be_bytes(self.take(4)?.try_into().map_err(|_| "bad number").map_err(anyhow::Error::msg)?))
     }
-    fn i32(&mut self) -> Result<i32, String> {
+    fn i32(&mut self) -> anyhow::Result<i32> {
         Ok(self.u32()? as i32)
     }
-    fn u64(&mut self) -> Result<u64, String> {
-        Ok(u64::from_be_bytes(self.take(8)?.try_into().map_err(|_| "bad number")?))
+    fn u64(&mut self) -> anyhow::Result<u64> {
+        Ok(u64::from_be_bytes(self.take(8)?.try_into().map_err(|_| "bad number").map_err(anyhow::Error::msg)?))
     }
-    fn f64(&mut self) -> Result<f64, String> {
-        Ok(f64::from_be_bytes(self.take(8)?.try_into().map_err(|_| "bad number")?))
+    fn f64(&mut self) -> anyhow::Result<f64> {
+        Ok(f64::from_be_bytes(self.take(8)?.try_into().map_err(|_| "bad number").map_err(anyhow::Error::msg)?))
     }
-    fn string(&mut self) -> Result<String, String> {
+    fn string(&mut self) -> anyhow::Result<String> {
         let n = self.u32()?;
         if n == u32::MAX {
             return Ok(String::new());
@@ -95,15 +96,15 @@ impl<'a> Reader<'a> {
 }
 
 /// The database a .pur hides: the file is a SQLite database whose first bytes were replaced by a header and moved to the end.
-fn database(file: &[u8]) -> Result<Vec<u8>, String> {
+fn database(file: &[u8]) -> anyhow::Result<Vec<u8>> {
     let mut r = Reader { bytes: file, at: 0 };
-    let version = r.string().map_err(|_| "This is not a PureRef file")?;
-    let major: u32 = version.split('.').next().and_then(|m| m.trim().parse().ok()).ok_or("This is not a PureRef file")?;
+    let version = r.string().map_err(|_| anyhow::anyhow!("This is not a PureRef file"))?;
+    let major: u32 = version.split('.').next().and_then(|m| m.trim().parse().ok()).context("This is not a PureRef file")?;
     if major < 2 {
-        return Err(format!("This board was saved by PureRef {version}. Open it in PureRef 2 and save it once, then open it here"));
+        return Err(anyhow::anyhow!("This board was saved by PureRef {version}. Open it in PureRef 2 and save it once, then open it here"));
     }
     if major > 2 {
-        return Err(format!("This board is from a newer PureRef ({version}) than Kiln can read"));
+        return Err(anyhow::anyhow!("This board is from a newer PureRef ({version}) than Kiln can read"));
     }
     r.u32()?;
     let length = r.u64()? as usize;
@@ -117,7 +118,7 @@ fn database(file: &[u8]) -> Result<Vec<u8>, String> {
     }
     let header = r.at;
     if length > file.len() || header > length {
-        return Err("The board is damaged: its sizes do not add up".into());
+        return Err(anyhow::anyhow!("The board is damaged: its sizes do not add up"));
     }
     let mut db = file[length..].to_vec();
     db.extend_from_slice(&file[header..length]);
@@ -141,7 +142,7 @@ fn text_cell(value: ValueRef) -> String {
     }
 }
 
-fn variant(bytes: &[u8]) -> Result<(u32, Reader<'_>), String> {
+fn variant(bytes: &[u8]) -> anyhow::Result<(u32, Reader<'_>)> {
     let mut r = Reader { bytes, at: 0 };
     let kind = r.u32()?;
     r.u8()?;
@@ -153,10 +154,10 @@ fn variant(bytes: &[u8]) -> Result<(u32, Reader<'_>), String> {
 }
 
 fn transform(bytes: &[u8]) -> Mat {
-    let read = || -> Result<Mat, String> {
+    let read = || -> anyhow::Result<Mat> {
         let (kind, mut r) = variant(bytes)?;
         if kind != 80 {
-            return Err("not a transform".into());
+            return Err(anyhow::anyhow!("not a transform"));
         }
         let mut m = [[0.0; 3]; 3];
         for row in m.iter_mut() {
@@ -286,16 +287,16 @@ fn place(m: &Mat, l: f64, t: f64, r: f64, b: f64) -> ([f64; 2], [f64; 2], f64, b
     ([(p0[0] + p2[0]) / 2.0, (p0[1] + p2[1]) / 2.0], [ex[0].hypot(ex[1]), ey[0].hypot(ey[1])], angle, flip)
 }
 
-pub fn read(file: &[u8], folder: Option<&Path>) -> Result<Board, String> {
+pub fn read(file: &[u8], folder: Option<&Path>) -> anyhow::Result<Board> {
     let db = database(file)?;
     let temp = Temp(std::env::temp_dir().join(format!(
         "kiln-pur-{}-{}.sqlite",
         std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
     )));
-    std::fs::write(&temp.0, &db).map_err(|e| e.to_string())?;
-    let conn = Connection::open_with_flags(&temp.0, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| e.to_string())?;
-    let bad = |e: rusqlite::Error| format!("The board could not be read: {e}");
+    std::fs::write(&temp.0, &db)?;
+    let conn = Connection::open_with_flags(&temp.0, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let bad = |e: rusqlite::Error| anyhow::anyhow!("The board could not be read: {e}");
     let mut board = Board::default();
 
     let mut picture_of: std::collections::HashMap<i64, (usize, f64, f64)> = Default::default();

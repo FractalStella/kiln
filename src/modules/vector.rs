@@ -2,6 +2,7 @@ use crate::{
     tabs::{Level, Tab, TabCtx, fd, notify},
     theme,
 };
+use anyhow::Context as _;
 #[cfg(test)]
 use eframe::egui::pos2;
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Shape as Draw, Stroke, StrokeKind, Vec2, vec2};
@@ -216,7 +217,7 @@ impl Vector {
             self.sel = group;
         }
     }
-    fn export_png(&self, scale: f32) -> Result<Vec<u8>, String> {
+    fn export_png(&self, scale: f32) -> anyhow::Result<Vec<u8>> {
         let (w, h) = ((self.art.w * scale).round().clamp(1.0, 8192.0) as u32, (self.art.h * scale).round().clamp(1.0, 8192.0) as u32);
         let mut sized = svg::write(&self.art.with_text_as_outlines());
         sized = sized.replacen(
@@ -224,11 +225,11 @@ impl Vector {
             &format!("width=\"{w}\" height=\"{h}\""),
             1,
         );
-        let (rw, rh, px) = crate::util::svg::rasterize(&sized, w, h).ok_or("Could not draw the picture")?;
-        crate::imgfmt::png(rw as u32, rh as u32, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+        let (rw, rh, px) = crate::util::svg::rasterize(&sized, w, h).context("Could not draw the picture")?;
+        crate::imgfmt::png(rw as u32, rh as u32, &px, image::ExtendedColorType::Rgba8).map_err(anyhow::Error::from)
     }
     fn open_file(&mut self, p: &std::path::Path) -> bool {
-        match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| svg::read(&t)) {
+        match std::fs::read_to_string(p).map_err(anyhow::Error::from).and_then(|t| svg::read(&t)) {
             Ok(art) => {
                 if self.art.shapes.is_empty() {
                     self.art = art;
@@ -812,7 +813,7 @@ impl Vector {
                 self.remember();
                 match self.art.merge(&self.sel, op) {
                     Ok(id) => self.sel = vec![id],
-                    Err(why) => notify(Level::Warn, why),
+                    Err(why) => notify(Level::Warn, format!("{why:#}")),
                 }
             }
         }
@@ -1204,7 +1205,7 @@ impl Tab for Vector {
                     },
                     b,
                 ),
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             },
             Some(4) => match self.export_png(1.0).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                 Some((w, h, px)) => {

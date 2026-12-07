@@ -235,7 +235,7 @@ impl BuildTab {
                 n += 1;
             }
             if n == 0 {
-                return Err("Too thin to hollow at this wall thickness".into());
+                return Err(anyhow::anyhow!("Too thin to hollow at this wall thickness"));
             }
             sc.touch();
             sel.touch();
@@ -254,7 +254,7 @@ pub fn clip_brushes(scene: &mut BuildScene, sel: &mut Sel, p: Vec3, n: Vec3, kee
         let i = scene.idx(id).unwrap();
         let (a, b) = scene.world_bounds(i, &w);
         let size = (b - a).length();
-        let side = |k: f32| -> Result<EMesh, String> {
+        let side = |k: f32| -> anyhow::Result<EMesh> {
             let (cut, cw) = half_space(p, n * k, size);
             csg::boolean(&o.mesh, &cut, w.inverse() * cw, csg::BoolOp::Subtract)
         };

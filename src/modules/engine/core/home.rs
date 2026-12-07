@@ -718,7 +718,7 @@ impl Engine {
                         notify(Level::Success, "Installed the missing packages");
                         self.scan_files();
                     }
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             }
         }

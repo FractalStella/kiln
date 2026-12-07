@@ -156,7 +156,7 @@ pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
         move |p| {
             image::save_buffer(p, &px, w, h, image::ColorType::Rgba8)
                 .map(|_| format!("Saved {}", p.display()))
-                .map_err(|e| format!("Could not save: {e}"))
+                .map_err(|e| anyhow::anyhow!("Could not save: {e}"))
         },
     );
     None

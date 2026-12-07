@@ -178,7 +178,7 @@ impl Engine {
                             self.open_scene(res);
                             notify(Level::Success, "Variant created. Changes apply to the variant only.");
                         }
-                        Err(error) => notify(Level::Error, error),
+                        Err(error) => notify(Level::Error, format!("{error:#}")),
                     }
                 }
             }
@@ -396,7 +396,7 @@ impl Engine {
                             if r.is_ok() { Level::Success } else { Level::Error },
                             match r {
                                 Ok(_) => "Imported".to_string(),
-                                Err(e) => e,
+                                Err(e) => format!("{e:#}"),
                             },
                         );
                         if let Some(c) = c {

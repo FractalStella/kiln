@@ -14,10 +14,10 @@ fn editorconfig_is_written_once_and_keeps_old_lines() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join(".editorconfig"), "root = true\n\n[*]\nindent_size = 2\n").unwrap();
-    assert_eq!(write_editorconfig(&dir), Ok(true));
+    assert_eq!(write_editorconfig(&dir).unwrap(), true);
     let text = std::fs::read_to_string(dir.join(".editorconfig")).unwrap();
     assert!(text.contains("indent_size = 2"));
     assert!(text.contains("dotnet_diagnostic.IDE0161.severity = suggestion"));
     assert_eq!(text.matches("root = true").count(), 1);
-    assert_eq!(write_editorconfig(&dir), Ok(false));
+    assert_eq!(write_editorconfig(&dir).unwrap(), false);
 }

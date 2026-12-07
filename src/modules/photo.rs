@@ -207,7 +207,7 @@ impl PhotoTab {
             Err(e) => notify(Level::Warn, format!("Could not copy: {e}")),
         }
     }
-    fn encoded(&self, ext: &str) -> Result<Vec<u8>, String> {
+    fn encoded(&self, ext: &str) -> anyhow::Result<Vec<u8>> {
         let flat = self.doc.flat();
         let mut out = std::io::Cursor::new(Vec::new());
         match ext {
@@ -217,12 +217,10 @@ impl PhotoTab {
                     let a = p[3] as u32;
                     image::Rgb(std::array::from_fn(|k| ((p[k] as u32 * a + 255 * (255 - a)) / 255) as u8))
                 });
-                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, self.quality.clamp(10, 100))
-                    .encode_image(&rgb)
-                    .map_err(|e| e.to_string())?;
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, self.quality.clamp(10, 100)).encode_image(&rgb)?;
             }
-            "webp" => flat.write_to(&mut out, image::ImageFormat::WebP).map_err(|e| e.to_string())?,
-            _ => flat.write_to(&mut out, image::ImageFormat::Png).map_err(|e| e.to_string())?,
+            "webp" => flat.write_to(&mut out, image::ImageFormat::WebP)?,
+            _ => flat.write_to(&mut out, image::ImageFormat::Png)?,
         }
         Ok(out.into_inner())
     }
@@ -243,7 +241,7 @@ impl PhotoTab {
                     bytes,
                 )
             }
-            Err(e) => notify(Level::Error, e),
+            Err(e) => notify(Level::Error, format!("{e:#}")),
         }
     }
     fn bake(&mut self, draw: impl FnOnce(&mut RgbaImage)) {

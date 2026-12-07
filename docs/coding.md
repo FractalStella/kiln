@@ -3,7 +3,7 @@
 How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rules about the interface are in docs/design.md.
 
 ## Rust
-- Errors: `anyhow::Result` with `.context("what we were doing")` (moving there: docs/refactor.md). No `unwrap()` / `expect()` on anything that can fail at run time (files, network, user input); fine on invariants and in tests.
+- Errors: `anyhow::Result` with `.context("what we were doing")`. No `unwrap()` / `expect()` on anything that can fail at run time (files, network, user input); fine on invariants and in tests.
 - Small pieces: a function does one job; split a file that grows past about 1,000 lines.
 - Names say what something is or does; no abbreviations beyond common ones (`ui`, `ctx`, `id`).
 - No `unsafe` unless there is no other way, with a comment saying why.

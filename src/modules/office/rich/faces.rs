@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use eframe::egui::{self, FontFamily};
 use std::{
     cell::RefCell,
@@ -114,11 +115,11 @@ pub fn all(ctx: &egui::Context) -> Option<Arc<BTreeMap<String, Face>>> {
     have
 }
 
-pub fn import(path: &Path, into: &Path) -> Result<String, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let (family, _, _) = identify(&bytes).ok_or("That file is not a TrueType or OpenType font Kiln can use")?;
-    std::fs::create_dir_all(into).map_err(|e| e.to_string())?;
-    std::fs::write(into.join(path.file_name().ok_or("That path has no file name")?), &bytes).map_err(|e| e.to_string())?;
+pub fn import(path: &Path, into: &Path) -> anyhow::Result<String> {
+    let bytes = std::fs::read(path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    let (family, _, _) = identify(&bytes).context("That file is not a TrueType or OpenType font Kiln can use")?;
+    std::fs::create_dir_all(into)?;
+    std::fs::write(into.join(path.file_name().context("That path has no file name")?), &bytes)?;
     if let Some(l) = LIST.get()
         && let Ok(mut l) = l.lock()
     {

@@ -64,21 +64,31 @@ pub fn list(path: &Path) -> Vec<(i64, PathBuf)> {
     out
 }
 
+/// A unified diff as rows: '@' hunk headers, then ' ' context, '-' removed and '+' added lines; 3 lines of context.
 pub fn unified(old: &str, new: &str) -> Vec<(char, String)> {
+    const CONTEXT: usize = 3;
+    let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
     let mut out = Vec::new();
-    let Ok(patch) = git2::Patch::from_buffers(old.as_bytes(), None, new.as_bytes(), None, Some(git2::DiffOptions::new().context_lines(3)))
-    else {
-        return out;
-    };
-    for h in 0..patch.num_hunks() {
-        let Ok((hunk, n)) = patch.hunk(h) else { continue };
-        out.push(('@', format!("line {}", hunk.new_start())));
-        for l in 0..n {
-            if let Ok(line) = patch.line_in_hunk(h, l) {
-                let text = String::from_utf8_lossy(line.content()).trim_end_matches('\n').to_string();
-                out.push((line.origin(), text));
-            }
+    let Some(hunks) = crate::util::textmerge::line_hunks(&a, &b) else { return out };
+    // Hunks closer than twice the context share one block, as diff tools do.
+    let mut i = 0;
+    while i < hunks.len() {
+        let mut j = i;
+        while j + 1 < hunks.len() && hunks[j + 1].old.start - hunks[j].old.end <= 2 * CONTEXT {
+            j += 1;
         }
+        let start = hunks[i].old.start.saturating_sub(CONTEXT);
+        let new_start = hunks[i].new.start - (hunks[i].old.start - start);
+        out.push(('@', format!("line {}", new_start + 1)));
+        let mut at = start;
+        for h in &hunks[i..=j] {
+            out.extend(a[at..h.old.start].iter().map(|l| (' ', l.to_string())));
+            out.extend(a[h.old.clone()].iter().map(|l| ('-', l.to_string())));
+            out.extend(b[h.new.clone()].iter().map(|l| ('+', l.to_string())));
+            at = h.old.end;
+        }
+        out.extend(a[at..(at + CONTEXT).min(a.len())].iter().map(|l| (' ', l.to_string())));
+        i = j + 1;
     }
     out
 }

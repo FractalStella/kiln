@@ -26,10 +26,10 @@ struct State {
     why: String,
     token: String,
     problem: String,
-    checking: Option<mpsc::Receiver<Result<(String, String), String>>>,
+    checking: Option<mpsc::Receiver<anyhow::Result<(String, String)>>>,
     device: Option<(remote::Device, Instant)>,
-    polling: Option<mpsc::Receiver<Result<remote::Poll, String>>>,
-    starting: Option<mpsc::Receiver<Result<remote::Device, String>>>,
+    polling: Option<mpsc::Receiver<anyhow::Result<remote::Poll>>>,
+    starting: Option<mpsc::Receiver<anyhow::Result<remote::Device>>>,
     other_ways: bool,
 }
 
@@ -112,7 +112,7 @@ pub fn window(ctx: &egui::Context) {
                 notify(Level::Success, format!("Signed in to GitHub as {name}. Try that again"));
                 close = true;
             }
-            Err(e) => state.problem = e,
+            Err(e) => state.problem = format!("{e:#}"),
         }
     }
     if let Some(rx) = &state.starting
@@ -125,7 +125,7 @@ pub fn window(ctx: &egui::Context) {
                 ctx.copy_text(d.user_code.clone());
                 state.device = Some((d, Instant::now()));
             }
-            Err(e) => state.problem = e,
+            Err(e) => state.problem = format!("{e:#}"),
         }
     }
     if let Some(rx) = &state.polling
@@ -149,7 +149,7 @@ pub fn window(ctx: &egui::Context) {
             }
             Err(e) => {
                 state.device = None;
-                state.problem = e;
+                state.problem = format!("{e:#}");
             }
         }
     }

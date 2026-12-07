@@ -399,19 +399,19 @@ pub fn noise(seed: u32, i: u32, k: u32) -> f32 {
     (x >> 8) as f32 / 16_777_216.0
 }
 
-pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame) -> Result<Pick, String> {
+pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame) -> anyhow::Result<Pick> {
     let given = tool.defaults();
     let v = |i: usize| values.get(i).or_else(|| given.get(i)).copied().unwrap_or(0.0);
     let n = |i: usize| v(i).round() as i32;
     let on = |i: usize| v(i) > 0.5;
     let need_faces =
-        |faces: &HashSet<usize>| if faces.is_empty() { Err("Select one or more whole faces first".to_string()) } else { Ok(()) };
-    let need_verts = |verts: &HashSet<u32>| if verts.is_empty() { Err("Select something first".to_string()) } else { Ok(()) };
+        |faces: &HashSet<usize>| if faces.is_empty() { Err(anyhow::anyhow!("Select one or more whole faces first")) } else { Ok(()) };
+    let need_verts = |verts: &HashSet<u32>| if verts.is_empty() { Err(anyhow::anyhow!("Select something first")) } else { Ok(()) };
     let out = match tool {
         Plus::Crease | Plus::BevelWeight | Plus::MarkSharp | Plus::ClearSharp => {
             let edges = pick.edges_in(m);
             if edges.is_empty() {
-                return Err("Select one or more edges first".into());
+                return Err(anyhow::anyhow!("Select one or more edges first"));
             }
             let value = v(0).clamp(0.0, 1.0);
             m.set_marks(&edges, |k| match tool {
@@ -435,7 +435,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
                 m.set_marks(&had, |k| k.sharp = false);
             }
             if all.is_empty() && !on(1) {
-                return Err("No edge is sharper than that".into());
+                return Err(anyhow::anyhow!("No edge is sharper than that"));
             }
             m.set_marks(&all, |k| k.sharp = true);
             pick.clone()
@@ -455,7 +455,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let f = pick.faces_in(m);
             need_faces(&f)?;
             if beautify(m, &f, v(0)) == 0 {
-                return Err("Nothing to improve: pick neighbouring triangles".into());
+                return Err(anyhow::anyhow!("Nothing to improve: pick neighbouring triangles"));
             }
             Pick::of_faces(f)
         }
@@ -465,7 +465,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let before = m.faces.len();
             modifiers::planar_dissolve(m, v(0));
             if m.faces.len() == before {
-                return Err("No faces are flat enough to join at this angle".into());
+                return Err(anyhow::anyhow!("No faces are flat enough to join at this angle"));
             }
             Pick::new(pick.mode)
         }
@@ -477,7 +477,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
                 }
             }
             if m.faces.len() == before {
-                return Err("Un-Subdivide needs a mesh made of quads that was subdivided".into());
+                return Err(anyhow::anyhow!("Un-Subdivide needs a mesh made of quads that was subdivided"));
             }
             Pick::new(pick.mode)
         }
@@ -502,7 +502,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let (a, sa) = frame.stored(v(1));
             let (b, sb) = frame.stored(v(2));
             if a == b {
-                return Err("Shear needs two different axes".into());
+                return Err(anyhow::anyhow!("Shear needs two different axes"));
             }
             for &i in &vs {
                 let d = (m.verts[i as usize][b] - c[b]) * sb;
@@ -574,7 +574,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let dir = if on(1) { -1.0 } else { 1.0 };
             symmetrize(m, dir * s, k);
             if !m.has_geometry() {
-                return Err("Nothing is on that side".into());
+                return Err(anyhow::anyhow!("Nothing is on that side"));
             }
             Pick::new(pick.mode)
         }
@@ -587,7 +587,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
         Plus::SelectRing => {
             let seeds = pick.edges_in(m);
             if seeds.is_empty() {
-                return Err("Select an edge first".into());
+                return Err(anyhow::anyhow!("Select an edge first"));
             }
             Pick::of_edges(edge_ring(m, &seeds))
         }
@@ -596,13 +596,13 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
         Plus::SelectNonManifold => {
             let odd: HashSet<Edge> = edge_map(m).into_iter().filter(|(_, f)| f.len() != 2).map(|(e, _)| e).chain(m.wire_edges()).collect();
             if odd.is_empty() {
-                return Err("The mesh is closed: nothing is non manifold".into());
+                return Err(anyhow::anyhow!("The mesh is closed: nothing is non manifold"));
             }
             if pick.mode == Mode::Vertex { Pick::of_verts(verts_of_edges(&odd)) } else { Pick::of_edges(odd) }
         }
         Plus::SelectLoose => {
             if m.wires.is_empty() {
-                return Err("There are no loose vertices or edges".into());
+                return Err(anyhow::anyhow!("There are no loose vertices or edges"));
             }
             let vs: HashSet<u32> = m.wires.iter().flatten().copied().collect();
             if pick.mode == Mode::Edge { Pick::of_edges(m.wire_edges().collect()) } else { Pick::of_verts(vs) }
@@ -626,7 +626,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
                 .map(|(i, _)| i)
                 .collect();
             if f.is_empty() {
-                return Err("No face matches".into());
+                return Err(anyhow::anyhow!("No face matches"));
             }
             Pick::of_faces(f)
         }
@@ -639,7 +639,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
                 .map(|(e, _)| e)
                 .collect();
             if e.is_empty() {
-                return Err("No edge is sharper than that".into());
+                return Err(anyhow::anyhow!("No edge is sharper than that"));
             }
             Pick::of_edges(e)
         }
@@ -648,7 +648,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let f: HashSet<usize> =
                 m.faces.iter().enumerate().filter(|(_, f)| face_edges(f).all(|e| ef[&e].len() > 2)).map(|(i, _)| i).collect();
             if f.is_empty() {
-                return Err("No interior faces".into());
+                return Err(anyhow::anyhow!("No interior faces"));
             }
             Pick::of_faces(f)
         }
@@ -668,7 +668,7 @@ pub fn run(tool: Plus, m: &mut EMesh, pick: &Pick, values: &[f32], frame: &Frame
             let mut found: HashSet<u32> = pairs.values().copied().collect();
             found.extend(list.iter().copied().filter(|&i| m.verts[i as usize][k].abs() < 1e-4));
             if pairs.is_empty() {
-                return Err("No mirrored partner on that axis".into());
+                return Err(anyhow::anyhow!("No mirrored partner on that axis"));
             }
             if on(1) {
                 found.extend(vs);
@@ -782,18 +782,18 @@ fn beautify(m: &mut EMesh, faces: &HashSet<usize>, max_angle: f32) -> usize {
     flips
 }
 
-fn grid_fill(m: &mut EMesh, edges: &HashSet<Edge>, span: usize, offset: i32) -> Result<Pick, String> {
+fn grid_fill(m: &mut EMesh, edges: &HashSet<Edge>, span: usize, offset: i32) -> anyhow::Result<Pick> {
     let chains = meshtools::chains(edges);
     if chains.len() != 1 || !chains[0].1 {
-        return Err("Grid Fill needs one closed loop of edges".into());
+        return Err(anyhow::anyhow!("Grid Fill needs one closed loop of edges"));
     }
     let mut ring = chains[0].0.clone();
     let l = ring.len();
     if l < 4 || l % 2 != 0 {
-        return Err("Grid Fill needs an even number of edges, four or more".into());
+        return Err(anyhow::anyhow!("Grid Fill needs an even number of edges, four or more"));
     }
     if m.faces.iter().any(|f| f.v.len() == l && f.v.iter().all(|x| ring.contains(x))) {
-        return Err("This loop already has a face. Delete it first".into());
+        return Err(anyhow::anyhow!("This loop already has a face. Delete it first"));
     }
     let corner = |ring: &[u32], i: usize| {
         let p = |k: usize| v3(m.verts[ring[k % l] as usize]);
@@ -848,7 +848,7 @@ fn grid_fill(m: &mut EMesh, edges: &HashSet<Edge>, span: usize, offset: i32) -> 
     Ok(Pick::of_faces(made))
 }
 
-fn fill_holes(m: &mut EMesh, pick: &Pick, max_sides: usize) -> Result<Pick, String> {
+fn fill_holes(m: &mut EMesh, pick: &Pick, max_sides: usize) -> anyhow::Result<Pick> {
     let open = meshtools::open_edges(m);
     let chosen = pick.sel_verts(m);
     let wanted: HashSet<Edge> =
@@ -873,7 +873,7 @@ fn fill_holes(m: &mut EMesh, pick: &Pick, max_sides: usize) -> Result<Pick, Stri
         made.insert(m.faces.len() - 1);
     }
     if made.is_empty() {
-        return Err("No hole to fill here".into());
+        return Err(anyhow::anyhow!("No hole to fill here"));
     }
     Ok(Pick::of_faces(made))
 }
@@ -1009,9 +1009,9 @@ pub fn unsubdivide(m: &mut EMesh) -> bool {
     true
 }
 
-fn offset_loops(m: &mut EMesh, edges: &HashSet<Edge>, offset: f32) -> Result<Pick, String> {
+fn offset_loops(m: &mut EMesh, edges: &HashSet<Edge>, offset: f32) -> anyhow::Result<Pick> {
     if edges.is_empty() {
-        return Err("Select an edge loop first".into());
+        return Err(anyhow::anyhow!("Select an edge loop first"));
     }
     let on_loop = verts_of_edges(edges);
     let ef = edge_map(m);
@@ -1045,7 +1045,7 @@ fn offset_loops(m: &mut EMesh, edges: &HashSet<Edge>, offset: f32) -> Result<Pic
         }
     }
     if cuts.is_empty() {
-        return Err("Offset Edge Loops needs quads on both sides of the loop".into());
+        return Err(anyhow::anyhow!("Offset Edge Loops needs quads on both sides of the loop"));
     }
     let mut made = HashSet::new();
     for (fi, a, b) in cuts {
@@ -1056,9 +1056,9 @@ fn offset_loops(m: &mut EMesh, edges: &HashSet<Edge>, offset: f32) -> Result<Pic
     Ok(Pick::of_edges(made))
 }
 
-fn bend(m: &mut EMesh, vs: &HashSet<u32>, angle: f32, around: Vec3, along: Vec3, centre: Vec3) -> Result<(), String> {
+fn bend(m: &mut EMesh, vs: &HashSet<u32>, angle: f32, around: Vec3, along: Vec3, centre: Vec3) -> anyhow::Result<()> {
     if around.dot(along).abs() > 0.5 {
-        return Err("The bend axis and the length axis must differ".into());
+        return Err(anyhow::anyhow!("The bend axis and the length axis must differ"));
     }
     let across = around.cross(along);
     let spans: Vec<f32> = vs.iter().map(|&i| (v3(m.verts[i as usize]) - centre).dot(along)).collect();
@@ -1088,15 +1088,15 @@ pub fn spin(
     rise: f32,
     copies: bool,
     full: bool,
-) -> Result<Pick, String> {
+) -> anyhow::Result<Pick> {
     let faces = pick.faces_in(m);
     let edges: HashSet<Edge> = if faces.is_empty() { pick.edges_in(m) } else { HashSet::new() };
     let loose: HashSet<u32> = if faces.is_empty() && edges.is_empty() { pick.sel_verts(m) } else { HashSet::new() };
     if faces.is_empty() && edges.is_empty() && loose.is_empty() {
-        return Err("Select the shape to spin first".into());
+        return Err(anyhow::anyhow!("Select the shape to spin first"));
     }
     if m.verts.len() + pick.sel_verts(m).len() * steps > 2_000_000 {
-        return Err("That would make more than two million vertices".into());
+        return Err(anyhow::anyhow!("That would make more than two million vertices"));
     }
     let rot = Quat::from_axis_angle(around, turn);
     let place = |p: P3| (centre + rot * (v3(p) - centre) + around * rise).to_array();
@@ -1219,7 +1219,7 @@ fn face_outward(m: &mut EMesh, from: usize, centre: Vec3, around: Vec3) {
     }
 }
 
-fn bisect(m: &mut EMesh, pick: &Pick, at: Vec3, normal: Vec3, fill: bool, clear_below: bool, clear_above: bool) -> Result<Pick, String> {
+fn bisect(m: &mut EMesh, pick: &Pick, at: Vec3, normal: Vec3, fill: bool, clear_below: bool, clear_above: bool) -> anyhow::Result<Pick> {
     let chosen = pick.sel_verts(m);
     let eps = {
         let b = m.bounds();
@@ -1265,7 +1265,7 @@ fn bisect(m: &mut EMesh, pick: &Pick, at: Vec3, normal: Vec3, fill: bool, clear_
         }
     }
     if crossing.is_empty() && split == 0 && !(clear_above || clear_below) {
-        return Err("The plane does not cross the mesh here. Move the 3D cursor or change the offset".into());
+        return Err(anyhow::anyhow!("The plane does not cross the mesh here. Move the 3D cursor or change the offset"));
     }
     if clear_above || clear_below {
         let gone = |d: f32| (clear_above && d > eps) || (clear_below && d < -eps);
@@ -1303,7 +1303,7 @@ fn bisect(m: &mut EMesh, pick: &Pick, at: Vec3, normal: Vec3, fill: bool, clear_
     tidy_wires(m);
     let map = compact(m);
     if !m.has_geometry() {
-        return Err("That would delete the whole mesh".into());
+        return Err(anyhow::anyhow!("That would delete the whole mesh"));
     }
     if !caps.is_empty() {
         return Ok(Pick::of_faces(caps));
@@ -1358,7 +1358,7 @@ pub fn edge_ring(m: &EMesh, seeds: &HashSet<Edge>) -> HashSet<Edge> {
     out
 }
 
-fn boundary_loops(m: &EMesh, seeds: &HashSet<Edge>) -> Result<HashSet<Edge>, String> {
+fn boundary_loops(m: &EMesh, seeds: &HashSet<Edge>) -> anyhow::Result<HashSet<Edge>> {
     let open = meshtools::open_edges(m);
     let mut at: HashMap<u32, Vec<Edge>> = HashMap::new();
     for e in &open {
@@ -1370,11 +1370,11 @@ fn boundary_loops(m: &EMesh, seeds: &HashSet<Edge>) -> Result<HashSet<Edge>, Str
         if seeds.is_empty() {
             out = open.clone();
         } else {
-            return Err("That edge is not on a border".into());
+            return Err(anyhow::anyhow!("That edge is not on a border"));
         }
     }
     if out.is_empty() {
-        return Err("The mesh has no open border".into());
+        return Err(anyhow::anyhow!("The mesh has no open border"));
     }
     let mut queue: Vec<Edge> = out.iter().copied().collect();
     while let Some(e) = queue.pop() {
@@ -1433,9 +1433,9 @@ fn face_round(m: &EMesh, f: &Face) -> f32 {
     face_edges(f).map(|e| v3(m.verts[e.0 as usize]).distance(v3(m.verts[e.1 as usize]))).sum()
 }
 
-fn similar(m: &EMesh, pick: &Pick, what: usize, threshold: f32) -> Result<Pick, String> {
+fn similar(m: &EMesh, pick: &Pick, what: usize, threshold: f32) -> anyhow::Result<Pick> {
     if pick.is_empty() {
-        return Err("Select an example first".into());
+        return Err(anyhow::anyhow!("Select an example first"));
     }
     let close = |a: f32, b: f32| (a - b).abs() <= threshold * a.abs().max(b.abs()).max(1e-6) + 1e-6;
     let turn_limit = threshold * std::f32::consts::PI + 1e-3;
@@ -1500,9 +1500,9 @@ fn similar(m: &EMesh, pick: &Pick, what: usize, threshold: f32) -> Result<Pick, 
     }
 }
 
-fn checker(m: &EMesh, pick: &Pick, keep: usize, skip: usize, offset: usize, active: Option<Anchor>) -> Result<Pick, String> {
+fn checker(m: &EMesh, pick: &Pick, keep: usize, skip: usize, offset: usize, active: Option<Anchor>) -> anyhow::Result<Pick> {
     if pick.is_empty() {
-        return Err("Select something first".into());
+        return Err(anyhow::anyhow!("Select something first"));
     }
     let all = elements(m, if pick.mode == Mode::Object { Mode::Vertex } else { pick.mode });
     let picked: Vec<usize> = all

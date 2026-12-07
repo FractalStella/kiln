@@ -94,19 +94,19 @@ pub fn ensure_uid(path: &Path) {
     let _ = std::fs::write(sidecar, format!("{}\n", uid_text(u64::from_le_bytes(bytes))));
 }
 
-pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> Result<(PathBuf, PathBuf), String> {
+pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str) -> anyhow::Result<(PathBuf, PathBuf)> {
     let stem: String = safe_stem(name);
     if stem.is_empty() {
-        return Err("Enter a script name".into());
+        return Err(anyhow::anyhow!("Enter a script name"));
     }
     let extension: &str = if kind == 0 { "gd" } else { "kn" };
     let source: PathBuf = dir.join(format!("{stem}.{extension}"));
     if source.exists() || dir.join(format!("{stem}.gd")).exists() {
-        return Err("A script with that name already exists".into());
+        return Err(anyhow::anyhow!("A script with that name already exists"));
     }
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(dir)?;
     let text: String = script_text(base, template, kind, &crate::ember::names::to_pascal(&stem));
-    std::fs::write(&source, &text).map_err(|error| error.to_string())?;
+    std::fs::write(&source, &text)?;
     if kind == 0 {
         ensure_uid(&source);
         return Ok((source.clone(), source));
@@ -115,21 +115,21 @@ pub fn create_script(dir: &Path, name: &str, kind: u8, template: u8, base: &str)
     Ok((source, runtime))
 }
 
-fn write_runtime(source: &Path, text: &str) -> Result<PathBuf, String> {
+fn write_runtime(source: &Path, text: &str) -> anyhow::Result<PathBuf> {
     let style: crate::ember::Style = crate::ember::detect(text);
-    let (generated, _) = crate::ember::compile(text, style).map_err(|diag| format!("{diag:?}"))?;
+    let (generated, _) = crate::ember::compile(text, style).map_err(|diag| anyhow::anyhow!("{diag:?}"))?;
     let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let runtime: PathBuf = source.with_extension("gd");
-    std::fs::write(&runtime, format!("{}\n# kiln-generated-from: {file}\n", generated.trim_end())).map_err(|error| error.to_string())?;
+    std::fs::write(&runtime, format!("{}\n# kiln-generated-from: {file}\n", generated.trim_end()))?;
     ensure_uid(&runtime);
     Ok(runtime)
 }
 
-pub fn runtime_for(source: &Path) -> Result<PathBuf, String> {
+pub fn runtime_for(source: &Path) -> anyhow::Result<PathBuf> {
     if source.extension().is_some_and(|extension| extension == "kn") {
         let runtime: PathBuf = source.with_extension("gd");
         if !runtime.exists() {
-            let text: String = std::fs::read_to_string(source).map_err(|error| error.to_string())?;
+            let text: String = std::fs::read_to_string(source)?;
             return write_runtime(source, &text);
         }
         return Ok(runtime);
@@ -292,7 +292,7 @@ pub(super) fn new_script_window(
                             acts.push(Act::RefreshFiles);
                             close = true;
                         }
-                        Err(error) => notify(Level::Error, error),
+                        Err(error) => notify(Level::Error, format!("{error:#}")),
                     }
                 }
             });
@@ -455,7 +455,7 @@ impl Engine {
                     if resp.clicked() {
                         match runtime_for(&entry.path) {
                             Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(project, &runtime))),
-                            Err(error) => notify(Level::Error, error),
+                            Err(error) => notify(Level::Error, format!("{error:#}")),
                         }
                         ui.close();
                     }
@@ -598,7 +598,7 @@ impl Engine {
                     {
                         match runtime_for(&entry.path) {
                             Ok(runtime) => acts.push(Act::SetProp("script".into(), res_path(&project, &runtime))),
-                            Err(error) => notify(Level::Error, error),
+                            Err(error) => notify(Level::Error, format!("{error:#}")),
                         }
                         ui.close();
                     }

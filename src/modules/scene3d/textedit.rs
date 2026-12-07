@@ -1,7 +1,7 @@
 use super::text3d::{self, TextShape};
 use super::*;
 
-pub(super) fn refresh(o: &mut Object) -> Result<(), String> {
+pub(super) fn refresh(o: &mut Object) -> anyhow::Result<()> {
     let Some(shape) = &o.text else { return Ok(()) };
     let material = o.mesh.faces.first().and_then(|f| f.m);
     let font = text3d::font_bytes(&shape.font)?;
@@ -25,7 +25,7 @@ impl BuildTab {
             o.text = Some(TextShape { align: 1, ..Default::default() });
             o.pos = self.mk.cursor.to_array();
             if let Err(e) = refresh(o) {
-                self.toast(e);
+                self.toast(format!("{e:#}"));
             }
             for f in o.mesh_mut().faces.iter_mut() {
                 f.m = material;
@@ -96,7 +96,7 @@ impl BuildTab {
                 }
             }
             if let Some(e) = failed {
-                self.toast(e);
+                self.toast(format!("{e:#}"));
             }
             scene.touch();
             self.picker.invalidate();

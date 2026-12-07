@@ -11,6 +11,7 @@ use crate::{
         animenc::{self, Format},
     },
 };
+use anyhow::Context as _;
 use rayon::prelude::*;
 use std::{
     collections::{HashMap, HashSet},
@@ -451,7 +452,7 @@ fn crop(px: &[u8], sw: u32, x: u32, y: u32, n: u32) -> Vec<u8> {
     o
 }
 
-fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTex]) -> Result<Vec<(String, Vec<u8>)>, String> {
+fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTex]) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
     Ok(match g {
         Gen::Bytes(b) => vec![(String::new(), (**b).clone())],
         Gen::Text(t) => vec![(String::new(), t.clone().into_bytes())],
@@ -465,28 +466,28 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
             s.materials.retain(|m| used.contains(&m.id));
             let tids: HashSet<u32> = s.materials.iter().filter_map(|m| m.tex).collect();
             let sh = Shared { textures: textures.iter().filter(|t| tids.contains(&t.id)).cloned().collect(), next_id: 0 };
-            vec![(String::new(), glb::export_glb_for(&s, &sh, true).map_err(|e| e.to_string())?)]
+            vec![(String::new(), glb::export_glb_for(&s, &sh, true)?)]
         }
         Gen::Sheet { w, h, rgba, graph, grid, fpx, secs } => {
-            let gpu = gpu.ok_or("no GPU")?;
+            let gpu = gpu.context("no GPU")?;
             let (sw, sh, px) = bake_sheet(gpu, *w, *h, rgba, graph, *grid, *fpx, *secs);
             vec![(String::new(), png_bytes(sw, sh, &px))]
         }
         Gen::Frames { w, h, rgba, graph, grid, fpx, secs } => {
-            let gpu = gpu.ok_or("no GPU")?;
+            let gpu = gpu.context("no GPU")?;
             let (sw, _, px) = bake_sheet(gpu, *w, *h, rgba, graph, *grid, *fpx, *secs);
             (0..grid * grid)
                 .map(|i| (format!("frame_{i:04}.png"), png_bytes(*fpx, *fpx, &crop(&px, sw, (i % grid) * fpx, (i / grid) * fpx, *fpx))))
                 .collect()
         }
         Gen::Anim { w, h, rgba, graph, fpx, fps, secs, fmt } => {
-            let gpu = gpu.ok_or("no GPU")?;
-            vec![(String::new(), animenc::texture_anim(gpu, *w, *h, rgba, graph, *fpx, *fps, *secs, *fmt).map_err(|e| e.to_string())?)]
+            let gpu = gpu.context("no GPU")?;
+            vec![(String::new(), animenc::texture_anim(gpu, *w, *h, rgba, graph, *fpx, *fps, *secs, *fmt)?)]
         }
         Gen::Multi(f) => f(),
         Gen::Level { res } => {
             let sh = Shared { textures: textures.to_vec(), next_id: 0 };
-            glb::godot_bundle(scene, &sh, res).map_err(|e| e.to_string())?
+            glb::godot_bundle(scene, &sh, res)?
         }
     })
 }

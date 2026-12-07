@@ -190,7 +190,7 @@ impl BuildTab {
         if let Some(which) = apply {
             let r = scene.obj_mut(id).map(|o| modifiers::apply(o, which));
             match r {
-                Some(Err(e)) => self.toast(e),
+                Some(Err(e)) => self.toast(format!("{e:#}")),
                 _ => {
                     scene.touch();
                     self.sel.clear_sub();
