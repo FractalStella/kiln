@@ -2,6 +2,7 @@
 name = "kiln-rs"
 version = "0.31.3"
 edition = "2024"
+build = "build/main.rs"
 license-file = "EULA.md"
 publish = false
 

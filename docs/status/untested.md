@@ -30,5 +30,5 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
-- Godot API at build time (2026-12-05): `build.rs` output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
+- Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.

@@ -13,7 +13,7 @@ One line per tool in tools/.
 - `build_engine_linux.sh` / `build_engine_windows.sh`: clone Godot 4.7 if needed, build with build_engine.sh, and pack the engine as a download.
 - `build_templates.sh`: build Kiln's export templates (Linux, optionally Windows) from the patched engine into dist/templates.
 - `slim_templates.sh [2d|small]`: build a smaller Linux release template without 3D/VR (2d) or a few modules (small).
-- `fetch_godot_docs.sh`: download Godot 4.7's class reference and editor icons for build.rs (not needed with ../godot-src).
+- `fetch_godot_docs.sh`: download Godot 4.7's class reference and editor icons for the build script (build/) (not needed with ../godot-src).
 - `build_icon_font.py`: rebuild Kiln's icon font from pinned Noto fonts.
 - `test.sh`: run the tests (picks quick or full; full adds the engine tests); each window and engine test runs in its own sealed process, four at a time; logs in target/test-logs.
 - `view_parity.py 2d|3d`: compare Forge's editor view with the running game, no window (needs KILN_GODOT).

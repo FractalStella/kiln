@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches only what build.rs needs from Godot 4.7 (class reference XML, editor icon SVGs and AUTHORS.md, a few MB) into target/godot-docs.
+# Fetches only what the build script (build/) needs from Godot 4.7 (class reference XML, editor icon SVGs and AUTHORS.md, a few MB) into target/godot-docs.
 # Not needed when ../godot-src is a Godot 4.7 checkout or KILN_GODOT_SRC points to one.
 set -euo pipefail
 cd "$(dirname "$0")/.."

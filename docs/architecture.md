@@ -32,7 +32,7 @@ Two layers only.
 - `tests/unit/`: tests, mirroring `src/`.
 - `tools/`: scripts (docs/tools.md).
 - `.github/`: CI; check.yml compiles both editions on every push, tests.yml runs the tests when a PR is marked ready, release.yml is manual-only for now.
-- Generated at build time, never in git (build.rs, OUT_DIR): Godot's API lists and class reference, the Godot settings table, Forge's node icon atlas, the credits, the app PNG and ICO.
+- Generated at build time, never in git (the build script in build/, OUT_DIR): Godot's API lists and class reference, the Godot settings table, Forge's node icon atlas, the credits, the app PNG and ICO.
 
 ## Target tree
 ```

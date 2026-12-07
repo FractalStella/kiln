@@ -18,7 +18,7 @@ Rules:
 - If a change breaks a rule in docs/coding.md, docs/architecture.md or docs/design.md, either fix the change, or ask the user to update the guide, or, if the user wants an exception, leave a short comment in the code saying why.
 - Before building anything, check whether Kiln already has it. Never duplicate.
 - Get the user's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
-- Never commit generated files: generate them at build time (build.rs writes to OUT_DIR).
+- Never commit generated files: generate them at build time (the build script in build/ writes to OUT_DIR).
 - Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.

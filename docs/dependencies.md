@@ -1,6 +1,6 @@
 # Dependencies
 
-Direct dependencies only (not the dependencies of these). Adding one needs the user's approval. Licences of everything shipped, transitive ones included, are collected by build.rs for the About credits.
+Direct dependencies only (not the dependencies of these). Adding one needs the user's approval. Licences of everything shipped, transitive ones included, are collected by the build script (build/credits.rs) for the About credits.
 
 ## Rust crates (Cargo.toml)
 
@@ -17,7 +17,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop |
 | egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
 | egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
-| flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build.rs credits) |
+| flate2 | 1.1 | MIT/Apache-2.0 | gzip/deflate compression | gzip (downloads, archives; build script credits) |
 | getrandom | 0.3 | MIT/Apache-2.0 | OS random numbers | random ids and seeds |
 | gilrs | 0.11 | Apache-2.0/MIT | gamepad input | gamepads (Forge) |
 | git2 | 0.20 | MIT/Apache-2.0 | git library (libgit2 bindings) | git inside Kiln (Git Tracker, project merges) |
@@ -33,7 +33,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), brush files (.sut), the self-hosted server |
 | rustls | 0.23 | Apache-2.0/ISC/MIT | TLS (encrypted connections) | TLS for the self-hosted server (to be deleted, see docs/refactor.md) |
 | serde | 1.0 | MIT/Apache-2.0 | serialisation framework | saving and loading |
-| serde_json | 1.0 | MIT/Apache-2.0 | JSON reader and writer | JSON files (also build.rs) |
+| serde_json | 1.0 | MIT/Apache-2.0 | JSON reader and writer | JSON files (also the build script) |
 | sha2 | 0.10 | MIT/Apache-2.0 | SHA-256 hashing | checks downloads against their SHA256 |
 | symphonia | 0.6 | MPL-2.0 | audio decoders (MP3, OGG, FLAC, WAV...) | decodes audio files |
 | tar | 0.4 | MIT/Apache-2.0 | tar archives | unpacks downloads (engine, C# pack) |
@@ -45,7 +45,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | zip | 9.1 | MIT | zip archives | zip files (project files, add-ons, downloads) |
 
 
-### Build only (build.rs, never shipped)
+### Build only (the build script in build/, never shipped)
 
 | Crate | Version | Licence | What it is | What Kiln uses it for |
 |---|---|---|---|---|
