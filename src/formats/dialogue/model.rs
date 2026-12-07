@@ -935,5 +935,5 @@ pub fn auto_layout(g: &mut Graph, height_of: &dyn Fn(&Node) -> f32) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/dialogue/model/tests.rs"]
+#[path = "../../../tests/unit/formats/dialogue/model/tests.rs"]
 mod tests;

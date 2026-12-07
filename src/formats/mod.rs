@@ -1,4 +1,5 @@
 pub mod csv;
+pub mod dialogue;
 pub mod export;
 pub mod godot_props;
 pub mod import;

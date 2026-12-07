@@ -312,7 +312,7 @@ impl RefBoard {
             Some(Link::File(path)) => {
                 self.add_file(&path);
             }
-            Some(Link::Data(data)) => match decoded(crate::tabs::dialogue::unb64(data.trim())) {
+            Some(Link::Data(data)) => match decoded(crate::util::text::unb64_lossy(data.trim())) {
                 Ok((w, h, px, png)) => self.add_picture(w, h, px, png),
                 Err(e) => notify(Level::Warn, format!("{e:#}")),
             },

@@ -810,6 +810,3 @@ pub fn keep_places(new: &mut Graph, old: &Graph) -> bool {
     all
 }
 
-#[cfg(test)]
-#[path = "../../../tests/unit/modules/dialogue/ink_read/tests.rs"]
-mod tests;

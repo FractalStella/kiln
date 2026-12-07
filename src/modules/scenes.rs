@@ -1241,7 +1241,7 @@ impl Tab for Scenes {
             self.picked(&p);
         }
         if let Some(p) = crate::ui::files::take("sc_story") {
-            match crate::tabs::dialogue::script_lines(&p) {
+            match crate::formats::dialogue::script_lines(&p) {
                 Ok(lines) => {
                     let n = lines.len();
                     if self.add_lines(lines) {

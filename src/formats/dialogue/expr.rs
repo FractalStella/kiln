@@ -575,5 +575,5 @@ pub fn eval(src: &str, vars: &Vars) -> anyhow::Result<V> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/dialogue/expr/tests.rs"]
+#[path = "../../../tests/unit/formats/dialogue/expr/tests.rs"]
 mod tests;

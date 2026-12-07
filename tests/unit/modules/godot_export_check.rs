@@ -422,9 +422,9 @@ fn dump_godot_exports() {
         crate::tabs::library::export::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2)))
             .as_bytes(),
     );
-    let mut d = crate::tabs::dialogue::model::Dialogue::default();
+    let mut d = crate::formats::dialogue::model::Dialogue::default();
     let mut nid = 0;
-    crate::tabs::dialogue::model::make_sample(&mut d, &mut |_, _| {
+    crate::formats::dialogue::model::make_sample(&mut d, &mut |_, _| {
         nid += 1;
         nid
     });
@@ -432,7 +432,7 @@ fn dump_godot_exports() {
         put(&n, &f);
     }
     {
-        use crate::tabs::dialogue::model::*;
+        use crate::formats::dialogue::model::*;
         let mut g = Graph { id: "g1".into(), name: "Mix".into(), start: "s".into(), nodes: vec![], groups: vec![] };
         let mut st = Node::new(Ty::Start, 0.0, 0.0);
         st.id = "s".into();
@@ -462,7 +462,7 @@ fn dump_godot_exports() {
         }
     }
     {
-        use crate::tabs::dialogue::expr::{V, Vars, check_typed};
+        use crate::formats::dialogue::expr::{V, Vars, check_typed};
         let vars = Vars(vec![
             ("gold".into(), V::Int(10)),
             ("flag".into(), V::Bool(true)),

@@ -1,9 +1,7 @@
 use super::*;
 mod input;
-use crate::tabs::{
-    dialogue::{addon, model::*},
-    particles,
-};
+use crate::formats::dialogue::model::*;
+use crate::tabs::{dialogue::addon, particles};
 use eframe::wgpu;
 use std::{
     collections::HashMap,

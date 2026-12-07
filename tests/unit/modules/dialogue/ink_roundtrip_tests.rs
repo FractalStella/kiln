@@ -1,7 +1,9 @@
-use super::super::{
+// Ink import (formats/dialogue/ink_read) checked against Dialogue's own Ink writer and runner.
+use super::{
     ink::to_ink,
     runner::{Event, Runner},
 };
+use crate::formats::dialogue::{ink_read::*, model::*};
 use super::*;
 fn sample() -> Dialogue {
     let mut d = Dialogue::default();
@@ -30,11 +32,11 @@ fn play(d: &Dialogue, picks: &[usize]) -> Vec<String> {
             }
         }
         match r.state {
-            super::super::runner::State::Choice => {
+            super::runner::State::Choice => {
                 let k = *picks.next().unwrap_or(&0);
                 r.choose(d, k.min(options - 1));
             }
-            super::super::runner::State::Idle => break,
+            super::runner::State::Idle => break,
             _ => r.advance(d),
         }
     }
