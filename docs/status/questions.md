@@ -14,4 +14,5 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - Shared library: when a project uses a library asset, does it copy it (project stays self-contained) or point to it (saves space, breaks if removed from the library)?
 - Shared library: may only the module that made an asset change it (Forge uses Paint's picture read-only and opens it in Paint to edit), or can any module change it?
 
-- LICENCE.md (Fractal): the rewritten licence needs the copyright holder (name or company), the country whose law applies, and a contact address or website. Then: how players see it (built into Help > About, and on the website's download page). Not legal advice: have it checked before Kiln leaves closed beta.
+
+- LICENCE.md (Fractal): kept short on purpose. Fill in the copyright holder (a person or a registered company, not "Kiln") and a contact. Copyright of code written by others (the architecture rework) stays with its authors unless they assign it in writing: decide this between you. How players see the licence (Help > About, the website's download page). Not legal advice: have it checked before Kiln leaves closed beta.
