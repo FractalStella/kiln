@@ -25,5 +25,4 @@ One line per tool in tools/.
 - `engine_harness.py`: shared helper those engine checks use to talk to the engine.
 - `engine_lint_probe.gd`: the engine side of `engine_lint_conformance.py`.
 - `dump_class_members.gd`: prints an engine class's members (used by the fx_script_lint test).
-- `package.sh`: make the downloadable Linux archive.
 - `package_csharp.sh`: make the optional C# download (needs ../godot-mono-src).
