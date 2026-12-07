@@ -24,7 +24,7 @@
 #   gh signed in (gh auth login) with write access to kiln-releases.
 #   llvm-mingw for the Windows build (~/Projects/base/toolchains/llvm-mingw-*, or set LLVM_MINGW).
 #   For engine builds: scons and the Godot build libraries (see tools/build_engine_linux.sh); for the templates also
-#   Emscripten (emcc on PATH) and the Android SDK (ANDROID_HOME) with Java 17 (see tools/build_templates.sh).
+#   Java 17; Emscripten and the Android SDK are fetched into ../toolchains the first time (see tools/build_templates.sh).
 #
 # After it, by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal) and, when
 # needed, the C# pack (tools/package_csharp.sh, needs ../godot-mono-src).

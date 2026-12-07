@@ -5,7 +5,8 @@
 #   KILN_TEMPLATES_PLATFORMS="linux web" ...     only those
 # Needs: scons (KILN_SCONS) and the engine source (KILN_ENGINE_SRC), as tools/build_engine_linux.sh;
 #   Windows: a MinGW compiler on PATH (release.sh puts llvm-mingw there; KILN_WINDOWS_ARGS="use_llvm=yes" for it);
-#   web: Emscripten (emcc on PATH, e.g. source emsdk_env.sh); Android: ANDROID_HOME (Android SDK) and Java 17.
+#   web: Emscripten, Android: the Android SDK. Both are fetched into ../toolchains (KILN_TOOLCHAINS) the first time
+#   unless emcc is on PATH / ANDROID_HOME is set. Android also needs Java 17 installed.
 # Output: dist/templates/<version>/ (with version.txt) and dist/templates/slim/; tools/install.sh ships it as engine/templates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,9 +16,38 @@ SCONS="${KILN_SCONS:-$KILN/../godot-venv/bin/scons}"
 JOBS="${KILN_BUILD_JOBS:-$(nproc)}"
 PLATFORMS="${KILN_TEMPLATES_PLATFORMS:-linux windows web android}"
 want() { [[ " $PLATFORMS " == *" $1 "* ]]; }
-if want web && ! command -v emcc >/dev/null; then echo "Web templates need Emscripten: emcc is not on PATH (source emsdk_env.sh)."; exit 1; fi
-if want android && [ -z "${ANDROID_HOME:-}" ]; then echo "Android templates need the Android SDK: set ANDROID_HOME."; exit 1; fi
+# Build toolkits are fetched here the first time they are needed (never system-wide, never in Kiln itself).
+TOOLCHAINS="${KILN_TOOLCHAINS:-$KILN/../toolchains}"
+mkdir -p "$TOOLCHAINS"
+if want web && ! command -v emcc >/dev/null; then
+  # The Emscripten version Godot's own web builds use, read from the engine source.
+  EM="${KILN_EM_VERSION:-$(grep -oP 'EM_VERSION:\s*\K[0-9.]+' "$SRC/.github/workflows/web_builds.yml" 2>/dev/null | head -1)}"
+  [ -n "$EM" ] || { echo "Could not read the Emscripten version from the engine source; set KILN_EM_VERSION."; exit 1; }
+  if [ ! -x "$TOOLCHAINS/emsdk/emsdk" ]; then
+    git clone -q --depth 1 --branch "$EM" https://github.com/emscripten-core/emsdk "$TOOLCHAINS/emsdk"
+  fi
+  "$TOOLCHAINS/emsdk/emsdk" install "$EM" && "$TOOLCHAINS/emsdk/emsdk" activate "$EM" >/dev/null
+  # shellcheck disable=SC1091
+  source "$TOOLCHAINS/emsdk/emsdk_env.sh" >/dev/null
+fi
 if want android && ! command -v java >/dev/null; then echo "Android templates need Java 17 (java is not on PATH)."; exit 1; fi
+if want android && [ -z "${ANDROID_HOME:-}" ]; then
+  export ANDROID_HOME="$TOOLCHAINS/android-sdk"
+  SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+  if [ ! -x "$SDKMANAGER" ]; then
+    # Same tools and versions as Kiln's own Android setup (src/modules/engine/project/android_setup.rs).
+    ZIP="$TOOLCHAINS/commandlinetools.zip"
+    curl -fL -o "$ZIP" https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+    echo "2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  $ZIP" | sha256sum -c --quiet \
+      || { rm -f "$ZIP"; echo "The Android tools download is damaged (checksum differs)."; exit 1; }
+    rm -rf "$ANDROID_HOME/cmdline-tools"; mkdir -p "$ANDROID_HOME/cmdline-tools"
+    unzip -q "$ZIP" -d "$ANDROID_HOME/cmdline-tools" && mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+    rm -f "$ZIP"
+    # Google's licences are shown for you to read and accept; they are never accepted for you.
+    "$SDKMANAGER" --licenses
+  fi
+  "$SDKMANAGER" --install "platform-tools" "build-tools;35.0.0" "platforms;android-35" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
+fi
 cd "$SRC"
 VERSION="$(python3 -c "import version as v; print(f'{v.major}.{v.minor}' + (f'.{v.patch}' if v.patch else '') + f'.{v.status}')")"
 OUT="$KILN/dist/templates/$VERSION"

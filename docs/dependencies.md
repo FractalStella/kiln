@@ -113,5 +113,5 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 |---|---|---|---|
 | SCons | MIT | Godot's build tool | the engine and the export templates |
 | llvm-mingw | Apache-2.0 with LLVM exception, mingw-w64 (ZPL and others) | Windows cross-compiler | Kiln, the engine and the templates for Windows |
-| Emscripten | MIT / University of Illinois NCSA | C++ to WebAssembly compiler | the web export templates (its small JavaScript runtime is inside them) |
-| Android SDK, Java 17 | Android SDK License Agreement; OpenJDK GPLv2 with Classpath exception | Android build tools (Gradle) | the Android export templates (Godot's Android library, with AndroidX under Apache-2.0) |
+| Emscripten (the version Godot's web builds use, through emsdk; fetched into ../toolchains on first use) | MIT / University of Illinois NCSA | C++ to WebAssembly compiler | the web export templates (its small JavaScript runtime is inside them) |
+| Android SDK (command-line tools 11076708, SHA256 checked, same packages as Kiln's Android setup; fetched into ../toolchains on first use, licences accepted by you), Java 17 | Android SDK License Agreement; OpenJDK GPLv2 with Classpath exception | Android build tools (Gradle) | the Android export templates (Godot's Android library, with AndroidX under Apache-2.0) |
