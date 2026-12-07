@@ -1,6 +1,6 @@
 # Testing
 
-CI runs every test on each pull request to master; locally, run only the tests for what you changed.
+CI runs every test on each pull request to release or master; locally, run only the tests for what you changed.
 
 ## One test
 - Engine tests need the patched Godot binary: `KILN_GODOT=<path>`.
