@@ -536,15 +536,15 @@ impl Library {
 
     fn start_export(&mut self, scope: Scope, opts: ExportOpts, _cx: &TabCtx) {
         self.pending_exp = Some((scope, opts));
-        super::fd::export_folder("lib_export", || crate::tabs::fd::Dialog::new().set_title("Export into folder"));
+        crate::ui::files::export_folder("lib_export", || crate::ui::files::Dialog::new().set_title("Export into folder"));
     }
     fn poll_dialogs(&mut self, cx: &mut TabCtx) {
-        if let Some(dir) = super::fd::take("lib_export") {
+        if let Some(dir) = crate::ui::files::take("lib_export") {
             if let Some((s, o)) = self.pending_exp.take() {
                 self.export_into(s, o, dir, cx);
             }
         }
-        if let Some(ps) = super::fd::take_many("lib_import") {
+        if let Some(ps) = crate::ui::files::take_many("lib_import") {
             self.import_paths(ps, cx);
         }
     }
@@ -561,7 +561,7 @@ impl Library {
             Scope::Selected => self.selected_items().into_iter().cloned().collect(),
             Scope::One(k) => self.item(*k).cloned().into_iter().collect(),
         };
-        let items: Vec<Item> = if super::fd::game_project().is_some_and(|g| dir.starts_with(&g)) {
+        let items: Vec<Item> = if crate::ui::files::game_project().is_some_and(|g| dir.starts_with(&g)) {
             items.into_iter().filter(|i| i.prov.as_ref().is_none_or(|p| p.source != "brushes")).collect()
         } else {
             items
@@ -745,7 +745,7 @@ impl Library {
                 if crate::theme::primary_button(ui, "export", &label, tip).clicked() {
                     acts.push(if n > 0 { "exp_sel" } else { "exp_all" });
                 }
-                if super::fd::game_project().is_some()
+                if crate::ui::files::game_project().is_some()
                     && crate::theme::quiet_button(
                         ui,
                         "Send to game",
@@ -828,9 +828,9 @@ impl Library {
                 }
                 "none" => self.sel.clear(),
                 "delete" => self.confirm = Some(deletable.clone()),
-                "import" => super::fd::pick_many("lib_import", || crate::tabs::fd::Dialog::new().set_title("Import assets")),
-                "import_dir" => super::fd::pick_folder("lib_import", || {
-                    crate::tabs::fd::Dialog::new().set_title("Import every supported file in this folder")
+                "import" => crate::ui::files::pick_many("lib_import", || crate::ui::files::Dialog::new().set_title("Import assets")),
+                "import_dir" => crate::ui::files::pick_folder("lib_import", || {
+                    crate::ui::files::Dialog::new().set_title("Import every supported file in this folder")
                 }),
                 _ => {}
             }
@@ -1694,7 +1694,7 @@ impl Tab for Library {
         self.poll_dialogs(cx);
         if self.want_send {
             self.want_send = false;
-            if let Some(game) = super::fd::game_project() {
+            if let Some(game) = crate::ui::files::game_project() {
                 self.export_into(Scope::All, ExportOpts::default(), game.join("assets").join("kiln"), cx);
             } else {
                 self.status = "Open a game in the Engine tab first.".into();

@@ -338,7 +338,7 @@ impl Shell {
             if ext != "kiln" {
                 mine.push("kiln");
             }
-            let mut d = crate::tabs::fd::Dialog::new()
+            let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &mine)
                 .add_filter("All supported", &all)
                 .add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"])
@@ -370,7 +370,7 @@ impl Shell {
             start
         };
         let rx = crate::tabs::dialog_thread(ctx, move || {
-            let mut d = crate::tabs::fd::Dialog::new()
+            let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()])
                 .set_file_name(name);
             if let Some(dir) = start {

@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32};
@@ -944,9 +944,9 @@ impl Engine {
         }
 
         if want_pick {
-            fd::pick_folder("engine_pick", || crate::tabs::fd::Dialog::new().outside_projects());
+            crate::ui::files::pick_folder("engine_pick", || crate::ui::files::Dialog::new().outside_projects());
         }
-        if let Some(mut v) = fd::take_many("engine_pick") {
+        if let Some(mut v) = crate::ui::files::take_many("engine_pick") {
             if let Some(p) = v.pop() {
                 if p.join("project.godot").exists() {
                     if !self.projects.contains(&p) {

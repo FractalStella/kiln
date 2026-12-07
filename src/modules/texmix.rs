@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, RichText, pos2, vec2};
@@ -352,8 +352,8 @@ impl TexMix {
         match crate::imgfmt::png(self.size as u32, self.size as u32, &px, image::ExtendedColorType::Rgba8) {
             Ok(b) => {
                 let name = self.file(if normals { "_normal" } else { "" });
-                fd::save_bytes(
-                    move || crate::tabs::fd::Dialog::new().set_title("Save the texture").add_filter("PNG", &["png"]).set_file_name(name),
+                crate::ui::files::save_bytes(
+                    move || crate::ui::files::Dialog::new().set_title("Save the texture").add_filter("PNG", &["png"]).set_file_name(name),
                     b,
                 )
             }

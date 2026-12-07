@@ -263,16 +263,16 @@ impl Engine {
                 if let Ok(mut g) = PENDING_EXPORT.lock() {
                     *g = Some(id);
                 }
-                crate::tabs::fd::ask_save("kasset_export", move || {
-                    crate::tabs::fd::Dialog::new()
+                crate::ui::files::ask_save("kasset_export", move || {
+                    crate::ui::files::Dialog::new()
                         .outside_projects()
                         .set_file_name(format!("{name}.kasset"))
                         .add_filter("Kiln asset", &["kasset"])
                 });
             }
             PartCmd::Import => {
-                crate::tabs::fd::pick("kasset_import", || {
-                    crate::tabs::fd::Dialog::new().outside_projects().add_filter("Kiln asset", &["kasset"])
+                crate::ui::files::pick("kasset_import", || {
+                    crate::ui::files::Dialog::new().outside_projects().add_filter("Kiln asset", &["kasset"])
                 });
             }
             PartCmd::SaveBranch(res) => {
@@ -309,7 +309,7 @@ impl Engine {
     }
 
     pub(super) fn parts_windows(&mut self, ctx: &egui::Context) {
-        if let (Some(target), Some(store)) = (crate::tabs::fd::take("kasset_export"), self.parts_store()) {
+        if let (Some(target), Some(store)) = (crate::ui::files::take("kasset_export"), self.parts_store()) {
             if let Some(id) = PENDING_EXPORT.lock().ok().and_then(|mut g| g.take()) {
                 match parts::export_kasset(&store, &id, &target) {
                     Ok(()) => notify(Level::Success, format!("Exported {}", target.display())),
@@ -317,7 +317,7 @@ impl Engine {
                 }
             }
         }
-        if let (Some(file), Some(store)) = (crate::tabs::fd::take("kasset_import"), self.parts_store()) {
+        if let (Some(file), Some(store)) = (crate::ui::files::take("kasset_import"), self.parts_store()) {
             match parts::import_kasset(&store, &file) {
                 Ok(p) => notify(Level::Success, format!("Added {} (version {}) to your library", p.name, p.version)),
                 Err(e) => notify(Level::Error, format!("{e:#}")),

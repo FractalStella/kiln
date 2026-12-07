@@ -358,8 +358,8 @@ impl BuildTab {
                                 .unwrap_or_else(|| "none".into());
                             ui.label(short).on_hover_text(&v);
                             if crate::theme::small(ui, "Pick…").clicked() {
-                                crate::tabs::fd::pick("ent_sound", || {
-                                    crate::tabs::fd::Dialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])
+                                crate::ui::files::pick("ent_sound", || {
+                                    crate::ui::files::Dialog::new().add_filter("Sound", &["wav", "ogg", "mp3"])
                                 });
                                 self.lv.ent_file = Some((id, fd.key));
                             }
@@ -389,7 +389,7 @@ impl BuildTab {
         (changed, done)
     }
     pub(super) fn poll_entity_files(&mut self, scene: &mut BuildScene) {
-        if let Some(p) = crate::tabs::fd::take("ent_sound") {
+        if let Some(p) = crate::ui::files::take("ent_sound") {
             if let Some((id, key)) = self.lv.ent_file.take() {
                 if let Some(o) = scene.obj_mut(id) {
                     o.props.insert(key.into(), p.display().to_string());

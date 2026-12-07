@@ -136,7 +136,7 @@ impl Engine {
             .clicked()
         {
             let dir = self.project().map(|p| p.join("builds")).unwrap_or_default();
-            fd::pick_many("debug_built_game", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(dir));
+            crate::ui::files::pick_many("debug_built_game", move || crate::ui::files::Dialog::new().outside_projects().set_directory(dir));
             ui.close();
         }
         let mut o = opts();

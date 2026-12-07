@@ -47,11 +47,11 @@ impl BuildTab {
             return;
         }
         self.formats.want = Some(kind);
-        crate::tabs::fd::export_folder("model_format", || crate::tabs::fd::Dialog::new().set_title("Choose a folder to export into"));
+        crate::ui::files::export_folder("model_format", || crate::ui::files::Dialog::new().set_title("Choose a folder to export into"));
     }
 
     pub(super) fn poll_format_export(&mut self, ctx: &egui::Context, scene: &BuildScene, shared: &Shared) {
-        if let Some(folder) = crate::tabs::fd::take("model_format") {
+        if let Some(folder) = crate::ui::files::take("model_format") {
             if let Some(kind) = self.formats.want.take() {
                 if matches!(kind, "obj" | "stl" | "ply") {
                     match write_format(scene, shared, kind, &folder) {

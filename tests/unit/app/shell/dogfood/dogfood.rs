@@ -281,11 +281,11 @@ impl Rig {
     }
     fn export(&mut self, id: &str, cmd: &str, dir: &Path) {
         std::fs::create_dir_all(dir).unwrap();
-        *tabs::fd::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf());
+        *crate::ui::files::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf());
         let i = self.idx(id);
         self.app.tabs[i].run_command(cmd);
         self.frames(id, 4);
-        *tabs::fd::TEST_OUT.lock().unwrap() = None;
+        *crate::ui::files::TEST_OUT.lock().unwrap() = None;
     }
 }
 fn ext(module: &str) -> &'static str {
@@ -329,7 +329,7 @@ fn pixel_doc(frames: &[Img], ms: u32) -> E {
 fn dogfood_keeper() {
     let Ok(root) = std::env::var("KILN_DOGFOOD") else { return };
     let root = PathBuf::from(root);
-    tabs::fd::set_game_project(Some(root.clone()));
+    crate::ui::files::set_game_project(Some(root.clone()));
     let mut r = rig();
     let mut report: Vec<String> = vec![];
 
@@ -604,7 +604,7 @@ fn dogfood_ember() {
     let _ = std::fs::remove_dir_all(&root);
     let t = newgame::TEMPLATES.iter().find(|t| t.id == "three_d").expect("3d template");
     newgame::create(&parent, "EmberRun", t, false).unwrap();
-    tabs::fd::set_game_project(Some(root.clone()));
+    crate::ui::files::set_game_project(Some(root.clone()));
 
     let lab = Lab::global(&r.app.gpu);
     let mut shared = tabs::Shared::default();
@@ -893,7 +893,7 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&game);
     std::fs::create_dir_all(&game).unwrap();
-    tabs::fd::set_game_project(Some(game.clone()));
+    crate::ui::files::set_game_project(Some(game.clone()));
     let mut r = rig();
     r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150));
     r.frames("pixel", 2);

@@ -433,7 +433,7 @@ impl Rig2d {
     fn pick_source(&mut self, ctx: &egui::Context) {
         if self.qa.sync.pick_rx.is_none() {
             self.qa.sync.pick_rx = Some(super::super::dialog_thread(ctx, || {
-                crate::tabs::fd::Dialog::new().add_filter("Layered images", &["clip", "psd", "psb"]).pick_file()
+                crate::ui::files::Dialog::new().add_filter("Layered images", &["clip", "psd", "psb"]).pick_file()
             }));
         }
     }

@@ -928,16 +928,21 @@ impl DialogueTab {
             Some("export") => self.export = Some(addon::slug("story")),
             Some("json") => {
                 let b = serde_json::to_vec_pretty(&self.json_doc()).unwrap_or_default();
-                super::fd::save_bytes(
-                    || crate::tabs::fd::Dialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"),
+                crate::ui::files::save_bytes(
+                    || crate::ui::files::Dialog::new().add_filter("KILN dialogue graphs", &["json"]).set_file_name("dialogue.json"),
                     b,
                 );
             }
             Some("ink") => {
                 let b = ink::to_ink(&self.d, "story", "").into_bytes();
-                super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().add_filter("ink script", &["ink"]).set_file_name("story.ink"), b);
+                crate::ui::files::save_bytes(
+                    || crate::ui::files::Dialog::new().add_filter("ink script", &["ink"]).set_file_name("story.ink"),
+                    b,
+                );
             }
-            Some("import") => super::fd::pick("dlg_json", || crate::tabs::fd::Dialog::new().add_filter("KILN dialogue graphs", &["json"])),
+            Some("import") => {
+                crate::ui::files::pick("dlg_json", || crate::ui::files::Dialog::new().add_filter("KILN dialogue graphs", &["json"]))
+            }
             Some("sample") => self.load_sample(cx),
             Some("inktext") => {
                 if self.ink_text.take().is_none() {
@@ -1100,9 +1105,9 @@ impl DialogueTab {
                 self.pick = Some(PickTex { name: "happy".into(), sel: None });
             }
             if crate::theme::btn(ui, "Import image…").clicked() {
-                super::fd::pick_many("dlg_portraits", || crate::tabs::fd::Dialog::new().add_filter("images", &crate::imgfmt::EXTS));
+                crate::ui::files::pick_many("dlg_portraits", || crate::ui::files::Dialog::new().add_filter("images", &crate::imgfmt::EXTS));
             }
-            if let Some(ps) = super::fd::take_many("dlg_portraits") {
+            if let Some(ps) = crate::ui::files::take_many("dlg_portraits") {
                 let n = self.import_images(&cid, ps, cx);
                 self.status = crate::pl(format!("Imported {n} portrait(s)"));
             }
@@ -1749,9 +1754,9 @@ impl DialogueTab {
                 let files = self.files(&nm);
                 self.export = None;
                 let game = crate::workspace::current_folder().and_then(|f| crate::workspace::games_in(&f).into_iter().next());
-                super::fd::save_into(
+                crate::ui::files::save_into(
                     move || {
-                        let d = crate::tabs::fd::Dialog::new().set_title("The game folder");
+                        let d = crate::ui::files::Dialog::new().set_title("The game folder");
                         match game {
                             Some(g) => d.set_directory(g),
                             None => d,
@@ -1767,8 +1772,8 @@ impl DialogueTab {
             Some(2) => {
                 let files = self.files(&nm);
                 self.export = None;
-                super::fd::save(
-                    || crate::tabs::fd::Dialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"),
+                crate::ui::files::save(
+                    || crate::ui::files::Dialog::new().add_filter("zip", &["zip"]).set_file_name("kiln_dialogue.zip"),
                     move |p| {
                         addon::write_zip(p, &files)
                             .map(|_| format!("Zipped dialogue + addon ({} files) to {}", files.len(), p.display()))
@@ -2061,7 +2066,7 @@ impl Tab for DialogueTab {
         if let Some(sz) = self.want_size.take() {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(sz + vec2(104.0, 0.0)));
         }
-        if let Some(p) = super::fd::take("dlg_json") {
+        if let Some(p) = crate::ui::files::take("dlg_json") {
             self.status = match std::fs::read(&p).map_err(anyhow::Error::from).and_then(|b| self.import_json(&b)) {
                 Ok(s) => s,
                 Err(e) => format!("Import failed: {e}"),

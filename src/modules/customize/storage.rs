@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, fd, notify},
+    tabs::{Level, notify},
     theme,
 };
 use eframe::egui::{self, RichText, vec2};
@@ -185,7 +185,7 @@ impl Storage {
         }
         let parts = setup.parts();
         let have = parts.iter().filter(|p| p.1).count();
-        if let Some(file) = fd::take("csharp_pack") {
+        if let Some(file) = crate::ui::files::take("csharp_pack") {
             let wake = ui.ctx().clone();
             install::start(setup.clone(), Some(file), move || wake.request_repaint());
             self.csharp_busy = true;
@@ -207,7 +207,7 @@ impl Storage {
             ui.horizontal_wrapped(|ui| {
                 if !setup.ready() && !working {
                     if crate::theme::btn(ui, "Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }
-                    if crate::theme::btn(ui, "Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { fd::pick("csharp_pack", || crate::tabs::fd::Dialog::new().add_filter("Kiln C# package", &["gz"])); }
+                    if crate::theme::btn(ui, "Install from a file…").on_hover_text("Use a Kiln C# package you already have").clicked() { crate::ui::files::pick("csharp_pack", || crate::ui::files::Dialog::new().add_filter("Kiln C# package", &["gz"])); }
                 }
                 if have > 0 && !working && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove C#…").color(crate::theme::DANGER)).clicked() { self.remove_csharp = true; }
             });

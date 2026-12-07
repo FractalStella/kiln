@@ -896,8 +896,8 @@ impl BuildTab {
                 let mut m = (*o.mesh).clone();
                 bake_auto(&mut m, scl, Some(&wmx), &faces, size, texel);
                 let png = layout_png(&m, &faces, size.0.max(256), size.1.max(256));
-                crate::tabs::fd::save_bytes(
-                    || crate::tabs::fd::Dialog::new().add_filter("PNG", &["png"]).set_file_name("uv_layout.png"),
+                crate::ui::files::save_bytes(
+                    || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name("uv_layout.png"),
                     png,
                 );
             } else {

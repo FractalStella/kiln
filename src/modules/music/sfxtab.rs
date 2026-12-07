@@ -282,20 +282,20 @@ impl Music {
         if export {
             let p = now.params.clone();
             let file = file_name(&now.name);
-            super::super::fd::save_bytes(
-                move || crate::tabs::fd::Dialog::new().set_title("Export the sound").add_filter("WAV", &["wav"]).set_file_name(file),
+            crate::ui::files::save_bytes(
+                move || crate::ui::files::Dialog::new().set_title("Export the sound").add_filter("WAV", &["wav"]).set_file_name(file),
                 sfx_wav(&p),
             );
         }
         if export_json {
             let file = format!("{}.ksfx.json", slug(&now.name));
             let bytes = serde_json::to_vec_pretty(&webfmt::sfx_file(&now)).unwrap_or_default();
-            super::super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(file), bytes);
+            crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().set_file_name(file), bytes);
         }
         if export_all {
             let list = unique_files(&self.d.sfx);
-            super::super::fd::save_into(
-                || crate::tabs::fd::Dialog::new().set_title("Folder for the WAV files"),
+            crate::ui::files::save_into(
+                || crate::ui::files::Dialog::new().set_title("Folder for the WAV files"),
                 move |dir| {
                     for (file, p) in &list {
                         std::fs::write(dir.join(file), sfx_wav(p)).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;

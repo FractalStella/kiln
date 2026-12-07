@@ -101,8 +101,8 @@ fn shape_thumb(key: &'static str) -> ShapeThumb {
 }
 
 pub(super) fn ask_import_dialog() {
-    crate::tabs::fd::pick("build_import", || {
-        crate::tabs::fd::Dialog::new()
+    crate::ui::files::pick("build_import", || {
+        crate::ui::files::Dialog::new()
             .add_filter("3D models", &["glb", "gltf", "vrm", "fbx", "obj", "stl", "ply", "dae", "usd", "usda", "usdc", "usdz", "abc"])
     });
 }
@@ -488,13 +488,13 @@ impl BuildTab {
         self.poll_conversion(ui.ctx(), scene, cx.shared);
         self.poll_format_export(ui.ctx(), scene, cx.shared);
         self.normal_bake_ui(ui.ctx(), scene, cx.shared);
-        if let Some(p) = crate::tabs::fd::take("build_import") {
+        if let Some(p) = crate::ui::files::take("build_import") {
             match self.import_path(scene, cx, &p) {
                 Ok(m) => self.toast(m),
                 Err(e) => self.toast(format!("Import failed: {e}")),
             }
         }
-        if let Some(d) = crate::tabs::fd::take("build_bundle") {
+        if let Some(d) = crate::ui::files::take("build_bundle") {
             self.bundling = Some(start_bundle(scene, cx.shared, d));
             self.toast("Writing the bundle…".to_string());
         }
@@ -549,8 +549,8 @@ impl BuildTab {
             match made {
                 Ok(bytes) => {
                     let n = format!("{}.vrm", glb::slug(&scene.name));
-                    crate::tabs::fd::save_bytes(
-                        move || crate::tabs::fd::Dialog::new().for_module(owner).add_filter("VRM", &["vrm"]).set_file_name(&n),
+                    crate::ui::files::save_bytes(
+                        move || crate::ui::files::Dialog::new().for_module(owner).add_filter("VRM", &["vrm"]).set_file_name(&n),
                         bytes,
                     );
                     ui.close();
@@ -604,8 +604,8 @@ impl BuildTab {
                         notify(Level::Warn, note.trim_start_matches(" - ").to_string());
                     }
                     let n = format!("{}.glb", glb::slug(&scene.name));
-                    crate::tabs::fd::save_bytes(
-                        move || crate::tabs::fd::Dialog::new().for_module(owner).add_filter("glTF binary", &["glb"]).set_file_name(&n),
+                    crate::ui::files::save_bytes(
+                        move || crate::ui::files::Dialog::new().for_module(owner).add_filter("glTF binary", &["glb"]).set_file_name(&n),
                         bytes,
                     );
                 }
@@ -614,8 +614,8 @@ impl BuildTab {
             ui.close();
         }
         if b {
-            crate::tabs::fd::export_folder("build_bundle", move || {
-                crate::tabs::fd::Dialog::new()
+            crate::ui::files::export_folder("build_bundle", move || {
+                crate::ui::files::Dialog::new()
                     .for_module(owner)
                     .set_title(format!("Export the {engine} bundle into this folder (inside your {engine} project)"))
             });
@@ -898,7 +898,7 @@ impl BuildTab {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "An image behind your model to trace, never exported");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
                 if crate::theme::btn_any(ui, l).clicked() {
-                    crate::tabs::fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
+                    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                     ui.close();
                 }
             }
@@ -1608,7 +1608,7 @@ impl BuildTab {
     fn poll_refs(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
         self.poll_sprites(scene, cx);
         for (k, key) in [(0u8, "ref_0"), (1, "ref_1"), (2, "ref_2")] {
-            if let Some(p) = crate::tabs::fd::take(key) {
+            if let Some(p) = crate::ui::files::take(key) {
                 match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                     Some((w, h, px)) => {
                         let n = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().to_string());
@@ -1627,7 +1627,7 @@ impl BuildTab {
             ui.label("Add");
             for (key, l) in [("ref_0", "Front…"), ("ref_1", "Side…"), ("ref_2", "Top…")] {
                 if crate::theme::btn_any(ui, l).clicked() {
-                    crate::tabs::fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
+                    crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                 }
             }
         });
@@ -3124,7 +3124,7 @@ impl Tab for BuildTab {
         self.handle_keys(&ctx, scene, cx);
         self.checker_window(&ui.ctx().clone(), scene, cx);
         self.poll_entity_files(scene);
-        if let Some(p) = crate::tabs::fd::take("godot_exe") {
+        if let Some(p) = crate::ui::files::take("godot_exe") {
             super::play::remember_godot(&p);
             self.run_in_godot(scene, cx);
         }

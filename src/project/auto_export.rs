@@ -1,4 +1,4 @@
-use crate::{tabs::fd::layout, workspace};
+use crate::{ui::files::layout, workspace};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -104,7 +104,7 @@ pub fn queue(job: Job) {
             for job in rx {
                 run(job);
                 WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-                if let Some(c) = crate::tabs::fd::ctx() {
+                if let Some(c) = crate::ui::files::ctx() {
                     c.request_repaint();
                 }
             }
@@ -118,7 +118,7 @@ pub fn in_background(work: impl FnOnce() + Send + 'static) {
     impl Drop for Counted {
         fn drop(&mut self) {
             WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-            if let Some(c) = crate::tabs::fd::ctx() {
+            if let Some(c) = crate::ui::files::ctx() {
                 c.request_repaint();
             }
         }
@@ -220,7 +220,7 @@ pub fn target(project: &Path, game: &Path, file: &ForgeFile) -> Option<PathBuf> 
         .get(file.kind)
         .map(|v| v.trim().trim_matches('/'))
         .filter(|v| !v.is_empty())
-        .and_then(|v| crate::tabs::fd::place::inside(project, v).ok());
+        .and_then(|v| crate::ui::files::place::inside(project, v).ok());
     Some(chosen.unwrap_or_else(|| game.join(layout::kind(file.kind).map_or("assets", |k| k.folder))).join(&file.name))
 }
 

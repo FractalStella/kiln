@@ -204,7 +204,7 @@ impl Code {
     }
 
     pub(super) fn new_project_window(&mut self, ctx: &egui::Context) {
-        if let Some(parent) = crate::tabs::fd::take("code_new_parent") {
+        if let Some(parent) = crate::ui::files::take("code_new_parent") {
             if let Some(n) = &mut self.new_project {
                 n.parent = parent;
             }
@@ -255,8 +255,8 @@ impl Code {
             },
         );
         if choose {
-            crate::tabs::fd::pick_folder("code_new_parent", || {
-                crate::tabs::fd::Dialog::new().outside_projects().set_title("Where to make the project")
+            crate::ui::files::pick_folder("code_new_parent", || {
+                crate::ui::files::Dialog::new().outside_projects().set_title("Where to make the project")
             });
         }
         if make {

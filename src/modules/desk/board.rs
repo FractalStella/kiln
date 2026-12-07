@@ -1,6 +1,6 @@
 use crate::{
     tabs::{
-        Level, Tab, TabCtx, fd, notify,
+        Level, Tab, TabCtx, notify,
         office::{csv::write_csv, md},
     },
     theme,
@@ -1490,18 +1490,18 @@ impl Board {
                 }
                 Err(_) => notify(Level::Info, "There is no picture on the clipboard"),
             },
-            "image" => fd::pick_many("board_imgs", || {
-                crate::tabs::fd::Dialog::new().set_title("Pictures for this card").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "image" => crate::ui::files::pick_many("board_imgs", || {
+                crate::ui::files::Dialog::new().set_title("Pictures for this card").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
-            "import" => fd::pick_many("board_import", || {
-                crate::tabs::fd::Dialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])
+            "import" => crate::ui::files::pick_many("board_import", || {
+                crate::ui::files::Dialog::new().set_title("Open boards from another file").add_filter("Kiln board", &["kboard", "kiln"])
             }),
             "exportboard" => {
                 let e: Vec<(String, Vec<u8>)> = self.board_entries(&[b]).into_iter().map(|(k, v)| (format!("board/{k}"), v)).collect();
                 let name = format!("{}.kboard", self.doc.boards[b].name);
-                fd::save(
+                crate::ui::files::save(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Save this board as its own file")
                             .add_filter("Kiln board", &["kboard"])
                             .set_file_name(name)
@@ -1517,15 +1517,15 @@ impl Board {
             "livesave" => {
                 self.live_target = Some(b);
                 let name = format!("{}.kboard", self.doc.boards[b].name);
-                fd::ask_save("board_live_new", move || {
-                    crate::tabs::fd::Dialog::new()
+                crate::ui::files::ask_save("board_live_new", move || {
+                    crate::ui::files::Dialog::new()
                         .set_title("Keep this board in a file that stays live")
                         .add_filter("Kiln board", &["kboard"])
                         .set_file_name(name)
                 });
             }
-            "liveopen" => fd::pick("board_live_open", || {
-                crate::tabs::fd::Dialog::new().set_title("Open a board file and keep it live").add_filter("Kiln board", &["kboard"])
+            "liveopen" => crate::ui::files::pick("board_live_open", || {
+                crate::ui::files::Dialog::new().set_title("Open a board file and keep it live").add_filter("Kiln board", &["kboard"])
             }),
             "liveoff" => {
                 let l = std::mem::take(&mut self.doc.boards[b].link);
@@ -1542,9 +1542,9 @@ impl Board {
             "csv" => {
                 let bytes = self.csv(b).into_bytes();
                 let name = format!("{}.csv", self.doc.boards[b].name);
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export this board's cards as CSV")
                             .add_filter("CSV", &["csv"])
                             .set_file_name(name)
@@ -2721,7 +2721,9 @@ impl Board {
                             }
                         }
                         if crate::theme::btn(ui, "Choose a file…").clicked() {
-                            fd::pick("board_work_file", || crate::tabs::fd::Dialog::new().set_title("Link a file to this task"));
+                            crate::ui::files::pick("board_work_file", || {
+                                crate::ui::files::Dialog::new().set_title("Link a file to this task")
+                            });
                             ui.close();
                         }
                         ui.menu_button("A module to do it in", |ui| {
@@ -2735,7 +2737,7 @@ impl Board {
                             });
                         });
                     });
-                    if let Some(path) = fd::take("board_work_file") {
+                    if let Some(path) = crate::ui::files::take("board_work_file") {
                         add = Some(path.display().to_string());
                     }
                     if let Some(link) = add
@@ -3426,7 +3428,7 @@ impl Tab for Board {
                 c.log = vec![(today_s(), format!("Sent from {}", v["from"].as_str().unwrap_or("Playtest")))];
             }
         }
-        if let Some(p) = fd::take("board_live_new") {
+        if let Some(p) = crate::ui::files::take("board_live_new") {
             let p = if p.extension().is_some() { p } else { p.with_extension("kboard") };
             let k = self.live_target.take().unwrap_or(self.active).min(self.doc.boards.len() - 1);
             let link = p.to_string_lossy().to_string();
@@ -3434,7 +3436,7 @@ impl Tab for Board {
             self.live.insert(link.clone(), Live { mtime, bytes: vec![] });
             self.doc.boards[k].link = link;
         }
-        if let Some(p) = fd::take("board_live_open") {
+        if let Some(p) = crate::ui::files::take("board_live_open") {
             match crate::project::read_zip(&p) {
                 Ok(e) => {
                     let n = self.import(&e);
@@ -3454,7 +3456,7 @@ impl Tab for Board {
                 Err(e) => notify(Level::Warn, format!("Couldn't open {}: {e}", p.display())),
             }
         }
-        if let Some(ps) = fd::take_many("board_imgs") {
+        if let Some(ps) = crate::ui::files::take_many("board_imgs") {
             for p in ps {
                 match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                     Some((w, h, px)) => self.add_image(w, h, px),
@@ -3462,7 +3464,7 @@ impl Tab for Board {
                 }
             }
         }
-        if let Some(ps) = fd::take_many("board_import") {
+        if let Some(ps) = crate::ui::files::take_many("board_import") {
             for p in ps {
                 match crate::project::read_zip(&p) {
                     Ok(e) => {

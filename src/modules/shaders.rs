@@ -151,13 +151,16 @@ impl ShadersTab {
         let Some(i) = self.cur else { return };
         let name = format!("{}.gdshader", safe_name(&self.shaders[i].name));
         let code = self.code().into_bytes();
-        super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&name).add_filter("Godot shader", &["gdshader"]), code);
+        crate::ui::files::save_bytes(
+            move || crate::ui::files::Dialog::new().set_file_name(&name).add_filter("Godot shader", &["gdshader"]),
+            code,
+        );
     }
     fn export_all(&mut self) {
         let files: Vec<(String, String)> =
             self.shaders.iter().map(|s| (format!("{}.gdshader", safe_name(&s.name)), generate_godot_shader(s))).collect();
-        super::fd::save_into(
-            || crate::tabs::fd::Dialog::new().set_title("Save every shader into this folder"),
+        crate::ui::files::save_into(
+            || crate::ui::files::Dialog::new().set_title("Save every shader into this folder"),
             move |dir| {
                 let n = files.iter().filter(|(f, c)| std::fs::write(dir.join(f), c).is_ok()).count();
                 Ok(format!("Wrote {n} .gdshader files to {}", dir.display()))

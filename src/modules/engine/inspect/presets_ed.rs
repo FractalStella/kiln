@@ -394,13 +394,13 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
             }
         });
         if ed.picking_key {
-            if let Some(picked) = fd::take_many("pe_key").and_then(|mut f| f.pop()) {
+            if let Some(picked) = crate::ui::files::take_many("pe_key").and_then(|mut f| f.pop()) {
                 ed.key_path = picked.display().to_string();
             }
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut ed.key_path).hint_text("key file (.keystore or .jks)").desired_width(260.0));
                 if theme::sbtn(ui, "Browse").clicked() {
-                    fd::pick_many("pe_key", || crate::tabs::fd::Dialog::new().add_filter("Key files", &["keystore", "jks"]));
+                    crate::ui::files::pick_many("pe_key", || crate::ui::files::Dialog::new().add_filter("Key files", &["keystore", "jks"]));
                 }
             });
             ui.horizontal(|ui| {
@@ -471,7 +471,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
         ed.templates = Some((v, ok, std::time::Instant::now()));
     }
     let tdir: Option<PathBuf> = ed.templates.as_ref().and_then(|t| t.0.as_ref()).and_then(|v| export::templates_dir(v));
-    if let Some(files) = ed.icon_for.clone().and_then(|k| fd::take_many("pe_icon").map(|f| (k, f))) {
+    if let Some(files) = ed.icon_for.clone().and_then(|k| crate::ui::files::take_many("pe_icon").map(|f| (k, f))) {
         ed.icon_for = None;
         if let (Some(f), Some(p)) = (files.1.first(), ed.list.get_mut(ed.sel)) {
             set_opt(p, &files.0, pcfg::quote(&if f.starts_with(proj) { res_path(proj, f) } else { f.display().to_string() }));
@@ -655,8 +655,8 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                             if theme::sbtn(ui, "Browse").clicked() {
                                 ed.icon_for = Some(key.to_string());
                                 let dir = proj.to_path_buf();
-                                fd::pick_many("pe_icon", move || {
-                                    crate::tabs::fd::Dialog::new()
+                                crate::ui::files::pick_many("pe_icon", move || {
+                                    crate::ui::files::Dialog::new()
                                         .set_directory(&dir)
                                         .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg", "ico", "icns"])
                                 });

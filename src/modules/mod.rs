@@ -18,7 +18,6 @@ pub mod desk;
 pub mod dialogue;
 #[cfg(feature = "m-engine")]
 pub mod engine;
-pub mod fd;
 pub mod foley;
 pub mod font;
 pub mod generate;
@@ -331,7 +330,7 @@ impl Drop for Working {
         if let Ok(mut list) = WORK.lock() {
             list.retain(|(id, _)| *id != self.0);
         }
-        if let Some(ctx) = fd::ctx() {
+        if let Some(ctx) = crate::ui::files::ctx() {
             ctx.request_repaint();
         }
     }

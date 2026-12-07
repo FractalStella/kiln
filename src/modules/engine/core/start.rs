@@ -96,7 +96,7 @@ impl Engine {
         if !self.xf.x.wizard.open {
             return None;
         }
-        if let Some(mut picked) = fd::take_many("newgame_folder") {
+        if let Some(mut picked) = crate::ui::files::take_many("newgame_folder") {
             if let Some(folder) = picked.pop() {
                 self.xf.x.wizard.folder = folder.to_string_lossy().into_owned();
             }
@@ -197,7 +197,7 @@ impl Engine {
                 });
             });
         if want_folder {
-            fd::pick_folder("newgame_folder", || crate::tabs::fd::Dialog::new().outside_projects());
+            crate::ui::files::pick_folder("newgame_folder", || crate::ui::files::Dialog::new().outside_projects());
         }
         if !open {
             self.xf.x.wizard.open = false;

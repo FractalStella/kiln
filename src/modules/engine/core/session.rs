@@ -222,7 +222,7 @@ impl Engine {
         let _ = std::fs::create_dir_all(&dir);
         let script = dir.join("kiln_host.gd");
         let _ = std::fs::write(&script, HOST_SCRIPT);
-        crate::tabs::fd::set_game_project(Some(p.clone()));
+        crate::ui::files::set_game_project(Some(p.clone()));
         let dbgs = dbg::Dbg::listen(Some(ctx.clone()));
         let dbg_port = dbgs.as_ref().map(|d| d.port);
         self.dbg = dbgs;
@@ -264,7 +264,7 @@ impl Engine {
         self.xf.x.quit_seen = 0;
         self.xf.x.game.tex = None;
         self.xf.x.game.blank_since = None;
-        crate::tabs::fd::set_game_project(None);
+        crate::ui::files::set_game_project(None);
         self.paused = None;
         self.exec = None;
         self.dbg = None;
@@ -413,7 +413,7 @@ impl Engine {
             self.dbg.as_ref().map(|d| d.port)
         };
         let shared = self.host.as_ref().map(|h| h.log.clone()).unwrap_or_default();
-        match Host::start_game(&bin, &project, scene, want, crate::tabs::fd::ctx(), port, shared) {
+        match Host::start_game(&bin, &project, scene, want, crate::ui::files::ctx(), port, shared) {
             Ok(mut h) => {
                 h.gfps(host::display_hz());
                 self.xf.x.game.focus_sent = None;

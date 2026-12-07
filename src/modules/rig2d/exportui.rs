@@ -578,7 +578,7 @@ impl Rig2d {
             std::thread::spawn(move || {
                 let r = (|| -> anyhow::Result<String> {
                     let Some(path) = forced.or_else(|| {
-                        crate::tabs::fd::Dialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file()
+                        crate::ui::files::Dialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file()
                     }) else {
                         return Err(anyhow::anyhow!(""));
                     };
@@ -630,7 +630,7 @@ impl Rig2d {
         std::thread::spawn(move || {
             let r = (|| -> anyhow::Result<String> {
                 let Some(path) = forced.or_else(|| {
-                    crate::tabs::fd::Dialog::new()
+                    crate::ui::files::Dialog::new()
                         .set_title("Export")
                         .set_file_name(&file)
                         .add_filter(ext.to_uppercase(), &[ext])
@@ -663,7 +663,7 @@ impl Rig2d {
     }
     pub(super) fn record_export(&mut self) {
         let Some((kind, p)) = self.ex.rec.lock().ok().and_then(|mut r| r.take()) else { return };
-        if crate::tabs::fd::inbox::holds(&p) {
+        if crate::ui::files::inbox::holds(&p) {
             return;
         }
         let Some(d) = self.doc.as_mut() else { return };

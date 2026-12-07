@@ -363,8 +363,8 @@ impl BuildTab {
     fn save_picture(&mut self, scene: &BuildScene, w: u32, h: u32, px: &[u8], suffix: &str) {
         let name = format!("{}_{suffix}.png", super::glb::slug(&scene.name));
         let png = crate::tabs::library::export::png_bytes(w, h, px);
-        crate::tabs::fd::save_bytes(
-            move || crate::tabs::fd::Dialog::new().set_title("Save the render").add_filter("PNG", &["png"]).set_file_name(name),
+        crate::ui::files::save_bytes(
+            move || crate::ui::files::Dialog::new().set_title("Save the render").add_filter("PNG", &["png"]).set_file_name(name),
             png,
         );
     }
@@ -455,8 +455,8 @@ impl BuildTab {
                 Ok(bytes) => {
                     let name = format!("{}.{ext}", film.stem);
                     self.still.status = "Rendered the animation".into();
-                    crate::tabs::fd::save_bytes(
-                        move || crate::tabs::fd::Dialog::new().set_title("Save the animation").add_filter(ext, &[ext]).set_file_name(name),
+                    crate::ui::files::save_bytes(
+                        move || crate::ui::files::Dialog::new().set_title("Save the animation").add_filter(ext, &[ext]).set_file_name(name),
                         bytes,
                     );
                 }
@@ -478,7 +478,7 @@ impl BuildTab {
             }
         }
         if self.rendering.waiting_folder {
-            if let Some(folder) = crate::tabs::fd::take("render_frames") {
+            if let Some(folder) = crate::ui::files::take("render_frames") {
                 self.rendering.waiting_folder = false;
                 self.start_film(scene, Some(folder));
             }
@@ -750,8 +750,8 @@ impl BuildTab {
         if animate {
             if self.rendering.set.output == Output::Pictures {
                 self.rendering.waiting_folder = true;
-                crate::tabs::fd::export_folder("render_frames", || {
-                    crate::tabs::fd::Dialog::new().set_title("Choose a folder for the frames")
+                crate::ui::files::export_folder("render_frames", || {
+                    crate::ui::files::Dialog::new().set_title("Choose a folder for the frames")
                 });
             } else {
                 self.start_film(scene, None);

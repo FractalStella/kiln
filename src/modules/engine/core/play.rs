@@ -72,7 +72,7 @@ impl Engine {
                     }
                     self.status = "Getting ready to play…".into();
                     let (tx, rx) = mpsc::channel();
-                    let c = crate::tabs::fd::ctx();
+                    let c = crate::ui::files::ctx();
                     let started = std::time::SystemTime::now();
                     std::thread::spawn(move || {
                         let _working = crate::tabs::working("Getting the game ready");

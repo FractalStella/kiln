@@ -196,7 +196,7 @@ impl Shell {
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
                 dock = true;
             }
-            crate::tabs::fd::place::window_for(&ctx, |asked| suite::base_id(m.id) == asked);
+            crate::ui::files::place::window_for(&ctx, |asked| suite::base_id(m.id) == asked);
             let dirty = s.popped[k].dirty_shown;
             egui::Panel::top("pop_head")
                 .exact_size(40.0)

@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, mailbox, notify, office::csv::write_csv},
+    tabs::{Level, Tab, TabCtx, mailbox, notify, office::csv::write_csv},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, vec2};
@@ -309,8 +309,8 @@ impl Playtest {
                     }
                 }
             }
-            "shot" => fd::pick_many("pt_shots", || {
-                crate::tabs::fd::Dialog::new().set_title("Screenshots for this report").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "shot" => crate::ui::files::pick_many("pt_shots", || {
+                crate::ui::files::Dialog::new().set_title("Screenshots for this report").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
             "paste" => match arboard::Clipboard::new().and_then(|mut c| c.get_image()) {
                 Ok(i) => {
@@ -338,9 +338,9 @@ impl Playtest {
             }
             "md" => {
                 let b = self.markdown().into_bytes();
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export reports as Markdown")
                             .add_filter("Markdown", &["md"])
                             .set_file_name("playtest.md")
@@ -350,9 +350,9 @@ impl Playtest {
             }
             "csv" => {
                 let b = self.csv().into_bytes();
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export reports as CSV")
                             .add_filter("CSV", &["csv"])
                             .set_file_name("playtest.csv")
@@ -716,7 +716,7 @@ impl Tab for Playtest {
             }
         }
         let ctx = ui.ctx().clone();
-        if let Some(ps) = fd::take_many("pt_shots") {
+        if let Some(ps) = crate::ui::files::take_many("pt_shots") {
             for p in ps {
                 self.add_shot_file(&p);
             }

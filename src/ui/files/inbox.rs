@@ -168,5 +168,5 @@ pub fn leave(stage: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/fd/inbox/tests.rs"]
+#[path = "../../../tests/unit/ui/files/inbox/tests.rs"]
 mod tests;

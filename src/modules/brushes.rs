@@ -8,8 +8,9 @@ pub mod settings;
 mod sut;
 pub mod tips;
 
-use crate::tabs::{Level, Tab, TabCtx, fd, library, notify};
+use crate::tabs::{Level, Tab, TabCtx, library, notify};
 use crate::theme;
+use crate::ui::files;
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
@@ -310,9 +311,9 @@ impl Brushes {
                     let grain = b.mask(1).png(true);
                     let dual = b.mask(2).png(true);
                     let st = stem.clone();
-                    fd::save(
+                    files::save(
                         move || {
-                            crate::tabs::fd::Dialog::new()
+                            crate::ui::files::Dialog::new()
                                 .set_title("Export for Clip Studio Paint")
                                 .add_filter("Clip Studio sub tool", &["sut"])
                                 .set_file_name(format!("{st}.sut"))
@@ -341,9 +342,9 @@ impl Brushes {
             },
             "abr" => {
                 let bytes = abr::write(std::slice::from_ref(&b));
-                fd::save_bytes(
+                files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export for Photoshop")
                             .add_filter("Photoshop brush", &["abr"])
                             .set_file_name(format!("{stem}.abr"))
@@ -353,9 +354,9 @@ impl Brushes {
             }
             "brush" => {
                 let bytes = procreate::brush(&b);
-                fd::save_bytes(
+                files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export for Procreate")
                             .add_filter("Procreate brush", &["brush"])
                             .set_file_name(format!("{stem}.brush"))
@@ -365,9 +366,9 @@ impl Brushes {
             }
             "pack_abr" => {
                 let bytes = abr::write(&self.set);
-                fd::save_bytes(
+                files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export the set for Photoshop")
                             .add_filter("Photoshop brushes", &["abr"])
                             .set_file_name(format!("{set_name}.abr"))
@@ -377,9 +378,9 @@ impl Brushes {
             }
             "pack_brushset" => {
                 let bytes = procreate::brushset(&set_name, &self.set);
-                fd::save_bytes(
+                files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export the set for Procreate")
                             .add_filter("Procreate brush set", &["brushset"])
                             .set_file_name(format!("{set_name}.brushset"))
@@ -424,8 +425,8 @@ impl Brushes {
                 }
                 let bytes = z.finish().map(|c| c.into_inner()).unwrap_or_default();
                 let name = if all { format!("{set_name} (all apps).zip") } else { format!("{set_name} (Clip Studio).zip") };
-                fd::save_bytes(
-                    move || crate::tabs::fd::Dialog::new().set_title("Export the set").add_filter("Zip", &["zip"]).set_file_name(name),
+                files::save_bytes(
+                    move || crate::ui::files::Dialog::new().set_title("Export the set").add_filter("Zip", &["zip"]).set_file_name(name),
                     bytes,
                 );
             }
@@ -464,14 +465,14 @@ impl Brushes {
                 }
                 self.prev_key = None;
             }
-            "import_kbrush" => fd::pick_many("brush_kb", || {
-                crate::tabs::fd::Dialog::new().set_title("Add Kiln brushes").add_filter("Kiln brush", &["kbrush"])
+            "import_kbrush" => files::pick_many("brush_kb", || {
+                crate::ui::files::Dialog::new().set_title("Add Kiln brushes").add_filter("Kiln brush", &["kbrush"])
             }),
             "export_kbrush" => {
                 let bytes = b.to_zip();
-                fd::save_bytes(
+                files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Save the brush")
                             .add_filter("Kiln brush", &["kbrush"])
                             .set_file_name(format!("{stem}.kbrush"))
@@ -487,8 +488,8 @@ impl Brushes {
             }
             s if s.starts_with("pic:") => {
                 self.pending_pic = s[4..].parse().unwrap_or(0);
-                fd::pick("brush_pic", || {
-                    crate::tabs::fd::Dialog::new()
+                files::pick("brush_pic", || {
+                    crate::ui::files::Dialog::new()
                         .set_title("A picture for the brush (white or transparent = empty)")
                         .add_filter("Pictures", &crate::imgfmt::EXTS)
                 });
@@ -749,7 +750,7 @@ impl Tab for Brushes {
             self.set.push(Brush::default());
         }
         self.info.cur = self.info.cur.min(self.set.len() - 1);
-        if let Some(p) = fd::take("brush_pic") {
+        if let Some(p) = files::take("brush_pic") {
             match std::fs::read(&p) {
                 Ok(bytes) if tips::Mask::from_png(&bytes).is_some() => {
                     let slot = self.pending_pic as usize;
@@ -758,7 +759,7 @@ impl Tab for Brushes {
                 _ => notify(Level::Warn, "That picture could not be read. Use a PNG, JPG, WebP, GIF or BMP file"),
             }
         }
-        if let Some(ps) = fd::take_many("brush_kb") {
+        if let Some(ps) = files::take_many("brush_kb") {
             for p in ps {
                 match std::fs::read(&p).ok().and_then(|b| Brush::from_zip(&b)) {
                     Some(b) => self.set.push(b),

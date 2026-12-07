@@ -1,6 +1,6 @@
 use super::{Cam, Rooms};
 use crate::{
-    tabs::{Level, fd, notify},
+    tabs::{Level, notify},
     theme,
 };
 use eframe::egui::{self, Color32, PointerButton, Pos2, Rect, Stroke, pos2, vec2};
@@ -1066,8 +1066,8 @@ impl Rooms {
     }
     fn save_text(&mut self, name: &str, ext: &'static str, text: String) {
         let name = name.to_string();
-        fd::save_bytes(
-            move || crate::tabs::fd::Dialog::new().for_module(Some("rooms")).add_filter(ext.to_uppercase(), &[ext]).set_file_name(name),
+        crate::ui::files::save_bytes(
+            move || crate::ui::files::Dialog::new().for_module(Some("rooms")).add_filter(ext.to_uppercase(), &[ext]).set_file_name(name),
             text.into_bytes(),
         );
     }

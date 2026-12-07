@@ -1,7 +1,7 @@
 use crate::{
     sfx::{self, Pcm},
     tabs::{
-        Level, Tab, TabCtx, fd, notify,
+        Level, Tab, TabCtx, notify,
         studio::{kit, rec::Recorder},
     },
     theme,
@@ -194,8 +194,8 @@ impl Foley {
     }
     fn run(&mut self, what: &str) {
         match what {
-            "import" => fd::pick_many("foley_import", || {
-                crate::tabs::fd::Dialog::new().set_title("Add sounds").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])
+            "import" => crate::ui::files::pick_many("foley_import", || {
+                crate::ui::files::Dialog::new().set_title("Add sounds").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])
             }),
             "record" => match self.rec.take() {
                 Some(r) => {
@@ -259,8 +259,8 @@ impl Foley {
                 if list.is_empty() {
                     return;
                 }
-                fd::save_into(
-                    || crate::tabs::fd::Dialog::new().set_title("Folder for the WAV files"),
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Folder for the WAV files"),
                     move |dir| {
                         for (n, b) in &list {
                             let safe: String =
@@ -829,7 +829,7 @@ impl Tab for Foley {
             crate::theme::focus_field(ui.ctx(), "foley_name");
         }
         let ctx = ui.ctx().clone();
-        if let Some(ps) = fd::take_many("foley_import") {
+        if let Some(ps) = crate::ui::files::take_many("foley_import") {
             for p in ps {
                 self.add_file(&p);
             }

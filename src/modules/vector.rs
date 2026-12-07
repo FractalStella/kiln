@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use anyhow::Context as _;
@@ -1012,7 +1012,7 @@ impl Tab for Vector {
             crate::theme::focus_field(ui.ctx(), "vector_name");
         }
         let ctx = ui.ctx().clone();
-        if let Some(p) = fd::take("vector_open") {
+        if let Some(p) = crate::ui::files::take("vector_open") {
             self.open_file(&p);
         }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -1177,14 +1177,16 @@ impl Tab for Vector {
             self.history(false);
         }
         if open {
-            fd::pick("vector_open", || crate::tabs::fd::Dialog::new().set_title("Open an SVG drawing").add_filter("SVG", &["svg"]));
+            crate::ui::files::pick("vector_open", || {
+                crate::ui::files::Dialog::new().set_title("Open an SVG drawing").add_filter("SVG", &["svg"])
+            });
         }
         match export {
             Some(0) => {
                 let text = svg::write(&self.art);
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Save the drawing")
                             .add_filter("SVG", &["svg"])
                             .set_file_name("drawing.svg")
@@ -1193,9 +1195,9 @@ impl Tab for Vector {
                 );
             }
             Some(k @ 1..=3) => match self.export_png([1.0, 2.0, 4.0][k as usize - 1]) {
-                Ok(b) => fd::save_bytes(
+                Ok(b) => crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Save the picture")
                             .add_filter("PNG", &["png"])
                             .set_file_name("drawing.png")

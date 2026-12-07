@@ -1,7 +1,7 @@
 use super::csv::{parse_csv, write_csv};
 use super::formula::{self, Area};
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, vec2};
@@ -397,8 +397,8 @@ impl Database {
                     self.sel = (0, 0);
                 }
             }
-            "import" => fd::pick("db_csv", || {
-                crate::tabs::fd::Dialog::new().set_title("Open a CSV file as a new sheet").add_filter("Tables", &["csv", "tsv", "txt"])
+            "import" => crate::ui::files::pick("db_csv", || {
+                crate::ui::files::Dialog::new().set_title("Open a CSV file as a new sheet").add_filter("Tables", &["csv", "tsv", "txt"])
             }),
             "export" => {
                 let s = self.sh().clone();
@@ -408,9 +408,12 @@ impl Database {
                     rows.pop();
                 }
                 let name = format!("{}.csv", s.name);
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new().set_title("Export this sheet as CSV").add_filter("CSV", &["csv"]).set_file_name(name)
+                        crate::ui::files::Dialog::new()
+                            .set_title("Export this sheet as CSV")
+                            .add_filter("CSV", &["csv"])
+                            .set_file_name(name)
                     },
                     write_csv(&rows).into_bytes(),
                 );
@@ -569,7 +572,7 @@ impl Database {
 }
 impl Database {
     fn view(&mut self, ui: &mut egui::Ui) {
-        if let Some(p) = fd::take("db_csv") {
+        if let Some(p) = crate::ui::files::take("db_csv") {
             self.add_csv(&p);
         }
         if self.book.sheets.is_empty() {

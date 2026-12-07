@@ -1313,7 +1313,7 @@ impl Rig2d {
     fn open_dialog(&mut self, ctx: &egui::Context) {
         if self.pick_rx.is_none() {
             self.pick_rx = Some(super::dialog_thread(ctx, || {
-                crate::tabs::fd::Dialog::new()
+                crate::ui::files::Dialog::new()
                     .add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"])
                     .pick_file()
             }));
@@ -1970,7 +1970,7 @@ impl Rig2d {
                             self.export_rx = Some(super::dialog_thread(&ctx, move || {
                                 let dir = match forced {
                                     Some(d) => d,
-                                    None => crate::tabs::fd::Dialog::new()
+                                    None => crate::ui::files::Dialog::new()
                                         .set_title("Save the Godot export into this folder")
                                         .export_folder()?,
                                 };
@@ -2031,8 +2031,8 @@ impl Rig2d {
                         Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("Write failed: {e}")),
                     }
                 } else {
-                    super::fd::save(
-                        move || crate::tabs::fd::Dialog::new().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]),
+                    crate::ui::files::save(
+                        move || crate::ui::files::Dialog::new().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]),
                         move |p| {
                             std::fs::write(p, &bytes)
                                 .map(|_| {

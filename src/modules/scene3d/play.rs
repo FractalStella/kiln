@@ -511,7 +511,7 @@ impl BuildTab {
             return;
         };
         let Some(exe) = godot_exe() else {
-            crate::tabs::fd::pick("godot_exe", || crate::tabs::fd::Dialog::new().set_title("Where is the Godot program?"));
+            crate::ui::files::pick("godot_exe", || crate::ui::files::Dialog::new().set_title("Where is the Godot program?"));
             self.toast("Godot not found: pick the Godot program");
             return;
         };

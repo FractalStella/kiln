@@ -1,7 +1,7 @@
 use super::Scribe;
 use super::rich::{doc::*, editor::Editor, faces, proof};
 use crate::{
-    tabs::{Level, fd, notify},
+    tabs::{Level, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};
@@ -127,12 +127,12 @@ impl Proofing {
                 .on_hover_text("A Hunspell .dic file (keep its .aff next to it) or a plain list with one word per line")
                 .clicked()
             {
-                fd::pick("scribe_dictionary", || {
-                    crate::tabs::fd::Dialog::new().set_title("Add a dictionary").add_filter("Dictionaries", &["dic", "txt"])
+                crate::ui::files::pick("scribe_dictionary", || {
+                    crate::ui::files::Dialog::new().set_title("Add a dictionary").add_filter("Dictionaries", &["dic", "txt"])
                 });
             }
         });
-        if let Some(path) = fd::take("scribe_dictionary") {
+        if let Some(path) = crate::ui::files::take("scribe_dictionary") {
             match proof::Dictionary::load(&path) {
                 Err(e) => self.problem = format!("{e:#}"),
                 Ok(_) => {
@@ -257,7 +257,9 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
                 .on_hover_text("TrueType or OpenType (.ttf, .otf). Kiln keeps its own copy")
                 .clicked()
             {
-                fd::pick("scribe_face", || crate::tabs::fd::Dialog::new().set_title("Add a font").add_filter("Fonts", &["ttf", "otf"]));
+                crate::ui::files::pick("scribe_face", || {
+                    crate::ui::files::Dialog::new().set_title("Add a font").add_filter("Fonts", &["ttf", "otf"])
+                });
                 ui.close();
             }
             theme::section(ui, "On this computer");
@@ -291,7 +293,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
         })
         .response
         .on_hover_text("Font");
-    if let Some(path) = fd::take("scribe_face") {
+    if let Some(path) = crate::ui::files::take("scribe_face") {
         match faces::own_folder().ok_or_else(|| anyhow::anyhow!("No data folder")).and_then(|d| faces::import(&path, &d)) {
             Ok(name) => {
                 notify(Level::Success, format!("{name} is ready in the font list"));

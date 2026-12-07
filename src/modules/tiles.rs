@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, mailbox, notify},
+    tabs::{Level, Tab, TabCtx, mailbox, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
@@ -1502,8 +1502,8 @@ impl Tiles {
     fn run(&mut self, what: &str) {
         let name = "map".to_string();
         match what {
-            "sheet" => fd::pick("tiles_sheet", || {
-                crate::tabs::fd::Dialog::new().set_title("A tileset picture").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "sheet" => crate::ui::files::pick("tiles_sheet", || {
+                crate::ui::files::Dialog::new().set_title("A tileset picture").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
             "undo" => {
                 if let Some(st) = self.undo.pop() {
@@ -1521,9 +1521,9 @@ impl Tiles {
             "savesheet" => {
                 if let (Some(ts), Some(sh)) = (self.map.sets.get(self.set), self.sheets.get(self.set)) {
                     let (n, b) = (format!("{}.png", ts.name.replace(['/', '\\'], "_")), sh.png.to_vec());
-                    fd::save_bytes(
+                    crate::ui::files::save_bytes(
                         move || {
-                            crate::tabs::fd::Dialog::new()
+                            crate::ui::files::Dialog::new()
                                 .set_title("Save the tileset as a picture")
                                 .add_filter("PNG", &["png"])
                                 .set_file_name(&n)
@@ -1570,9 +1570,9 @@ impl Tiles {
             "png" => {
                 let (w, h, px) = self.render();
                 match crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8) {
-                    Ok(b) => fd::save_bytes(
+                    Ok(b) => crate::ui::files::save_bytes(
                         || {
-                            crate::tabs::fd::Dialog::new()
+                            crate::ui::files::Dialog::new()
                                 .set_title("Save the map as a picture")
                                 .add_filter("PNG", &["png"])
                                 .set_file_name("map.png")
@@ -1584,9 +1584,9 @@ impl Tiles {
             }
             "json" => {
                 let b = self.json().into_bytes();
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Save the map as JSON")
                             .add_filter("JSON", &["json"])
                             .set_file_name("map.json")
@@ -1632,8 +1632,8 @@ impl Tiles {
                         )
                     })
                     .collect();
-                fd::save_into(
-                    || crate::tabs::fd::Dialog::new().set_title("Folder for one CSV per layer"),
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Folder for one CSV per layer"),
                     move |dir| {
                         for (n, t) in &files {
                             std::fs::write(dir.join(n), t).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
@@ -1649,10 +1649,10 @@ impl Tiles {
                 }
                 let (tres, tscn) = (self.map.godot_tileset(&name), self.map.godot_scene(&name));
                 let pngs: Vec<Vec<u8>> = self.sheets.iter().enumerate().map(|(i, s)| self.map.godot_sheet(i, &s.png, &s.rgba)).collect();
-                fd::save_into(
-                    || crate::tabs::fd::Dialog::new().set_title("Folder in your Godot project for the map"),
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Folder in your Godot project for the map"),
                     move |dir| {
-                        let pre: String = fd::res_prefix(dir);
+                        let pre: String = crate::ui::files::res_prefix(dir);
                         let swap = |t: &str| t.replace(&format!("res://{name}"), &format!("{pre}{name}"));
                         let (tres, tscn): (String, String) = (swap(&tres), swap(&tscn));
                         let pngs: Vec<Vec<u8>> = pngs;
@@ -1801,7 +1801,7 @@ impl Tab for Tiles {
             self.renaming = true;
         }
         let ctx = ui.ctx().clone();
-        if let Some(p) = fd::take("tiles_sheet") {
+        if let Some(p) = crate::ui::files::take("tiles_sheet") {
             self.add_sheet(&p);
         }
         for (k, v) in mailbox::take("tiles") {

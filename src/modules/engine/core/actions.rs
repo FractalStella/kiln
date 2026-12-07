@@ -388,7 +388,7 @@ impl Engine {
             Act::Reimport => {
                 if let (Some(bin), Some(p)) = (self.bin.clone(), self.project()) {
                     notify(Level::Info, "Importing the project's assets…");
-                    let c = fd::ctx();
+                    let c = crate::ui::files::ctx();
                     std::thread::spawn(move || {
                         let _working = crate::tabs::working("Importing assets");
                         let r = host::import_project(&bin, &p, true);

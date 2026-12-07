@@ -582,10 +582,10 @@ fn editor(st: &mut PSet, ui: &mut egui::Ui, r: &Row, proj: &Path) -> Option<Ev> 
     ev
 }
 
-fn dialog(proj: &Path, kind: &Kind) -> impl FnOnce() -> crate::tabs::fd::Dialog + Send + 'static {
+fn dialog(proj: &Path, kind: &Kind) -> impl FnOnce() -> crate::ui::files::Dialog + Send + 'static {
     let (dir, kind, proj) = (proj.to_path_buf(), kind.clone(), proj.to_path_buf());
     move || {
-        let d = crate::tabs::fd::Dialog::new().set_directory(&proj);
+        let d = crate::ui::files::Dialog::new().set_directory(&proj);
         let _ = &dir;
         match kind {
             Kind::Image => d.add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg", "bmp", "tga"]),
@@ -611,7 +611,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
     }
     if let Some(n) = st.pick.clone() {
-        if let Some(mut v) = fd::take_many("ps_pick") {
+        if let Some(mut v) = crate::ui::files::take_many("ps_pick") {
             st.pick = None;
             if let Some(p) = v.pop() {
                 let r = to_res(proj, &p);
@@ -777,7 +777,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                                 Some(Ev::Reset) => st.reset(proj, &r.name),
                                 Some(Ev::Browse) => {
                                     st.pick = Some(r.name.clone());
-                                    fd::pick_many("ps_pick", dialog(proj, &r.kind));
+                                    crate::ui::files::pick_many("ps_pick", dialog(proj, &r.kind));
                                 }
                                 None => {}
                             }

@@ -681,7 +681,7 @@ impl BuildTab {
             return;
         }
         egui::CollapsingHeader::new("World lighting from a picture").id_salt("world_picture").show(ui, |ui| {
-            if let Some(path) = crate::tabs::fd::take("world_hdri") {
+            if let Some(path) = crate::ui::files::take("world_hdri") {
                 let made = std::fs::read(&path).map_err(anyhow::Error::from).and_then(|bytes| {
                     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hdr")) {
                         read_hdr(&bytes).map(|(w, h, p)| (w, h, expose(&p)))
@@ -732,8 +732,8 @@ impl BuildTab {
                 .on_hover_text("A .hdr, .png or .jpg that wraps all the way round. It lights the models and shows in reflections")
                 .clicked()
             {
-                crate::tabs::fd::pick("world_hdri", || {
-                    crate::tabs::fd::Dialog::new().add_filter("360 pictures", &["hdr", "png", "jpg", "jpeg", "webp"])
+                crate::ui::files::pick("world_hdri", || {
+                    crate::ui::files::Dialog::new().add_filter("360 pictures", &["hdr", "png", "jpg", "jpeg", "webp"])
                 });
             }
         });

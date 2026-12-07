@@ -562,8 +562,8 @@ impl Code {
             },
         );
         if open {
-            crate::tabs::fd::pick_folder("code_open_folder", || {
-                crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to code in")
+            crate::ui::files::pick_folder("code_open_folder", || {
+                crate::ui::files::Dialog::new().outside_projects().set_title("A folder to code in")
             });
         }
         if go {
@@ -1104,8 +1104,8 @@ impl Tab for Code {
     }
     fn run_command(&mut self, id: &str) {
         match id {
-            "code_open_folder" => crate::tabs::fd::pick_folder("code_open_folder", || {
-                crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to code in")
+            "code_open_folder" => crate::ui::files::pick_folder("code_open_folder", || {
+                crate::ui::files::Dialog::new().outside_projects().set_title("A folder to code in")
             }),
             "code_new_project" => self.start_new_project(),
             "code_go_to_file" => self.quick = Some((String::new(), 0)),
@@ -1145,7 +1145,7 @@ impl Tab for Code {
             }
             self.open_file(&file, Some((line, 0)));
         }
-        if let Some(dir) = crate::tabs::fd::take("code_open_folder") {
+        if let Some(dir) = crate::ui::files::take("code_open_folder") {
             if self.docs.iter().any(|d| d.dirty()) {
                 self.leave = Some(prefs::Leave::Folder(dir));
             } else {

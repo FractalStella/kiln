@@ -167,7 +167,7 @@ impl Tab for Customize {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         use crate::forge_ui::{self as f, Tone};
-        if let Some(list) = fd::take_many("customize_own") {
+        if let Some(list) = crate::ui::files::take_many("customize_own") {
             let mut added = 0;
             for p in list {
                 match wallpaper::add_own(&p) {
@@ -189,7 +189,7 @@ impl Tab for Customize {
             }
         }
         if let Some(target) = self.target.clone() {
-            if let Some(p) = fd::take("customize_pick") {
+            if let Some(p) = crate::ui::files::take("customize_pick") {
                 self.msg = match wallpaper::set(&target, &p) {
                     Ok(()) => "Wallpaper set".to_string(),
                     Err(e) => format!("{e:#}"),
@@ -287,7 +287,7 @@ impl Tab for Customize {
                         }
                         if let Some(id) = remove_own { wallpaper::remove_own(&id); let fresh = wallpaper::config(); cfg.builtin_pool = fresh.builtin_pool; cfg.builtin = fresh.builtin; cfg.builtin_by = fresh.builtin_by; self.msg = "Picture removed".to_string(); }
                     });
-                    if theme::quiet_button(ui, "Add your own pictures…", "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it").clicked() { fd::pick_many("customize_own", || crate::tabs::fd::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()); }
+                    if theme::quiet_button(ui, "Add your own pictures…", "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it").clicked() { crate::ui::files::pick_many("customize_own", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()); }
                     f::field(ui, "Strength", "How strongly the built-in picture shows. Low keeps text easy to read.", |ui| { ui.add(theme::slider(&mut cfg.builtin_opacity, 0.02..=0.6).show_value(false)); });
                 });
                 f::slab(ui, "Where to show it", "", "fit", |ui| {
@@ -332,7 +332,7 @@ impl Tab for Customize {
                                 if f::toggle(ui, &mut shown, "Show here", "Shows pictures on this screen. Off leaves the plain background, including the built-in one.") { cfg.hidden.retain(|h| h != key); if !shown { cfg.hidden.push(key.to_string()); } }
                                 if key.starts_with("engine_") { ui.horizontal(|ui| { ui.label(RichText::new("Built-in background here").size(12.0).color(theme::BONE3)); pick_builtin(ui, &mut cfg, key, true); }); }
                                 ui.add_space(4.0);
-                                if theme::primary_button(ui, "", "Choose a picture…", "PNG, JPG or WebP").clicked() { self.target = Some(key.to_string()); fd::pick("customize_pick", || crate::tabs::fd::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
+                                if theme::primary_button(ui, "", "Choose a picture…", "PNG, JPG or WebP").clicked() { self.target = Some(key.to_string()); crate::ui::files::pick("customize_pick", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
                                 if wallpaper::has(key) && theme::quiet_button(ui, "Remove", "Go back to no picture here").clicked() { wallpaper::remove(key); self.msg = "Picture removed".to_string(); }
                             });
                         });

@@ -1,6 +1,6 @@
 use crate::{
     tabs::{
-        Level, Tab, TabCtx, fd, notify,
+        Level, Tab, TabCtx, notify,
         rooms::{self, Cam, Mesh},
     },
     theme,
@@ -158,7 +158,7 @@ impl Tab for Pose {
                 None => notify(Level::Warn, "The skeleton could not be built from those markers"),
             }
         }
-        if let Some(p) = fd::take("pose_fig")
+        if let Some(p) = crate::ui::files::take("pose_fig")
             && (!figure_needs_blender(&p) || crate::platform::blender::ui::require("Opening this figure"))
         {
             let (tx, rx) = std::sync::mpsc::channel();
@@ -198,13 +198,13 @@ impl Tab for Pose {
                 Err(_) => {}
             }
         }
-        if let Some(path) = fd::take("pose_skin")
+        if let Some(path) = crate::ui::files::take("pose_skin")
             && let Some(k) = self.sel
             && let Some(prop) = self.sc_mut().props.get_mut(k)
         {
             prop.look.skin_image = path.display().to_string();
         }
-        if let Some(path) = fd::take("pose_retarget") {
+        if let Some(path) = crate::ui::files::take("pose_retarget") {
             let figure = self.sel.and_then(|k| self.sc().props.get(k)).and_then(body_of);
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             let readable =
@@ -237,7 +237,7 @@ impl Tab for Pose {
                 };
             }
         }
-        if let Some(path) = fd::take("pose_char").or_else(look::library::take_picked) {
+        if let Some(path) = crate::ui::files::take("pose_char").or_else(look::library::take_picked) {
             match std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
                 Some(c) if c["kiln_character"].is_number() => {
                     if let Some(k) = self.sel {
@@ -286,7 +286,7 @@ impl Tab for Pose {
                 _ => notify(Level::Error, "That is not a Kiln character file"),
             }
         }
-        if let Some(p) = fd::take("pose_mesh") {
+        if let Some(p) = crate::ui::files::take("pose_mesh") {
             match rooms::mesh_from_file(&p) {
                 Ok(m) => self.add_mesh(m),
                 Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())),

@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, mailbox, notify},
+    tabs::{Level, Tab, TabCtx, mailbox, notify},
     theme,
     util::time::{civil, days},
 };
@@ -729,7 +729,7 @@ impl Jams {
             return;
         }
         let (tx, rx) = mpsc::channel();
-        let ctx = crate::tabs::fd::ctx();
+        let ctx = crate::ui::files::ctx();
         let ask = url.clone();
         std::thread::spawn(move || {
             let _ = tx.send(fetch(&ask));
@@ -768,7 +768,7 @@ impl Jams {
             return;
         }
         let (tx, rx) = mpsc::channel();
-        let ctx = crate::tabs::fd::ctx();
+        let ctx = crate::ui::files::ctx();
         std::thread::spawn(move || {
             let _ = tx.send(fetch(&url));
             if let Some(c) = ctx {
@@ -1464,9 +1464,9 @@ impl Tab for Jams {
             match a {
                 "ics" => {
                     let b = self.ics().into_bytes();
-                    fd::save_bytes(
+                    crate::ui::files::save_bytes(
                         || {
-                            crate::tabs::fd::Dialog::new()
+                            crate::ui::files::Dialog::new()
                                 .set_title("Save the jam calendar")
                                 .add_filter("Calendar", &["ics"])
                                 .set_file_name("jams.ics")

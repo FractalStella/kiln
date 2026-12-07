@@ -1,6 +1,6 @@
 use crate::{
     sfx::{self, Pcm},
-    tabs::{Level, Tab, TabCtx, fd, notify, studio::rec::Recorder},
+    tabs::{Level, Tab, TabCtx, notify, studio::rec::Recorder},
     theme,
 };
 use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
@@ -496,16 +496,16 @@ impl WaveEdit {
     }
     fn run(&mut self, what: &str) {
         match what {
-            "open" => fd::pick("wave_open", || {
-                crate::tabs::fd::Dialog::new().set_title("Open audio").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])
+            "open" => crate::ui::files::pick("wave_open", || {
+                crate::ui::files::Dialog::new().set_title("Open audio").add_filter("Sound", &["wav", "ogg", "mp3", "flac"])
             }),
             "export" => {
                 if !self.audio.is_empty() {
                     let (a, b) = self.target();
                     let bytes = self.wav_bytes(a, if self.selected() { b } else { self.longest() });
                     let name = format!("{}.wav", self.name);
-                    fd::save_bytes(
-                        move || crate::tabs::fd::Dialog::new().set_title("Export as WAV").add_filter("WAV", &["wav"]).set_file_name(name),
+                    crate::ui::files::save_bytes(
+                        move || crate::ui::files::Dialog::new().set_title("Export as WAV").add_filter("WAV", &["wav"]).set_file_name(name),
                         bytes,
                     );
                 }
@@ -1017,7 +1017,7 @@ impl Tab for WaveEdit {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(p) = fd::take("wave_open") {
+        if let Some(p) = crate::ui::files::take("wave_open") {
             self.open_file(&p);
         }
         if self.playing.is_some() {

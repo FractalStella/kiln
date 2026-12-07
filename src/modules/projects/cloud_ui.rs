@@ -3,7 +3,8 @@ use super::{
     net::{self, Repo},
     open_url,
 };
-use crate::tabs::{Level, fd, notify};
+use crate::tabs::{Level, notify};
+use crate::ui::files;
 use crate::{forge_ui, theme};
 use eframe::egui::{self, Color32, Rect, vec2};
 use std::path::PathBuf;
@@ -134,7 +135,7 @@ impl Projects {
         let destination: PathBuf = self.root.join(&folder_name);
         let name_error: Option<String> = core::valid_name(&folder_name).err().map(|e| e.to_string());
         let busy: bool = self.job.is_some();
-        if let Some(parent) = fd::take_many("cloud_clone_into").and_then(|mut picked| picked.pop()) {
+        if let Some(parent) = files::take_many("cloud_clone_into").and_then(|mut picked| picked.pop()) {
             let target: PathBuf = parent.join(&folder_name);
             if target.exists() {
                 notify(Level::Warn, format!("{} already exists", target.display()));
@@ -143,7 +144,7 @@ impl Projects {
                 self.clone_into(repo, target);
             }
         }
-        if let Some(folder) = fd::take_many("cloud_have").and_then(|mut picked| picked.pop()) {
+        if let Some(folder) = files::take_many("cloud_have").and_then(|mut picked| picked.pop()) {
             if cloud::folder_has_remote(&folder, &repo.full) {
                 self.remember_elsewhere(&repo.full, folder);
                 self.sel_cloud = None;
@@ -176,12 +177,12 @@ impl Projects {
                             "Wait for the running task, or fix the folder name",
                             |ui| {
                                 if theme::quiet_button(ui, "Clone into…", "Download it into another folder").clicked() {
-                                    fd::pick_folder("cloud_clone_into", || crate::tabs::fd::Dialog::new().outside_projects());
+                                    files::pick_folder("cloud_clone_into", || crate::ui::files::Dialog::new().outside_projects());
                                 }
                             },
                         );
                         if theme::quiet_button(ui, "I already have it…", "Point to the folder where you cloned it").clicked() {
-                            fd::pick_folder("cloud_have", || crate::tabs::fd::Dialog::new().outside_projects());
+                            files::pick_folder("cloud_have", || crate::ui::files::Dialog::new().outside_projects());
                         }
                         if !repo.html.is_empty()
                             && theme::quiet_button(ui, "Open on GitHub", "Open the repository page in the browser").clicked()

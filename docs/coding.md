@@ -12,7 +12,7 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - No magic numbers. Sizes, colours, spacing and timings come from named constants. A visual value (colour, text size, spacing) must be one already defined in docs/design.md; if you need a new one, ask the user to add it to docs/design.md first, then add its constant. A raw number is fine only when its meaning is obvious where it stands (0, 1, a loop bound).
 - Format with rustfmt (`cargo fmt`, the repo's rustfmt.toml): CI refuses unformatted code.
 - No warnings: CI refuses them. Never silence warnings for the whole crate (no crate-wide `allow(dead_code)`); if one item must stay unused, allow it on that item with a comment saying why.
-- File pickers use `tabs::fd::Dialog`, not `rfd`.
+- File pickers use `ui::files::Dialog`, not `rfd`.
 - Writing over a file the user owns goes through `util::files::save_file` (or `save_with` to write as a stream), never `std::fs::write`: a crash must never leave a half-written file.
 - New art or fonts: their licence text goes in `assets/licenses/` and a line in `assets/licenses/credits.txt`.
 

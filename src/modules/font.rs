@@ -1,4 +1,5 @@
-use super::{Level, Tab, TabCtx, fd, notify};
+use super::{Level, Tab, TabCtx, notify};
+use crate::ui::files;
 use crate::{gpu::Gpu, theme};
 use eframe::{egui, egui_wgpu};
 use egui::{Color32, Pos2, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
@@ -666,9 +667,9 @@ impl FontTab {
         match self.build_font() {
             Ok(bytes) => {
                 let name = format!("{}.ttf", slug(&self.doc.name));
-                fd::save_bytes(
+                files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new().set_title("Export font").add_filter("TrueType font", &["ttf"]).set_file_name(name)
+                        crate::ui::files::Dialog::new().set_title("Export font").add_filter("TrueType font", &["ttf"]).set_file_name(name)
                     },
                     bytes,
                 );
@@ -695,8 +696,8 @@ impl FontTab {
         self.doc.layouts.push(layout.clone());
         let (name, guides, faint) = (self.doc.name.clone(), self.guides(), self.faint);
         let labels: HashMap<char, String> = self.doc.ligs.iter().map(|l| (l.cp, l.seq.clone())).collect();
-        fd::save_into(
-            || crate::tabs::fd::Dialog::new().set_title("Where should the template folder go?"),
+        files::save_into(
+            || crate::ui::files::Dialog::new().set_title("Where should the template folder go?"),
             move |chosen| {
                 let dir = chosen.join(format!("{}-template", slug(&name)));
                 std::fs::create_dir_all(&dir).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", dir.display()))?;
@@ -824,13 +825,13 @@ impl FontTab {
         match what {
             "ttf" => self.export_font(),
             "template" => self.export_template(),
-            "import" => fd::pick_many("font_pages", || {
-                crate::tabs::fd::Dialog::new()
+            "import" => files::pick_many("font_pages", || {
+                crate::ui::files::Dialog::new()
                     .set_title("Filled-in template pages (scans, photos or edited PNGs)")
                     .add_filter("Images", &crate::imgfmt::EXTS)
             }),
-            "fallback" => fd::pick("font_fallback", || {
-                crate::tabs::fd::Dialog::new().set_title("Fallback font").add_filter("Fonts", &["ttf", "otf", "ttc"])
+            "fallback" => files::pick("font_fallback", || {
+                crate::ui::files::Dialog::new().set_title("Fallback font").add_filter("Fonts", &["ttf", "otf", "ttc"])
             }),
             "accents" => {
                 let n = self.build_accents();
@@ -2049,10 +2050,10 @@ impl Tab for FontTab {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(paths) = fd::take_many("font_pages") {
+        if let Some(paths) = files::take_many("font_pages") {
             self.import_pages(paths);
         }
-        if let Some(p) = fd::take("font_fallback") {
+        if let Some(p) = files::take("font_fallback") {
             self.doc.fallback_font = p.display().to_string();
         }
         self.rebuild_list();

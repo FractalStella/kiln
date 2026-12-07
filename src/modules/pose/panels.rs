@@ -84,7 +84,7 @@ impl Pose {
         }
         if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
         else if crate::theme::btn(ui, "Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend (.blend is read through Blender). It should stand in a T- or A-pose").clicked() {
-            fd::pick("pose_fig", || crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend"])); }
+            crate::ui::files::pick("pose_fig", || crate::ui::files::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend"])); }
         if !crate::platform::blender::ready() {
             ui.add(
                 egui::Label::new(
@@ -111,8 +111,8 @@ impl Pose {
         theme::section(ui, "Your meshes");
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() {
-                fd::pick("pose_mesh", || {
-                    crate::tabs::fd::Dialog::new()
+                crate::ui::files::pick("pose_mesh", || {
+                    crate::ui::files::Dialog::new()
                         .for_module(Some("pose"))
                         .set_title("A mesh for the scene")
                         .add_filter("Meshes", &["glb", "gltf", "obj"])

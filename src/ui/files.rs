@@ -1,4 +1,4 @@
-use super::{Level, notify};
+use crate::modules::{Level, notify};
 use eframe::egui;
 use std::{
     collections::HashMap,

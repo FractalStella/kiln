@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke, StrokeKind, pos2, vec2};
@@ -231,9 +231,9 @@ impl PhotoTab {
         match self.encoded(ext) {
             Ok(bytes) => {
                 let name = format!("{}.{ext}", self.doc.layers.first().map_or("picture", |l| l.name.as_str()));
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export the picture")
                             .add_filter(ext.to_uppercase(), &[ext])
                             .set_file_name(name)
@@ -867,8 +867,8 @@ impl PhotoTab {
 
     fn run(&mut self, what: &str) {
         match what {
-            "open" => fd::pick_many("photo_open", || {
-                crate::tabs::fd::Dialog::new().set_title("Open pictures").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "open" => crate::ui::files::pick_many("photo_open", || {
+                crate::ui::files::Dialog::new().set_title("Open pictures").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
             "paste" => self.paste(),
             "copy" => self.copy_out(),
@@ -907,7 +907,7 @@ impl Tab for PhotoTab {
             crate::theme::focus_field(ui.ctx(), "photo_layer_name");
         }
         let ctx = ui.ctx().clone();
-        if let Some(paths) = fd::take_many("photo_open") {
+        if let Some(paths) = crate::ui::files::take_many("photo_open") {
             for p in paths {
                 self.open_file(&p);
             }

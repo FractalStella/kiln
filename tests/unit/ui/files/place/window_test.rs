@@ -18,7 +18,7 @@ fn e2e_save_window_puts_files_in_the_project() {
     let mut h = Harness::builder().with_size(egui::vec2(900.0, 600.0)).build_ui(|ui| window(ui.ctx()));
     let ask = || {
         std::thread::spawn(|| {
-            crate::tabs::fd::Dialog::new().set_title("Export the picture").set_file_name("art.png").add_filter("PNG", &["png"]).save_file()
+            crate::ui::files::Dialog::new().set_title("Export the picture").set_file_name("art.png").add_filter("PNG", &["png"]).save_file()
         })
     };
     let shown = |h: &mut Harness| {
@@ -61,7 +61,7 @@ fn e2e_save_window_puts_files_in_the_project() {
     h.get_by_label("Cancel").click();
     h.run_steps(4);
     assert_eq!(fourth.join().unwrap(), None);
-    let folder = std::thread::spawn(|| crate::tabs::fd::Dialog::new().set_title("Folder for the sheet").export_folder());
+    let folder = std::thread::spawn(|| crate::ui::files::Dialog::new().set_title("Folder for the sheet").export_folder());
     shown(&mut h);
     h.run_steps(3);
     h.get_by_label("Project folder").click();

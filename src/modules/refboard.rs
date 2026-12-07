@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
@@ -307,7 +307,7 @@ impl RefBoard {
     }
     fn paste_text(&mut self, text: &str) {
         let (tx, rx) = std::sync::mpsc::channel();
-        let wake = fd::ctx();
+        let wake = crate::ui::files::ctx();
         match picture_link(text) {
             Some(Link::File(path)) => {
                 self.add_file(&path);
@@ -423,8 +423,8 @@ impl RefBoard {
     fn run(&mut self, what: &str, ctx: &egui::Context, view: Rect) {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
-            "import" => fd::pick_many("ref_import", || {
-                crate::tabs::fd::Dialog::new()
+            "import" => crate::ui::files::pick_many("ref_import", || {
+                crate::ui::files::Dialog::new()
                     .set_title("Add pictures to the board")
                     .add_filter("Pictures and PureRef boards", &[crate::imgfmt::EXTS.as_slice(), &["pur"]].concat())
             }),
@@ -530,7 +530,7 @@ impl Tab for RefBoard {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(paths) = fd::take_many("ref_import") {
+        if let Some(paths) = crate::ui::files::take_many("ref_import") {
             for p in paths {
                 self.add_file(&p);
             }

@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, pos2, vec2};
@@ -217,8 +217,8 @@ impl Cut {
     }
     fn run(&mut self, what: &str) {
         match what {
-            "import" => fd::pick_many("cut_media", || {
-                crate::tabs::fd::Dialog::new().set_title("Add video, audio or pictures").add_filter(
+            "import" => crate::ui::files::pick_many("cut_media", || {
+                crate::ui::files::Dialog::new().set_title("Add video, audio or pictures").add_filter(
                     "Media",
                     &["mp4", "mov", "mkv", "webm", "avi", "wav", "mp3", "ogg", "flac", "m4a", "png", "jpg", "jpeg", "webp"],
                 )
@@ -257,9 +257,9 @@ impl Cut {
             }
             "export" => {
                 let doc = self.doc.clone();
-                fd::save(
+                crate::ui::files::save(
                     || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export video")
                             .add_filter("MP4 video", &["mp4"])
                             .set_file_name("video.mp4")
@@ -461,7 +461,7 @@ impl Tab for Cut {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(paths) = fd::take_many("cut_media") {
+        if let Some(paths) = crate::ui::files::take_many("cut_media") {
             for p in paths {
                 self.read_media(p, false);
             }

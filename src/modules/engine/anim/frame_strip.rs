@@ -52,7 +52,7 @@ impl Engine {
                 }
             });
             let images = ["png", "jpg", "jpeg", "webp", "svg"];
-            if let Some(picked) = fd::take_many("frames_from_pictures") {
+            if let Some(picked) = crate::ui::files::take_many("frames_from_pictures") {
                 let mut paths: Vec<String> = picked.iter().filter(|p| p.starts_with(&project)).map(|p| res_path(&project, p)).collect();
                 paths.sort();
                 let target: String = ui.data(|d| d.get_temp::<String>(egui::Id::unique("frames_pick_for"))).unwrap_or_default();
@@ -76,8 +76,8 @@ impl Engine {
                 {
                     ui.data_mut(|d| d.insert_temp(egui::Id::unique("frames_pick_for"), String::new()));
                     let dir = project.clone();
-                    fd::pick_many("frames_from_pictures", move || {
-                        crate::tabs::fd::Dialog::new().set_directory(dir).add_filter("Pictures", &images)
+                    crate::ui::files::pick_many("frames_from_pictures", move || {
+                        crate::ui::files::Dialog::new().set_directory(dir).add_filter("Pictures", &images)
                     });
                 }
             });
@@ -107,8 +107,10 @@ impl Engine {
                     if theme::quiet_button(ui, "Add pictures…", "Add one frame per picture at the end").clicked() {
                         ui.data_mut(|d| d.insert_temp(egui::Id::unique("frames_pick_for"), name.clone()));
                         let dir = project.clone();
-                        fd::pick_many("frames_from_pictures", move || {
-                            crate::tabs::fd::Dialog::new().set_directory(dir).add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg"])
+                        crate::ui::files::pick_many("frames_from_pictures", move || {
+                            crate::ui::files::Dialog::new()
+                                .set_directory(dir)
+                                .add_filter("Pictures", &["png", "jpg", "jpeg", "webp", "svg"])
                         });
                     }
                     for (text, action, tip) in [

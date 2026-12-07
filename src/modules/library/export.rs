@@ -502,7 +502,7 @@ fn with_res_paths(root: &Path, rel: &str, bytes: &[u8]) -> Vec<u8> {
         return bytes.to_vec();
     }
     let dir = Path::new(rel).parent().map(|d| d.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-    let base = crate::tabs::fd::res_prefix(root);
+    let base = crate::ui::files::res_prefix(root);
     let prefix = if dir.is_empty() { base } else { format!("{base}{dir}/") };
     text.replace("{{RES}}/", &prefix).replace("{{RES}}", &prefix).into_bytes()
 }

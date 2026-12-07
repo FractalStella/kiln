@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
@@ -208,7 +208,7 @@ impl Projects {
     fn refresh(&mut self) {
         let (tx, rx) = mpsc::channel();
         let root = self.root.clone();
-        let ctx = fd::ctx();
+        let ctx = crate::ui::files::ctx();
         self.rx = Some(rx);
         self.shown = None;
         std::thread::spawn(move || {
@@ -251,7 +251,7 @@ impl Projects {
             Page::Changes => self.commit.open(&p.path),
             Page::History | Page::Branches => {
                 let (tx, rx) = mpsc::channel();
-                let (folder, history, ctx) = (p.path.clone(), self.page == Page::History, fd::ctx());
+                let (folder, history, ctx) = (p.path.clone(), self.page == Page::History, crate::ui::files::ctx());
                 if history {
                     self.rows.clear();
                 } else {
@@ -275,7 +275,7 @@ impl Projects {
                 if let (Some(slug), false) = (net::github_slug(&p.remote), self.cfg.token.is_empty()) {
                     let (tx, rx) = mpsc::channel();
                     let t = self.cfg.token.clone();
-                    let ctx = fd::ctx();
+                    let ctx = crate::ui::files::ctx();
                     self.issues_rx = Some(rx);
                     std::thread::spawn(move || {
                         let _ = tx.send(net::issues(&t, &slug));
@@ -328,7 +328,7 @@ impl Projects {
         self.log.clear();
         self.log.push(title.to_string());
         let (tx, rx) = mpsc::channel();
-        let ctx = fd::ctx();
+        let ctx = crate::ui::files::ctx();
         self.job = Some(Job { rx, after });
         std::thread::spawn(move || {
             let (t2, c2) = (tx.clone(), ctx.clone());
@@ -460,7 +460,7 @@ impl Projects {
         }
         let (tx, rx) = mpsc::channel();
         let t = self.cfg.token.clone();
-        let ctx = fd::ctx();
+        let ctx = crate::ui::files::ctx();
         self.repos_rx = Some(rx);
         if !matches!(self.repos, Some(Ok(_))) {
             self.repos = None;
@@ -644,9 +644,9 @@ impl Tab for Projects {
         }
         if want_folder {
             let s = self.root.clone();
-            fd::pick_folder("projects_root", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(s));
+            crate::ui::files::pick_folder("projects_root", move || crate::ui::files::Dialog::new().outside_projects().set_directory(s));
         }
-        if let Some(mut v) = fd::take_many("projects_root") {
+        if let Some(mut v) = crate::ui::files::take_many("projects_root") {
             if let Some(p) = v.pop() {
                 self.set_root(p);
             }

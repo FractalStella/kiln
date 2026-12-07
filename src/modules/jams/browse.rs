@@ -221,7 +221,7 @@ impl Browse {
             return;
         }
         let (tx, rx) = mpsc::channel();
-        let ctx = crate::tabs::fd::ctx();
+        let ctx = crate::ui::files::ctx();
         std::thread::spawn(move || {
             let r = get("https://itch.io/jams").and_then(|b| parse_list(&String::from_utf8_lossy(&b)));
             let _ = tx.send(r);
@@ -242,7 +242,7 @@ impl Browse {
         self.stop = Arc::new(AtomicBool::new(false));
         let stop = self.stop.clone();
         let (tx, rx) = mpsc::channel();
-        let ctx = crate::tabs::fd::ctx();
+        let ctx = crate::ui::files::ctx();
         self.checking = (0, urls.len());
         std::thread::spawn(move || {
             for u in urls {

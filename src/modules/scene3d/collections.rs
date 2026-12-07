@@ -371,8 +371,8 @@ impl BuildTab {
             match glb::export_glb(&only, cx.shared) {
                 Ok(bytes) => {
                     let file = format!("{name}.glb");
-                    crate::tabs::fd::save_bytes(
-                        move || crate::tabs::fd::Dialog::new().add_filter("glTF", &["glb"]).set_file_name(&file),
+                    crate::ui::files::save_bytes(
+                        move || crate::ui::files::Dialog::new().add_filter("glTF", &["glb"]).set_file_name(&file),
                         bytes,
                     );
                 }

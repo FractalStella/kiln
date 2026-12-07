@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, pos2, vec2};
@@ -491,9 +491,9 @@ impl Present {
             }
             "pdf" => {
                 let b = export::pdf(&self.deck, &self.media, 1920);
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export PDF")
                             .add_filter("PDF", &["pdf"])
                             .set_file_name(format!("{name}.pdf"))
@@ -503,9 +503,9 @@ impl Present {
             }
             "pptx" => {
                 let b = export::pptx(&self.deck, &self.media);
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export PowerPoint")
                             .add_filter("PowerPoint", &["pptx"])
                             .set_file_name(format!("{name}.pptx"))
@@ -515,9 +515,9 @@ impl Present {
             }
             "html" => {
                 let b = export::html(&self.deck, &self.media).into_bytes();
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export a web page")
                             .add_filter("Web page", &["html"])
                             .set_file_name(format!("{name}.html"))
@@ -525,12 +525,14 @@ impl Present {
                     b,
                 );
             }
-            "png" => fd::export_folder("present_png", || crate::tabs::fd::Dialog::new().set_title("Folder for the slide pictures")),
-            "image" => fd::pick("present_img", || {
-                crate::tabs::fd::Dialog::new().set_title("Insert a picture").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "png" => crate::ui::files::export_folder("present_png", || {
+                crate::ui::files::Dialog::new().set_title("Folder for the slide pictures")
             }),
-            "bgimage" => fd::pick("present_bg", || {
-                crate::tabs::fd::Dialog::new().set_title("Background picture for every slide").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "image" => crate::ui::files::pick("present_img", || {
+                crate::ui::files::Dialog::new().set_title("Insert a picture").add_filter("Pictures", &crate::imgfmt::EXTS)
+            }),
+            "bgimage" => crate::ui::files::pick("present_bg", || {
+                crate::ui::files::Dialog::new().set_title("Background picture for every slide").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
             "undo" => {
                 if self.hist.step(&mut self.deck, false) {
@@ -1582,13 +1584,13 @@ impl Tab for Present {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(p) = fd::take("present_img")
+        if let Some(p) = crate::ui::files::take("present_img")
             && let Ok(b) = std::fs::read(&p)
         {
             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
             self.add_image(b, &ext, None);
         }
-        if let Some(p) = fd::take("present_bg")
+        if let Some(p) = crate::ui::files::take("present_bg")
             && let Ok(b) = std::fs::read(&p)
         {
             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
@@ -1596,7 +1598,7 @@ impl Tab for Present {
             self.media.insert(key.clone(), b);
             self.deck.bg_media = key;
         }
-        if let Some(dir) = fd::take("present_png") {
+        if let Some(dir) = crate::ui::files::take("present_png") {
             let (deck, media) = (self.deck.clone(), self.media.clone());
             std::thread::spawn(move || {
                 match save_slide_pictures(deck.slides.len(), &dir, |i| export::png_rgb(&export::render(&deck, i, &media, 1920))) {

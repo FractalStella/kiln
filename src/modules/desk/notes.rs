@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify, office::md},
+    tabs::{Level, Tab, TabCtx, notify, office::md},
     theme,
 };
 use eframe::egui::{self, vec2};
@@ -287,13 +287,13 @@ impl Notes {
                     self.cur = self.cur.saturating_sub(1);
                 }
             }
-            "import" => fd::pick_folder("notes_dir", || {
-                crate::tabs::fd::Dialog::new().set_title("Folder of Markdown notes to add (an Obsidian vault works)")
+            "import" => crate::ui::files::pick_folder("notes_dir", || {
+                crate::ui::files::Dialog::new().set_title("Folder of Markdown notes to add (an Obsidian vault works)")
             }),
             "export" => {
                 let notes = self.doc.notes.clone();
-                fd::save_into(
-                    || crate::tabs::fd::Dialog::new().set_title("Folder to write the notes into, one .md each"),
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Folder to write the notes into, one .md each"),
                     move |dir| {
                         for n in &notes {
                             let name: String = n
@@ -439,7 +439,7 @@ impl Tab for Notes {
                 theme::focus_field(ui.ctx(), "notes_title");
             }
         }
-        if let Some(d) = fd::take("notes_dir") {
+        if let Some(d) = crate::ui::files::take("notes_dir") {
             self.import_dir(&d);
         }
         self.cur = self.cur.min(self.doc.notes.len().saturating_sub(1));

@@ -376,9 +376,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/fd/place/tests.rs"]
+#[path = "../../../tests/unit/ui/files/place/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/fd/place/window_test.rs"]
+#[path = "../../../tests/unit/ui/files/place/window_test.rs"]
 mod window_test;

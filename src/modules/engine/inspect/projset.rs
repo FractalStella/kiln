@@ -499,9 +499,9 @@ fn info(ui: &mut egui::Ui, s: &str) {
 fn pick_res(proj: &Path, p: &Path) -> String {
     if p.starts_with(proj) { super::res_path(proj, p) } else { p.display().to_string() }
 }
-fn pick_dialog(proj: &Path, exts: &'static [&'static str]) -> impl FnOnce() -> crate::tabs::fd::Dialog + Send + 'static {
+fn pick_dialog(proj: &Path, exts: &'static [&'static str]) -> impl FnOnce() -> crate::ui::files::Dialog + Send + 'static {
     let p = proj.to_path_buf();
-    move || crate::tabs::fd::Dialog::new().set_directory(&p).add_filter("Files", exts)
+    move || crate::ui::files::Dialog::new().set_directory(&p).add_filter("Files", exts)
 }
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
@@ -509,7 +509,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         st.load(proj);
     }
     if let Some(pf) = st.pick {
-        if let Some(v) = fd::take_many("ps_pick2") {
+        if let Some(v) = crate::ui::files::take_many("ps_pick2") {
             st.pick = None;
             let res: Vec<String> = v.iter().map(|p| pick_res(proj, p)).collect();
             match pf {
@@ -1076,7 +1076,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     });
     if let Some(pf) = pick {
         st.pick = Some(pf);
-        fd::pick_many("ps_pick2", pick_dialog(proj, &["gd", "tscn", "scn", "kn"]));
+        crate::ui::files::pick_many("ps_pick2", pick_dialog(proj, &["gd", "tscn", "scn", "kn"]));
     }
     if dirty {
         st.edit(proj, |t| write_autoloads3(t, &new));
@@ -1211,7 +1211,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
         if theme::sbtn(ui, "Browse").clicked() {
             st.pick = Some(PickFor::Trans);
-            fd::pick_many("ps_pick2", pick_dialog(proj, &["csv", "po", "mo", "translation"]));
+            crate::ui::files::pick_many("ps_pick2", pick_dialog(proj, &["csv", "po", "mo", "translation"]));
         }
     });
     if dirty {

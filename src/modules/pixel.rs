@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     texgen::animenc,
     theme,
 };
@@ -537,9 +537,9 @@ impl Pixel {
                     })
                     .collect();
                 let b = crate::psd::write(w * s, h * s, &items, Some(&upscale(&self.compose(self.frame), w, h, s)));
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export this frame with layers")
                             .add_filter("PSD", &["psd"])
                             .set_file_name("sprite.psd")
@@ -550,9 +550,9 @@ impl Pixel {
             "png" => {
                 let s = self.scale.max(1);
                 match crate::imgfmt::png(w * s, h * s, &upscale(&self.compose(self.frame), w, h, s), image::ExtendedColorType::Rgba8) {
-                    Ok(b) => fd::save_bytes(
+                    Ok(b) => crate::ui::files::save_bytes(
                         || {
-                            crate::tabs::fd::Dialog::new()
+                            crate::ui::files::Dialog::new()
                                 .set_title("Export this frame")
                                 .add_filter("PNG", &["png"])
                                 .set_file_name("sprite.png")
@@ -564,8 +564,8 @@ impl Pixel {
             }
             "sheet" => {
                 let (sw, sh, px, json) = self.sheet();
-                fd::save_into(
-                    || crate::tabs::fd::Dialog::new().set_title("Folder for the sprite sheet (sheet.png + sheet.json)"),
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Folder for the sprite sheet (sheet.png + sheet.json)"),
                     move |dir| {
                         let b = crate::imgfmt::png(sw, sh, &px, image::ExtendedColorType::Rgba8)?;
                         std::fs::write(dir.join("sheet.png"), b)?;
@@ -583,9 +583,9 @@ impl Pixel {
                     delays_ms: (0..self.cels.len()).map(|f| self.meta.ms.get(f).copied().unwrap_or(100) as f32).collect(),
                 };
                 match animenc::gif_opts(&clip, false) {
-                    Ok(b) => fd::save_bytes(
+                    Ok(b) => crate::ui::files::save_bytes(
                         || {
-                            crate::tabs::fd::Dialog::new()
+                            crate::ui::files::Dialog::new()
                                 .set_title("Export the animation")
                                 .add_filter("GIF", &["gif"])
                                 .set_file_name("sprite.gif")
@@ -595,8 +595,8 @@ impl Pixel {
                     Err(e) => notify(Level::Error, e.to_string()),
                 }
             }
-            "import" => fd::pick("pixel_png", || {
-                crate::tabs::fd::Dialog::new().set_title("Open a picture as a new sprite").add_filter("Images", &crate::imgfmt::EXTS)
+            "import" => crate::ui::files::pick("pixel_png", || {
+                crate::ui::files::Dialog::new().set_title("Open a picture as a new sprite").add_filter("Images", &crate::imgfmt::EXTS)
             }),
             _ => {}
         }
@@ -914,7 +914,7 @@ impl Tab for Pixel {
         "pixel"
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        if let Some(p) = fd::take("pixel_png") {
+        if let Some(p) = crate::ui::files::take("pixel_png") {
             self.open_image(&p);
         }
         let ctx = ui.ctx().clone();

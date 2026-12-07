@@ -46,7 +46,7 @@ impl Engine {
         if let Some(request) = super::graphics::PREVIEW_REQUEST.lock().ok().and_then(|mut r| r.take()) {
             self.call("graphics_preview", json!([request]), Rk::Quiet);
         }
-        if let Some(program) = fd::take_many("debug_built_game").and_then(|mut f| f.pop()) {
+        if let Some(program) = crate::ui::files::take_many("debug_built_game").and_then(|mut f| f.pop()) {
             match self.debug_built_game(&program) {
                 Ok(()) => notify(Level::Info, "Started the built game with the debugger: breakpoints and the Debugger panel work on it"),
                 Err(why) => notify(Level::Error, format!("{why:#}")),
@@ -724,7 +724,7 @@ impl Engine {
                 if v["ok"] == Value::Bool(true) {
                     self.remember_current_scene();
                     self.forget_recovery();
-                    if let (Some(project), Some(ctx)) = (self.project(), crate::tabs::fd::ctx()) {
+                    if let (Some(project), Some(ctx)) = (self.project(), crate::ui::files::ctx()) {
                         self.xf.desk.start(&project, &ctx);
                     }
                 }

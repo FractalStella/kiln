@@ -222,5 +222,5 @@ pub fn newly_made_outside_the_game(project: &Path, folder: &Path) -> Option<Path
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/fd/layout/tests.rs"]
+#[path = "../../../tests/unit/ui/files/layout/tests.rs"]
 mod tests;

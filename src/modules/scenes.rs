@@ -1,6 +1,6 @@
 use crate::{
     rigasset,
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use anyhow::Context as _;
@@ -292,9 +292,9 @@ impl Scenes {
     fn pick(&mut self, key: &str, what: &str, sel: Sel, idx: usize) {
         self.pick_for = Some((what.to_string(), sel, idx));
         if what.contains("music") || what.contains("sound") {
-            fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Sound", &["wav", "ogg", "mp3"]));
+            crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Sound", &["wav", "ogg", "mp3"]));
         } else {
-            fd::pick(key, || crate::tabs::fd::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS));
+            crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS));
         }
     }
     fn picked(&mut self, p: &Path) {
@@ -882,8 +882,8 @@ impl Scenes {
                     )
                     .clicked()
                 {
-                    fd::pick("sc_story", || {
-                        crate::tabs::fd::Dialog::new()
+                    crate::ui::files::pick("sc_story", || {
+                        crate::ui::files::Dialog::new()
                             .set_title("A conversation written in Story")
                             .add_filter("Story or ink", &["kstory", "ink"])
                     });
@@ -1237,10 +1237,10 @@ impl Tab for Scenes {
             crate::theme::focus_field(ui.ctx(), "scenes_name");
         }
         let now = ui.input(|i| i.time);
-        if let Some(p) = fd::take("sc_pick") {
+        if let Some(p) = crate::ui::files::take("sc_pick") {
             self.picked(&p);
         }
-        if let Some(p) = fd::take("sc_story") {
+        if let Some(p) = crate::ui::files::take("sc_story") {
             match crate::tabs::dialogue::script_lines(&p) {
                 Ok(lines) => {
                     let n = lines.len();
@@ -1251,7 +1251,7 @@ impl Tab for Scenes {
                 Err(e) => notify(Level::Warn, format!("{e:#}")),
             }
         }
-        if let Some(d) = fd::take("sc_export") {
+        if let Some(d) = crate::ui::files::take("sc_export") {
             self.export_to(&d);
         }
         if !ui.ctx().text_edit_focused() && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Z)) {
@@ -1284,7 +1284,7 @@ impl Tab for Scenes {
                 }
             },
             |ui| {
-                if theme::primary_button(ui, "export", "Export", "A Godot project. An empty folder becomes a runnable Godot 4 project; a folder with project.godot gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { fd::export_folder("sc_export", || { let d = crate::tabs::fd::Dialog::new().set_title("Export the scene viewer into this folder"); match crate::workspace::current_folder() { Some(p) => { let base = crate::tabs::fd::place::asset_base(&p); d.set_directory(if base.join("project.godot").is_file() { base } else { p.join("scenes_game") }) } None => d } }); } }
+                if theme::primary_button(ui, "export", "Export", "A Godot project. An empty folder becomes a runnable Godot 4 project; a folder with project.godot gets a kiln_scenes subfolder").clicked() { if self.g.scenes.is_empty() { notify(Level::Info, "Add a scene first"); } else { crate::ui::files::export_folder("sc_export", || { let d = crate::ui::files::Dialog::new().set_title("Export the scene viewer into this folder"); match crate::workspace::current_folder() { Some(p) => { let base = crate::ui::files::place::asset_base(&p); d.set_directory(if base.join("project.godot").is_file() { base } else { p.join("scenes_game") }) } None => d } }); } }
             },
         );
         egui::Panel::left("sc_left").default_size(240.0).min_size(200.0).max_size(320.0).frame(theme::card()).show(ui, |ui| {

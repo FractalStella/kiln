@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, pos2, vec2};
@@ -1028,7 +1028,7 @@ impl UiDesign {
         });
         if pick_img {
             self.img_for = Some(id);
-            fd::pick("ui_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
+            crate::ui::files::pick("ui_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
         }
         match act {
             Some(1) => self.duplicate(id),
@@ -1609,7 +1609,7 @@ impl Tab for UiDesign {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "ui_name");
         }
-        if let Some(p) = fd::take("ui_img") {
+        if let Some(p) = crate::ui::files::take("ui_img") {
             if let Some(img) = self.add_image_file(&p) {
                 if let Some(id) = self.img_for.take() {
                     if let Some(n) = self.node(id) {
@@ -1620,7 +1620,7 @@ impl Tab for UiDesign {
                 notify(Level::Warn, "That file is not an image Kiln can read");
             }
         }
-        if let Some(d) = fd::take("ui_export") {
+        if let Some(d) = crate::ui::files::take("ui_export") {
             self.export_to(&d);
         }
         let typing = ui.ctx().text_edit_focused();
@@ -1695,8 +1695,8 @@ impl Tab for UiDesign {
                     if no_screens {
                         notify(Level::Info, "Add a screen first");
                     } else {
-                        fd::export_folder("ui_export", move || {
-                            crate::tabs::fd::Dialog::new().set_title(format!("Export the menus into this folder of your {engine} project"))
+                        crate::ui::files::export_folder("ui_export", move || {
+                            crate::ui::files::Dialog::new().set_title(format!("Export the menus into this folder of your {engine} project"))
                         });
                     }
                 }

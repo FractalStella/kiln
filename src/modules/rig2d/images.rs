@@ -17,7 +17,7 @@ impl Rig2d {
         }
         if self.multi.img_rx.is_none() {
             self.multi.img_rx = Some(super::super::dialog_thread(ctx, || {
-                crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS).pick_files()
+                crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS).pick_files()
             }));
         }
     }

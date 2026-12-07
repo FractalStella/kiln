@@ -132,9 +132,9 @@ impl Pose {
                 let sc = self.sc().clone();
                 let meshes = self.meshes.clone();
                 let name = format!("{}.png", sc.name);
-                fd::save(
+                crate::ui::files::save(
                     move || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .for_module(Some("pose"))
                             .set_title("Save the picture")
                             .add_filter("PNG", &["png"])
@@ -210,9 +210,9 @@ impl Pose {
                                     "glb"
                                 }
                             );
-                            fd::save(
+                            crate::ui::files::save(
                                 move || {
-                                    let d = crate::tabs::fd::Dialog::new()
+                                    let d = crate::ui::files::Dialog::new()
                                         .for_module(Some("pose"))
                                         .set_title(if save { "Save the character" } else { "Export the character" })
                                         .set_file_name(nm);
@@ -284,10 +284,12 @@ impl Pose {
                                 "glb"
                             }
                         );
-                        fd::save(
+                        crate::ui::files::save(
                             move || {
-                                let d =
-                                    crate::tabs::fd::Dialog::new().for_module(Some("pose")).set_title("Export this pose").set_file_name(nm);
+                                let d = crate::ui::files::Dialog::new()
+                                    .for_module(Some("pose"))
+                                    .set_title("Export this pose")
+                                    .set_file_name(nm);
                                 if vrm {
                                     d.add_filter("VRM", &["vrm"])
                                 } else if fbx {
@@ -335,9 +337,9 @@ impl Pose {
                                     "glb"
                                 }
                             );
-                            fd::save(
+                            crate::ui::files::save(
                                 move || {
-                                    let d = crate::tabs::fd::Dialog::new()
+                                    let d = crate::ui::files::Dialog::new()
                                         .for_module(Some("pose"))
                                         .set_title("Export the animation")
                                         .set_file_name(nm);
@@ -362,8 +364,8 @@ impl Pose {
                     }
                 }
             }
-            "skin_image" => fd::pick("pose_skin", || {
-                crate::tabs::fd::Dialog::new()
+            "skin_image" => crate::ui::files::pick("pose_skin", || {
+                crate::ui::files::Dialog::new()
                     .for_module(Some("pose"))
                     .set_title("A picture for the skin")
                     .add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
@@ -375,9 +377,9 @@ impl Pose {
                     let drawn = look::skin::template(&h.v, &h.t, h.h, 1024);
                     let mut bytes = std::io::Cursor::new(vec![]);
                     if drawn.write_to(&mut bytes, image::ImageFormat::Png).is_ok() {
-                        crate::tabs::fd::save_bytes(
+                        crate::ui::files::save_bytes(
                             || {
-                                crate::tabs::fd::Dialog::new()
+                                crate::ui::files::Dialog::new()
                                     .for_module(Some("pose"))
                                     .add_filter("PNG", &["png"])
                                     .set_file_name("skin_template.png")
@@ -387,14 +389,14 @@ impl Pose {
                     }
                 }
             }
-            "clip_from_model" => fd::pick("pose_retarget", || {
-                crate::tabs::fd::Dialog::new()
+            "clip_from_model" => crate::ui::files::pick("pose_retarget", || {
+                crate::ui::files::Dialog::new()
                     .for_module(Some("pose"))
                     .set_title("An animated model to take clips from")
                     .add_filter("Animated models", &["glb", "vrm", "fbx", "dae"])
             }),
-            "char_load" => fd::pick("pose_char", || {
-                crate::tabs::fd::Dialog::new()
+            "char_load" => crate::ui::files::pick("pose_char", || {
+                crate::ui::files::Dialog::new()
                     .for_module(Some("pose"))
                     .set_title("A saved character")
                     .add_filter("Kiln character", &["kchar"])

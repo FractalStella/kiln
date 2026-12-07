@@ -505,7 +505,7 @@ impl Shell {
             inst_free: vec![],
             sundo: HashMap::new(),
         };
-        crate::tabs::fd::init(&cc.egui_ctx);
+        crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
         if s.data_dir.is_some() && !crate::update::is_dev_build() {
             crate::update::check(&cc.egui_ctx);
@@ -792,7 +792,7 @@ impl eframe::App for Shell {
                 }
             }
             let mut names: Vec<String> = self.prefs.collections.clone();
-            if let Some(g) = crate::tabs::fd::game_project().map(|g| g.display().to_string()) {
+            if let Some(g) = crate::ui::files::game_project().map(|g| g.display().to_string()) {
                 if !names.contains(&g) {
                     names.insert(0, g);
                 }
@@ -806,14 +806,14 @@ impl eframe::App for Shell {
                     recent.clear();
                 }
             }
-            if let Some(mut v) = crate::tabs::fd::take_many("collection_add") {
+            if let Some(mut v) = crate::ui::files::take_many("collection_add") {
                 if let Some(p) = v.pop() {
                     let s = p.display().to_string();
                     if !self.prefs.collections.contains(&s) {
                         self.prefs.collections.push(s);
                     }
                     self.prefs.collection =
-                        self.prefs.collections.len().saturating_sub(1) + usize::from(crate::tabs::fd::game_project().is_some());
+                        self.prefs.collections.len().saturating_sub(1) + usize::from(crate::ui::files::game_project().is_some());
                     self.home.shelf_mode = true;
                 }
             }
@@ -866,12 +866,12 @@ impl eframe::App for Shell {
                         self.prefs.wall.retain(|w| !ids.iter().any(|i| i == w));
                         self.prefs.off_wall.extend(ids.iter().map(|i| i.to_string()));
                     }
-                    home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || {
-                        crate::tabs::fd::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
+                    home::Act::AddCollection => crate::ui::files::pick_folder("collection_add", || {
+                        crate::ui::files::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
                     }),
                     home::Act::PickCollection(i) => self.prefs.collection = i,
                     home::Act::RemoveCollection(i) => {
-                        let g = crate::tabs::fd::game_project().map(|g| g.display().to_string());
+                        let g = crate::ui::files::game_project().map(|g| g.display().to_string());
                         let offset = usize::from(g.as_ref().is_some_and(|g| !self.prefs.collections.contains(g)));
                         if i >= offset {
                             let k = i - offset;
@@ -914,7 +914,7 @@ impl eframe::App for Shell {
             self.about_window(ctx);
             self.help_window(ctx);
             self.session_windows(ctx);
-            crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
+            crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
             self.library_inbox(ctx);
             crate::platform::blender::ui::window(ctx);
             self.project_windows(ctx);
@@ -1046,7 +1046,7 @@ impl eframe::App for Shell {
         self.about_window(ctx);
         self.help_window(ctx);
         self.session_windows(ctx);
-        crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
+        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
         crate::platform::blender::ui::window(ctx);
         self.project_windows(ctx);

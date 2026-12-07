@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     texgen::animenc,
     theme,
 };
@@ -685,10 +685,11 @@ impl Particles {
                         )
                     })
                     .collect();
-                fd::save_into(
-                    || crate::tabs::fd::Dialog::new().set_title("Folder in your Godot project for the effect"),
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Folder in your Godot project for the effect"),
                     move |dir| {
-                        let scene: String = scene.replace(&format!("res://{name}_"), &format!("{}{name}_", fd::res_prefix(dir)));
+                        let scene: String =
+                            scene.replace(&format!("res://{name}_"), &format!("{}{name}_", crate::ui::files::res_prefix(dir)));
                         std::fs::write(dir.join(format!("{name}.tscn")), &scene).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         for (n, b) in &pngs {
                             std::fs::write(dir.join(n), b).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
@@ -716,9 +717,9 @@ impl Particles {
                 match crate::imgfmt::png(w as u32, h as u32, &sheet, image::ExtendedColorType::Rgba8) {
                     Ok(b) => {
                         let name = format!("{}_sheet_{cols}x{rows}.png", self.file_name());
-                        fd::save_bytes(
+                        crate::ui::files::save_bytes(
                             move || {
-                                crate::tabs::fd::Dialog::new()
+                                crate::ui::files::Dialog::new()
                                     .set_title("Save the sprite sheet")
                                     .add_filter("PNG", &["png"])
                                     .set_file_name(name)
@@ -735,9 +736,9 @@ impl Particles {
                 match animenc::gif_opts(&clip, false) {
                     Ok(b) => {
                         let name = format!("{}.gif", self.file_name());
-                        fd::save_bytes(
+                        crate::ui::files::save_bytes(
                             move || {
-                                crate::tabs::fd::Dialog::new().set_title("Save the GIF").add_filter("GIF", &["gif"]).set_file_name(name)
+                                crate::ui::files::Dialog::new().set_title("Save the GIF").add_filter("GIF", &["gif"]).set_file_name(name)
                             },
                             b,
                         );
@@ -745,8 +746,8 @@ impl Particles {
                     Err(e) => notify(Level::Error, e.to_string()),
                 }
             }
-            "picture" => fd::pick("fx_pic", || {
-                crate::tabs::fd::Dialog::new().set_title("A picture to use as the particle").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "picture" => crate::ui::files::pick("fx_pic", || {
+                crate::ui::files::Dialog::new().set_title("A picture to use as the particle").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
             "add" => {
                 self.fx.emitters.push(Emitter { name: format!("Emitter {}", self.fx.emitters.len() + 1), ..Emitter::default() });
@@ -851,7 +852,7 @@ impl Tab for Particles {
             }
         }
         let ctx = ui.ctx().clone();
-        if let Some(p) = fd::take("fx_pic") {
+        if let Some(p) = crate::ui::files::take("fx_pic") {
             match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b).map(|d| (d, b))) {
                 Some((d, b)) => {
                     self.custom = Some(d);

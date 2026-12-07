@@ -894,7 +894,7 @@ impl Paint {
     fn export_png(&mut self, doc: &Doc, name: &str) {
         let n = format!("{name}.png");
         match crate::imgfmt::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8)
-            .map(|b| super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
+            .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
         {
             Ok(_) => {}
             Err(e) => self.status = format!("Export failed: {e}"),
@@ -1303,7 +1303,7 @@ impl Paint {
         let Some((a, id)) = act else { return };
         match a {
             "new" => self.new_dialog(cx),
-            "import" => super::fd::pick("paint_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
+            "import" => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             "open" => self.select_tex(id),
             "rename" => {
                 let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
@@ -1447,7 +1447,7 @@ impl Paint {
                 match (act, id) {
                     (Some("new"), _) => self.new_dialog(cx),
                     (Some("import"), _) => {
-                        super::fd::pick("paint_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS))
+                        crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS))
                     }
                     (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
                     (Some("resize"), Some(_)) => {
@@ -1545,12 +1545,14 @@ impl Paint {
             });
             crate::theme::more_menu(ui, "Palette", |ui| {
                 if crate::theme::btn(ui, "Import palette…").clicked() {
-                    super::fd::pick("paint_pal", || crate::tabs::fd::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"]));
+                    crate::ui::files::pick("paint_pal", || {
+                        crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])
+                    });
                     ui.close();
                 }
                 if crate::theme::btn(ui, "Export palette…").clicked() {
                     let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
-                    super::fd::save_bytes(|| crate::tabs::fd::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
+                    crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
                     ui.close();
                 }
                 if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
@@ -1594,7 +1596,7 @@ impl Paint {
                 let _ = cx;
             });
         });
-        if let Some(p) = super::fd::take("paint_pal") {
+        if let Some(p) = crate::ui::files::take("paint_pal") {
             match std::fs::read_to_string(&p) {
                 Ok(t) => {
                     let v = parse_palette(&t);
@@ -2607,7 +2609,7 @@ impl Tab for Paint {
         self.consume_shared_events(cx);
         let mut doc = self.sync(cx);
         self.thumbs(&ctx, cx);
-        if let Some(p) = super::fd::take("paint_img") {
+        if let Some(p) = crate::ui::files::take("paint_img") {
             self.start_import(&p);
         }
         egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
@@ -2632,7 +2634,7 @@ impl Tab for Paint {
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
         match empty {
             Some(0) => self.new_dialog(cx),
-            Some(_) => super::fd::pick("paint_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
+            Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             None => {}
         }
         self.float_card(&ctx, cx, &mut doc);

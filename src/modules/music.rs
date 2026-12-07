@@ -775,8 +775,8 @@ impl Music {
         (self.d.instruments.clone(), rt, self.d.sfx.clone())
     }
     fn poll_dialogs(&mut self) {
-        use super::fd;
-        if let Some(p) = fd::take("mus_relink") {
+        use crate::ui::files;
+        if let Some(p) = files::take("mus_relink") {
             if let Some(ii) = self.relink_ii.take() {
                 if ii < self.d.instruments.len() {
                     let is_sf = self.d.instruments[ii].ty == InstType::Sf2;
@@ -801,23 +801,23 @@ impl Music {
                 }
             }
         }
-        if let Some(p) = fd::take("mus_sf2") {
+        if let Some(p) = files::take("mus_sf2") {
             self.open_sf2_path(&p);
         }
-        if let Some(p) = fd::take("mus_sample") {
+        if let Some(p) = files::take("mus_sample") {
             self.open_sample_path(&p);
         }
-        if let Some(p) = fd::take("mus_song_import") {
+        if let Some(p) = files::take("mus_song_import") {
             if let Ok(b) = std::fs::read(&p) {
                 self.import_song_file(&b);
             }
         }
-        if let Some(path) = fd::take("mus_wav") {
+        if let Some(path) = files::take("mus_wav") {
             if let Some(si) = self.wav_si.take() {
                 self.export_wav_to(si, path);
             }
         }
-        if let Some(t) = fd::take("mus_all") {
+        if let Some(t) = files::take("mus_all") {
             if let Some(zip) = self.all_zip.take() {
                 self.export_all_to(zip, t);
             }
@@ -826,7 +826,7 @@ impl Music {
     fn export_wav(&mut self, si: usize) {
         let n = format!("{}.wav", slug(&self.d.songs[si].name));
         self.wav_si = Some(si);
-        super::fd::ask_save("mus_wav", move || crate::tabs::fd::Dialog::new().set_file_name(&n).add_filter("WAV", &["wav"]));
+        crate::ui::files::ask_save("mus_wav", move || crate::ui::files::Dialog::new().set_file_name(&n).add_filter("WAV", &["wav"]));
     }
     fn export_wav_to(&mut self, si: usize, path: std::path::PathBuf) {
         let Some(song) = self.d.songs.get(si).cloned() else { return };
@@ -842,9 +842,11 @@ impl Music {
     fn export_all(&mut self, zip: bool) {
         self.all_zip = Some(zip);
         if zip {
-            super::fd::ask_save("mus_all", || crate::tabs::fd::Dialog::new().set_file_name("kiln_audio.zip").add_filter("zip", &["zip"]));
+            crate::ui::files::ask_save("mus_all", || {
+                crate::ui::files::Dialog::new().set_file_name("kiln_audio.zip").add_filter("zip", &["zip"])
+            });
         } else {
-            super::fd::export_folder("mus_all", || crate::tabs::fd::Dialog::new().set_title("Pick the Godot project folder"));
+            crate::ui::files::export_folder("mus_all", || crate::ui::files::Dialog::new().set_title("Pick the Godot project folder"));
         }
     }
     fn export_all_to(&mut self, zip: bool, target: std::path::PathBuf) {
@@ -1070,7 +1072,9 @@ impl Music {
             Some("export") => self.export_open = true,
             Some("undo") => self.do_undo(),
             Some("redo") => self.do_redo(),
-            Some("import") => super::fd::pick("mus_song_import", || crate::tabs::fd::Dialog::new().add_filter("KILN song", &["json"])),
+            Some("import") => {
+                crate::ui::files::pick("mus_song_import", || crate::ui::files::Dialog::new().add_filter("KILN song", &["json"]))
+            }
             Some("sf2") => self.pick_sf2(),
             Some("sample") => self.pick_sample(),
             Some("audio") => self.audio_open = true,
@@ -1350,10 +1354,10 @@ impl Music {
         }
     }
     fn pick_sf2(&mut self) {
-        super::fd::pick("mus_sf2", || crate::tabs::fd::Dialog::new().add_filter("SoundFont", &["sf2"]));
+        crate::ui::files::pick("mus_sf2", || crate::ui::files::Dialog::new().add_filter("SoundFont", &["sf2"]));
     }
     fn pick_sample(&mut self) {
-        super::fd::pick("mus_sample", || crate::tabs::fd::Dialog::new().add_filter("Audio sample", &["wav", "ogg", "mp3", "flac"]));
+        crate::ui::files::pick("mus_sample", || crate::ui::files::Dialog::new().add_filter("Audio sample", &["wav", "ogg", "mp3", "flac"]));
     }
     fn open_sf2_path(&mut self, p: &std::path::Path) {
         match std::fs::read(p) {
@@ -1734,8 +1738,9 @@ impl Music {
             if let Some(inst) = self.d.instruments.get(ii) {
                 let is_sf = inst.ty == InstType::Sf2;
                 self.relink_ii = Some(ii);
-                super::fd::pick("mus_relink", move || {
-                    crate::tabs::fd::Dialog::new().add_filter(if is_sf { "SoundFont" } else { "WAV" }, &[if is_sf { "sf2" } else { "wav" }])
+                crate::ui::files::pick("mus_relink", move || {
+                    crate::ui::files::Dialog::new()
+                        .add_filter(if is_sf { "SoundFont" } else { "WAV" }, &[if is_sf { "sf2" } else { "wav" }])
                 });
             }
         }
@@ -1905,12 +1910,12 @@ impl Music {
             if mid {
                 let s = &self.d.songs[i];
                 let (n, b) = (format!("{}.mid", slug(&s.name)), encode_midi(s, &self.d.instruments));
-                super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n).add_filter("MIDI", &["mid"]), b);
+                crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().set_file_name(&n).add_filter("MIDI", &["mid"]), b);
             }
             if file {
                 let s = self.d.songs[i].clone();
                 let (n, b) = (format!("{}.kmus.json", slug(&s.name)), self.song_file_bytes(&s));
-                super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n), b);
+                crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().set_file_name(&n), b);
             }
         }
         if let Some(zip) = all {
@@ -1923,13 +1928,13 @@ impl Music {
                 let sfx = i.p.sfx.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id));
                 let v = webfmt::instrument_file(&i, sfx);
                 let (n, b) = (format!("{}.kinst.json", slug(&i.name)), serde_json::to_vec_pretty(&v).unwrap_or_default());
-                super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n), b);
+                crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().set_file_name(&n), b);
             }
         }
         if sfx_file {
             if let Some(x) = self.sfx_id.as_ref().and_then(|id| self.d.sfx.iter().find(|x| &x.id == id)).cloned() {
                 let (n, b) = (format!("{}.ksfx.json", slug(&x.name)), serde_json::to_vec_pretty(&webfmt::sfx_file(&x)).unwrap_or_default());
-                super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n), b);
+                crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().set_file_name(&n), b);
             } else {
                 self.status = "Select a sound in Sound FX first".into();
             }

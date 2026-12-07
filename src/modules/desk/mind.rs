@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
@@ -258,19 +258,19 @@ impl Mind {
                 let r = self.doc.bounds(&self.sel);
                 self.fit(r);
             }
-            "import" => fd::pick("mind_outline", || {
-                crate::tabs::fd::Dialog::new()
+            "import" => crate::ui::files::pick("mind_outline", || {
+                crate::ui::files::Dialog::new()
                     .set_title("Import an outline (Markdown list or indented text)")
                     .add_filter("Text", &["md", "txt"])
             }),
-            "picture" => fd::pick("mind_pic", || {
-                crate::tabs::fd::Dialog::new().set_title("Add a picture").add_filter("Pictures", &crate::imgfmt::EXTS)
+            "picture" => crate::ui::files::pick("mind_pic", || {
+                crate::ui::files::Dialog::new().set_title("Add a picture").add_filter("Pictures", &crate::imgfmt::EXTS)
             }),
             "md" => {
                 let t = self.doc.outline().into_bytes();
-                fd::save_bytes(
+                crate::ui::files::save_bytes(
                     || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .set_title("Export the mind map as a Markdown outline")
                             .add_filter("Markdown", &["md"])
                             .set_file_name("mind.md")
@@ -307,8 +307,8 @@ impl Mind {
                 if what == "svg" {
                     let imgs = self.imgs.clone();
                     let s = draw::svg(&self.doc, &p, area, only.as_ref(), Some(FRAME_FILL), &|id| imgs.get(&id).cloned()).into_bytes();
-                    fd::save_bytes(
-                        || crate::tabs::fd::Dialog::new().set_title("Export SVG").add_filter("SVG", &["svg"]).set_file_name("board.svg"),
+                    crate::ui::files::save_bytes(
+                        || crate::ui::files::Dialog::new().set_title("Export SVG").add_filter("SVG", &["svg"]).set_file_name("board.svg"),
                         s,
                     );
                     return;
@@ -322,8 +322,8 @@ impl Mind {
                 match render::rgba(ctx, cx.rs, sh, w, h, false)
                     .and_then(|px| crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).ok())
                 {
-                    Some(b) => fd::save_bytes(
-                        || crate::tabs::fd::Dialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"),
+                    Some(b) => crate::ui::files::save_bytes(
+                        || crate::ui::files::Dialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"),
                         b,
                     ),
                     None => notify(Level::Error, "The picture could not be drawn. Try a smaller export size".to_string()),
@@ -1419,13 +1419,13 @@ impl Tab for Mind {
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some(p) = fd::take("mind_outline")
+        if let Some(p) = crate::ui::files::take("mind_outline")
             && let Ok(t) = std::fs::read_to_string(&p)
         {
             let at = self.centre();
             self.sel = self.doc.import_outline(&t, at);
         }
-        if let Some(p) = fd::take("mind_pic")
+        if let Some(p) = crate::ui::files::take("mind_pic")
             && let Ok(b) = std::fs::read(&p)
         {
             let at = self.centre();

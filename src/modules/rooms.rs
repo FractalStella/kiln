@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, fd, notify},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use anyhow::Context as _;
@@ -1101,9 +1101,9 @@ impl Rooms {
                 let (w, h) = SIZES[self.doc.size as usize % 3];
                 let doc = self.doc.clone();
                 let meshes = self.meshes.clone();
-                fd::save(
+                crate::ui::files::save(
                     || {
-                        crate::tabs::fd::Dialog::new()
+                        crate::ui::files::Dialog::new()
                             .for_module(Some("rooms"))
                             .set_title("Save the background")
                             .add_filter("PNG", &["png"])
@@ -1255,8 +1255,8 @@ impl Rooms {
         theme::section(ui, "Your meshes");
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "Import…").on_hover_text("A .glb, .gltf or .obj file").clicked() {
-                fd::pick("rooms_mesh", || {
-                    crate::tabs::fd::Dialog::new()
+                crate::ui::files::pick("rooms_mesh", || {
+                    crate::ui::files::Dialog::new()
                         .for_module(Some("rooms"))
                         .set_title("A mesh for the room")
                         .add_filter("Meshes", &["glb", "gltf", "obj"])
@@ -1712,7 +1712,7 @@ impl Tab for Rooms {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rooms_name");
         }
-        if let Some(p) = fd::take("rooms_mesh") {
+        if let Some(p) = crate::ui::files::take("rooms_mesh") {
             match mesh_from_file(&p) {
                 Ok(m) => self.add_mesh(m),
                 Err(e) => notify(Level::Error, format!("Couldn't read {}: {e}", p.display())),

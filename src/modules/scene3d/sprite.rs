@@ -62,7 +62,7 @@ impl BuildTab {
             .on_hover_text("A flat picture standing in the level (Godot Sprite3D): signs, grass cards, posters")
             .clicked()
         {
-            crate::tabs::fd::pick("sprite_img", || crate::tabs::fd::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
+            crate::ui::files::pick("sprite_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
             ui.close();
         }
         ui.menu_button("Rig sprite", |ui| {
@@ -101,7 +101,7 @@ impl BuildTab {
         .on_hover_text("A Rig 2D character or prop playing one of its clips (Godot AnimatedSprite3D): moving trees, flags, NPCs");
     }
     pub(super) fn poll_sprites(&mut self, scene: &mut BuildScene, cx: &mut TabCtx) {
-        let Some(p) = crate::tabs::fd::take("sprite_img") else { return };
+        let Some(p) = crate::ui::files::take("sprite_img") else { return };
         match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
             Some((w, h, px)) => {
                 let n = p.file_stem().map_or("Sprite".to_string(), |s| s.to_string_lossy().to_string());

@@ -44,11 +44,11 @@ impl Shell {
             Ask::FromGit => {
                 self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None, log: Default::default() })
             }
-            Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || {
-                crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to use as a project")
+            Ask::AddFolder => crate::ui::files::pick_folder("workspace_add", || {
+                crate::ui::files::Dialog::new().outside_projects().set_title("A folder to use as a project")
             }),
-            Ask::ImportGodot => crate::tabs::fd::pick_folder("workspace_godot", || {
-                crate::tabs::fd::Dialog::new().outside_projects().set_title("The folder of your Godot project")
+            Ask::ImportGodot => crate::ui::files::pick_folder("workspace_godot", || {
+                crate::ui::files::Dialog::new().outside_projects().set_title("The folder of your Godot project")
             }),
             Ask::Import(game) => self.import_godot(&game, ctx),
             Ask::Settings(folder) => self.projects_ui.settings = Some(folder),
@@ -60,8 +60,8 @@ impl Shell {
             }
             Ask::SaveRoot => {
                 let start = self.ws.root();
-                crate::tabs::fd::pick_folder("workspace_root", move || {
-                    crate::tabs::fd::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)
+                crate::ui::files::pick_folder("workspace_root", move || {
+                    crate::ui::files::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)
                 });
             }
         }
@@ -199,11 +199,11 @@ impl Shell {
             }
         }
         let first = dir.join(format!("{}.{}", self.suggested_name(), crate::suite::ext()));
-        let path = if first.exists() { crate::tabs::fd::place::numbered(&first) } else { first };
+        let path = if first.exists() { crate::ui::files::place::numbered(&first) } else { first };
         Some(self.save_to(path))
     }
     pub(super) fn library_inbox(&mut self, ctx: &egui::Context) {
-        use crate::tabs::fd::inbox;
+        use crate::ui::files::inbox;
         if !inbox::waiting() {
             return;
         }
@@ -217,8 +217,8 @@ impl Shell {
         }
     }
 
-    pub(super) fn keep_in_library(&mut self, items: Vec<crate::tabs::fd::inbox::Item>) {
-        use crate::tabs::fd::inbox;
+    pub(super) fn keep_in_library(&mut self, items: Vec<crate::ui::files::inbox::Item>) {
+        use crate::ui::files::inbox;
         let Some(m) = suite::module("assets") else { return };
         let quiet = std::mem::replace(&mut self.quiet_save, true);
         let count = items.len();
@@ -755,7 +755,7 @@ impl Shell {
         if self.frame < 3 {
             workspace::announce(&self.ws);
         }
-        if let Some(folder) = crate::tabs::fd::take("workspace_add") {
+        if let Some(folder) = crate::ui::files::take("workspace_add") {
             match self.ws.adopt(&folder) {
                 Ok(f) => {
                     self.save_workspace();
@@ -769,15 +769,15 @@ impl Shell {
         self.version_window(ctx);
         self.from_git_window(ctx);
         self.rename_window(ctx);
-        if let Some(folder) = crate::tabs::fd::take("workspace_godot") {
+        if let Some(folder) = crate::ui::files::take("workspace_godot") {
             self.import_godot(&folder, ctx);
         }
-        if let Some(folder) = crate::tabs::fd::take("workspace_root") {
+        if let Some(folder) = crate::ui::files::take("workspace_root") {
             self.ws.save_root = Some(folder.clone());
             self.save_workspace();
             notify(Level::Success, format!("New files will go in {}", folder.display()));
         }
-        if let Some(folder) = crate::tabs::fd::take("workspace_parent")
+        if let Some(folder) = crate::ui::files::take("workspace_parent")
             && let Some(new) = &mut self.projects_ui.new
         {
             new.1 = folder;
@@ -863,8 +863,8 @@ impl Shell {
                 ui.horizontal(|ui| {
                     if crate::theme::btn(ui, "In…").clicked() {
                         let start = parent.clone();
-                        crate::tabs::fd::pick_folder("workspace_parent", move || {
-                            crate::tabs::fd::Dialog::new().outside_projects().set_directory(start)
+                        crate::ui::files::pick_folder("workspace_parent", move || {
+                            crate::ui::files::Dialog::new().outside_projects().set_directory(start)
                         });
                     }
                     ui.add(
@@ -934,11 +934,11 @@ impl Shell {
                     ui.add(egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::BONE3)).wrap());
                     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0)).show(ui, |ui| {
                         egui::Grid::new("project_folder_grid").num_columns(2).spacing(egui::vec2(10.0, 4.0)).show(ui, |ui| {
-                            for k in &crate::tabs::fd::layout::KINDS {
+                            for k in &crate::ui::files::layout::KINDS {
                                 ui.label(k.label);
                                 let mut value = about.folders.get(k.key).cloned().unwrap_or_default();
-                                let usable = value.trim().is_empty() || crate::tabs::fd::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
-                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::tabs::fd::layout::default_folder(&folder, k.key)).desired_width(250.0);
+                                let usable = value.trim().is_empty() || crate::ui::files::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
+                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::ui::files::layout::default_folder(&folder, k.key)).desired_width(250.0);
                                 let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
                                 if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                                 if value.trim().is_empty() { about.folders.remove(k.key); } else { about.folders.insert(k.key.to_string(), value); }
@@ -953,7 +953,7 @@ impl Shell {
                     for (i, (name, at)) in about.own_kinds.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add(egui::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
-                            let usable = at.trim().is_empty() || crate::tabs::fd::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
+                            let usable = at.trim().is_empty() || crate::ui::files::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
                             let field = egui::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
                             let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }

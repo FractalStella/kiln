@@ -1087,7 +1087,7 @@ impl Studio {
                 self.script_edit = Some(String::new());
             }
             if theme::quiet_button(ui, "Load a .txt…", "A text file: one line per take, 'NAME: text' sets the character").clicked() {
-                fd::pick("st_script", || crate::tabs::fd::Dialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"]));
+                crate::ui::files::pick("st_script", || crate::ui::files::Dialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"]));
             }
             return;
         }
@@ -1160,7 +1160,7 @@ impl Studio {
                 self.script_edit = Some(edit_text(&self.s));
             }
             if theme::quiet_button(ui, "Load…", "Load a .txt script").clicked() {
-                fd::pick("st_script", || crate::tabs::fd::Dialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"]));
+                crate::ui::files::pick("st_script", || crate::ui::files::Dialog::new().add_filter("Script", &["txt", "md", "csv", "tsv"]));
             }
             if theme::quiet_button(ui, "+ Line", "Add one line at the end").clicked() {
                 self.s.lines.push(Line { id: self.s.next_id, text: "New line".into(), ..Default::default() });
@@ -1903,7 +1903,7 @@ impl Studio {
                 1 => session,
                 _ => every,
             };
-            fd::export_folder("st_export", || crate::tabs::fd::Dialog::new().set_title("Export clips to this folder"));
+            crate::ui::files::export_folder("st_export", || crate::ui::files::Dialog::new().set_title("Export clips to this folder"));
             close = true;
         }
         if close {
@@ -2094,13 +2094,13 @@ impl Tab for Studio {
                 }
             }
         }
-        if let Some(p) = fd::take("st_script") {
+        if let Some(p) = crate::ui::files::take("st_script") {
             match std::fs::read_to_string(&p) {
                 Ok(t) => self.set_script(&t),
                 Err(e) => self.status = format!("Could not read the script: {e}"),
             }
         }
-        if let Some(d) = fd::take("st_export") {
+        if let Some(d) = crate::ui::files::take("st_export") {
             self.export_to(d);
         }
         if self.rec.is_none() && self.rec_err.is_none() && self.view == View::Record && !self.prefs.mic_off {
