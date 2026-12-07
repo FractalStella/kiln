@@ -11,7 +11,7 @@ impl Engine {
             let got: u32 = self.host.as_ref().map_or(0, |host| host.proto());
             if got < super::host::HOST_PROTO {
                 let msg: String = format!(
-                    "The engine program is out of date (speaks version {got}, Kiln needs {}). Run ./install.sh to rebuild and reinstall it, or the game view will stay empty.",
+                    "The engine program is out of date (speaks version {got}, Kiln needs {}). Run tools/install.sh to rebuild and reinstall it, or the game view will stay empty.",
                     super::host::HOST_PROTO
                 );
                 self.status = msg.clone();

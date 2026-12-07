@@ -23,10 +23,10 @@ The modules cover 3D modelling and levels, 2D rigging, paint and pixel art, text
 ## Build and install
 
 ```bash
-./install.sh
+tools/install.sh
 ```
 
-`./install.sh --kiln` builds the edition without the engine. The other options are listed at the top of `install.sh`.
+`tools/install.sh --kiln` builds the edition without the engine. The other options are listed at the top of the script.
 
 ## Working on Kiln (people and AI assistants)
 1. `CLAUDE.md`: the working rules of this repository.

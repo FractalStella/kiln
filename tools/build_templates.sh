@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds export templates from the patched engine source so games export without the 1 GB download.
 #   tools/build_templates.sh            Linux release + debug (and Windows when KILN_TEMPLATES_WINDOWS=1, needs mingw)
-# Output: dist/templates/<version>/ with version.txt, then ./install.sh and tools/package.sh ship it as engine/templates.
+# Output: dist/templates/<version>/ with version.txt, then tools/install.sh and tools/package.sh ship it as engine/templates.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KILN="$PWD"

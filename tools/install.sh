@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds Kiln and installs it for the current user as `kiln-native`: one program, one window, every module inside it.
-#   ./install.sh          Kiln Studio, the all-in-one program: every creative module plus the game engine (default, 43 MB)
-#   ./install.sh --kiln   Kiln: every creative module, no game engine (smaller)
-#   ./install.sh --accessible  the all-in-one program with screen reader support (adds about 3.5 MB; names every control, see src/ui/a11y.rs)
-#   KILN_VERIFY_LINT=1 ./install.sh   also checks the installed engine against Godot's own GDScript tests (needs a Godot source checkout, KILN_GODOT_SRC)
+#   tools/install.sh          Kiln Studio, the all-in-one program: every creative module plus the game engine (default, 43 MB)
+#   tools/install.sh --kiln   Kiln: every creative module, no game engine (smaller)
+#   tools/install.sh --accessible  the all-in-one program with screen reader support (adds about 3.5 MB; names every control, see src/ui/a11y.rs)
+#   KILN_VERIFY_LINT=1 tools/install.sh   also checks the installed engine against Godot's own GDScript tests (needs a Godot source checkout, KILN_GODOT_SRC)
 set -eo pipefail
-SRC="$(cd "$(dirname "$0")" && pwd)"
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
 # Builds run at the lowest priority and on half the cores, so a game running at the same time does not lag
 JOBS="${KILN_BUILD_JOBS:-$(( ($(nproc) + 1) / 2 ))}"
 LOW="nice -n 19 ionice -c3"
@@ -36,7 +36,7 @@ if [ -z "$SKIP_ENGINE" ] && [ -n "$GODOT_BIN" ] && [ -f "$GODOT_BIN" ]; then
   GSRC0="$(dirname "$(dirname "$GODOT_BIN")")"
   if [ -d "$GSRC0/platform/linuxbsd/kiln" ] && ! diff -rq "$SRC/engine/patches/kiln" "$GSRC0/platform/linuxbsd/kiln" >/dev/null 2>&1; then
     echo "WARNING: $GSRC0/platform/linuxbsd/kiln differs from engine/patches/kiln, so the engine binary may be stale (the game view stays empty)."
-    echo "         Fix: cp engine/patches/kiln/* $GSRC0/platform/linuxbsd/kiln/ and rebuild with scons, then run ./install.sh again."
+    echo "         Fix: cp engine/patches/kiln/* $GSRC0/platform/linuxbsd/kiln/ and rebuild with scons, then run tools/install.sh again."
   fi
   mkdir -p "$SHARE/engine"; install -m755 "$GODOT_BIN" "$SHARE/engine/kiln-godot"
   GSRC="$(dirname "$(dirname "$GODOT_BIN")")"

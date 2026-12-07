@@ -3,9 +3,9 @@
 # The source repo (FractalStella/kiln) is private; builds go to that public repo, where Kiln's updater looks.
 #
 # Usage (from master, with everything committed):
-#   ./release.sh 0.32.0 "What changed, written for users"
-#   ./release.sh 0.32.0 "What changed" --engine      also rebuild both engines
-#   ./release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines
+#   tools/release.sh 0.32.0 "What changed, written for users"
+#   tools/release.sh 0.32.0 "What changed" --engine      also rebuild both engines
+#   tools/release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines
 #   Without a flag, the engines are rebuilt only if engine/patches changed since the last tag.
 #   The notes become the tag message and the text of the GitHub release.
 #
@@ -31,7 +31,7 @@
 # download it by name). Kiln looks for the engine in the last 12 kiln-releases releases, so rebuild the engines
 # (--engine) at least every 12 releases.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 RELEASES_REPO=FractalStella/kiln-releases
 version="${1:-}"
@@ -39,7 +39,7 @@ notes="${2:-}"
 engine_flag="${3:-}"
 
 if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ -z "$notes" ]; then
-    echo 'usage: ./release.sh X.Y.Z "what changed" [--engine|--no-engine]'
+    echo 'usage: tools/release.sh X.Y.Z "what changed" [--engine|--no-engine]'
     exit 2
 fi
 if [ -n "$(git status --porcelain)" ]; then

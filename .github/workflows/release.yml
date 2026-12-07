@@ -1,4 +1,4 @@
-# The same release as ./release.sh, on GitHub's machines (Windows built natively). Manual only for now (Actions,
+# The same release as tools/release.sh, on GitHub's machines (Windows built natively). Manual only for now (Actions,
 # release, Run workflow, pick the tag). It needs the KILN_RELEASES_TOKEN secret: a fine-grained token with Contents
 # read and write on FractalStella/kiln-releases only. To switch over: add the secret, set the trigger back to
 # `push: tags: ["v*"]`, and make release.sh stop after pushing the tag.
