@@ -57,10 +57,13 @@ pub fn mingit_dir() -> Option<PathBuf> {
     crate::shell::data_dir(false).map(|d| d.join("mingit"))
 }
 
-/// The git program: MinGit on Windows, the one on PATH on Linux.
+/// The git program: on Windows Kiln's own MinGit once downloaded, else the one on PATH (Git for Windows, or the
+/// test machines'), so people who already have git skip the download.
 pub fn program() -> PathBuf {
     if cfg!(windows) {
-        return mingit_dir().map(|d| d.join("cmd").join("git.exe")).unwrap_or_else(|| PathBuf::from("git"));
+        if let Some(exe) = mingit_dir().map(|d| d.join("cmd").join("git.exe")).filter(|e| e.is_file()) {
+            return exe;
+        }
     }
     PathBuf::from("git")
 }
