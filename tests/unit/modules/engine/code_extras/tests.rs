@@ -85,7 +85,7 @@ fn moving_text_lands_where_it_is_dropped() {
 
 #[test]
 fn spelling_checks_only_comments_and_text() {
-    let words = crate::tabs::office::scribe::rich::proof::Dictionary::from_list("the\nplayer\nwins\nhello\nworld\n");
+    let words = crate::util::proof::Dictionary::from_list("the\nplayer\nwins\nhello\nworld\n");
     let text = "var plaeyr = 1 # the plaeyr wins\nprint(\"hello wrold\")\nvar url = \"res://some/pathh.png\"";
     let found: Vec<String> =
         misspelled(text, crate::ember::Style::Gd, &words).iter().map(|(a, b)| text.chars().skip(*a).take(b - a).collect()).collect();

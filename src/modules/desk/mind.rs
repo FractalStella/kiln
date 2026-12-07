@@ -1403,7 +1403,7 @@ impl Tab for Mind {
             return false;
         }
         let Ok(text) = std::fs::read_to_string(p) else { return false };
-        let outline = crate::tabs::office::md::md_to_outline(&text);
+        let outline = crate::formats::md::md_to_outline(&text);
         if outline.trim().is_empty() {
             return false;
         }

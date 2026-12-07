@@ -1,13 +1,11 @@
 use eframe::egui;
 
-pub fn dictionary() -> Option<&'static crate::tabs::office::scribe::rich::proof::Dictionary> {
-    static WORDS: std::sync::OnceLock<Option<crate::tabs::office::scribe::rich::proof::Dictionary>> = std::sync::OnceLock::new();
+pub fn dictionary() -> Option<&'static crate::util::proof::Dictionary> {
+    static WORDS: std::sync::OnceLock<Option<crate::util::proof::Dictionary>> = std::sync::OnceLock::new();
     WORDS
         .get_or_init(|| {
             let own = crate::shell::data_dir(false).map(|d| d.join("dictionaries"));
-            crate::tabs::office::scribe::rich::proof::installed(own.as_deref())
-                .into_iter()
-                .find_map(|p| crate::tabs::office::scribe::rich::proof::Dictionary::load(&p).ok())
+            crate::util::proof::installed(own.as_deref()).into_iter().find_map(|p| crate::util::proof::Dictionary::load(&p).ok())
         })
         .as_ref()
 }
@@ -51,11 +49,7 @@ pub fn prose_spans(line: &str, style: crate::ember::Style) -> Vec<(usize, usize)
     spans
 }
 
-pub fn misspelled(
-    text: &str,
-    style: crate::ember::Style,
-    words: &crate::tabs::office::scribe::rich::proof::Dictionary,
-) -> Vec<(usize, usize)> {
+pub fn misspelled(text: &str, style: crate::ember::Style, words: &crate::util::proof::Dictionary) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut base = 0;
     for line in text.split('\n') {

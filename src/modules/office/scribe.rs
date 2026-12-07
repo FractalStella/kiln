@@ -3,7 +3,7 @@ pub mod rich;
 #[path = "scribe_word.rs"]
 mod word;
 #[allow(unused_imports)]
-use super::md;
+use crate::formats::md;
 use crate::{
     tabs::{Level, Tab, TabCtx, notify},
     theme,

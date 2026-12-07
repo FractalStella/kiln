@@ -1,8 +1,6 @@
+use crate::formats::{csv::write_csv, md};
 use crate::{
-    tabs::{
-        Level, Tab, TabCtx, notify,
-        office::{csv::write_csv, md},
-    },
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
@@ -1183,7 +1181,7 @@ impl Board {
     }
     /// A table of tasks becomes a board: the status column makes the columns, the task column makes the cards, every other column goes into the card text.
     fn import_csv(&mut self, text: &str, sep: char, name: &str) -> bool {
-        let rows = crate::tabs::office::csv::parse_csv(text, sep);
+        let rows = crate::formats::csv::parse_csv(text, sep);
         let Some(head) = rows.first() else { return false };
         let find = |keys: &[&str]| head.iter().position(|h| keys.iter().any(|k| h.trim().eq_ignore_ascii_case(k)));
         let Some(title_col) = find(&["task", "title", "name", "card", "item", "summary"]).or(Some(0)) else { return false };
@@ -2519,10 +2517,16 @@ impl Board {
                     } else {
                         egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                             ui.set_width(ui.available_width());
-                            md::show(
+                            crate::ui::markdown::show(
                                 ui,
                                 &md::parse(&c.text),
-                                &md::Look { size: 13.0, ink: theme::BONE, soft: theme::LINE, accent: theme::EMBER_HI, panel: theme::INK3 },
+                                &crate::ui::markdown::Look {
+                                    size: 13.0,
+                                    ink: theme::BONE,
+                                    soft: theme::LINE,
+                                    accent: theme::EMBER_HI,
+                                    panel: theme::INK3,
+                                },
                             );
                         });
                         ui.spacing_mut().item_spacing = vec2(7.0, 6.0);

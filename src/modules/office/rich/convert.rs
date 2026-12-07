@@ -1,5 +1,5 @@
-use super::super::md;
 use super::doc::*;
+use crate::formats::md;
 
 pub fn inline(t: &str) -> Vec<Run> {
     let c: Vec<char> = t.chars().collect();

@@ -1,5 +1,6 @@
+use crate::formats::md;
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify, office::md},
+    tabs::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, vec2};
@@ -758,10 +759,16 @@ impl Tab for Notes {
                             let t = s.doc.notes[cur].text.replace("[[", "**").replace("]]", "**");
                             let ctx = ui.ctx().clone();
                             let (imgs, tex) = (&s.imgs, &mut s.tex);
-                            if let Some(nth) = md::show_rich(
+                            if let Some(nth) = crate::ui::markdown::show_rich(
                                 ui,
                                 &md::parse(&t),
-                                &md::Look { size: 14.0, ink: theme::BONE, soft: theme::LINE, accent: theme::EMBER_HI, panel: theme::INK2 },
+                                &crate::ui::markdown::Look {
+                                    size: 14.0,
+                                    ink: theme::BONE,
+                                    soft: theme::LINE,
+                                    accent: theme::EMBER_HI,
+                                    panel: theme::INK2,
+                                },
                                 &mut |src| Notes::texture(&ctx, imgs, tex, src),
                             ) {
                                 s.doc.notes[cur].text = md::toggle_task(&s.doc.notes[cur].text, nth);

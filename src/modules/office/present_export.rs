@@ -544,7 +544,7 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 pub use crate::util::text::xml_attr as esc;
 const EMU: f32 = 6350.0;
 fn hex(c: [u8; 4]) -> String {
-    crate::modules::office::scribe::rich::docx::ooxml_hex([c[0], c[1], c[2]])
+    crate::util::color::ooxml_hex([c[0], c[1], c[2]])
 }
 fn solid(c: [u8; 4]) -> String {
     if c[3] == 0 {
