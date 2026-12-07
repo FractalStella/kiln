@@ -4,3 +4,4 @@ One line per bug: what happens, where, how to see it. Delete the line when fixed
 
 - Unit tests can hang under load: once the texgen and embed GPU tests hung with 4 threads and passed on re-run. Re-run before assuming a real bug.
 - PureRef import (Ref): notes rotate as boxes but their text is drawn unrotated.
+- Texgen filters on Windows (found 2026-12-07, first Windows test run): the `filt` shader (src/gfx/texgen/filt.wgsl) makes the DirectX shader compiler (FXC) abort ("compilation aborted unexpectedly") on the CI runner, so tests filters_do_something and seamless_filter_removes_seams fail. Not checked yet whether players' Windows machines hit it (DX12 with DXC may not). Not caused by the architecture review: the shader is unchanged.

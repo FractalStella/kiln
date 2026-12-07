@@ -34,6 +34,9 @@ jobs:
       run:
         shell: bash
     steps:
+      # Windows runners turn LF into CRLF on checkout and in every repo the tests create; Kiln's files and tests expect LF.
+      - name: Keep line endings as they are
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
