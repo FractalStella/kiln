@@ -1064,7 +1064,10 @@ impl Tiles {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = theme::tool_button(ui, "plus", false, "Add a tileset", "", "Draw a new one, or import a PNG sheet");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-                    if crate::theme::btn(ui, "New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
+                    if crate::theme::btn(ui, "New tileset…")
+                        .on_hover_text("A blank sheet to draw tiles in, or a terrain template")
+                        .clicked()
+                    {
                         self.todo.push("newset");
                         ui.close();
                     }
@@ -1893,7 +1896,10 @@ impl Tab for Tiles {
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot scene, a PNG of the map, JSON or CSV"));
                 theme::more_menu(ui, "Map", |ui| {
-                    if crate::theme::btn(ui, "New tileset…").on_hover_text("A blank sheet to draw tiles in, or a terrain template").clicked() {
+                    if crate::theme::btn(ui, "New tileset…")
+                        .on_hover_text("A blank sheet to draw tiles in, or a terrain template")
+                        .clicked()
+                    {
                         more.push("newset");
                         ui.close();
                     }
@@ -1985,7 +1991,14 @@ impl Tab for Tiles {
             let org = rect.min + self.cam.pan;
             let map_r = self.draw_map(&ctx, &p, org, z, rect);
             if self.grid && t * z >= 6.0 {
-                crate::ui::canvas2d::unit_grid(&p, map_r, self.map.w as u32, self.map.h as u32, t * z, Stroke::new(1.0, Color32::from_white_alpha(14)));
+                crate::ui::canvas2d::unit_grid(
+                    &p,
+                    map_r,
+                    self.map.w as u32,
+                    self.map.h as u32,
+                    t * z,
+                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                );
             }
             p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
             let note = |p: &egui::Painter, t: String| {

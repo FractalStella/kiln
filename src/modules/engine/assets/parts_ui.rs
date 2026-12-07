@@ -502,7 +502,10 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
             });
         }
     }
-    if crate::theme::btn(ui, "Export as a .kasset file…").on_hover_text("One file with the asset and its history, for another computer").clicked() {
+    if crate::theme::btn(ui, "Export as a .kasset file…")
+        .on_hover_text("One file with the asset and its history, for another computer")
+        .clicked()
+    {
         acts.push(Act::Part(PartCmd::Export(id.into())));
         ui.close();
     }
@@ -523,7 +526,10 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
 
 pub(super) fn scene_part_items(ui: &mut egui::Ui, project: &Path, res: &str, acts: &mut Vec<Act>) {
     if let Some((slug, _)) = parts::part_of_path(project, res) {
-        if crate::theme::btn(ui, "Update the saved asset…").on_hover_text("Updates the saved asset in your library from this game's copy").clicked() {
+        if crate::theme::btn(ui, "Update the saved asset…")
+            .on_hover_text("Updates the saved asset in your library from this game's copy")
+            .clicked()
+        {
             acts.push(Act::Part(PartCmd::Push(slug.clone())));
             ui.close();
         }

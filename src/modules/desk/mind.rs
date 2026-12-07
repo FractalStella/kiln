@@ -752,7 +752,10 @@ impl Mind {
                                 self.doc.ungroup(&sel);
                             }
                             let locked = first.locked;
-                            if crate::theme::btn_any(ui, if locked { "Unlock" } else { "Lock" }).on_hover_text("Locked things cannot be moved").clicked() {
+                            if crate::theme::btn_any(ui, if locked { "Unlock" } else { "Lock" })
+                                .on_hover_text("Locked things cannot be moved")
+                                .clicked()
+                            {
                                 each(&mut self.doc, &|o| o.locked = !locked);
                             }
                             if crate::theme::btn(ui, "Duplicate   Ctrl+D").clicked() {

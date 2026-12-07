@@ -1086,7 +1086,9 @@ impl BuildTab {
                     );
                 });
                 if self.sel.mode != Mode::Object
-                    && crate::theme::btn(ui, "Pin the selected vertices").on_hover_text("Makes a vertex group called pin and uses it").clicked()
+                    && crate::theme::btn(ui, "Pin the selected vertices")
+                        .on_hover_text("Makes a vertex group called pin and uses it")
+                        .clicked()
                 {
                     let verts = scene.obj(id).map(|o| self.sel.sel_verts(&o.mesh)).unwrap_or_default();
                     if verts.is_empty() {
@@ -1211,7 +1213,10 @@ impl BuildTab {
                 self.phys.job = Some(Job { from, share, sgen: scene.sgen });
                 self.phys.status.clear();
             }
-            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove bake").color(crate::theme::DANGER)).on_hover_text("Takes the simulated movement out of the clip").clicked() {
+            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove bake").color(crate::theme::DANGER))
+                .on_hover_text("Takes the simulated movement out of the clip")
+                .clicked()
+            {
                 let n = clear_bake(scene, self.phys.clip);
                 self.phys.preview = None;
                 self.phys.playing = false;

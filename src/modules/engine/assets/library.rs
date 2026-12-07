@@ -95,8 +95,11 @@ pub(super) fn generated_parent(path: &Path) -> Option<PathBuf> {
 }
 
 pub(super) fn nest_generated(files: Vec<Entry>, open: &std::collections::BTreeSet<PathBuf>) -> Vec<Entry> {
-    let parents: std::collections::BTreeSet<PathBuf> =
-        files.iter().filter(|e| e.path.as_ref().is_some_and(|p| p.extension().is_some_and(|x| x == "kn"))).filter_map(|e| e.path.clone()).collect();
+    let parents: std::collections::BTreeSet<PathBuf> = files
+        .iter()
+        .filter(|e| e.path.as_ref().is_some_and(|p| p.extension().is_some_and(|x| x == "kn")))
+        .filter_map(|e| e.path.clone())
+        .collect();
     let (mut kids, mut rest): (Vec<Entry>, Vec<Entry>) =
         files.into_iter().partition(|e| e.path.as_deref().and_then(generated_parent).is_some_and(|kn| parents.contains(&kn)));
     let mut out: Vec<Entry> = Vec::with_capacity(rest.len() + kids.len());
@@ -156,7 +159,8 @@ fn thumb_pool() -> &'static rayon::ThreadPool {
 }
 
 pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget: &mut u32) -> Option<TextureId> {
-    let id: egui::Id = egui::Id::unique(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
+    let id: egui::Id =
+        egui::Id::unique(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
     match ctx.data(|data| data.get_temp::<ThumbState>(id)) {
         Some(ThumbState::Ready(handle)) => return handle.map(|loaded| loaded.id()),
         Some(ThumbState::Pending(slot)) => {
@@ -203,7 +207,8 @@ pub(super) fn thumb(ctx: &egui::Context, project: &Path, relative: &str, budget:
 }
 
 pub(super) fn fitted(ctx: &egui::Context, project: &Path, relative: &str, area: Rect) -> Rect {
-    let id: egui::Id = egui::Id::unique(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
+    let id: egui::Id =
+        egui::Id::unique(("lib_thumb", relative, super::libx::modified(&project.join(relative.trim_start_matches("res://")))));
     let Some(ThumbState::Ready(Some(handle))) = ctx.data(|data| data.get_temp::<ThumbState>(id)) else { return area };
     let [w, h] = handle.size();
     if w == 0 || h == 0 {
@@ -1112,7 +1117,9 @@ impl Engine {
                 };
                 let mut one: u32 = 1;
                 let texture: Option<TextureId> = picture.as_ref().and_then(|relative| thumb(ui.ctx(), &project, relative, &mut one));
-                let shape: Option<egui::Vec2> = picture.as_ref().map(|relative| fitted(ui.ctx(), &project, relative, Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1000.0))).size());
+                let shape: Option<egui::Vec2> = picture
+                    .as_ref()
+                    .map(|relative| fitted(ui.ctx(), &project, relative, Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1000.0))).size());
                 egui::Panel::right(ui.scope_id().with("lib_details"))
                     .resizable(false)
                     .exact_size(if narrow { 200.0 } else { 250.0 })
@@ -1216,7 +1223,10 @@ impl Engine {
                                         super::library_bar::checker(&painter, picture);
                                         painter.image(
                                             id,
-                                            entry.thumb.as_ref().map_or(picture.shrink(1.0), |r| fitted(&ctx, &project, r, picture.shrink(1.0))),
+                                            entry
+                                                .thumb
+                                                .as_ref()
+                                                .map_or(picture.shrink(1.0), |r| fitted(&ctx, &project, r, picture.shrink(1.0))),
                                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                                             Color32::WHITE,
                                         );
@@ -1231,7 +1241,10 @@ impl Engine {
                                             entry.path.as_ref().map_or("Folder", |dir| self.fcol.icon_of(dir)),
                                         );
                                     }
-                                    None if entry.path.as_deref().is_some_and(|p| super::previews::paint_tile(&ctx, &painter, picture, p, tint)) => {}
+                                    None if entry
+                                        .path
+                                        .as_deref()
+                                        .is_some_and(|p| super::previews::paint_tile(&ctx, &painter, picture, p, tint)) => {}
                                     None => {
                                         painter.rect_filled(picture, 4.0, theme::INK0);
                                         match entry
@@ -1378,18 +1391,33 @@ impl Engine {
                                 let at: Pos2 = if grid {
                                     rect.left_top() + vec2(12.0, 12.0)
                                 } else {
-                                    let sub_w: f32 = painter.layout_no_wrap(entry.sub.clone(), FontId::proportional(11.0), theme::BONE3).size().x;
-                                    rect.right_center() + vec2(-8.0 - (rect.width() * 0.4).min(240.0).min(sub_w) - 16.0 - if entry.hot { 14.0 } else { 0.0 }, 0.0)
+                                    let sub_w: f32 =
+                                        painter.layout_no_wrap(entry.sub.clone(), FontId::proportional(11.0), theme::BONE3).size().x;
+                                    rect.right_center()
+                                        + vec2(
+                                            -8.0 - (rect.width() * 0.4).min(240.0).min(sub_w) - 16.0 - if entry.hot { 14.0 } else { 0.0 },
+                                            0.0,
+                                        )
                                 };
                                 let ar: Rect = Rect::from_center_size(at, vec2(18.0, 18.0));
                                 let open_now: bool = entry.path.as_ref().is_some_and(|p| self.xf.x.lib.gen_open.contains(p));
                                 let arrow = ui
                                     .interact(ar, ui.scope_id().with(("gen_arrow", &entry.payload)), egui::Sense::click())
-                                    .on_hover_text(if open_now { "Hide the generated files" } else { "Show the generated files (.gd made from this script)" });
+                                    .on_hover_text(if open_now {
+                                        "Hide the generated files"
+                                    } else {
+                                        "Show the generated files (.gd made from this script)"
+                                    });
                                 if arrow.hovered() {
                                     painter.rect_filled(ar, 4.0, theme::INK3);
                                 }
-                                super::icons::paint(&ctx, &painter, ar.shrink(1.0), if open_now { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" }, theme::BONE2);
+                                super::icons::paint(
+                                    &ctx,
+                                    &painter,
+                                    ar.shrink(1.0),
+                                    if open_now { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" },
+                                    theme::BONE2,
+                                );
                                 if arrow.clicked() {
                                     if let Some(p) = &entry.path {
                                         let set = &mut self.xf.x.lib.gen_open;
@@ -1456,32 +1484,38 @@ impl Engine {
                                 }
                             }
                             // The hover text is only worked out when the pointer is on the tile (it reads the picture header and the file size).
-                            let base_tip = || -> String { match (&entry.path, entry.class) {
-                                (_, FileClass::Folder) => format!(
-                                    "{}
-Double-click to open. Drop files on it to move them in.",
-                                    entry.payload
-                                ),
-                                (Some(path), FileClass::Picture) => {
-                                    let size: String =
-                                        image::image_dimensions(path).map(|(w, h)| format!("{w} x {h} px")).unwrap_or_default();
-                                    let bytes: u64 = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
-                                    format!(
+                            let base_tip = || -> String {
+                                match (&entry.path, entry.class) {
+                                    (_, FileClass::Folder) => format!(
                                         "{}
+Double-click to open. Drop files on it to move them in.",
+                                        entry.payload
+                                    ),
+                                    (Some(path), FileClass::Picture) => {
+                                        let size: String =
+                                            image::image_dimensions(path).map(|(w, h)| format!("{w} x {h} px")).unwrap_or_default();
+                                        let bytes: u64 = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
+                                        format!(
+                                            "{}
 {}   {} KB",
-                                        entry.payload,
-                                        size,
-                                        bytes / 1024
-                                    )
+                                            entry.payload,
+                                            size,
+                                            bytes / 1024
+                                        )
+                                    }
+                                    (Some(_), _) => entry.payload.clone(),
+                                    _ => format!("{}: drag it into the scene", entry.title),
                                 }
-                                (Some(_), _) => entry.payload.clone(),
-                                _ => format!("{}: drag it into the scene", entry.title),
-                            } };
+                            };
                             let preview = entry.path.clone().filter(|_| !is_folder);
                             let picked_count: usize = self.xf.x.lib.picked.len();
                             let tip_of = || -> String {
                                 let tip = base_tip();
-                                if many && picked_count > 1 { format!("{tip}\n{picked_count} selected. Drag one to move them all.") } else { tip }
+                                if many && picked_count > 1 {
+                                    format!("{tip}\n{picked_count} selected. Drag one to move them all.")
+                                } else {
+                                    tip
+                                }
                             };
                             let response: egui::Response = response.on_hover_ui(|ui| {
                                 ui.label(tip_of());
@@ -1492,7 +1526,12 @@ Double-click to open. Drop files on it to move them in.",
                                         {
                                             let (r, _) = ui.allocate_exact_size(vec2(180.0, 140.0), egui::Sense::hover());
                                             let shown = entry.thumb.as_ref().map_or(r, |t| fitted(ui.ctx(), &project, t, r));
-                                            ui.painter().image(id, shown, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                                            ui.painter().image(
+                                                id,
+                                                shown,
+                                                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                                                Color32::WHITE,
+                                            );
                                         }
                                     } else {
                                         super::file_kinds::hover_preview(ui, path);
@@ -1698,7 +1737,9 @@ Double-click to open. Drop files on it to move them in.",
                                         ui.close();
                                     }
                                 }
-                                if entry.path.is_some() && entry.class != FileClass::Folder && crate::theme::btn(ui, "Find where it is used").clicked()
+                                if entry.path.is_some()
+                                    && entry.class != FileClass::Folder
+                                    && crate::theme::btn(ui, "Find where it is used").clicked()
                                 {
                                     acts.push(Act::FindUses(relative.clone()));
                                     ui.close();
@@ -1719,7 +1760,9 @@ Double-click to open. Drop files on it to move them in.",
                                         }
                                     }
                                     let favorite: bool = self.xf.x.lib.favorites.contains(&relative);
-                                    if crate::theme::btn_any(ui, if favorite { "Remove from favorites" } else { "Add to favorites" }).clicked() {
+                                    if crate::theme::btn_any(ui, if favorite { "Remove from favorites" } else { "Add to favorites" })
+                                        .clicked()
+                                    {
                                         self.toggle_favorite(&project, &relative);
                                         ui.close();
                                     }
@@ -1743,7 +1786,9 @@ Double-click to open. Drop files on it to move them in.",
                                         acts.push(Act::Dlg(Dlg::RenameFile { path: path.clone(), name: entry.title.clone() }));
                                         ui.close();
                                     }
-                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER)).clicked() {
+                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete...").color(crate::theme::DANGER))
+                                        .clicked()
+                                    {
                                         acts.push(Act::Dlg(Dlg::DeleteFile(path.clone())));
                                         ui.close();
                                     }

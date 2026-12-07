@@ -275,7 +275,9 @@ impl Code {
         let Some(d) = self.docs.get_mut(self.cur) else { return };
         let (line, _) = line_col(&d.text, d.cursor);
         let lines: Vec<&str> = d.text.split('\n').collect();
-        let header = (0..=line.min(lines.len().saturating_sub(1))).rev().find(|l| crate::ui::code::fold::block_end(&lines, *l).is_some_and(|e| e >= line));
+        let header = (0..=line.min(lines.len().saturating_sub(1)))
+            .rev()
+            .find(|l| crate::ui::code::fold::block_end(&lines, *l).is_some_and(|e| e >= line));
         if let Some(h) = header {
             if !d.folds.remove(&h) {
                 d.folds.insert(h);

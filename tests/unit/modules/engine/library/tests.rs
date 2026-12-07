@@ -153,6 +153,9 @@ fn generated_gdscript_folds_under_its_ember_file() {
     assert_eq!(closed[1].kids, 1);
     let open: std::collections::BTreeSet<PathBuf> = [dir.join("player.kn")].into_iter().collect();
     let shown = nest_generated(list, &open);
-    assert_eq!(shown.iter().map(|x| (x.title.as_str(), x.nested)).collect::<Vec<_>>(), [("lone.gd", false), ("player.kn", false), ("player.gd", true)]);
+    assert_eq!(
+        shown.iter().map(|x| (x.title.as_str(), x.nested)).collect::<Vec<_>>(),
+        [("lone.gd", false), ("player.kn", false), ("player.gd", true)]
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

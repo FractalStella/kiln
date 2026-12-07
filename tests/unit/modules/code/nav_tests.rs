@@ -1,5 +1,5 @@
-use crate::lang::ide::modern_reason;
 use super::*;
+use crate::lang::ide::modern_reason;
 
 #[test]
 fn modern_codes_get_plain_reasons() {

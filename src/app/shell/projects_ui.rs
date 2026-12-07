@@ -41,7 +41,9 @@ impl Shell {
                 }
             }
             Ask::New => self.projects_ui.new = Some((String::new(), self.ws.root().join("Projects"), true)),
-            Ask::FromGit => self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None, log: Default::default() }),
+            Ask::FromGit => {
+                self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None, log: Default::default() })
+            }
             Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || {
                 crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to use as a project")
             }),

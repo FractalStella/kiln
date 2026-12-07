@@ -117,7 +117,9 @@ fn engine_suggestions_for_own_members_use_the_written_names() {
         {"display": "move_and_slide()", "insert": "move_and_slide()", "kind": 1}
     ]);
     let written: std::collections::HashMap<String, String> =
-        [("helper_method".to_string(), "HelperMethod".to_string()), ("score_count".to_string(), "scoreCount".to_string())].into_iter().collect();
+        [("helper_method".to_string(), "HelperMethod".to_string()), ("score_count".to_string(), "scoreCount".to_string())]
+            .into_iter()
+            .collect();
     let out = csharp_names(&own_names(&items, &written));
     assert_eq!(out[0]["insert"], "HelperMethod()");
     assert_eq!(out[1]["insert"], "scoreCount");

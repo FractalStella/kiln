@@ -917,7 +917,9 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     });
     part(ui, "Makeup and skin", |ui| {
         ui.horizontal_wrapped(|ui| {
-            if crate::theme::btn(ui, "Skin picture…").on_hover_text("A picture wrapped round the body: see-through parts keep the skin tone").clicked()
+            if crate::theme::btn(ui, "Skin picture…")
+                .on_hover_text("A picture wrapped round the body: see-through parts keep the skin tone")
+                .clicked()
             {
                 super::skin::forget(&p.look.skin_image);
                 todo.push("skin_image");

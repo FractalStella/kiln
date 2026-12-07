@@ -3089,7 +3089,9 @@ impl Board {
             ui.horizontal(|ui| {
                 if n_boards > 1 {
                     if self.confirm_del == Some(k) {
-                        if crate::theme::btn_any(ui, egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, egui::RichText::new("Really delete this board and its cards?").color(theme::DANGER))
+                            .clicked()
+                        {
                             del_board = true;
                         }
                     } else if crate::theme::btn_any(ui, egui::RichText::new("Delete board…").color(theme::DANGER)).clicked() {

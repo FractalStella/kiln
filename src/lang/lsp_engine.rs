@@ -559,7 +559,14 @@ pub fn script_uses_in_scene(scene_res: &str, scene: &str, script: &str) -> Vec<S
         .map(|owner| {
             let me = if owner.is_empty() { ".".to_string() } else { owner.join("/") };
             let calls = connections.iter().filter(|c| c.2 == me).map(|c| (c.0.clone(), c.1.clone(), c.3.clone())).collect();
-            ScriptUse { scene: scene_res.to_string(), owner, nodes: nodes.clone(), instanced: instanced.clone(), unique: unique.clone(), calls }
+            ScriptUse {
+                scene: scene_res.to_string(),
+                owner,
+                nodes: nodes.clone(),
+                instanced: instanced.clone(),
+                unique: unique.clone(),
+                calls,
+            }
         })
         .collect()
 }
@@ -742,7 +749,10 @@ pub fn missing_node_diags(root: &Path, script_res: &str, text: &str) -> Vec<Diag
                 line,
                 col,
                 end,
-                msg: format!("No node \"{path}\" from {holder} in {}. Unless the game adds it while running, this line stops the game", first.scene.trim_start_matches("res://")),
+                msg: format!(
+                    "No node \"{path}\" from {holder} in {}. Unless the game adds it while running, this line stops the game",
+                    first.scene.trim_start_matches("res://")
+                ),
                 warn: true,
                 code: None,
             });

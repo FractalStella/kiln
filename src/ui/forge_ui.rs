@@ -335,13 +335,7 @@ pub fn slab_fold<R>(
     let p = ui.painter();
     bevel(p, rect, 10.0, resp.hovered(), false);
     well(p, Rect::from_min_size(rect.left_top() + vec2(14.0, 9.0), vec2(26.0, 26.0)), icon_id, EMBER_HI);
-    p.text(
-        pos2(rect.left() + 52.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        title,
-        FontId::new(16.0, theme::display()),
-        BONE,
-    );
+    p.text(pos2(rect.left() + 52.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(16.0, theme::display()), BONE);
     theme::glyph(
         p,
         if *open { "down" } else { "right" },
@@ -556,11 +550,30 @@ pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Co
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
-    p.rect_filled(r, 13.0, if selected { a(tint, 40) } else if resp.hovered() { INK3 } else { INK2 });
+    p.rect_filled(
+        r,
+        13.0,
+        if selected {
+            a(tint, 40)
+        } else if resp.hovered() {
+            INK3
+        } else {
+            INK2
+        },
+    );
     p.rect_stroke(
         r,
         13.0,
-        Stroke::new(1.0, if selected { a(tint, 190) } else if resp.hovered() { a(tint, 90) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }),
+        Stroke::new(
+            1.0,
+            if selected {
+                a(tint, 190)
+            } else if resp.hovered() {
+                a(tint, 90)
+            } else {
+                Color32::from_rgba_unmultiplied(255, 236, 220, 16)
+            },
+        ),
         StrokeKind::Inside,
     );
     theme::glyph(p, glyph_id, pos2(r.left() + 16.0, r.center().y), if selected { tint } else { a(tint, 200) });

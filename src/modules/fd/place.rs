@@ -251,7 +251,8 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         ui.add_space(8.0);
         if !ask.folder_only {
             ui.label(RichText::new("Name").small().color(theme::BONE3));
-            let name = ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::unique("kiln_save_name")).desired_width(f32::INFINITY));
+            let name =
+                ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::unique("kiln_save_name")).desired_width(f32::INFINITY));
             if form.focus {
                 name.request_focus();
             }
@@ -305,7 +306,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                     {
                         answer = Some(Answer::Path(numbered(path)));
                     }
-                    if crate::theme::btn_any(ui, RichText::new("Replace").color(theme::DANGER)).on_hover_text("Write over the file that is there").clicked()
+                    if crate::theme::btn_any(ui, RichText::new("Replace").color(theme::DANGER))
+                        .on_hover_text("Write over the file that is there")
+                        .clicked()
                     {
                         answer = Some(Answer::Path(path.clone()));
                     }
@@ -329,7 +332,9 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
             }
             if ask.library
                 && full.is_some()
-                && crate::theme::btn(ui, "Save to assets library").on_hover_text("Keeps it in this project's Assets, not as a loose file").clicked()
+                && crate::theme::btn(ui, "Save to assets library")
+                    .on_hover_text("Keeps it in this project's Assets, not as a loose file")
+                    .clicked()
             {
                 match super::inbox::open(&ask.project) {
                     Ok(stage) => {

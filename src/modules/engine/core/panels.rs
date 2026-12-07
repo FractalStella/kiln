@@ -19,7 +19,11 @@ fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Op
         buf = cur.to_string();
     }
     let r = if multiline {
-        egui::ScrollArea::vertical().id_salt(id.with("ml")).max_height(96.0).show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(2))).inner
+        egui::ScrollArea::vertical()
+            .id_salt(id.with("ml"))
+            .max_height(96.0)
+            .show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut buf).id(id).desired_width(f32::INFINITY).desired_rows(2)))
+            .inner
     } else {
         ui.add(egui::TextEdit::singleline(&mut buf).id(id).desired_width(f32::INFINITY))
     };
@@ -129,7 +133,8 @@ pub(super) fn spin(
     let edit_id = id.with("spin_edit");
     let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
     if let Some(mut text) = editing {
-        let field = egui::TextEdit::singleline(&mut text).id(id.with("spin_text")).desired_width(width).font(egui::FontId::proportional(12.0));
+        let field =
+            egui::TextEdit::singleline(&mut text).id(id.with("spin_text")).desired_width(width).font(egui::FontId::proportional(12.0));
         let mut r = ui.add_sized([width, height], field);
         if ui.data(|d| d.get_temp::<bool>(edit_id.with("fresh"))).unwrap_or(false) {
             r.request_focus();
@@ -172,12 +177,21 @@ pub(super) fn spin(
         number = "0".into();
     }
     let shown = format!("{number}{suffix}");
-    p.text(pos2(x, rect.center().y - if range.is_some() { 1.0 } else { 0.0 }), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), theme::BONE);
+    p.text(
+        pos2(x, rect.center().y - if range.is_some() { 1.0 } else { 0.0 }),
+        egui::Align2::LEFT_CENTER,
+        shown,
+        egui::FontId::proportional(12.0),
+        theme::BONE,
+    );
     if let Some((low, high)) = range {
         let t = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
         let y = rect.bottom() - 2.0;
         p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::INK3));
-        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.left() + 3.0 + (rect.width() - 6.0) * t, y)], egui::Stroke::new(2.0, theme::BONE3));
+        p.line_segment(
+            [pos2(rect.left() + 3.0, y), pos2(rect.left() + 3.0 + (rect.width() - 6.0) * t, y)],
+            egui::Stroke::new(2.0, theme::BONE3),
+        );
     }
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
@@ -195,7 +209,11 @@ pub(super) fn spin(
         let per_pixel = match range {
             Some((low, high)) => (high - low) / (rect.width() as f64).max(1.0),
             None => {
-                if step > 0.0 { step } else { 0.1 }
+                if step > 0.0 {
+                    step
+                } else {
+                    0.1
+                }
             }
         };
         if dx != 0.0 {
@@ -231,7 +249,13 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, arrow, egui::FontId::proportional(11.0), theme::BONE3);
     let text = if name.is_empty() { "<empty>".to_string() } else { name.to_string() };
     let shown = theme::elide(p, &text, &egui::FontId::proportional(12.0), (r.width() - 28.0).max(10.0), false);
-    p.text(r.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, shown, egui::FontId::proportional(12.0), if name.is_empty() { theme::BONE3 } else { theme::BONE });
+    p.text(
+        r.left_center() + vec2(22.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        shown,
+        egui::FontId::proportional(12.0),
+        if name.is_empty() { theme::BONE3 } else { theme::BONE },
+    );
     let spoken = format!("{} {}", if open { "Hide" } else { "Show" }, if name.is_empty() { class } else { name });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken));
     resp
@@ -259,11 +283,17 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
         }
         let find = find.to_lowercase();
         egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
-            for (path, name, kind) in all.iter().filter(|(p, n, _)| find.is_empty() || p.to_lowercase().contains(&find) || n.to_lowercase().contains(&find)) {
+            for (path, name, kind) in
+                all.iter().filter(|(p, n, _)| find.is_empty() || p.to_lowercase().contains(&find) || n.to_lowercase().contains(&find))
+            {
                 let depth = if path == "." { 0 } else { path.matches('/').count() + 1 };
                 let target = if relative { relative_path(pk.sel, path) } else { path.clone() };
                 let same_kind = class.is_empty() || kind == class;
-                let text = egui::RichText::new(format!("{}{}", "   ".repeat(depth), name)).color(if same_kind { theme::BONE } else { theme::BONE3 });
+                let text = egui::RichText::new(format!("{}{}", "   ".repeat(depth), name)).color(if same_kind {
+                    theme::BONE
+                } else {
+                    theme::BONE3
+                });
                 if ui.selectable_label(target == cur, text).on_hover_text(format!("{path}  ({kind})")).clicked() {
                     out = Some(Some(target));
                     ui.close();
@@ -370,16 +400,18 @@ pub(super) fn prop_edit(
                 out = Out::Set(format!("{}", v / factor));
             }
         }
-        22 => {
-            match node_pick(ui, id, pk, &it.s, &label, true, "") {
-                Some(Some(t)) => out = Out::Set(t),
-                Some(None) => out = Out::Set(String::new()),
-                None => {}
-            }
-        }
+        22 => match node_pick(ui, id, pk, &it.s, &label, true, "") {
+            Some(Some(t)) => out = Out::Set(t),
+            Some(None) => out = Out::Set(String::new()),
+            None => {}
+        },
         27 | 28 | 29..=38 => {
             if super::list_edit::read(&it.s).is_some() {
-                let res_class: Option<&str> = (it.t == 28).then(|| it.hs.split_once(':')).flatten().filter(|(kind, _)| kind.starts_with("24/17")).map(|(_, class)| class);
+                let res_class: Option<&str> = (it.t == 28)
+                    .then(|| it.hs.split_once(':'))
+                    .flatten()
+                    .filter(|(kind, _)| kind.starts_with("24/17"))
+                    .map(|(_, class)| class);
                 let choices: Vec<String> = match res_class {
                     Some(class) => {
                         let exts = class_exts(class);
@@ -388,7 +420,11 @@ pub(super) fn prop_edit(
                             .filter(|(p, _, dir)| {
                                 !*dir && {
                                     let e = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
-                                    if exts.is_empty() { matches!(e.as_str(), "tres" | "res") } else { exts.contains(&e.as_str()) || e == "tres" }
+                                    if exts.is_empty() {
+                                        matches!(e.as_str(), "tres" | "res")
+                                    } else {
+                                        exts.contains(&e.as_str()) || e == "tres"
+                                    }
                                 }
                             })
                             .map(|(p, _, _)| res_path(pk.proj, p))
@@ -439,8 +475,16 @@ pub(super) fn prop_edit(
                 }
                 13 | 14 | 27 => {
                     let dirs = it.h == 14;
-                    let patterns: Vec<String> = options.iter().map(|o| o.trim_start_matches('*').trim_start_matches('.').to_ascii_lowercase()).filter(|o| !o.is_empty()).collect();
-                    let shown = if it.s.is_empty() { "<empty>".to_string() } else { it.s.rsplit('/').find(|x| !x.is_empty()).unwrap_or(&it.s).to_string() };
+                    let patterns: Vec<String> = options
+                        .iter()
+                        .map(|o| o.trim_start_matches('*').trim_start_matches('.').to_ascii_lowercase())
+                        .filter(|o| !o.is_empty())
+                        .collect();
+                    let shown = if it.s.is_empty() {
+                        "<empty>".to_string()
+                    } else {
+                        it.s.rsplit('/').find(|x| !x.is_empty()).unwrap_or(&it.s).to_string()
+                    };
                     let resp = super::list_edit::field_menu(ui, &shown, |ui| {
                         let find_id = id.with("find");
                         let mut find: String = ui.data(|d| d.get_temp(find_id)).unwrap_or_default();
@@ -509,7 +553,8 @@ pub(super) fn prop_edit(
                 for value in v.iter_mut() {
                     *value *= factor;
                 }
-                let linked: bool = (it.n == "scale" && ui.data(|data| data.get_temp::<bool>(egui::Id::unique("scale_link"))).unwrap_or(false))
+                let linked: bool = (it.n == "scale"
+                    && ui.data(|data| data.get_temp::<bool>(egui::Id::unique("scale_link"))).unwrap_or(false))
                     || (it.n == "zoom" && ui.data(|data| data.get_temp::<bool>(egui::Id::unique("zoom_link"))).unwrap_or(true));
                 let mut edited: Option<(usize, f32)> = None;
                 let allowed: f32 = ui.available_width().min(ui.max_rect().width());
@@ -529,9 +574,25 @@ pub(super) fn prop_edit(
                         let before: f32 = *x;
                         let mut wide: f64 = *x as f64;
                         let letter = if matches!(it.t, 7 | 8) { ["x", "y", "w", "h"][k.min(3)] } else { ["x", "y", "z", "w"][k.min(3)] };
-                        let step = if int { 1.0 } else if suffix == "°" { 0.5 } else { 0.0 };
+                        let step = if int {
+                            1.0
+                        } else if suffix == "°" {
+                            0.5
+                        } else {
+                            0.0
+                        };
                         let shown = theme::named(
-                            spin(ui, id.with(("axis", k)), &mut wide, None, step, if int { 0 } else { 3 }, &suffix, Some((letter, axis_color)), cell),
+                            spin(
+                                ui,
+                                id.with(("axis", k)),
+                                &mut wide,
+                                None,
+                                step,
+                                if int { 0 } else { 3 },
+                                &suffix,
+                                Some((letter, axis_color)),
+                                cell,
+                            ),
                             &format!("{label} {letter}"),
                         );
                         if shown.changed() {
@@ -562,7 +623,10 @@ pub(super) fn prop_edit(
             }
         }
         23 | 25 | 26 => {
-            ui.add(egui::Label::new(egui::RichText::new(if it.s.is_empty() { "—" } else { it.s.as_str() }).size(12.0).color(theme::BONE3)).truncate());
+            ui.add(
+                egui::Label::new(egui::RichText::new(if it.s.is_empty() { "—" } else { it.s.as_str() }).size(12.0).color(theme::BONE3))
+                    .truncate(),
+            );
         }
         11 | 14 | 16 | 17 | 18 | 19 => {
             let rows: &[&[&str]] = match it.t {
@@ -587,9 +651,17 @@ pub(super) fn prop_edit(
                                 let room: f32 = allowed.min(ui.clip_rect().right() - ui.cursor().left()).max(0.0);
                                 let cell: f32 = ((room - 2.0 - (count - 1.0) * 4.0) / count).clamp(30.0, 400.0);
                                 for (c, letter) in row.iter().enumerate() {
-                                    let colour = [Color32::from_rgb(232, 92, 100), Color32::from_rgb(130, 200, 96), Color32::from_rgb(92, 150, 235), theme::BONE3][c.min(3)];
+                                    let colour = [
+                                        Color32::from_rgb(232, 92, 100),
+                                        Color32::from_rgb(130, 200, 96),
+                                        Color32::from_rgb(92, 150, 235),
+                                        theme::BONE3,
+                                    ][c.min(3)];
                                     let mut wide = v[k] as f64;
-                                    let r = theme::named(spin(ui, id.with(("cell", k)), &mut wide, None, 0.0, 3, "", Some((letter, colour)), cell), &format!("{label} {letter}"));
+                                    let r = theme::named(
+                                        spin(ui, id.with(("cell", k)), &mut wide, None, 0.0, 3, "", Some((letter, colour)), cell),
+                                        &format!("{label} {letter}"),
+                                    );
                                     if r.changed() {
                                         v[k] = wide as f32;
                                         edited = true;
@@ -643,9 +715,16 @@ pub(super) fn prop_edit(
                     None => {}
                 }
             } else if !it.res.is_empty() {
-                let name = if it.s.starts_with("res://") && !it.s.contains("::") { it.s.rsplit('/').next().unwrap_or(&it.s).to_string() } else { it.res.clone() };
+                let name = if it.s.starts_with("res://") && !it.s.contains("::") {
+                    it.s.rsplit('/').next().unwrap_or(&it.s).to_string()
+                } else {
+                    it.res.clone()
+                };
                 let open = ui.data(|d| d.get_temp::<bool>(egui::Id::unique(("inline_open", &it.n)))).unwrap_or(false);
-                if resource_field(ui, &name, &it.res, open).on_hover_text("Click to show its values here. ▾ on the right: new, load, edit or clear").clicked() {
+                if resource_field(ui, &name, &it.res, open)
+                    .on_hover_text("Click to show its values here. ▾ on the right: new, load, edit or clear")
+                    .clicked()
+                {
                     out = Out::Toggle;
                 }
             } else {
@@ -733,8 +812,14 @@ impl Engine {
                     kind: super::scene_ops::Pk::Instance(add_parent.clone()),
                 })));
             }
-            if theme::tinted_icon_button(ui, "create", Color32::from_rgb(232, 120, 170), "Write a new script for the selected node", "").clicked() {
-                acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() { None } else { Some(this.selected_part_attach()) }));
+            if theme::tinted_icon_button(ui, "create", Color32::from_rgb(232, 120, 170), "Write a new script for the selected node", "")
+                .clicked()
+            {
+                acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() {
+                    None
+                } else {
+                    Some(this.selected_part_attach())
+                }));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("⋯", |ui| {
@@ -770,7 +855,13 @@ impl Engine {
                     let (rect, spot) = ui.allocate_exact_size(ui.available_size().max(vec2(40.0, 60.0)), egui::Sense::hover());
                     if spot.dnd_hover_payload::<String>().is_some_and(|p| p.starts_with("res://") || p.starts_with("part:")) {
                         ui.painter().rect_filled(rect, 4.0, theme::EMBER_DIM.gamma_multiply(0.35));
-                        ui.painter().text(rect.center_top() + vec2(0.0, 18.0), egui::Align2::CENTER_CENTER, "Drop here to place it in the scene", egui::FontId::proportional(12.0), theme::BONE);
+                        ui.painter().text(
+                            rect.center_top() + vec2(0.0, 18.0),
+                            egui::Align2::CENTER_CENTER,
+                            "Drop here to place it in the scene",
+                            egui::FontId::proportional(12.0),
+                            theme::BONE,
+                        );
                     }
                     if let Some(p) = spot.dnd_release_payload::<String>() {
                         drop_into_node(acts, ".", &p);
@@ -1013,12 +1104,15 @@ impl Engine {
         let open = self.expanded.contains(&path) || filtering;
         let sel = self.sel == path || self.xf.multi.contains(&path);
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 25.0), egui::Sense::click_and_drag());
-        resp.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::Button, true, sel, format!("{name}, {}", super::kinds::label(&class)))
-        });
+        resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, sel, format!("{name}, {}", super::kinds::label(&class))));
         if resp.drag_started() {
             let shown_path = if n["u"].as_bool() == Some(true) && path != "." { format!("%{name}") } else { path.clone() };
-            resp.dnd_set_drag_payload(super::types::NodeDrop { path: shown_path, name: name.clone(), class: class.clone(), from: path.clone() });
+            resp.dnd_set_drag_payload(super::types::NodeDrop {
+                path: shown_path,
+                name: name.clone(),
+                class: class.clone(),
+                from: path.clone(),
+            });
         }
         if !ui.is_rect_visible(rect) && !sel {
             if open {
@@ -1030,7 +1124,8 @@ impl Engine {
             return;
         }
         let pa = ui.painter();
-        let drop_hover = resp.dnd_hover_payload::<String>().is_some() || resp.dnd_hover_payload::<super::types::NodeDrop>().is_some_and(|d| d.from != path);
+        let drop_hover = resp.dnd_hover_payload::<String>().is_some()
+            || resp.dnd_hover_payload::<super::types::NodeDrop>().is_some_and(|d| d.from != path);
         if sel || resp.hovered() || drop_hover {
             pa.rect_filled(
                 rect,
@@ -1122,11 +1217,13 @@ impl Engine {
         if n["s"].as_bool() == Some(true) {
             let spot = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
             super::kind_glyphs::script_mark(ui.painter(), spot.center(), theme::GOLD);
-            let hit =
-                ui.interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click()).on_hover_text("Has a script. Click to open it");
+            let hit = ui
+                .interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click())
+                .on_hover_text("Has a script. Click to open it");
             if hit.clicked() {
                 acts.push(Act::Select(path.clone()));
-                if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project()) {
+                if let (Some(rp), Some(root)) = (n["sp"].as_str().filter(|r| r.starts_with("res://") && !r.contains("::")), self.project())
+                {
                     acts.push(Act::OpenFile(super::scripts::source_for(&root.join(rp.trim_start_matches("res://")))));
                 }
             }
@@ -1267,7 +1364,8 @@ impl Engine {
             }
             if crate::theme::btn(ui, "Place a scene inside…").clicked() {
                 let here: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
-                let list: Vec<String> = self.project().map(|p| scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != here).collect();
+                let list: Vec<String> =
+                    self.project().map(|p| scenes_in(&p)).unwrap_or_default().into_iter().filter(|s| *s != here).collect();
                 acts.push(Act::Dlg(Dlg::Instance { parent: path.clone(), q: String::new(), list }));
                 ui.close();
             }
@@ -1546,10 +1644,18 @@ impl Engine {
                 let name = s["n"].as_str().unwrap_or("");
                 let conns = s["c"].as_array().cloned().unwrap_or_default();
                 theme::row(ui, |ui| {
-                    ui.label(egui::RichText::new(if conns.is_empty() { "○" } else { "●" }).color(if conns.is_empty() { theme::BONE3 } else { theme::SUCCESS }));
+                    ui.label(egui::RichText::new(if conns.is_empty() { "○" } else { "●" }).color(if conns.is_empty() {
+                        theme::BONE3
+                    } else {
+                        theme::SUCCESS
+                    }));
                     if ui
                         .link(egui::RichText::new(name).strong().color(if conns.is_empty() { theme::BONE2 } else { theme::EMBER_HI }))
-                        .on_hover_text(if conns.is_empty() { "Not connected. Click to connect it" } else { "Connected. Click to add another" })
+                        .on_hover_text(if conns.is_empty() {
+                            "Not connected. Click to connect it"
+                        } else {
+                            "Connected. Click to add another"
+                        })
                         .clicked()
                     {
                         self.connect_form.0 = name.to_string();
@@ -1691,7 +1797,8 @@ impl Engine {
                             .desired_width(ui.available_width() - 150.0)
                             .font(egui::TextStyle::Monospace),
                     );
-                    let go: bool = crate::theme::btn(ui, "Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    let go: bool =
+                        crate::theme::btn(ui, "Evaluate").clicked() || (edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
                     if go && !this.xf.x.eval_q.trim().is_empty() {
                         if let Some(d) = &this.dbg {
                             d.send(
@@ -2081,9 +2188,14 @@ impl Engine {
                         }
                     };
                     if !users.is_empty() {
-                        let names: Vec<String> = users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
+                        let names: Vec<String> =
+                            users.iter().take(6).map(|u| u.strip_prefix(&proj).unwrap_or(u).to_string_lossy().into_owned()).collect();
                         let more = if users.len() > 6 { format!(" and {} more", users.len() - 6) } else { String::new() };
-                        crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")));
+                        crate::forge_ui::callout(
+                            ui,
+                            crate::forge_ui::Tone::Gold,
+                            &format!("Still used by {}{more}. They will show it as missing.", names.join(", ")),
+                        );
                     }
                     crate::forge_ui::callout(
                         ui,
@@ -2393,7 +2505,8 @@ impl Engine {
                 }
             }
         }
-        if !project && local.is_none()
+        if !project
+            && local.is_none()
             && let Some(root) = self.project()
         {
             let runtime = if path.extension().is_some_and(|e| e == "kn") { path.with_extension("gd") } else { path.to_path_buf() };

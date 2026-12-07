@@ -469,10 +469,13 @@ pub(super) fn stage(ui: &mut egui::Ui, cube: bool, flat: impl FnOnce(&mut egui::
 }
 pub(super) fn project_items(ui: &mut egui::Ui, linked: Option<&str>, auto: Option<&mut bool>) -> (bool, bool) {
     theme::section(ui, "Project texture");
-    let c = crate::theme::btn(ui, "Add as a new texture").on_hover_text("Paint, Model, Nodes and the other modules can then use it").clicked();
+    let c =
+        crate::theme::btn(ui, "Add as a new texture").on_hover_text("Paint, Model, Nodes and the other modules can then use it").clicked();
     let mut u = false;
     if let Some(l) = linked {
-        u = crate::theme::btn_any(ui, format!("Update \"{l}\"")).on_hover_text("Send the current result into the texture added before").clicked();
+        u = crate::theme::btn_any(ui, format!("Update \"{l}\""))
+            .on_hover_text("Send the current result into the texture added before")
+            .clicked();
         if let Some(a) = auto {
             ui.checkbox(a, "Keep it updated while I tweak");
         }

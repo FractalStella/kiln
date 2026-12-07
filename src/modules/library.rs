@@ -1091,7 +1091,10 @@ impl Library {
                 {
                     self.confirm = Some(vec![it.key]);
                 }
-                if crate::theme::btn(ui, "Export this…").on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...").clicked() {
+                if crate::theme::btn(ui, "Export this…")
+                    .on_hover_text("Only this asset: PNG, GIF, sprite sheet, video, engine files...")
+                    .clicked()
+                {
                     self.exp = Some(ExportReq { scope: Scope::One(it.key), opts: ExportOpts::default() });
                 }
             });
@@ -1228,17 +1231,11 @@ impl Library {
                     if crate::texgen::animenc::video_available(crate::texgen::animenc::Format::Webm) {
                         pre.push(("WebM".into(), ExportOpts::webm_only(), "VP9 video with alpha"));
                     }
-                    pre.push((
-                        ".gdshader".into(),
-                        ExportOpts::shader_only(),
-                        "The animation as a shader",
-                    ));
+                    pre.push((".gdshader".into(), ExportOpts::shader_only(), "The animation as a shader"));
                 }
             }
             Some((Key::Model(_), _)) => pre.push(("GLB + materials".into(), engine_files.clone(), "")),
-            Some((Key::Mat(_), _)) => {
-                pre.push((".tres + textures".into(), engine_files.clone(), ""))
-            }
+            Some((Key::Mat(_), _)) => pre.push((".tres + textures".into(), engine_files.clone(), "")),
             Some(_) => pre.push(("A copy of the file".into(), ExportOpts::default(), "")),
             None => {
                 pre.push(("Everything".into(), ExportOpts::default(), "Every format below that applies (recommended)"));
@@ -1406,7 +1403,12 @@ impl Library {
                     self.folders.push(format!("{f}/new folder"));
                     ui.close();
                 }
-                if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER)).clicked() {
+                if crate::theme::btn_any(
+                    ui,
+                    eframe::egui::RichText::new("Delete folder (assets become unfiled)").color(crate::theme::DANGER),
+                )
+                .clicked()
+                {
                     del = Some(f.clone());
                     ui.close();
                 }

@@ -106,7 +106,10 @@ impl BuildTab {
         if saved.is_some() && saved != now && !ui.ctx().input(|i| i.pointer.any_down()) && !ui.ctx().text_edit_focused() {
             self.commit(scene, "3D text");
         }
-        if crate::theme::btn(ui, "Convert to mesh").on_hover_text("Keeps the letters as an ordinary mesh you can edit face by face").clicked() {
+        if crate::theme::btn(ui, "Convert to mesh")
+            .on_hover_text("Keeps the letters as an ordinary mesh you can edit face by face")
+            .clicked()
+        {
             self.convert_to_mesh(scene);
         }
     }

@@ -42,7 +42,12 @@ impl Engine {
             notify(Level::Info, "Kiln's own files (packages, samples, builds) are now ignored by git, so they are not pushed");
         }
         for (what, where_) in super::newgame::missing_packages(&path) {
-            notify(Level::Warn, format!("This project uses {what}, which is not installed on this computer (Kiln keeps it out of git). Install it in {where_}"));
+            notify(
+                Level::Warn,
+                format!(
+                    "This project uses {what}, which is not installed on this computer (Kiln keeps it out of git). Install it in {where_}"
+                ),
+            );
         }
         if self.proj.as_ref() != Some(&path) {
             if self.host.is_some() {

@@ -44,11 +44,7 @@ pub fn users_of(project: &Path, target: &Path) -> Vec<PathBuf> {
         .filter(|file| !file.starts_with(target) && !file.to_string_lossy().ends_with(".import"))
         .filter(|file| {
             let Ok(text) = std::fs::read_to_string(file) else { return false };
-            if folder {
-                text.contains(&format!("{res}/"))
-            } else {
-                replace_path_in_text(&text, &res, "\u{0}") != text
-            }
+            if folder { text.contains(&format!("{res}/")) } else { replace_path_in_text(&text, &res, "\u{0}") != text }
         })
         .collect()
 }
@@ -87,7 +83,10 @@ pub fn rename_method_for_script(project: &Path, script_res: &str, old: &str, new
         let mut out: Vec<String> = vec![];
         let mut touched = false;
         for line in text.split('\n') {
-            if line.starts_with("[connection ") && line.contains(&format!("method=\"{old}\"")) && owners.iter().any(|o| line.contains(&format!(" to=\"{o}\""))) {
+            if line.starts_with("[connection ")
+                && line.contains(&format!("method=\"{old}\""))
+                && owners.iter().any(|o| line.contains(&format!(" to=\"{o}\"")))
+            {
                 out.push(line.replace(&format!("method=\"{old}\""), &format!("method=\"{new}\"")));
                 touched = true;
             } else {

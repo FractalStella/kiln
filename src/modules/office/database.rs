@@ -891,7 +891,10 @@ impl Database {
                         todo.push("row");
                         ui.close();
                     }
-                    if ui.add_enabled(nr > 1, egui::Button::new(crate::theme::danger("Delete row"))).on_disabled_hover_text("The last row has to stay").clicked()
+                    if ui
+                        .add_enabled(nr > 1, egui::Button::new(crate::theme::danger("Delete row")))
+                        .on_disabled_hover_text("The last row has to stay")
+                        .clicked()
                     {
                         todo.push("delrow");
                         ui.close();

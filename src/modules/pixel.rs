@@ -1132,7 +1132,15 @@ impl Tab for Pixel {
                 p.image(t.0.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             }
             if w + h <= 256.0 {
-                crate::ui::canvas2d::pixel_grid(&p, area, &self.view, self.meta.w as u32, self.meta.h as u32, 8.0, egui::Stroke::new(1.0, Color32::from_black_alpha(46)));
+                crate::ui::canvas2d::pixel_grid(
+                    &p,
+                    area,
+                    &self.view,
+                    self.meta.w as u32,
+                    self.meta.h as u32,
+                    8.0,
+                    egui::Stroke::new(1.0, Color32::from_black_alpha(46)),
+                );
             }
             p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
             if panning {

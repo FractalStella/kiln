@@ -41,12 +41,16 @@ impl Engine {
         let group_ids: Vec<egui::Id> = self
             .property_sections(&self.props, "")
             .iter()
-            .flat_map(|section| section.2.iter().filter(|g| !g.0.is_empty()).map(|g| egui::Id::unique(("prop_group", &section.1, &g.0))).collect::<Vec<_>>())
+            .flat_map(|section| {
+                section.2.iter().filter(|g| !g.0.is_empty()).map(|g| egui::Id::unique(("prop_group", &section.1, &g.0))).collect::<Vec<_>>()
+            })
             .collect();
         let own_props: Vec<(String, i64, String)> = self
             .props
             .iter()
-            .filter(|p| !p.n.is_empty() && p.n != "script" && p.cat.is_empty() && p.group.is_empty() && !(p.t == 24 && p.s.starts_with('[')))
+            .filter(|p| {
+                !p.n.is_empty() && p.n != "script" && p.cat.is_empty() && p.group.is_empty() && !(p.t == 24 && p.s.starts_with('['))
+            })
             .map(|p| (p.n.clone(), p.t, p.s.clone()))
             .collect();
         let own_class = self.props_cls.clone();
@@ -111,7 +115,10 @@ impl Engine {
                         ui.close();
                     }
                     let editing_resource: bool = selected.starts_with("@res:");
-                    if crate::theme::btn(ui, "Save").on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" }).clicked() {
+                    if crate::theme::btn(ui, "Save")
+                        .on_hover_text(if editing_resource { "Save this resource" } else { "Save the scene" })
+                        .clicked()
+                    {
                         acts.push(Act::Call(
                             if editing_resource { "res_save_edit" } else { "save" },
                             json!([]),
@@ -163,7 +170,8 @@ impl Engine {
                         }
                         let mut seen: HashSet<&str> = HashSet::new();
                         for path in &history {
-                            if seen.insert(path.as_str()) && crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked()
+                            if seen.insert(path.as_str())
+                                && crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked()
                             {
                                 acts.push(Act::Select(path.clone()));
                                 ui.close();

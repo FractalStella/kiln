@@ -625,10 +625,7 @@ impl BuildTab {
         crate::theme::section(ui, "Bundle options");
         ui.checkbox(&mut scene.export_env, "Include environment").on_hover_text(if scene.objects.iter().any(|o| o.fog.is_some()) { "Include the sky, fog, ambient light and sun in the bundle. Off: fog walls need volumetric fog turned on in your own environment" } else { "Include the sky, fog, ambient light and sun in the bundle. Off: the level uses your scene's own" });
         if level {
-            if ui
-                .button("Environment only (_env.tres)…")
-                .on_hover_text("Just a WorldEnvironment resource, for your own scene")
-                .clicked()
+            if ui.button("Environment only (_env.tres)…").on_hover_text("Just a WorldEnvironment resource, for your own scene").clicked()
             {
                 crate::tabs::world::save_env_only(scene, cx.shared);
                 ui.close();
@@ -798,7 +795,9 @@ impl BuildTab {
             if ui.add(egui::Button::new("Fog wall").shortcut_text("Shift+F")).clicked() { self.set_tool(Tool::Fog); ui.close(); }
             self.sprite_menu(ui, scene, cx);
         } else if crate::theme::btn(ui, "New low-poly character").on_hover_text("Half a cube with a Mirror modifier (clipping on), a fine grid and Extrude ready: model one side, the other follows. Add Subdivision Surface in the Modifiers tab for a smoother look").clicked() { self.new_character(scene); ui.close(); }
-        if !level && crate::theme::btn(ui, "Single vertex").on_hover_text("One point at the 3D cursor. Extrude it (E) to draw edges").clicked() {
+        if !level
+            && crate::theme::btn(ui, "Single vertex").on_hover_text("One point at the 3D cursor. Extrude it (E) to draw edges").clicked()
+        {
             self.single_vertex(scene);
             ui.close();
         }
@@ -2461,21 +2460,13 @@ impl BuildTab {
         }
         {
             let classes: &[&str] = match (&o.light, &o.cam, o.is_mesh()) {
-                (Some(l), _, _) => {
-                    {
-                        match l.kind {
-                            LightKind::Omni => &["Light3D", "OmniLight3D"],
-                            LightKind::Spot => &["Light3D", "SpotLight3D"],
-                            _ => &["Light3D", "DirectionalLight3D"],
-                        }
-                    }
-                }
-                (_, Some(_), _) => {
-                    &["Camera3D"]
-                }
-                (_, _, true) => {
-                    &["GeometryInstance3D"]
-                }
+                (Some(l), _, _) => match l.kind {
+                    LightKind::Omni => &["Light3D", "OmniLight3D"],
+                    LightKind::Spot => &["Light3D", "SpotLight3D"],
+                    _ => &["Light3D", "DirectionalLight3D"],
+                },
+                (_, Some(_), _) => &["Camera3D"],
+                (_, _, true) => &["GeometryInstance3D"],
                 _ => &[],
             };
             if !classes.is_empty() {
@@ -2799,13 +2790,7 @@ impl BuildTab {
         });
         egui::CollapsingHeader::new("All Godot settings").id_salt(("mat_engine", mid)).show(ui, |ui| {
             crate::godot_props::props_ui(ui, &["BaseMaterial3D"], &mut m.engine, "mat");
-            crate::godot_props::links_ui(
-                ui,
-                &["BaseMaterial3D"],
-                &mut m.links,
-                cx.shared,
-                "matl",
-            );
+            crate::godot_props::links_ui(ui, &["BaseMaterial3D"], &mut m.links, cx.shared, "matl");
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("texture");

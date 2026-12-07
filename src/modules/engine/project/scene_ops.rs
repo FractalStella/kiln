@@ -509,16 +509,42 @@ impl Engine {
                                 let texture = if is_picture { super::library::thumb(ctx, &proj, relative, &mut budget) } else { None };
                                 match texture {
                                     Some(id) => {
-                                        p.image(id, tile.shrink(1.0), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                                        p.image(
+                                            id,
+                                            tile.shrink(1.0),
+                                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                                            egui::Color32::WHITE,
+                                        );
                                     }
                                     None => {
                                         p.rect_stroke(tile, 5.0, egui::Stroke::new(1.0, theme::a(tint, 120)), egui::StrokeKind::Inside);
-                                        p.text(tile.center(), egui::Align2::CENTER_CENTER, ext.to_uppercase().chars().take(4).collect::<String>(), egui::FontId::new(11.0, theme::semibold()), tint);
+                                        p.text(
+                                            tile.center(),
+                                            egui::Align2::CENTER_CENTER,
+                                            ext.to_uppercase().chars().take(4).collect::<String>(),
+                                            egui::FontId::new(11.0, theme::semibold()),
+                                            tint,
+                                        );
                                     }
                                 }
-                                let (folder, name) = relative.trim_start_matches("res://").rsplit_once('/').map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
-                                p.text(rect.left_center() + egui::vec2(48.0, -8.0), egui::Align2::LEFT_CENTER, name, egui::FontId::new(13.0, theme::semibold()), theme::BONE);
-                                p.text(rect.left_center() + egui::vec2(48.0, 9.0), egui::Align2::LEFT_CENTER, if folder.is_empty() { "project root" } else { folder }, egui::FontId::proportional(11.0), theme::BONE3);
+                                let (folder, name) = relative
+                                    .trim_start_matches("res://")
+                                    .rsplit_once('/')
+                                    .map_or(("", relative.trim_start_matches("res://")), |(a, b)| (a, b));
+                                p.text(
+                                    rect.left_center() + egui::vec2(48.0, -8.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    name,
+                                    egui::FontId::new(13.0, theme::semibold()),
+                                    theme::BONE,
+                                );
+                                p.text(
+                                    rect.left_center() + egui::vec2(48.0, 9.0),
+                                    egui::Align2::LEFT_CENTER,
+                                    if folder.is_empty() { "project root" } else { folder },
+                                    egui::FontId::proportional(11.0),
+                                    theme::BONE3,
+                                );
                                 if resp.clicked() {
                                     chosen = Some((*item).clone());
                                 }
@@ -1006,7 +1032,10 @@ impl Engine {
             return class.to_string();
         }
         let Some(project) = self.project() else { return class.to_string() };
-        super::class_cache::gdscript_entries(&project).into_iter().find(|e| e.class == class).map_or_else(|| class.to_string(), |e| format!("script:{}", e.path))
+        super::class_cache::gdscript_entries(&project)
+            .into_iter()
+            .find(|e| e.class == class)
+            .map_or_else(|| class.to_string(), |e| format!("script:{}", e.path))
     }
 
     pub(super) fn res_slot_menu(&self, ui: &mut egui::Ui, item: &PropItem, acts: &mut Vec<Act>) {
@@ -1020,7 +1049,11 @@ impl Engine {
                     egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(240.0).show(ui, |ui| {
                         for class in list {
                             if crate::theme::btn_any(ui, class).clicked() {
-                                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(class)]), Rk::Mut));
+                                acts.push(Act::Call(
+                                    "newres",
+                                    json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(class)]),
+                                    Rk::Mut,
+                                ));
                                 ui.close();
                             }
                         }

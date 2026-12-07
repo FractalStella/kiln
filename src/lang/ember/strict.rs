@@ -1654,8 +1654,7 @@ impl<'a> Check<'a> {
                     }
                     let mark = self.locals.len();
                     self.in_static = f.is_static;
-                    self.locals
-                        .push(("\u{0}function".to_string(), Var { ty: Some(f.name.clone()), constant: true, loose: false }));
+                    self.locals.push(("\u{0}function".to_string(), Var { ty: Some(f.name.clone()), constant: true, loose: false }));
                     for (k, p) in f.params.iter().enumerate() {
                         if let Some(ty) = p.ty.as_deref().filter(|t| *t != ":=") {
                             self.type_exists(f.line, ty);

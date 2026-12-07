@@ -486,8 +486,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
         Gen::Multi(f) => f(),
         Gen::Level { res } => {
             let sh = Shared { textures: textures.to_vec(), next_id: 0 };
-            glb::godot_bundle(scene, &sh, res)
-            .map_err(|e| e.to_string())?
+            glb::godot_bundle(scene, &sh, res).map_err(|e| e.to_string())?
         }
     })
 }

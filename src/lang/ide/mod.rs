@@ -433,8 +433,11 @@ impl Ide {
                 if let Some(s) = spots.first().filter(|s| host.openable(&s.file)) {
                     host.jumped();
                     host.open_at(&s.file, s.line as usize, s.col as usize);
-                } else if let Some(s) =
-                    self.project_syms.iter().find(|(name, _, spot)| *name == self.def_word && host.openable(&spot.file)).map(|(_, _, s)| s.clone())
+                } else if let Some(s) = self
+                    .project_syms
+                    .iter()
+                    .find(|(name, _, spot)| *name == self.def_word && host.openable(&spot.file))
+                    .map(|(_, _, s)| s.clone())
                 {
                     host.jumped();
                     host.open_at(&s.file, s.line as usize, s.col as usize);

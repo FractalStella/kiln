@@ -2774,7 +2774,10 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
             if crate::theme::btn(ui, "Shade ramp (8)").on_hover_text("Dark to light in one hue").clicked() {
                 out = Some(ramp(h, s, 8, false));
             }
-            if crate::theme::btn(ui, "Hue-shifted ramp (8)").on_hover_text("Shadows lean violet, highlights warm: the pixel-art way").clicked() {
+            if crate::theme::btn(ui, "Hue-shifted ramp (8)")
+                .on_hover_text("Shadows lean violet, highlights warm: the pixel-art way")
+                .clicked()
+            {
                 out = Some(ramp(h, s, 8, true));
             }
             for (nm, offs) in [

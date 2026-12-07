@@ -228,23 +228,21 @@ impl Code {
         use crate::csharp::install;
         if self.csharp_missing() {
             let job = install::job();
-            ui.horizontal(|ui| {
-                match &job {
-                    install::Job::Working(step) => {
-                        ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::BONE2));
-                        ui.add(egui::ProgressBar::new(install::fraction()).desired_width(160.0));
-                        ui.ctx().request_repaint_after(Duration::from_millis(300));
+            ui.horizontal(|ui| match &job {
+                install::Job::Working(step) => {
+                    ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::BONE2));
+                    ui.add(egui::ProgressBar::new(install::fraction()).desired_width(160.0));
+                    ui.ctx().request_repaint_after(Duration::from_millis(300));
+                }
+                other => {
+                    ui.label(RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::BONE2));
+                    if let install::Job::Failed(e) = other {
+                        ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
                     }
-                    other => {
-                        ui.label(RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::BONE2));
-                        if let install::Job::Failed(e) = other {
-                            ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
-                        }
-                        if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
-                            if let Some(setup) = crate::csharp::setup() {
-                                let wake = ui.ctx().clone();
-                                install::start(setup, None, move || wake.request_repaint());
-                            }
+                    if install::supported() && crate::theme::btn(ui, "Download C# support").clicked() {
+                        if let Some(setup) = crate::csharp::setup() {
+                            let wake = ui.ctx().clone();
+                            install::start(setup, None, move || wake.request_repaint());
                         }
                     }
                 }
@@ -256,7 +254,10 @@ impl Code {
         {
             let mut add = false;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?").color(theme::BONE2));
+                ui.label(
+                    RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?")
+                        .color(theme::BONE2),
+                );
                 if ui.add(egui::Button::new(RichText::new("Turn on").strong()).fill(theme::ACTION_FILL)).clicked() {
                     add = true;
                 }

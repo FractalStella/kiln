@@ -420,7 +420,9 @@ impl Engine {
                 }
             }
             body.context_menu(|ui| {
-                if id > 1 && crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked() {
+                if id > 1
+                    && crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this node").color(crate::theme::DANGER)).clicked()
+                {
                     edits.push(("remove", vec![json!(id)]));
                     ui.close();
                 }

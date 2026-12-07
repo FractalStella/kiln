@@ -394,7 +394,8 @@ impl Shell {
         let out = home::thumb_path(&dir, &file);
         ctx.request_screenshot(move |img| {
             std::thread::spawn(move || {
-                let inside = rect.intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(img.size[0] as f32, img.size[1] as f32) / ppp));
+                let inside =
+                    rect.intersect(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(img.size[0] as f32, img.size[1] as f32) / ppp));
                 if !inside.is_positive() {
                     return;
                 }

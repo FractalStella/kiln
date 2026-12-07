@@ -611,7 +611,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         ui.label(RichText::new(&st.msg).size(12.0).color(crate::theme::MOSS));
     }
     if st.sub != Sub::General && st.g.restart_needed {
-        if theme::primary_button(ui, "restart", "Restart the engine now", "Reload every script and setting so the change takes effect").clicked() {
+        if theme::primary_button(ui, "restart", "Restart the engine now", "Reload every script and setting so the change takes effect")
+            .clicked()
+        {
             st.g.restart = true;
             st.g.restart_needed = false;
             st.msg.clear();
@@ -982,7 +984,11 @@ pub(super) fn autoload_name_problem(name: &str, others: &[String], proj: &Path) 
     scripts(proj, &mut found);
     for file in found {
         let Ok(text) = std::fs::read_to_string(&file) else { continue };
-        if text.lines().any(|l| l.trim_start().strip_prefix("class_name ").is_some_and(|r| r.split(|c: char| !(c.is_alphanumeric() || c == '_')).next() == Some(name))) {
+        if text.lines().any(|l| {
+            l.trim_start()
+                .strip_prefix("class_name ")
+                .is_some_and(|r| r.split(|c: char| !(c.is_alphanumeric() || c == '_')).next() == Some(name))
+        }) {
             let shown = file.strip_prefix(proj).unwrap_or(&file).to_string_lossy().into_owned();
             return Some(format!("{shown} already uses class_name {name}. Godot cannot have both; pick another autoload name"));
         }
@@ -1055,7 +1061,9 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             if !name.is_empty() && path.len() > 6 && path.starts_with("res://") {
                 if let Some(problem) = autoload_name_problem(&name, &others, proj) {
                     crate::tabs::notify(crate::tabs::Level::Warn, problem);
-                } else if !proj.join(path.trim_start_matches("res://")).exists() && !proj.join(path.trim_start_matches("res://")).with_extension("kn").exists() {
+                } else if !proj.join(path.trim_start_matches("res://")).exists()
+                    && !proj.join(path.trim_start_matches("res://")).with_extension("kn").exists()
+                {
                     crate::tabs::notify(crate::tabs::Level::Warn, format!("{path} is not in the project"));
                 } else {
                     new.push((name, path, true));

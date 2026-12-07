@@ -217,7 +217,8 @@ impl Engine {
                             if names.len() > 1 {
                                 ui.menu_button("Move to", |ui| {
                                     for other in names.iter().filter(|n| **n != title) {
-                                        if crate::theme::btn_any(ui, if other.is_empty() { "(unnamed)" } else { other.as_str() }).clicked() {
+                                        if crate::theme::btn_any(ui, if other.is_empty() { "(unnamed)" } else { other.as_str() }).clicked()
+                                        {
                                             calls.push(json!([player, "move", title, item, other]));
                                             ui.close();
                                         }

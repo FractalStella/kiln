@@ -21,10 +21,13 @@ pub enum Lang {
 }
 
 pub fn lang_of(path: &Path) -> Lang {
-    if super::syntax::syntax_for(path).is_some() && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn") {
+    if super::syntax::syntax_for(path).is_some()
+        && !matches!(path.extension().and_then(|e| e.to_str()).unwrap_or(""), "cs" | "csx" | "gd" | "kn")
+    {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         return match ext.as_str() {
-            "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "kt" | "json" | "css" | "scss" => Lang::CLike,
+            "rs" | "c" | "h" | "cpp" | "hpp" | "cc" | "cxx" | "hh" | "java" | "js" | "mjs" | "jsx" | "ts" | "tsx" | "go" | "kt"
+            | "json" | "css" | "scss" => Lang::CLike,
             _ => Lang::Script,
         };
     }
@@ -132,7 +135,11 @@ fn rich_tip(ui: &mut egui::Ui, text: &str) {
         ui.label(egui::RichText::new(first).monospace().size(12.0));
     }
     for (i, extra) in parts.enumerate() {
-        ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 { crate::theme::BONE } else { crate::theme::BONE3 }));
+        ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 {
+            crate::theme::BONE
+        } else {
+            crate::theme::BONE3
+        }));
     }
 }
 
@@ -226,7 +233,11 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
                 continue;
             }
             let len = (mark.name.chars().count() as f32 * 2.4).clamp(10.0, MAP_W - 6.0);
-            painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left() + 3.0, y), vec2(len, line_h.max(2.0))), 0.0, mark.color.gamma_multiply(0.85));
+            painter.rect_filled(
+                Rect::from_min_size(egui::pos2(rect.left() + 3.0, y), vec2(len, line_h.max(2.0))),
+                0.0,
+                mark.color.gamma_multiply(0.85),
+            );
         }
     }
     let total = n as f32 * line_h;
@@ -277,7 +288,14 @@ pub struct ViewOut {
     pub response: Option<egui::Response>,
 }
 
-pub fn code_view(ui: &mut egui::Ui, doc: &mut CodeDoc, prefs: &ViewPrefs, exec: Option<u32>, tips: &[String], host: &mut dyn Surround) -> ViewOut {
+pub fn code_view(
+    ui: &mut egui::Ui,
+    doc: &mut CodeDoc,
+    prefs: &ViewPrefs,
+    exec: Option<u32>,
+    tips: &[String],
+    host: &mut dyn Surround,
+) -> ViewOut {
     let mut res = ViewOut::default();
     let ctx = ui.ctx().clone();
     let lang = doc.lang();

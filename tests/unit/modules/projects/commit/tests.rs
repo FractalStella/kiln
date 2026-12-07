@@ -78,7 +78,12 @@ fn pulled_commits_change_the_files_and_leave_nothing_to_commit() {
 #[test]
 fn shared_github_addresses_become_the_repository() {
     use crate::tabs::projects::net;
-    for url in ["https://github.com/dee/game/invitations", "https://github.com/dee/game", "https://github.com/dee/game.git", "https://github.com/dee/game/tree/main/src"] {
+    for url in [
+        "https://github.com/dee/game/invitations",
+        "https://github.com/dee/game",
+        "https://github.com/dee/game.git",
+        "https://github.com/dee/game/tree/main/src",
+    ] {
         assert_eq!(net::tidy_url(url), "https://github.com/dee/game.git", "{url}");
         assert_eq!(net::repo_name(url), "game", "{url}");
     }
@@ -87,7 +92,8 @@ fn shared_github_addresses_become_the_repository() {
 }
 #[test]
 fn a_patch_becomes_numbered_rows_without_the_git_headers() {
-    let patch: Vec<String> = ["diff --git a/a b/a", "--- a/a", "+++ b/a", "@@ -2,2 +2,2 @@", " same", "-old", "+new"].map(String::from).to_vec();
+    let patch: Vec<String> =
+        ["diff --git a/a b/a", "--- a/a", "+++ b/a", "@@ -2,2 +2,2 @@", " same", "-old", "+new"].map(String::from).to_vec();
     let rows = diff_rows(&patch);
     assert_eq!(rows.iter().map(|r| r.kind).collect::<String>(), "@ -+");
     assert_eq!((rows[2].old, rows[2].new, rows[3].new), (Some(3), None, Some(3)));
@@ -210,7 +216,8 @@ fn changes_page_screenshots() {
     std::fs::create_dir_all(origin.join("scripts")).unwrap();
     std::fs::write(origin.join("scripts/player.gd"), "extends Node\n\nvar speed = 100\n\nfunc _ready():\n\tpass\n").unwrap();
     commit(&origin, "base\n", "first");
-    std::fs::write(origin.join("scripts/player.gd"), "extends Node\n\nvar speed = 240\nvar jump = 12\n\nfunc _ready():\n\tprint(\"hi\")\n").unwrap();
+    std::fs::write(origin.join("scripts/player.gd"), "extends Node\n\nvar speed = 240\nvar jump = 12\n\nfunc _ready():\n\tprint(\"hi\")\n")
+        .unwrap();
     std::fs::write(origin.join("scripts/enemy_with_a_very_long_name.gd"), "extends Node\n").unwrap();
     std::fs::write(origin.join("a.txt"), "changed\n").unwrap();
     shoot("changes_wide", &origin, 1250.0, 640.0);
@@ -229,7 +236,9 @@ fn changes_page_screenshots() {
 #[test]
 fn commits_use_who_you_are_in_kiln_even_without_git_setup() {
     use crate::team::Member;
-    let rae = |email: &str, github: &str| Some(Member { name: "Rae Ito".into(), email: email.into(), github: github.into(), ..Default::default() });
+    let rae = |email: &str, github: &str| {
+        Some(Member { name: "Rae Ito".into(), email: email.into(), github: github.into(), ..Default::default() })
+    };
     assert_eq!(vcs::who_commits(rae("rae@x.dev", ""), None).unwrap(), ("Rae Ito".into(), "rae@x.dev".into()));
     assert_eq!(vcs::who_commits(rae("", "@raeito"), None).unwrap().1, "raeito@users.noreply.github.com");
     assert_eq!(vcs::who_commits(rae("", ""), Some(("git".into(), "g@x.dev".into()))).unwrap(), ("Rae Ito".into(), "g@x.dev".into()));

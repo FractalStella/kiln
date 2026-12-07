@@ -506,7 +506,11 @@ impl Scenes {
                     ui.label("Background");
                     ui.horizontal(|ui| {
                         theme::color_rgb(ui, &mut self.g.menu_col);
-                        if crate::theme::btn_any(ui, if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) }).clicked()
+                        if crate::theme::btn_any(
+                            ui,
+                            if self.g.menu_bg.is_empty() { "Picture…".to_string() } else { file_name(&self.g.menu_bg) },
+                        )
+                        .clicked()
                         {
                             self.pick("sc_pick", "menu_bg", Sel::Menu, 0);
                         }
@@ -610,7 +614,9 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Music");
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_any(ui, if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) }).clicked() {
+                        if crate::theme::btn_any(ui, if s.music.is_empty() { "Sound file…".to_string() } else { file_name(&s.music) })
+                            .clicked()
+                        {
                             picks.push("music");
                         }
                         if !s.music.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -622,7 +628,9 @@ impl Scenes {
                     ui.end_row();
                     ui.label("Menu picture");
                     ui.horizontal(|ui| {
-                        if crate::theme::btn_any(ui, if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) }).clicked() {
+                        if crate::theme::btn_any(ui, if s.thumb.is_empty() { "Picture…".to_string() } else { file_name(&s.thumb) })
+                            .clicked()
+                        {
                             picks.push("thumb");
                         }
                         if !s.thumb.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -725,7 +733,10 @@ impl Scenes {
         ] {
             ui.horizontal(|ui| {
                 ui.label(label).on_hover_text(tip);
-                if crate::theme::btn_any(ui, if path.is_empty() { "Add picture…".to_string() } else { file_name(path) }).on_hover_text(tip).clicked() {
+                if crate::theme::btn_any(ui, if path.is_empty() { "Add picture…".to_string() } else { file_name(path) })
+                    .on_hover_text(tip)
+                    .clicked()
+                {
                     pick_pic = Some(what);
                 }
                 if !path.is_empty() && crate::theme::icon_btn(ui, "close", "Remove").clicked() {
@@ -747,8 +758,9 @@ impl Scenes {
                 }
             });
         }
-        let add =
-            crate::theme::btn(ui, "+ Sound").on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)").clicked();
+        let add = crate::theme::btn(ui, "+ Sound")
+            .on_hover_text("Play a sound a number of seconds into this step (footstep, voice line, effect)")
+            .clicked();
         if let Some(n) = drop_snd {
             st.sounds.remove(n);
         }

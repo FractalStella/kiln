@@ -816,10 +816,16 @@ impl BuildTab {
             {
                 act = Some(9);
             }
-            if crate::theme::btn(ui, "Pack islands").on_hover_text("Moves the islands together so they fill the texture. Their shapes stay").clicked() {
+            if crate::theme::btn(ui, "Pack islands")
+                .on_hover_text("Moves the islands together so they fill the texture. Their shapes stay")
+                .clicked()
+            {
                 act = Some(10);
             }
-            if crate::theme::btn(ui, "Average scale").on_hover_text("Gives every island the same texture detail for its size on the model").clicked() {
+            if crate::theme::btn(ui, "Average scale")
+                .on_hover_text("Gives every island the same texture detail for its size on the model")
+                .clicked()
+            {
                 act = Some(11);
             }
             if ui

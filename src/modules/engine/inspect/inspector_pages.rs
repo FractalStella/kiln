@@ -31,12 +31,7 @@ pub(super) struct Stop {
 pub(super) type Section<'a> = (String, String, Vec<(String, Vec<&'a PropItem>)>);
 
 pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
-    let mut out = vec![Stop {
-        which: Which::Main,
-        key: "main".into(),
-        glyph: Glyph::Scene,
-        colour: theme::BONE,
-    }];
+    let mut out = vec![Stop { which: Which::Main, key: "main".into(), glyph: Glyph::Scene, colour: theme::BONE }];
     for (index, section) in sections.iter().enumerate() {
         if section.2.iter().all(|g| g.1.is_empty()) {
             continue;
@@ -53,12 +48,7 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
             colour: kinds::family_color(kinds::family(&section.1)),
         });
     }
-    out.push(Stop {
-        which: Which::Script,
-        key: "script".into(),
-        glyph: Glyph::Script,
-        colour: theme::GOLD,
-    });
+    out.push(Stop { which: Which::Script, key: "script".into(), glyph: Glyph::Script, colour: theme::GOLD });
     out
 }
 
@@ -118,7 +108,16 @@ impl Engine {
         }
     }
 
-    fn class_page(&self, ui: &mut egui::Ui, section: &Section, salt: &str, want: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>, filtering: bool) {
+    fn class_page(
+        &self,
+        ui: &mut egui::Ui,
+        section: &Section,
+        salt: &str,
+        want: &mut Option<String>,
+        pk: &Pk,
+        acts: &mut Vec<Act>,
+        filtering: bool,
+    ) {
         for (name, rows) in &section.2 {
             if rows.is_empty() {
                 continue;
@@ -130,7 +129,11 @@ impl Engine {
                 let changed = rows.iter().any(|r| r.r);
                 if group_head(ui, id, name, changed) || filtering {
                     let names: Vec<&str> = rows.iter().map(|r| r.n.as_str()).collect();
-                    let told = self.props.iter().find(|p| !p.group.is_empty() && super::traits_card::friendly(&p.group) == *name).map(|p| p.hs.clone());
+                    let told = self
+                        .props
+                        .iter()
+                        .find(|p| !p.group.is_empty() && super::traits_card::friendly(&p.group) == *name)
+                        .map(|p| p.hs.clone());
                     let prefix = told.unwrap_or_else(|| super::traits_card::group_prefix(name, &names));
                     ui.data_mut(|d| d.insert_temp(egui::Id::unique("insp_prefix"), prefix));
                     ui.indent(id, |ui| self.subgrouped(ui, id, rows, salt, want, pk, acts, filtering));
@@ -141,10 +144,24 @@ impl Engine {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn subgrouped(&self, ui: &mut egui::Ui, id: egui::Id, rows: &[&PropItem], salt: &str, want: &mut Option<String>, pk: &Pk, acts: &mut Vec<Act>, filtering: bool) {
+    fn subgrouped(
+        &self,
+        ui: &mut egui::Ui,
+        id: egui::Id,
+        rows: &[&PropItem],
+        salt: &str,
+        want: &mut Option<String>,
+        pk: &Pk,
+        acts: &mut Vec<Act>,
+        filtering: bool,
+    ) {
         let mut subgroups: Vec<(String, Vec<&PropItem>)> = vec![];
         for row in rows {
-            let sub = row.n.rsplit_once('/').map(|(head, _)| head.strip_prefix("theme_override_").unwrap_or(head).replace('_', " ")).unwrap_or_default();
+            let sub = row
+                .n
+                .rsplit_once('/')
+                .map(|(head, _)| head.strip_prefix("theme_override_").unwrap_or(head).replace('_', " "))
+                .unwrap_or_default();
             match subgroups.last_mut() {
                 Some(last) if last.0 == sub => last.1.push(row),
                 _ => subgroups.push((sub, vec![row])),
@@ -234,7 +251,13 @@ impl Engine {
                             any = true;
                             let stop = stops.iter().find(|s| s.which == Which::Class(index));
                             let title = if section.1.is_empty() { "Other" } else { section.1.as_str() };
-                            let _ = class_band(ui, egui::Id::unique(("band_filter", salt, title)), title, stop.map_or(Glyph::Generic, |s| s.glyph), stop.map_or(theme::BONE2, |s| s.colour));
+                            let _ = class_band(
+                                ui,
+                                egui::Id::unique(("band_filter", salt, title)),
+                                title,
+                                stop.map_or(Glyph::Generic, |s| s.glyph),
+                                stop.map_or(theme::BONE2, |s| s.colour),
+                            );
                             self.class_page(ui, section, salt, want, pk, acts, true);
                         }
                         if !any {
@@ -244,42 +267,50 @@ impl Engine {
                         return;
                     }
                     for stop in stops {
-                    match stop.which {
-                        Which::Main => {
-                            if !class_band(ui, egui::Id::unique(("band", salt, "main")), "General", stop.glyph, theme::EMBER_HI) {
-                                continue;
-                            }
-                            self.special_cards(ui, acts);
-                            let (changed, pinned, everyday) = main_rows(sections, pins);
-                            for (title, list, open) in [("You Changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)] {
-                                if list.is_empty() {
+                        match stop.which {
+                            Which::Main => {
+                                if !class_band(ui, egui::Id::unique(("band", salt, "main")), "General", stop.glyph, theme::EMBER_HI) {
                                     continue;
                                 }
-                                let id = egui::Id::unique(("main_group", title));
-                                if group_head(ui, id, title, open) {
-                                    ui.indent(id, |ui| self.rows(ui, &list, salt, want, pk, acts));
+                                self.special_cards(ui, acts);
+                                let (changed, pinned, everyday) = main_rows(sections, pins);
+                                for (title, list, open) in
+                                    [("You Changed", changed, true), ("Pinned", pinned, true), ("Common", everyday, true)]
+                                {
+                                    if list.is_empty() {
+                                        continue;
+                                    }
+                                    let id = egui::Id::unique(("main_group", title));
+                                    if group_head(ui, id, title, open) {
+                                        ui.indent(id, |ui| self.rows(ui, &list, salt, want, pk, acts));
+                                    }
                                 }
+                                ui.add_space(8.0);
+                                self.script_card(ui, acts);
                             }
-                            ui.add_space(8.0);
-                            self.script_card(ui, acts);
+                            Which::Class(i) => {
+                                if !class_band(
+                                    ui,
+                                    egui::Id::unique(("band", salt, &sections[i].1)),
+                                    &sections[i].1,
+                                    stop.glyph,
+                                    stop.colour,
+                                ) {
+                                    continue;
+                                }
+                                if matches!(sections[i].1.as_str(), "Sprite2D" | "Sprite3D" | "TextureRect") && self.card_shows_texture() {
+                                    self.sprite_card(ui, acts);
+                                }
+                                self.class_page(ui, &sections[i], salt, want, pk, acts, false);
+                            }
+                            Which::Script => {
+                                if !class_band(ui, egui::Id::unique(("band", salt, "script")), "Script", stop.glyph, stop.colour) {
+                                    continue;
+                                }
+                                self.script_card(ui, acts);
+                                self.metadata_form(ui, salt, acts);
+                            }
                         }
-                        Which::Class(i) => {
-                            if !class_band(ui, egui::Id::unique(("band", salt, &sections[i].1)), &sections[i].1, stop.glyph, stop.colour) {
-                                continue;
-                            }
-                            if matches!(sections[i].1.as_str(), "Sprite2D" | "Sprite3D" | "TextureRect") && self.card_shows_texture() {
-                                self.sprite_card(ui, acts);
-                            }
-                            self.class_page(ui, &sections[i], salt, want, pk, acts, false);
-                        }
-                        Which::Script => {
-                            if !class_band(ui, egui::Id::unique(("band", salt, "script")), "Script", stop.glyph, stop.colour) {
-                                continue;
-                            }
-                            self.script_card(ui, acts);
-                            self.metadata_form(ui, salt, acts);
-                        }
-                    }
                     }
                 });
             });
@@ -301,7 +332,11 @@ fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour
     kind_glyphs::paint(painter, pos2(start + 8.0, rect.center().y), glyph, colour);
     painter.text(pos2(start + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font, theme::BONE);
     let c = pos2(rect.left() + 12.0, rect.center().y);
-    let caret = if open { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
+    let caret = if open {
+        vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
+    } else {
+        vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)]
+    };
     painter.add(egui::Shape::convex_polygon(caret, colour, Stroke::NONE));
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
     let now = if resp.clicked() { !open } else { open };
@@ -318,8 +353,18 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     let painter = ui.painter();
     painter.rect_filled(rect, 2.0, if resp.hovered() { theme::INK2 } else { theme::INK1 });
-    painter.text(rect.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, if open { "▾" } else { "▸" }, FontId::proportional(11.0), theme::BONE3);
-    painter.rect_filled(egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())), 1.0, if open { theme::EMBER_DIM } else { theme::INK3 });
+    painter.text(
+        rect.left_center() + vec2(8.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        if open { "▾" } else { "▸" },
+        FontId::proportional(11.0),
+        theme::BONE3,
+    );
+    painter.rect_filled(
+        egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())),
+        1.0,
+        if open { theme::EMBER_DIM } else { theme::INK3 },
+    );
     painter.text(rect.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, name, FontId::new(13.0, theme::semibold()), theme::BONE);
     if resp.clicked() {
         ui.data_mut(|d| d.insert_temp(id, !open));

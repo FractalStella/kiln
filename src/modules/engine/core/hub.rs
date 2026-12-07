@@ -1665,11 +1665,8 @@ impl Engine {
                         .max_height(ui.available_height().max(240.0) - 8.0)
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
-                            let ready: Vec<(&str, &str)> = KITS
-                                .iter()
-                                .filter(|k| proj.join(super::kit_samples::path(k.0)).is_file())
-                                .map(|k| (k.0, k.1))
-                                .collect();
+                            let ready: Vec<(&str, &str)> =
+                                KITS.iter().filter(|k| proj.join(super::kit_samples::path(k.0)).is_file()).map(|k| (k.0, k.1)).collect();
                             if !ready.is_empty() {
                                 theme::section(ui, "How to use: open a sample, then press Play this scene");
                                 ui.horizontal_wrapped(|ui| {
@@ -1946,7 +1943,9 @@ impl Engine {
                                     ch = true;
                                 }
                                 theme::row(ui, |ui| {
-                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                                    if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER))
+                                        .clicked()
+                                    {
                                         del = true;
                                     }
                                     if sel > 0 && crate::theme::btn(ui, "Move up").clicked() {
@@ -2055,7 +2054,9 @@ impl Engine {
                         self.save_changed_scripts();
                         if !self.compile_all() {
                             self.fix_errors_first();
-                        } else if self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://")) {
+                        } else if self.host.as_ref().is_some_and(|h| h.is_ready())
+                            && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://"))
+                        {
                             self.call("save", json!([]), Rk::SavedExport);
                         } else {
                             self.xf.desk.start(&proj, ctx);
@@ -2223,7 +2224,11 @@ impl Engine {
                                         );
                                         let mut pick = None;
                                         let desktop = v.as_deref() == Some(super::export::KILN_TEMPLATES_VERSION);
-                                        if desktop && !ok && !busy && crate::theme::btn(ui, "Download for Linux and Windows (138 MB)").clicked() {
+                                        if desktop
+                                            && !ok
+                                            && !busy
+                                            && crate::theme::btn(ui, "Download for Linux and Windows (138 MB)").clicked()
+                                        {
                                             pick = Some(false);
                                         }
                                         let full = v.as_deref().is_some_and(super::export::has_all_templates);
@@ -2335,7 +2340,12 @@ impl Engine {
                                                 }
                                             },
                                         );
-                                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER)).clicked() {
+                                        if crate::theme::btn_any(
+                                            ui,
+                                            eframe::egui::RichText::new("Delete profile").color(crate::theme::DANGER),
+                                        )
+                                        .clicked()
+                                        {
                                             del = true;
                                         }
                                     });
@@ -2695,13 +2705,10 @@ impl Engine {
             }
         };
         if let Some(u) = embed {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(
-                u,
-                |ui| {
-                    crate::wallpaper::draw_here(ui, ui.max_rect());
-                    egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
-                },
-            );
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(u, |ui| {
+                crate::wallpaper::draw_here(ui, ui.max_rect());
+                egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
+            });
         } else {
             egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui));
         }

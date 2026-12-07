@@ -1,5 +1,5 @@
-use eframe::egui::{Rect, pos2, vec2};
 use super::*;
+use eframe::egui::{Rect, pos2, vec2};
 
 fn rect() -> Rect {
     Rect::from_min_size(pos2(100.0, 50.0), vec2(400.0, 300.0))

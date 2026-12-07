@@ -152,7 +152,10 @@ impl Engine {
                 acts.push(Act::Dlg(Dlg::FindFiles { q: String::new(), results: vec![] }));
                 ui.close();
             }
-            if crate::theme::btn(ui, "Asset library…").on_hover_text("Browse community add-ons and install them into this project").clicked() {
+            if crate::theme::btn(ui, "Asset library…")
+                .on_hover_text("Browse community add-ons and install them into this project")
+                .clicked()
+            {
                 self.xf.x.assets.open = true;
                 ui.close();
             }
@@ -168,7 +171,11 @@ impl Engine {
             });
             ui.checkbox(&mut self.xf.x.lib_tree, "Folders beside the files");
             let mut internal: bool = super::library::SHOW_INTERNAL.load(std::sync::atomic::Ordering::Relaxed);
-            if ui.checkbox(&mut internal, "Show Kiln's own files").on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them").changed() {
+            if ui
+                .checkbox(&mut internal, "Show Kiln's own files")
+                .on_hover_text("The kiln folder and story sources (.kdlg) are Kiln's working files, hidden unless you want them")
+                .changed()
+            {
                 super::library::SHOW_INTERNAL.store(internal, std::sync::atomic::Ordering::Relaxed);
             }
             if self.xf.lib_view == 0 {
@@ -438,7 +445,8 @@ static OWNERS: std::sync::LazyLock<Owners> = std::sync::LazyLock::new(Default::d
 fn last_change(file: &Path) -> Option<(String, i64)> {
     let repo = git2::Repository::discover(file).ok()?;
     let root = repo.workdir()?.to_path_buf();
-    let rel = file.strip_prefix(std::fs::canonicalize(&root).unwrap_or(root.clone())).or_else(|_| file.strip_prefix(&root)).ok()?.to_path_buf();
+    let rel =
+        file.strip_prefix(std::fs::canonicalize(&root).unwrap_or(root.clone())).or_else(|_| file.strip_prefix(&root)).ok()?.to_path_buf();
     let mut walk = repo.revwalk().ok()?;
     walk.push_head().ok()?;
     for id in walk.flatten().take(400) {
@@ -449,7 +457,10 @@ fn last_change(file: &Path) -> Option<(String, i64)> {
         if mine.is_some() && mine != before {
             let team = crate::team::load();
             let (name, email) = (commit.author().name().unwrap_or("").to_string(), commit.author().email().unwrap_or("").to_string());
-            let who = team.who(&email).or_else(|| team.who(&name)).map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
+            let who = team
+                .who(&email)
+                .or_else(|| team.who(&name))
+                .map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
             return Some((who, commit.time().seconds()));
         }
     }

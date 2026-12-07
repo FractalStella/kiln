@@ -329,7 +329,10 @@ impl BuildTab {
         if done && ch {
             self.commit(scene, "shape settings");
         }
-        if crate::theme::btn(ui, "Finish (plain brush)").on_hover_text("Forget the settings: it becomes an ordinary brush you edit by hand").clicked() {
+        if crate::theme::btn(ui, "Finish (plain brush)")
+            .on_hover_text("Forget the settings: it becomes an ordinary brush you edit by hand")
+            .clicked()
+        {
             if let Some(o) = scene.obj_mut(id) {
                 o.shape = None;
             }

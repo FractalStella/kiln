@@ -1395,12 +1395,15 @@ impl Paint {
                             act = Some("dup");
                             ui.close();
                         }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked() {
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked()
+                        {
                             act = Some("delete");
                             ui.close();
                         }
                         ui.separator();
-                        if crate::theme::btn(ui, "Open in Generate…").on_hover_text("Open Generate with this texture as the starting point").clicked()
+                        if crate::theme::btn(ui, "Open in Generate…")
+                            .on_hover_text("Open Generate with this texture as the starting point")
+                            .clicked()
                         {
                             act = Some("generate");
                             ui.close();
@@ -1858,14 +1861,17 @@ impl Paint {
         if qa.kind != Kind::None {
             ui.label(format!("Applied to \"{name}\"."));
         }
-        if qa.kind != Kind::None && crate::theme::btn(ui, "Open in Anim nodes").on_hover_text("Keep building this animation as a node graph").clicked()
+        if qa.kind != Kind::None
+            && crate::theme::btn(ui, "Open in Anim nodes").on_hover_text("Keep building this animation as a node graph").clicked()
         {
             if let Some(g) = qa.graph_json() {
                 mailbox::post("nodes", "graph", serde_json::json!({"texture": d.id, "graph": g}).to_string());
                 request_tab("nodes");
             }
         }
-        if qa.kind != Kind::None && crate::theme::btn(ui, "Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked() {
+        if qa.kind != Kind::None
+            && crate::theme::btn(ui, "Copy node-graph JSON").on_hover_text("Same graph format as the Anim nodes tab").clicked()
+        {
             if let Some(g) = qa.graph_json() {
                 ui.ctx().copy_text(g.to_string());
             }

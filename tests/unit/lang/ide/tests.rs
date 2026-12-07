@@ -9,7 +9,15 @@ fn csharp_files_use_the_csharp_server_and_others_the_language_table() {
 
 #[test]
 fn a_single_suggestion_equal_to_the_typed_word_closes_the_popup() {
-    let s = |t: &str| Suggestion { label: t.into(), insert: t.into(), detail: String::new(), kind: 'm', sort: String::new(), filter: t.into(), raw: serde_json::Value::Null };
+    let s = |t: &str| Suggestion {
+        label: t.into(),
+        insert: t.into(),
+        detail: String::new(),
+        kind: 'm',
+        sort: String::new(),
+        filter: t.into(),
+        raw: serde_json::Value::Null,
+    };
     assert!(fit_list(vec![], "x").is_none());
     assert!(fit_list(vec![s("Foo")], "Foo").is_none());
     assert_eq!(fit_list(vec![s("Foo")], "Fo").map(|l| l.len()), Some(1));

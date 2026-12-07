@@ -574,18 +574,29 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             crate::forge_ui::field(ui, "Output file", "Where the exported game is written, for example ../exports/game.exe.", |ui| {
                 ui.add(egui::TextEdit::singleline(&mut p.path).desired_width(340.0));
             });
-            crate::forge_ui::field(ui, "Game icon", "The picture used for the exported game's window and file. Change it in Project settings > Icon.", |ui| {
-                let icon: String = std::fs::read_to_string(proj.join("project.godot"))
-                    .ok()
-                    .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
-                    .map(|v| v.trim().trim_matches('"').to_string())
-                    .unwrap_or_default();
-                let kiln: bool = icon.is_empty() || icon.contains("kiln_icon");
-                ui.label(RichText::new(if icon.is_empty() { "none set".to_string() } else { icon }).color(if kiln { crate::theme::WARN } else { theme::BONE }));
-                if kiln {
-                    ui.label(RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.").size(12.0).color(theme::BONE3));
-                }
-            });
+            crate::forge_ui::field(
+                ui,
+                "Game icon",
+                "The picture used for the exported game's window and file. Change it in Project settings > Icon.",
+                |ui| {
+                    let icon: String = std::fs::read_to_string(proj.join("project.godot"))
+                        .ok()
+                        .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
+                        .map(|v| v.trim().trim_matches('"').to_string())
+                        .unwrap_or_default();
+                    let kiln: bool = icon.is_empty() || icon.contains("kiln_icon");
+                    ui.label(RichText::new(if icon.is_empty() { "none set".to_string() } else { icon }).color(if kiln {
+                        crate::theme::WARN
+                    } else {
+                        theme::BONE
+                    }));
+                    if kiln {
+                        ui.label(
+                            RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.").size(12.0).color(theme::BONE3),
+                        );
+                    }
+                },
+            );
         });
         crate::forge_ui::slab(ui, "What goes in", "Which files are packed into the game", "folder", |ui| {
             crate::forge_ui::field(ui, "Resources", "Everything in the project, or only what the chosen scenes use.", |ui| {

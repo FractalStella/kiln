@@ -1,12 +1,12 @@
 use super::*;
 #[cfg(test)]
+use crate::ui::code::carets::{Op, apply_carets};
+pub(super) use crate::ui::code::text::{convert_indent, ide_word, trim_lines};
+pub(super) use crate::ui::code::{drag::*, fold::*, outline::*, refactor::*, spelling::*};
+#[cfg(test)]
 use eframe::egui::FontId;
 use eframe::egui::RichText;
 use std::collections::{BTreeMap, BTreeSet};
-#[cfg(test)]
-use crate::ui::code::carets::{Op, apply_carets};
-pub(super) use crate::ui::code::{drag::*, fold::*, outline::*, refactor::*, spelling::*};
-pub(super) use crate::ui::code::text::{convert_indent, ide_word, trim_lines};
 
 #[derive(Clone)]
 pub struct CodeState {
@@ -262,10 +262,8 @@ impl Engine {
             });
         });
     }
-
 }
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/engine/code_extras/tests.rs"]
 mod tests;
-

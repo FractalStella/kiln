@@ -72,12 +72,7 @@ impl Engine {
             self.call("view3", json!([{"move_mode": move_mode}]), Rk::Quiet);
         }
         let mut wanted: nav::HostView = self.xf.nav.wanted();
-        if self.xf.nav.preview
-            && !self.xf.nav.cinematic
-            && self.xf.nav.look_through.is_empty()
-            && !self.playing
-            && !self.xf.mode2d
-        {
+        if self.xf.nav.preview && !self.xf.nav.cinematic && self.xf.nav.look_through.is_empty() && !self.playing && !self.xf.mode2d {
             if self.sel_class() == "Camera3D" {
                 wanted.pip = self.sel.clone();
             } else if let Some(path) = self.scene.as_ref().and_then(|s| first_camera(&s.tree)) {

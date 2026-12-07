@@ -83,7 +83,15 @@ impl Shell {
                                 self.switch_to(Some(m));
                             }
                         }
-                        if theme::icon_text_button(ui, "search", "Search  Ctrl K", false, "Jump to a module, a workspace or a command (Ctrl+K)").clicked() {
+                        if theme::icon_text_button(
+                            ui,
+                            "search",
+                            "Search  Ctrl K",
+                            false,
+                            "Jump to a module, a workspace or a command (Ctrl+K)",
+                        )
+                        .clicked()
+                        {
                             self.palette = Some(Palette::default());
                         }
                         if self.ws.current.is_some()
@@ -101,7 +109,15 @@ impl Shell {
                                 (d, a) => format!("{d} changed files, {a} commits not on the server yet. Click to commit, pull and push"),
                             };
                             if ui
-                                .add(egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 { theme::WARN } else { theme::BONE2 })).frame_when_inactive(false).min_size(vec2(0.0, 28.0)))
+                                .add(
+                                    egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 {
+                                        theme::WARN
+                                    } else {
+                                        theme::BONE2
+                                    }))
+                                    .frame_when_inactive(false)
+                                    .min_size(vec2(0.0, 28.0)),
+                                )
                                 .on_hover_text(tip)
                                 .clicked()
                                 && let Some(m) = suite::module("projects")
@@ -517,7 +533,8 @@ impl Shell {
                             });
                         }
                         if mine.is_some()
-                            && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER)).clicked()
+                            && crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove from group").color(crate::theme::DANGER))
+                                .clicked()
                         {
                             ops.push(tab_groups::TabOp::Leave(m.id.to_string()));
                             ui.close();

@@ -311,10 +311,7 @@ impl Rig2d {
                 let n = crate::rigasset::list().len();
                 tip(ui, &format!("Every clip is saved ({nclips} clips), at the size above. {n} rig asset(s) saved so far."));
             }
-            1 => tip(
-                ui,
-                "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres.",
-            ),
+            1 => tip(ui, "A zip with the sheet PNG, a JSON frame list and a Godot SpriteFrames .tres."),
             3 => self.gif_options(ui),
             5..=7 => self.video_options(ui, fmt.unwrap()),
             _ => {}

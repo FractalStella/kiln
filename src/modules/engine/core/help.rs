@@ -43,10 +43,7 @@ impl Engine {
             theme::segmented(
                 ui,
                 &mut self.xf.x.help_tab,
-                &[
-                    (0u8, "Controls", "Mouse and keys of the Stage"),
-                    (1, "Nodes", "Every node you can add, with a line about each"),
-                ],
+                &[(0u8, "Controls", "Mouse and keys of the Stage"), (1, "Nodes", "Every node you can add, with a line about each")],
             );
             ui.add_space(6.0);
             match self.xf.x.help_tab {

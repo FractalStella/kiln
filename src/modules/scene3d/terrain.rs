@@ -282,7 +282,10 @@ impl BuildTab {
         ui.horizontal_wrapped(|ui| {
             ui.label("hills");
             ui.add(crate::theme::drag_value(&mut self.lv.terrain.hills).speed(0.1).range(0.0..=200.0).suffix(" m"));
-            if crate::theme::btn(ui, "Make hills").on_hover_text("Replaces the heights with rolling hills (new pattern each time)").clicked() {
+            if crate::theme::btn(ui, "Make hills")
+                .on_hover_text("Replaces the heights with rolling hills (new pattern each time)")
+                .clicked()
+            {
                 let amp = self.lv.terrain.hills;
                 let seed = (self.lv.scatter.rnd_seed() * 1000.0) as u32;
                 let o = scene.obj_mut(id).unwrap();

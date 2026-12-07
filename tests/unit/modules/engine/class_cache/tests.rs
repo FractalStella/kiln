@@ -7,7 +7,8 @@ fn the_cache_lists_every_class_name_with_its_base_and_round_trips() {
     std::fs::create_dir_all(dir.join(".godot")).unwrap();
     std::fs::create_dir_all(dir.join("data")).unwrap();
     std::fs::write(dir.join("data/stats.gd"), "class_name EnemyStats\nextends Resource\n\n@export var hp := 3\n").unwrap();
-    std::fs::write(dir.join("boss_stats.gd"), "@tool\n@icon(\"res://boss.svg\")\nclass_name BossStats extends \"res://data/stats.gd\"\n").unwrap();
+    std::fs::write(dir.join("boss_stats.gd"), "@tool\n@icon(\"res://boss.svg\")\nclass_name BossStats extends \"res://data/stats.gd\"\n")
+        .unwrap();
     std::fs::write(dir.join("helper.gd"), "extends Node\n").unwrap();
     std::fs::write(dir.join(".godot/global_script_class_cache.cfg"), "list=[{\n\"base\": &\"Node\",\n\"class\": &\"Sharp\",\n\"icon\": \"\",\n\"is_abstract\": false,\n\"is_tool\": false,\n\"language\": &\"C#\",\n\"path\": \"res://Sharp.cs\"\n}]\n").unwrap();
     assert!(sync(&dir));

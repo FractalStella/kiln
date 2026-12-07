@@ -153,7 +153,12 @@ impl Code {
                 if let Some(p) = run::find_project(&root) {
                     a.push(p.display().to_string());
                 }
-                a.extend(["--logger".into(), "trx;LogFileName=kiln.trx".into(), "--results-directory".into(), results.display().to_string()]);
+                a.extend([
+                    "--logger".into(),
+                    "trx;LogFileName=kiln.trx".into(),
+                    "--results-directory".into(),
+                    results.display().to_string(),
+                ]);
                 a
             },
             dir: root,

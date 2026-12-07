@@ -146,9 +146,14 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
     }
     let file = game.join(".gitignore");
     let old = std::fs::read_to_string(&file).unwrap_or_default();
-    let have = |line: &str| old.lines().any(|l| l.trim().trim_start_matches('/') == line.trim_end_matches('/') || l.trim().trim_start_matches('/') == line);
+    let have = |line: &str| {
+        old.lines().any(|l| l.trim().trim_start_matches('/') == line.trim_end_matches('/') || l.trim().trim_start_matches('/') == line)
+    };
     let missing: Vec<&str> = KILN_IGNORED.iter().copied().filter(|l| !have(l)).collect();
-    untrack(game, &["addons", "kiln_samples", "kiln/builds.json", "kiln/thumbs", "kiln/web", "kiln/stage.json", "kiln/played", ".kiln_preview"]);
+    untrack(
+        game,
+        &["addons", "kiln_samples", "kiln/builds.json", "kiln/thumbs", "kiln/web", "kiln/stage.json", "kiln/played", ".kiln_preview"],
+    );
     if missing.is_empty() {
         return false;
     }
@@ -170,7 +175,12 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
 /// Takes folders that git already tracks out of the index (the files stay on disk), so ignoring them works for old projects too.
 fn untrack(game: &Path, folders: &[&str]) {
     for folder in folders {
-        let tracked = std::process::Command::new("git").arg("-C").arg(game).args(["ls-files", "--", folder]).output().is_ok_and(|o| !o.stdout.is_empty());
+        let tracked = std::process::Command::new("git")
+            .arg("-C")
+            .arg(game)
+            .args(["ls-files", "--", folder])
+            .output()
+            .is_ok_and(|o| !o.stdout.is_empty());
         if tracked {
             let _ = std::process::Command::new("git").arg("-C").arg(game).args(["rm", "-r", "-q", "--cached", "--", folder]).output();
         }

@@ -178,14 +178,11 @@ fn web_panel_screenshot() {
         st.root = a.clone();
         let c2 = ctx.clone();
         png(&rs, &ctx, (900, 1700), &Path::new(&dir).join(format!("{name}.png")), |ui| {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(
-                ui,
-                |ui| {
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        super::web::ui(ui, &mut st, &a, &c2);
-                    });
-                },
-            );
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    super::web::ui(ui, &mut st, &a, &c2);
+                });
+            });
         });
     }
     let _ = std::fs::remove_dir_all(&root);
@@ -263,12 +260,9 @@ fn graphics_page_screenshot() {
     let mut st = super::graphics::GfxUi::default();
     st.pick = Some(2);
     png(&rs, &ctx, (900, 760), &Path::new(&dir).join("graphics_page.png"), |ui| {
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(
-            ui,
-            |ui| {
-                super::graphics::ui(ui, &mut st, &a);
-            },
-        );
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+            super::graphics::ui(ui, &mut st, &a);
+        });
     });
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -296,14 +290,11 @@ fn other_panels_screenshots() {
         st.sub = sub;
         let aa = a.clone();
         png(&rs, &ctx, (1000, 760), &out.join(format!("{name}.png")), |ui| {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(
-                ui,
-                |ui| {
-                    egui::ScrollArea::vertical().show(ui, |ui| {
-                        super::projset::ui(ui, &mut st, &aa);
-                    });
-                },
-            );
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    super::projset::ui(ui, &mut st, &aa);
+                });
+            });
         });
     }
     for (name, tab) in [("hub_plugins", super::hub::HTab::Kits), ("hub_cast", super::hub::HTab::Cast), ("hub_fire", super::hub::HTab::Fire)]
@@ -344,17 +335,14 @@ fn other_panels_screenshots() {
     engine.xf.x.prof.stalls.push(super::profiler::Stall { at: 6.2, new: [0.0, 3.0, 1.0, 0.0, 2.0], frame_ms: 48.0 });
     engine.xf.x.prof.watches = vec!["position.x".into(), "velocity.length()".into()];
     png(&rs, &ctx, (1100, 560), &out.join("profiler.png"), |ui| {
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(10))).show(
-            ui,
-            |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    engine.profiler_panel(ui);
-                    ui.separator();
-                    let mut acts = vec![];
-                    engine.watches_panel(ui, &mut acts);
-                });
-            },
-        );
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(10))).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                engine.profiler_panel(ui);
+                ui.separator();
+                let mut acts = vec![];
+                engine.watches_panel(ui, &mut acts);
+            });
+        });
     });
     for (name, tab) in [("settings", 0u8), ("settings_features", 2u8), ("settings_keys", 1u8)] {
         let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
@@ -381,12 +369,9 @@ fn more_panels_screenshots() {
     let ctx = egui::Context::default();
     theme::apply(&ctx);
     let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| {
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(12))).show(
-            ui,
-            |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| f(ui));
-            },
-        );
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| f(ui));
+        });
     };
     let mut engine = engine_in(vec![a.clone()], Some(a.clone()), false);
     png(&rs, &ctx, (900, 420), &out.join("console.png"), |ui| {
@@ -491,12 +476,9 @@ fn site_screenshots() {
         engine.ui(ui, &mut cx);
     });
     let frame = |ui: &mut egui::Ui, f: &mut dyn FnMut(&mut egui::Ui)| {
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(24))).show(
-            ui,
-            |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| f(ui));
-            },
-        );
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(24))).show(ui, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| f(ui));
+        });
     };
     let mut gfx = super::graphics::GfxUi { pick: Some(3), ..Default::default() };
     let aa = a.clone();
@@ -561,12 +543,9 @@ fn site_screenshots() {
     }
     eng4.xf.x.prof.stalls.push(super::profiler::Stall { at: 8.0, new: [0.0, 2.0, 1.0, 0.0, 2.0], frame_ms: 41.0 });
     png(&rs, &ctx, (1100, 600), &out.join("engine_profiler.png"), |ui| {
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(14))).show(
-            ui,
-            |ui| {
-                eng4.profiler_panel(ui);
-            },
-        );
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(14))).show(ui, |ui| {
+            eng4.profiler_panel(ui);
+        });
     });
     let _ = std::fs::remove_dir_all(&root);
 }

@@ -465,7 +465,10 @@ impl BuildTab {
             {
                 choose = Some((active, 3));
             }
-            if crate::theme::btn(ui, "+ New slot").on_hover_text("A new material, given to the selected faces or the whole object").clicked() {
+            if crate::theme::btn(ui, "+ New slot")
+                .on_hover_text("A new material, given to the selected faces or the whole object")
+                .clicked()
+            {
                 let name = format!("material {}", scene.materials.len() + 1);
                 let m = scene.new_material(&name, None);
                 self.active_mat = Some(m);

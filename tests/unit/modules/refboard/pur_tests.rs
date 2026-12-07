@@ -85,7 +85,11 @@ CREATE TABLE items_drawings (id INTEGER PRIMARY KEY,strokes BLOB);",
     for id in 0..2 {
         conn.execute("INSERT INTO items_images VALUES (0,1.0,?1,0,?2,?3,0,1)", rusqlite::params![id, to_centre, full]).unwrap();
     }
-    conn.execute("INSERT INTO items_images VALUES (0,1.0,2,0,?1,?2,0,3)", rusqlite::params![to_centre, variant_rect_path(0.0, -10.0, 20.0, 10.0)]).unwrap();
+    conn.execute(
+        "INSERT INTO items_images VALUES (0,1.0,2,0,?1,?2,0,3)",
+        rusqlite::params![to_centre, variant_rect_path(0.0, -10.0, 20.0, 10.0)],
+    )
+    .unwrap();
     conn.execute(
         "INSERT INTO items_notes VALUES (NULL,3,?1,'','<html><head><style>p{margin:0}</style></head><body><p>Line &amp; one</p><p>Two</p></body></html>',0)",
         [variant_size(-1.0, -1.0)],

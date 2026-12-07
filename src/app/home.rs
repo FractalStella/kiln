@@ -605,9 +605,7 @@ impl Home {
                                     let b = Rect::from_min_size(pos2(x + cw - 44.0 + k as f32 * 22.0, y), vec2(20.0, 18.0));
                                     let hit =
                                         ui.interact(b, ui.scope_id().with(("shelf_move", *g, k)), egui::Sense::click()).on_hover_text(tip);
-                                    hit.widget_info(|| {
-                                        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}"))
-                                    });
+                                    hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}")));
                                     q.rect_filled(b, 4.0, if hit.hovered() { theme::INK3 } else { theme::INK2 });
                                     theme::glyph(&q, glyph, b.center(), theme::BONE2);
                                     if hit.clicked() {
@@ -814,7 +812,10 @@ impl Home {
                                         }
                                     }
                                 });
-                            if crate::theme::small(ui, crate::theme::danger("Remove")).on_hover_text("Forget this collection (the files stay)").clicked() {
+                            if crate::theme::small(ui, crate::theme::danger("Remove"))
+                                .on_hover_text("Forget this collection (the files stay)")
+                                .clicked()
+                            {
                                 acts.push(Act::RemoveCollection(cur));
                             }
                         }

@@ -902,12 +902,7 @@ fn without_fog(scene: &BuildScene) -> Option<BuildScene> {
         .objects
         .iter()
         .filter(|o| {
-            o.fog.is_some()
-                || o.cutter
-                || o.reference
-                || o.sprite.is_some()
-                || super::terrain::is_decal(o)
-                || super::entities::is_volume(o)
+            o.fog.is_some() || o.cutter || o.reference || o.sprite.is_some() || super::terrain::is_decal(o) || super::entities::is_volume(o)
         })
         .map(|o| o.id)
         .collect();

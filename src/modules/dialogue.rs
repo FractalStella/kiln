@@ -833,12 +833,7 @@ impl DialogueTab {
                 }
             },
             |ui| {
-                let r = crate::theme::primary_button(
-                    ui,
-                    "export",
-                    "Export",
-                    "Your story with the Godot addon, or a JSON file",
-                );
+                let r = crate::theme::primary_button(ui, "export", "Export", "Your story with the Godot addon, or a JSON file");
                 crate::theme::export_window(&r, |ui| {
                     if ui
                         .button("Game files (story + addon)…")
@@ -848,7 +843,9 @@ impl DialogueTab {
                         act = Some("export");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "JSON file (all conversations)…").on_hover_text("Kiln's own format, for other tools or a backup").clicked()
+                    if crate::theme::btn(ui, "JSON file (all conversations)…")
+                        .on_hover_text("Kiln's own format, for other tools or a backup")
+                        .clicked()
                     {
                         act = Some("json");
                         ui.close();
@@ -888,7 +885,8 @@ impl DialogueTab {
                     act = Some("play");
                 }
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked() {
+                    if crate::theme::btn(ui, "Import JSON…").on_hover_text("Adds the conversations of a Kiln dialogue JSON file").clicked()
+                    {
                         act = Some("import");
                         ui.close();
                     }
@@ -1562,13 +1560,18 @@ impl DialogueTab {
                         let shown = self.stage.shown;
                         let done = shown >= vis as f32;
                         let text = if done { self.stage.full.clone() } else { runner::type_prefix(&self.stage.full, shown as usize + 1) };
-                        let resp = ui.add(egui::Label::new(bbcode_job(&text, (ui.available_width() - 4.0).max(60.0))).sense(egui::Sense::click()));
+                        let resp =
+                            ui.add(egui::Label::new(bbcode_job(&text, (ui.available_width() - 4.0).max(60.0))).sense(egui::Sense::click()));
                         if resp.clicked() {
                             act = Some(1);
                         }
                         if self.stage.active && done && self.stage.choices.is_empty() {
                             let blink = (ctx.input(|i| i.time) * 2.0) as i64 % 2 == 0;
-                            ui.label(RichText::new(if blink { "▼  click, Space or Enter" } else { "    click, Space or Enter" }).size(11.0).color(DIM));
+                            ui.label(
+                                RichText::new(if blink { "▼  click, Space or Enter" } else { "    click, Space or Enter" })
+                                    .size(11.0)
+                                    .color(DIM),
+                            );
                             ctx.request_repaint_after(std::time::Duration::from_millis(500));
                         }
                     });
@@ -1585,7 +1588,17 @@ impl DialogueTab {
         if self.stage.active && !ctx.egui_wants_keyboard_input() {
             let (go, pick) = ctx.input(|i| {
                 let go = i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter);
-                let nums = [egui::Key::Num1, egui::Key::Num2, egui::Key::Num3, egui::Key::Num4, egui::Key::Num5, egui::Key::Num6, egui::Key::Num7, egui::Key::Num8, egui::Key::Num9];
+                let nums = [
+                    egui::Key::Num1,
+                    egui::Key::Num2,
+                    egui::Key::Num3,
+                    egui::Key::Num4,
+                    egui::Key::Num5,
+                    egui::Key::Num6,
+                    egui::Key::Num7,
+                    egui::Key::Num8,
+                    egui::Key::Num9,
+                ];
                 (go, nums.iter().position(|k| i.key_pressed(*k)))
             });
             if let Some(n) = pick.filter(|n| *n < self.stage.choices.len()) {
@@ -1686,16 +1699,46 @@ impl DialogueTab {
         let mut run: Option<u8> = None;
         let nodes: usize = self.d.graphs.iter().map(|g| g.nodes.len()).sum();
         let ports: usize = self.d.characters.iter().map(|c| c.portraits.iter().filter(|p| p.tex.is_some()).count()).sum();
-        egui::Window::new("Export the dialogue").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-            ui.label(format!("{} conversations - {} nodes - {} characters - {} portraits", self.d.graphs.len(), nodes, self.d.characters.len(), ports));
-            ui.horizontal(|ui| { ui.label("file name"); ui.text_edit_singleline(name); });
-            {
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Kiln writes these into the game folder:");
-            ui.label(RichText::new("addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png").monospace().small());
-            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.");
-            }
-            ui.horizontal(|ui| { if ui.add(egui::Button::new("Export…").fill(ACTION_FILL)).clicked() { run = Some(1); } if crate::theme::btn(ui, "Save .zip…").clicked() { run = Some(2); } });
-        });
+        egui::Window::new("Export the dialogue")
+            .open(&mut open)
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.label(format!(
+                    "{} conversations - {} nodes - {} characters - {} portraits",
+                    self.d.graphs.len(),
+                    nodes,
+                    self.d.characters.len(),
+                    ports
+                ));
+                ui.horizontal(|ui| {
+                    ui.label("file name");
+                    ui.text_edit_singleline(name);
+                });
+                {
+                    crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Kiln writes these into the game folder:");
+                    ui.label(
+                        RichText::new(
+                            "addons/kiln_dialogue/   <- the parser addon\ndialogue/<name>.kdlg    <- your story\ndialogue/portraits/*.png",
+                        )
+                        .monospace()
+                        .small(),
+                    );
+                    crate::forge_ui::callout(
+                        ui,
+                        crate::forge_ui::Tone::Teal,
+                        "Turn on \"KILN Dialogue\" in Forge, under Settings, Plugins. See addons/kiln_dialogue/README.md.",
+                    );
+                }
+                ui.horizontal(|ui| {
+                    if ui.add(egui::Button::new("Export…").fill(ACTION_FILL)).clicked() {
+                        run = Some(1);
+                    }
+                    if crate::theme::btn(ui, "Save .zip…").clicked() {
+                        run = Some(2);
+                    }
+                });
+            });
         let nm = addon::slug(name);
         if !open {
             self.export = None;

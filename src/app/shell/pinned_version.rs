@@ -30,8 +30,20 @@ fn choice(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, title: &str, s
     p.rect_stroke(rect, 8.0, egui::Stroke::new(1.0, theme::a(tint, if on { 110 } else { 40 })), egui::StrokeKind::Inside);
     p.rect_filled(egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 6.0), egui::vec2(4.0, rect.height() - 12.0)), 2.0, tint);
     theme::glyph(p, glyph_id, egui::pos2(rect.left() + 28.0, rect.center().y), if on { tint } else { theme::a(tint, 80) });
-    p.text(egui::pos2(rect.left() + 50.0, rect.center().y - 9.0), egui::Align2::LEFT_CENTER, title, egui::FontId::new(13.0, theme::semibold()), theme::BONE);
-    p.text(egui::pos2(rect.left() + 50.0, rect.center().y + 9.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(12.0), theme::BONE3);
+    p.text(
+        egui::pos2(rect.left() + 50.0, rect.center().y - 9.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::new(13.0, theme::semibold()),
+        theme::BONE,
+    );
+    p.text(
+        egui::pos2(rect.left() + 50.0, rect.center().y + 9.0),
+        egui::Align2::LEFT_CENTER,
+        sub,
+        egui::FontId::proportional(12.0),
+        theme::BONE3,
+    );
     resp
 }
 
@@ -140,7 +152,10 @@ impl Shell {
             if let Some(rx) = &self.projects_ui.old_kiln {
                 match rx.try_recv() {
                     Ok(Ok(())) => {
-                        notify(Level::Success, format!("Kiln {pinned} is opening this project. It was closed here so the two do not save over each other"));
+                        notify(
+                            Level::Success,
+                            format!("Kiln {pinned} is opening this project. It was closed here so the two do not save over each other"),
+                        );
                         self.projects_ui.old_kiln = None;
                         leave = true;
                     }
@@ -159,17 +174,38 @@ impl Shell {
                     ui.painter().circle_filled(r.center(), 17.0, theme::a(theme::WARN, 36));
                     theme::glyph(ui.painter(), "help", r.center(), theme::WARN);
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new(format!("This project was made with Kiln {pinned}")).size(16.0).strong().color(theme::BONE));
-                        ui.label(egui::RichText::new(format!("You have Kiln {now}. Mixing versions can break things.")).size(12.0).color(theme::WARN));
+                        ui.label(
+                            egui::RichText::new(format!("This project was made with Kiln {pinned}")).size(16.0).strong().color(theme::BONE),
+                        );
+                        ui.label(
+                            egui::RichText::new(format!("You have Kiln {now}. Mixing versions can break things."))
+                                .size(12.0)
+                                .color(theme::WARN),
+                        );
                     });
                 });
                 ui.add_space(10.0);
                 let green = egui::Color32::from_rgb(110, 205, 130);
                 let blue = egui::Color32::from_rgb(125, 170, 255);
                 theme::enabled_group(ui, !busy && !opening, if opening { "Getting the older Kiln" } else { "Making the backup" }, |ui| {
-                    save_copy = choice(ui, "export", green, &format!("Back it up, then use {now}"), "Recommended: a copy is saved next to the project").clicked();
-                    run_old = choice(ui, "open", blue, &format!("Open it in Kiln {pinned}"), "Gets that version once and opens the project there, apart from this one").clicked();
-                    keep |= choice(ui, "play", theme::WARN, &format!("Use {now} without a backup"), "Fast, but there is no way back").clicked();
+                    save_copy = choice(
+                        ui,
+                        "export",
+                        green,
+                        &format!("Back it up, then use {now}"),
+                        "Recommended: a copy is saved next to the project",
+                    )
+                    .clicked();
+                    run_old = choice(
+                        ui,
+                        "open",
+                        blue,
+                        &format!("Open it in Kiln {pinned}"),
+                        "Gets that version once and opens the project there, apart from this one",
+                    )
+                    .clicked();
+                    keep |=
+                        choice(ui, "play", theme::WARN, &format!("Use {now} without a backup"), "Fast, but there is no way back").clicked();
                     leave |= choice(ui, "close", theme::DANGER, "Close the project", "Leave it as it is").clicked();
                 });
                 ui.horizontal(|ui| {

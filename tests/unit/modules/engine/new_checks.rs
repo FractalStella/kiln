@@ -30,7 +30,8 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
     std::fs::write(project.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"samples\"\n").unwrap();
     let all = super::hub::KITS.iter().map(|k| k.0).collect();
     super::hub::install_kits(&project, &all).unwrap();
-    let mut script = "extends SceneTree\n\nfunc _initialize() -> void:\n\t_run()\n\nfunc _run() -> void:\n\tawait process_frame\n".to_string();
+    let mut script =
+        "extends SceneTree\n\nfunc _initialize() -> void:\n\t_run()\n\nfunc _run() -> void:\n\tawait process_frame\n".to_string();
     for kit in super::hub::KITS {
         script += &format!(
             "\tvar s_{0}: PackedScene = load(\"res://kiln_samples/{0}/sample.tscn\")\n\tvar n_{0} := s_{0}.instantiate()\n\troot.add_child(n_{0})\n\tif n_{0}.get_script() == null or not n_{0}.get_script().can_instantiate():\n\t\tprint(\"SAMPLEFAIL {0}\")\n",
@@ -38,7 +39,22 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
         );
         if matches!(
             kit.0,
-            "save" | "time" | "relations" | "achievements" | "text" | "i18n" | "gacha" | "graphics" | "report" | "mods" | "hub" | "battle" | "online" | "vn" | "maps" | "cutscene"
+            "save"
+                | "time"
+                | "relations"
+                | "achievements"
+                | "text"
+                | "i18n"
+                | "gacha"
+                | "graphics"
+                | "report"
+                | "mods"
+                | "hub"
+                | "battle"
+                | "online"
+                | "vn"
+                | "maps"
+                | "cutscene"
         ) {
             script += &format!("\tn_{0}._try()\n\tawait process_frame\n\tprint(\"SAMPLERAN {0}: \", n_{0}._result.text)\n", kit.0);
         }
@@ -52,7 +68,10 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
     };
     run(&["--import"]);
     let out = run(&["--script", "res://check.gd"]);
-    assert!(out.contains("SAMPLEDONE") && !out.contains("SAMPLEFAIL") && !out.contains("SCRIPT ERROR") && !out.contains("Parse Error"), "{out}");
+    assert!(
+        out.contains("SAMPLEDONE") && !out.contains("SAMPLEFAIL") && !out.contains("SCRIPT ERROR") && !out.contains("Parse Error"),
+        "{out}"
+    );
     println!("{}", out.lines().filter(|l| l.starts_with("SAMPLERAN")).collect::<Vec<_>>().join("\n"));
     let _ = std::fs::remove_dir_all(project);
 }

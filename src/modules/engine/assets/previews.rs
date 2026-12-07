@@ -10,7 +10,11 @@ enum State<T> {
     Ready(Option<T>),
 }
 
-fn cached<T: Clone + Send + Sync + 'static>(ctx: &egui::Context, id: egui::Id, make: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+fn cached<T: Clone + Send + Sync + 'static>(
+    ctx: &egui::Context,
+    id: egui::Id,
+    make: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
     match ctx.data(|d| d.get_temp::<State<T>>(id)) {
         Some(State::Ready(value)) => return value,
         Some(State::Pending(slot)) => {
@@ -68,8 +72,9 @@ pub(super) fn waveform(ctx: &egui::Context, path: &Path) -> Option<Vec<f32>> {
         }
         const BARS: usize = 48;
         let step = (samples.len() / BARS).max(1);
-        let mut bars: Vec<f32> =
-            (0..BARS).map(|i| samples[(i * step).min(samples.len())..((i + 1) * step).min(samples.len())].iter().fold(0.0f32, |m, s| m.max(s.abs()))).collect();
+        let mut bars: Vec<f32> = (0..BARS)
+            .map(|i| samples[(i * step).min(samples.len())..((i + 1) * step).min(samples.len())].iter().fold(0.0f32, |m, s| m.max(s.abs())))
+            .collect();
         let top = bars.iter().cloned().fold(0.0f32, f32::max).max(0.0001);
         for b in &mut bars {
             *b = (*b / top).clamp(0.04, 1.0);
@@ -148,7 +153,12 @@ pub(super) fn paint_tile(ctx: &egui::Context, painter: &egui::Painter, area: Rec
             painter.rect_filled(area, 4.0, crate::theme::INK0);
             let inner = area.shrink(6.0);
             let scale = (inner.width() / size.x).min(inner.height() / size.y);
-            painter.image(id, Rect::from_center_size(area.center(), size * scale), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), colour);
+            painter.image(
+                id,
+                Rect::from_center_size(area.center(), size * scale),
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                colour,
+            );
             return true;
         }
     }
@@ -170,7 +180,12 @@ pub(super) fn hover(ui: &mut egui::Ui, path: &Path, colour: Color32) -> bool {
             let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
             ui.painter().rect_filled(rect, 4.0, crate::theme::INK0);
             let scale = ((rect.width() - 10.0) / s.x).min((rect.height() - 10.0) / s.y);
-            ui.painter().image(id, Rect::from_center_size(rect.center(), s * scale), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), colour);
+            ui.painter().image(
+                id,
+                Rect::from_center_size(rect.center(), s * scale),
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                colour,
+            );
             return true;
         }
     }

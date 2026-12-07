@@ -180,7 +180,9 @@ impl Engine {
                                 self.xf.poll_at = None;
                                 ui.close();
                             }
-                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER)).clicked() {
+                            if crate::theme::btn_any(ui, eframe::egui::RichText::new("Remove this frame").color(crate::theme::DANGER))
+                                .clicked()
+                            {
                                 send(acts, "frame_del", json!(index));
                                 self.xf.poll_at = None;
                                 ui.close();
@@ -189,8 +191,7 @@ impl Engine {
                     }
                     if !cells.is_empty() {
                         let (rect, response) = ui.allocate_exact_size(vec2(CELL, CELL + 14.0), Sense::click());
-                        response
-                            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a frame to {name}")));
+                        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a frame to {name}")));
                         ui.painter().rect_stroke(
                             rect,
                             6.0,

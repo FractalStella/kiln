@@ -77,7 +77,12 @@ pub(super) fn not_for_games(class: &str) -> bool {
         || class.starts_with("GridMapEditor")
         || matches!(
             class,
-            "MissingNode" | "InstancePlaceholder" | "FileSystemDock" | "ScriptCreateDialog" | "OpenXRBindingModifierEditor" | "OpenXRInteractionProfileEditorBase"
+            "MissingNode"
+                | "InstancePlaceholder"
+                | "FileSystemDock"
+                | "ScriptCreateDialog"
+                | "OpenXRBindingModifierEditor"
+                | "OpenXRInteractionProfileEditorBase"
         )
 }
 
@@ -203,7 +208,10 @@ pub(super) fn window(
                 if !customs.is_empty() {
                     theme::section(ui, "From add-ons");
                     for custom in customs {
-                        if crate::theme::btn_any(ui, &custom.name).on_hover_text(format!("{} with {}", custom.base, custom.script)).clicked() {
+                        if crate::theme::btn_any(ui, &custom.name)
+                            .on_hover_text(format!("{} with {}", custom.base, custom.script))
+                            .clicked()
+                        {
                             acts.push(Act::Call("add_custom", json!([parent, custom.base, custom.script, custom.name]), Rk::Mut));
                             close = true;
                         }

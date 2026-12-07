@@ -200,7 +200,9 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
     match name.to_ascii_lowercase().as_str() {
         "scenes" | "levels" | "rooms" | "stages" => "PackedScene",
         "maps" | "tilemaps" | "tiles" | "tilesets" => "TileMapLayer",
-        "layers" | "sheets" | "atlases" | "art" | "images" | "pictures" | "graphics" | "gfx" | "textures" | "backgrounds" | "cg" => "ImageTexture",
+        "layers" | "sheets" | "atlases" | "art" | "images" | "pictures" | "graphics" | "gfx" | "textures" | "backgrounds" | "cg" => {
+            "ImageTexture"
+        }
         "sprites" => "Sprite2D",
         "models" | "meshes" | "3d" | "props" => "MeshInstance3D",
         "audio" | "sounds" | "sound" | "sfx" | "music" | "voices" | "voice" => "AudioStreamPlayer",
@@ -216,7 +218,9 @@ pub(super) fn auto_icon(name: &str) -> &'static str {
         "worlds" | "environments" | "skies" => "Environment",
         "rigs" | "skeletons" => "Skeleton3D",
         "data" | "config" | "saves" => "Key",
-        "tools" | "utils" | "kiln_kit" | "kiln" | "kiln_samples" | "addons" | "plugins" | "builds" | "export" | "exports" | "templates" => "Tools",
+        "tools" | "utils" | "kiln_kit" | "kiln" | "kiln_samples" | "addons" | "plugins" | "builds" | "export" | "exports" | "templates" => {
+            "Tools"
+        }
         "dialogue" | "dialog" | "dialogues" | "story" | "stories" | "cutscenes" | "cinematics" | "videos" | "movies" => "PackedScene",
         "portraits" | "faces" | "avatars" => "CharacterBody2D",
         "poses" | "rig" | "bones" => "Skeleton3D",

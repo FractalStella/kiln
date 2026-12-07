@@ -10,7 +10,8 @@ pub(super) fn friendly(name: &str) -> String {
         .filter(|w| !w.is_empty())
         .map(|w| match w.to_ascii_lowercase().as_str() {
             "db" => "dB".to_string(),
-            "id" | "fps" | "uv" | "uv2" | "hdr" | "url" | "lod" | "aabb" | "gi" | "ssao" | "ssr" | "ssil" | "sdfgi" | "fov" | "msaa" | "fxaa" | "taa" | "dof" | "ui" | "h" | "v" => w.to_ascii_uppercase(),
+            "id" | "fps" | "uv" | "uv2" | "hdr" | "url" | "lod" | "aabb" | "gi" | "ssao" | "ssr" | "ssil" | "sdfgi" | "fov" | "msaa"
+            | "fxaa" | "taa" | "dof" | "ui" | "h" | "v" => w.to_ascii_uppercase(),
             "2d" | "3d" => w.to_ascii_uppercase(),
             _ => w.to_string(),
         })
@@ -54,7 +55,13 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
     let painter = ui.painter();
     painter.rect_filled(rect, 2.0, theme::INK1);
     kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::BONE2);
-    painter.text(rect.left_center() + vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, title, egui::FontId::new(12.0, theme::semibold()), theme::BONE2);
+    painter.text(
+        rect.left_center() + vec2(28.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        title,
+        egui::FontId::new(12.0, theme::semibold()),
+        theme::BONE2,
+    );
     ui.add_space(4.0);
     egui::Frame::NONE.inner_margin(egui::Margin { left: 8, right: 0, top: 0, bottom: 2 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
@@ -83,7 +90,13 @@ impl Engine {
             }
             None => {
                 p.rect_stroke(tile, 4.0, egui::Stroke::new(1.0, tint.gamma_multiply(0.6)), egui::StrokeKind::Inside);
-                p.text(tile.center(), egui::Align2::CENTER_CENTER, ext.to_uppercase().chars().take(3).collect::<String>(), egui::FontId::new(11.0, theme::semibold()), tint);
+                p.text(
+                    tile.center(),
+                    egui::Align2::CENTER_CENTER,
+                    ext.to_uppercase().chars().take(3).collect::<String>(),
+                    egui::FontId::new(11.0, theme::semibold()),
+                    tint,
+                );
             }
         }
     }
@@ -130,7 +143,9 @@ impl Engine {
                     .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_width(room);
                         ui.add(
-                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(12.0)).truncate().sense(egui::Sense::click()),
+                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(12.0))
+                                .truncate()
+                                .sense(egui::Sense::click()),
                         )
                     })
                     .inner;
@@ -146,7 +161,9 @@ impl Engine {
                         ui.close();
                     }
                     let clip: Option<(i64, String)> = ui.data(|d| d.get_temp(clip_id));
-                    if item.t != 24 && ui.add_enabled(clip.as_ref().is_some_and(|c| c.0 == item.t), egui::Button::new("Paste Value")).clicked() {
+                    if item.t != 24
+                        && ui.add_enabled(clip.as_ref().is_some_and(|c| c.0 == item.t), egui::Button::new("Paste Value")).clicked()
+                    {
                         if let Some((_, value)) = clip {
                             acts.push(Act::SetProp(item.n.clone(), value));
                         }
@@ -175,7 +192,13 @@ impl Engine {
                     if linked || hit.hovered() {
                         ui.painter().rect_filled(spot, 4.0, if linked { theme::EMBER.gamma_multiply(0.25) } else { theme::INK3 });
                     }
-                    ui.painter().text(spot.center(), egui::Align2::CENTER_CENTER, "⇔", egui::FontId::proportional(12.0), if linked { theme::EMBER_HI } else { theme::BONE3 });
+                    ui.painter().text(
+                        spot.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "⇔",
+                        egui::FontId::proportional(12.0),
+                        if linked { theme::EMBER_HI } else { theme::BONE3 },
+                    );
                     if hit
                         .on_hover_text(if linked {
                             "Linked: all sizes change together. Click to unlink"
@@ -200,11 +223,18 @@ impl Engine {
         let key_slot = |ui: &mut egui::Ui, acts: &mut Vec<Act>| {
             if keyable
                 && ui
-                    .add_sized([24.0, 24.0], egui::Button::new(RichText::new("◆").size(11.0).color(theme::EMBER_HI)).min_size(vec2(24.0, 24.0)))
+                    .add_sized(
+                        [24.0, 24.0],
+                        egui::Button::new(RichText::new("◆").size(11.0).color(theme::EMBER_HI)).min_size(vec2(24.0, 24.0)),
+                    )
                     .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
                     .clicked()
             {
-                acts.push(Act::Call("anim_key", json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]), Rk::Toast));
+                acts.push(Act::Call(
+                    "anim_key",
+                    json!([self.anim_for.clone(), self.anim_cur.clone(), self.sel.clone(), item.n.clone(), self.anim_time]),
+                    Rk::Toast,
+                ));
                 acts.push(Act::Call("anims", json!([self.anim_for.clone()]), Rk::Anims));
             }
         };
@@ -233,7 +263,10 @@ impl Engine {
         } else {
             theme::row(ui, |ui| {
                 name_column(ui, label_width, acts);
-                let value_width = (ui.available_width().min(edge - ui.cursor().left()) - if changed { 34.0 } else { 2.0 } - if keyable { 28.0 } else { 0.0 }).max(40.0);
+                let value_width = (ui.available_width().min(edge - ui.cursor().left())
+                    - if changed { 34.0 } else { 2.0 }
+                    - if keyable { 28.0 } else { 0.0 })
+                .max(40.0);
                 let area = egui::Rect::from_min_size(ui.cursor().min, vec2(value_width, theme::ROW_H));
                 let mut child =
                     ui.new_child(egui::UiBuilder::new().max_rect(area).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -290,12 +323,18 @@ impl Engine {
                 let file_fits = |path: &str| -> bool {
                     let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
                     let wanted = super::panels::class_exts(&item.hs);
-                    path.starts_with("res://") && (wanted.contains(&ext.as_str()) || ext == "tres" || ext == "res" || (wanted.is_empty() && ext != "gd"))
+                    path.starts_with("res://")
+                        && (wanted.contains(&ext.as_str()) || ext == "tres" || ext == "res" || (wanted.is_empty() && ext != "gd"))
                 };
                 let hovering = (takes_file && spot.dnd_hover_payload::<String>().is_some_and(|p| file_fits(&p)))
                     || (takes_node && spot.dnd_hover_payload::<super::types::NodeDrop>().is_some());
                 if hovering {
-                    ui.painter().rect_stroke(spot.rect.expand(1.0), 3.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside);
+                    ui.painter().rect_stroke(
+                        spot.rect.expand(1.0),
+                        3.0,
+                        egui::Stroke::new(1.5, theme::EMBER_HI),
+                        egui::StrokeKind::Outside,
+                    );
                 }
                 if takes_file
                     && let Some(dropped) = spot.dnd_release_payload::<String>()
@@ -304,7 +343,11 @@ impl Engine {
                     acts.push(Act::SetProp(item.n.clone(), dropped.to_string()));
                 }
                 if takes_node && let Some(dropped) = spot.dnd_release_payload::<super::types::NodeDrop>() {
-                    let target = if item.t == 22 && !dropped.path.starts_with('%') { super::panels::relative_path(&self.sel, &dropped.path) } else { dropped.path.clone() };
+                    let target = if item.t == 22 && !dropped.path.starts_with('%') {
+                        super::panels::relative_path(&self.sel, &dropped.path)
+                    } else {
+                        dropped.path.clone()
+                    };
                     if !(item.t == 24 && target.starts_with('%')) {
                         acts.push(Act::SetProp(item.n.clone(), target));
                     }
@@ -332,9 +375,11 @@ impl Engine {
             Out::Toggle => {}
             Out::Tool => acts.push(Act::Call("tool_button", json!([self.sel.clone(), self.sub.clone(), item.n.clone()]), Rk::Mut)),
             Out::Clear => acts.push(Act::SetProp(item.n.clone(), String::new())),
-            Out::NewRes(class) => {
-                acts.push(Act::Call("newres", json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(&class)]), Rk::Mut))
-            }
+            Out::NewRes(class) => acts.push(Act::Call(
+                "newres",
+                json!([self.sel.clone(), self.sub.clone(), item.n.clone(), self.newres_arg(&class)]),
+                Rk::Mut,
+            )),
             Out::None => {}
         }
     }
@@ -441,7 +486,10 @@ impl Engine {
                     let gid = egui::Id::unique(("inline_group", &key, &group));
                     let open = ui
                         .scope_builder(
-                            egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(egui::pos2(left + 12.0, ui.cursor().top()), egui::pos2(edge, ui.cursor().top() + 26.0))),
+                            egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(
+                                egui::pos2(left + 12.0, ui.cursor().top()),
+                                egui::pos2(edge, ui.cursor().top() + 26.0),
+                            )),
                             |ui| super::inspector_pages::group_head(ui, gid, &group, false),
                         )
                         .inner;
@@ -460,9 +508,12 @@ impl Engine {
                 theme::row(ui, |ui| {
                     ui.add_space(12.0);
                     let (cell, _) = ui.allocate_exact_size(vec2(label_width, theme::ROW_H), egui::Sense::hover());
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-                        ui.add(egui::Label::new(RichText::new(shown_name(ui, &value.n)).size(12.0).color(theme::BONE2)).truncate());
-                    });
+                    ui.scope_builder(
+                        egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::left_to_right(egui::Align::Center)),
+                        |ui| {
+                            ui.add(egui::Label::new(RichText::new(shown_name(ui, &value.n)).size(12.0).color(theme::BONE2)).truncate());
+                        },
+                    );
                     let value_width = (edge - ui.cursor().left()).max(40.0);
                     let salt = format!("inline {key} {index}");
                     let mut no_classes = None;
@@ -491,9 +542,7 @@ impl Engine {
             }
         });
         let bottom = ui.cursor().top();
-        ui.painter().line_segment(
-            [egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)],
-            egui::Stroke::new(1.0, theme::LINE),
-        );
+        ui.painter()
+            .line_segment([egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)], egui::Stroke::new(1.0, theme::LINE));
     }
 }

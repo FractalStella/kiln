@@ -789,7 +789,8 @@ impl Tab for Playtest {
                 });
                 let r = theme::quiet_button(ui, "Export", "Every report as Markdown or CSV");
                 theme::export_window(&r, |ui| {
-                    if crate::theme::btn(ui, "Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked() {
+                    if crate::theme::btn(ui, "Markdown (.md)…").on_hover_text("A readable list, for a wiki or an issue tracker").clicked()
+                    {
                         self.todo.push("md");
                         ui.close();
                     }

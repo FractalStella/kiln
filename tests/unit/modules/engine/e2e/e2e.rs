@@ -841,7 +841,8 @@ fn e2e_a_class_name_added_after_opening_the_project_works_in_the_game() {
     station(&mut h, STAGE);
     until(&mut h, 60, "host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     std::fs::write(proj.join("enemy_stats.gd"), "class_name EnemyStats\nextends Resource\n\n@export var hp: int = 3\n").unwrap();
-    std::fs::write(proj.join("hello.gd"), "extends Node2D\n\nfunc _ready() -> void:\n\tprint(\"KILN_STATS \", EnemyStats.new().hp)\n").unwrap();
+    std::fs::write(proj.join("hello.gd"), "extends Node2D\n\nfunc _ready() -> void:\n\tprint(\"KILN_STATS \", EnemyStats.new().hp)\n")
+        .unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), scene_with_script("hello.gd")).unwrap();
     h.state_mut().eng.scan_project_classes();
     click(&mut h, "Play");
@@ -5507,7 +5508,8 @@ fn e2e_save_branch_as_scene_puts_an_instance_of_it_back() {
         let t = std::fs::read_to_string(proj.join("level.tscn")).unwrap_or_default();
         proj.join("enemy.tscn").is_file()
             && t.contains("path=\"res://enemy.tscn\"")
-            && t.lines().any(|l| l.starts_with("[node name=\"Enemy\"") && l.contains("parent=\".\"") && l.contains(" instance=ExtResource("))
+            && t.lines()
+                .any(|l| l.starts_with("[node name=\"Enemy\"") && l.contains("parent=\".\"") && l.contains(" instance=ExtResource("))
             && !t.contains("name=\"Body\"")
     });
 }
@@ -5528,7 +5530,9 @@ fn e2e_play_saves_the_open_scene_first() {
     until(&mut h, 30, "the scene is changed", |h| h.state().eng.scene.as_ref().is_some_and(|s| s.dirty));
     h.state_mut().eng.play(None);
     let file = proj.join(main.trim_start_matches("res://"));
-    until(&mut h, 30, "the change is on disk before the game starts", |_| std::fs::read_to_string(&file).unwrap_or_default().contains("SavedBeforePlay"));
+    until(&mut h, 30, "the change is on disk before the game starts", |_| {
+        std::fs::read_to_string(&file).unwrap_or_default().contains("SavedBeforePlay")
+    });
     until(&mut h, 60, "the game runs", |h| h.state().eng.playing);
     h.state_mut().eng.stop();
 }
@@ -6599,7 +6603,8 @@ fn e2e_inspector_review_every_node() {
         wait_frames(&mut h, 2);
         let props = h.state().eng.props.clone();
         let sections = h.state().eng.property_sections(&props, "");
-        let listing: String = props.iter().map(|p| format!("{} t={} h={} hs={} s={} group={} cat={}\n", p.n, p.t, p.h, p.hs, p.s, p.group, p.cat)).collect();
+        let listing: String =
+            props.iter().map(|p| format!("{} t={} h={} hs={} s={} group={} cat={}\n", p.n, p.t, p.h, p.hs, p.s, p.group, p.cat)).collect();
         std::fs::write(PathBuf::from(&dir).join(format!("insp_{class}.txt")), listing).unwrap();
         for section in &sections {
             for (group, _) in &section.2 {

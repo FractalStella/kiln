@@ -75,7 +75,9 @@ fn swap_links(holder: &mut Value, numbers: &Numbers) -> bool {
     let Some(links) = holder.get_mut("links").and_then(Value::as_object_mut) else { return false };
     let mut changed = false;
     for (key, value) in links.iter_mut() {
-        let is_picture = crate::godot_props::LINKS.iter().any(|l| matches!(l.kind, crate::godot_props::LK::Tex) && crate::godot_props::link_key(l) == *key);
+        let is_picture = crate::godot_props::LINKS
+            .iter()
+            .any(|l| matches!(l.kind, crate::godot_props::LK::Tex) && crate::godot_props::link_key(l) == *key);
         if !is_picture {
             continue;
         }

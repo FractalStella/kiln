@@ -364,7 +364,11 @@ impl Rig2d {
             self.paste_keys_cmd();
             ui.close();
         }
-        if ui.add_enabled(any, egui::Button::new(crate::theme::danger("Delete  (Del)"))).on_disabled_hover_text("Select keys first").clicked() {
+        if ui
+            .add_enabled(any, egui::Button::new(crate::theme::danger("Delete  (Del)")))
+            .on_disabled_hover_text("Select keys first")
+            .clicked()
+        {
             self.delete_key();
             ui.close();
         }

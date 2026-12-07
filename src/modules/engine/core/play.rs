@@ -5,7 +5,10 @@ impl Engine {
         if self.play_import.is_some() {
             return;
         }
-        if !self.playing && self.host.as_ref().is_some_and(|h| h.is_ready()) && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://")) {
+        if !self.playing
+            && self.host.as_ref().is_some_and(|h| h.is_ready())
+            && self.scene.as_ref().is_some_and(|s| s.dirty && s.path.starts_with("res://"))
+        {
             self.call("save", json!([]), Rk::SavedPlay(path));
             return;
         }

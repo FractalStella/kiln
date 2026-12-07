@@ -133,7 +133,8 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
     let sharp = crate::csharp::is_csharp_project(project);
     f::slab(ui, "Export to your computer", "", "export", |ui| {
         crate::theme::enabled_group(ui, !st.busy(), "An export is running", |ui| {
-            let titles: Vec<String> = TARGETS.iter().map(|t| if st.picked.contains(&t.0) { format!("✔  {}", t.1) } else { t.1.to_string() }).collect();
+            let titles: Vec<String> =
+                TARGETS.iter().map(|t| if st.picked.contains(&t.0) { format!("✔  {}", t.1) } else { t.1.to_string() }).collect();
             let items: Vec<Brick> = TARGETS
                 .iter()
                 .enumerate()

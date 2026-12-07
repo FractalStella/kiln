@@ -150,7 +150,10 @@ impl NodesTab {
         theme::section(ui, "Animated image or video");
         ui.horizontal_wrapped(|ui| {
             for f in Format::ALL.into_iter().filter(|f| animenc::video_available(*f)) {
-                if crate::theme::btn_any(ui, format!("{}…", f.label())).on_hover_text("One loop, transparent where the format allows").clicked() {
+                if crate::theme::btn_any(ui, format!("{}…", f.label()))
+                    .on_hover_text("One loop, transparent where the format allows")
+                    .clicked()
+                {
                     if let Some(m) =
                         animenc::save_texture_anim(&self.gpu, &s, g, &n, self.flip.frame_px, self.out_fps, self.flip.duration, f)
                     {
@@ -161,7 +164,9 @@ impl NodesTab {
             }
         });
         theme::section(ui, "Engine");
-        if crate::theme::btn_any(ui, format!("{} shader…", "Godot")).on_hover_text("The animation as a shader for your game engine").clicked()
+        if crate::theme::btn_any(ui, format!("{} shader…", "Godot"))
+            .on_hover_text("The animation as a shader for your game engine")
+            .clicked()
         {
             match g.godot_shader(&name) {
                 Some(sh) => {
@@ -195,7 +200,8 @@ impl NodesTab {
             let ptr =
                 ui.ctx().layer_transform_from_global(ui.layer_id()).and_then(|tr| ui.input(|i| i.pointer.latest_pos()).map(|p| tr * p));
             let same = |p: Pos2| p;
-            let rects: Vec<(u32, Rect)> = g.nodes.iter().map(|n| (n.id, Rect::from_min_size(pos2(n.x, n.y), vec2(NODE_W, node_h(g, n.id))))).collect();
+            let rects: Vec<(u32, Rect)> =
+                g.nodes.iter().map(|n| (n.id, Rect::from_min_size(pos2(n.x, n.y), vec2(NODE_W, node_h(g, n.id))))).collect();
             let rect_of = |id: u32| rects.iter().find(|r| r.0 == id).map(|r| r.1);
             let mut wires: Vec<Wire> = vec![];
             for n in &g.nodes {
@@ -237,10 +243,7 @@ impl NodesTab {
                 ui.painter().rect_stroke(
                     r,
                     3.0,
-                    Stroke::new(
-                        if lit { 3.0 } else { 1.5 },
-                        if lit { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) },
-                    ),
+                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) }),
                     egui::StrokeKind::Outside,
                 );
                 ui.painter().text(
@@ -470,7 +473,8 @@ impl NodesTab {
                 }
             }
             let area = ui.clip_rect();
-            let kit = nodekit::interact(ui, ("tex_nodes", self.sel_tex), area, &mut g.layout, &mut self.picks, &wires, &rects, &same, &same);
+            let kit =
+                nodekit::interact(ui, ("tex_nodes", self.sel_tex), area, &mut g.layout, &mut self.picks, &wires, &rects, &same, &same);
             for (id, d) in kit.moves {
                 if let Some(n) = g.node_mut(id) {
                     n.x += d.x;

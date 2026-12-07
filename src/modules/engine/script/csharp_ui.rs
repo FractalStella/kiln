@@ -1,8 +1,5 @@
 use super::*;
-use crate::csharp::{
-    self, install,
-    server::Suggestion,
-};
+use crate::csharp::{self, install, server::Suggestion};
 use crate::ember::{Diag, ide as eide};
 use crate::lang::ide::Ide;
 use eframe::egui::RichText;
@@ -35,7 +32,6 @@ pub(super) fn needs_reload(loaded: Option<u64>, built: &csharp::Built) -> bool {
 pub(super) fn is_cs_path(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "cs")
 }
-
 
 pub(super) fn item_of(s: &Suggestion) -> eide::Item2 {
     eide::Item2 { label: s.label.clone(), insert: s.insert.clone(), detail: s.detail.clone(), kind: s.kind }

@@ -893,7 +893,10 @@ impl Tab for Particles {
             |ui| {
                 exp = Some(theme::primary_button(ui, "export", "Export", "A Godot particle scene, a sprite sheet or a GIF of one loop"));
                 theme::more_menu(ui, "Effect", |ui| {
-                    if crate::theme::btn(ui, "Use my own picture as the particle…").on_hover_text("A PNG for the selected emitter's look").clicked() {
+                    if crate::theme::btn(ui, "Use my own picture as the particle…")
+                        .on_hover_text("A PNG for the selected emitter's look")
+                        .clicked()
+                    {
                         self.todo.push("picture");
                         ui.close();
                     }

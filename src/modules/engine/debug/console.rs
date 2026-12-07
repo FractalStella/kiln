@@ -429,18 +429,28 @@ impl Engine {
                             for line in lines {
                                 let at = source_of(line);
                                 let mapped = at.as_ref().and_then(|(p, n)| written_source(&project, p, *n));
-                                if let Some((path, number)) = mapped.clone().or(at.clone()).filter(|_| level == Level::Info || is_continuation(line)) {
+                                if let Some((path, number)) =
+                                    mapped.clone().or(at.clone()).filter(|_| level == Level::Info || is_continuation(line))
+                                {
                                     let name = line.trim_start().trim_start_matches(TRACE).trim_start_matches("at: ");
                                     let text = match &mapped {
                                         Some((kn, k)) => format!("{name}\n    written in {kn}:{k}"),
                                         None => name.to_string(),
                                     };
                                     let link = ui
-                                        .add(egui::Label::new(RichText::new(text).font(mono.clone()).color(theme::TEAL)).wrap().sense(egui::Sense::click()))
+                                        .add(
+                                            egui::Label::new(RichText::new(text).font(mono.clone()).color(theme::TEAL))
+                                                .wrap()
+                                                .sense(egui::Sense::click()),
+                                        )
                                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                                         .on_hover_text(format!("Open {path} at line {number}"));
                                     if link.clicked() {
-                                        acts.push(Act::OpenAt(project.join(path.trim_start_matches("res://")), number.saturating_sub(1), 0));
+                                        acts.push(Act::OpenAt(
+                                            project.join(path.trim_start_matches("res://")),
+                                            number.saturating_sub(1),
+                                            0,
+                                        ));
                                     }
                                     continue;
                                 }

@@ -252,7 +252,34 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "open"
     } else if has(&["load", "fetch", "bring", "i already have", "put back", "put the"]) {
         "import"
-    } else if has(&["write", "upload", "send", "png", "jpg", "gif", "webp", "pdf", "pptx", "docx", "csv", "svg", "obj", "fbx", "vrm", "wav", "sf2", "json file", "markdown", "plain text", "word document", "web page", "spreadsheet", "powerpoint", "zip", "(."]) {
+    } else if has(&[
+        "write",
+        "upload",
+        "send",
+        "png",
+        "jpg",
+        "gif",
+        "webp",
+        "pdf",
+        "pptx",
+        "docx",
+        "csv",
+        "svg",
+        "obj",
+        "fbx",
+        "vrm",
+        "wav",
+        "sf2",
+        "json file",
+        "markdown",
+        "plain text",
+        "word document",
+        "web page",
+        "spreadsheet",
+        "powerpoint",
+        "zip",
+        "(.",
+    ]) {
         "export"
     } else if has(&["edit", "change", "override", "rename", "comment", "label"]) {
         "pen"
@@ -282,7 +309,20 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "play"
     } else if has(&["measure"]) {
         "measure"
-    } else if has(&["random", "reroll", "shuffle", "suggest", "glass", "fill", "hue-shifted", "shade ramp", "default colour", "colours", "flat color", "re-skin"]) {
+    } else if has(&[
+        "random",
+        "reroll",
+        "shuffle",
+        "suggest",
+        "glass",
+        "fill",
+        "hue-shifted",
+        "shade ramp",
+        "default colour",
+        "colours",
+        "flat color",
+        "re-skin",
+    ]) {
         "sparkle"
     } else if has(&["bake", "build", "generate", "upgrade", "convert"]) {
         "build"
@@ -306,7 +346,19 @@ pub fn infer_glyph(text: &str) -> &'static str {
         "library"
     } else if has(&["report", "online", "docs", "about", "help"]) {
         "help"
-    } else if has(&["plugins", "input map", "games in", "set ", "switch", "toggle", "auto", "automatic", "change projects", "setup", "set up"]) {
+    } else if has(&[
+        "plugins",
+        "input map",
+        "games in",
+        "set ",
+        "switch",
+        "toggle",
+        "auto",
+        "automatic",
+        "change projects",
+        "setup",
+        "set up",
+    ]) {
         "gear"
     } else if has(&["start tracking", "fetch submodules", "history", "rewrite history", "stash changes"]) {
         "git"
@@ -359,9 +411,24 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
 }
 
 pub fn destroys(label: &str) -> bool {
-    ["Delete", "Remove", "Discard", "Clear all", "Clear this", "Clear keys", "Clear palette", "Erase", "Uninstall", "Sign out", "Reset all", "Wipe", "Forget", "Cancel the merge"]
-        .iter()
-        .any(|w| label.starts_with(w))
+    [
+        "Delete",
+        "Remove",
+        "Discard",
+        "Clear all",
+        "Clear this",
+        "Clear keys",
+        "Clear palette",
+        "Erase",
+        "Uninstall",
+        "Sign out",
+        "Reset all",
+        "Wipe",
+        "Forget",
+        "Cancel the merge",
+    ]
+    .iter()
+    .any(|w| label.starts_with(w))
 }
 
 pub fn danger(text: &str) -> egui::RichText {
@@ -410,7 +477,8 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
     let gal = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(13.0), BONE);
     let keys_gal = ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(11.0), BONE3);
     let content = 30.0 + gal.size().x + if keys.is_empty() { 0.0 } else { 28.0 + keys_gal.size().x } + 10.0;
-    let (rect, resp) = ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let p = ui.painter();
     if resp.hovered() && enabled {
@@ -466,7 +534,13 @@ pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
         resp.mark_changed();
     }
     let p = ui.painter();
-    let fill = if *on { a(EMBER, 38) } else if resp.hovered() { INK3 } else { INK2 };
+    let fill = if *on {
+        a(EMBER, 38)
+    } else if resp.hovered() {
+        INK3
+    } else {
+        INK2
+    };
     p.rect_filled(rect, 6.0, fill);
     p.rect_stroke(rect, 6.0, Stroke::new(1.0, if *on { a(EMBER, 170) } else { LINE }), StrokeKind::Inside);
     if *on {
@@ -586,7 +660,11 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     }
     let tint = if ui.is_enabled() { glyph_tint(id) } else { glyph_tint(id).gamma_multiply(0.5) };
     glyph(p, id, pos2(rect.min.x + 14.0, rect.center().y - 0.5), tint);
-    p.galley(pos2(rect.min.x + 27.0, rect.center().y - gal.size().y / 2.0), gal, if ui.is_enabled() { ink } else { ink.gamma_multiply(0.5) });
+    p.galley(
+        pos2(rect.min.x + 27.0, rect.center().y - gal.size().y / 2.0),
+        gal,
+        if ui.is_enabled() { ink } else { ink.gamma_multiply(0.5) },
+    );
     if tip.is_empty() { r } else { r.on_hover_text(tip) }
 }
 

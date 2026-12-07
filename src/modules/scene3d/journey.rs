@@ -126,7 +126,8 @@ pub fn flip_inverted_pieces(m: &mut emesh::EMesh) -> usize {
         .filter(|(_, f)| (0..f.v.len()).any(|j| users.get(&emesh::edge_key(f.v[j], f.v[(j + 1) % f.v.len()])) != Some(&2)))
         .map(|(fi, _)| piece_of[fi])
         .collect();
-    let bad: Vec<usize> = (0..m.faces.len()).filter(|fi| !open.contains(&piece_of[*fi]) && volume.get(&piece_of[*fi]).is_some_and(|v| *v < -1e-6)).collect();
+    let bad: Vec<usize> =
+        (0..m.faces.len()).filter(|fi| !open.contains(&piece_of[*fi]) && volume.get(&piece_of[*fi]).is_some_and(|v| *v < -1e-6)).collect();
     if !bad.is_empty() {
         emesh::flip_faces(m, &bad);
     }

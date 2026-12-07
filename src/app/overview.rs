@@ -47,7 +47,8 @@ pub struct Task {
 pub fn todo_in(line: &str, hash_comments: bool) -> Option<(String, String)> {
     let at = line.find("TODO")?;
     let before = line[..at].trim_end();
-    let marker = if hash_comments { before.ends_with('#') } else { before.ends_with("//") || before.ends_with("/*") || before.ends_with('*') };
+    let marker =
+        if hash_comments { before.ends_with('#') } else { before.ends_with("//") || before.ends_with("/*") || before.ends_with('*') };
     if !marker && !before.ends_with("//") {
         return None;
     }
@@ -363,7 +364,8 @@ impl Overview {
             });
         }
         let stale = self.fetched_at.is_some_and(|t| t.elapsed().as_secs() >= 180) && self.needs_sign_in.is_none();
-        if (self.fetched.as_deref() != Some(folder) || stale) && self.data.git.as_ref().is_some_and(|g| !g.remote.is_empty()) && !cfg!(test) {
+        if (self.fetched.as_deref() != Some(folder) || stale) && self.data.git.as_ref().is_some_and(|g| !g.remote.is_empty()) && !cfg!(test)
+        {
             self.fetch(ctx);
         }
         if let Some(rx) = &self.fetching
@@ -516,9 +518,7 @@ impl Overview {
                         None => place,
                     };
                     let tint = owner.map_or(if t.state >= 2 { theme::EMBER } else { theme::GOLD }, |o| o.1);
-                    if row(ui, tint, &t.title, &side)
-                    .clicked()
-                    {
+                    if row(ui, tint, &t.title, &side).clicked() {
                         if t.line > 0 {
                             acts.push(Do::OpenCode(t.file.clone(), t.line));
                         } else if let Some(m) = suite::module("board") {

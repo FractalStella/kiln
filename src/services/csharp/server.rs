@@ -836,7 +836,11 @@ impl Server {
     pub fn semantic_tokens(&mut self, file: &Path, hash: u64) {
         if self.ready() && !self.legend.is_empty() && self.docs.contains_key(file) {
             self.wanted.retain(|_, w| !matches!(w, Want::Tokens(f, _) if f == file));
-            self.ask("textDocument/semanticTokens/full", json!({"textDocument": {"uri": uri(file)}}), Want::Tokens(file.to_path_buf(), hash));
+            self.ask(
+                "textDocument/semanticTokens/full",
+                json!({"textDocument": {"uri": uri(file)}}),
+                Want::Tokens(file.to_path_buf(), hash),
+            );
         }
     }
     pub fn rename(&mut self, file: &Path, line: usize, col: usize, to: &str) {
@@ -1101,7 +1105,8 @@ impl Server {
             Want::Symbols(query) => self.replies.push(Reply::Symbols { query, items: symbols_of(r) }),
             Want::Tokens(file, hash) => {
                 let Some(doc) = self.docs.get(&file) else { return };
-                let data: Vec<u32> = r["data"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64().map(|n| n as u32)).collect()).unwrap_or_default();
+                let data: Vec<u32> =
+                    r["data"].as_array().map(|a| a.iter().filter_map(|v| v.as_u64().map(|n| n as u32)).collect()).unwrap_or_default();
                 let spans = decode_tokens(&data, &self.legend, &doc.text);
                 self.replies.push(Reply::Tokens { file, hash, spans });
             }

@@ -180,7 +180,12 @@ impl Engine {
                 };
                 let mut x = rect.left() + 10.0;
                 if with_icons {
-                    mark(painter, *family, egui::pos2(x + 6.0, rect.center().y), if on { family_tint(*family) } else { family_tint(*family).gamma_multiply(0.75) });
+                    mark(
+                        painter,
+                        *family,
+                        egui::pos2(x + 6.0, rect.center().y),
+                        if on { family_tint(*family) } else { family_tint(*family).gamma_multiply(0.75) },
+                    );
                     x += 20.0;
                 }
                 let used = painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, *text, font.clone(), colour);

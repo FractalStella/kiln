@@ -4,7 +4,8 @@ impl Shell {
     pub(super) fn open_about(&mut self) {
         use std::io::Read;
         let mut text = String::new();
-        let _ = flate2::read::GzDecoder::new(&include_bytes!(concat!(env!("OUT_DIR"), "/third_party.txt.gz"))[..]).read_to_string(&mut text);
+        let _ =
+            flate2::read::GzDecoder::new(&include_bytes!(concat!(env!("OUT_DIR"), "/third_party.txt.gz"))[..]).read_to_string(&mut text);
         self.about = Some(text.lines().map(String::from).collect());
     }
 
@@ -174,7 +175,9 @@ impl Shell {
         }
         cmds.push(("Preferences".to_string(), "Project", Cmd::Prefs));
         cmds.push(("Settings".to_string(), "Project", Cmd::Prefs));
-        for (label, id) in [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")] {
+        for (label, id) in
+            [("Account and team (who you are, GitHub sign-in)", "team"), ("Looks and storage", "customize"), ("Git Tracker", "projects")]
+        {
             if let Some(k) = suite::MODULES.iter().position(|m| m.id == id) {
                 cmds.push((label.to_string(), "Project", Cmd::Module(k)));
             }

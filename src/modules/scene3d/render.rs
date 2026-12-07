@@ -1729,8 +1729,7 @@ impl Renderer {
         let fc = lin3(env.fog.color);
         let f = &env.fog;
         let v = &env.vol;
-        let (fog_on, fog_mode, fog_density) =
-            (f.on, f.exp as u32 as f32, f.density);
+        let (fog_on, fog_mode, fog_density) = (f.on, f.exp as u32 as f32, f.density);
         let fc = fc;
         let fe = f.light_energy;
         let vol_on = game && v.on;
@@ -1799,12 +1798,7 @@ impl Renderer {
                 view.wire as u32 as f32,
             ],
             fog2: [f.sun_scatter, f.aerial, f.sky_affect, f.strength],
-            fog3: [
-                f.height,
-                f.height_density,
-                f.curve,
-                fv.n as f32,
-            ],
+            fog3: [f.height, f.height_density, f.curve, fv.n as f32],
             vol0: [va[0], va[1], va[2], if vol_on { v.density } else { 0.0 }],
             vol1: [ve[0] * v.emission_energy, ve[1] * v.emission_energy, ve[2] * v.emission_energy, v.length],
             vol2: [v.anisotropy, v.ambient_inject, v.sky_affect, vol_on as u32 as f32],

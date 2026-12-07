@@ -1156,7 +1156,8 @@ impl Engine {
             self.xf.x.dope.track = at;
         }
         title.context_menu(|ui| self.track_menu(ui, acts, track, at, player, name));
-        let insert = ui.interact(key_spot, ui.scope_id().with(("anim_insert", at)), Sense::click()).on_hover_text("Add a key at the playhead");
+        let insert =
+            ui.interact(key_spot, ui.scope_id().with(("anim_insert", at)), Sense::click()).on_hover_text("Add a key at the playhead");
         insert.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a key to {shown}")));
         diamond(&painter, key_spot.center(), if insert.hovered() { theme::EMBER_HI } else { theme::BONE3 }, false);
         painter.line_segment([key_spot.center() + vec2(-2.5, 0.0), key_spot.center() + vec2(2.5, 0.0)], Stroke::new(1.2, theme::INK0));

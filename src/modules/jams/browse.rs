@@ -745,11 +745,7 @@ impl Browse {
                 return;
             }
             if self.look == 1 {
-                ui.label(
-                    egui::RichText::new(format!("{} jams", rows.len()))
-                        .small()
-                        .color(theme::BONE3),
-                );
+                ui.label(egui::RichText::new(format!("{} jams", rows.len())).small().color(theme::BONE3));
                 ui.add_space(4.0);
                 self.calendar(ui, &rows, t, mine);
                 return;

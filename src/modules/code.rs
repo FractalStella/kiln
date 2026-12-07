@@ -4,8 +4,8 @@ mod debug;
 mod files;
 mod history;
 mod nav;
-mod preview;
 mod prefs;
+mod preview;
 pub mod run;
 mod sample;
 mod search;
@@ -432,7 +432,6 @@ impl Code {
             self.last_run = Some((code, took));
             self.runner = None;
         }
-
     }
 
     pub fn problems(&self) -> Vec<Row> {
@@ -486,8 +485,12 @@ impl Code {
             self.palette = Some(prefs::Palette { query: String::new(), sel: 0 });
         }
         if kc(Modifiers::COMMAND, Key::G) {
-            self.find =
-                Some(search::FindBar { q: search::Query { text: ":".into(), ..Default::default() }, replacing: false, line_mode: true, focus: true });
+            self.find = Some(search::FindBar {
+                q: search::Query { text: ":".into(), ..Default::default() },
+                replacing: false,
+                line_mode: true,
+                focus: true,
+            });
         }
         if kc(Modifiers::COMMAND, Key::F) {
             let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
@@ -818,9 +821,18 @@ impl Code {
                         } else {
                             theme::BONE2
                         };
-                        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), if spot.is_some() { egui::Sense::click() } else { egui::Sense::hover() });
+                        let (rect, resp) = ui.allocate_exact_size(
+                            vec2(ui.available_width(), row_h),
+                            if spot.is_some() { egui::Sense::click() } else { egui::Sense::hover() },
+                        );
                         let painter = ui.painter_at(rect);
-                        let at = painter.text(rect.left_center() + vec2(2.0, 0.0), egui::Align2::LEFT_CENTER, line, egui::FontId::monospace(12.0), ink);
+                        let at = painter.text(
+                            rect.left_center() + vec2(2.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            line,
+                            egui::FontId::monospace(12.0),
+                            ink,
+                        );
                         if spot.is_some() {
                             painter.hline(at.x_range(), at.bottom(), egui::Stroke::new(1.0, ink));
                             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {

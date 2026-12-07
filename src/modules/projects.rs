@@ -12,10 +12,10 @@ mod cloud_ui;
 pub(crate) mod commit;
 pub(crate) mod core;
 pub mod history;
+pub mod kiln_merge;
 pub mod net;
 pub(crate) mod release;
 pub mod remote;
-pub mod kiln_merge;
 mod tools;
 pub mod vcs;
 use core::{Kind, Project, Row};
@@ -831,8 +831,7 @@ impl Tab for Projects {
                     {
                         self.invite = Some(String::new());
                     }
-                    if p.is_git
-                        && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
+                    if p.is_git && theme::quiet_button(ui, "Git tools", "Branches, stash, tags, merge, conflicts, pull requests").clicked()
                     {
                         self.tools.open = true;
                     }
@@ -913,7 +912,10 @@ impl Tab for Projects {
                                 ui.painter().rect_filled(rect, 4.0, theme::INK2);
                             }
                             hit.context_menu(|ui| {
-                                if crate::theme::btn(ui, "Revert this commit…").on_hover_text("A new commit that undoes it (git revert)").clicked() {
+                                if crate::theme::btn(ui, "Revert this commit…")
+                                    .on_hover_text("A new commit that undoes it (git revert)")
+                                    .clicked()
+                                {
                                     undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
@@ -962,11 +964,8 @@ impl Tab for Projects {
                                 Some(m) => m.name.as_str(),
                                 None => r.author.as_str(),
                             };
-                            let who = pa.layout_no_wrap(
-                                format!("{name} · {} · {}", r.when, r.hash),
-                                egui::FontId::monospace(11.0),
-                                theme::BONE3,
-                            );
+                            let who =
+                                pa.layout_no_wrap(format!("{name} · {} · {}", r.when, r.hash), egui::FontId::monospace(11.0), theme::BONE3);
                             let left = rect.right() - 6.0 - who.size().x;
                             let room = (left - 20.0 - tx).max(30.0);
                             let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(13.0), room, false);
@@ -1044,7 +1043,10 @@ impl Tab for Projects {
                     }
                     Page::Tasks => {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.").color(theme::BONE3));
+                            ui.label(
+                                egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.")
+                                    .color(theme::BONE3),
+                            );
                             if crate::theme::btn(ui, "Open Board").clicked() {
                                 crate::tabs::mailbox::post("workspace", "module", "board".to_string());
                             }
@@ -1463,7 +1465,9 @@ impl Projects {
                 if let Some(f) = &self.clone {
                     let (url, dest, tok) = (f.url.clone(), self.root.join(&f.name), self.cfg.token.clone());
                     let d2 = dest.clone();
-                    self.spawn("Cloning…", After::Cloned(d2), move |log| net::clone_logged(&url, &dest, &tok, log).map(|_| "Cloned".into()));
+                    self.spawn("Cloning…", After::Cloned(d2), move |log| {
+                        net::clone_logged(&url, &dest, &tok, log).map(|_| "Cloned".into())
+                    });
                 }
             } else if cancel {
                 self.clone = None;

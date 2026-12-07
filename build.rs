@@ -102,12 +102,19 @@ fn check_version(src: &Path) {
     let text = std::fs::read_to_string(src.join("version.py")).unwrap_or_default();
     let field = |key: &str| {
         text.lines()
-            .find_map(|l| l.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('=')).map(|v| v.trim().trim_matches('"').to_string()))
+            .find_map(|l| {
+                l.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('=')).map(|v| v.trim().trim_matches('"').to_string())
+            })
             .unwrap_or_default()
     };
     let (major, minor) = (field("major"), field("minor"));
     if (major.as_str(), minor.as_str()) != GODOT_VERSION {
-        println!("cargo:warning=Godot docs in {} are version {major}.{minor}, Kiln expects {}.{}", src.display(), GODOT_VERSION.0, GODOT_VERSION.1);
+        println!(
+            "cargo:warning=Godot docs in {} are version {major}.{minor}, Kiln expects {}.{}",
+            src.display(),
+            GODOT_VERSION.0,
+            GODOT_VERSION.1
+        );
     }
 }
 
@@ -166,10 +173,7 @@ fn load(files: &[PathBuf]) -> Vec<Class> {
 }
 
 fn kids<'a, 'b>(n: roxmltree::Node<'a, 'b>, group: &str, item: &str) -> Vec<roxmltree::Node<'a, 'b>> {
-    n.children()
-        .filter(|c| c.has_tag_name(group))
-        .flat_map(|g| g.children().filter(|c| c.has_tag_name(item)).collect::<Vec<_>>())
-        .collect()
+    n.children().filter(|c| c.has_tag_name(group)).flat_map(|g| g.children().filter(|c| c.has_tag_name(item)).collect::<Vec<_>>()).collect()
 }
 
 fn child<'a, 'b>(n: roxmltree::Node<'a, 'b>, tag: &str) -> Option<roxmltree::Node<'a, 'b>> {
@@ -352,8 +356,10 @@ fn docs_json(files: &[Class], out: &Path) {
         for (k, v) in [("m", methods), ("p", props), ("s", signals), ("k", consts), ("c", ctors), ("o", ops)] {
             o.insert(k.into(), Value::Array(v));
         }
-        let tutorials: Vec<Value> =
-            kids(r, "tutorials", "link").into_iter().map(|l| json!([l.attribute("title").unwrap_or(""), l.text().unwrap_or("").trim()])).collect();
+        let tutorials: Vec<Value> = kids(r, "tutorials", "link")
+            .into_iter()
+            .map(|l| json!([l.attribute("title").unwrap_or(""), l.text().unwrap_or("").trim()]))
+            .collect();
         if !tutorials.is_empty() {
             o.insert("t".into(), Value::Array(tutorials));
         }
@@ -370,7 +376,8 @@ fn docs_json(files: &[Class], out: &Path) {
 fn godot_icons(src: &Path, out: &Path) {
     use resvg::{tiny_skia, usvg};
     let mut dirs = vec![src.join("editor/icons")];
-    let mut modules: Vec<PathBuf> = std::fs::read_dir(src.join("modules")).map(|rd| rd.flatten().map(|e| e.path().join("icons")).collect()).unwrap_or_default();
+    let mut modules: Vec<PathBuf> =
+        std::fs::read_dir(src.join("modules")).map(|rd| rd.flatten().map(|e| e.path().join("icons")).collect()).unwrap_or_default();
     modules.sort();
     dirs.extend(modules.into_iter().filter(|d| d.is_dir()));
     let mut paths: BTreeMap<String, PathBuf> = BTreeMap::new();
@@ -449,7 +456,9 @@ fn third_party(src: &Path, out: &Path) {
     }
     o.push(read(&lic.join("c_libraries.txt")));
     let dir_of = |p: &Value| PathBuf::from(p["manifest_path"].as_str().unwrap()).parent().unwrap().to_path_buf();
-    for (krate, files) in [("libgit2-sys", ["libgit2/COPYING"]), ("libssh2-sys", ["libssh2/COPYING"]), ("openssl-src", ["openssl/LICENSE.txt"])] {
+    for (krate, files) in
+        [("libgit2-sys", ["libgit2/COPYING"]), ("libssh2-sys", ["libssh2/COPYING"]), ("openssl-src", ["openssl/LICENSE.txt"])]
+    {
         for ((n, v), p) in &pk {
             if n != krate {
                 continue;
@@ -533,21 +542,42 @@ const GODOT_PROPS_CLASSES: &[(&str, &[&str])] = &[
 // Left out: Kiln writes these itself from its own controls (glb.rs), so showing them again would make two ways to
 // set the same thing.
 const GODOT_PROPS_SKIP: &[&str] = &[
-    "BaseMaterial3D.albedo_color", "BaseMaterial3D.alpha_scissor_threshold", "BaseMaterial3D.emission",
-    "BaseMaterial3D.emission_enabled", "BaseMaterial3D.emission_energy_multiplier", "BaseMaterial3D.metallic",
-    "BaseMaterial3D.roughness", "Camera3D.far", "Camera3D.fov", "Camera3D.near", "Environment.ambient_light_color",
-    "Environment.ambient_light_energy", "Environment.fog_*", "Light3D.light_color", "Light3D.light_energy", "Environment.glow_enabled", "Environment.glow_intensity",
-    "Environment.tonemap_mode", "Environment.volumetric_fog_*",
-    "ProceduralSkyMaterial.ground_bottom_color", "ProceduralSkyMaterial.ground_horizon_color",
-    "ProceduralSkyMaterial.sky_horizon_color", "ProceduralSkyMaterial.sky_top_color",
+    "BaseMaterial3D.albedo_color",
+    "BaseMaterial3D.alpha_scissor_threshold",
+    "BaseMaterial3D.emission",
+    "BaseMaterial3D.emission_enabled",
+    "BaseMaterial3D.emission_energy_multiplier",
+    "BaseMaterial3D.metallic",
+    "BaseMaterial3D.roughness",
+    "Camera3D.far",
+    "Camera3D.fov",
+    "Camera3D.near",
+    "Environment.ambient_light_color",
+    "Environment.ambient_light_energy",
+    "Environment.fog_*",
+    "Light3D.light_color",
+    "Light3D.light_energy",
+    "Environment.glow_enabled",
+    "Environment.glow_intensity",
+    "Environment.tonemap_mode",
+    "Environment.volumetric_fog_*",
+    "ProceduralSkyMaterial.ground_bottom_color",
+    "ProceduralSkyMaterial.ground_horizon_color",
+    "ProceduralSkyMaterial.sky_horizon_color",
+    "ProceduralSkyMaterial.sky_top_color",
 ];
 // Godot's docs give no default for these (it differs between subclasses); the values are Godot 4.7's.
 const GODOT_PROPS_DEFAULTS: &[(&str, &str)] = &[
-    ("BaseMaterial3D.alpha_antialiasing_edge", "0.3"), ("BaseMaterial3D.alpha_hash_scale", "1.0"),
-    ("BaseMaterial3D.emission_intensity", "1000.0"), ("BaseMaterial3D.heightmap_max_layers", "32"),
-    ("BaseMaterial3D.heightmap_min_layers", "8"), ("BaseMaterial3D.particles_anim_h_frames", "1"),
-    ("BaseMaterial3D.particles_anim_v_frames", "1"), ("GeometryInstance3D.sorting_use_aabb_center", "true"),
-    ("Light3D.light_intensity_lumens", "1000.0"), ("Light3D.light_intensity_lux", "1000.0"),
+    ("BaseMaterial3D.alpha_antialiasing_edge", "0.3"),
+    ("BaseMaterial3D.alpha_hash_scale", "1.0"),
+    ("BaseMaterial3D.emission_intensity", "1000.0"),
+    ("BaseMaterial3D.heightmap_max_layers", "32"),
+    ("BaseMaterial3D.heightmap_min_layers", "8"),
+    ("BaseMaterial3D.particles_anim_h_frames", "1"),
+    ("BaseMaterial3D.particles_anim_v_frames", "1"),
+    ("GeometryInstance3D.sorting_use_aabb_center", "true"),
+    ("Light3D.light_intensity_lumens", "1000.0"),
+    ("Light3D.light_intensity_lux", "1000.0"),
     ("Light3D.light_temperature", "6500.0"),
 ];
 
@@ -624,7 +654,11 @@ fn godot_props(src: &Path, out: &Path) {
                 }
                 rs += &format!(
                     "    P {{ class: {class:?}, name: {name:?}, ty: T::{kind}, def: [{:?}f32, {:?}f32, {:?}f32, {:?}f32], labels: &[{}] }},\n",
-                    v[0], v[1], v[2], v[3], labels.trim_end_matches(", ")
+                    v[0],
+                    v[1],
+                    v[2],
+                    v[3],
+                    labels.trim_end_matches(", ")
                 );
             }
         }

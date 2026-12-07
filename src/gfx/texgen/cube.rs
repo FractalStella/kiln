@@ -1,16 +1,16 @@
-use crate::gfx::gfx3d::camera::Cam;
-use glam::{Mat3, Vec3};
 use super::{
     anim::Graph,
     lab::{AnimDraw, FMT, Lab, LabTex},
     ui::ACCENT,
 };
+use crate::gfx::gfx3d::camera::Cam;
 use eframe::{
     egui,
     egui_wgpu::RenderState,
     wgpu::{self, util::DeviceExt},
 };
 use egui::{Color32, pos2, vec2};
+use glam::{Mat3, Vec3};
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -123,7 +123,12 @@ pub fn camera_in_cube_space(yaw: f32, pitch: f32, aspect: f32) -> ([f32; 3], [f3
     let cam = Cam::orbit_about(Vec3::ZERO, eye.x.atan2(eye.z), (eye.y / len).asin(), len, 40f32.to_radians(), 0.1, 50.0);
     let th = 20f32.to_radians().tan();
     let rot = Mat3::from_rotation_x(-pitch) * Mat3::from_rotation_y(-yaw);
-    ((rot * cam.eye()).to_array(), (rot * cam.forward()).to_array(), (rot * cam.right() * th * aspect).to_array(), (rot * cam.up() * th).to_array())
+    (
+        (rot * cam.eye()).to_array(),
+        (rot * cam.forward()).to_array(),
+        (rot * cam.right() * th * aspect).to_array(),
+        (rot * cam.up() * th).to_array(),
+    )
 }
 
 impl CubePreview {

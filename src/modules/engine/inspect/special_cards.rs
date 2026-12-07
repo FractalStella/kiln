@@ -355,7 +355,10 @@ impl Engine {
         }
         if kinds::is_a(class, "Sprite2D") {
             card(ui, "Collision", Glyph::Shape, |ui| {
-                if crate::theme::btn(ui, "Outline as collision sibling").on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels").clicked() {
+                if crate::theme::btn(ui, "Outline as collision sibling")
+                    .on_hover_text("A CollisionPolygon2D next to this sprite that follows the solid pixels")
+                    .clicked()
+                {
                     acts.push(Act::Call("sprite_collision", json!([self.sel.clone()]), Rk::Mut));
                 }
             });

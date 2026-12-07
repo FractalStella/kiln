@@ -244,7 +244,9 @@ impl Pose {
                                     .hint_text("name this pose")
                                     .desired_width(ui.available_width() - 60.0),
                             );
-                            if crate::theme::btn(ui, "Save").on_hover_text("Keep this pose for any figure").clicked() && !st.name.trim().is_empty() {
+                            if crate::theme::btn(ui, "Save").on_hover_text("Keep this pose for any figure").clicked()
+                                && !st.name.trim().is_empty()
+                            {
                                 let mut v = p.pose.clone();
                                 v.resize(17, [0.0; 3]);
                                 st.poses.insert(st.name.trim().to_string(), v);

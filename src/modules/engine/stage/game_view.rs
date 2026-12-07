@@ -353,8 +353,20 @@ impl Engine {
                 painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
                 let c = response.rect.center();
                 let place = format!("{}:{}", top.0.trim_start_matches("res://"), top.1);
-                painter.text(c + vec2(0.0, -14.0), egui::Align2::CENTER_CENTER, "Stopped at a breakpoint", egui::FontId::new(22.0, theme::semibold()), theme::BONE);
-                painter.text(c + vec2(0.0, 14.0), egui::Align2::CENTER_CENTER, format!("{place} - the game starts when you continue"), egui::FontId::proportional(13.0), theme::BONE2);
+                painter.text(
+                    c + vec2(0.0, -14.0),
+                    egui::Align2::CENTER_CENTER,
+                    "Stopped at a breakpoint",
+                    egui::FontId::new(22.0, theme::semibold()),
+                    theme::BONE,
+                );
+                painter.text(
+                    c + vec2(0.0, 14.0),
+                    egui::Align2::CENTER_CENTER,
+                    format!("{place} - the game starts when you continue"),
+                    egui::FontId::proportional(13.0),
+                    theme::BONE2,
+                );
                 return;
             }
             boot_screen(&painter, response.rect, ctx.input(|i| i.time), &name, waited.as_secs());

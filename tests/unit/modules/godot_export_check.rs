@@ -109,7 +109,7 @@ fn dump_godot_exports() {
     a.tracks.insert(wall, tr);
     a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.5, sound: snd, vol: 1.0, pitch: 0.0, rand: 0.0 });
     s.anims.push(a);
-    use crate::godot_props::{T, table::GODOT, key};
+    use crate::godot_props::{T, key, table::GODOT};
     let mut seen_names = serde_json::Map::new();
     let bump = |p: &crate::godot_props::P| -> Option<[f32; 4]> {
         let mut v = p.def;

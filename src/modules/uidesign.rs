@@ -978,11 +978,7 @@ impl UiDesign {
         };
         let Some(n) = self.node(id) else { return };
         ui.label(egui::RichText::new(n.kind.label()).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
-        ui.label(
-            egui::RichText::new(format!("Godot {}", n.kind.godot()))
-                .small()
-                .color(theme::BONE3),
-        );
+        ui.label(egui::RichText::new(format!("Godot {}", n.kind.godot())).small().color(theme::BONE3));
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::unique("ui_name"))); ui.end_row();
             ui.label("Inside"); egui::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { ui.selectable_value(&mut n.parent, None, "The screen"); for (pid, pn) in &parents { ui.selectable_value(&mut n.parent, Some(*pid), pn); } }); ui.end_row();
@@ -1332,10 +1328,7 @@ impl UiDesign {
                         }
                         Action::Scene(sc) => notify(Level::Info, format!("In the game this opens {sc}")),
                         Action::Quit => notify(Level::Info, "In the game this quits"),
-                        Action::Signal(sg) => notify(
-                            Level::Info,
-                            format!("In the game this emits ui_action(\"{sg}\")"),
-                        ),
+                        Action::Signal(sg) => notify(Level::Info, format!("In the game this emits ui_action(\"{sg}\")")),
                         Action::None => {}
                     }
                 }

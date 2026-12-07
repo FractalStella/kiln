@@ -468,7 +468,9 @@ pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &e
                     Err(e) => st.msg = format!("Could not start: {e}"),
                 }
             }
-        } else if crate::forge_ui::tip(crate::theme::btn(ui, "Stop local server"), "Stop local server", "Shuts the test server down.").clicked() {
+        } else if crate::forge_ui::tip(crate::theme::btn(ui, "Stop local server"), "Stop local server", "Shuts the test server down.")
+            .clicked()
+        {
             if let Some(h) = st.server.take() {
                 h.stop();
             }
@@ -609,7 +611,10 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         st.goals.remove(i);
         save = true;
     }
-    if crate::theme::btn(ui, "Export for Steam").on_hover_text("A list to type into Steamworks and the translation file it accepts").clicked() {
+    if crate::theme::btn(ui, "Export for Steam")
+        .on_hover_text("A list to type into Steamworks and the translation file it accepts")
+        .clicked()
+    {
         match export_for_steam(proj, &st.goals) {
             Ok(folder) => notify(Level::Success, format!("Written to {}", folder.display())),
             Err(why) => notify(Level::Error, why),
@@ -728,7 +733,10 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 Err(e) => e.to_string(),
             };
         }
-        if crate::theme::btn(ui, "Export POT").on_hover_text("An empty template to hand to a new translator: kiln/i18n/template.pot").clicked() {
+        if crate::theme::btn(ui, "Export POT")
+            .on_hover_text("An empty template to hand to a new translator: kiln/i18n/template.pot")
+            .clicked()
+        {
             let out = proj.join("kiln").join("i18n").join("template.pot");
             let pairs = super::loc_extra::plural_pairs(proj, &st.source);
             let body = super::po::to_po_notes(&st.lang, &st.source, &st.table, true, &super::loc_extra::read_map(proj, "_notes.json"))
@@ -776,7 +784,8 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         }
     });
     theme::row(ui, |ui| {
-        if crate::theme::btn(ui, "Export XLIFF").on_hover_text("For translation tools: kiln/i18n/<language>.xlf, with your notes").clicked() {
+        if crate::theme::btn(ui, "Export XLIFF").on_hover_text("For translation tools: kiln/i18n/<language>.xlf, with your notes").clicked()
+        {
             let out = proj.join("kiln").join("i18n").join(format!("{}.xlf", st.lang));
             let notes = super::loc_extra::read_map(proj, "_notes.json");
             st.msg = match std::fs::write(&out, super::loc_extra::to_xliff(&st.lang, &st.source, &st.table, &notes)) {

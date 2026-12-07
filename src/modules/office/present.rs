@@ -1678,7 +1678,10 @@ impl Tab for Present {
                         rt.push("pdf");
                         ui.close();
                     }
-                    if crate::theme::btn(ui, "PowerPoint (.pptx)").on_hover_text("Opens in PowerPoint, Keynote, Google Slides, LibreOffice").clicked() {
+                    if crate::theme::btn(ui, "PowerPoint (.pptx)")
+                        .on_hover_text("Opens in PowerPoint, Keynote, Google Slides, LibreOffice")
+                        .clicked()
+                    {
                         rt.push("pptx");
                         ui.close();
                     }

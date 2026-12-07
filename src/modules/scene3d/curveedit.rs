@@ -567,7 +567,10 @@ impl BuildTab {
             } else if crate::theme::btn(ui, "Done").clicked() {
                 self.set_tool(Tool::Select);
             }
-            if crate::theme::btn(ui, "Convert to mesh").on_hover_text("Keeps the shape as an ordinary mesh you can edit face by face").clicked() {
+            if crate::theme::btn(ui, "Convert to mesh")
+                .on_hover_text("Keeps the shape as an ordinary mesh you can edit face by face")
+                .clicked()
+            {
                 self.convert_to_mesh(scene);
             }
         });

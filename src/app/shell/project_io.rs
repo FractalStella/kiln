@@ -43,8 +43,12 @@ impl Shell {
     }
 
     pub(super) fn reset_tabs(&mut self, scope: &[usize]) {
-        let replaced: Vec<&'static str> =
-            self.links.keys().copied().filter(|id| suite::module(id).is_some_and(|m| self.tabs_of(m).iter().any(|i| scope.contains(i)))).collect();
+        let replaced: Vec<&'static str> = self
+            .links
+            .keys()
+            .copied()
+            .filter(|id| suite::module(id).is_some_and(|m| self.tabs_of(m).iter().any(|i| scope.contains(i))))
+            .collect();
         for id in replaced {
             self.links.remove(id);
         }
@@ -445,7 +449,13 @@ impl Shell {
         {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-            let folder = self.ws.current.clone().unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default()).join(".kiln").join("overwritten");
+            let folder = self
+                .ws
+                .current
+                .clone()
+                .unwrap_or_else(|| path.parent().map(Path::to_path_buf).unwrap_or_default())
+                .join(".kiln")
+                .join("overwritten");
             let kept = folder.join(format!("{stamp}-{name}"));
             if let Some(private) = folder.parent() {
                 let _ = std::fs::create_dir_all(private);
@@ -456,10 +466,16 @@ impl Shell {
             match std::fs::create_dir_all(&folder).and_then(|_| std::fs::copy(&path, &kept)) {
                 Ok(_) => notify(
                     Level::Warn,
-                    format!("{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}", kept.display()),
+                    format!(
+                        "{name} was changed outside Kiln (a pull, or another program) since you opened it. Your version is saved; the other one is kept in {}",
+                        kept.display()
+                    ),
                 ),
                 Err(e) => {
-                    notify(Level::Error, format!("Not saved: {name} changed outside Kiln and a copy of that version could not be made ({e})"));
+                    notify(
+                        Level::Error,
+                        format!("Not saved: {name} changed outside Kiln and a copy of that version could not be made ({e})"),
+                    );
                     return false;
                 }
             }

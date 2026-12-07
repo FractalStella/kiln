@@ -24,14 +24,14 @@ mod arrange;
 mod asset_lib;
 #[path = "engine/core/bg.rs"]
 mod bg;
+#[path = "engine/project/class_cache.rs"]
+mod class_cache;
 #[path = "engine/script/code_extras.rs"]
 mod code_extras;
 #[path = "engine/script/code_tools.rs"]
 mod code_tools;
 #[path = "engine/script/csharp_ui.rs"]
 mod csharp_ui;
-#[path = "engine/script/ide_host.rs"]
-mod ide_host;
 #[path = "engine/core/cutscene_ed.rs"]
 mod cutscene_ed;
 #[path = "engine/core/data_editors.rs"]
@@ -74,6 +74,8 @@ mod hub;
 mod hub_history;
 #[path = "engine/core/icons.rs"]
 mod icons;
+#[path = "engine/script/ide_host.rs"]
+mod ide_host;
 #[path = "engine/script/ide_ui.rs"]
 mod ide_ui;
 #[path = "engine/inspect/inspector_bar.rs"]
@@ -88,12 +90,8 @@ mod kit_editors;
 mod kit_samples;
 #[path = "engine/project/lean.rs"]
 mod lean;
-#[path = "engine/project/class_cache.rs"]
-mod class_cache;
 #[path = "engine/assets/library_bar.rs"]
 mod library_bar;
-#[path = "engine/assets/previews.rs"]
-mod previews;
 #[path = "engine/assets/libx.rs"]
 mod libx;
 #[path = "engine/host/live_sync.rs"]
@@ -125,6 +123,8 @@ mod pictures;
 mod plugins;
 #[path = "engine/project/po.rs"]
 mod po;
+#[path = "engine/assets/previews.rs"]
+mod previews;
 #[path = "engine/script/problems.rs"]
 mod problems;
 #[path = "engine/inspect/projset.rs"]
@@ -177,9 +177,7 @@ use pump::*;
 mod actions;
 #[allow(unused_imports)]
 use actions::*;
-mod panels_git {
-    
-}
+mod panels_git {}
 #[path = "engine/assets/add_part.rs"]
 mod add_part;
 #[path = "engine/assets/assets.rs"]
@@ -1056,9 +1054,11 @@ impl Engine {
                             ui.add(egui::Label::new(egui::RichText::new(&why).color(theme::BONE2)).wrap());
                             ui.add_space(6.0);
                             ui.label(
-                                egui::RichText::new("Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.")
-                                    .small()
-                                    .color(theme::BONE3),
+                                egui::RichText::new(
+                                    "Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.",
+                                )
+                                .small()
+                                .color(theme::BONE3),
                             );
                             ui.add_space(10.0);
                             ui.horizontal_wrapped(|ui| {

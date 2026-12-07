@@ -212,7 +212,13 @@ impl RefBoard {
                 grey: it.grey,
                 opacity: it.opacity.clamp(0.05, 1.0) as f32,
                 locked: it.locked,
-                comment: if it.comment.is_empty() { it.name.clone() } else if it.name.is_empty() { it.comment.clone() } else { format!("{}\n{}", it.name, it.comment) },
+                comment: if it.comment.is_empty() {
+                    it.name.clone()
+                } else if it.name.is_empty() {
+                    it.comment.clone()
+                } else {
+                    format!("{}\n{}", it.name, it.comment)
+                },
                 ..Item::default()
             };
             let size = vec2(it.size[0] as f32, it.size[1] as f32);
@@ -418,7 +424,9 @@ impl RefBoard {
         let sel = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
         match what {
             "import" => fd::pick_many("ref_import", || {
-                crate::tabs::fd::Dialog::new().set_title("Add pictures to the board").add_filter("Pictures and PureRef boards", &[crate::imgfmt::EXTS.as_slice(), &["pur"]].concat())
+                crate::tabs::fd::Dialog::new()
+                    .set_title("Add pictures to the board")
+                    .add_filter("Pictures and PureRef boards", &[crate::imgfmt::EXTS.as_slice(), &["pur"]].concat())
             }),
             "paste" => self.paste(),
             "note" => {

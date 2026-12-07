@@ -338,7 +338,17 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         }
         ui.ctx().request_repaint();
     }
-    let kit = nodekit::interact(ui, ("model_nodes", book.output), area, &mut graph.layout, &mut view.picks, &wires, &rects, &to_screen, &to_world);
+    let kit = nodekit::interact(
+        ui,
+        ("model_nodes", book.output),
+        area,
+        &mut graph.layout,
+        &mut view.picks,
+        &wires,
+        &rects,
+        &to_screen,
+        &to_world,
+    );
     for (id, d) in kit.moves {
         if let Some(n) = graph.nodes.iter_mut().find(|n| n.id == id) {
             n.at = [n.at[0] + d.x, n.at[1] + d.y];

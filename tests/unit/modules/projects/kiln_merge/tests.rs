@@ -107,9 +107,18 @@ fn two_painters_on_one_layer_keep_both_strokes() {
 #[test]
 fn new_pictures_with_the_same_number_are_renumbered_with_their_links() {
     let doc = |name: &str| json!({"images": [{"id": 1, "name": "base"}, {"id": 2, "name": name}], "characters": [{"id": format!("c-{name}"), "portraits": [{"name": "neutral", "tex": 2}]}]});
-    let base = zip(&[("d/doc.json".into(), serde_json::to_vec(&json!({"images": [{"id": 1, "name": "base"}], "characters": []})).unwrap()), ("d/img/1.png".into(), b"base".to_vec())]).unwrap();
+    let base = zip(&[
+        ("d/doc.json".into(), serde_json::to_vec(&json!({"images": [{"id": 1, "name": "base"}], "characters": []})).unwrap()),
+        ("d/img/1.png".into(), b"base".to_vec()),
+    ])
+    .unwrap();
     let side = |name: &str, px: &[u8]| {
-        zip(&[("d/doc.json".into(), serde_json::to_vec(&doc(name)).unwrap()), ("d/img/1.png".into(), b"base".to_vec()), ("d/img/2.png".into(), px.to_vec())]).unwrap()
+        zip(&[
+            ("d/doc.json".into(), serde_json::to_vec(&doc(name)).unwrap()),
+            ("d/img/1.png".into(), b"base".to_vec()),
+            ("d/img/2.png".into(), px.to_vec()),
+        ])
+        .unwrap()
     };
     let (out, _) = merge_file("s.kstory", Some(&base), &side("mine", b"MINE"), &side("theirs", b"THEIRS")).unwrap();
     let e = unzip(&out).unwrap();

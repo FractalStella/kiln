@@ -186,7 +186,11 @@ pub fn global_const(name: &str) -> Option<String> {
 static CLASSES: OnceLock<HashSet<String>> = OnceLock::new();
 fn classes() -> &'static HashSet<String> {
     CLASSES.get_or_init(|| {
-        include_str!(concat!(env!("OUT_DIR"), "/godot_api/classes.txt")).lines().filter_map(|l| l.split(':').next()).map(String::from).collect()
+        include_str!(concat!(env!("OUT_DIR"), "/godot_api/classes.txt"))
+            .lines()
+            .filter_map(|l| l.split(':').next())
+            .map(String::from)
+            .collect()
     })
 }
 pub fn class_parents() -> HashMap<String, String> {

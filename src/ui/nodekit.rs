@@ -94,7 +94,10 @@ fn sample(c: [Pos2; 4], out: &mut Vec<Pos2>) {
     for k in 0..=16 {
         let t = k as f32 / 16.0;
         let u = 1.0 - t;
-        let p = c[0].to_vec2() * (u * u * u) + c[1].to_vec2() * (3.0 * u * u * t) + c[2].to_vec2() * (3.0 * u * t * t) + c[3].to_vec2() * (t * t * t);
+        let p = c[0].to_vec2() * (u * u * u)
+            + c[1].to_vec2() * (3.0 * u * u * t)
+            + c[2].to_vec2() * (3.0 * u * t * t)
+            + c[3].to_vec2() * (t * t * t);
         out.push(p.to_pos2());
     }
 }
@@ -149,9 +152,20 @@ pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rec
         let s = Rect::from_min_max(to_screen(r.min), to_screen(r.max));
         let tint = crate::theme::EMBER;
         painter.rect_filled(s, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
-        painter.rect_stroke(s, 10.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90)), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            s,
+            10.0,
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 90)),
+            egui::StrokeKind::Inside,
+        );
         let t = Rect::from_min_max(to_screen(title_of(r).min), to_screen(title_of(r).max));
-        painter.with_clip_rect(t).text(t.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, &g.name, FontId::proportional(13.0), crate::theme::BONE);
+        painter.with_clip_rect(t).text(
+            t.left_center() + vec2(10.0, 0.0),
+            Align2::LEFT_CENTER,
+            &g.name,
+            FontId::proportional(13.0),
+            crate::theme::BONE,
+        );
     }
 }
 
@@ -198,13 +212,16 @@ pub fn interact(
             }
             continue;
         }
-        let r = ui.interact(s, Id::unique((salt, "group", k)), Sense::click_and_drag()).on_hover_text("Drag to move the group. Double-click to rename. Right-click for more");
+        let r = ui
+            .interact(s, Id::unique((salt, "group", k)), Sense::click_and_drag())
+            .on_hover_text("Drag to move the group. Double-click to rename. Right-click for more");
         out.over |= r.hovered();
         if r.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         if r.dragged() {
-            let d = to_world(r.interact_pointer_pos().unwrap_or_default()) - to_world(r.interact_pointer_pos().unwrap_or_default() - r.drag_delta());
+            let d = to_world(r.interact_pointer_pos().unwrap_or_default())
+                - to_world(r.interact_pointer_pos().unwrap_or_default() - r.drag_delta());
             for m in &layout.groups[k].members {
                 out.moves.push((*m, d));
             }
@@ -239,7 +256,11 @@ pub fn interact(
         let Some(list) = layout.bends.get(&w.key).cloned() else { continue };
         for (i, p) in list.iter().enumerate() {
             let s = to_screen(pos2(p[0], p[1]));
-            let r = ui.interact(Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area), Id::unique((salt, "bend", &w.key, i)), Sense::click_and_drag());
+            let r = ui.interact(
+                Rect::from_center_size(s, vec2(14.0, 14.0)).intersect(area),
+                Id::unique((salt, "bend", &w.key, i)),
+                Sense::click_and_drag(),
+            );
             out.over |= r.hovered();
             if r.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
@@ -305,7 +326,13 @@ pub fn interact(
         }
         if let (Hold::Marquee(from), Some(p)) = (picks.hold.clone(), pointer) {
             let s = Rect::from_two_pos(from, p);
-            ui.painter().rect(s, 2.0, Color32::from_rgba_unmultiplied(255, 140, 50, 24), Stroke::new(1.0, crate::theme::EMBER_HI), egui::StrokeKind::Inside);
+            ui.painter().rect(
+                s,
+                2.0,
+                Color32::from_rgba_unmultiplied(255, 140, 50, 24),
+                Stroke::new(1.0, crate::theme::EMBER_HI),
+                egui::StrokeKind::Inside,
+            );
             if r.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
                 let w = Rect::from_two_pos(to_world(from), to_world(p));
                 if !shift {

@@ -130,7 +130,9 @@ impl Engine {
     }
 
     pub(super) fn menu_debug_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {
-        if crate::theme::btn(ui, "Debug a built game…").on_hover_text("Run an exported debug build and stop at breakpoints, like Play does").clicked()
+        if crate::theme::btn(ui, "Debug a built game…")
+            .on_hover_text("Run an exported debug build and stop at breakpoints, like Play does")
+            .clicked()
         {
             let dir = self.project().map(|p| p.join("builds")).unwrap_or_default();
             fd::pick_many("debug_built_game", move || crate::tabs::fd::Dialog::new().outside_projects().set_directory(dir));
