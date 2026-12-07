@@ -70,7 +70,7 @@ fn gradients_text_on_a_path_and_combined_shapes_are_written_out() {
     art.add(Shape { text: Some(Words { words: "Hi".into(), size: 10.0, path: one, ..Default::default() }), ..Shape::default() });
     let out = write(&art);
     assert!(out.contains("linearGradient") && out.contains("url(#fade") && out.matches("rotate(").count() == 2, "{out}");
-    let (_, _, pixels) = crate::svgprev::rasterize(&out, 512, 512).unwrap();
+    let (_, _, pixels) = crate::util::svg::rasterize(&out, 512, 512).unwrap();
     let at = |x: usize, y: usize| &pixels[(y * 512 + x) * 4..(y * 512 + x) * 4 + 3];
     assert!(at(15, 30)[0] > at(65, 30)[0] && at(15, 30)[2] < at(65, 30)[2], "{:?} {:?}", at(15, 30), at(65, 30));
 }
@@ -86,7 +86,7 @@ fn text_reaches_the_png_as_outlines() {
     });
     let drawn = art.with_text_as_outlines();
     assert!(drawn.shapes[0].text.is_none() && drawn.shapes[0].subs.len() >= 2);
-    let (_, _, pixels) = crate::svgprev::rasterize(&write(&drawn), 100, 40).unwrap();
+    let (_, _, pixels) = crate::util::svg::rasterize(&write(&drawn), 100, 40).unwrap();
     let dark = pixels.chunks(4).filter(|p| p[3] > 200).count();
     assert!(dark > 80 && dark < 900, "{dark}");
 }

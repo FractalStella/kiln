@@ -28,6 +28,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
 | rayon | 1.12 | MIT/Apache-2.0 | parallel processing | runs work on several cores |
 | regex | 1.13 | MIT/Apache-2.0 | regular expressions | find and replace in the code editor; matching engine messages |
+| resvg | 0.45 | Apache-2.0/MIT | SVG renderer | draws SVG pictures in Vector and Forge (picture support only, no text) |
 | rfd | 0.17 | MIT | native file dialogs | native file dialogs |
 | rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |
 | rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), brush files (.sut), the self-hosted server |

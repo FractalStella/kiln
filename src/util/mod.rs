@@ -1,6 +1,7 @@
 pub mod geom;
 pub mod imgfmt;
 pub mod shared;
+pub mod svg;
 
 use std::path::{Path, PathBuf};
 

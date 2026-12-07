@@ -28,7 +28,7 @@ pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
         }
         if name.ends_with(".svg") {
             let text = std::fs::read_to_string(&path).ok()?;
-            let (w, h, pixels) = crate::svgprev::rasterize(&text, 96, 96)?;
+            let (w, h, pixels) = crate::util::svg::rasterize(&text, 96, 96)?;
             return image::RgbaImage::from_raw(w as u32, h as u32, pixels);
         }
         if let Ok(loaded) = image::open(&path) {

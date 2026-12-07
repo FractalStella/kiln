@@ -450,7 +450,7 @@ fn preview(ctx: &egui::Context, proj: &Path, res: &str) -> Option<(egui::Texture
     let tex = if res.to_lowercase().ends_with(".svg") {
         std::fs::read_to_string(&path)
             .ok()
-            .and_then(|t| super::svgprev::rasterize(&t, 320, 180))
+            .and_then(|t| crate::util::svg::rasterize(&t, 320, 180))
             .map(|(w, h, px)| crate::ui::texture::upload(ctx, format!("ps:{res}"), [w, h], &px, egui::TextureOptions::LINEAR))
     } else {
         crate::imgfmt::open(&path).ok().map(|im| {

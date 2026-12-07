@@ -224,7 +224,7 @@ impl Vector {
             &format!("width=\"{w}\" height=\"{h}\""),
             1,
         );
-        let (rw, rh, px) = crate::svgprev::rasterize(&sized, w, h).ok_or("Could not draw the picture")?;
+        let (rw, rh, px) = crate::util::svg::rasterize(&sized, w, h).ok_or("Could not draw the picture")?;
         crate::project::png(rw as u32, rh as u32, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
     }
     fn open_file(&mut self, p: &std::path::Path) -> bool {

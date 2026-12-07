@@ -199,6 +199,8 @@ mod editor_prefs;
 #[path = "engine/host/embed.rs"]
 mod embed;
 pub(crate) use embed::{editor_for, write_back};
+#[path = "engine/inspect/curve_ed.rs"]
+mod curve_ed;
 #[path = "engine/script/engine_complete.rs"]
 mod engine_complete;
 #[path = "engine/host/engine_lint.rs"]
@@ -207,16 +209,24 @@ mod engine_lint;
 mod extras;
 #[path = "engine/core/file_kinds.rs"]
 mod file_kinds;
+#[path = "engine/script/find_replace.rs"]
+mod find_replace;
 #[path = "engine/debug/fn_profile.rs"]
 mod fn_profile;
 #[path = "engine/stage/game_view.rs"]
 mod game_view;
+#[path = "engine/stage/gm_paint.rs"]
+mod gm_paint;
+#[path = "engine/inspect/gradient_ed.rs"]
+mod gradient_ed;
 #[path = "engine/stage/grid2d.rs"]
 mod grid2d;
 #[path = "engine/core/help.rs"]
 mod help;
 #[path = "engine/script/ide_pick.rs"]
 mod ide_pick;
+#[path = "engine/inspect/import_ed.rs"]
+mod import_ed;
 #[path = "engine/core/kind_glyphs.rs"]
 mod kind_glyphs;
 #[path = "engine/core/kinds.rs"]
@@ -243,6 +253,10 @@ mod panels;
 mod playheat;
 #[path = "engine/stage/poly_edit.rs"]
 mod poly_edit;
+#[path = "engine/project/pot.rs"]
+mod pot;
+#[path = "engine/inspect/presets_ed.rs"]
+mod presets_ed;
 #[path = "engine/debug/profiler.rs"]
 mod profiler;
 #[path = "engine/project/project_menu.rs"]
@@ -281,6 +295,8 @@ mod stage_sync;
 mod start;
 #[path = "engine/inspect/state_editor.rs"]
 mod state_editor;
+#[path = "engine/inspect/theme_ed.rs"]
+mod theme_ed;
 #[path = "engine/inspect/traits_card.rs"]
 mod traits_card;
 #[path = "engine/stage/view.rs"]
@@ -289,23 +305,6 @@ mod view;
 mod viewcube;
 #[path = "engine/core/welcome.rs"]
 mod welcome;
-use crate::svgprev;
-#[path = "engine/inspect/curve_ed.rs"]
-mod curve_ed;
-#[path = "engine/script/find_replace.rs"]
-mod find_replace;
-#[path = "engine/stage/gm_paint.rs"]
-mod gm_paint;
-#[path = "engine/inspect/gradient_ed.rs"]
-mod gradient_ed;
-#[path = "engine/inspect/import_ed.rs"]
-mod import_ed;
-#[path = "engine/project/pot.rs"]
-mod pot;
-#[path = "engine/inspect/presets_ed.rs"]
-mod presets_ed;
-#[path = "engine/inspect/theme_ed.rs"]
-mod theme_ed;
 use crate::ember::{self, Diag, ide as eide};
 use host::Host;
 

@@ -5,7 +5,6 @@ pub mod gfx;
 pub mod lang;
 pub mod platform;
 pub mod services;
-mod svgprev;
 pub mod ui;
 pub use app::{backdrop, hearth, home, home_guide, loader, overview, shell, suite, wallpaper};
 pub use audio::sfx;
