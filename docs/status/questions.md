@@ -10,7 +10,6 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - Code module languages: keep Rust, C/C++, Python, TypeScript and Go support? (to discuss)
 - Later: Kiln's own file dialog (project-aware, Kiln's look, with a "System dialog..." button) instead of the system ones (rfd)? Decided: keep the system dialogs for now (2026-12-06).
 - Top bar: should its tabs only ever open whole modules, with Settings, Git Tracker and Team as panels opened from buttons? To review (removed from design.md 2026-12-06).
-- Export templates download size: the packs' sizes are only known once Kiln reads the release, so the Build page buttons no longer show "138 MB" / "1 GB"; the size appears in the log when the download starts. OK, or look the sizes up when the page opens?
 - Shared library: where does it live (Kiln's data folder or a folder the user picks)?
 - Shared library: when a project uses a library asset, does it copy it (project stays self-contained) or point to it (saves space, breaks if removed from the library)?
 - Shared library: may only the module that made an asset change it (Forge uses Paint's picture read-only and opens it in Paint to edit), or can any module change it?

@@ -7,6 +7,7 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 - `broken.md`: known bugs.
 - `untested.md`: anything skipped, partial, only compiled or only tested headless. Never claim those work.
 - `questions.md`: decisions waiting for the user. Ask, do not guess.
+- `unreviewed.md`: work the user let merge before reviewing it; they review it in the beta.
 
 Rules:
 - Do not rely on chat history.
