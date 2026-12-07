@@ -7,9 +7,9 @@ Status files in docs/status/, kept current in the same turn (finished lines are 
 - `broken.md`: known bugs.
 - `untested.md`: anything skipped, partial, only compiled or only tested headless. Never claim those work.
 - `questions.md`: decisions waiting for the user. Ask, do not guess.
-- `unreviewed.md`: work the user let merge before reviewing it; they review it in the beta.
 
 Rules:
+- Never modify CLAUDE.md on your own: only when the user asks for that change.
 - Do not rely on chat history.
 - Keep context small: every action resends the whole conversation. Read only the lines you need, never print huge outputs, do not re-read what you just wrote, keep replies short.
 - Agents: use only the ones in .claude/agents/. Never create a new agent unless the user asks. Use `explorer` for searches that would read many files; use `architect` only when a task looks too big for one sitting.
