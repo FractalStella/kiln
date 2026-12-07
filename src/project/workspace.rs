@@ -74,7 +74,7 @@ impl Workspace {
         std::fs::read(data.join("workspace.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
     pub fn save(&self, data: &Path) -> Result<(), String> {
-        crate::project::write_bytes_atomic(&data.join("workspace.json"), &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?)
+        crate::util::files::save_file(&data.join("workspace.json"), &serde_json::to_vec_pretty(self).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())
     }
     pub fn root(&self) -> PathBuf {
@@ -161,7 +161,7 @@ impl Workspace {
         }
     }
     pub fn write_about(&self, folder: &Path, about: &About) -> Result<(), String> {
-        crate::project::write_bytes_atomic(&folder.join(MARK), &serde_json::to_vec_pretty(about).map_err(|e| e.to_string())?)
+        crate::util::files::save_file(&folder.join(MARK), &serde_json::to_vec_pretty(about).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())
     }
     pub fn forget(&mut self, folder: &Path) {

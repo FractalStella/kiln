@@ -102,40 +102,6 @@ pub fn keep_backup(path: &Path) {
     let _ = std::fs::remove_file(&bak);
     let _ = std::fs::hard_link(path, &bak);
 }
-pub fn write_atomic(path: &Path, fill: impl FnOnce(&mut std::fs::File) -> Result<()>) -> Result<()> {
-    if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(d)?;
-    }
-    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
-    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    let r = (|| -> Result<()> {
-        let mut f = std::fs::File::create(&tmp)?;
-        fill(&mut f)?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&tmp, path)?;
-        Ok(())
-    })();
-    if r.is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
-    #[cfg(unix)]
-    if r.is_ok() {
-        if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-            if let Ok(f) = std::fs::File::open(d) {
-                let _ = f.sync_all();
-            }
-        }
-    }
-    r
-}
-pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    write_atomic(path, |f| {
-        f.write_all(bytes)?;
-        Ok(())
-    })
-}
-
 /// Project files are format 2: a zip with a `manifest.json` that says which Kiln wrote it. Files without one are format 1 and load as before.
 pub const FORMAT: u32 = 2;
 pub fn manifest() -> Vec<u8> {
@@ -152,7 +118,7 @@ pub fn write_zip(path: &Path, entries: &[(String, Vec<u8>)]) -> Result<()> {
     all.retain(|e| e.0 != "manifest.json");
     all.push(("manifest.json".into(), manifest()));
     let entries = &all[..];
-    write_atomic(path, |f| {
+    Ok(crate::util::files::save_with(path, |f| {
         let mut z = zip::ZipWriter::new(std::io::BufWriter::new(f));
         let opt = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored)
@@ -163,7 +129,7 @@ pub fn write_zip(path: &Path, entries: &[(String, Vec<u8>)]) -> Result<()> {
         }
         z.finish()?.flush()?;
         Ok(())
-    })
+    })?)
 }
 pub fn read_zip(path: &Path) -> Result<HashMap<String, Vec<u8>>> {
     let f = std::fs::File::open(path)?;

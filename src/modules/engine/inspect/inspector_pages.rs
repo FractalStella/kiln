@@ -87,7 +87,7 @@ impl Engine {
         if let Some(file) = pins_file()
             && let Ok(bytes) = serde_json::to_vec(&pins)
         {
-            let _ = crate::project::write_bytes_atomic(&file, &bytes);
+            let _ = crate::util::files::save_file(&file, &bytes);
         }
         self.xf.x.insp.pins = Some(pins);
     }

@@ -144,7 +144,7 @@ impl Code {
                     }
                 } else if let Ok(text) = std::fs::read_to_string(&f) {
                     let (t, n) = replace_all(&text, &self.folder.q);
-                    if n > 0 && crate::project::write_bytes_atomic(&f, t.as_bytes()).is_ok() {
+                    if n > 0 && crate::util::files::save_file(&f, t.as_bytes()).is_ok() {
                         changed += n;
                     }
                 }

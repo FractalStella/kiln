@@ -409,7 +409,7 @@ impl Shell {
                 let small = image::imageops::resize(&full, 360, (360 * h / w).max(1), image::imageops::FilterType::Triangle);
                 if let Ok(b) = project::png(small.width(), small.height(), small.as_raw(), image::ExtendedColorType::Rgba8) {
                     let _ = std::fs::create_dir_all(&dir);
-                    let _ = project::write_bytes_atomic(&out, &b);
+                    let _ = crate::util::files::save_file(&out, &b);
                 }
             });
         });

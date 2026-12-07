@@ -178,7 +178,7 @@ pub fn repair_scene_uids(project: &Path) {
             continue;
         }
         if let Some(fixed) = std::fs::read_to_string(&file).ok().and_then(|t| matching_uids(&t, project)) {
-            let _ = crate::project::write_bytes_atomic(&file, fixed.as_bytes());
+            let _ = crate::util::files::save_file(&file, fixed.as_bytes());
         }
     }
 }

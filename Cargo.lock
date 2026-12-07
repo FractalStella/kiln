@@ -2456,6 +2456,7 @@ dependencies = [
  "sha2 0.10.9",
  "symphonia",
  "tar",
+ "tempfile",
  "time",
  "tiny_http",
  "ttf-parser",

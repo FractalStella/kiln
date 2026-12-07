@@ -39,7 +39,7 @@ impl Prefs {
     }
 
     pub fn save(&self, dir: &Path) -> anyhow::Result<()> {
-        project::write_bytes_atomic(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?)
+        Ok(crate::util::files::save_file(&dir.join("prefs.json"), &serde_json::to_vec_pretty(self)?)?)
     }
 
     pub(super) fn add_recent(&mut self, module: &str, p: &Path) {

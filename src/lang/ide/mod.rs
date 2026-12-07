@@ -531,7 +531,7 @@ impl Ide {
             } else if let Ok(text) = std::fs::read_to_string(&file) {
                 let next = server::apply(&text, &list);
                 if next != text {
-                    match crate::project::write_bytes_atomic(&file, next.as_bytes()) {
+                    match crate::util::files::save_file(&file, next.as_bytes()) {
                         Ok(()) => {
                             host.written(&file, &text, &next);
                             changed += 1;

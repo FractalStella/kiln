@@ -115,7 +115,7 @@ impl Setup {
         text.push_str(&format!("exec {} \"$@\"\n", quote(&self.engine_binary().display().to_string())));
         let out = self.launcher();
         if std::fs::read_to_string(&out).ok().as_deref() != Some(&text) {
-            crate::project::write_bytes_atomic(&out, text.as_bytes()).map_err(std::io::Error::other)?;
+            crate::util::files::save_file(&out, text.as_bytes()).map_err(std::io::Error::other)?;
         }
         #[cfg(unix)]
         {
@@ -219,8 +219,7 @@ pub fn ensure_solution(root: &Path) -> Result<(), String> {
         return Ok(());
     }
     let assembly = csproj.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    crate::project::write_bytes_atomic(&out, solution_text(&assembly).as_bytes())
-        .map_err(|e| format!("Could not write {}: {e}", out.display()))
+    crate::util::files::save_file(&out, solution_text(&assembly).as_bytes()).map_err(|e| format!("Could not write {}: {e}", out.display()))
 }
 
 pub fn ensure_project(root: &Path) -> Result<PathBuf, String> {
@@ -237,9 +236,8 @@ pub fn ensure_project(root: &Path) -> Result<PathBuf, String> {
     let text = format!(
         "<Project Sdk=\"Godot.NET.Sdk/{SDK_VERSION}\">\n  <PropertyGroup>\n    <TargetFramework>{FRAMEWORK}</TargetFramework>\n    <EnableDynamicLoading>true</EnableDynamicLoading>\n    <Nullable>enable</Nullable>\n    <RootNamespace>{assembly}</RootNamespace>\n    <AnalysisLevel>latest</AnalysisLevel>\n    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>\n  </PropertyGroup>\n</Project>\n"
     );
-    let write = |p: &Path, t: &str| {
-        crate::project::write_bytes_atomic(p, t.as_bytes()).map_err(|e| format!("Could not write {}: {e}", p.display()))
-    };
+    let write =
+        |p: &Path, t: &str| crate::util::files::save_file(p, t.as_bytes()).map_err(|e| format!("Could not write {}: {e}", p.display()));
     write(&csproj, &text)?;
     for (name, content) in [(".editorconfig", EDITORCONFIG), ("nuget.config", NUGET)] {
         let p = root.join(name);

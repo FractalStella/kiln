@@ -65,7 +65,7 @@ fn remember(key: String, value: String) {
         if let Some(file) = memory_file()
             && let Ok(bytes) = serde_json::to_vec(all)
         {
-            let _ = crate::project::write_bytes_atomic(&file, &bytes);
+            let _ = crate::util::files::save_file(&file, &bytes);
         }
     }
 }

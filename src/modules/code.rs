@@ -258,7 +258,7 @@ impl Code {
         if d.saved != d.text {
             history::keep(&d.path, &d.saved);
         }
-        crate::project::write_bytes_atomic(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
         d.saved = d.text.clone();
         let path = d.path.clone();
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {

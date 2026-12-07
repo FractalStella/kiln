@@ -44,6 +44,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | sha2 | 0.10 | MIT/Apache-2.0 | SHA-256 hashing | checks downloads against their SHA256 |
 | symphonia | 0.6 | MPL-2.0 | audio decoders (MP3, OGG, FLAC, WAV...) | decodes audio files |
 | tar | 0.4 | MIT/Apache-2.0 | tar archives | unpacks downloads (engine, C# pack) |
+| tempfile | 3 | MIT/Apache-2.0 | temporary files with unique names, deleted on failure | safe saves: the temporary file a save writes before swapping it in (util/files.rs) |
 | time | 0.3 | MIT/Apache-2.0 | calendar dates | dates in Board, Jams, Database formulas, Playtest, Scribe (util::time) |
 | tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview, self-hosted server) |
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |

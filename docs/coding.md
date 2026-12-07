@@ -13,7 +13,7 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - Format with rustfmt (`cargo fmt`, the repo's rustfmt.toml): CI refuses unformatted code.
 - No warnings: CI refuses them. Never silence warnings for the whole crate (no crate-wide `allow(dead_code)`); if one item must stay unused, allow it on that item with a comment saying why.
 - File pickers use `tabs::fd::Dialog`, not `rfd`.
-- Writing over a file the user owns goes through `util::save_file` or `project::write_bytes_atomic`, never `std::fs::write`: a crash must never leave a half-written file.
+- Writing over a file the user owns goes through `util::files::save_file` (or `save_with` to write as a stream), never `std::fs::write`: a crash must never leave a half-written file.
 - New art or fonts: their licence text goes in `assets/licenses/` and a line in `assets/licenses/credits.txt`.
 
 ## egui

@@ -298,7 +298,7 @@ impl Engine {
                 return;
             }
         }
-        if let Err(e) = crate::project::write_bytes_atomic(&target, f.text.as_bytes()) {
+        if let Err(e) = crate::util::files::save_file(&target, f.text.as_bytes()) {
             notify(Level::Error, format!("Could not save: {e}"));
             return;
         }

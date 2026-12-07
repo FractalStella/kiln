@@ -20,28 +20,32 @@ pub fn hidden(name: &str) -> bool {
 }
 
 pub fn save_file(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
-    use std::io::Write;
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    save_with(path, |file| std::io::Write::write_all(file, bytes.as_ref()))
+}
+
+// Writes through `fill` into a temporary file next to `path`, then swaps it in. The
+// temporary file (tempfile) has a unique name and is deleted if anything fails.
+// A symlink is followed, so the file it points to is the one replaced.
+pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut std::fs::File) -> std::io::Result<()>) -> std::io::Result<()> {
     let path = std::fs::canonicalize(path.as_ref()).unwrap_or_else(|_| path.as_ref().to_path_buf());
-    let name = path.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy();
-    let temp =
-        path.with_file_name(format!(".{name}.{}-{}.kiln-tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let name = path.file_name().ok_or(std::io::ErrorKind::InvalidInput)?.to_string_lossy().to_string();
+    let folder = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    std::fs::create_dir_all(folder)?;
     let old = std::fs::metadata(&path).ok().map(|m| m.permissions());
     if old.as_ref().is_some_and(|p| p.readonly()) {
         return Err(std::io::ErrorKind::PermissionDenied.into());
     }
-    let done = (|| {
-        let mut file = std::fs::File::create(&temp)?;
-        file.write_all(bytes.as_ref())?;
-        if let Some(p) = old {
-            file.set_permissions(p)?;
-        }
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&temp, &path)
-    })();
-    if done.is_err() {
-        let _ = std::fs::remove_file(&temp);
+    let mut temp = tempfile::Builder::new().prefix(&format!(".{name}.")).suffix(".kiln-tmp").tempfile_in(folder)?;
+    fill(temp.as_file_mut())?;
+    if let Some(p) = old {
+        temp.as_file().set_permissions(p)?;
     }
-    done
+    temp.as_file().sync_all()?;
+    temp.persist(&path).map_err(|e| e.error)?;
+    // On Linux the rename is only durable once the folder itself is flushed.
+    #[cfg(unix)]
+    if let Ok(f) = std::fs::File::open(folder) {
+        let _ = f.sync_all();
+    }
+    Ok(())
 }
