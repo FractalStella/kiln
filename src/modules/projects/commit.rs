@@ -382,11 +382,14 @@ impl Commit {
                                     let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0) + 1;
                                     crate::tabs::code::open_at(&self.project, &self.project.join(file), line);
                                 }
-                                if ui
-                                    .add_enabled_ui(!marked, |ui| crate::theme::btn(ui, "Mark as fixed"))
-                                    .inner
-                                    .on_disabled_hover_text("The file still has conflict markers (<<<<<<<, =======, >>>>>>>)")
-                                    .clicked()
+                                if crate::theme::enabled_group(
+                                    ui,
+                                    !marked,
+                                    "The file still has conflict markers (<<<<<<<, =======, >>>>>>>)",
+                                    |ui| crate::theme::btn(ui, "Mark as fixed"),
+                                )
+                                .inner
+                                .clicked()
                                 {
                                     fixed = Some(file.clone());
                                 }
