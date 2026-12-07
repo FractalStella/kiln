@@ -249,14 +249,28 @@ fn a_big_text_file_with_a_real_clash_is_asked() {
 }
 
 #[test]
-fn new_items_with_the_same_number_are_not_a_clash() {
-    let base = br#"{"cards":[{"id":1,"title":"Base"}],"next":1}"#;
-    let mine = br#"{"cards":[{"id":1,"title":"Base"},{"id":2,"title":"Mine"}],"next":2}"#;
-    let theirs = br#"{"cards":[{"id":1,"title":"Base"},{"id":2,"title":"Theirs"}],"next":2}"#;
-    let merged = merge_one("board.json", Some(base), mine, theirs).unwrap();
+fn new_items_with_the_same_number_are_renumbered_not_a_clash() {
+    // Inside Kiln's own project files (a zip with an id counter, next_id), the newer item is renumbered.
+    use super::super::kiln_merge::{unzip, zip};
+    let pack = |cards: &str, next: u64| {
+        let doc = format!(r#"{{"boards":[{{"name":"Main","next_id":{next},"columns":[{{"name":"To do","cards":[{cards}]}}]}}]}}"#);
+        zip(&[("board/boards.json".to_string(), doc.into_bytes())]).unwrap()
+    };
+    let base = pack(r#"{"id":1,"title":"Base","log":[]}"#, 1);
+    let mine = pack(r#"{"id":1,"title":"Base","log":[]},{"id":2,"title":"Mine","log":[]}"#, 2);
+    let theirs = pack(r#"{"id":1,"title":"Base","log":[]},{"id":2,"title":"Theirs","log":[]}"#, 2);
+    let merged = merge_one("plan.kboard", Some(&base), &mine, &theirs).unwrap();
     assert!(!merged.clash, "{}", merged.note);
-    let text = String::from_utf8(merged.bytes).unwrap();
+    let text = String::from_utf8(unzip(&merged.bytes).unwrap()[0].1.clone()).unwrap();
     assert!(text.contains("Mine") && text.contains("Theirs"), "{text}");
+}
+
+#[test]
+fn the_same_id_with_different_content_and_no_counter_is_a_clash() {
+    let base = br#"{"cards":[{"id":1,"title":"Base"}]}"#;
+    let mine = br#"{"cards":[{"id":1,"title":"Base"},{"id":2,"title":"Mine"}]}"#;
+    let theirs = br#"{"cards":[{"id":1,"title":"Base"},{"id":2,"title":"Theirs"}]}"#;
+    assert!(merge_one("cards.json", Some(base), mine, theirs).unwrap().clash);
 }
 
 #[test]

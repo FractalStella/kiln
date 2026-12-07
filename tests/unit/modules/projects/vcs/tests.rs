@@ -80,7 +80,9 @@ fn merge_ff_clean_conflict_and_resolution() {
     g(&d, &["switch", "-q", "other"]);
     commit(&d, "a.txt", "other side\n", "other edit");
     g(&d, &["switch", "-q", &main]);
-    assert!(matches!(merge(&d, "other").unwrap(), Merged::Merged(_)), "Kiln combines the clash by itself");
+    assert_eq!(merge(&d, "other").unwrap(), Merged::Conflicts(vec!["a.txt".into()]), "a real clash is asked, not decided");
+    resolve(&d, "a.txt", "ours").unwrap();
+    finish_merge(&d, "merged").unwrap();
     assert!(!in_merge(&d));
     assert_eq!(std::fs::read_to_string(d.join("a.txt")).unwrap(), "main side\n");
     assert!(file_states(&d).is_empty());
