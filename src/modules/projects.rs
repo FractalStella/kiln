@@ -520,7 +520,7 @@ impl Tab for Projects {
         }
         self.poll(ui);
         self.poll_reading();
-        git_missing_note(ui);
+        crate::forge_ui::git_missing(ui);
         if self.signed != crate::github_login::generation() {
             self.signed = crate::github_login::generation();
             let fresh = net::load();
@@ -1545,45 +1545,3 @@ impl Projects {
 #[cfg(test)]
 #[path = "../../tests/unit/modules/projects/buttons.rs"]
 mod buttons;
-
-/// Shown while git cannot be used: how to install it on Linux, a download button on Windows.
-fn git_missing_note(ui: &mut egui::Ui) {
-    use crate::forge_ui::{Tone, callout};
-    use crate::platform::git::{self, State};
-    match git::state() {
-        State::Ready(_) => {}
-        State::Checking => {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
-        }
-        State::Missing => {
-            callout(ui, Tone::Gold, git::install_hint());
-            if git::CAN_DOWNLOAD {
-                let tip = format!("MinGit {} from GitHub (git-for-windows), about 50 MB", git::MINGIT_VERSION);
-                if theme::btn(ui, "Download git").on_hover_text(tip).clicked() {
-                    git::download(ui.ctx());
-                }
-            } else {
-                theme::row(ui, |ui| {
-                    if let Some(command) = git::install_command() {
-                        ui.label(egui::RichText::new(command).monospace());
-                        if theme::btn(ui, "Copy").clicked() {
-                            ui.ctx().copy_text(command.to_string());
-                        }
-                    }
-                    if theme::btn(ui, "Check again").clicked() {
-                        git::check_again();
-                    }
-                });
-            }
-        }
-        State::Downloading(done) => {
-            ui.add(egui::ProgressBar::new(done).text("Downloading git…"));
-        }
-        State::Failed(why) => {
-            callout(ui, Tone::Rust, &why);
-            if theme::btn(ui, "Download git again").clicked() {
-                git::download(ui.ctx());
-            }
-        }
-    }
-}
