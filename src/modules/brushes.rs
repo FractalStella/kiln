@@ -329,8 +329,7 @@ impl Brushes {
                                 ] {
                                     let side = base.with_extension(extension);
                                     std::fs::write(&side, bytes)
-                                        .map_err(|e| format!("The .sut was saved, but {} was not: {e}", side.display()))
-                                        .map_err(anyhow::Error::msg)?;
+                                        .map_err(|e| anyhow::anyhow!("The .sut was saved, but {} was not: {e}", side.display()))?;
                                 }
                                 return Ok("Saved the .sut. Its pictures are beside it as PNGs (see README: Clip Studio can't take them inside a .sut)".into());
                             }

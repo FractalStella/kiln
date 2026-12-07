@@ -1557,8 +1557,23 @@ fn git_missing_note(ui: &mut egui::Ui) {
         }
         State::Missing => {
             callout(ui, Tone::Gold, git::install_hint());
-            if git::CAN_DOWNLOAD && theme::btn(ui, "Download git").on_hover_text(format!("MinGit {}", git::MINGIT_VERSION)).clicked() {
-                git::download(ui.ctx());
+            if git::CAN_DOWNLOAD {
+                let tip = format!("MinGit {} from GitHub (git-for-windows), about 50 MB", git::MINGIT_VERSION);
+                if theme::btn(ui, "Download git").on_hover_text(tip).clicked() {
+                    git::download(ui.ctx());
+                }
+            } else {
+                theme::row(ui, |ui| {
+                    if let Some(command) = git::install_command() {
+                        ui.label(egui::RichText::new(command).monospace());
+                        if theme::btn(ui, "Copy").clicked() {
+                            ui.ctx().copy_text(command.to_string());
+                        }
+                    }
+                    if theme::btn(ui, "Check again").clicked() {
+                        git::check_again();
+                    }
+                });
             }
         }
         State::Downloading(done) => {

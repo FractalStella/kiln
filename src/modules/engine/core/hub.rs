@@ -2229,7 +2229,7 @@ impl Engine {
                                             if v.is_some()
                                                 && !have
                                                 && !busy
-                                                && crate::theme::btn(ui, &format!("Download for {}", pack.what())).clicked()
+                                                && crate::theme::btn(ui, &format!("Download templates for {}", pack.what())).clicked()
                                             {
                                                 pick = Some(pack);
                                             }

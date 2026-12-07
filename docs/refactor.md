@@ -4,6 +4,11 @@ Every task here must be done as part of the refactor (the architecture review). 
 
 The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
+## Git: what is left
+The git program replaced git2 (src/platform/git.rs). Still to do:
+- The "git missing" note (install command from /etc/os-release, Copy, Check again; Download git on Windows) shows only in Git Tracker (src/modules/projects.rs `git_missing_note`). Move it to a shared place and show it in every git feature (Code's git views, Forge's git dock, the overview, the library bar, Team).
+- Replace util/textmerge.rs (a line-by-line table that gives up on files over about 2,500 lines and uses a lot of memory) with `git merge-file`, git's own 3-way text merge. `line_hunks` (editor gutter marks, Code diff) uses the same table.
+
 ## Delete the self-hosted server
 src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (engine/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
 

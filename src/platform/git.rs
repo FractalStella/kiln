@@ -69,10 +69,40 @@ pub const CAN_DOWNLOAD: bool = cfg!(windows);
 
 pub fn install_hint() -> &'static str {
     if cfg!(windows) {
-        "Kiln needs git for this. Download it here with one click (MinGit, about 50 MB, kept in Kiln's own folder)."
+        "Kiln needs git for this (MinGit, about 50 MB, kept in Kiln's own folder)."
     } else {
-        "Kiln needs git for this. Install it with your package manager, e.g. sudo pacman -S git (Arch / CachyOS), sudo apt install git (Ubuntu / Debian) or sudo dnf install git (Fedora), then restart Kiln."
+        "Kiln needs git for this. Install it, then press Check again."
     }
+}
+
+/// Looks for git again, after the user installed it.
+pub fn check_again() {
+    if let Ok(mut s) = STATE.lock() {
+        *s = None;
+    }
+}
+
+/// The command that installs git on this Linux, from /etc/os-release; None when the distribution is not known.
+pub fn install_command() -> Option<&'static str> {
+    install_command_for(&std::fs::read_to_string("/etc/os-release").ok()?)
+}
+
+pub fn install_command_for(os_release: &str) -> Option<&'static str> {
+    let mut ids = Vec::new();
+    for line in os_release.lines() {
+        if let Some(v) = line.strip_prefix("ID=").or_else(|| line.strip_prefix("ID_LIKE=")) {
+            ids.extend(v.trim_matches('"').split_whitespace().map(str::to_ascii_lowercase));
+        }
+    }
+    ids.iter().find_map(|id| match id.as_str() {
+        "arch" | "cachyos" | "manjaro" | "endeavouros" => Some("sudo pacman -S git"),
+        "debian" | "ubuntu" | "linuxmint" | "pop" => Some("sudo apt install git"),
+        "fedora" | "rhel" | "centos" => Some("sudo dnf install git"),
+        "opensuse" | "suse" | "opensuse-tumbleweed" | "opensuse-leap" => Some("sudo zypper install git"),
+        "alpine" => Some("sudo apk add git"),
+        "void" => Some("sudo xbps-install git"),
+        _ => None,
+    })
 }
 
 /// A git command with no folder: for `init`, `clone` and global settings.

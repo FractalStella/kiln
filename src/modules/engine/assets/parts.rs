@@ -966,7 +966,7 @@ pub(super) fn install(project: &Path, store: &Path, id: &str) -> anyhow::Result<
     let part = get(store, id).context("That asset is not in the library")?;
     for needed in &part.needs_assets {
         if needed != id && !registry(project).values().any(|i| &i.id == needed) {
-            install(project, store, needed).map_err(|e| anyhow::anyhow!("It needs another saved asset that could not be added: {e}"))?;
+            install(project, store, needed).context("It needs another saved asset that could not be added")?;
         }
     }
     let mut reg = registry(project);
