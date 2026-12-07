@@ -6,7 +6,8 @@
 #   tools/release.sh 0.32.0 "What changed, written for users"
 #   tools/release.sh 0.32.0 "What changed" --engine      also rebuild both engines and the export templates
 #   tools/release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines and templates
-#   Without a flag, the engines and templates are rebuilt only if engine/patches changed since the last tag.
+#   Without a flag, the engines and templates are rebuilt only if engine/patches changed since the last tag; the web
+#   and Android templates only if a change can reach those games (see "Which export templates" below).
 #   The notes become the tag message and the text of the GitHub release.
 #
 # What it does:
@@ -70,6 +71,20 @@ case "$engine_flag" in
     *) echo "Unknown option: $engine_flag"; exit 2 ;;
 esac
 
+# Which export templates to rebuild with the engine. Patches that only change Linux/Windows start-up or how Forge
+# shows the engine in Kiln's window (desktop_only) never reach web or Android games, so those keep the packs of an
+# earlier release. Anything else, --engine, a first release, or no web/Android pack among the releases Kiln looks
+# through (the last 12, this one included) rebuilds every platform.
+templates=all
+desktop_only='^engine/patches/(linuxbsd\.patch|windows\.patch|kiln/)'
+if [ "$engine" = yes ] && [ "$engine_flag" != --engine ] && [ -n "$previous" ] \
+    && ! git diff --name-only "$previous" HEAD -- engine/patches | grep -qvE "$desktop_only"; then
+    recent=$(gh api "repos/$RELEASES_REPO/releases?per_page=11" --jq '[.[] | select(.draft | not) | .assets[].name] | join(" ")')
+    if [[ " $recent " == *" kiln-templates-web.zip "* && " $recent " == *" kiln-templates-android.zip "* ]]; then
+        templates=desktop
+    fi
+fi
+
 undo() {
     echo
     echo "Stopped before publishing. Cargo.toml and Cargo.lock now say $version."
@@ -109,14 +124,24 @@ if [ "$engine" = yes ]; then
     echo "== Engine, Windows"
     TC="${LLVM_MINGW:-$(ls -d "$HOME"/Projects/base/toolchains/llvm-mingw-*/ | tail -1)}"
     PATH="$TC/bin:$PATH" SCONS_ARGS="use_mingw=yes use_llvm=yes ${SCONS_ARGS:-}" tools/build_engine_windows.sh
-    echo "== Export templates, every platform"
-    PATH="$TC/bin:$PATH" KILN_WINDOWS_ARGS="use_llvm=yes" tools/build_templates.sh
-    # Three downloads, so each game fetches only the players it exports to (Android is the biggest and least used). Forge finds them by these names.
+    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/kiln-templates-desktop.zip)
+    if [ "$templates" = all ]; then
+        echo "== Export templates, every platform"
+        platforms="linux windows web android"
+        files+=(dist/kiln-templates-web.zip dist/kiln-templates-android.zip)
+    else
+        echo "== Export templates, Linux and Windows only: the engine changes since $previous are desktop-only, web and Android keep their packs"
+        platforms="linux windows"
+    fi
+    PATH="$TC/bin:$PATH" KILN_WINDOWS_ARGS="use_llvm=yes" KILN_TEMPLATES_PLATFORMS="$platforms" tools/build_templates.sh
+    # One download per platform group, so each game fetches only the players it exports to (Android is the biggest
+    # and least used). Forge finds them by these names.
     (cd dist/templates && v=$(ls -d */ | grep -v '^slim/$' | tr -d /) && [ "$(echo "$v" | wc -l)" = 1 ] \
         && zip -q -r ../kiln-templates-desktop.zip "$v/version.txt" "$v"/linux_* "$v"/windows_* slim \
-        && zip -q -r ../kiln-templates-web.zip "$v/version.txt" "$v"/web_* \
-        && zip -q -r ../kiln-templates-android.zip "$v/version.txt" "$v"/android_*)
-    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/kiln-templates-desktop.zip dist/kiln-templates-web.zip dist/kiln-templates-android.zip)
+        && if [ "$templates" = all ]; then
+            zip -q -r ../kiln-templates-web.zip "$v/version.txt" "$v"/web_* \
+            && zip -q -r ../kiln-templates-android.zip "$v/version.txt" "$v"/android_*
+        fi)
 fi
 
 for f in "${files[@]}"; do [ -s "$f" ] || { echo "Missing or empty: $f"; false; }; done
@@ -125,7 +150,7 @@ files+=(dist/SHA256SUMS.txt)
 
 trap - ERR
 echo
-echo "Built Kiln $version (engines: $engine):"
+echo "Built Kiln $version (engines: $engine$([ "$engine" = yes ] && echo ", templates: $templates")):"
 ls -la "${files[@]}"
 echo "Notes: $notes"
 read -r -p "Commit, tag, push and publish v$version now? [y/N] " answer || answer=""
