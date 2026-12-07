@@ -151,7 +151,7 @@ fn a_patch_finds_its_base_profile_and_cannot_loop() {
     std::fs::write(project.join("kiln/fire.json"), r#"[{"name": "Full", "patch_from": "Full", "version": "1"}]"#).unwrap();
     let base = base_profile(&project, "Full").unwrap();
     assert_eq!((base["version"].as_str(), base.get("patch_from")), (Some("1"), None));
-    assert!(base_profile(&project, "Gone").unwrap_err().contains("Gone"));
+    assert!(format!("{:#}", base_profile(&project, "Gone").unwrap_err()).contains("Gone"));
     let _ = std::fs::remove_dir_all(&project);
 }
 

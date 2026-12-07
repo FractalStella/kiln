@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
 
 fn half() -> f32 {
@@ -289,7 +290,7 @@ pub fn basis(d: Vec3) -> [f32; 9] {
     ]
 }
 
-pub fn read_hdr(bytes: &[u8]) -> Result<(u32, u32, Vec<[f32; 3]>), String> {
+pub fn read_hdr(bytes: &[u8]) -> anyhow::Result<(u32, u32, Vec<[f32; 3]>)> {
     let mut at = 0;
     let line = |at: &mut usize| -> Option<String> {
         let start = *at;
@@ -303,28 +304,31 @@ pub fn read_hdr(bytes: &[u8]) -> Result<(u32, u32, Vec<[f32; 3]>), String> {
         *at += 1;
         Some(s)
     };
-    let first = line(&mut at).ok_or("Empty file")?;
+    let first = line(&mut at).context("Empty file")?;
     if !first.starts_with("#?") {
-        return Err("Not a Radiance .hdr picture".into());
+        return Err(anyhow::anyhow!("Not a Radiance .hdr picture"));
     }
     loop {
-        let l = line(&mut at).ok_or("The header never ends")?;
+        let l = line(&mut at).context("The header never ends")?;
         if l.trim().is_empty() {
             break;
         }
     }
-    let size = line(&mut at).ok_or("No size line")?;
+    let size = line(&mut at).context("No size line")?;
     let parts: Vec<&str> = size.split_whitespace().collect();
     if parts.len() != 4 || parts[0] != "-Y" || parts[2] != "+X" {
-        return Err("This .hdr is stored in an order that is not supported".into());
+        return Err(anyhow::anyhow!("This .hdr is stored in an order that is not supported"));
     }
-    let (h, w) = (parts[1].parse::<u32>().map_err(|_| "Bad height")?, parts[3].parse::<u32>().map_err(|_| "Bad width")?);
+    let (h, w) = (
+        parts[1].parse::<u32>().map_err(|_| "Bad height").map_err(anyhow::Error::msg)?,
+        parts[3].parse::<u32>().map_err(|_| "Bad width").map_err(anyhow::Error::msg)?,
+    );
     if w == 0 || h == 0 || w > 16384 || h > 8192 {
-        return Err("The picture is too large".into());
+        return Err(anyhow::anyhow!("The picture is too large"));
     }
     let mut out = Vec::with_capacity((w * h) as usize);
-    let take = |at: &mut usize| -> Result<u8, String> {
-        let b = *bytes.get(*at).ok_or("The picture is cut off")?;
+    let take = |at: &mut usize| -> anyhow::Result<u8> {
+        let b = *bytes.get(*at).context("The picture is cut off")?;
         *at += 1;
         Ok(b)
     };
@@ -340,18 +344,18 @@ pub fn read_hdr(bytes: &[u8]) -> Result<(u32, u32, Vec<[f32; 3]>), String> {
                         let v = take(&mut at)?;
                         for _ in 0..n - 128 {
                             if x >= w as usize {
-                                return Err("A run is too long".into());
+                                return Err(anyhow::anyhow!("A run is too long"));
                             }
                             row[x][channel] = v;
                             x += 1;
                         }
                     } else {
                         if n == 0 {
-                            return Err("An empty run".into());
+                            return Err(anyhow::anyhow!("An empty run"));
                         }
                         for _ in 0..n {
                             if x >= w as usize {
-                                return Err("A run is too long".into());
+                                return Err(anyhow::anyhow!("A run is too long"));
                             }
                             row[x][channel] = take(&mut at)?;
                             x += 1;
@@ -678,11 +682,11 @@ impl BuildTab {
         }
         egui::CollapsingHeader::new("World lighting from a picture").id_salt("world_picture").show(ui, |ui| {
             if let Some(path) = crate::tabs::fd::take("world_hdri") {
-                let made = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| {
+                let made = std::fs::read(&path).map_err(anyhow::Error::from).and_then(|bytes| {
                     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hdr")) {
                         read_hdr(&bytes).map(|(w, h, p)| (w, h, expose(&p)))
                     } else {
-                        crate::imgfmt::decode_rgba(&bytes).ok_or_else(|| "That picture could not be read".to_string())
+                        crate::imgfmt::decode_rgba(&bytes).ok_or_else(|| anyhow::anyhow!("That picture could not be read"))
                     }
                 });
                 match made {
@@ -694,7 +698,7 @@ impl BuildTab {
                         scene.touch();
                         self.commit(scene, "world picture");
                     }
-                    Err(e) => self.toast(e),
+                    Err(e) => self.toast(format!("{e:#}")),
                 }
             }
             let now = if scene.env.sky_panorama {

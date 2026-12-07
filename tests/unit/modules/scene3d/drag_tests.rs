@@ -207,7 +207,7 @@ fn alt_d_makes_copies_that_share_one_shape_until_made_single() {
     back.sync_linked();
     assert!(Arc::ptr_eq(&back.obj(ids[0]).unwrap().mesh, &back.obj(ids[1]).unwrap().mesh), "still one shape after reopening");
     let mut g = h.tab.handle.write().unwrap();
-    assert!(model_keys::apply_transform(&mut g, &[ids[0]], false, true, true).unwrap_err().contains("Make Single User"));
+    assert!(format!("{:#}", model_keys::apply_transform(&mut g, &[ids[0]], false, true, true).unwrap_err()).contains("Make Single User"));
     assert!(g.make_single_user(ids[1]));
     g.obj_mut(ids[1]).unwrap().mesh_mut().verts[0] = [-9.0, -9.0, -9.0];
     g.sync_linked();

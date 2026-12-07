@@ -101,7 +101,7 @@ pub struct Pose {
     grabbed: Grabbed,
     gizmo: u8,
     figures: Vec<(u64, Arc<Rig>)>,
-    pending: Option<std::sync::mpsc::Receiver<Result<(Rig, u64), String>>>,
+    pending: Option<std::sync::mpsc::Receiver<anyhow::Result<(Rig, u64)>>>,
     doc: Doc,
     seen: Doc,
     hist: crate::ui::history::History<Doc>,
@@ -195,7 +195,7 @@ impl Tab for Pose {
                 }
                 Ok(Err(e)) => {
                     self.pending = None;
-                    notify(Level::Error, e);
+                    notify(Level::Error, format!("{e:#}"));
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.pending = None,
                 Err(_) => {}
@@ -212,9 +212,9 @@ impl Tab for Pose {
             let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
             let readable =
                 if crate::import::convert::engine_reads(&ext) { crate::import::convert::to_glb(&path) } else { Ok(path.clone()) };
-            let found = readable.and_then(|file| std::fs::read(file).map_err(|e| e.to_string())).and_then(|bytes| match figure {
+            let found = readable.and_then(|file| std::fs::read(file).map_err(anyhow::Error::from)).and_then(|bytes| match figure {
                 Some(h) => retarget::clips_from_glb(&bytes, h),
-                None => Err("Pick a figure first".into()),
+                None => Err(anyhow::anyhow!("Pick a figure first")),
             });
             if let Ok(mut held) = clips::STATE.lock() {
                 let state = held.get_or_insert_with(Default::default);
@@ -233,10 +233,10 @@ impl Tab for Pose {
                         }
                         match clips::save_all(&state.poses, &state.clips) {
                             Ok(()) => format!("Took {count} clip(s) from the file"),
-                            Err(why) => why,
+                            Err(why) => format!("{why:#}"),
                         }
                     }
-                    Err(why) => why,
+                    Err(why) => format!("{why:#}"),
                 };
             }
         }
@@ -1215,6 +1215,6 @@ mod speed_tests;
 mod picture_tests;
 
 #[cfg(test)]
-pub(crate) fn hand_to_animate_for_test(p: &Prop, clip: &str, keys: &clips::Keys) -> Result<std::path::PathBuf, String> {
+pub(crate) fn hand_to_animate_for_test(p: &Prop, clip: &str, keys: &clips::Keys) -> anyhow::Result<std::path::PathBuf> {
     actions::hand_to_animate(p, clip, keys)
 }

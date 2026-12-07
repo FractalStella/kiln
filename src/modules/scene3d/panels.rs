@@ -1,5 +1,6 @@
 use super::formatui::OTHER_FORMATS;
 use super::*;
+use anyhow::Context as _;
 use std::cell::RefCell;
 
 type ShapeThumb = Vec<(Vec<egui::Pos2>, f32)>;
@@ -544,7 +545,6 @@ impl BuildTab {
                 .clicked()
         {
             let made = glb::export_glb_plain(scene, cx.shared)
-                .map_err(|e| e.to_string())
                 .and_then(|bytes| crate::export::vrm::wrap(&bytes, &scene.name, "", &crate::tabs::pose::humanoid_role));
             match made {
                 Ok(bytes) => {
@@ -555,7 +555,7 @@ impl BuildTab {
                     );
                     ui.close();
                 }
-                Err(why) => self.toast(why),
+                Err(why) => self.toast(format!("{why:#}")),
             }
         }
         let bundle = |ui: &mut egui::Ui| {
@@ -1168,7 +1168,7 @@ impl BuildTab {
             }
             ObjOp::ApplyMods => {
                 if let Err(e) = super::model_keys::own_shape(scene, &self.sel.objs) {
-                    self.toast(e);
+                    self.toast(format!("{e:#}"));
                     return;
                 }
                 for id in self.sel.objs.clone() {
@@ -1361,17 +1361,17 @@ impl BuildTab {
             MeshOp::Delete => self.run(scene, |s, sel| ops::delete_selection(s, sel)),
             MeshOp::Duplicate => self.run(scene, |s, sel| ops::duplicate(s, sel)),
             MeshOp::Smooth => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 let vs = sel.sel_verts(&o.mesh);
                 meshtools::smooth(o.mesh_mut(), Some(&vs), 0.5);
                 s.touch();
                 Ok("smooth")
             }),
             MeshOp::Triangulate => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
                 let f = if sel.mode == Mode::Face { sel.faces.clone() } else { HashSet::new() };
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 meshtools::triangulate(o.mesh_mut(), &f);
                 o.fix_morphs();
                 sel.clear_sub();
@@ -1379,8 +1379,8 @@ impl BuildTab {
                 Ok("triangulate")
             }),
             MeshOp::TrisToQuads => self.run(scene, |s, sel| {
-                let id = sel.active().ok_or("Select a mesh")?;
-                let o = s.obj_mut(id).ok_or("Select a mesh")?;
+                let id = sel.active().context("Select a mesh")?;
+                let o = s.obj_mut(id).context("Select a mesh")?;
                 meshtools::tris_to_quads(o.mesh_mut());
                 sel.clear_sub();
                 s.touch();
@@ -1400,15 +1400,15 @@ impl BuildTab {
             }
         }
     }
-    pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> Result<String, String> {
+    pub(super) fn import_path(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, p: &std::path::Path) -> anyhow::Result<String> {
         let is_fbx = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fbx"));
         let other = p.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| formats::CONVERTED.contains(&e.as_str()));
         if other && !cfg!(test) && !crate::platform::blender::ui::require("Opening this kind of model") {
-            return Err(format!("{}. Open the file again once it is ready", crate::platform::blender::MISSING));
+            return Err(anyhow::anyhow!("{}. Open the file again once it is ready", crate::platform::blender::MISSING));
         }
         if (is_fbx || other) && !cfg!(test) {
             if self.converting.is_some() {
-                return Err("Still reading the last file. Try again when it is done".into());
+                return Err(anyhow::anyhow!("Still reading the last file. Try again when it is done"));
             }
             let (tx, rx) = std::sync::mpsc::channel();
             let source = p.to_path_buf();
@@ -1419,7 +1419,7 @@ impl BuildTab {
                 } else {
                     formats::convert_in(&job).and_then(|bytes| {
                         let out = std::env::temp_dir().join(format!("kiln_converted_{}_{}.glb", std::process::id(), model::next_gen()));
-                        std::fs::write(&out, bytes).map(|()| out).map_err(|e| e.to_string())
+                        std::fs::write(&out, bytes).map(|()| out).map_err(anyhow::Error::from)
                     })
                 });
             });
@@ -1427,7 +1427,7 @@ impl BuildTab {
             return Ok(format!("Reading {}…", p.file_name().and_then(|n| n.to_str()).unwrap_or("the FBX file")));
         }
         self.begin_import(scene);
-        let done = import::import_file(scene, cx.shared, p).map_err(|e| e.to_string())?;
+        let done = import::import_file(scene, cx.shared, p)?;
         Ok(self.finish_import(scene, p, done))
     }
     fn begin_import(&mut self, scene: &mut BuildScene) {
@@ -1445,12 +1445,12 @@ impl BuildTab {
                 ctx.request_repaint_after(std::time::Duration::from_millis(150));
                 return;
             }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("The conversion stopped unexpectedly".to_string()),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(anyhow::anyhow!("The conversion stopped unexpectedly")),
         };
         let source = source.clone();
         self.converting = None;
         self.begin_import(scene);
-        match converted.and_then(|glb| import::import_converted(scene, shared, &source, &glb).map_err(|e| e.to_string())) {
+        match converted.and_then(|glb| import::import_converted(scene, shared, &source, &glb)) {
             Ok(done) => {
                 let message = self.finish_import(scene, &source, done);
                 self.toast(message);
@@ -3048,10 +3048,10 @@ fn start_bundle(
     scene: &BuildScene,
     shared: &Shared,
     dir: std::path::PathBuf,
-) -> crate::auto_export::Pending<(std::path::PathBuf, Result<usize, String>)> {
+) -> crate::auto_export::Pending<(std::path::PathBuf, anyhow::Result<usize>)> {
     let (copy, textures) = (scene.clone(), Shared { textures: shared.textures.clone(), next_id: shared.next_id });
     crate::auto_export::start(move || {
-        let result = write_bundle(&copy, &textures, &dir).map_err(|e| e.to_string());
+        let result = write_bundle(&copy, &textures, &dir);
         (dir, result)
     })
 }
@@ -3074,7 +3074,7 @@ impl Tab for BuildTab {
         };
         let res = crate::auto_export::res_dir(&project, &game, kind);
         let (copy, textures) = (scene.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id });
-        vec![crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res).map_err(|e| e.to_string()))]
+        vec![crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res))]
     }
     fn id(&self) -> &'static str {
         match self.kind {
@@ -3209,15 +3209,15 @@ impl Tab for BuildTab {
         self.initialized = true;
         ok
     }
-    fn asset_bytes(&mut self, ext: &str, cx: &mut TabCtx) -> Option<Result<Vec<u8>, String>> {
+    fn asset_bytes(&mut self, ext: &str, cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
         if ext != "glb" {
             return None;
         }
         let g = self.handle.read().unwrap_or_else(|e| e.into_inner());
         if !g.objects.iter().any(|o| o.is_mesh() && !o.mesh.faces.is_empty()) {
-            return Some(Err("the model is empty, so the file is left as it was".into()));
+            return Some(Err(anyhow::anyhow!("the model is empty, so the file is left as it was")));
         }
-        Some(super::glb::export_glb_plain(&g, cx.shared).map_err(|e| e.to_string()))
+        Some(super::glb::export_glb_plain(&g, cx.shared))
     }
     fn open_path(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
         if !p.extension().and_then(|e| e.to_str()).is_some_and(|e| {

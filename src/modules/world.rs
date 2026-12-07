@@ -240,7 +240,7 @@ pub fn save_env_only(scene: &BuildScene, shared: &Shared) {
                 if let Some(d) = p.parent() {
                     let _ = std::fs::create_dir_all(d);
                 }
-                std::fs::write(p, f).map_err(|e| format!("Export failed: {e}"))?;
+                std::fs::write(p, f).map_err(|e| format!("Export failed: {e}")).map_err(anyhow::Error::msg)?;
             }
             Ok(format!("Wrote {} files to {}", files.len(), dir.display()))
         },

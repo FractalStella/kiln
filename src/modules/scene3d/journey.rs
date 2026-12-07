@@ -371,20 +371,20 @@ impl BuildTab {
         match act {
             Act::ApplyScale => self.run(scene, |s, _| model_keys::apply_transform(s, &[id], false, false, true)),
             Act::Outward => self.run(scene, |s, _| {
-                let o = s.obj_mut(id).ok_or("That mesh is gone")?;
+                let o = s.obj_mut(id).ok_or("That mesh is gone").map_err(anyhow::Error::msg)?;
                 meshtools::recalc_normals(o.mesh_mut());
                 s.touch();
                 Ok("face outward")
             }),
             Act::MergeDoubles => self.run(scene, |s, _| {
-                let o = s.obj_mut(id).ok_or("That mesh is gone")?;
+                let o = s.obj_mut(id).ok_or("That mesh is gone").map_err(anyhow::Error::msg)?;
                 emesh::merge_verts(o.mesh_mut(), 0.0002, None);
                 o.fix_morphs();
                 s.touch();
                 Ok("merge doubles")
             }),
             Act::DropSlivers => self.run(scene, |s, _| {
-                let o = s.obj_mut(id).ok_or("That mesh is gone")?;
+                let o = s.obj_mut(id).ok_or("That mesh is gone").map_err(anyhow::Error::msg)?;
                 let thin: HashSet<usize> = o
                     .mesh
                     .faces
@@ -400,9 +400,9 @@ impl BuildTab {
             }),
             Act::Unwrap => {
                 self.run(scene, |s, _| {
-                    let o = s.obj_mut(id).ok_or("That mesh is gone")?;
+                    let o = s.obj_mut(id).ok_or("That mesh is gone").map_err(anyhow::Error::msg)?;
                     let all: Vec<usize> = (0..o.mesh.faces.len()).collect();
-                    unwrap::unwrap(o.mesh_mut(), &all, 0.005)?;
+                    unwrap::unwrap(o.mesh_mut(), &all, 0.005).map_err(anyhow::Error::msg)?;
                     s.touch();
                     Ok("unwrap")
                 });
@@ -429,9 +429,9 @@ impl BuildTab {
             Act::BoneTool => self.set_tool(Tool::Bone),
             Act::Bind => self.run(scene, |s, _| ops::auto_skin(s, &only)),
             Act::FixLoose => self.run(scene, |s, _| {
-                let before = s.obj(id).and_then(|o| o.skin.clone()).ok_or("Not bound")?;
+                let before = s.obj(id).and_then(|o| o.skin.clone()).ok_or("Not bound").map_err(anyhow::Error::msg)?;
                 ops::auto_skin(s, &only)?;
-                let o = s.obj_mut(id).ok_or("That mesh is gone")?;
+                let o = s.obj_mut(id).ok_or("That mesh is gone").map_err(anyhow::Error::msg)?;
                 if let Some(now) = o.skin.clone() {
                     if now.joints == before.joints && now.j.len() == before.j.len() {
                         let mut kept = before.clone();

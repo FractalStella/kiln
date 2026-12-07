@@ -314,11 +314,11 @@ impl Art {
         }
         Some(out)
     }
-    pub fn merge(&mut self, ids: &[u32], op: super::geom::Op) -> Result<u32, String> {
+    pub fn merge(&mut self, ids: &[u32], op: super::geom::Op) -> anyhow::Result<u32> {
         let picked: Vec<usize> =
             (0..self.shapes.len()).filter(|i| ids.contains(&self.shapes[*i].id) && self.shapes[*i].text.is_none()).collect();
         if picked.len() < 2 {
-            return Err("Select two or more shapes (not text)".into());
+            return Err(anyhow::anyhow!("Select two or more shapes (not text)"));
         }
         let rings = |s: &Shape| -> Vec<Vec<Vec2>> { s.subs.iter().map(|sub| flatten(sub, 24)).filter(|r| r.len() > 2).collect() };
         let mut result = rings(&self.shapes[picked[0]]);
@@ -326,7 +326,7 @@ impl Art {
             result = super::geom::boolean(&result, &rings(&self.shapes[i]), op);
         }
         if result.is_empty() {
-            return Err("Nothing would be left, so nothing was changed".into());
+            return Err(anyhow::anyhow!("Nothing would be left, so nothing was changed"));
         }
         let mut made = self.shapes[picked[0]].clone();
         made.subs = result.into_iter().map(|r| Sub { anchors: r.into_iter().map(Anchor::corner).collect(), closed: true }).collect();

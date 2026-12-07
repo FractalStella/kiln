@@ -73,9 +73,9 @@ pub struct GitTools {
     num: String,
     comment: String,
     verdict: usize,
-    net_rx: Option<mpsc::Receiver<Result<String, String>>>,
+    net_rx: Option<mpsc::Receiver<anyhow::Result<String>>>,
     device: Option<(remote::Device, std::time::Instant)>,
-    dev_rx: Option<mpsc::Receiver<Result<remote::Poll, String>>>,
+    dev_rx: Option<mpsc::Receiver<anyhow::Result<remote::Poll>>>,
     dev_state: String,
     ignore_pick: usize,
     license_pick: usize,
@@ -165,7 +165,7 @@ impl GitTools {
         self.net_rx = Some(rx);
         let c = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(f().map_err(|e| format!("{e:#}")));
+            let _ = tx.send(f().map_err(|e| anyhow::anyhow!("{e:#}")));
             c.request_repaint();
         });
     }
@@ -294,7 +294,7 @@ impl GitTools {
                         self.device = None;
                     }
                     Err(e) => {
-                        self.dev_state = e;
+                        self.dev_state = format!("{e:#}");
                     }
                 }
             }
@@ -576,8 +576,10 @@ impl GitTools {
                         });
                         if crate::theme::btn(ui, "Save and mark resolved").clicked() {
                             let r = crate::util::files::save_file(path.join(&*f), t.as_bytes())
-                                .map_err(|e| format!("{f} could not be saved, so it is still marked as a conflict: {e}"))
-                                .and_then(|_| vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")).map_err(|e| format!("{e:#}")));
+                                .map_err(|e| anyhow::anyhow!("{f} could not be saved, so it is still marked as a conflict: {e}"))
+                                .and_then(|_| {
+                                    vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")).map_err(|e| anyhow::anyhow!("{e:#}"))
+                                });
                             self.out = match r {
                                 Ok(m) => {
                                     done = true;
@@ -673,7 +675,7 @@ impl GitTools {
                                     self.dev_state = format!("Open {} and type {}", d.url, d.user_code);
                                     self.device = Some((d, std::time::Instant::now()));
                                 }
-                                Err(e) => self.dev_state = e,
+                                Err(e) => self.dev_state = format!("{e:#}"),
                             }
                         }
                     });

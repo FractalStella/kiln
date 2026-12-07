@@ -62,130 +62,129 @@ pub struct Recorder {
     pub chan: usize,
 }
 impl Recorder {
-    pub fn open(dev_id: Option<&str>, chan: usize, gain_db: f32, pre_secs: f32) -> Result<Recorder, String> {
+    pub fn open(dev_id: Option<&str>, chan: usize, gain_db: f32, pre_secs: f32) -> anyhow::Result<Recorder> {
         if std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off") {
-            return Err("Audio is turned off".into());
+            return Err(anyhow::anyhow!("Audio is turned off"));
         }
         let sh = Arc::new(Shared::default());
         sh.gain.store(10f32.powf(gain_db / 20.0).to_bits(), Ordering::Relaxed);
-        let (tx, rx) = mpsc::channel::<Result<(String, String, u32, u16), String>>();
+        let (tx, rx) = mpsc::channel::<anyhow::Result<(String, String, u32, u16)>>();
         let want = dev_id.map(String::from);
         let sh2 = sh.clone();
-        std::thread::Builder::new()
-            .name("kiln-mic".into())
-            .spawn(move || {
-                let host = cpal::default_host();
-                let chosen =
-                    want.as_ref().and_then(|w| host.input_devices().ok()?.find(|d| d.id().map(|i| i.to_string() == *w).unwrap_or(false)));
-                let Some(dev) = chosen.or_else(|| host.default_input_device()) else {
-                    let _ = tx.send(Err("no microphone / input device found".into()));
+        std::thread::Builder::new().name("kiln-mic".into()).spawn(move || {
+            let host = cpal::default_host();
+            let chosen =
+                want.as_ref().and_then(|w| host.input_devices().ok()?.find(|d| d.id().map(|i| i.to_string() == *w).unwrap_or(false)));
+            let Some(dev) = chosen.or_else(|| host.default_input_device()) else {
+                let _ = tx.send(Err(anyhow::anyhow!("no microphone / input device found")));
+                return;
+            };
+            let cfg = match dev.default_input_config() {
+                Ok(c) => c,
+                Err(e) => {
+                    let _ = tx.send(Err(anyhow::anyhow!("{e}")));
                     return;
-                };
-                let cfg = match dev.default_input_config() {
-                    Ok(c) => c,
-                    Err(e) => {
-                        let _ = tx.send(Err(e.to_string()));
-                        return;
-                    }
-                };
-                let fmt = cfg.sample_format();
-                let small = match cfg.buffer_size() {
-                    cpal::SupportedBufferSize::Range { min, max } => Some(256u32.clamp(*min, *max)),
-                    _ => None,
-                };
-                let sc: cpal::StreamConfig = cfg.into();
-                let (ch, rate) = (sc.channels.max(1), sc.sample_rate);
-                let mut tries = vec![];
-                if let Some(b) = small {
-                    let mut c = sc.clone();
-                    c.buffer_size = cpal::BufferSize::Fixed(b);
-                    tries.push(c);
                 }
-                tries.push(sc);
-                let mut opened = Err(String::new());
-                for sc in tries {
-                    opened = open_input(&dev, sc, fmt, rate, &sh2);
-                    if opened.is_ok() {
-                        break;
+            };
+            let fmt = cfg.sample_format();
+            let small = match cfg.buffer_size() {
+                cpal::SupportedBufferSize::Range { min, max } => Some(256u32.clamp(*min, *max)),
+                _ => None,
+            };
+            let sc: cpal::StreamConfig = cfg.into();
+            let (ch, rate) = (sc.channels.max(1), sc.sample_rate);
+            let mut tries = vec![];
+            if let Some(b) = small {
+                let mut c = sc.clone();
+                c.buffer_size = cpal::BufferSize::Fixed(b);
+                tries.push(c);
+            }
+            tries.push(sc);
+            let mut opened = Err(anyhow::anyhow!("no recording format worked"));
+            for sc in tries {
+                opened = open_input(&dev, sc, fmt, rate, &sh2);
+                if opened.is_ok() {
+                    break;
+                }
+            }
+            let (stream, mut cons, mut stamps) = match opened {
+                Ok(o) => o,
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    return;
+                }
+            };
+            let id = dev.id().map(|i| i.to_string()).unwrap_or_default();
+            let name = dev.description().map(|x| x.name().to_string()).unwrap_or_else(|_| id.clone());
+            let _ = tx.send(Ok((id, name, rate, ch)));
+            sh2.pre_len.store((pre_secs.max(0.0) * rate as f32) as u32, Ordering::Relaxed);
+            let ch = ch as usize;
+            let mut frame = vec![0f32; ch];
+            let mut fill = 0;
+            let mut mono: Vec<f32> = Vec::with_capacity(4096);
+            let mut done: u64 = 0;
+            let mut stamp: Option<(u64, u64)> = None;
+            let ns_per = 1e9 / rate.max(1) as f64;
+            while !sh2.stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(4));
+                while let Ok(st) = stamps.pop() {
+                    stamp = Some(st);
+                }
+                let g = f32::from_bits(sh2.gain.load(Ordering::Relaxed));
+                mono.clear();
+                while let Ok(x) = cons.pop() {
+                    frame[fill] = x;
+                    fill += 1;
+                    if fill == ch {
+                        fill = 0;
+                        let c = sh2_chan(&sh2, ch);
+                        let v = if c == 0 || c > ch { frame.iter().sum::<f32>() / ch as f32 } else { frame[c - 1] };
+                        mono.push(v * g);
                     }
                 }
-                let (stream, mut cons, mut stamps) = match opened {
-                    Ok(o) => o,
-                    Err(e) => {
-                        let _ = tx.send(Err(e));
-                        return;
+                if mono.is_empty() {
+                    continue;
+                }
+                let pk = mono.iter().fold(0f32, |m, v| m.max(v.abs()));
+                let rms = (mono.iter().map(|v| v * v).sum::<f32>() / mono.len() as f32).sqrt();
+                sh2.peak.fetch_max(pk.to_bits(), Ordering::Relaxed);
+                sh2.rms.store(rms.to_bits(), Ordering::Relaxed);
+                if pk >= 0.999 {
+                    sh2.clipped.store(true, Ordering::Relaxed);
+                }
+                sh2.frames.fetch_add(mono.len() as u64, Ordering::Relaxed);
+                if sh2.recording.load(Ordering::Relaxed) && sh2.starting.swap(false, Ordering::Relaxed) {
+                    let pre: Vec<f32> = sh2.pre.lock().map(|mut p| p.drain(..).collect()).unwrap_or_default();
+                    let first = done - pre.len() as u64;
+                    if let Ok(mut t) = sh2.take.lock() {
+                        *t = pre;
                     }
-                };
-                let id = dev.id().map(|i| i.to_string()).unwrap_or_default();
-                let name = dev.description().map(|x| x.name().to_string()).unwrap_or_else(|_| id.clone());
-                let _ = tx.send(Ok((id, name, rate, ch)));
-                sh2.pre_len.store((pre_secs.max(0.0) * rate as f32) as u32, Ordering::Relaxed);
-                let ch = ch as usize;
-                let mut frame = vec![0f32; ch];
-                let mut fill = 0;
-                let mut mono: Vec<f32> = Vec::with_capacity(4096);
-                let mut done: u64 = 0;
-                let mut stamp: Option<(u64, u64)> = None;
-                let ns_per = 1e9 / rate.max(1) as f64;
-                while !sh2.stop.load(Ordering::Relaxed) {
-                    std::thread::sleep(Duration::from_millis(4));
-                    while let Ok(st) = stamps.pop() {
-                        stamp = Some(st);
+                    if let Some((f, ns)) = stamp {
+                        sh2.t0_ns.store((ns as f64 + (first as f64 - f as f64) * ns_per).max(0.0) as u64, Ordering::Relaxed);
+                        sh2.t0_ok.store(true, Ordering::Relaxed);
                     }
-                    let g = f32::from_bits(sh2.gain.load(Ordering::Relaxed));
-                    mono.clear();
-                    while let Ok(x) = cons.pop() {
-                        frame[fill] = x;
-                        fill += 1;
-                        if fill == ch {
-                            fill = 0;
-                            let c = sh2_chan(&sh2, ch);
-                            let v = if c == 0 || c > ch { frame.iter().sum::<f32>() / ch as f32 } else { frame[c - 1] };
-                            mono.push(v * g);
-                        }
+                }
+                done += mono.len() as u64;
+                if sh2.recording.load(Ordering::Relaxed) {
+                    if let Ok(mut t) = sh2.take.lock() {
+                        t.extend_from_slice(&mono);
                     }
-                    if mono.is_empty() {
-                        continue;
-                    }
-                    let pk = mono.iter().fold(0f32, |m, v| m.max(v.abs()));
-                    let rms = (mono.iter().map(|v| v * v).sum::<f32>() / mono.len() as f32).sqrt();
-                    sh2.peak.fetch_max(pk.to_bits(), Ordering::Relaxed);
-                    sh2.rms.store(rms.to_bits(), Ordering::Relaxed);
-                    if pk >= 0.999 {
-                        sh2.clipped.store(true, Ordering::Relaxed);
-                    }
-                    sh2.frames.fetch_add(mono.len() as u64, Ordering::Relaxed);
-                    if sh2.recording.load(Ordering::Relaxed) && sh2.starting.swap(false, Ordering::Relaxed) {
-                        let pre: Vec<f32> = sh2.pre.lock().map(|mut p| p.drain(..).collect()).unwrap_or_default();
-                        let first = done - pre.len() as u64;
-                        if let Ok(mut t) = sh2.take.lock() {
-                            *t = pre;
-                        }
-                        if let Some((f, ns)) = stamp {
-                            sh2.t0_ns.store((ns as f64 + (first as f64 - f as f64) * ns_per).max(0.0) as u64, Ordering::Relaxed);
-                            sh2.t0_ok.store(true, Ordering::Relaxed);
-                        }
-                    }
-                    done += mono.len() as u64;
-                    if sh2.recording.load(Ordering::Relaxed) {
-                        if let Ok(mut t) = sh2.take.lock() {
-                            t.extend_from_slice(&mono);
-                        }
-                    } else {
-                        let cap = sh2.pre_len.load(Ordering::Relaxed) as usize;
-                        if let Ok(mut p) = sh2.pre.lock() {
-                            p.extend(mono.iter().copied());
-                            while p.len() > cap {
-                                p.pop_front();
-                            }
+                } else {
+                    let cap = sh2.pre_len.load(Ordering::Relaxed) as usize;
+                    if let Ok(mut p) = sh2.pre.lock() {
+                        p.extend(mono.iter().copied());
+                        while p.len() > cap {
+                            p.pop_front();
                         }
                     }
                 }
-                drop(stream);
-            })
-            .map_err(|e| e.to_string())?;
-        let (id, name, rate, channels) =
-            rx.recv_timeout(Duration::from_secs(6)).map_err(|_| "the input device did not answer".to_string())??;
+            }
+            drop(stream);
+        })?;
+        let (id, name, rate, channels) = rx
+            .recv_timeout(Duration::from_secs(6))
+            .map_err(|_| "the input device did not answer".to_string())
+            .map_err(anyhow::Error::msg)??;
         let r = Recorder { sh, name, id, rate, channels, chan };
         r.set_chan(chan);
         Ok(r)
@@ -243,7 +242,7 @@ fn sh2_chan(_sh: &Shared, _ch: usize) -> usize {
 }
 
 type Opened = (cpal::Stream, rtrb::Consumer<f32>, rtrb::Consumer<(u64, u64)>);
-fn open_input(dev: &cpal::Device, sc: cpal::StreamConfig, fmt: cpal::SampleFormat, rate: u32, sh: &Arc<Shared>) -> Result<Opened, String> {
+fn open_input(dev: &cpal::Device, sc: cpal::StreamConfig, fmt: cpal::SampleFormat, rate: u32, sh: &Arc<Shared>) -> anyhow::Result<Opened> {
     let ch = sc.channels.max(1) as usize;
     let (prod, cons) = rtrb::RingBuffer::<f32>::new((rate as usize * ch * 2).max(8192));
     let (sprod, scons) = rtrb::RingBuffer::<(u64, u64)>::new(1024);
@@ -258,9 +257,9 @@ fn open_input(dev: &cpal::Device, sc: cpal::StreamConfig, fmt: cpal::SampleForma
         cpal::SampleFormat::I16 => build::<i16>(dev, sc, prod, sprod, on_err),
         cpal::SampleFormat::I32 => build::<i32>(dev, sc, prod, sprod, on_err),
         cpal::SampleFormat::U16 => build::<u16>(dev, sc, prod, sprod, on_err),
-        f => Err(format!("unsupported input sample format {f}")),
+        f => Err(anyhow::anyhow!("unsupported input sample format {f}")),
     }?;
-    stream.play().map_err(|e| e.to_string())?;
+    stream.play()?;
     Ok((stream, cons, scons))
 }
 fn build<T: cpal::SizedSample + Send + 'static>(
@@ -269,7 +268,7 @@ fn build<T: cpal::SizedSample + Send + 'static>(
     mut prod: rtrb::Producer<f32>,
     mut stamps: rtrb::Producer<(u64, u64)>,
     on_err: impl FnMut(cpal::Error) + Send + 'static,
-) -> Result<cpal::Stream, String>
+) -> anyhow::Result<cpal::Stream>
 where
     f32: cpal::FromSample<T>,
 {
@@ -293,5 +292,5 @@ where
         on_err,
         None,
     )
-    .map_err(|e| e.to_string())
+    .map_err(anyhow::Error::from)
 }

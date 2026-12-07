@@ -8,11 +8,11 @@ use glam::Vec3;
 use std::collections::HashSet;
 use wgpu::util::DeviceExt;
 
-pub fn make_paintable(scene: &mut BuildScene, shared: &mut Shared, ids: &[ObjId], size: u32, name: &str) -> Result<(MatId, u32), String> {
+pub fn make_paintable(scene: &mut BuildScene, shared: &mut Shared, ids: &[ObjId], size: u32, name: &str) -> anyhow::Result<(MatId, u32)> {
     let ids: HashSet<ObjId> =
         ids.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.faces.is_empty())).collect();
     if ids.is_empty() {
-        return Err("Select one or more meshes first".into());
+        return Err(anyhow::anyhow!("Select one or more meshes first"));
     }
     let size = size.clamp(16, 2048);
     let (w, h) = (size, size);

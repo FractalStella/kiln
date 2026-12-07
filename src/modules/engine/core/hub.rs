@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use eframe::egui::{Color32, RichText};
 
 pub(super) struct KitFile {
@@ -305,21 +306,21 @@ pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
     KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&format!("kiln_kit/{file}")))).map(|k| k.0).collect()
 }
 
-pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Result<(), String> {
+pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyhow::Result<()> {
     forget_kit_states();
     let sel = with_deps(sel);
     let dir = kit_dir(project);
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir)?;
     for f in KIT_FILES {
         if sel.contains(f.kit) {
             let file = dir.join(f.name);
             if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
-                return Err(format!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
+                return Err(anyhow::anyhow!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
             }
-            crate::util::files::save_file(file, f.text).map_err(|e| e.to_string())?;
+            crate::util::files::save_file(file, f.text)?;
         }
     }
-    std::fs::write(dir.join("README.md"), KIT_README).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("README.md"), KIT_README)?;
     let _ = std::fs::create_dir_all(project.join("kiln"));
     for k in KITS.iter().filter(|k| sel.contains(k.0)) {
         super::kit_samples::write(project, k.0, k.1, k.2, k.4, KIT_README)?;
@@ -331,7 +332,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
         }
     }
     let pg = project.join("project.godot");
-    let text = std::fs::read_to_string(&pg).map_err(|e| e.to_string())?;
+    let text = std::fs::read_to_string(&pg)?;
     let entries: Vec<(String, String)> = KITS
         .iter()
         .filter(|k| sel.contains(k.0))
@@ -339,19 +340,19 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
         .collect();
     let new = set_autoloads(&text, &entries, &[]);
     if new != text {
-        crate::util::files::save_file(&pg, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&pg, new)?;
     }
     Ok(())
 }
 
-pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
+pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
     forget_kit_states();
     let dir = kit_dir(project);
     for f in KIT_FILES {
         if f.kit == kit {
             let file = dir.join(f.name);
             if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
-                return Err(format!("{} was changed and a copy of it could not be kept, so it was not removed", f.name));
+                return Err(anyhow::anyhow!("{} was changed and a copy of it could not be kept, so it was not removed", f.name));
             }
             let _ = std::fs::remove_file(file);
         }
@@ -549,10 +550,10 @@ pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
 
 /// Writes characters/<id>.tscn for a Cast card: a KilnNPC (or plain CharacterBody2D) with the card's default picture,
 /// a capsule collision shape and, with the Events plugin, a talk event that says a first line in the card's name.
-pub(super) fn character_scene(project: &Path, card: &Value) -> Result<PathBuf, String> {
+pub(super) fn character_scene(project: &Path, card: &Value) -> anyhow::Result<PathBuf> {
     let id: String = card["id"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
     if id.is_empty() {
-        return Err("Give the character an id first".into());
+        return Err(anyhow::anyhow!("Give the character an id first"));
     }
     let has = |kit: &str| kit_state(project, kit) == "Installed";
     let picture = card["portraits"]["default"].as_str().filter(|p| !p.is_empty() && project.join(p.trim_start_matches("res://")).is_file());
@@ -590,8 +591,8 @@ pub(super) fn character_scene(project: &Path, card: &Value) -> Result<PathBuf, S
         ));
     }
     let out = project.join("characters").join(format!("{id}.tscn"));
-    std::fs::create_dir_all(out.parent().unwrap_or(project)).map_err(|e| e.to_string())?;
-    std::fs::write(&out, text).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(out.parent().unwrap_or(project))?;
+    std::fs::write(&out, text)?;
     Ok(out)
 }
 
@@ -1325,7 +1326,7 @@ fn read_array(p: &Path) -> Vec<Value> {
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
 }
-fn write_json(p: &Path, v: &Value) -> Result<(), String> {
+fn write_json(p: &Path, v: &Value) -> anyhow::Result<()> {
     let put = || -> std::io::Result<()> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d)?;
@@ -1336,7 +1337,7 @@ fn write_json(p: &Path, v: &Value) -> Result<(), String> {
         std::fs::write(&temp, serde_json::to_string_pretty(v).unwrap_or_default() + "\n")?;
         std::fs::rename(&temp, p)
     };
-    put().map_err(|e| format!("Could not save {}: {e}", p.display()))
+    put().map_err(|e| anyhow::anyhow!("Could not save {}: {e}", p.display()))
 }
 fn kept(hs: &mut HubState) -> bool {
     if hs.ev_dirty && hs.ev_sel.as_ref().is_some_and(|old| !save_json(old, &hs.ev)) {
@@ -1354,7 +1355,7 @@ pub(super) fn save_json(p: &Path, v: &Value) -> bool {
                 && told.is_none_or(|t| t.elapsed().as_secs() >= 8)
             {
                 *told = Some(std::time::Instant::now());
-                notify(Level::Error, e);
+                notify(Level::Error, format!("{e:#}"));
             }
             false
         }
@@ -1695,7 +1696,7 @@ impl Engine {
                                 notify(Level::Success, "Plugins added. Each has a sample scene: open “How to use” below to try it");
                                 self.scan_files();
                             }
-                            Err(e) => notify(Level::Error, e),
+                            Err(e) => notify(Level::Error, format!("{e:#}")),
                         }
                     }
                     if let Some(k) = remove {
@@ -1803,7 +1804,7 @@ impl Engine {
                                 if crate::theme::btn(ui, "Make a character scene").on_hover_text("characters/<id>.tscn: a walking NPC with its picture, a collision shape and a talk event, ready to drop into a map").clicked() {
                                     match character_scene(&proj, c) {
                                         Ok(path) => crate::tabs::notify(crate::tabs::Level::Info, format!("Made {}", path.display())),
-                                        Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+                                        Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
                                     }
                                 }
                                 if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this character").color(crate::theme::DANGER)).clicked() {
@@ -2757,17 +2758,17 @@ impl Engine {
     }
 }
 
-pub(super) fn write_event_preview(project: &Path, event: &Path) -> Result<String, String> {
+pub(super) fn write_event_preview(project: &Path, event: &Path) -> anyhow::Result<String> {
     let folder = project.join(".kiln_preview");
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&folder)?;
     let resource = res_path(project, event);
     let script = format!(
         "extends Node\n\nfunc _ready() -> void:\n\tvar events := get_node_or_null(\"/root/KilnEvents\")\n\tif events == null:\n\t\tpush_error(\"Install the Events kit first\")\n\t\treturn\n\tawait events.run_file({})\n\tprint(\"Event preview finished\")\n",
-        serde_json::to_string(&resource).map_err(|e| e.to_string())?
+        serde_json::to_string(&resource)?
     );
-    crate::util::files::save_file(folder.join("event.gd"), script.as_bytes()).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(folder.join("event.gd"), script.as_bytes())?;
     let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://.kiln_preview/event.gd\" id=\"1\"]\n\n[node name=\"EventPreview\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
-    crate::util::files::save_file(folder.join("event.tscn"), scene.as_bytes()).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(folder.join("event.tscn"), scene.as_bytes())?;
     Ok("res://.kiln_preview/event.tscn".to_string())
 }
 
@@ -2824,18 +2825,17 @@ fn copy_tree(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> std::io::R
 }
 
 /// Stages a copy of the project for a profile (dropping files of left-out moments, writing kiln/build.json) and exports it with Godot.
-pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> Result<PathBuf, String> {
+pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], log: &(dyn Fn(String) + Sync)) -> anyhow::Result<PathBuf> {
     let name = profile["name"].as_str().unwrap_or("profile");
     let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let stage = crate::shell::data_dir(false).ok_or("No data folder")?.join("engine").join("stage").join(&slug);
+    let stage = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("stage").join(&slug);
     log(format!("Staging {name} in {}", stage.display()));
     let _ = std::fs::remove_dir_all(&stage);
     let root = project.to_path_buf();
     copy_tree(project, &stage, &|p| {
         let n = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         n == ".git" || (p.parent() == Some(root.as_path()) && n == "builds")
-    })
-    .map_err(|e| e.to_string())?;
+    })?;
     let exclude: Vec<String> =
         profile["exclude_tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(String::from)).collect()).unwrap_or_default();
     let censor = profile["censor"].as_str().unwrap_or("none").to_string();
@@ -2906,7 +2906,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
         .iter()
         .find(|p| p.name == preset_name)
         .cloned()
-        .ok_or("That export preset is not in the project (Project settings > Export)")?;
+        .context("That export preset is not in the project (Project settings > Export)")?;
     log(format!("Exporting preset {}…", pr.name));
     let l2 = |s: String| log(s);
     let langs: Vec<String> =
@@ -2966,18 +2966,18 @@ pub(super) fn steam_vdf(app: &str, depot: &str, content: &Path, version: &str) -
     )
 }
 
-pub(super) fn base_profile(project: &Path, name: &str) -> Result<Value, String> {
+pub(super) fn base_profile(project: &Path, name: &str) -> anyhow::Result<Value> {
     let mut found = read_array(&project.join("kiln/fire.json"))
         .into_iter()
         .find(|p| p["name"].as_str() == Some(name))
-        .ok_or_else(|| format!("There is no profile called \"{name}\" to make the patch from"))?;
+        .with_context(|| format!("There is no profile called \"{name}\" to make the patch from"))?;
     if let Some(fields) = found.as_object_mut() {
         fields.remove("patch_from");
     }
     Ok(found)
 }
 
-fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
+fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<()> {
     use crate::tabs::projects::release as rel;
     let name = profile["name"].as_str().unwrap_or("profile");
     let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();

@@ -104,7 +104,7 @@ impl SaveDlg {
                 self.warnings = w;
                 self.deps = deps;
             }
-            Err(e) => self.error = e,
+            Err(e) => self.error = format!("{e:#}"),
         }
         self.stale = false;
     }
@@ -230,7 +230,7 @@ impl Engine {
                             }
                         }
                     }
-                    notify(Level::Error, e);
+                    notify(Level::Error, format!("{e:#}"));
                 }
             },
             PartCmd::Pull(slug) => match parts::plan_pull(&project, &store, &slug) {
@@ -238,7 +238,7 @@ impl Engine {
                     let theirs = BTreeSet::new();
                     self.xf.parts.pull = Some(Box::new(PullDlg { slug, part, items, theirs, error: String::new() }));
                 }
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             },
             PartCmd::Push(slug) => match (
                 parts::plan_push(&project, &store, &slug),
@@ -248,13 +248,13 @@ impl Engine {
                     self.xf.parts.push =
                         Some(Box::new(PushDlg { slug, part, items, skip: BTreeSet::new(), note: String::new(), error: String::new() }));
                 }
-                (Err(e), _) => notify(Level::Error, e),
+                (Err(e), _) => notify(Level::Error, format!("{e:#}")),
                 _ => notify(Level::Error, "The saved asset is gone from the library"),
             },
             PartCmd::Restore(id, version) => {
                 match parts::restore_version(&store, &id, version) {
                     Ok(p) => notify(Level::Success, format!("{} is back at version {version} (saved as version {})", p.name, p.version)),
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
                 self.xf.x.lib_cache = None;
             }
@@ -283,7 +283,7 @@ impl Engine {
             PartCmd::Delete(id) => {
                 match parts::delete_part(&store, &id) {
                     Ok(_) => notify(Level::Info, "Removed from the library. Games that already added it keep their copy"),
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
                 self.xf.x.lib_cache = None;
             }
@@ -302,7 +302,7 @@ impl Engine {
                 Some(inst.scene).filter(|s| !s.is_empty())
             }
             Err(e) => {
-                notify(Level::Error, e);
+                notify(Level::Error, format!("{e:#}"));
                 None
             }
         }
@@ -313,14 +313,14 @@ impl Engine {
             if let Some(id) = PENDING_EXPORT.lock().ok().and_then(|mut g| g.take()) {
                 match parts::export_kasset(&store, &id, &target) {
                     Ok(()) => notify(Level::Success, format!("Exported {}", target.display())),
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             }
         }
         if let (Some(file), Some(store)) = (crate::tabs::fd::take("kasset_import"), self.parts_store()) {
             match parts::import_kasset(&store, &file) {
                 Ok(p) => notify(Level::Success, format!("Added {} (version {}) to your library", p.name, p.version)),
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
             self.xf.x.lib_cache = None;
         }
@@ -378,7 +378,7 @@ impl Engine {
                 if dlg.update_of.is_some() { theme::row(ui, |ui| { label(ui, "What changed"); ui.add(egui::TextEdit::singleline(&mut dlg.note).desired_width(440.0).hint_text("Optional note for the version history")); }); }
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
                 theme::row(ui, |ui| {
-                    if theme::primary_button(ui, "", if dlg.update_of.is_some() { "Save the new version" } else { "Save asset" }, "Stores this asset in your library so any game can add it").clicked() { match parts::save_part(&project, &store, &dlg.spec(&title)) { Ok(p) => { saved = Some(p); done = true; } Err(e) => dlg.error = e } }
+                    if theme::primary_button(ui, "", if dlg.update_of.is_some() { "Save the new version" } else { "Save asset" }, "Stores this asset in your library so any game can add it").clicked() { match parts::save_part(&project, &store, &dlg.spec(&title)) { Ok(p) => { saved = Some(p); done = true; } Err(e) => dlg.error = format!("{e:#}") } }
                     if theme::quiet_button(ui, "Cancel", "Close without saving").clicked() { done = true; }
                 });
                 if changed { dlg.stale = true; }
@@ -407,7 +407,7 @@ impl Engine {
                         if matches!(it.status, PullStatus::Conflict | PullStatus::Merge) { let mut t = dlg.theirs.contains(&it.rel); if crate::forge_ui::toggle(ui, &mut t, "use the library's instead", "") { if t { dlg.theirs.insert(it.rel.clone()); } else { dlg.theirs.remove(&it.rel); } } } }); }
                 });
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
-                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update", "Brings the library's newer version into this game").clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = e } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update", "Brings the library's newer version into this game").clicked() { match parts::apply_pull(&project, &store, &dlg.slug, &dlg.theirs) { Ok(n) => { applied = Some(n); done = true; } Err(e) => dlg.error = format!("{e:#}") } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
             });
             if let Some(n) = applied {
                 notify(Level::Success, format!("Updated {n} file(s) from the library. Reload the scene to see them"));
@@ -427,7 +427,7 @@ impl Engine {
                 egui::ScrollArea::vertical().id_salt("push_items").max_height(240.0).show(ui, |ui| { for it in dlg.items.clone() { let mut on = !dlg.skip.contains(&it.rel); ui.horizontal(|ui| { if ui.checkbox(&mut on, RichText::new(&it.rel).size(12.0)).changed() { if on { dlg.skip.remove(&it.rel); } else { dlg.skip.insert(it.rel.clone()); } } ui.label(RichText::new(match it.change { "new" => "new file", "removed" => "deleted: will be removed from the asset", _ => "changed" }).size(11.0).color(if it.change == "removed" { amber() } else { theme::BONE2 })); }); } });
                 theme::row(ui, |ui| { label(ui, "What changed"); ui.add(egui::TextEdit::singleline(&mut dlg.note).desired_width(420.0).hint_text("Optional note for the version history")); });
                 if !dlg.error.is_empty() { ui.colored_label(crate::theme::DANGER, &dlg.error); }
-                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update the saved asset", "Sends this game's improvements back to the library").clicked() { match parts::push(&project, &store, &dlg.slug, &dlg.skip, &dlg.note, &title) { Ok(p) => { pushed = Some(p); done = true; } Err(e) => dlg.error = e } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
+                theme::row(ui, |ui| { if theme::primary_button(ui, "", "Update the saved asset", "Sends this game's improvements back to the library").clicked() { match parts::push(&project, &store, &dlg.slug, &dlg.skip, &dlg.note, &title) { Ok(p) => { pushed = Some(p); done = true; } Err(e) => dlg.error = format!("{e:#}") } } if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(0.0, 30.0))).clicked() { done = true; } });
             });
             if let Some(p) = pushed {
                 notify(Level::Success, format!("\"{}\" is now v{} in your library", p.name, p.version));

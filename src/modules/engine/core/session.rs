@@ -432,7 +432,7 @@ impl Engine {
                 home::mark_played(&project);
             }
             Err(e) => {
-                notify(Level::Error, e);
+                notify(Level::Error, format!("{e:#}"));
                 self.playing = false;
             }
         }

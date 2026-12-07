@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -62,11 +63,11 @@ pub fn source() -> Option<PathBuf> {
 fn read(f: Option<&Path>) -> Team {
     f.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
-fn write(f: &Path, team: &Team) -> Result<(), String> {
+fn write(f: &Path, team: &Team) -> anyhow::Result<()> {
     if let Some(d) = f.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(d)?;
     }
-    crate::util::files::save_file(f, &serde_json::to_vec_pretty(team).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    crate::util::files::save_file(f, &serde_json::to_vec_pretty(team)?).map_err(anyhow::Error::from)
 }
 
 pub fn identity() -> Option<Member> {
@@ -85,13 +86,13 @@ fn from_git() -> Option<Member> {
     Some(Member { name, email, ..Default::default() })
 }
 
-pub fn set_identity(me: Option<&Member>) -> Result<(), String> {
-    let f = identity_file().ok_or("There is nowhere to keep this on this computer")?;
+pub fn set_identity(me: Option<&Member>) -> anyhow::Result<()> {
+    let f = identity_file().context("There is nowhere to keep this on this computer")?;
     if let Some(d) = f.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(d)?;
     }
-    let bytes = serde_json::to_vec_pretty(&me.cloned().unwrap_or_default()).map_err(|e| e.to_string())?;
-    crate::util::files::save_file(&f, &bytes).map_err(|e| e.to_string())?;
+    let bytes = serde_json::to_vec_pretty(&me.cloned().unwrap_or_default())?;
+    crate::util::files::save_file(&f, &bytes)?;
     forget();
     Ok(())
 }
@@ -142,7 +143,7 @@ pub fn load() -> Team {
     }
 }
 
-pub fn store(team: &Team) -> Result<(), String> {
+pub fn store(team: &Team) -> anyhow::Result<()> {
     let to = file();
     if let Some(f) = &to {
         let mut kept = team.clone();

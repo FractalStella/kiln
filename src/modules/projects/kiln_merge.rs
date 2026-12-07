@@ -36,26 +36,26 @@ impl Report {
     }
 }
 
-pub fn unzip(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+pub fn unzip(bytes: &[u8]) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
     let mut out = vec![];
     for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let mut f = z.by_index(i)?;
         let mut b = vec![];
-        f.read_to_end(&mut b).map_err(|e| e.to_string())?;
-        out.push((f.name().map_err(|e| e.to_string())?.to_string(), b));
+        f.read_to_end(&mut b)?;
+        out.push((f.name()?.to_string(), b));
     }
     Ok(out)
 }
 
-pub fn zip(entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+pub fn zip(entries: &[(String, Vec<u8>)]) -> anyhow::Result<Vec<u8>> {
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for (n, b) in entries {
-        z.start_file(n, opt).map_err(|e| e.to_string())?;
-        z.write_all(b).map_err(|e| e.to_string())?;
+        z.start_file(n, opt)?;
+        z.write_all(b)?;
     }
-    Ok(z.finish().map_err(|e| e.to_string())?.into_inner())
+    Ok(z.finish()?.into_inner())
 }
 
 fn is_zip(b: &[u8]) -> bool {
@@ -66,13 +66,13 @@ fn is_png(b: &[u8]) -> bool {
     b.starts_with(b"\x89PNG")
 }
 
-pub fn merge_file(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<(Vec<u8>, Report), String> {
+pub fn merge_file(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> anyhow::Result<(Vec<u8>, Report)> {
     let mut r = Report::default();
     let out = merge_bytes(name, base, mine, theirs, &mut r)?;
     Ok((out, r))
 }
 
-fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {
+fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> anyhow::Result<Vec<u8>> {
     if mine == theirs {
         return Ok(mine.to_vec());
     }
@@ -91,7 +91,11 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
         let b = base.and_then(|b| serde_json::from_slice::<Value>(b).ok());
         let merged = merge_json(b.as_ref(), &m, t, name, r);
         let pretty = mine.windows(2).any(|w| w == b"\n ");
-        return if pretty { serde_json::to_vec_pretty(&merged) } else { serde_json::to_vec(&merged) }.map_err(|e| e.to_string());
+        return if pretty {
+            serde_json::to_vec_pretty(&merged).map_err(anyhow::Error::from)
+        } else {
+            serde_json::to_vec(&merged).map_err(anyhow::Error::from)
+        };
     }
     if is_png(mine) && is_png(theirs) {
         if let Some(out) = base.and_then(|b| merge_pixels(b, mine, theirs)) {
@@ -126,7 +130,7 @@ fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
     crate::imgfmt::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
 }
 
-fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {
+fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> anyhow::Result<Vec<u8>> {
     let m = unzip(mine)?;
     let mut t = unzip(theirs)?;
     let b: Vec<(String, Vec<u8>)> = base.and_then(|b| unzip(b).ok()).unwrap_or_default();
@@ -149,7 +153,7 @@ fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) ->
         for (name, tv) in tdocs.iter_mut() {
             apply_remap(tv, "", &remap);
             if let Some(e) = t.iter_mut().find(|e| &e.0 == name) {
-                e.1 = serde_json::to_vec(tv).map_err(|x| x.to_string())?;
+                e.1 = serde_json::to_vec(tv)?;
             }
         }
         rename_entries(&mut t, &bmap, &remap);

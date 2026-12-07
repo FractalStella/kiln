@@ -49,15 +49,15 @@ fn fan_of(m: &EMesh, v: u32, corners: &[(usize, usize)], edges: &HashSet<Edge>) 
     Some(Fan { faces: order, nb, bev })
 }
 
-pub fn bevel_edges(m: &mut EMesh, edges: &HashSet<Edge>, w: f32) -> Result<usize, String> {
+pub fn bevel_edges(m: &mut EMesh, edges: &HashSet<Edge>, w: f32) -> anyhow::Result<usize> {
     bevel_round(m, edges, w, 1)
 }
 
-pub fn bevel_round(m: &mut EMesh, edges: &HashSet<Edge>, w: f32, segments: u32) -> Result<usize, String> {
+pub fn bevel_round(m: &mut EMesh, edges: &HashSet<Edge>, w: f32, segments: u32) -> anyhow::Result<usize> {
     bevel_shaped(m, edges, w, segments, 0.5, true)
 }
 
-pub fn bevel_shaped(m: &mut EMesh, edges: &HashSet<Edge>, w: f32, segments: u32, shape: f32, clamp: bool) -> Result<usize, String> {
+pub fn bevel_shaped(m: &mut EMesh, edges: &HashSet<Edge>, w: f32, segments: u32, shape: f32, clamp: bool) -> anyhow::Result<usize> {
     bevel_weighted(m, edges, w, segments, shape, clamp, &|_| 1.0)
 }
 
@@ -69,7 +69,7 @@ pub fn bevel_weighted(
     shape: f32,
     clamp: bool,
     scale: &dyn Fn(Edge) -> f32,
-) -> Result<usize, String> {
+) -> anyhow::Result<usize> {
     bevel_mitred(m, edges, w, segments, shape, clamp, scale, 0.0)
 }
 
@@ -82,12 +82,12 @@ pub fn bevel_mitred(
     clamp: bool,
     scale: &dyn Fn(Edge) -> f32,
     arc: f32,
-) -> Result<usize, String> {
+) -> anyhow::Result<usize> {
     let segments = segments.clamp(1, 32);
     let reach = if clamp { 0.45 } else { 0.999 };
     let bulge = shape.clamp(0.0, 1.0) * 2.0;
     if edges.is_empty() {
-        return Err("Select edges (or faces / verts) to bevel".into());
+        return Err(anyhow::anyhow!("Select edges (or faces / verts) to bevel"));
     }
     let touched: HashSet<u32> = edges.iter().flat_map(|e| [e.0, e.1]).collect();
     let mut corners: HashMap<u32, Vec<(usize, usize)>> = HashMap::new();
@@ -106,7 +106,7 @@ pub fn bevel_mitred(
     }
     let edges: HashSet<Edge> = edges.iter().copied().filter(|e| !bad.contains(&e.0) && !bad.contains(&e.1)).collect();
     if edges.is_empty() {
-        return Err("Bevel needs closed manifold edges (open borders are not supported)".into());
+        return Err(anyhow::anyhow!("Bevel needs closed manifold edges (open borders are not supported)"));
     }
     let touched: HashSet<u32> = edges.iter().flat_map(|e| [e.0, e.1]).collect();
     let mut fans: HashMap<u32, Fan> = HashMap::new();

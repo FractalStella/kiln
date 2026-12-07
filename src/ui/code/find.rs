@@ -25,10 +25,10 @@ impl FindBar {
     }
 }
 
-pub fn pattern(q: &Query) -> Result<regex::Regex, String> {
+pub fn pattern(q: &Query) -> anyhow::Result<regex::Regex> {
     let core = if q.regex { q.text.clone() } else { regex::escape(&q.text) };
     let core = if q.word { format!(r"\b{core}\b") } else { core };
-    regex::RegexBuilder::new(&core).case_insensitive(!q.case).multi_line(true).build().map_err(|e| e.to_string())
+    regex::RegexBuilder::new(&core).case_insensitive(!q.case).multi_line(true).build().map_err(anyhow::Error::from)
 }
 
 fn char_at(text: &str, byte: usize) -> usize {

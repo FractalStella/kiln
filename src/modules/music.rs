@@ -172,7 +172,7 @@ struct ExpOpts {
     mark_loop: bool,
 }
 struct Job {
-    rx: mpsc::Receiver<Result<String, String>>,
+    rx: mpsc::Receiver<anyhow::Result<String>>,
     label: String,
 }
 enum Confirm {
@@ -745,7 +745,7 @@ impl Music {
         serde_json::to_vec_pretty(&webfmt::song_file(s, &insts, &sfx)).unwrap_or_default()
     }
 
-    fn spawn_job(&mut self, label: &str, f: impl FnOnce(&AtomicU32) -> Result<String, String> + Send + 'static) {
+    fn spawn_job(&mut self, label: &str, f: impl FnOnce(&AtomicU32) -> anyhow::Result<String> + Send + 'static) {
         if self.job.is_some() {
             self.status = "An export is already running".into();
             return;
@@ -2494,10 +2494,10 @@ fn write_song_wav(
     mark: bool,
     path: &std::path::Path,
     pr: Option<&AtomicU32>,
-) -> Result<(f64, String), String> {
+) -> anyhow::Result<(f64, String)> {
     let r = render_song(song, insts, rt, o, pr);
     let loop_ = if mark { song_loop(&r, song, insts, rt) } else { r.loop_ };
-    std::fs::write(path, encode_wav(&r.channels, r.sr, if mark { loop_ } else { None }, 16)).map_err(|e| e.to_string())?;
+    std::fs::write(path, encode_wav(&r.channels, r.sr, if mark { loop_ } else { None }, 16))?;
     Ok((
         r.seconds,
         loop_
@@ -2523,14 +2523,14 @@ fn export_everything(
     target: &std::path::Path,
     zip: bool,
     pr: &AtomicU32,
-) -> Result<usize, String> {
+) -> anyhow::Result<usize> {
     use rayon::prelude::*;
     use std::io::Write;
     let done = AtomicU32::new(0);
     let total = (songs.len() + sfxl.len()).max(1) as u32;
     let mut files: Vec<(String, Vec<u8>)> = songs
         .par_iter()
-        .map(|s| -> Result<Vec<(String, Vec<u8>)>, String> {
+        .map(|s| -> anyhow::Result<Vec<(String, Vec<u8>)>> {
             let r = render_song(s, insts, rt, o, None);
             let loop_ = song_loop(&r, s, insts, rt);
             let n = slug(&s.name);
@@ -2560,21 +2560,21 @@ fn export_everything(
     ));
     let n = files.len();
     if zip {
-        let f = std::fs::File::create(target).map_err(|e| e.to_string())?;
+        let f = std::fs::File::create(target)?;
         let mut z = zip::ZipWriter::new(f);
         let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for (name, b) in &files {
-            z.start_file(name, opt).map_err(|e| e.to_string())?;
-            z.write_all(b).map_err(|e| e.to_string())?;
+            z.start_file(name, opt)?;
+            z.write_all(b)?;
         }
-        z.finish().map_err(|e| e.to_string())?;
+        z.finish()?;
     } else {
         for (name, b) in &files {
             let p = target.join(name);
             if let Some(d) = p.parent() {
-                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+                std::fs::create_dir_all(d)?;
             }
-            std::fs::write(&p, b).map_err(|e| e.to_string())?;
+            std::fs::write(&p, b)?;
         }
     }
     pr.store(1000, Ordering::Relaxed);

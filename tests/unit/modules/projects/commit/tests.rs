@@ -254,8 +254,8 @@ fn commits_use_who_you_are_in_kiln_even_without_git_setup() {
     assert_eq!(vcs::who_commits(rae("rae@x.dev", ""), None).unwrap(), ("Rae Ito".into(), "rae@x.dev".into()));
     assert_eq!(vcs::who_commits(rae("", "@raeito"), None).unwrap().1, "raeito@users.noreply.github.com");
     assert_eq!(vcs::who_commits(rae("", ""), Some(("git".into(), "g@x.dev".into()))).unwrap(), ("Rae Ito".into(), "g@x.dev".into()));
-    assert!(vcs::who_commits(rae("", ""), None).unwrap_err().contains("e-mail"));
-    assert!(vcs::who_commits(None, None).unwrap_err().contains("Who are you"));
+    assert!(format!("{:#}", vcs::who_commits(rae("", ""), None).unwrap_err()).contains("e-mail"));
+    assert!(format!("{:#}", vcs::who_commits(None, None).unwrap_err()).contains("Who are you"));
 }
 #[test]
 fn being_offline_is_said_plainly() {

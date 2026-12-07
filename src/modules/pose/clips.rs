@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
 pub type PoseV = Vec<[f32; 3]>;
@@ -96,13 +97,11 @@ pub fn load_all() -> (BTreeMap<String, PoseV>, BTreeMap<String, Keys>) {
         rd("clips.json").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
     )
 }
-pub fn save_all(poses: &BTreeMap<String, PoseV>, clips: &BTreeMap<String, Keys>) -> Result<(), String> {
-    let d = dir().ok_or("No data folder")?;
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    crate::util::files::save_file(d.join("library.json"), serde_json::to_string_pretty(poses).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
-    crate::util::files::save_file(d.join("clips.json"), serde_json::to_string_pretty(clips).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())
+pub fn save_all(poses: &BTreeMap<String, PoseV>, clips: &BTreeMap<String, Keys>) -> anyhow::Result<()> {
+    let d = dir().context("No data folder")?;
+    std::fs::create_dir_all(&d)?;
+    crate::util::files::save_file(d.join("library.json"), serde_json::to_string_pretty(poses)?)?;
+    crate::util::files::save_file(d.join("clips.json"), serde_json::to_string_pretty(clips)?).map_err(anyhow::Error::from)
 }
 
 /// Keys resampled at a fixed frame rate; `smooth` eases in and out between the original keys.

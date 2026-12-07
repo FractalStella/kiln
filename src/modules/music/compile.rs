@@ -1,4 +1,5 @@
 use super::{dsp::*, model::*, sf2::Sf2, sfx};
+use anyhow::Context as _;
 use std::{collections::HashMap, sync::Arc};
 
 pub struct RowPos {
@@ -378,11 +379,11 @@ fn mixed(sides: Vec<Vec<f32>>) -> Vec<f32> {
     (0..long).map(|i| sides.iter().map(|s| s.get(i).copied().unwrap_or(0.0)).sum::<f32>() / count).collect()
 }
 
-pub fn decode_audio(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
+pub fn decode_audio(b: &[u8]) -> anyhow::Result<(Vec<f32>, f32)> {
     decode_channels(b).map(|(sides, rate)| (mixed(sides), rate))
 }
 
-pub fn decode_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
+pub fn decode_channels(b: &[u8]) -> anyhow::Result<(Vec<Vec<f32>>, f32)> {
     use symphonia::core::{
         audio::sample::Sample,
         codecs::audio::AudioDecoderOptions,
@@ -394,13 +395,13 @@ pub fn decode_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
     let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(b.to_vec())), Default::default());
     let mut format = symphonia::default::get_probe()
         .probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default())
-        .map_err(|e| format!("unsupported audio file ({e})"))?;
-    let track = format.default_track(TrackType::Audio).ok_or("no audio track")?;
+        .map_err(|e| anyhow::anyhow!("unsupported audio file ({e})"))?;
+    let track = format.default_track(TrackType::Audio).context("no audio track")?;
     let track_id = track.id;
-    let params = track.codec_params.as_ref().and_then(|c| c.audio()).ok_or("no audio parameters")?;
+    let params = track.codec_params.as_ref().and_then(|c| c.audio()).context("no audio parameters")?;
     let mut dec = symphonia::default::get_codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default())
-        .map_err(|e| format!("no decoder ({e})"))?;
+        .map_err(|e| anyhow::anyhow!("no decoder ({e})"))?;
     let (mut out, mut rate, mut tmp): (Vec<Vec<f32>>, u32, Vec<f32>) = (vec![], 0, vec![]);
     loop {
         let packet = match format.next_packet() {
@@ -432,13 +433,14 @@ pub fn decode_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
         }
     }
     if out.first().is_none_or(Vec::is_empty) || rate == 0 {
-        return Err("could not decode any audio".into());
+        return Err(anyhow::anyhow!("could not decode any audio"));
     }
     Ok((out, rate as f32))
 }
 #[derive(Default)]
 pub struct Library {
     pub bytes: HashMap<String, Arc<Vec<u8>>>,
+    // Kept as text: a cached failure is cloned for every later lookup, and anyhow errors cannot be cloned.
     sf2: HashMap<String, Result<Arc<Sf2>, String>>,
     samples: HashMap<String, Result<(Arc<Vec<f32>>, f32), String>>,
     sfx: HashMap<String, Arc<Vec<f32>>>,
@@ -453,26 +455,26 @@ impl Library {
         self.sf2.remove(hash);
         self.samples.remove(hash);
     }
-    pub fn sf2(&mut self, hash: &str) -> Result<Arc<Sf2>, String> {
+    pub fn sf2(&mut self, hash: &str) -> anyhow::Result<Arc<Sf2>> {
         if let Some(r) = self.sf2.get(hash) {
-            return r.clone();
+            return r.clone().map_err(anyhow::Error::msg);
         }
         let r = match self.bytes.get(hash) {
             Some(b) => Sf2::parse(b).map(Arc::new),
-            None => Err("SoundFont data missing (re-import the .sf2)".into()),
+            None => Err(anyhow::anyhow!("SoundFont data missing (re-import the .sf2)")),
         };
-        self.sf2.insert(hash.to_string(), r.clone());
+        self.sf2.insert(hash.to_string(), r.as_ref().map(Arc::clone).map_err(|e| format!("{e:#}")));
         r
     }
-    pub fn sample(&mut self, hash: &str) -> Result<(Arc<Vec<f32>>, f32), String> {
+    pub fn sample(&mut self, hash: &str) -> anyhow::Result<(Arc<Vec<f32>>, f32)> {
         if let Some(r) = self.samples.get(hash) {
-            return r.clone();
+            return r.clone().map_err(anyhow::Error::msg);
         }
         let r = match self.bytes.get(hash) {
             Some(b) => decode_audio(b).map(|(d, r)| (Arc::new(d), r)),
-            None => Err("Sample data missing".into()),
+            None => Err(anyhow::anyhow!("Sample data missing")),
         };
-        self.samples.insert(hash.to_string(), r.clone());
+        self.samples.insert(hash.to_string(), r.as_ref().map(|(d, rate)| (Arc::clone(d), *rate)).map_err(|e| format!("{e:#}")));
         r
     }
     pub fn sfx_pcm(&mut self, p: &sfx::SfxParams, sr: u32) -> Arc<Vec<f32>> {

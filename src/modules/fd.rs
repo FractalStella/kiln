@@ -164,7 +164,7 @@ fn repaint() {
     }
 }
 
-pub fn save(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl FnOnce(&Path) -> Result<String, String> + Send + 'static) {
+pub fn save(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl FnOnce(&Path) -> anyhow::Result<String> + Send + 'static) {
     #[cfg(test)]
     {
         let _ = (dialog, write);
@@ -175,7 +175,7 @@ pub fn save(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl FnOnce
         if let Some(p) = dialog().save_file() {
             match write(&p) {
                 Ok(m) => notify(Level::Success, m),
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
         }
         repaint();
@@ -183,14 +183,14 @@ pub fn save(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl FnOnce
 }
 #[cfg(test)]
 pub static TEST_OUT: Mutex<Option<PathBuf>> = Mutex::new(None);
-pub fn save_into(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl FnOnce(&Path) -> Result<String, String> + Send + 'static) {
+pub fn save_into(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl FnOnce(&Path) -> anyhow::Result<String> + Send + 'static) {
     #[cfg(test)]
     {
         let _ = dialog;
         if let Some(d) = TEST_OUT.lock().ok().and_then(|g| g.clone()) {
             match write(&d) {
                 Ok(m) => notify(Level::Success, m),
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
         }
         return;
@@ -200,7 +200,7 @@ pub fn save_into(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl F
         if let Some(p) = dialog().export_folder() {
             match write(&p) {
                 Ok(m) => notify(Level::Success, m),
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
         }
         repaint();
@@ -208,7 +208,9 @@ pub fn save_into(dialog: impl FnOnce() -> Dialog + Send + 'static, write: impl F
 }
 pub fn save_bytes(dialog: impl FnOnce() -> Dialog + Send + 'static, bytes: Vec<u8>) {
     save(dialog, move |p| {
-        std::fs::write(p, &bytes).map(|_| format!("Saved {}", p.display())).map_err(|e| format!("Could not write {}: {e}", p.display()))
+        std::fs::write(p, &bytes)
+            .map(|_| format!("Saved {}", p.display()))
+            .map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))
     });
 }
 enum Pick {

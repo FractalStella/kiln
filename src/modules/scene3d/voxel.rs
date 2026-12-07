@@ -1,4 +1,5 @@
 use super::emesh::*;
+use anyhow::Context as _;
 use glam::Vec3;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -13,14 +14,14 @@ pub struct Field {
 }
 
 impl Field {
-    pub fn new(min: Vec3, max: Vec3, step: f32, pad: f32) -> Result<Field, String> {
+    pub fn new(min: Vec3, max: Vec3, step: f32, pad: f32) -> anyhow::Result<Field> {
         let step = step.max(1e-4);
         let origin = min - Vec3::splat(pad + step * 1.5) - Vec3::splat(step * 0.137);
         let span = max + Vec3::splat(pad + step * 2.5) - origin;
         let size = [0, 1, 2].map(|k| (span[k] / step).ceil() as usize + 1);
         let total = size[0].checked_mul(size[1]).and_then(|n| n.checked_mul(size[2])).unwrap_or(usize::MAX);
         if total > MOST {
-            return Err(format!("A voxel size of {step:.3} m is too fine for this shape. Use a larger one"));
+            return Err(anyhow::anyhow!("A voxel size of {step:.3} m is too fine for this shape. Use a larger one"));
         }
         Ok(Field { origin, step, size, value: vec![step * 3.0; total] })
     }
@@ -49,7 +50,7 @@ impl Field {
         }
     }
 
-    pub fn of_segments(segments: &[(Vec3, Vec3, f32, f32)], step: f32) -> Result<Field, String> {
+    pub fn of_segments(segments: &[(Vec3, Vec3, f32, f32)], step: f32) -> anyhow::Result<Field> {
         let widest = segments.iter().map(|s| s.2.max(s.3)).fold(0.0, f32::max);
         let (mut min, mut max) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
         for s in segments {
@@ -57,7 +58,7 @@ impl Field {
             max = max.max(s.0).max(s.1);
         }
         if segments.is_empty() {
-            return Err("There are no edges to build around".into());
+            return Err(anyhow::anyhow!("There are no edges to build around"));
         }
         let mut field = Field::new(min, max, step, widest)?;
         for &(a, b, ra, rb) in segments {
@@ -71,11 +72,11 @@ impl Field {
         Ok(field)
     }
 
-    pub fn of_mesh(m: &EMesh, step: f32) -> Result<Field, String> {
+    pub fn of_mesh(m: &EMesh, step: f32) -> anyhow::Result<Field> {
         let tris: Vec<[Vec3; 3]> =
             m.triangles().iter().map(|t| [v3(m.verts[t.1 as usize]), v3(m.verts[t.2 as usize]), v3(m.verts[t.3 as usize])]).collect();
         if tris.is_empty() {
-            return Err("There are no faces to remesh".into());
+            return Err(anyhow::anyhow!("There are no faces to remesh"));
         }
         let b = m.bounds();
         let mut field = Field::new(b.min, b.max, step, 0.0)?;
@@ -190,7 +191,7 @@ impl Field {
     }
 }
 
-pub fn retopology(m: &EMesh, target_faces: usize) -> Result<EMesh, String> {
+pub fn retopology(m: &EMesh, target_faces: usize) -> anyhow::Result<EMesh> {
     let area: f32 = m
         .faces
         .iter()
@@ -214,9 +215,9 @@ pub fn retopology(m: &EMesh, target_faces: usize) -> Result<EMesh, String> {
         made = Field::of_mesh(m, step)?.surface();
     }
     if made.faces.is_empty() {
-        return Err("Nothing came out: the mesh needs to be closed, with more faces asked for than it is thin".into());
+        return Err(anyhow::anyhow!("Nothing came out: the mesh needs to be closed, with more faces asked for than it is thin"));
     }
-    let onto = Nearest::new(m).ok_or("The mesh has no faces")?;
+    let onto = Nearest::new(m).context("The mesh has no faces")?;
     let links = super::emesh::vert_links(&made);
     for round in 0..4 {
         if round > 0 {

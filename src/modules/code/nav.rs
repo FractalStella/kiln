@@ -47,17 +47,17 @@ dotnet_style_coalesce_expression = true:suggestion
 dotnet_diagnostic.IDE0270.severity = suggestion
 ";
 
-pub fn write_editorconfig(root: &Path) -> Result<bool, String> {
+pub fn write_editorconfig(root: &Path) -> anyhow::Result<bool> {
     let path = root.join(".editorconfig");
     if path.exists() {
-        let old = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        let old = std::fs::read_to_string(&path)?;
         if old.contains("IDE0090") {
             return Ok(false);
         }
         let extra = MODERN_CSHARP.trim_start_matches("root = true\n\n");
-        std::fs::write(&path, format!("{}\n\n{extra}", old.trim_end())).map_err(|e| e.to_string())?;
+        std::fs::write(&path, format!("{}\n\n{extra}", old.trim_end()))?;
     } else {
-        std::fs::write(&path, MODERN_CSHARP).map_err(|e| e.to_string())?;
+        std::fs::write(&path, MODERN_CSHARP)?;
     }
     Ok(true)
 }

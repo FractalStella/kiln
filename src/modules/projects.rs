@@ -59,7 +59,7 @@ struct CloneForm {
 }
 enum Msg {
     Line(String),
-    Done(Result<String, String>),
+    Done(anyhow::Result<String>),
 }
 enum After {
     None,
@@ -106,14 +106,14 @@ pub struct Projects {
     job: Option<Job>,
     log: Vec<String>,
     clone: Option<CloneForm>,
-    repos: Option<Result<Vec<net::Repo>, String>>,
-    repos_rx: Option<mpsc::Receiver<Result<Vec<net::Repo>, String>>>,
+    repos: Option<anyhow::Result<Vec<net::Repo>>>,
+    repos_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Repo>>>>,
     account: Option<String>,
     key_edit: Option<String>,
     branches: Vec<(String, bool)>,
     branch_in: String,
-    issues: Option<Result<Vec<net::Issue>, String>>,
-    issues_rx: Option<mpsc::Receiver<Result<Vec<net::Issue>, String>>>,
+    issues: Option<anyhow::Result<Vec<net::Issue>>>,
+    issues_rx: Option<mpsc::Receiver<anyhow::Result<Vec<net::Issue>>>>,
     task_in: String,
     ms_in: String,
     steam_user: String,
@@ -339,7 +339,7 @@ impl Projects {
                 }
             };
             // {:#} also shows what an anyhow error was doing when it failed.
-            let r = f(&log).map_err(|e| format!("{e:#}"));
+            let r = f(&log).map_err(|e| anyhow::anyhow!("{e:#}"));
             let _ = tx.send(Msg::Done(r));
             if let Some(c) = &ctx {
                 c.request_repaint();
@@ -366,8 +366,8 @@ impl Projects {
                     self.after_ok(j.after);
                 }
                 Err(e) => {
-                    if !crate::github_login::ask_if_auth(&e) {
-                        notify(Level::Error, &e);
+                    if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
+                        notify(Level::Error, &format!("{:#}", e));
                     }
                     self.log.push(format!("Failed: {e}"));
                 }
@@ -439,7 +439,7 @@ impl Projects {
                 let login = who.trim_start_matches('@').to_string();
                 team.add(crate::team::Member { name: login.clone(), github: format!("@{login}"), ..Default::default() });
                 crate::team::store(&team)?;
-                Ok::<_, String>(done)
+                Ok::<_, anyhow::Error>(done)
             });
         } else if !(close || window.should_close()) {
             self.invite = Some(name);
@@ -1026,7 +1026,7 @@ impl Tab for Projects {
                                 ui.label(egui::RichText::new("Loading…").color(theme::BONE3));
                             }
                             Some(Err(e)) => {
-                                ui.label(egui::RichText::new(e).color(RED));
+                                ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
                             }
                             Some(Ok(v)) => {
                                 if v.is_empty() {
@@ -1287,7 +1287,7 @@ impl Tab for Projects {
                     let _ = slug;
                     let c = self.pcfg(&path);
                     match release::steam_files(Path::new(&dir), &c.steam_app, &c.steam_depot, &net::version(&path)) {
-                        Err(e) => notify(Level::Error, e),
+                        Err(e) => notify(Level::Error, format!("{e:#}")),
                         Ok(vdf) => {
                             if matches!(a, Act::SteamUp) {
                                 let u = self.steam_user.clone();
@@ -1330,6 +1330,7 @@ impl Projects {
             let (mut create, mut cancel) = (false, false);
             let err = core::valid_name(&f.name)
                 .err()
+                .map(|e| e.to_string())
                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()));
             egui::Window::new("New project").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
                 &ctx,
@@ -1346,7 +1347,7 @@ impl Projects {
                     });
                     ui.label(egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(12.0));
                     if let (Some(e), false) = (&err, f.name.is_empty()) {
-                        ui.label(egui::RichText::new(e).color(RED));
+                        ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
                     }
                     ui.horizontal(|ui| {
                         crate::theme::enabled_group(ui, err.is_none(), "Fix the problem shown above first", |ui| {
@@ -1370,7 +1371,7 @@ impl Projects {
                         self.new = None;
                         self.refresh();
                     }
-                    Err(e) => notify(Level::Error, e),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             } else if cancel {
                 self.new = None;
@@ -1398,7 +1399,7 @@ impl Projects {
                             ui.label(egui::RichText::new("Loading your repositories…").color(theme::BONE3));
                         }
                         Some(Err(e)) => {
-                            ui.label(egui::RichText::new(e).color(RED));
+                            ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
                         }
                         Some(Ok(v)) => {
                             egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
@@ -1440,6 +1441,7 @@ impl Projects {
                         } else {
                             core::valid_name(&f.name)
                                 .err()
+                                .map(|e| e.to_string())
                                 .or_else(|| self.root.join(&f.name).exists().then(|| "That folder already exists".to_string()))
                         };
                         if let Some(e) = &err {

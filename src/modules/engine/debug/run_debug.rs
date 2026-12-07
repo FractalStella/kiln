@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use std::process::Child;
 use std::sync::Mutex;
 
@@ -116,17 +117,17 @@ impl Engine {
         }
     }
 
-    pub(super) fn debug_built_game(&mut self, program: &Path) -> Result<(), String> {
-        let port = self.dbg.as_ref().map(|d| d.port).ok_or("The debugger is not ready yet")?;
+    pub(super) fn debug_built_game(&mut self, program: &Path) -> anyhow::Result<()> {
+        let port = self.dbg.as_ref().map(|d| d.port).context("The debugger is not ready yet")?;
         if self.dbg.as_ref().is_some_and(|d| d.is_connected()) {
-            return Err("Stop the running game first: the debugger takes one game at a time".into());
+            return Err(anyhow::anyhow!("Stop the running game first: the debugger takes one game at a time"));
         }
         crate::quiet_command::quiet_command(program)
             .args(["--remote-debug", &format!("tcp://127.0.0.1:{port}")])
             .current_dir(program.parent().unwrap_or(Path::new(".")))
             .spawn()
             .map(|_| ())
-            .map_err(|e| format!("Could not start {}: {e}", program.display()))
+            .map_err(|e| anyhow::anyhow!("Could not start {}: {e}", program.display()))
     }
 
     pub(super) fn menu_debug_more(&mut self, ui: &mut egui::Ui, _acts: &mut Vec<Act>) {

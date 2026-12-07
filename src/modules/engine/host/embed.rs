@@ -1,5 +1,6 @@
 use super::*;
 use crate::tabs::{Shared, Tab, TabCtx};
+use anyhow::Context as _;
 
 /// A module editor living inside the Engine, bound to one file of the project: edits are written back to that file a moment after you stop.
 pub(super) struct Embedded {
@@ -163,7 +164,7 @@ impl Engine {
                         let _ = std::fs::remove_file(path);
                     }
                 }
-                Err(error) => notify(Level::Error, error),
+                Err(error) => notify(Level::Error, format!("{error:#}")),
             }
         }
     }
@@ -213,7 +214,7 @@ impl Engine {
             e.changed_at = None;
             return;
         }
-        let result: Result<usize, String> = {
+        let result: anyhow::Result<usize> = {
             let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
             write_back(e.tab.as_mut(), &mut cx, &e.path)
         };
@@ -276,14 +277,14 @@ impl Engine {
     }
 }
 
-pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> Result<usize, String> {
+pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> anyhow::Result<usize> {
     let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "png" {
         tab.assets()
             .iter()
             .flat_map(|p| (p.files)())
             .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
-            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
+            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from))
             .unwrap_or_else(|| write_blank_like(&path))
     } else if ext == "wav" {
         tab.forge_files("sound", cx)
@@ -291,33 +292,33 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> Res
             .next()
             .map(|mut made| {
                 made.make();
-                crate::util::files::save_file(path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
+                crate::util::files::save_file(path, &made.bytes).map(|_| made.bytes.len()).map_err(anyhow::Error::from)
             })
-            .unwrap_or(Err("there is no sound to save".into()))
+            .unwrap_or(Err(anyhow::anyhow!("there is no sound to save")))
     } else if ext == "glb" {
-        tab.asset_bytes("glb", cx).unwrap_or(Err("this editor cannot write a model".into())).and_then(|bytes| {
+        tab.asset_bytes("glb", cx).unwrap_or(Err(anyhow::anyhow!("this editor cannot write a model"))).and_then(|bytes| {
             keep_original(&path)?;
-            crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
+            crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from)
         })
     } else if ext == "kdlg" {
         tab.assets()
             .iter()
             .flat_map(|p| (p.files)())
             .find(|f| f.0.ends_with(".kdlg"))
-            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
-            .unwrap_or(Err("no dialogue to save yet".into()))
+            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from))
+            .unwrap_or(Err(anyhow::anyhow!("no dialogue to save yet")))
     } else {
         let mut entries = tab.save_entries(cx);
         entries.insert(0, ("manifest.json".into(), crate::project::manifest()));
-        crate::project::write_zip(&path, &entries).map(|_| entries.len()).map_err(|er| er.to_string())
+        crate::project::write_zip(&path, &entries).map(|_| entries.len())
     }
 }
 
-fn write_blank_like(path: &Path) -> Result<usize, String> {
-    let (w, h) = image::image_dimensions(path).map_err(|e| e.to_string())?;
+fn write_blank_like(path: &Path) -> anyhow::Result<usize> {
+    let (w, h) = image::image_dimensions(path)?;
     let empty = vec![0u8; w as usize * h as usize * 4];
-    let bytes = crate::imgfmt::png(w, h, &empty, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-    crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string())
+    let bytes = crate::imgfmt::png(w, h, &empty, image::ExtendedColorType::Rgba8)?;
+    crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from)
 }
 
 pub(super) fn addable_editors() -> Vec<(&'static str, &'static str)> {
@@ -331,30 +332,30 @@ pub(super) fn addable_editors() -> Vec<(&'static str, &'static str)> {
     list
 }
 
-pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> Result<PathBuf, String> {
+pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> anyhow::Result<PathBuf> {
     let folder = project.join("kiln").join("editors");
-    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&folder)?;
     let stem: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
     let target =
-        (1..1000).map(|n| folder.join(format!("{stem}_{n}.{ext}"))).find(|p| !p.exists()).ok_or("too many files of this kind already")?;
+        (1..1000).map(|n| folder.join(format!("{stem}_{n}.{ext}"))).find(|p| !p.exists()).context("too many files of this kind already")?;
     if ext == "png" {
-        let blank = crate::imgfmt::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-        std::fs::write(&target, blank).map_err(|e| e.to_string())?;
+        let blank = crate::imgfmt::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8)?;
+        std::fs::write(&target, blank)?;
     } else {
         let entries = vec![("manifest.json".to_string(), crate::project::manifest())];
-        crate::project::write_zip(&target, &entries).map_err(|e| e.to_string())?;
+        crate::project::write_zip(&target, &entries)?;
     }
     Ok(target)
 }
 
-pub(super) fn keep_original(path: &Path) -> Result<(), String> {
+pub(super) fn keep_original(path: &Path) -> anyhow::Result<()> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".orig");
     let kept = path.with_file_name(name);
     if kept.exists() || !path.exists() {
         return Ok(());
     }
-    std::fs::copy(path, kept).map(|_| ()).map_err(|er| format!("could not keep a copy of the original: {er}"))
+    std::fs::copy(path, kept).map(|_| ()).map_err(|er| anyhow::anyhow!("could not keep a copy of the original: {er}"))
 }
 
 fn chrono_free_now() -> String {

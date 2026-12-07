@@ -258,16 +258,16 @@ fn to_mesh(polys: Vec<Poly>) -> EMesh {
     m
 }
 
-pub fn boolean(target: &EMesh, cutter: &EMesh, to_local: Mat4, op: BoolOp) -> Result<EMesh, String> {
+pub fn boolean(target: &EMesh, cutter: &EMesh, to_local: Mat4, op: BoolOp) -> anyhow::Result<EMesh> {
     if target.tri_count() + cutter.tri_count() > 400_000 {
-        return Err("Too many triangles for a boolean (limit 400,000)".into());
+        return Err(anyhow::anyhow!("Too many triangles for a boolean (limit 400,000)"));
     }
     if !is_solid(cutter) {
-        return Err("The cutter must be a closed mesh with outward normals: planes and rooms cannot cut".into());
+        return Err(anyhow::anyhow!("The cutter must be a closed mesh with outward normals: planes and rooms cannot cut"));
     }
     let solid = is_solid(target);
     if !solid && op != BoolOp::Subtract {
-        return Err("Union and intersect need a closed mesh: this one is open or inside-out".into());
+        return Err(anyhow::anyhow!("Union and intersect need a closed mesh: this one is open or inside-out"));
     }
     let (ap, bp) = (polys_of(target, Mat4::IDENTITY), polys_of(cutter, to_local));
     let (bmn, bmx) =
@@ -282,7 +282,7 @@ pub fn boolean(target: &EMesh, cutter: &EMesh, to_local: Mat4, op: BoolOp) -> Re
         }
     }
     if a_in.is_empty() {
-        return Err("These objects do not overlap: move the cutter into the target".into());
+        return Err(anyhow::anyhow!("These objects do not overlap: move the cutter into the target"));
     }
     let polys = std::thread::scope(|s| {
         std::thread::Builder::new()
@@ -325,9 +325,10 @@ pub fn boolean(target: &EMesh, cutter: &EMesh, to_local: Mat4, op: BoolOp) -> Re
             .map_err(|e| e.to_string())?
             .join()
             .map_err(|_| "Boolean failed (internal error)".to_string())
-    })?;
+    })
+    .map_err(anyhow::Error::msg)?;
     if polys.is_empty() {
-        return Err("The result would be empty".into());
+        return Err(anyhow::anyhow!("The result would be empty"));
     }
     Ok(to_mesh(polys))
 }

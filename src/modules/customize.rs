@@ -184,7 +184,7 @@ impl Tab for Customize {
                         }
                         wallpaper::set_config(cfg);
                     }
-                    Err(e) => self.msg = e,
+                    Err(e) => self.msg = format!("{e:#}"),
                 }
             }
             if added > 0 {
@@ -195,7 +195,7 @@ impl Tab for Customize {
             if let Some(p) = fd::take("customize_pick") {
                 self.msg = match wallpaper::set(&target, &p) {
                     Ok(()) => "Wallpaper set".to_string(),
-                    Err(e) => e,
+                    Err(e) => format!("{e:#}"),
                 };
                 self.target = None;
             }

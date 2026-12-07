@@ -1,5 +1,6 @@
 use super::{csg, emesh::*, foliage, meshtools, model::*, sel::*};
 use crate::tabs::Shared;
+use anyhow::Context as _;
 use glam::{Mat4, Vec3};
 use rayon::prelude::*;
 use std::{
@@ -7,12 +8,12 @@ use std::{
     sync::Arc,
 };
 
-pub type R = Result<&'static str, String>;
+pub type R = anyhow::Result<&'static str>;
 fn active_mesh<'a>(scene: &'a BuildScene, sel: &Sel) -> Option<&'a Object> {
     sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh())
 }
 fn with_mesh(scene: &mut BuildScene, sel: &mut Sel, label: &'static str, f: impl FnOnce(&mut Object, &mut Sel)) -> R {
-    let id = sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).ok_or("Select a mesh object first")?;
+    let id = sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).context("Select a mesh object first")?;
     let o = scene.obj_mut(id).unwrap();
     f(o, sel);
     o.fix_morphs();
@@ -21,13 +22,13 @@ fn with_mesh(scene: &mut BuildScene, sel: &mut Sel, label: &'static str, f: impl
     Ok(label)
 }
 
-pub fn set_mode(scene: &BuildScene, sel: &mut Sel, m: Mode) -> Result<(), String> {
+pub fn set_mode(scene: &BuildScene, sel: &mut Sel, m: Mode) -> anyhow::Result<()> {
     if m == sel.mode {
         return Ok(());
     }
     let o = active_mesh(scene, sel);
     if m != Mode::Object && o.is_none() {
-        return Err("Select a mesh object first".into());
+        return Err(anyhow::anyhow!("Select a mesh object first"));
     }
     if let (Some(o), true) = (o, sel.mode != Mode::Object && m != Mode::Object) {
         let v = sel.sel_verts(&o.mesh);
@@ -137,7 +138,7 @@ pub fn select_children(scene: &BuildScene, sel: &mut Sel) {
 pub fn delete_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
     if sel.mode == Mode::Object {
         if sel.objs.is_empty() {
-            return Err("Nothing selected".into());
+            return Err(anyhow::anyhow!("Nothing selected"));
         }
         let ids: HashSet<ObjId> = sel.objs.iter().copied().collect();
         super::rig::delete_bones(scene, &ids);
@@ -194,7 +195,7 @@ pub fn duplicate(scene: &mut BuildScene, sel: &mut Sel) -> R {
         return Ok("duplicate");
     }
     if sel.sub_count() == 0 {
-        return Err("Duplicate: select something in the mesh first".into());
+        return Err(anyhow::anyhow!("Duplicate: select something in the mesh first"));
     }
     with_mesh(scene, sel, "duplicate elements", |o, s| {
         let m = o.mesh_mut();
@@ -321,7 +322,7 @@ pub fn dup_skeletons(scene: &mut BuildScene, ids: &[ObjId], map: &mut HashMap<Ob
 pub fn join(scene: &mut BuildScene, sel: &mut Sel) -> R {
     let ids: Vec<ObjId> = sel.objs.iter().copied().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
     if ids.len() < 2 {
-        return Err("Select 2+ meshes (active one is kept)".into());
+        return Err(anyhow::anyhow!("Select 2+ meshes (active one is kept)"));
     }
     let dst = *ids.last().unwrap();
     let inv = scene.world_of(dst).inverse();
@@ -350,11 +351,11 @@ pub fn join(scene: &mut BuildScene, sel: &mut Sel) -> R {
 }
 pub fn separate(scene: &mut BuildScene, sel: &mut Sel) -> R {
     if sel.mode != Mode::Face || sel.faces.is_empty() {
-        return Err("Separate needs selected faces".into());
+        return Err(anyhow::anyhow!("Separate needs selected faces"));
     }
     let id = sel.active().unwrap();
     let (name, pos, rot, scl, col, parent) = {
-        let o = scene.obj(id).ok_or("no object")?;
+        let o = scene.obj(id).context("no object")?;
         (o.name.clone(), o.pos, o.rot, o.scl, o.collision, o.parent)
     };
     let nm = {
@@ -434,7 +435,7 @@ pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
                 }
                 let v = sel.sel_verts(&o.mesh);
                 if v.is_empty() {
-                    return Err("Pick points, edges or faces first".into());
+                    return Err(anyhow::anyhow!("Pick points, edges or faces first"));
                 }
                 v.iter().map(|i| glam::Vec3::from(o.mesh.verts[*i as usize])).sum::<glam::Vec3>() / v.len() as f32
             }
@@ -461,7 +462,7 @@ pub fn set_anchor(scene: &mut BuildScene, sel: &Sel, at: Anchor) -> R {
         }
     }
     if done == 0 {
-        return Err("Select a mesh first".into());
+        return Err(anyhow::anyhow!("Select a mesh first"));
     }
     scene.touch();
     Ok("anchor point")
@@ -490,10 +491,10 @@ pub fn snap_to_grid(scene: &mut BuildScene, sel: &mut Sel) -> R {
     })
 }
 pub fn parent_to_active(scene: &mut BuildScene, sel: &mut Sel) -> R {
-    let act = sel.active().ok_or("Select children, then the parent last")?;
+    let act = sel.active().context("Select children, then the parent last")?;
     let kids: Vec<ObjId> = sel.objs.iter().copied().filter(|i| *i != act).collect();
     if kids.is_empty() {
-        return Err("Select child objects, then the parent last (it becomes active)".into());
+        return Err(anyhow::anyhow!("Select child objects, then the parent last (it becomes active)"));
     }
     for k in kids {
         scene.set_parent(k, Some(act));
@@ -513,7 +514,7 @@ pub fn clear_parent(scene: &mut BuildScene, sel: &mut Sel) -> R {
 
 pub fn extrude(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
     if sel.mode != Mode::Face || sel.faces.is_empty() {
-        return Err("Extrude needs selected faces (press 3)".into());
+        return Err(anyhow::anyhow!("Extrude needs selected faces (press 3)"));
     }
     with_mesh(scene, sel, "extrude", |o, s| {
         let f = s.faces.clone();
@@ -522,7 +523,7 @@ pub fn extrude(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
 }
 pub fn extrude_individual(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R {
     if sel.mode != Mode::Face || sel.faces.is_empty() {
-        return Err("Extrude individually needs selected faces (press 3)".into());
+        return Err(anyhow::anyhow!("Extrude individually needs selected faces (press 3)"));
     }
     with_mesh(scene, sel, "extrude individually", |o, s| {
         let mut fs: Vec<usize> = s.faces.iter().copied().collect();
@@ -534,7 +535,7 @@ pub fn extrude_individual(scene: &mut BuildScene, sel: &mut Sel, dist: f32) -> R
 }
 pub fn inset(scene: &mut BuildScene, sel: &mut Sel, t: f32) -> R {
     if sel.mode != Mode::Face {
-        return Err("Inset needs faces".into());
+        return Err(anyhow::anyhow!("Inset needs faces"));
     }
     with_mesh(scene, sel, "inset", |o, s| {
         let f = s.faces.clone();
@@ -548,10 +549,10 @@ pub fn subdivide(scene: &mut BuildScene, sel: &mut Sel, smooth: bool) -> R {
     let ids: Vec<ObjId> = if sel.mode == Mode::Object { sel.objs.clone() } else { sel.active().into_iter().collect() };
     let ids: Vec<ObjId> = ids.into_iter().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
     if ids.is_empty() {
-        return Err("Select a mesh object first".into());
+        return Err(anyhow::anyhow!("Select a mesh object first"));
     }
     if ids.iter().any(|i| scene.obj(*i).is_some_and(|o| o.mesh.tri_count() > 500_000)) {
-        return Err("This mesh is too dense to subdivide again".into());
+        return Err(anyhow::anyhow!("This mesh is too dense to subdivide again"));
     }
     for id in ids {
         let o = scene.obj_mut(id).unwrap();
@@ -602,7 +603,7 @@ pub fn set_cutter(scene: &mut BuildScene, sel: &Sel, on: bool) -> R {
         }
     }
     if !any {
-        return Err("Select a mesh first".into());
+        return Err(anyhow::anyhow!("Select a mesh first"));
     }
     scene.touch();
     Ok(if on { "make hole shape" } else { "hole shape back to mesh" })
@@ -616,11 +617,11 @@ pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
         picked
     };
     if cutters.is_empty() {
-        return Err("Add a hole shape first".into());
+        return Err(anyhow::anyhow!("Add a hole shape first"));
     }
     let (mut used, mut cut, mut err) = (HashSet::new(), vec![], None);
     for cid in &cutters {
-        let ci = scene.idx(*cid).ok_or("Hole shape is gone")?;
+        let ci = scene.idx(*cid).context("Hole shape is gone")?;
         let (cw, cm) = (world[ci], scene.objects[ci].mesh.clone());
         let (cmn, cmx) = world_box(&scene.objects[ci], cw);
         let only = scene.objects[ci].cutter_target.filter(|t| scene.obj(*t).is_some());
@@ -673,15 +674,15 @@ pub fn apply_cutters(scene: &mut BuildScene, sel: &mut Sel) -> R {
                     }
                 }
                 Err(e) => {
-                    if !e.contains("do not overlap") {
-                        err = Some(e);
+                    if !e.to_string().contains("do not overlap") {
+                        err = Some(format!("{e:#}"));
                     }
                 }
             }
         }
     }
     if cut.is_empty() {
-        return Err(err.unwrap_or("The hole shape does not touch a visible, unlocked mesh".into()));
+        return Err(anyhow::Error::msg(err.unwrap_or("The hole shape does not touch a visible, unlocked mesh".into())));
     }
     scene.delete_objects(&used);
     sel.set_objs(cut, scene);
@@ -695,17 +696,17 @@ pub fn boolean(scene: &mut BuildScene, sel: &mut Sel, op: csg::BoolOp) -> R {
         csg::BoolOp::Union => "merge objects",
         csg::BoolOp::Intersect => "keep overlap",
     };
-    let cutter = active_mesh(scene, sel).map(|o| o.id).ok_or("Click the target, then Shift-click the cutter")?;
+    let cutter = active_mesh(scene, sel).map(|o| o.id).context("Click the target, then Shift-click the cutter")?;
     let targets: Vec<ObjId> = sel.objs.iter().copied().filter(|i| *i != cutter && scene.obj(*i).is_some_and(|o| o.is_mesh())).collect();
     if targets.is_empty() {
-        return Err("Click the target, then Shift-click the cutter".into());
+        return Err(anyhow::anyhow!("Click the target, then Shift-click the cutter"));
     }
     let (cm, cw) = (scene.obj(cutter).unwrap().mesh.clone(), scene.world_of(cutter));
     let mut res = vec![];
     for id in &targets {
         let o = scene.obj(*id).unwrap();
         if o.skin.is_some() {
-            return Err(format!("{} is skinned: booleans do not work on skinned meshes", o.name));
+            return Err(anyhow::anyhow!("{} is skinned: booleans do not work on skinned meshes", o.name));
         }
         res.push(csg::boolean(&o.mesh, &cm, scene.world_of(*id).inverse() * cw, op)?);
     }
@@ -745,11 +746,11 @@ pub fn merge_into(scene: &mut BuildScene, sel: &mut Sel, from: &HashSet<u32>, to
 }
 pub fn merge_center(scene: &mut BuildScene, sel: &mut Sel, islands: bool) -> R {
     let vs = {
-        let o = active_mesh(scene, sel).ok_or("Select a mesh")?;
+        let o = active_mesh(scene, sel).context("Select a mesh")?;
         sel.sel_verts(&o.mesh)
     };
     if vs.len() < 2 {
-        return Err("Select two or more vertices".into());
+        return Err(anyhow::anyhow!("Select two or more vertices"));
     }
     with_mesh(scene, sel, if islands { "collapse" } else { "merge at center" }, |o, s| {
         let m = o.mesh_mut();
@@ -862,7 +863,7 @@ pub fn set_reference_opacity(scene: &BuildScene, shared: &mut Shared, opacity: f
 pub fn auto_skin(scene: &mut BuildScene, sel: &Sel) -> R {
     let bones: Vec<ObjId> = scene.objects.iter().filter(|o| o.kind == ObjKind::Bone).map(|o| o.id).collect();
     if bones.is_empty() {
-        return Err("Draw bones first with the Bone tool".into());
+        return Err(anyhow::anyhow!("Draw bones first with the Bone tool"));
     }
     let meshes: Vec<ObjId> = sel
         .objs
@@ -871,7 +872,7 @@ pub fn auto_skin(scene: &mut BuildScene, sel: &Sel) -> R {
         .filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh() && !o.mesh.verts.is_empty() && !o.reference))
         .collect();
     if meshes.is_empty() {
-        return Err("Select a mesh to skin".into());
+        return Err(anyhow::anyhow!("Select a mesh to skin"));
     }
     for id in meshes {
         let w = scene.world_of(id);
@@ -895,7 +896,7 @@ pub fn auto_skin(scene: &mut BuildScene, sel: &Sel) -> R {
     Ok("skin to bones")
 }
 pub fn fill_selection(scene: &mut BuildScene, sel: &mut Sel, mat: Option<MatId>) -> R {
-    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?;
+    let o = active_mesh(scene, sel).context("Select a mesh object first")?;
     let vs = sel.sel_verts(&o.mesh);
     let id = o.id;
     let mut m = (*o.mesh).clone();
@@ -903,7 +904,7 @@ pub fn fill_selection(scene: &mut BuildScene, sel: &mut Sel, mat: Option<MatId>)
         let two: Vec<u32> = vs.into_iter().collect();
         let edge = edge_key(two[0], two[1]);
         if m.all_edges().contains(&edge) {
-            return Err("These two are already joined by an edge".into());
+            return Err(anyhow::anyhow!("These two are already joined by an edge"));
         }
         m.add_wire(edge.0, edge.1);
         tidy_wires(&mut m);
@@ -930,9 +931,9 @@ pub fn fill_selection(scene: &mut BuildScene, sel: &mut Sel, mat: Option<MatId>)
 }
 pub fn bridge_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
     if sel.mode != Mode::Edge {
-        return Err("Bridge: select two edge loops in edge mode".into());
+        return Err(anyhow::anyhow!("Bridge: select two edge loops in edge mode"));
     }
-    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?;
+    let o = active_mesh(scene, sel).context("Select a mesh object first")?;
     let id = o.id;
     let mut m = (*o.mesh).clone();
     meshtools::bridge(&mut m, &sel.edges)?;
@@ -944,7 +945,7 @@ pub fn bridge_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
     Ok("bridge")
 }
 pub fn dissolve_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
-    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?;
+    let o = active_mesh(scene, sel).context("Select a mesh object first")?;
     let id = o.id;
     let mut m = (*o.mesh).clone();
     let n = match sel.mode {
@@ -957,7 +958,7 @@ pub fn dissolve_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
         Mode::Object => 0,
     };
     if n == 0 && sel.mode != Mode::Vertex {
-        return Err("Nothing to dissolve: select edges between faces, or neighbouring faces".into());
+        return Err(anyhow::anyhow!("Nothing to dissolve: select edges between faces, or neighbouring faces"));
     }
     let o = scene.obj_mut(id).unwrap();
     *o.mesh_mut() = m;
@@ -971,7 +972,7 @@ pub fn recalc_selection(scene: &mut BuildScene, sel: &mut Sel) -> R {
     with_mesh(scene, sel, "recalculate normals", |o, _| meshtools::recalc_normals(o.mesh_mut()))
 }
 pub fn knife(scene: &mut BuildScene, sel: &mut Sel, pts: &[Vec3], eye: Vec3) -> R {
-    let o = active_mesh(scene, sel).ok_or("Select a mesh object first")?;
+    let o = active_mesh(scene, sel).context("Select a mesh object first")?;
     let id = o.id;
     let m = meshtools::cut_path(&o.mesh, pts, eye)?;
     let o = scene.obj_mut(id).unwrap();
@@ -1015,7 +1016,7 @@ pub fn mirror(scene: &mut BuildScene, sel: &Sel, axis: usize) -> R {
 }
 
 pub fn bevel(scene: &mut BuildScene, sel: &mut Sel, w: f32) -> R {
-    let id = sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).ok_or("Select a mesh object first")?;
+    let id = sel.active().filter(|i| scene.obj(*i).is_some_and(|o| o.is_mesh())).context("Select a mesh object first")?;
     let o = scene.obj_mut(id).unwrap();
     let et = EdgeTable::build(&o.mesh);
     let edges: HashSet<Edge> = match sel.mode {
@@ -1055,8 +1056,8 @@ pub fn assign_material(scene: &mut BuildScene, sel: &Sel, mat: MatId) -> R {
         scene.touch();
         return Ok("assign material");
     }
-    let id = sel.active().ok_or("no object")?;
-    let o = scene.obj_mut(id).ok_or("no object")?;
+    let id = sel.active().context("no object")?;
+    let o = scene.obj_mut(id).context("no object")?;
     let fs = if sel.mode == Mode::Face { sel.faces.clone() } else { faces_of_verts(&o.mesh, &sel.sel_verts(&o.mesh), true) };
     let m = o.mesh_mut();
     for fi in fs {
@@ -1079,7 +1080,7 @@ pub fn target_faces(scene: &BuildScene, sel: &Sel) -> Option<(ObjId, Vec<usize>)
     ))
 }
 pub fn edit_tx(scene: &mut BuildScene, sel: &Sel, label: &'static str, f: impl Fn(&mut Face)) -> R {
-    let (id, fs) = target_faces(scene, sel).ok_or("Select a mesh")?;
+    let (id, fs) = target_faces(scene, sel).context("Select a mesh")?;
     let o = scene.obj_mut(id).unwrap();
     let m = o.mesh_mut();
     for fi in fs {
@@ -1091,7 +1092,7 @@ pub fn edit_tx(scene: &mut BuildScene, sel: &Sel, label: &'static str, f: impl F
     Ok(label)
 }
 pub fn fit_uv(scene: &mut BuildScene, sel: &Sel, size_of: &dyn Fn(Option<u32>) -> (u32, u32)) -> R {
-    let (id, fs) = target_faces(scene, sel).ok_or("Select a mesh")?;
+    let (id, fs) = target_faces(scene, sel).context("Select a mesh")?;
     let texel = scene.texel;
     let wmx = scene.world_of(id);
     let o = scene.obj_mut(id).unwrap();
@@ -1423,7 +1424,7 @@ fn box_cutter(b: (Vec3, Vec3)) -> (EMesh, Mat4) {
     let s = b.1 - b.0;
     (make_box(s.x, s.y, s.z), Mat4::from_translation((b.0 + b.1) * 0.5))
 }
-pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> Result<Option<ObjId>, String> {
+pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> anyhow::Result<Option<ObjId>> {
     let Some(n) = scene.obj(new) else { return Ok(None) };
     let nin = room_boxes(n, "room_in");
     if nin.is_empty() {
@@ -1463,14 +1464,14 @@ pub fn carve_room(scene: &mut BuildScene, new: ObjId) -> Result<Option<ObjId>, S
         for b in &cin {
             let (cm, cx) = box_cutter(*b);
             r_mesh = csg::boolean(&r_mesh, &cm, rw.inverse() * cx, csg::BoolOp::Subtract)
-                .or_else(|e| if e.contains("do not overlap") { Ok(r_mesh.clone()) } else { Err(e) })?;
+                .or_else(|e| if e.to_string().contains("do not overlap") { Ok(r_mesh.clone()) } else { Err(e) })?;
         }
         let mut c_mesh = (*scene.obj(cur).unwrap().mesh).clone();
         let cwm = scene.world_of(cur);
         for b in &rout {
             let (cm, cx) = box_cutter(*b);
             c_mesh = csg::boolean(&c_mesh, &cm, cwm.inverse() * cx, csg::BoolOp::Subtract)
-                .or_else(|e| if e.contains("do not overlap") { Ok(c_mesh.clone()) } else { Err(e) })?;
+                .or_else(|e| if e.to_string().contains("do not overlap") { Ok(c_mesh.clone()) } else { Err(e) })?;
         }
         let x = rw.inverse() * cwm;
         let mut u = r_mesh;

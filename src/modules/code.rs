@@ -256,12 +256,12 @@ impl Code {
         }
     }
 
-    pub fn save(&mut self, i: usize) -> Result<(), String> {
+    pub fn save(&mut self, i: usize) -> anyhow::Result<()> {
         let Some(d) = self.docs.get_mut(i) else { return Ok(()) };
         if d.saved != d.text {
             history::keep(&d.path, &d.saved);
         }
-        crate::util::files::save_file(&d.path, d.text.as_bytes()).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&d.path, d.text.as_bytes())?;
         d.saved = d.text.clone();
         let path = d.path.clone();
         if let Ok(m) = std::fs::metadata(&path).and_then(|m| m.modified()) {

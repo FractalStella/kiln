@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use eframe::egui::RichText;
 use serde_json::{Value, json};
 
@@ -55,8 +56,8 @@ pub(super) fn scan(project: &Path) -> Vec<Plugin> {
     out
 }
 
-pub(super) fn set_enabled(project: &Path, id: &str, on: bool) -> Result<(), String> {
-    let p = scan(project).into_iter().find(|p| p.id == id).ok_or("Plugin not found")?;
+pub(super) fn set_enabled(project: &Path, id: &str, on: bool) -> anyhow::Result<()> {
+    let p = scan(project).into_iter().find(|p| p.id == id).context("Plugin not found")?;
     if on {
         let mut need: HashSet<&'static str> = HashSet::new();
         for r in &p.requires {
@@ -69,14 +70,14 @@ pub(super) fn set_enabled(project: &Path, id: &str, on: bool) -> Result<(), Stri
         }
     }
     let pg = project.join("project.godot");
-    let text = std::fs::read_to_string(&pg).map_err(|e| e.to_string())?;
+    let text = std::fs::read_to_string(&pg)?;
     let new = if on {
         super::hub::set_autoloads(&text, &p.autoloads, &[])
     } else {
         super::hub::set_autoloads(&text, &[], &p.autoloads.iter().map(|a| a.0.clone()).collect::<Vec<_>>())
     };
     if new != text {
-        crate::util::files::save_file(&pg, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&pg, new)?;
     }
     Ok(())
 }
@@ -98,23 +99,22 @@ fn class_of(id: &str) -> String {
         .collect()
 }
 
-pub(super) fn scaffold(project: &Path, id: &str, name: &str) -> Result<String, String> {
+pub(super) fn scaffold(project: &Path, id: &str, name: &str) -> anyhow::Result<String> {
     if !valid_id(id) {
-        return Err("Use lowercase letters, digits and underscores, starting with a letter".into());
+        return Err(anyhow::anyhow!("Use lowercase letters, digits and underscores, starting with a letter"));
     }
     let dir = project.join("addons").join(id);
     if dir.exists() {
-        return Err(format!("addons/{id} already exists"));
+        return Err(anyhow::anyhow!("addons/{id} already exists"));
     }
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir)?;
     let class = format!("Plugin{}", class_of(id));
     let manifest = json!({"id": id, "name": if name.trim().is_empty() { id } else { name.trim() }, "description": "", "version": "1", "requires": [], "autoload": {class.clone(): format!("{id}.gd")}});
-    std::fs::write(dir.join("kiln_plugin.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n")
-        .map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("kiln_plugin.json"), serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n")?;
     let script = format!(
         "extends Node\n\nfunc _ready() -> void:\n\tvar events := get_node_or_null(\"/root/KilnEvents\")\n\tif events != null:\n\t\tevents.register_command(\"{id}_hello\", func(c: Dictionary) -> void:\n\t\t\tprint(\"{id}: \", c.get(\"text\", \"hello\")))\n"
     );
-    std::fs::write(dir.join(format!("{id}.gd")), script).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{id}.gd")), script)?;
     Ok(class)
 }
 
@@ -139,7 +139,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                                 changed = true;
                                 if on { "Switched on: restart the engine so the autoload loads".into() } else { "Switched off".into() }
                             }
-                            Err(e) => e,
+                            Err(e) => format!("{e:#}"),
                         };
                     }
                     ui.label(RichText::new(&p.name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
@@ -186,7 +186,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                         changed = true;
                         m
                     }
-                    Err(e) => e,
+                    Err(e) => format!("{e:#}"),
                 };
             }
         });

@@ -4991,7 +4991,7 @@ fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
         assert!(printed.contains("exported csharp runs"), "debug game: {printed}");
         println!("CSDEBUG ran {}", game.display());
     }
-    let web = super::web::build_web(&root, &|_| {}).unwrap_err();
+    let web = super::web::build_web(&root, &|_| {}).unwrap_err().to_string();
     assert!(web.contains("cannot be exported to the web"), "{web}");
 }
 

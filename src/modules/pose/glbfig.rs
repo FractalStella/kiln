@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use serde_json::{Value, json};
 
 pub(crate) const BONES: [&str; 17] = [
@@ -142,29 +143,29 @@ pub fn set_options(o: &ExportOptions) {
 }
 
 /// A skinned glTF (GLB bytes) of the figure: skeleton, body, clothes, hair. The figure is exported in a T-pose with its proportions baked in, standing on the floor.
-pub fn build(p: &Prop, vrm: bool, name: &str) -> Result<Vec<u8>, String> {
+pub fn build(p: &Prop, vrm: bool, name: &str) -> anyhow::Result<Vec<u8>> {
     build_inner(p, vrm, name, None, &options())
 }
 
 /// The figure with its current pose as a one-frame animation named "Pose".
-pub fn build_pose(p: &Prop, vrm: bool, name: &str) -> Result<Vec<u8>, String> {
+pub fn build_pose(p: &Prop, vrm: bool, name: &str) -> anyhow::Result<Vec<u8>> {
     let mut pose = p.pose.clone();
     pose.resize(17, [0.0; 3]);
     build_inner(p, vrm, name, Some(("Pose", vec![(0.0, pose)])), &options())
 }
 
 /// The same figure with an animation: one rotation channel per bone (and hips translation) sampled from the keyframed poses.
-pub fn build_clip(p: &Prop, vrm: bool, name: &str, clip_name: &str, keys: &clips::Keys) -> Result<Vec<u8>, String> {
+pub fn build_clip(p: &Prop, vrm: bool, name: &str, clip_name: &str, keys: &clips::Keys) -> anyhow::Result<Vec<u8>> {
     let k = clips::clean(keys);
     if k.is_empty() {
-        return Err("Add at least one key first".into());
+        return Err(anyhow::anyhow!("Add at least one key first"));
     }
     build_inner(p, vrm, name, Some((clip_name, k)), &options())
 }
 
-fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)>, opts: &ExportOptions) -> Result<Vec<u8>, String> {
+fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)>, opts: &ExportOptions) -> anyhow::Result<Vec<u8>> {
     let clip = clip.map(|(n, k)| (n, if opts.bake && k.len() > 1 { clips::sample(&k, opts.fps, opts.smooth) } else { k }));
-    let h = body_of(p).ok_or("This figure has no body to export")?;
+    let h = body_of(p).context("This figure has no body to export")?;
     let mut q = p.clone();
     q.pos = [0.0; 3];
     q.rot = [0.0; 3];
@@ -233,7 +234,7 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
         body.idx = Some(made.into_iter().flatten().collect());
         body.uv = Some(uv);
         let mut bytes = std::io::Cursor::new(vec![]);
-        look::skin::flattened(&painted, q.color).write_to(&mut bytes, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        look::skin::flattened(&painted, q.color).write_to(&mut bytes, image::ImageFormat::Png)?;
         body.picture = Some(bytes.into_inner());
     }
     for pc in look::pieces(&q, h, &rest) {
@@ -421,7 +422,7 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
     if !animations.is_empty() {
         doc["animations"] = json!(animations);
     }
-    let mut js = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
+    let mut js = serde_json::to_vec(&doc)?;
     while js.len() % 4 != 0 {
         js.push(b' ');
     }
@@ -445,7 +446,7 @@ fn build_inner(p: &Prop, vrm: bool, name: &str, clip: Option<(&str, clips::Keys)
     Ok(out)
 }
 
-fn to_vrm(glb: &[u8], name: &str, opts: &ExportOptions, extras: &Extras, world: &[Mat4]) -> Result<Vec<u8>, String> {
+fn to_vrm(glb: &[u8], name: &str, opts: &ExportOptions, extras: &Extras, world: &[Mat4]) -> anyhow::Result<Vec<u8>> {
     let meta = crate::export::vrm::Meta {
         title: if name.is_empty() { "Character".into() } else { name.into() },
         author: if opts.author.trim().is_empty() { "Kiln".into() } else { opts.author.clone() },
@@ -744,7 +745,7 @@ mod debug_counts;
 #[path = "../../../tests/unit/modules/pose/glbfig/clip_sample.rs"]
 mod clip_sample;
 
-pub fn godot_companions(glb: &std::path::Path) -> Result<bool, String> {
+pub fn godot_companions(glb: &std::path::Path) -> anyhow::Result<bool> {
     let Some(root) = glb.ancestors().skip(1).find(|a| a.join("project.godot").is_file()) else { return Ok(false) };
     let import = std::path::PathBuf::from(format!("{}.import", glb.display()));
     if import.exists() {
@@ -752,15 +753,15 @@ pub fn godot_companions(glb: &std::path::Path) -> Result<bool, String> {
     }
     let stem = glb.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let map = glb.with_file_name(format!("{stem}_bonemap.tres"));
-    let inside = map.strip_prefix(root).map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
+    let inside = map.strip_prefix(root)?.to_string_lossy().replace('\\', "/");
     let bones: String = BONES.iter().map(|b| format!("bone_map/{b} = &\"{b}\"\n")).collect();
     let tres = format!(
         "[gd_resource type=\"BoneMap\" load_steps=2 format=3]\n\n[sub_resource type=\"SkeletonProfileHumanoid\" id=\"profile\"]\n\n[resource]\nprofile = SubResource(\"profile\")\n{bones}"
     );
-    std::fs::write(&map, tres).map_err(|e| e.to_string())?;
+    std::fs::write(&map, tres)?;
     let settings = format!(
         "[remap]\n\nimporter=\"scene\"\ntype=\"PackedScene\"\n\n[params]\n\n_subresources={{\n\"nodes\": {{\n\"PATH:Skeleton3D\": {{\n\"retarget/bone_map\": Resource(\"res://{inside}\")\n}}\n}}\n}}\n"
     );
-    std::fs::write(import, settings).map_err(|e| e.to_string())?;
+    std::fs::write(import, settings)?;
     Ok(true)
 }

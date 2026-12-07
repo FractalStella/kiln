@@ -1,5 +1,6 @@
 use super::*;
 use crate::auto_export::ForgeFile;
+use anyhow::Context as _;
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
 static MADE: Mutex<BTreeMap<PathBuf, u64>> = Mutex::new(BTreeMap::new());
@@ -22,11 +23,11 @@ pub(super) fn fingerprint(doc: &Doc, ext: &str) -> u64 {
     crate::auto_export::hash(&bytes)
 }
 
-pub(super) fn encode_args(doc: &Doc, out: &str, dir: &str, ext: &str) -> Result<(Vec<String>, Vec<render::MaskJob>), String> {
+pub(super) fn encode_args(doc: &Doc, out: &str, dir: &str, ext: &str) -> anyhow::Result<(Vec<String>, Vec<render::MaskJob>)> {
     let (mut args, masks) = doc.export_plan(out, dir)?;
     if ext == "ogv" {
-        let from = args.iter().rposition(|a| a == "-c:v").ok_or("No video settings")?;
-        let length = args.iter().rposition(|a| a == "-t").and_then(|i| args.get(i + 1).cloned()).ok_or("No video length")?;
+        let from = args.iter().rposition(|a| a == "-c:v").context("No video settings")?;
+        let length = args.iter().rposition(|a| a == "-t").and_then(|i| args.get(i + 1).cloned()).context("No video length")?;
         args.truncate(from);
         if let Some(i) = args.iter().position(|a| a == "-c:a") {
             args[i + 1] = "libvorbis".into();
@@ -42,22 +43,22 @@ pub(super) fn encode_args(doc: &Doc, out: &str, dir: &str, ext: &str) -> Result<
     Ok((args, masks))
 }
 
-fn encode(doc: &Doc, ext: &str) -> Result<Vec<u8>, String> {
+fn encode(doc: &Doc, ext: &str) -> anyhow::Result<Vec<u8>> {
     let dir = render::mask_dir("forge");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir)?;
     let out = std::path::Path::new(&dir).join(format!("video.{ext}"));
-    let result = (|| {
+    let result = (|| -> anyhow::Result<Vec<u8>> {
         let (args, masks) = encode_args(doc, &out.display().to_string(), &dir, ext)?;
         doc.write_masks(&masks)?;
         let o = crate::ffmpeg::command("ffmpeg")
             .args(&args)
             .output()
-            .map_err(|_| "ffmpeg was not found. Install it to export video".to_string())?;
+            .map_err(|_| anyhow::anyhow!("ffmpeg was not found. Install it to export video"))?;
         if !o.status.success() {
             let e = String::from_utf8_lossy(&o.stderr);
-            return Err(e.lines().rev().take(3).collect::<Vec<_>>().join(" | "));
+            anyhow::bail!("{}", e.lines().rev().take(3).collect::<Vec<_>>().join(" | "));
         }
-        std::fs::read(&out).map_err(|e| e.to_string())
+        Ok(std::fs::read(&out)?)
     })();
     let _ = std::fs::remove_dir_all(&dir);
     result

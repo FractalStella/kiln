@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::path::{Path, PathBuf};
 
 pub const SHORTCUT: &str = "Kiln.lnk";
@@ -64,11 +65,11 @@ pub fn registry_values(p: &Places, version: &str, bytes: u64) -> Vec<[String; 3]
     ]
 }
 
-fn run(program: &str, args: &[&str]) -> Result<(), String> {
+fn run(program: &str, args: &[&str]) -> anyhow::Result<()> {
     let mut c = crate::quiet_command::quiet_command(program);
     c.args(args);
-    let out = c.output().map_err(|e| format!("{program}: {e}"))?;
-    if out.status.success() { Ok(()) } else { Err(format!("{program} failed: {}", String::from_utf8_lossy(&out.stderr).trim())) }
+    let out = c.output().map_err(|e| anyhow::anyhow!("{program}: {e}"))?;
+    if out.status.success() { Ok(()) } else { Err(anyhow::anyhow!("{program} failed: {}", String::from_utf8_lossy(&out.stderr).trim())) }
 }
 pub fn special_folder(kind: &str) -> Option<PathBuf> {
     let mut c = crate::quiet_command::quiet_command("powershell");
@@ -77,8 +78,8 @@ pub fn special_folder(kind: &str) -> Option<PathBuf> {
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (!text.is_empty()).then(|| PathBuf::from(text))
 }
-fn here() -> Result<Places, String> {
-    let var = |n: &str| std::env::var_os(n).map(PathBuf::from).ok_or(format!("Windows did not say where {n} is"));
+fn here() -> anyhow::Result<Places> {
+    let var = |n: &str| std::env::var_os(n).map(PathBuf::from).with_context(|| format!("Windows did not say where {n} is"));
     let mut p = places(&var("LOCALAPPDATA")?, &var("APPDATA")?, &var("USERPROFILE")?);
     if let Some(desktop) = special_folder("Desktop") {
         p.desktop = desktop.join(SHORTCUT);
@@ -89,12 +90,13 @@ fn here() -> Result<Places, String> {
     Ok(p)
 }
 
-pub fn install(version: &str) -> Result<PathBuf, String> {
+pub fn install(version: &str) -> anyhow::Result<PathBuf> {
     let p = here()?;
-    let me = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&p.folder).map_err(|e| format!("Could not make {}: {e}", p.folder.display()))?;
+    let me = std::env::current_exe()?;
+    std::fs::create_dir_all(&p.folder).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", p.folder.display()))?;
     if me != p.program {
-        std::fs::copy(&me, &p.program).map_err(|e| format!("Could not copy Kiln: {e}. Close Kiln if it is running and try again"))?;
+        std::fs::copy(&me, &p.program)
+            .map_err(|e| anyhow::anyhow!("Could not copy Kiln: {e}. Close Kiln if it is running and try again"))?;
     }
     let mut missed: Vec<String> = Vec::new();
     for link in [&p.menu, &p.desktop] {
@@ -106,7 +108,7 @@ pub fn install(version: &str) -> Result<PathBuf, String> {
         }
     }
     if missed.len() == 2 {
-        return Err(format!("Kiln was copied to {}, but no shortcut could be made.\n\n{}", p.program.display(), missed.join("\n")));
+        return Err(anyhow::anyhow!("Kiln was copied to {}, but no shortcut could be made.\n\n{}", p.program.display(), missed.join("\n")));
     }
     let bytes = std::fs::metadata(&p.program).map(|m| m.len()).unwrap_or(0);
     for [name, kind, value] in registry_values(&p, version, bytes) {
@@ -114,14 +116,14 @@ pub fn install(version: &str) -> Result<PathBuf, String> {
     }
     Ok(p.program)
 }
-pub fn uninstall() -> Result<(), String> {
+pub fn uninstall() -> anyhow::Result<()> {
     let p = here()?;
     for link in [&p.menu, &p.desktop] {
         let _ = std::fs::remove_file(link);
     }
     let _ = run("reg", &["delete", KEY, "/f"]);
     let command = format!("ping 127.0.0.1 -n 3 >nul & del /f /q \"{}\" & rmdir \"{}\"", p.program.display(), p.folder.display());
-    crate::quiet_command::quiet_command("cmd").args(["/C", &command]).spawn().map_err(|e| e.to_string())?;
+    crate::quiet_command::quiet_command("cmd").args(["/C", &command]).spawn()?;
     Ok(())
 }
 
@@ -158,7 +160,7 @@ pub fn handle(what: Asked, version: &str) -> bool {
                         let _ = crate::quiet_command::quiet_command(program).spawn();
                     }
                 }
-                Err(e) => say("Kiln could not be installed", &e),
+                Err(e) => say("Kiln could not be installed", &format!("{:#}", e)),
             }
             true
         }
@@ -166,7 +168,7 @@ pub fn handle(what: Asked, version: &str) -> bool {
             if confirm("Remove Kiln", "Remove the Kiln program and its shortcuts?\n\nYour projects, documents and settings are kept.") {
                 match uninstall() {
                     Ok(()) => say("Kiln is removed", "Your files were not touched."),
-                    Err(e) => say("Kiln could not be removed", &e),
+                    Err(e) => say("Kiln could not be removed", &format!("{:#}", e)),
                 }
             }
             true

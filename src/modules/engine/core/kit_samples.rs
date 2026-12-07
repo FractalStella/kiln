@@ -263,7 +263,7 @@ pub(super) fn write(
     about: &str,
     autoload: Option<(&str, &str)>,
     readme: &str,
-) -> Result<PathBuf, String> {
+) -> anyhow::Result<PathBuf> {
     let mut files = vec![
         (format!("{FOLDER}/{kit}/sample.gd"), script(title, about, kit, autoload, readme)),
         (path(kit), scene(kit)),
@@ -283,9 +283,9 @@ pub(super) fn write(
             continue;
         }
         if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(file, text).map_err(|e| e.to_string())?;
+        std::fs::write(file, text)?;
     }
     Ok(project.join(path(kit)))
 }

@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 // Scripted input for windowless checks: `KILN_INPUT=script.json kiln-rs --tab <id> --auto-shot out.png` plays the
 // script into egui's raw input (App::raw_input_hook), then takes the screenshot (last event frame + 6, or the
 // absolute frame KILN_INPUT_END_FRAME). Frame 1 is the first frame after the tab reports `ready()`. Exit code 2 if
@@ -67,12 +68,12 @@ fn pt(v: &Value, k: &str) -> Option<Pos2> {
 }
 
 impl Script {
-    pub fn load(path: &str) -> Result<Script, String> {
-        let t = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
-        Script::parse(&serde_json::from_str::<Value>(&t).map_err(|e| format!("{path}: {e}"))?)
+    pub fn load(path: &str) -> anyhow::Result<Script> {
+        let t = std::fs::read_to_string(path).map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
+        Script::parse(&serde_json::from_str::<Value>(&t).map_err(|e| anyhow::anyhow!("{path}: {e}"))?)
     }
-    pub fn parse(v: &Value) -> Result<Script, String> {
-        let list = v.get("events").unwrap_or(v).as_array().ok_or("script must be a JSON list of {frame, event}")?;
+    pub fn parse(v: &Value) -> anyhow::Result<Script> {
+        let list = v.get("events").unwrap_or(v).as_array().context("script must be a JSON list of {frame, event}")?;
         let mut s = Script {
             events: vec![],
             shots: vec![],
@@ -84,9 +85,9 @@ impl Script {
         };
         let mut pos = s.last_pos;
         for (n, e) in list.iter().enumerate() {
-            let frame = e.get("frame").and_then(|x| x.as_u64()).ok_or(format!("entry {n}: missing frame"))?;
-            let ev = e.get("event").ok_or(format!("entry {n}: missing event"))?;
-            let ty = ev.get("type").and_then(|x| x.as_str()).ok_or(format!("entry {n}: missing event.type"))?;
+            let frame = e.get("frame").and_then(|x| x.as_u64()).with_context(|| format!("entry {n}: missing frame"))?;
+            let ev = e.get("event").with_context(|| format!("entry {n}: missing event"))?;
+            let ty = ev.get("type").and_then(|x| x.as_str()).with_context(|| format!("entry {n}: missing event.type"))?;
             let m = mods(ev.get("modifiers").unwrap_or(&Value::Null));
             let at = |pos: &mut Pos2, ev: &Value| {
                 if let (Some(x), Some(y)) = (f(ev, "x"), f(ev, "y")) {
@@ -137,8 +138,8 @@ impl Script {
                     }
                 }
                 "drag" => {
-                    let from = pt(ev, "from").ok_or(format!("entry {n}: drag needs from"))?;
-                    let to = pt(ev, "to").ok_or(format!("entry {n}: drag needs to"))?;
+                    let from = pt(ev, "from").with_context(|| format!("entry {n}: drag needs from"))?;
+                    let to = pt(ev, "to").with_context(|| format!("entry {n}: drag needs to"))?;
                     let steps = ev.get("steps").and_then(|x| x.as_u64()).unwrap_or(10).max(1);
                     let b = button(ev.get("button").unwrap_or(&Value::Null));
                     push(frame, Event::PointerMoved(from), m, &mut s);
@@ -173,8 +174,8 @@ impl Script {
                 }
                 "zoom" => push(frame, Event::Zoom(f(ev, "factor").unwrap_or(1.0)), m, &mut s),
                 "key_down" | "key_up" | "key" => {
-                    let name = ev.get("key").and_then(|x| x.as_str()).ok_or(format!("entry {n}: key event needs key"))?;
-                    let key = egui::Key::from_name(name).ok_or(format!("entry {n}: unknown key '{name}'"))?;
+                    let name = ev.get("key").and_then(|x| x.as_str()).with_context(|| format!("entry {n}: key event needs key"))?;
+                    let key = egui::Key::from_name(name).with_context(|| format!("entry {n}: unknown key '{name}'"))?;
                     let mk = |pressed| Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers: m };
                     match ty {
                         "key_down" => push(frame, mk(true), m, &mut s),
@@ -189,11 +190,11 @@ impl Script {
                 "shot" => {
                     s.shots.push((
                         frame,
-                        PathBuf::from(ev.get("path").and_then(|x| x.as_str()).ok_or(format!("entry {n}: shot needs path"))?),
+                        PathBuf::from(ev.get("path").and_then(|x| x.as_str()).with_context(|| format!("entry {n}: shot needs path"))?),
                     ));
                     s.end_frame = s.end_frame.max(frame);
                 }
-                other => return Err(format!("entry {n}: unknown event type '{other}'")),
+                other => return Err(anyhow::anyhow!("entry {n}: unknown event type '{other}'")),
             }
         }
         s.events.sort_by_key(|e| e.0);

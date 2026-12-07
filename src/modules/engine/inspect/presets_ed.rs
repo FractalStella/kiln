@@ -164,17 +164,17 @@ pub(super) fn write(text: &str, list: &[Preset]) -> String {
     out.push_str(&list.iter().enumerate().map(|(i, p)| preset_block(i, p)).collect::<Vec<_>>().join("\n"));
     out
 }
-pub(super) fn write_safe(file: &Path, text: &str) -> Result<(), String> {
+pub(super) fn write_safe(file: &Path, text: &str) -> anyhow::Result<()> {
     if let Ok(old) = std::fs::read_to_string(file) {
         if old != text {
             let _ = std::fs::write(file.with_extension("cfg.bak"), old);
         }
     }
     let tmp = file.with_extension("cfg.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, file).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-        e.to_string()
+        anyhow::Error::from(e)
     })
 }
 
@@ -207,13 +207,13 @@ pub(super) fn duplicate(list: &mut Vec<Preset>, i: usize) -> Option<usize> {
     list.insert(i + 1, p);
     Some(i + 1)
 }
-pub(super) fn rename(list: &mut [Preset], i: usize, to: &str) -> Result<String, String> {
+pub(super) fn rename(list: &mut [Preset], i: usize, to: &str) -> anyhow::Result<String> {
     let to = to.trim();
     if to.is_empty() {
-        return Err("A preset needs a name".into());
+        return Err(anyhow::anyhow!("A preset needs a name"));
     }
     if list.iter().enumerate().any(|(k, p)| k != i && p.name == to) {
-        return Err(format!("There is already a preset called {to}"));
+        return Err(anyhow::anyhow!("There is already a preset called {to}"));
     }
     let old = std::mem::replace(&mut list[i].name, to.to_string());
     Ok(old)
@@ -314,12 +314,12 @@ pub(super) fn new_password() -> String {
     bytes.iter().map(|b| LETTERS[*b as usize % LETTERS.len()] as char).collect()
 }
 
-pub(super) fn make_release_key(target: &Path, alias: &str, password: &str, who: &str) -> Result<(), String> {
+pub(super) fn make_release_key(target: &Path, alias: &str, password: &str, who: &str) -> anyhow::Result<()> {
     if target.exists() {
-        return Err(format!("{} already exists", target.display()));
+        return Err(anyhow::anyhow!("{} already exists", target.display()));
     }
     if let Some(folder) = target.parent() {
-        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(folder)?;
     }
     let keytool = std::env::var_os("JAVA_HOME")
         .map(|home| PathBuf::from(home).join("bin").join(if cfg!(windows) { "keytool.exe" } else { "keytool" }))
@@ -332,11 +332,11 @@ pub(super) fn make_release_key(target: &Path, alias: &str, password: &str, who: 
         .args(["-alias", alias, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-storepass", password, "-keypass", password])
         .args(["-dname", &format!("CN={}", if name.trim().is_empty() { "Kiln game" } else { name.trim() })])
         .output()
-        .map_err(|_| "Java's keytool was not found. Install a Java JDK (for example OpenJDK 17), then try again".to_string())?;
+        .map_err(|_| anyhow::anyhow!("Java's keytool was not found. Install a Java JDK (for example OpenJDK 17), then try again"))?;
     if out.status.success() && target.is_file() {
         Ok(())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("keytool could not make the key").to_string())
+        Err(anyhow::Error::msg(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("keytool could not make the key").to_string()))
     }
 }
 
@@ -344,9 +344,9 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
     let file = proj.join(".godot").join("export_credentials.cfg");
     let credentials = std::fs::read_to_string(&file).unwrap_or_default();
     let current = signing_of(&credentials, index);
-    let store = |path: &str, user: &str, password: &str| -> Result<(), String> {
-        std::fs::create_dir_all(file.parent().unwrap_or(proj)).map_err(|e| e.to_string())?;
-        crate::util::files::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(|e| e.to_string())
+    let store = |path: &str, user: &str, password: &str| -> anyhow::Result<()> {
+        std::fs::create_dir_all(file.parent().unwrap_or(proj))?;
+        crate::util::files::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(anyhow::Error::from)
     };
     crate::forge_ui::slab(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
         match &current {
@@ -386,7 +386,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
                     .and_then(|_| store(&target.display().to_string(), "release", &password))
                 {
                     Ok(()) => format!("Made {}. Back it up somewhere safe.", target.display()),
-                    Err(why) => why,
+                    Err(why) => format!("{why:#}"),
                 };
             }
             if crate::theme::btn(ui, "Use my own key…").clicked() {
@@ -414,7 +414,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
                 {
                     ed.msg = match store(&ed.key_path, ed.key_user.trim(), &ed.key_password) {
                         Ok(()) => "Saved".into(),
-                        Err(why) => why,
+                        Err(why) => format!("{why:#}"),
                     };
                     ed.key_password.clear();
                     ed.picking_key = false;
@@ -547,7 +547,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                             changed = true;
                         }
                         Err(e) => {
-                            ed.msg = e;
+                            ed.msg = format!("{e:#}");
                             ed.name_buf = p.name.clone();
                         }
                     }

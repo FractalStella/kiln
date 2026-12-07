@@ -211,7 +211,7 @@ pub fn solution_text(assembly: &str) -> String {
     out
 }
 
-pub fn ensure_solution(root: &Path) -> Result<(), String> {
+pub fn ensure_solution(root: &Path) -> anyhow::Result<()> {
     let Some(csproj) = project_file(root) else { return Ok(()) };
     // Godot refuses to export a C# game without a .sln file.
     let out = csproj.with_extension("sln");
@@ -219,16 +219,18 @@ pub fn ensure_solution(root: &Path) -> Result<(), String> {
         return Ok(());
     }
     let assembly = csproj.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    crate::util::files::save_file(&out, solution_text(&assembly).as_bytes()).map_err(|e| format!("Could not write {}: {e}", out.display()))
+    crate::util::files::save_file(&out, solution_text(&assembly).as_bytes())
+        .map_err(|e| anyhow::anyhow!("Could not write {}: {e}", out.display()))
 }
 
-pub fn ensure_project(root: &Path) -> Result<PathBuf, String> {
+pub fn ensure_project(root: &Path) -> anyhow::Result<PathBuf> {
     if let Some(found) = project_file(root) {
         ensure_solution(root)?;
         return Ok(found);
     }
     let settings_path = root.join("project.godot");
-    let settings = std::fs::read_to_string(&settings_path).map_err(|e| format!("This folder has no readable project.godot: {e}"))?;
+    let settings =
+        std::fs::read_to_string(&settings_path).map_err(|e| anyhow::anyhow!("This folder has no readable project.godot: {e}"))?;
     let assembly = identifier(
         &game_name(&settings).unwrap_or_else(|| root.file_name().map_or_else(|| "Game".into(), |n| n.to_string_lossy().into_owned())),
     );
@@ -236,8 +238,9 @@ pub fn ensure_project(root: &Path) -> Result<PathBuf, String> {
     let text = format!(
         "<Project Sdk=\"Godot.NET.Sdk/{SDK_VERSION}\">\n  <PropertyGroup>\n    <TargetFramework>{FRAMEWORK}</TargetFramework>\n    <EnableDynamicLoading>true</EnableDynamicLoading>\n    <Nullable>enable</Nullable>\n    <RootNamespace>{assembly}</RootNamespace>\n    <AnalysisLevel>latest</AnalysisLevel>\n    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>\n  </PropertyGroup>\n</Project>\n"
     );
-    let write =
-        |p: &Path, t: &str| crate::util::files::save_file(p, t.as_bytes()).map_err(|e| format!("Could not write {}: {e}", p.display()));
+    let write = |p: &Path, t: &str| {
+        crate::util::files::save_file(p, t.as_bytes()).map_err(|e| anyhow::anyhow!("Could not write {}: {e}", p.display()))
+    };
     write(&csproj, &text)?;
     for (name, content) in [(".editorconfig", EDITORCONFIG), ("nuget.config", NUGET)] {
         let p = root.join(name);
@@ -305,13 +308,13 @@ pub fn export_block(platform: &str, debug: bool, has_template: bool) -> Option<&
     None
 }
 
-pub fn check_export(project: &Path, platform: &str, debug: bool) -> Result<(), String> {
+pub fn check_export(project: &Path, platform: &str, debug: bool) -> anyhow::Result<()> {
     if !is_csharp_project(project) {
         return Ok(());
     }
     let has_template = template_file(platform, debug).is_some_and(|file| export_template_dir().is_some_and(|d| d.join(file).is_file()));
     if let Some(reason) = export_block(platform, debug, has_template) {
-        return Err(reason.to_string());
+        return Err(anyhow::anyhow!("{reason}"));
     }
     ensure_solution(project)
 }

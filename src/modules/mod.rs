@@ -477,7 +477,7 @@ pub trait Tab: AsAnyMut {
     fn doc_name(&self) -> Option<String> {
         None
     }
-    fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<Result<Vec<u8>, String>> {
+    fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
         None
     }
     fn open_asset_file(&mut self, p: &Path, cx: &mut TabCtx) -> bool {

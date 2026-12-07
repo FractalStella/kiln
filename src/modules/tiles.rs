@@ -1636,7 +1636,7 @@ impl Tiles {
                     || crate::tabs::fd::Dialog::new().set_title("Folder for one CSV per layer"),
                     move |dir| {
                         for (n, t) in &files {
-                            std::fs::write(dir.join(n), t).map_err(|e| e.to_string())?;
+                            std::fs::write(dir.join(n), t).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         }
                         Ok(format!("Saved {} layers as CSV (0 = empty, then tile numbers across the tilesets, starting at 1)", files.len()))
                     },
@@ -1656,10 +1656,12 @@ impl Tiles {
                         let swap = |t: &str| t.replace(&format!("res://{name}"), &format!("{pre}{name}"));
                         let (tres, tscn): (String, String) = (swap(&tres), swap(&tscn));
                         let pngs: Vec<Vec<u8>> = pngs;
-                        std::fs::write(dir.join(format!("{name}.tres")), &tres).map_err(|e| e.to_string())?;
-                        std::fs::write(dir.join(format!("{name}.tscn")), &tscn).map_err(|e| e.to_string())?;
+                        std::fs::write(dir.join(format!("{name}.tres")), &tres).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
+                        std::fs::write(dir.join(format!("{name}.tscn")), &tscn).map_err(|e| e.to_string()).map_err(anyhow::Error::msg)?;
                         for (i, b) in pngs.iter().enumerate() {
-                            std::fs::write(dir.join(format!("{name}_{i}.png")), b).map_err(|e| e.to_string())?;
+                            std::fs::write(dir.join(format!("{name}_{i}.png")), b)
+                                .map_err(|e| e.to_string())
+                                .map_err(anyhow::Error::msg)?;
                         }
                         Ok(format!(
                             "Saved {name}.tscn, {name}.tres and the tileset pictures. If the folder is not the project root, fix the res:// paths"

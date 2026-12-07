@@ -62,7 +62,7 @@ impl Projects {
                     ui.add_space(10.0);
                     theme::section(ui, &section_title(None));
                 }
-                ui.label(egui::RichText::new(message).color(RED));
+                ui.label(egui::RichText::new(format!("{message:#}")).color(RED));
                 None
             }
             Some(Ok(_)) => {
@@ -132,7 +132,7 @@ impl Projects {
     pub(super) fn cloud_detail(&mut self, ui: &mut egui::Ui, repo: &Repo) {
         let folder_name: String = net::repo_name(&repo.url);
         let destination: PathBuf = self.root.join(&folder_name);
-        let name_error: Option<String> = core::valid_name(&folder_name).err();
+        let name_error: Option<String> = core::valid_name(&folder_name).err().map(|e| e.to_string());
         let busy: bool = self.job.is_some();
         if let Some(parent) = fd::take_many("cloud_clone_into").and_then(|mut picked| picked.pop()) {
             let target: PathBuf = parent.join(&folder_name);

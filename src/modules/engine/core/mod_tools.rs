@@ -1,21 +1,22 @@
 use crate::theme;
+use anyhow::Context as _;
 use eframe::egui;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 const SIGNER: &str = include_str!("../../../../engine/tools/kiln_mod_sign.gd");
 
-pub(super) fn template(project: &Path, id: &str, out: &Path) -> Result<PathBuf, String> {
+pub(super) fn template(project: &Path, id: &str, out: &Path) -> anyhow::Result<PathBuf> {
     let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
     if id.is_empty() {
-        return Err("Give the mod an id (letters, digits, _)".into());
+        return Err(anyhow::anyhow!("Give the mod an id (letters, digits, _)"));
     }
     let name = std::fs::read_to_string(project.join("project.godot"))
         .ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("config/name=").map(|v| v.trim_matches('"').to_string())))
         .unwrap_or_else(|| "the game".into());
     let file = out.join(format!("{id}.zip"));
-    let f = std::fs::File::create(&file).map_err(|e| e.to_string())?;
+    let f = std::fs::File::create(&file)?;
     let mut z = zip::ZipWriter::new(f);
     let opt = zip::write::SimpleFileOptions::default();
     let base = format!("kiln_mods/{id}");
@@ -35,26 +36,20 @@ pub(super) fn template(project: &Path, id: &str, out: &Path) -> Result<PathBuf, 
         ),
     ];
     for (path, text) in files {
-        z.start_file(path, opt).map_err(|e| e.to_string())?;
-        z.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        z.start_file(path, opt)?;
+        z.write_all(text.as_bytes())?;
     }
-    z.finish().map_err(|e| e.to_string())?;
+    z.finish()?;
     Ok(file)
 }
 
-fn run_signer(args: &[&str]) -> Result<String, String> {
-    let engine = crate::lint_worker::engine_binary().ok_or("The engine is not installed")?;
+fn run_signer(args: &[&str]) -> anyhow::Result<String> {
+    let engine = crate::lint_worker::engine_binary().context("The engine is not installed")?;
     let script = std::env::temp_dir().join(format!("kiln-mod-sign-{}.gd", std::process::id()));
-    std::fs::write(&script, SIGNER).map_err(|e| e.to_string())?;
-    let out = crate::quiet_command::quiet_command(&engine)
-        .args(["--headless", "-s"])
-        .arg(&script)
-        .arg("--")
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
+    std::fs::write(&script, SIGNER)?;
+    let out = crate::quiet_command::quiet_command(&engine).args(["--headless", "-s"]).arg(&script).arg("--").args(args).output()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
-    text.lines().find_map(|l| l.strip_prefix("KILNMOD ").map(String::from)).ok_or_else(|| "The engine gave no answer".into())
+    text.lines().find_map(|l| l.strip_prefix("KILNMOD ").map(String::from)).context("The engine gave no answer")
 }
 
 pub(super) fn private_key(project: &Path) -> PathBuf {
@@ -64,13 +59,13 @@ pub(super) fn private_key(project: &Path) -> PathBuf {
         .join(format!("{}.key", project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "game".into())))
 }
 
-pub(super) fn keygen(project: &Path) -> Result<(), String> {
+pub(super) fn keygen(project: &Path) -> anyhow::Result<()> {
     let private = private_key(project);
-    std::fs::create_dir_all(private.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(project.join("kiln")).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(private.parent().unwrap_or(Path::new(".")))?;
+    std::fs::create_dir_all(project.join("kiln"))?;
     let public = project.join("kiln/mods_key.pub");
     let answer = run_signer(&["keygen", &private.to_string_lossy(), &public.to_string_lossy()])?;
-    if answer == "OK" { Ok(()) } else { Err(answer) }
+    if answer == "OK" { Ok(()) } else { Err(anyhow::Error::msg(answer)) }
 }
 
 pub(super) fn mod_folder(pack: &Path) -> Option<String> {
@@ -81,41 +76,41 @@ pub(super) fn mod_folder(pack: &Path) -> Option<String> {
     })
 }
 
-pub(super) fn add_signature(pack: &Path, folder: &str, signature: &str) -> Result<(), String> {
-    let mut old = zip::ZipArchive::new(std::fs::File::open(pack).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+pub(super) fn add_signature(pack: &Path, folder: &str, signature: &str) -> anyhow::Result<()> {
+    let mut old = zip::ZipArchive::new(std::fs::File::open(pack)?)?;
     let mut files: Vec<(String, Vec<u8>)> = vec![];
     let sig_name = format!("kiln_mods/{folder}/mod.sig");
     for i in 0..old.len() {
-        let mut f = old.by_index(i).map_err(|e| e.to_string())?;
+        let mut f = old.by_index(i)?;
         let name: String = f.name().map(|n| n.to_string()).unwrap_or_default();
         if name == sig_name || f.is_dir() {
             continue;
         }
         let mut bytes = vec![];
-        f.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        f.read_to_end(&mut bytes)?;
         files.push((name, bytes));
     }
     drop(old);
-    let mut z = zip::ZipWriter::new(std::fs::File::create(pack).map_err(|e| e.to_string())?);
+    let mut z = zip::ZipWriter::new(std::fs::File::create(pack)?);
     let opt = zip::write::SimpleFileOptions::default();
     for (name, bytes) in files {
-        z.start_file(name, opt).map_err(|e| e.to_string())?;
-        z.write_all(&bytes).map_err(|e| e.to_string())?;
+        z.start_file(name, opt)?;
+        z.write_all(&bytes)?;
     }
-    z.start_file(sig_name, opt).map_err(|e| e.to_string())?;
-    z.write_all(signature.as_bytes()).map_err(|e| e.to_string())?;
-    z.finish().map_err(|e| e.to_string())?;
+    z.start_file(sig_name, opt)?;
+    z.write_all(signature.as_bytes())?;
+    z.finish()?;
     Ok(())
 }
 
-pub(super) fn sign(project: &Path, pack: &Path) -> Result<(), String> {
+pub(super) fn sign(project: &Path, pack: &Path) -> anyhow::Result<()> {
     let private = private_key(project);
     if !private.is_file() {
-        return Err("Make a signing key first".into());
+        return Err(anyhow::anyhow!("Make a signing key first"));
     }
-    let folder = mod_folder(pack).ok_or("That zip has no kiln_mods/<id>/mod.json")?;
+    let folder = mod_folder(pack).context("That zip has no kiln_mods/<id>/mod.json")?;
     let answer = run_signer(&["sign", &private.to_string_lossy(), &pack.to_string_lossy(), &folder])?;
-    let signature = answer.strip_prefix("SIG ").ok_or(answer.clone())?;
+    let signature = answer.strip_prefix("SIG ").ok_or(answer.clone()).map_err(anyhow::Error::msg)?;
     add_signature(pack, &folder, signature)
 }
 
@@ -123,7 +118,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
     if let Some(pack) = crate::tabs::fd::take("mod_sign") {
         match sign(project, &pack) {
             Ok(()) => crate::tabs::notify(crate::tabs::Level::Info, format!("Signed {}", pack.display())),
-            Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+            Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
         }
     }
     let key = egui::Id::unique("mod_template_id");
@@ -140,7 +135,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
                 let _ = std::fs::create_dir_all(&out);
                 match template(project, id, &out) {
                     Ok(f) => crate::tabs::notify(crate::tabs::Level::Info, format!("Made {}", f.display())),
-                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
                 }
             }
         });
@@ -153,7 +148,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
             {
                 match keygen(project) {
                     Ok(()) => crate::tabs::notify(crate::tabs::Level::Info, "Signing key made; the game now checks signatures"),
-                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
                 }
             }
             if ui.add_enabled(has_key, egui::Button::new("Sign a mod…")).clicked() {

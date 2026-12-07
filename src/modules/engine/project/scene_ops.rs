@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use eframe::egui::Key;
 
 #[derive(Clone)]
@@ -1104,19 +1105,19 @@ pub(super) fn inherited_scene_text(base_res: &str, root_name: &str) -> String {
     )
 }
 
-pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> Result<PathBuf, String> {
-    let stem = base.file_stem().map(|s| s.to_string_lossy().into_owned()).ok_or("that is not a scene file")?;
-    let folder = base.parent().ok_or("that is not a scene file")?;
+pub(super) fn make_inherited_scene(base: &Path, base_res: &str) -> anyhow::Result<PathBuf> {
+    let stem = base.file_stem().map(|s| s.to_string_lossy().into_owned()).context("that is not a scene file")?;
+    let folder = base.parent().context("that is not a scene file")?;
     let target = (1..1000)
         .map(|n| folder.join(if n == 1 { format!("{stem}_inherited.tscn") } else { format!("{stem}_inherited_{n}.tscn") }))
         .find(|p| !p.exists())
-        .ok_or("too many inherited copies already")?;
+        .context("too many inherited copies already")?;
     let root = std::fs::read_to_string(base)
         .ok()
         .and_then(|text| {
             text.lines().find(|line| line.starts_with("[node name=\"")).and_then(|line| line.split('"').nth(1).map(String::from))
         })
         .unwrap_or_else(|| stem.clone());
-    std::fs::write(&target, inherited_scene_text(base_res, &root)).map_err(|e| e.to_string())?;
+    std::fs::write(&target, inherited_scene_text(base_res, &root))?;
     Ok(target)
 }

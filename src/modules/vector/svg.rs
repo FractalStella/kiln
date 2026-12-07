@@ -118,9 +118,9 @@ pub fn write(art: &Art) -> String {
 // path command. Text stays editable text (usvg reads it with Kiln's bundled Inter font).
 static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 
-pub fn read(text: &str) -> Result<Art, String> {
+pub fn read(text: &str) -> anyhow::Result<Art> {
     if !text.contains("<svg") {
-        return Err("That file is not an SVG drawing".into());
+        return Err(anyhow::anyhow!("That file is not an SVG drawing"));
     }
     let mut opt = resvg::usvg::Options::default();
     opt.fontdb_mut().load_font_data(INTER.to_vec());
@@ -130,7 +130,7 @@ pub fn read(text: &str) -> Result<Art, String> {
     // Hand-written SVGs often leave out (or misspell) the SVG namespace, which usvg needs: put it in and try again.
     let tree = resvg::usvg::Tree::from_str(text, &opt)
         .or_else(|_| resvg::usvg::Tree::from_str(&with_svg_namespace(text), &opt))
-        .map_err(|_| "That file is not an SVG drawing Kiln can read".to_string())?;
+        .map_err(|_| anyhow::anyhow!("That file is not an SVG drawing Kiln can read"))?;
     let mut art = Art::default();
     let size = tree.size();
     art.w = size.width().min(20_000.0);
@@ -138,7 +138,7 @@ pub fn read(text: &str) -> Result<Art, String> {
     let mut groups = 0u32;
     add_group(tree.root(), 0, 1.0, &mut art, &mut groups)?;
     if art.shapes.is_empty() {
-        return Err("No shapes Kiln can edit were found in that file".into());
+        return Err(anyhow::anyhow!("No shapes Kiln can edit were found in that file"));
     }
     Ok(art)
 }
@@ -163,7 +163,7 @@ fn with_svg_namespace(text: &str) -> String {
     format!("{}{fixed}{rest}{}", &text[..start], &text[end..])
 }
 
-fn add_group(g: &resvg::usvg::Group, group: u32, opacity: f32, art: &mut Art, groups: &mut u32) -> Result<(), String> {
+fn add_group(g: &resvg::usvg::Group, group: u32, opacity: f32, art: &mut Art, groups: &mut u32) -> anyhow::Result<()> {
     use resvg::usvg::Node;
     for node in g.children() {
         match node {
@@ -222,7 +222,7 @@ fn add_group(g: &resvg::usvg::Group, group: u32, opacity: f32, art: &mut Art, gr
             _ => {}
         }
         if art.shapes.len() > 5000 {
-            return Err("That drawing has too many shapes to edit here".into());
+            return Err(anyhow::anyhow!("That drawing has too many shapes to edit here"));
         }
     }
     Ok(())

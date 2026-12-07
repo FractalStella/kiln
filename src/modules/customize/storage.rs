@@ -163,7 +163,7 @@ impl Storage {
                         if armed {
                             match get::remove() {
                                 Ok(()) => notify(Level::Success, "The downloaded Blender was removed"),
-                                Err(e) => notify(Level::Warn, e),
+                                Err(e) => notify(Level::Warn, format!("{e:#}")),
                             }
                         }
                     }
@@ -229,7 +229,7 @@ impl Storage {
         if go {
             match crate::csharp::install::remove(&crate::csharp::Setup::at(&data)) {
                 Ok(()) => notify(Level::Success, "C# was removed"),
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
             self.refresh(ctx);
         }

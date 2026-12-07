@@ -135,7 +135,7 @@ pub fn as_me(p: &Path) -> Result<Command> {
     Ok(c)
 }
 
-pub fn who_commits(me: Option<crate::team::Member>, configured: Option<(String, String)>) -> Result<(String, String), String> {
+pub fn who_commits(me: Option<crate::team::Member>, configured: Option<(String, String)>) -> anyhow::Result<(String, String)> {
     if let Some(me) = me.filter(|m| !m.name.trim().is_empty()) {
         let handle = me.github.trim().trim_start_matches('@').to_string();
         let email = if !me.email.trim().is_empty() {
@@ -145,11 +145,14 @@ pub fn who_commits(me: Option<crate::team::Member>, configured: Option<(String, 
         } else if !handle.is_empty() {
             format!("{handle}@users.noreply.github.com")
         } else {
-            return Err(format!("Add your e-mail to {} in Team, so your commits can be matched to you", me.name.trim()));
+            return Err(anyhow::anyhow!("Add your e-mail to {} in Team, so your commits can be matched to you", me.name.trim()));
         };
         return Ok((me.name.trim().to_string(), email));
     }
-    configured.filter(|c| !c.0.is_empty()).ok_or_else(|| "Choose who you are first: press “Who are you?” at the top of Kiln".to_string())
+    configured
+        .filter(|c| !c.0.is_empty())
+        .ok_or_else(|| "Choose who you are first: press “Who are you?” at the top of Kiln".to_string())
+        .map_err(anyhow::Error::msg)
 }
 
 fn short_head(p: &Path) -> Result<String> {

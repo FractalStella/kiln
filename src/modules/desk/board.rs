@@ -1506,7 +1506,12 @@ impl Board {
                             .add_filter("Kiln board", &["kboard"])
                             .set_file_name(name)
                     },
-                    move |p| crate::project::write_zip(p, &e).map(|_| format!("Saved {}", p.display())).map_err(|e| e.to_string()),
+                    move |p| {
+                        crate::project::write_zip(p, &e)
+                            .map(|_| format!("Saved {}", p.display()))
+                            .map_err(|e| e.to_string())
+                            .map_err(anyhow::Error::msg)
+                    },
                 );
             }
             "livesave" => {

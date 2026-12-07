@@ -1,4 +1,5 @@
 use super::doc::*;
+use anyhow::Context as _;
 use std::io::{Read, Write};
 
 use crate::util::text::xml_attr as esc;
@@ -407,16 +408,16 @@ fn parse(xml: &str) -> Option<roxmltree::Document<'_>> {
     roxmltree::Document::parse_with_options(xml, roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() }).ok()
 }
 
-pub fn read(bytes: &[u8]) -> Result<Doc, String> {
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| format!("not a .docx file ({e})"))?;
+pub fn read(bytes: &[u8]) -> anyhow::Result<Doc> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| anyhow::anyhow!("not a .docx file ({e})"))?;
     fn get(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, n: &str) -> Option<String> {
         let mut f = z.by_name(n).ok()?;
         let mut s = String::new();
         f.read_to_string(&mut s).ok()?;
         Some(s)
     }
-    let xml = get(&mut z, "word/document.xml").ok_or("the file has no word/document.xml")?;
-    let xml = parse(&xml).ok_or("word/document.xml is not valid XML")?;
+    let xml = get(&mut z, "word/document.xml").context("the file has no word/document.xml")?;
+    let xml = parse(&xml).context("word/document.xml is not valid XML")?;
     let rels_text = get(&mut z, "word/_rels/document.xml.rels").unwrap_or_default();
     let rels = parse(&rels_text);
     let numbering_text = get(&mut z, "word/numbering.xml").unwrap_or_default();

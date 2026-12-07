@@ -1,5 +1,6 @@
 use super::{emesh::*, model::*};
 use crate::tabs::Shared;
+use anyhow::Context as _;
 use glam::Vec3;
 use std::{collections::HashMap, fmt::Write as _};
 
@@ -214,7 +215,7 @@ pub fn mtl_in(text: &str) -> Vec<ObjMaterial> {
 
 // Own reader, not tobj: tobj splits parts per material (tearing shared edges),
 // reads polylines as faces and drops points no face uses.
-pub fn obj_in(text: &str, stem: &str) -> Result<(Vec<ObjPart>, Vec<String>), String> {
+pub fn obj_in(text: &str, stem: &str) -> anyhow::Result<(Vec<ObjPart>, Vec<String>)> {
     let mut points: Vec<[f32; 3]> = vec![];
     let mut colours: Vec<Option<[f32; 3]>> = vec![];
     let mut uvs: Vec<[f32; 2]> = vec![];
@@ -235,12 +236,12 @@ pub fn obj_in(text: &str, stem: &str) -> Result<(Vec<ObjPart>, Vec<String>), Str
             "v" => {
                 let n: Vec<f32> = rest.split_whitespace().filter_map(|w| w.parse().ok()).collect();
                 if n.len() < 3 || n.iter().any(|v| !v.is_finite()) {
-                    return Err("A point line is broken".into());
+                    return Err(anyhow::anyhow!("A point line is broken"));
                 }
                 points.push([n[0], n[1], n[2]]);
                 colours.push((n.len() >= 6).then(|| [n[3], n[4], n[5]]));
                 if points.len() > 8_000_000 {
-                    return Err("The file is too large".into());
+                    return Err(anyhow::anyhow!("The file is too large"));
                 }
             }
             "vt" => {
@@ -256,7 +257,8 @@ pub fn obj_in(text: &str, stem: &str) -> Result<(Vec<ObjPart>, Vec<String>), Str
                         (v, bits.next().and_then(|b| index(b, uvs.len())))
                     })
                     .map(|(v, t)| v.map(|v| (v, t)).ok_or_else(|| "A face points at something that is not there".to_string()))
-                    .collect::<Result<_, _>>()?;
+                    .collect::<Result<_, _>>()
+                    .map_err(anyhow::Error::msg)?;
                 if corners.len() < 3 {
                     continue;
                 }
@@ -327,7 +329,7 @@ pub fn obj_in(text: &str, stem: &str) -> Result<(Vec<ObjPart>, Vec<String>), Str
     }
     if out.is_empty() {
         if points.is_empty() {
-            return Err("The file has no geometry".into());
+            return Err(anyhow::anyhow!("The file has no geometry"));
         }
         let mut m = EMesh::default();
         for p in points {
@@ -377,7 +379,7 @@ pub fn stl_out(scene: &BuildScene, scale: f32) -> Vec<u8> {
     out
 }
 
-pub fn stl_in(bytes: &[u8], scale: f32) -> Result<EMesh, String> {
+pub fn stl_in(bytes: &[u8], scale: f32) -> anyhow::Result<EMesh> {
     let mut corners: Vec<[f32; 3]> = vec![];
     let count = bytes.get(80..84).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
     if count.is_some_and(|n| bytes.len() == 84 + n * 50) {
@@ -389,9 +391,9 @@ pub fn stl_in(bytes: &[u8], scale: f32) -> Result<EMesh, String> {
             }
         }
     } else {
-        let text = std::str::from_utf8(bytes).map_err(|_| "This is not an STL file".to_string())?;
+        let text = std::str::from_utf8(bytes).map_err(|_| "This is not an STL file".to_string()).map_err(anyhow::Error::msg)?;
         if !text.trim_start().starts_with("solid") {
-            return Err("This is not an STL file".into());
+            return Err(anyhow::anyhow!("This is not an STL file"));
         }
         for line in text.lines() {
             let mut words = line.split_whitespace();
@@ -400,19 +402,19 @@ pub fn stl_in(bytes: &[u8], scale: f32) -> Result<EMesh, String> {
             }
             let v: Vec<f32> = words.filter_map(|w| w.parse().ok()).collect();
             if v.len() != 3 {
-                return Err("A vertex line is broken".into());
+                return Err(anyhow::anyhow!("A vertex line is broken"));
             }
             corners.push([v[0], v[1], v[2]]);
         }
         if corners.len() % 3 != 0 {
-            return Err("The triangles are incomplete".into());
+            return Err(anyhow::anyhow!("The triangles are incomplete"));
         }
     }
     if corners.is_empty() {
-        return Err("The file has no triangles".into());
+        return Err(anyhow::anyhow!("The file has no triangles"));
     }
     if corners.iter().flatten().any(|c| !c.is_finite()) {
-        return Err("The file has broken numbers".into());
+        return Err(anyhow::anyhow!("The file has broken numbers"));
     }
     let mut m = EMesh::default();
     let mut seen: HashMap<[u32; 3], u32> = HashMap::new();
@@ -533,9 +535,9 @@ struct Element {
     properties: Vec<Property>,
 }
 
-pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
+pub fn ply_in(bytes: &[u8]) -> anyhow::Result<EMesh> {
     let marker = b"end_header";
-    let end = bytes.windows(marker.len()).position(|w| w == marker).ok_or("This is not a PLY file")?;
+    let end = bytes.windows(marker.len()).position(|w| w == marker).context("This is not a PLY file")?;
     let mut body_at = end + marker.len();
     while bytes.get(body_at).is_some_and(|b| *b == b'\r') {
         body_at += 1;
@@ -546,7 +548,7 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
     let header = String::from_utf8_lossy(&bytes[..end]);
     let mut lines = header.lines();
     if lines.next().map(str::trim) != Some("ply") {
-        return Err("This is not a PLY file".into());
+        return Err(anyhow::anyhow!("This is not a PLY file"));
     }
     let mut format = "";
     let mut elements: Vec<Element> = vec![];
@@ -558,30 +560,30 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
                     Some("ascii") => "ascii",
                     Some("binary_little_endian") => "little",
                     Some("binary_big_endian") => "big",
-                    _ => return Err("Unknown PLY format".into()),
+                    _ => return Err(anyhow::anyhow!("Unknown PLY format")),
                 }
             }
             Some("element") => {
-                let count: usize = w.get(2).and_then(|c| c.parse().ok()).ok_or("A broken element line")?;
+                let count: usize = w.get(2).and_then(|c| c.parse().ok()).context("A broken element line")?;
                 if count > 20_000_000 {
-                    return Err("The file is too large".into());
+                    return Err(anyhow::anyhow!("The file is too large"));
                 }
                 elements.push(Element { name: w.get(1).unwrap_or(&"").to_string(), count, properties: vec![] });
             }
             Some("property") => {
-                let e = elements.last_mut().ok_or("A property before any element")?;
+                let e = elements.last_mut().context("A property before any element")?;
                 let (list, kind, name) = if w.get(1) == Some(&"list") {
                     (w.get(2).and_then(|s| Number::of(s)), w.get(3).and_then(|s| Number::of(s)), w.get(4))
                 } else {
                     (None, w.get(1).and_then(|s| Number::of(s)), w.get(2))
                 };
                 if w.get(1) == Some(&"list") && list.is_none() {
-                    return Err("A broken list property".into());
+                    return Err(anyhow::anyhow!("A broken list property"));
                 }
                 e.properties.push(Property {
-                    name: name.ok_or("A property has no name")?.to_string(),
+                    name: name.context("A property has no name")?.to_string(),
                     list,
-                    kind: kind.ok_or("Unknown number type")?,
+                    kind: kind.context("Unknown number type")?,
                 });
             }
             _ => {}
@@ -592,11 +594,11 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
     let text = if ascii { String::from_utf8_lossy(&bytes[body_at..]).into_owned() } else { String::new() };
     let mut words = text.split_ascii_whitespace();
     let mut at = body_at;
-    let mut next = |kind: Number| -> Result<f64, String> {
+    let mut next = |kind: Number| -> anyhow::Result<f64> {
         if ascii {
-            words.next().and_then(|w| w.parse().ok()).ok_or_else(|| "The file ends too soon".to_string())
+            words.next().and_then(|w| w.parse().ok()).ok_or_else(|| "The file ends too soon".to_string()).map_err(anyhow::Error::msg)
         } else {
-            let b = bytes.get(at..at + kind.size()).ok_or("The file ends too soon")?;
+            let b = bytes.get(at..at + kind.size()).context("The file ends too soon")?;
             at += kind.size();
             Ok(kind.read(b, big))
         }
@@ -612,7 +614,7 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
                     Some(count_kind) => {
                         let n = next(count_kind)? as usize;
                         if n > 100_000 {
-                            return Err("A face has too many corners".into());
+                            return Err(anyhow::anyhow!("A face has too many corners"));
                         }
                         let mut values = Vec::with_capacity(n);
                         for _ in 0..n {
@@ -650,7 +652,7 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
             }
             if e.name == "vertex" {
                 if p.iter().any(|v| !v.is_finite()) {
-                    return Err("The file has broken numbers".into());
+                    return Err(anyhow::anyhow!("The file has broken numbers"));
                 }
                 m.verts.push(up_y(p));
                 if coloured {
@@ -660,7 +662,7 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
         }
     }
     if m.verts.is_empty() {
-        return Err("The file has no points".into());
+        return Err(anyhow::anyhow!("The file has no points"));
     }
     let n = m.verts.len() as u32;
     for v in faces {
@@ -681,28 +683,28 @@ pub fn ply_in(bytes: &[u8]) -> Result<EMesh, String> {
 
 pub const CONVERTED: [&str; 6] = ["dae", "usd", "usda", "usdc", "usdz", "abc"];
 
-fn run_converter(from: &std::path::Path, to: &std::path::Path) -> Result<(), String> {
-    let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING)?;
-    let script = crate::platform::blender::script("kiln_convert.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
+fn run_converter(from: &std::path::Path, to: &std::path::Path) -> anyhow::Result<()> {
+    let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING).map_err(anyhow::Error::msg)?;
+    let script = crate::platform::blender::script("kiln_convert.py").context("Kiln's Blender script is missing. Install Kiln again")?;
     let mut command = crate::quiet_command::quiet_command(program);
     command.args(["-b", "--factory-startup", "--python-exit-code", "1", "--python"]).arg(script).arg("--").arg(from).arg(to);
-    let ran = command.output().map_err(|e| format!("Blender did not start: {e}"))?;
+    let ran = command.output().map_err(|e| anyhow::anyhow!("Blender did not start: {e}"))?;
     if to.is_file() {
         return Ok(());
     }
-    Err(format!("Blender could not convert it: {}", crate::platform::blender::why(&ran)))
+    Err(anyhow::anyhow!("Blender could not convert it: {}", crate::platform::blender::why(&ran)))
 }
 
-pub fn convert_in(source: &std::path::Path) -> Result<Vec<u8>, String> {
+pub fn convert_in(source: &std::path::Path) -> anyhow::Result<Vec<u8>> {
     let out = std::env::temp_dir().join(format!("kiln_convert_in_{}_{}.glb", std::process::id(), super::model::next_gen()));
-    let done = run_converter(source, &out).and_then(|()| std::fs::read(&out).map_err(|e| e.to_string()));
+    let done = run_converter(source, &out).and_then(|()| std::fs::read(&out).map_err(anyhow::Error::from));
     let _ = std::fs::remove_file(&out);
     done
 }
 
-pub fn convert_out(glb: &[u8], to: &std::path::Path) -> Result<(), String> {
+pub fn convert_out(glb: &[u8], to: &std::path::Path) -> anyhow::Result<()> {
     let from = std::env::temp_dir().join(format!("kiln_convert_out_{}_{}.glb", std::process::id(), super::model::next_gen()));
-    std::fs::write(&from, glb).map_err(|e| e.to_string())?;
+    std::fs::write(&from, glb)?;
     let _ = std::fs::remove_file(to);
     let done = run_converter(&from, to);
     let _ = std::fs::remove_file(&from);

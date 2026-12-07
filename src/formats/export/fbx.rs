@@ -40,8 +40,8 @@ fn euler(q: Quat) -> Vec3 {
 
 /// Turns a skinned, animated GLB (as Kiln writes them) into an ASCII FBX 7.4 file: mesh with normals, vertex colours and
 /// materials, the skeleton, the skin clusters, a bind pose and every animation as a take.
-pub fn from_glb(glb: &[u8]) -> Result<String, String> {
-    let gl = gltf::Gltf::from_slice(glb).map_err(|e| format!("Not a glTF file: {e}"))?;
+pub fn from_glb(glb: &[u8]) -> anyhow::Result<String> {
+    let gl = gltf::Gltf::from_slice(glb).map_err(|e| anyhow::anyhow!("Not a glTF file: {e}"))?;
     let blob = gl.blob.clone().unwrap_or_default();
     let doc = gl.document;
     let mut ids = Ids(1_000_000);

@@ -84,7 +84,7 @@ fn key_of(b: &[u8]) -> String {
     }
     format!("{h:016x}{:x}", b.len())
 }
-pub fn decode(b: &[u8]) -> Result<Pcm, String> {
+pub fn decode(b: &[u8]) -> anyhow::Result<Pcm> {
     crate::tabs::music::compile::decode_audio(b).map(|(data, rate)| Pcm { data, rate })
 }
 
@@ -141,14 +141,14 @@ impl Bank {
         v.dedup();
         v
     }
-    pub fn add_file(&mut self, name: &str, ext: &str, bytes: Vec<u8>) -> Result<u32, String> {
+    pub fn add_file(&mut self, name: &str, ext: &str, bytes: Vec<u8>) -> anyhow::Result<u32> {
         let p = decode(&bytes)?;
         let k = self.store(bytes);
         self.pcm.insert(k.clone(), Arc::new(p));
         Ok(self.push(name, ext, k, Edit::default()))
     }
-    pub fn add_path(&mut self, p: &std::path::Path) -> Result<u32, String> {
-        let bytes = std::fs::read(p).map_err(|e| e.to_string())?;
+    pub fn add_path(&mut self, p: &std::path::Path) -> anyhow::Result<u32> {
+        let bytes = std::fs::read(p)?;
         let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("wav").to_lowercase();
         self.add_file(&p.file_stem().map_or("sound".into(), |s| s.to_string_lossy().into_owned()), &ext, bytes)
     }

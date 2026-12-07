@@ -35,7 +35,7 @@ impl Default for TextShape {
     }
 }
 
-pub fn font_bytes(path: &str) -> Result<Vec<u8>, String> {
+pub fn font_bytes(path: &str) -> anyhow::Result<Vec<u8>> {
     if path.is_empty() {
         let fonts = egui::FontDefinitions::default();
         return fonts
@@ -46,9 +46,9 @@ pub fn font_bytes(path: &str) -> Result<Vec<u8>, String> {
                 let data: &[u8] = (*f.font).as_ref();
                 data.to_vec()
             })
-            .ok_or_else(|| "No built-in font".into());
+            .ok_or_else(|| anyhow::anyhow!("No built-in font"));
     }
-    std::fs::read(path).map_err(|e| format!("Could not read the font: {e}"))
+    std::fs::read(path).map_err(|e| anyhow::anyhow!("Could not read the font: {e}"))
 }
 
 fn font_folders(project: Option<&Path>) -> Vec<PathBuf> {
@@ -328,8 +328,8 @@ fn add_shape(m: &mut EMesh, outer: &[Vec2], holes: &[&Vec<Vec2>], extrude: f32, 
     }
 }
 
-pub fn build(shape: &TextShape, font: &[u8], material: Option<u32>) -> Result<EMesh, String> {
-    let parsed = ttf_parser::Face::parse(font, 0).map_err(|e| format!("This font cannot be read: {e}"))?;
+pub fn build(shape: &TextShape, font: &[u8], material: Option<u32>) -> anyhow::Result<EMesh> {
+    let parsed = ttf_parser::Face::parse(font, 0).map_err(|e| anyhow::anyhow!("This font cannot be read: {e}"))?;
     let scale = shape.size.max(0.001) / f32::from(parsed.units_per_em()).max(1.0);
     let mut m = EMesh::default();
     let mut glyphs = 0usize;
@@ -349,7 +349,7 @@ pub fn build(shape: &TextShape, font: &[u8], material: Option<u32>) -> Result<EM
         for ch in line.chars() {
             glyphs += 1;
             if glyphs > 600 {
-                return Err("That is too much text for one object: keep it under 600 letters".into());
+                return Err(anyhow::anyhow!("That is too much text for one object: keep it under 600 letters"));
             }
             if let Some(glyph) = parsed.glyph_index(ch) {
                 let mut pen =

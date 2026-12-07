@@ -1542,7 +1542,7 @@ Double-click to open. Drop files on it to move them in.",
                                                     target.strip_prefix(&project).unwrap_or(&target).to_string_lossy().replace('\\', "/")
                                                 )));
                                             }
-                                            Err(e) => crate::tabs::notify(crate::tabs::Level::Error, e),
+                                            Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
                                         }
                                         ui.close();
                                     }
@@ -1619,7 +1619,7 @@ Double-click to open. Drop files on it to move them in.",
                                                         acts.push(Act::RefreshFiles);
                                                         acts.push(Act::OpenScene(super::res_path(&project, &made)));
                                                     }
-                                                    Err(why) => notify(Level::Error, why),
+                                                    Err(why) => notify(Level::Error, format!("{why:#}")),
                                                 }
                                             }
                                             ui.close();

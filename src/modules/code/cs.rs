@@ -90,7 +90,7 @@ impl Host for Code {
         self.comp = None;
     }
 
-    fn save(&mut self, file: &Path) -> Result<(), String> {
+    fn save(&mut self, file: &Path) -> anyhow::Result<()> {
         match self.docs.iter().position(|d| d.path == file) {
             Some(i) => Code::save(self, i),
             None => Ok(()),

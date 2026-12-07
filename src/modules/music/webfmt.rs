@@ -1,4 +1,5 @@
 use super::model::*;
+use anyhow::Context as _;
 use serde_json::{Map, Value, json};
 
 const CAMEL: [(&str, &str); 3] = [("loop_start", "loopStart"), ("loop_end", "loopEnd"), ("gm_program", "gmProgram")];
@@ -84,19 +85,19 @@ fn song_to_web(v: &mut Value) {
     }
 }
 
-pub fn parse_song_file(v: &Value) -> Result<(Song, Vec<Instrument>, Vec<SfxEntry>), String> {
+pub fn parse_song_file(v: &Value) -> anyhow::Result<(Song, Vec<Instrument>, Vec<SfxEntry>)> {
     if v.get("kilnMusic").is_none() {
-        return Err("not a KILN song file".into());
+        return Err(anyhow::anyhow!("not a KILN song file"));
     }
-    let mut s = v.get("song").cloned().ok_or("song file has no song")?;
+    let mut s = v.get("song").cloned().context("song file has no song")?;
     song_from_web(&mut s);
-    let song: Song = serde_json::from_value(s).map_err(|e| format!("song: {e}"))?;
+    let song: Song = serde_json::from_value(s).map_err(|e| anyhow::anyhow!("song: {e}"))?;
     let mut insts = vec![];
     for mut i in v.get("instruments").and_then(|a| a.as_array()).cloned().unwrap_or_default() {
         fix_inst(&mut i, false);
-        insts.push(serde_json::from_value::<Instrument>(i).map_err(|e| format!("instrument: {e}"))?);
+        insts.push(serde_json::from_value::<Instrument>(i).map_err(|e| anyhow::anyhow!("instrument: {e}"))?);
     }
-    let sfx: Vec<SfxEntry> = serde_json::from_value(v.get("sfx").cloned().unwrap_or(json!([]))).map_err(|e| format!("sfx: {e}"))?;
+    let sfx: Vec<SfxEntry> = serde_json::from_value(v.get("sfx").cloned().unwrap_or(json!([]))).map_err(|e| anyhow::anyhow!("sfx: {e}"))?;
     Ok((song, insts, sfx))
 }
 pub fn song_file(song: &Song, insts: &[&Instrument], sfx: &[&SfxEntry]) -> Value {
@@ -117,27 +118,27 @@ pub fn instrument_file(i: &Instrument, sfx: Option<&SfxEntry>) -> Value {
     fix_inst(&mut v, true);
     json!({"kilnInstrument": 1, "instrument": v, "sfx": sfx.into_iter().collect::<Vec<_>>()})
 }
-pub fn parse_instrument_file(v: &Value) -> Result<(Instrument, Option<SfxEntry>), String> {
-    let mut i = v.get("instrument").cloned().ok_or("not a KILN instrument file")?;
+pub fn parse_instrument_file(v: &Value) -> anyhow::Result<(Instrument, Option<SfxEntry>)> {
+    let mut i = v.get("instrument").cloned().context("not a KILN instrument file")?;
     fix_inst(&mut i, false);
     Ok((
-        serde_json::from_value(i).map_err(|e| e.to_string())?,
+        serde_json::from_value(i)?,
         v.get("sfx").and_then(|a| a.as_array()).and_then(|a| a.first()).and_then(|x| serde_json::from_value(x.clone()).ok()),
     ))
 }
 pub fn sfx_file(e: &SfxEntry) -> Value {
     json!({"kilnSfx": 1, "id": e.id, "name": e.name, "params": e.params})
 }
-pub fn parse_sfx_file(v: &Value) -> Result<SfxEntry, String> {
-    let params = serde_json::from_value(v.get("params").cloned().ok_or("not a KILN sfx file")?).map_err(|e| e.to_string())?;
+pub fn parse_sfx_file(v: &Value) -> anyhow::Result<SfxEntry> {
+    let params = serde_json::from_value(v.get("params").cloned().context("not a KILN sfx file")?)?;
     Ok(SfxEntry { id: uid("s"), name: v.get("name").and_then(|n| n.as_str()).unwrap_or("Imported sfx").into(), params })
 }
 
 pub use crate::util::text::unb64_lossy as unb64;
-pub fn parse_project_music(v: &Value) -> Result<(MusicData, Vec<(String, Vec<u8>)>), String> {
+pub fn parse_project_music(v: &Value) -> anyhow::Result<(MusicData, Vec<(String, Vec<u8>)>)> {
     let m = v.get("music").unwrap_or(v);
     if m.get("songs").is_none() && m.get("instruments").is_none() {
-        return Err("no music data".into());
+        return Err(anyhow::anyhow!("no music data"));
     }
     let mut assets = vec![];
     let mut out = Map::new();
@@ -160,7 +161,7 @@ pub fn parse_project_music(v: &Value) -> Result<(MusicData, Vec<(String, Vec<u8>
         al.push(json!({"hash": a.get("hash"), "name": a.get("name"), "size": a.get("size").cloned().unwrap_or(json!(0)), "kind": a.get("kind").cloned().unwrap_or(json!("sample"))}));
     }
     out.insert("assets".into(), Value::Array(al));
-    Ok((serde_json::from_value(Value::Object(out)).map_err(|e| format!("music: {e}"))?, assets))
+    Ok((serde_json::from_value(Value::Object(out)).map_err(|e| anyhow::anyhow!("music: {e}"))?, assets))
 }
 
 #[cfg(test)]

@@ -119,12 +119,12 @@ pub struct Runner {
 }
 
 impl Runner {
-    pub fn start(plan: &Plan, stdin: Option<String>, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
+    pub fn start(plan: &Plan, stdin: Option<String>, wake: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Runner> {
         Runner::spawn(plan, stdin, false, wake)
     }
 
     /// Like a console window: the program can ask for input and the person types it.
-    pub fn start_interactive(plan: &Plan, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
+    pub fn start_interactive(plan: &Plan, wake: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Runner> {
         Runner::spawn(plan, None, true, wake)
     }
 
@@ -135,7 +135,7 @@ impl Runner {
         }
     }
 
-    fn spawn(plan: &Plan, stdin: Option<String>, interactive: bool, wake: impl Fn() + Send + Sync + 'static) -> Result<Runner, String> {
+    fn spawn(plan: &Plan, stdin: Option<String>, interactive: bool, wake: impl Fn() + Send + Sync + 'static) -> anyhow::Result<Runner> {
         let mut command = Runner::command_for(plan);
         command
             .args(&plan.args)
@@ -143,7 +143,7 @@ impl Runner {
             .stdin(if stdin.is_some() || interactive { Stdio::piped() } else { Stdio::null() })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        let mut child = command.spawn().map_err(|e| format!("{}: {e}", plan.program.display()))?;
+        let mut child = command.spawn().map_err(|e| anyhow::anyhow!("{}: {e}", plan.program.display()))?;
         let mut input: Option<std::process::ChildStdin> = None;
         let pipe = child.stdin.take();
         match (stdin, pipe) {

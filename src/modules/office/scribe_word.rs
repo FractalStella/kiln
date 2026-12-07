@@ -22,7 +22,7 @@ pub(super) struct Proofing {
     dictionary: proof::Dictionary,
     chosen: Option<PathBuf>,
     found: Vec<PathBuf>,
-    loading: Option<mpsc::Receiver<Result<proof::Dictionary, String>>>,
+    loading: Option<mpsc::Receiver<anyhow::Result<proof::Dictionary>>>,
     started: bool,
     issues: Vec<proof::Issue>,
     checked: Option<(u64, usize)>,
@@ -82,7 +82,7 @@ impl Proofing {
                     self.problem.clear();
                     self.stamp += 1;
                 }
-                Err(e) => self.problem = e,
+                Err(e) => self.problem = format!("{e:#}"),
             }
         }
         if self.checked != Some((ed.rev, self.stamp)) {
@@ -134,7 +134,7 @@ impl Proofing {
         });
         if let Some(path) = fd::take("scribe_dictionary") {
             match proof::Dictionary::load(&path) {
-                Err(e) => self.problem = e,
+                Err(e) => self.problem = format!("{e:#}"),
                 Ok(_) => {
                     if let Some(dir) = dictionary_folder() {
                         let _ = std::fs::create_dir_all(&dir);
@@ -292,12 +292,12 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
         .response
         .on_hover_text("Font");
     if let Some(path) = fd::take("scribe_face") {
-        match faces::own_folder().ok_or_else(|| "No data folder".to_string()).and_then(|d| faces::import(&path, &d)) {
+        match faces::own_folder().ok_or_else(|| anyhow::anyhow!("No data folder")).and_then(|d| faces::import(&path, &d)) {
             Ok(name) => {
                 notify(Level::Success, format!("{name} is ready in the font list"));
                 ed.style(move |s| s.face = Some(name.clone()));
             }
-            Err(e) => notify(Level::Error, e),
+            Err(e) => notify(Level::Error, format!("{e:#}")),
         }
     }
 }

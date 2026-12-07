@@ -136,8 +136,8 @@ pub struct Jams {
     show: Show,
     sort: u8,
     imgs: HashMap<u32, Img>,
-    busy: Vec<(u32, mpsc::Receiver<Result<Page, String>>)>,
-    adding: Option<(String, mpsc::Receiver<Result<Page, String>>)>,
+    busy: Vec<(u32, mpsc::Receiver<anyhow::Result<Page>>)>,
+    adding: Option<(String, mpsc::Receiver<anyhow::Result<Page>>)>,
     buf: [String; 4],
     buf_for: Option<u32>,
     new_check: String,
@@ -537,7 +537,7 @@ fn parse_page(html: &str) -> Page {
         banner: None,
     }
 }
-fn get(url: &str) -> Result<Vec<u8>, String> {
+fn get(url: &str) -> anyhow::Result<Vec<u8>> {
     static GATE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _g = GATE.lock();
     let mut wait = 4;
@@ -553,15 +553,15 @@ fn get(url: &str) -> Result<Vec<u8>, String> {
                 std::thread::sleep(std::time::Duration::from_secs(wait));
                 wait *= 2;
             }
-            Err(e) => return Err(format!("Couldn't read {url}: {e}")),
+            Err(e) => return Err(anyhow::anyhow!("Couldn't read {url}: {e}")),
         }
     }
-    Err(format!("itch.io is busy (too many requests); try Refresh on {url} in a minute"))
+    Err(anyhow::anyhow!("itch.io is busy (too many requests); try Refresh on {url} in a minute"))
 }
-fn fetch(url: &str) -> Result<Page, String> {
+fn fetch(url: &str) -> anyhow::Result<Page> {
     let html = String::from_utf8_lossy(&get(url)?).into_owned();
     if !html.contains("I.ViewJam") && !html.contains("view_jam") {
-        return Err(format!("{url} doesn't look like an itch.io jam page"));
+        return Err(anyhow::anyhow!("{url} doesn't look like an itch.io jam page"));
     }
     let mut p = parse_page(&html);
     if let Some(img) = meta(&html, "og:image").filter(|u| u.starts_with("https://")) {
@@ -740,7 +740,7 @@ impl Jams {
         self.adding = Some((url, rx));
         notify(Level::Info, "Reading the jam page…");
     }
-    fn finish_adding(&mut self, url: String, page: Result<Page, String>, link: String) {
+    fn finish_adding(&mut self, url: String, page: anyhow::Result<Page>, link: String) {
         match page {
             Err(e) => {
                 self.link = link;
@@ -800,7 +800,7 @@ impl Jams {
         });
         for (id, r) in done {
             match r {
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
                 Ok(p) => {
                     let mut pic = None;
                     if let Some((w, h, px, png)) = p.banner {

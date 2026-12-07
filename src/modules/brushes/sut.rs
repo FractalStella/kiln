@@ -163,7 +163,7 @@ fn uuid_bytes() -> Vec<u8> {
         .collect()
 }
 
-pub fn write(b: &Brush) -> Result<Vec<u8>, String> {
+pub fn write(b: &Brush) -> anyhow::Result<Vec<u8>> {
     let tmp = std::env::temp_dir().join(format!("kiln-sut-{}.sut", super::model::new_uuid()));
     let _ = std::fs::remove_file(&tmp);
     let r = (|| -> rusqlite::Result<()> {
@@ -203,7 +203,7 @@ CREATE TABLE Variant(_PW_ID INTEGER PRIMARY KEY AUTOINCREMENT, VariantID INTEGER
         c.execute(&q, params_from_iter(vals))?;
         Ok(())
     })();
-    let out = r.map_err(|e| e.to_string()).and_then(|_| std::fs::read(&tmp).map_err(|e| e.to_string()));
+    let out = r.map_err(anyhow::Error::from).and_then(|_| Ok(std::fs::read(&tmp)?));
     let _ = std::fs::remove_file(&tmp);
     out
 }

@@ -4,9 +4,6 @@ Every task here must be done as part of the refactor (the architecture review). 
 
 The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
-## Use anyhow for errors everywhere
-use anyhow everywhere (the usual choice for a Rust application): replace the ~420 `Result<_, String>` in ~135 files with `anyhow::Result` and `.context(...)`, module by module during the architecture review. A specific error type (thiserror) only where code must tell errors apart; ask before adding that crate.
-
 ## Delete the self-hosted server
 src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (engine/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
 

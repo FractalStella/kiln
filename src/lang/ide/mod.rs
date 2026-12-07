@@ -74,7 +74,7 @@ pub trait Host {
     fn say(&mut self, level: Level, msg: String);
     fn show_completion(&mut self, file: &Path, start: usize, typed: &str, items: Vec<Suggestion>);
     fn hide_completion(&mut self);
-    fn save(&mut self, file: &Path) -> Result<(), String>;
+    fn save(&mut self, file: &Path) -> anyhow::Result<()>;
     fn csharp_setup(&self) -> Option<crate::csharp::Setup>;
     fn csharp_project(&self) -> Option<PathBuf>;
     fn handles(&self, path: &Path) -> bool {

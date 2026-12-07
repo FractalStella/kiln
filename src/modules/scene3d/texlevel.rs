@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use emesh::{Face, Tx};
 
 #[derive(Default)]
@@ -148,7 +149,7 @@ impl BuildTab {
         });
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn_any(ui, if f0.tx.world { "Snap to world grid" } else { "Zero offset" }).on_hover_text("Offset back to 0: world-aligned faces then start on the world grid").clicked() { self.run(scene, |sc, _| ops::edit_tx(sc, &s, "texture offset", |f| { f.tx.ox = 0.0; f.tx.oy = 0.0; f.tx.auto = true; })); }
-            if crate::theme::btn(ui, "Match neighbour").on_hover_text("Copy the texture and mapping of the face next to each selected face (also across touching brushes), so it carries on without a seam").clicked() { let r = self.match_neighbour(scene); match r { Ok(n) => { self.commit(scene, "match neighbour"); self.toast(crate::pl(format!("{n} face(s) matched"))); } Err(e) => self.toast(e) } }
+            if crate::theme::btn(ui, "Match neighbour").on_hover_text("Copy the texture and mapping of the face next to each selected face (also across touching brushes), so it carries on without a seam").clicked() { let r = self.match_neighbour(scene); match r { Ok(n) => { self.commit(scene, "match neighbour"); self.toast(crate::pl(format!("{n} face(s) matched"))); } Err(e) => self.toast(format!("{e:#}")) } }
         });
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -193,9 +194,9 @@ impl BuildTab {
             })
         });
     }
-    fn match_neighbour(&mut self, scene: &mut BuildScene) -> Result<usize, String> {
-        let (id, fs) = ops::target_faces(scene, &self.sel).ok_or("Select faces of a brush")?;
-        let o = scene.obj(id).ok_or("no object")?;
+    fn match_neighbour(&mut self, scene: &mut BuildScene) -> anyhow::Result<usize> {
+        let (id, fs) = ops::target_faces(scene, &self.sel).context("Select faces of a brush")?;
+        let o = scene.obj(id).context("no object")?;
         let m = &*o.mesh;
         let set: HashSet<usize> = fs.iter().copied().collect();
         let et = emesh::EdgeTable::build(m);
@@ -265,7 +266,7 @@ impl BuildTab {
             }
         }
         if out.is_empty() {
-            return Err("No neighbouring face found (select the faces to fix, not the ones to copy)".into());
+            return Err(anyhow::anyhow!("No neighbouring face found (select the faces to fix, not the ones to copy)"));
         }
         let n = out.len();
         let o = scene.obj_mut(id).unwrap();

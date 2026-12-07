@@ -181,7 +181,7 @@ impl Engine {
                         f.text = next;
                         crate::tabs::notify(crate::tabs::Level::Info, format!("Made extracted_{n}(). Rename it with F2"));
                     }
-                    Err(why) => crate::tabs::notify(crate::tabs::Level::Warn, why),
+                    Err(why) => crate::tabs::notify(crate::tabs::Level::Warn, format!("{why:#}")),
                 }
                 ui.close();
             }

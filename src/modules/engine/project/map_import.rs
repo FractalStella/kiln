@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -29,9 +30,9 @@ fn prop(object: &Value, name: &str) -> Option<String> {
 
 /// Turns a Tiled map (.tmj JSON, CSV-encoded tile layers) into a Godot scene: one TileMapLayer per tile layer, the
 /// tilesets as atlas sources, and objects as Kiln nodes: type/class spawn, warp, event (others become markers).
-pub(super) fn import_tiled(project: &Path, map_file: &Path, out_file: &Path) -> Result<usize, String> {
-    let text = std::fs::read_to_string(map_file).map_err(|e| e.to_string())?;
-    let map: Value = serde_json::from_str(&text).map_err(|e| format!("Not a Tiled JSON map: {e}"))?;
+pub(super) fn import_tiled(project: &Path, map_file: &Path, out_file: &Path) -> anyhow::Result<usize> {
+    let text = std::fs::read_to_string(map_file)?;
+    let map: Value = serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("Not a Tiled JSON map: {e}"))?;
     let (tw, th) = (map["tilewidth"].as_u64().unwrap_or(16), map["tileheight"].as_u64().unwrap_or(16));
     let base = map_file.parent().unwrap_or(Path::new("."));
     let mut ext = vec![];
@@ -39,12 +40,14 @@ pub(super) fn import_tiled(project: &Path, map_file: &Path, out_file: &Path) -> 
     let mut sources: Vec<(u64, u64, u64)> = vec![];
     for (i, ts) in map["tilesets"].as_array().into_iter().flatten().enumerate() {
         if ts["source"].is_string() {
-            return Err("External tilesets (.tsx) are not read: embed the tileset in the map (Tiled: Map > Embed Tilesets)".into());
+            return Err(anyhow::anyhow!(
+                "External tilesets (.tsx) are not read: embed the tileset in the map (Tiled: Map > Embed Tilesets)"
+            ));
         }
-        let image = base.join(ts["image"].as_str().ok_or("A tileset has no image")?);
+        let image = base.join(ts["image"].as_str().context("A tileset has no image")?);
         let image = std::fs::canonicalize(&image).unwrap_or(image);
         if !image.starts_with(project) {
-            return Err(format!("{} is outside the project: copy it into the project first", image.display()));
+            return Err(anyhow::anyhow!("{} is outside the project: copy it into the project first", image.display()));
         }
         let first = ts["firstgid"].as_u64().unwrap_or(1);
         let columns = ts["columns"].as_u64().unwrap_or(1).max(1);
@@ -76,8 +79,9 @@ pub(super) fn import_tiled(project: &Path, map_file: &Path, out_file: &Path) -> 
         let name = layer["name"].as_str().unwrap_or("Layer");
         match layer["type"].as_str().unwrap_or("") {
             "tilelayer" => {
-                let data =
-                    layer["data"].as_array().ok_or("Tile layers must use CSV encoding (Tiled: Map Properties > Tile Layer Format: CSV)")?;
+                let data = layer["data"]
+                    .as_array()
+                    .context("Tile layers must use CSV encoding (Tiled: Map Properties > Tile Layer Format: CSV)")?;
                 let mut cells = vec![];
                 for (i, gid) in data.iter().enumerate() {
                     let gid = gid.as_u64().unwrap_or(0) & 0x0FFF_FFFF;
@@ -159,9 +163,9 @@ pub(super) fn import_tiled(project: &Path, map_file: &Path, out_file: &Path) -> 
     }
     let doc = format!("[gd_scene format=3]\n\n{}\n\n{}\n{}", ext.join("\n"), sub.join("\n"), nodes);
     if let Some(parent) = out_file.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(out_file, doc).map_err(|e| e.to_string())?;
+    std::fs::write(out_file, doc)?;
     Ok(placed)
 }
 

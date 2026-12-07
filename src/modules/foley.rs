@@ -123,7 +123,7 @@ impl Foley {
             export_open: false,
         }
     }
-    fn add(&mut self, name: &str, ext: &str, bytes: Vec<u8>) -> Result<(), String> {
+    fn add(&mut self, name: &str, ext: &str, bytes: Vec<u8>) -> anyhow::Result<()> {
         let pcm = sfx::bank::decode(&bytes)?;
         self.doc.next += 1;
         let id = self.doc.next;
@@ -160,7 +160,7 @@ impl Foley {
     fn add_file(&mut self, p: &std::path::Path) -> bool {
         let name = p.file_stem().map_or_else(|| "sound".into(), |s| s.to_string_lossy().to_string());
         let ext = p.extension().map_or_else(|| "wav".into(), |e| e.to_string_lossy().to_lowercase());
-        match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| self.add(&name, &ext, b)) {
+        match std::fs::read(p).map_err(anyhow::Error::from).and_then(|b| self.add(&name, &ext, b)) {
             Ok(()) => true,
             Err(e) => {
                 notify(Level::Warn, format!("{}: {e}", p.display()));
@@ -265,7 +265,7 @@ impl Foley {
                         for (n, b) in &list {
                             let safe: String =
                                 n.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
-                            std::fs::write(dir.join(format!("{}.wav", safe.trim())), b).map_err(|e| e.to_string())?;
+                            std::fs::write(dir.join(format!("{}.wav", safe.trim())), b)?;
                         }
                         Ok(format!("Exported {} sounds to {}", list.len(), dir.display()))
                     },

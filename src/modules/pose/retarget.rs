@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 
 const RATE: f32 = 12.0;
 
@@ -25,7 +26,7 @@ fn slot(role: u8, side: i8) -> Option<usize> {
     }
 }
 
-fn skeleton(doc: &gltf::Document) -> Result<Skeleton, String> {
+fn skeleton(doc: &gltf::Document) -> anyhow::Result<Skeleton> {
     let count = doc.nodes().count();
     let mut parent = vec![None; count];
     for node in doc.nodes() {
@@ -41,7 +42,7 @@ fn skeleton(doc: &gltf::Document) -> Result<Skeleton, String> {
         order.extend(nodes[at].children().map(|c| c.index()));
         next += 1;
         if order.len() > count {
-            return Err("The file's node tree is not a tree".into());
+            return Err(anyhow::anyhow!("The file's node tree is not a tree"));
         }
     }
     let rest = nodes
@@ -66,7 +67,7 @@ fn skeleton(doc: &gltf::Document) -> Result<Skeleton, String> {
     joint[1] = spine.first().copied();
     joint[2] = if spine.len() > 1 { spine.last().copied() } else { None };
     if joint[0].is_none() || [5, 8, 11, 14].iter().filter(|k| joint[**k].is_some()).count() < 4 {
-        return Err("No hips, arms and legs were recognised in that file's bone names".into());
+        return Err(anyhow::anyhow!("No hips, arms and legs were recognised in that file's bone names"));
     }
     Ok(Skeleton { parent, order, rest, joint })
 }
@@ -111,9 +112,9 @@ fn aim_of(joint: usize) -> Option<usize> {
     }
 }
 
-pub fn clips_from_glb(bytes: &[u8], h: &Human) -> Result<Vec<(String, clips::Keys)>, String> {
-    let g = gltf::Gltf::from_slice(bytes).map_err(|e| format!("That is not a readable glTF file: {e}"))?;
-    let blob = g.blob.clone().ok_or("Only .glb and .vrm files with their data inside are read")?;
+pub fn clips_from_glb(bytes: &[u8], h: &Human) -> anyhow::Result<Vec<(String, clips::Keys)>> {
+    let g = gltf::Gltf::from_slice(bytes).map_err(|e| anyhow::anyhow!("That is not a readable glTF file: {e}"))?;
+    let blob = g.blob.clone().context("Only .glb and .vrm files with their data inside are read")?;
     let doc = &g.document;
     let s = skeleton(doc)?;
     let rest_local: Vec<Quat> = s.rest.iter().map(|r| r.1).collect();
@@ -193,7 +194,7 @@ pub fn clips_from_glb(bytes: &[u8], h: &Human) -> Result<Vec<(String, clips::Key
         out.push((name, keys));
     }
     if out.is_empty() {
-        return Err("That file has no bone animation".into());
+        return Err(anyhow::anyhow!("That file has no bone animation"));
     }
     Ok(out)
 }

@@ -67,7 +67,7 @@ pub(super) fn merged_filter(project: &Path, existing: &str) -> String {
     keep.join(", ")
 }
 
-pub(super) fn apply(project: &Path) -> Result<usize, String> {
+pub(super) fn apply(project: &Path) -> anyhow::Result<usize> {
     let f = project.join("export_presets.cfg");
     let Ok(text) = std::fs::read_to_string(&f) else { return Ok(0) };
     let mut changed = 0;
@@ -102,7 +102,7 @@ pub(super) fn apply(project: &Path) -> Result<usize, String> {
         if text.ends_with('\n') {
             t.push('\n');
         }
-        crate::util::files::save_file(&f, t).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&f, t)?;
     }
     Ok(changed)
 }

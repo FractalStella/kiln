@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::{collections::HashMap, sync::Arc};
 
 #[derive(Clone)]
@@ -121,9 +122,9 @@ fn cstr(b: &[u8], o: usize, n: usize) -> String {
 }
 
 impl Sf2 {
-    pub fn parse(b: &[u8]) -> Result<Sf2, String> {
+    pub fn parse(b: &[u8]) -> anyhow::Result<Sf2> {
         if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"sfbk" {
-            return Err("Not a SoundFont (sfbk) file".into());
+            return Err(anyhow::anyhow!("Not a SoundFont (sfbk) file"));
         }
         let mut chunks: HashMap<String, (usize, usize)> = HashMap::new();
         let mut smpl: Option<(usize, usize)> = None;
@@ -165,10 +166,10 @@ impl Sf2 {
         walk(b, 12, (8 + u32le(b, 4) as usize).min(b.len()), "root", &mut chunks, &mut smpl, &mut info);
         for k in ["phdr", "pbag", "pgen", "inst", "ibag", "igen", "shdr"] {
             if !chunks.contains_key(k) {
-                return Err(format!("SoundFont is missing chunk {k}"));
+                return Err(anyhow::anyhow!("SoundFont is missing chunk {k}"));
             }
         }
-        let smpl = smpl.ok_or("SoundFont has no sample data (smpl)")?;
+        let smpl = smpl.context("SoundFont has no sample data (smpl)")?;
         let rd = |k: &str, rec: usize| -> Vec<usize> {
             let (o, n) = chunks[k];
             (0..n / rec).map(|i| o + i * rec).collect()

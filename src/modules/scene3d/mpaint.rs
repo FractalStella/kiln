@@ -251,7 +251,7 @@ impl BuildTab {
                         self.set_tool(Tool::ModelPaint);
                         self.toast(crate::pl(format!("Unwrapped {} part(s) into \"{nm}\" ({sz}px)", ids.len())));
                     }
-                    Err(e) => self.toast(e),
+                    Err(e) => self.toast(format!("{e:#}")),
                 }
             }
             ui.horizontal(|ui| {

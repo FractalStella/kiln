@@ -60,7 +60,7 @@ fn list_section_and_detail_draw_in_every_state() {
             assert!(projects.cloud_section(ui, with_header).is_none());
         });
     }
-    projects.repos = Some(Err("GitHub rejected the token".into()));
+    projects.repos = Some(Err(anyhow::anyhow!("GitHub rejected the token")));
     for with_header in [true, false] {
         let _ = crate::theme::run_headless(&context, egui::RawInput::default(), |ui| {
             assert!(projects.cloud_section(ui, with_header).is_none());

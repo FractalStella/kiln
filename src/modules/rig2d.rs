@@ -2052,7 +2052,7 @@ impl Rig2d {
                                     }
                                     format!("Exported {} - {note}", p.display())
                                 })
-                                .map_err(|e| format!("Write failed: {e}"))
+                                .map_err(|e| anyhow::anyhow!("Write failed: {e}"))
                         },
                     );
                 }

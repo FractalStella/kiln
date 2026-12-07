@@ -155,7 +155,7 @@ pub(crate) struct Commit {
     with: Vec<String>,
     skip: std::collections::BTreeSet<String>,
     merging: bool,
-    profile: Option<mpsc::Receiver<Result<crate::team::Member, String>>>,
+    profile: Option<mpsc::Receiver<anyhow::Result<crate::team::Member>>>,
     pub(crate) branch: String,
     picked: Option<String>,
     preview: Option<Preview>,
@@ -306,7 +306,7 @@ impl Commit {
             self.picked = self.files.first().map(|f| f.path.clone());
             self.preview = None;
         }
-        let mut did: Option<Result<(), String>> = None;
+        let mut did: Option<anyhow::Result<()>> = None;
         let full = ui.available_width();
         let room = ui.clip_rect().bottom() - ui.cursor().top() - 6.0;
         let height = room.clamp(200.0, 4000.0);
@@ -338,7 +338,7 @@ impl Commit {
         }
         if let Some(result) = did {
             if let Err(e) = result {
-                notify(Level::Error, e);
+                notify(Level::Error, format!("{e:#}"));
             }
             self.preview = None;
             self.open(&self.project.clone());
@@ -379,7 +379,7 @@ impl Commit {
         });
     }
 
-    fn side(&mut self, ui: &mut egui::Ui, list_height: f32, suggest: &mut bool, did: &mut Option<Result<(), String>>) {
+    fn side(&mut self, ui: &mut egui::Ui, list_height: f32, suggest: &mut bool, did: &mut Option<anyhow::Result<()>>) {
         let merging = self.merging;
         let list_height = if merging {
             self.skip.clear();
@@ -538,7 +538,7 @@ impl Commit {
                         self.skip.clear();
                         *did = Some(Ok(()));
                     }
-                    Err(e) => *did = Some(Err(format!("{e:#}"))),
+                    Err(e) => *did = Some(Err(anyhow::anyhow!("{e:#}"))),
                 }
             }
         });
@@ -576,13 +576,13 @@ impl Commit {
                             team.me = team.members[at].name.clone();
                             let saved = crate::team::set_identity(Some(&team.members[at])).and_then(|_| crate::team::store(&team));
                             match saved {
-                                Err(e) => notify(Level::Error, e),
+                                Err(e) => notify(Level::Error, format!("{e:#}")),
                                 Ok(()) => notify(Level::Success, format!("Connected to GitHub as {}", team.members[at].name)),
                             }
                         }
                         Err(e) => {
-                            if !crate::github_login::ask_if_auth(&e) {
-                                notify(Level::Error, e);
+                            if !crate::github_login::ask_if_auth(&format!("{:#}", e)) {
+                                notify(Level::Error, format!("{e:#}"));
                             }
                         }
                     }
@@ -629,7 +629,7 @@ impl Commit {
             team.me = name;
             let saved = crate::team::set_identity(team.mine()).and_then(|_| crate::team::store(&team));
             if let Err(e) = saved {
-                notify(Level::Error, e);
+                notify(Level::Error, format!("{e:#}"));
             }
         }
         if connect {

@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 use eframe::egui::RichText;
 use sha2::{Digest, Sha256};
 use std::sync::{
@@ -63,19 +64,18 @@ pub(super) fn find_asset(list: &Value, name: &str) -> Option<(String, String, u6
     None
 }
 
-pub(super) fn check_blocking() -> Result<(), String> {
+pub(super) fn check_blocking() -> anyhow::Result<()> {
     let Some(name) = asset_name() else {
-        return Err("The engine is not built for this computer yet. Kiln's other tools work without it.".into());
+        return Err(anyhow::anyhow!("The engine is not built for this computer yet. Kiln's other tools work without it."));
     };
     let list: Value = ureq::get(releases_url())
         .header("User-Agent", "kiln-engine")
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("Could not reach the download page: {e}"))?
+        .map_err(|e| anyhow::anyhow!("Could not reach the download page: {e}"))?
         .body_mut()
-        .read_json()
-        .map_err(|e| e.to_string())?;
-    let (ver, url, size, digest) = find_asset(&list, name).ok_or("No release has the engine yet.")?;
+        .read_json()?;
+    let (ver, url, size, digest) = find_asset(&list, name).context("No release has the engine yet.")?;
     if let Ok(mut g) = FOUND.lock() {
         *g = Some((ver.clone(), url, digest));
     }
@@ -91,7 +91,7 @@ pub(super) fn check(ctx: &egui::Context) {
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         if let Err(e) = check_blocking() {
-            set(Dl::Failed(e));
+            set(Dl::Failed(format!("{e:#}")));
         }
         ctx.request_repaint();
     });
@@ -105,60 +105,60 @@ fn safe_name(p: &Path) -> Option<String> {
     Some(n)
 }
 
-pub(super) fn install_from_bytes(data: &[u8], dest: &Path, digest: Option<&str>) -> Result<(), String> {
+pub(super) fn install_from_bytes(data: &[u8], dest: &Path, digest: Option<&str>) -> anyhow::Result<()> {
     if let Some(want) = digest {
         let got: String = Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
         if got != want {
-            return Err("The download is damaged (its checksum does not match). Try again.".into());
+            return Err(anyhow::anyhow!("The download is damaged (its checksum does not match). Try again."));
         }
     }
     let tmp = dest.with_extension("part");
     let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&tmp)?;
     let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(data));
     let mut found_bin = false;
-    for e in ar.entries().map_err(|e| e.to_string())? {
-        let mut e = e.map_err(|e| e.to_string())?;
+    for e in ar.entries()? {
+        let mut e = e?;
         if !e.header().entry_type().is_file() {
             continue;
         }
-        let path = e.path().map_err(|e| e.to_string())?.into_owned();
+        let path = e.path()?.into_owned();
         let Some(name) = safe_name(&path) else { continue };
-        e.unpack(tmp.join(&name)).map_err(|e| e.to_string())?;
+        e.unpack(tmp.join(&name))?;
         if name == "kiln-godot" || name == "kiln-godot.exe" {
             found_bin = true;
         }
     }
     if !found_bin {
         let _ = std::fs::remove_dir_all(&tmp);
-        return Err("The download does not contain the engine.".into());
+        return Err(anyhow::anyhow!("The download does not contain the engine."));
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(tmp.join("kiln-godot"), std::fs::Permissions::from_mode(0o755));
     }
-    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
-    for e in std::fs::read_dir(&tmp).map_err(|e| e.to_string())?.flatten() {
+    std::fs::create_dir_all(dest)?;
+    for e in std::fs::read_dir(&tmp)?.flatten() {
         let to = dest.join(e.file_name());
         let _ = std::fs::remove_file(&to);
-        std::fs::rename(e.path(), &to).map_err(|er| format!("Could not install {}: {er}", e.file_name().to_string_lossy()))?;
+        std::fs::rename(e.path(), &to).map_err(|er| anyhow::anyhow!("Could not install {}: {er}", e.file_name().to_string_lossy()))?;
     }
     let _ = std::fs::remove_dir_all(&tmp);
     Ok(())
 }
 
-pub(super) fn download_blocking(dest: &Path) -> Result<(), String> {
-    let (url, digest) = FOUND.lock().ok().and_then(|g| g.clone()).map(|(_, u, d)| (u, d)).ok_or("Nothing to download yet.")?;
+pub(super) fn download_blocking(dest: &Path) -> anyhow::Result<()> {
+    let (url, digest) = FOUND.lock().ok().and_then(|g| g.clone()).map(|(_, u, d)| (u, d)).context("Nothing to download yet.")?;
     set(Dl::Downloading);
     PROGRESS.store(0, Ordering::Relaxed);
-    let mut resp = ureq::get(&url).header("User-Agent", "kiln-engine").call().map_err(|e| format!("Download failed: {e}"))?;
+    let mut resp = ureq::get(&url).header("User-Agent", "kiln-engine").call().map_err(|e| anyhow::anyhow!("Download failed: {e}"))?;
     let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
     let mut body = resp.body_mut().with_config().limit(1 << 31).reader();
     let mut data: Vec<u8> = Vec::new();
     let mut buf = [0u8; 1 << 16];
     loop {
-        let n = std::io::Read::read(&mut body, &mut buf).map_err(|e| format!("Download failed: {e}"))?;
+        let n = std::io::Read::read(&mut body, &mut buf).map_err(|e| anyhow::anyhow!("Download failed: {e}"))?;
         if n == 0 {
             break;
         }
@@ -168,7 +168,7 @@ pub(super) fn download_blocking(dest: &Path) -> Result<(), String> {
         }
     }
     if data.len() < 32 {
-        return Err("The download is too small to be the engine.".into());
+        return Err(anyhow::anyhow!("The download is too small to be the engine."));
     }
     install_from_bytes(&data, dest, digest.as_deref())
 }
@@ -182,7 +182,7 @@ pub(super) fn download(ctx: &egui::Context, dest: PathBuf) {
         let r = download_blocking(&dest);
         set(match r {
             Ok(()) => Dl::Done,
-            Err(e) => Dl::Failed(e),
+            Err(e) => Dl::Failed(format!("{e:#}")),
         });
         ctx.request_repaint();
     });

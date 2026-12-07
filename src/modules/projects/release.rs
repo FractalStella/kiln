@@ -1,4 +1,5 @@
 use super::{core::Preset, net};
+use anyhow::Context as _;
 use std::{
     io::Write,
     path::{Path, PathBuf},
@@ -67,11 +68,14 @@ pub fn project_build_dir(project: &Path, p: &Preset) -> PathBuf {
     out
 }
 
-pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), String> {
+pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(out);
-    std::fs::create_dir_all(out).map_err(|e| format!("Could not make {}: {e}", out.display()))?;
+    std::fs::create_dir_all(out).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", out.display()))?;
     if let Some(project) = inside_project {
-        std::fs::write(out.join(BUILD_MARK), "This file is written by Kiln. It marks this folder as a Kiln build folder, so Kiln may empty it before each new build.\nFolders without this file are never emptied. It is safe to delete this file, but then Kiln will refuse to build into this folder.\nDo not put your own files in here.\n").map_err(|e| e.to_string())?;
+        std::fs::write(
+            out.join(BUILD_MARK),
+            "This file is written by Kiln. It marks this folder as a Kiln build folder, so Kiln may empty it before each new build.\nFolders without this file are never emptied. It is safe to delete this file, but then Kiln will refuse to build into this folder.\nDo not put your own files in here.\n",
+        )?;
         let builds = project.join("builds");
         for (name, text) in [(".gdignore", ""), (".gitignore", "*\n")] {
             let file = builds.join(name);
@@ -84,14 +88,14 @@ pub fn clean_build_dir(out: &Path, inside_project: Option<&Path>) -> Result<(), 
 }
 
 // Never return a relative path: the engine resolves a relative export path against the game folder.
-pub fn new_build_dir(path: &Path, p: &Preset) -> Result<PathBuf, String> {
+pub fn new_build_dir(path: &Path, p: &Preset) -> anyhow::Result<PathBuf> {
     let project = crate::workspace::current_folder().filter(|f| path.starts_with(f));
     let out = project.as_deref().map_or_else(|| build_dir(path, p), |f| project_build_dir(f, p));
     clean_build_dir(&out, project.as_deref())?;
     Ok(out)
 }
 
-pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String> {
+pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf> {
     crate::csharp::check_export(path, &p.platform, false)?;
     let out = new_build_dir(path, p)?;
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
@@ -105,13 +109,13 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> Result<PathBuf, String>
         log,
     )?;
     if !target.exists() {
-        return Err("Godot finished but made no file. Check the export templates are installed".into());
+        return Err(anyhow::anyhow!("Godot finished but made no file. Check the export templates are installed"));
     }
     Ok(out)
 }
 
-fn butler() -> Result<PathBuf, String> {
-    let d = net::dir().ok_or("No data folder")?.join("butler");
+fn butler() -> anyhow::Result<PathBuf> {
+    let d = net::dir().context("No data folder")?.join("butler");
     let exe = d.join(if cfg!(windows) { "butler.exe" } else { "butler" });
     if exe.exists() {
         return Ok(exe);
@@ -125,33 +129,33 @@ fn butler() -> Result<PathBuf, String> {
     };
     let mut r = ureq::get(format!("https://broth.itch.zone/butler/{os}/LATEST/archive/default"))
         .call()
-        .map_err(|e| format!("Could not download butler: {e}"))?;
-    let bytes = r.body_mut().with_config().limit(200_000_000).read_to_vec().map_err(|e| e.to_string())?;
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        .map_err(|e| anyhow::anyhow!("Could not download butler: {e}"))?;
+    let bytes = r.body_mut().with_config().limit(200_000_000).read_to_vec()?;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
+    std::fs::create_dir_all(&d)?;
     for i in 0..z.len() {
-        let mut f = z.by_index(i).map_err(|e| e.to_string())?;
+        let mut f = z.by_index(i)?;
         let Some(name) = f.enclosed_name().and_then(|n| n.file_name().map(|x| x.to_owned())) else { continue };
         if f.is_dir() {
             continue;
         }
-        let mut o = std::fs::File::create(d.join(&name)).map_err(|e| e.to_string())?;
-        std::io::copy(&mut f, &mut o).map_err(|e| e.to_string())?;
+        let mut o = std::fs::File::create(d.join(&name))?;
+        std::io::copy(&mut f, &mut o)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let _ = std::fs::set_permissions(d.join(&name), std::fs::Permissions::from_mode(0o755));
         }
     }
-    if exe.exists() { Ok(exe) } else { Err("butler download had no butler program".into()) }
+    if exe.exists() { Ok(exe) } else { Err(anyhow::anyhow!("butler download had no butler program")) }
 }
 
-pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &str, log: Log) -> Result<(), String> {
+pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &str, log: Log) -> anyhow::Result<()> {
     if target.trim().is_empty() || !target.contains('/') {
-        return Err("Set the itch target first, like user/game".into());
+        return Err(anyhow::anyhow!("Set the itch target first, like user/game"));
     }
     if key.trim().is_empty() {
-        return Err("Add your itch.io API key first (More > itch.io key)".into());
+        return Err(anyhow::anyhow!("Add your itch.io API key first (More > itch.io key)"));
     }
     log("Getting butler…".into());
     let b = butler()?;
@@ -166,8 +170,8 @@ pub fn itch_push(dir: &Path, target: &str, channel: &str, key: &str, version: &s
     )
 }
 
-pub fn package_zip(dir: &Path, out: &Path, log: Log) -> Result<PathBuf, String> {
-    let f = std::fs::File::create(out).map_err(|e| e.to_string())?;
+pub fn package_zip(dir: &Path, out: &Path, log: Log) -> anyhow::Result<PathBuf> {
+    let f = std::fs::File::create(out)?;
     let mut z = zip::ZipWriter::new(f);
     let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     fn walk(
@@ -176,40 +180,52 @@ pub fn package_zip(dir: &Path, out: &Path, log: Log) -> Result<PathBuf, String> 
         z: &mut zip::ZipWriter<std::fs::File>,
         o: zip::write::SimpleFileOptions,
         log: Log,
-    ) -> Result<(), String> {
-        for e in std::fs::read_dir(d).map_err(|e| e.to_string())?.flatten() {
+    ) -> anyhow::Result<()> {
+        for e in std::fs::read_dir(d)?.flatten() {
             let p = e.path();
             let rel = p.strip_prefix(base).unwrap_or(&p).to_string_lossy().replace('\\', "/");
             if p.is_dir() {
                 walk(&p, base, z, o, log)?;
             } else {
-                z.start_file(rel.clone(), o).map_err(|e| e.to_string())?;
-                z.write_all(&std::fs::read(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                z.start_file(rel.clone(), o)?;
+                z.write_all(&std::fs::read(&p)?)?;
                 log(format!("+ {rel}"));
             }
         }
         Ok(())
     }
     walk(dir, dir, &mut z, opt, log)?;
-    z.finish().map_err(|e| e.to_string())?;
+    z.finish()?;
     Ok(out.to_path_buf())
 }
 
-pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> Result<PathBuf, String> {
+pub fn steam_files(dir: &Path, app: &str, depot: &str, desc: &str) -> anyhow::Result<PathBuf> {
     if app.trim().is_empty() || depot.trim().is_empty() {
-        return Err("Set the Steam app id and depot id first".into());
+        return Err(anyhow::anyhow!("Set the Steam app id and depot id first"));
     }
     let s = dir.parent().unwrap_or(dir).join("steam");
-    std::fs::create_dir_all(&s).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&s)?;
     let q = |p: &Path| p.to_string_lossy().replace('\\', "/");
-    std::fs::write(s.join(format!("depot_build_{depot}.vdf")), format!("\"DepotBuildConfig\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n", q(dir))).map_err(|e| e.to_string())?;
+    std::fs::write(
+        s.join(format!("depot_build_{depot}.vdf")),
+        format!(
+            "\"DepotBuildConfig\"\n{{\n\t\"DepotID\" \"{depot}\"\n\t\"ContentRoot\" \"{}\"\n\t\"FileMapping\"\n\t{{\n\t\t\"LocalPath\" \"*\"\n\t\t\"DepotPath\" \".\"\n\t\t\"recursive\" \"1\"\n\t}}\n}}\n",
+            q(dir)
+        ),
+    )?;
     let app_vdf = s.join(format!("app_build_{app}.vdf"));
-    std::fs::write(&app_vdf, format!("\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{desc}\"\n\t\"BuildOutput\" \"{}\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n", q(&s.join("output")))).map_err(|e| e.to_string())?;
+    std::fs::write(
+        &app_vdf,
+        format!(
+            "\"AppBuild\"\n{{\n\t\"AppID\" \"{app}\"\n\t\"Desc\" \"{desc}\"\n\t\"BuildOutput\" \"{}\"\n\t\"Depots\"\n\t{{\n\t\t\"{depot}\" \"depot_build_{depot}.vdf\"\n\t}}\n}}\n",
+            q(&s.join("output"))
+        ),
+    )?;
     Ok(app_vdf)
 }
-pub fn steam_push(vdf: &Path, user: &str, log: Log) -> Result<(), String> {
+pub fn steam_push(vdf: &Path, user: &str, log: Log) -> anyhow::Result<()> {
     if user.trim().is_empty() {
-        return Err("Enter your Steam build account name".into());
+        return Err(anyhow::anyhow!("Enter your Steam build account name"));
     }
     net::run(crate::quiet_command::quiet_command("steamcmd").args(["+login", user.trim(), "+run_app_build"]).arg(vdf).arg("+quit"), log)
 }

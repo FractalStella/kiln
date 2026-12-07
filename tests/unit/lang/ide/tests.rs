@@ -97,7 +97,7 @@ impl Host for Mock {
     }
     fn show_completion(&mut self, _: &Path, _: usize, _: &str, _: Vec<Suggestion>) {}
     fn hide_completion(&mut self) {}
-    fn save(&mut self, file: &Path) -> Result<(), String> {
+    fn save(&mut self, file: &Path) -> anyhow::Result<()> {
         self.saved.push(file.to_path_buf());
         Ok(())
     }

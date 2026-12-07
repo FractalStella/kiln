@@ -1,4 +1,5 @@
 use super::dsp::*;
+use anyhow::Context as _;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::{
@@ -167,7 +168,7 @@ impl Engine {
         let stop = Arc::new(AtomicBool::new(false));
         let fault = Arc::new(Mutex::new(None::<String>));
         let fault2 = fault.clone();
-        let (rtx, rrx) = mpsc::channel::<Result<(u32, String), String>>();
+        let (rtx, rrx) = mpsc::channel::<anyhow::Result<(u32, String)>>();
         let (sh2, stop2) = (shared.clone(), stop.clone());
         let force_null = std::env::var("KILN_AUDIO").is_ok_and(|v| v == "off");
         let h = std::thread::Builder::new().name("kiln-audio".into()).spawn(move || {
@@ -188,7 +189,7 @@ impl Engine {
                     }
                 }
             } else {
-                let _ = rtx.send(Err("KILN_AUDIO=off".into()));
+                let _ = rtx.send(Err(anyhow::anyhow!("KILN_AUDIO=off")));
             }
             let (Some(rx), Some(gtx)) = (rx.take(), gtx.take()) else { return };
             let mut a = Audio::new(rx, gtx, sh2, 44100.0);
@@ -242,14 +243,14 @@ fn open_stream(
     shared: &Arc<Shared>,
     prefs: &AudioPrefs,
     fault: Arc<Mutex<Option<String>>>,
-) -> Result<StreamOk, String> {
+) -> anyhow::Result<StreamOk> {
     let host = cpal::default_host();
     let chosen = prefs
         .device
         .as_ref()
         .and_then(|want| host.output_devices().ok()?.find(|d| d.id().map(|i| i.to_string() == *want).unwrap_or(false)));
-    let dev = chosen.or_else(|| host.default_output_device()).ok_or("no default output device")?;
-    let cfg = dev.default_output_config().map_err(|e| e.to_string())?;
+    let dev = chosen.or_else(|| host.default_output_device()).context("no default output device")?;
+    let cfg = dev.default_output_config()?;
     let fmt = cfg.sample_format();
     let want_buf = match cfg.buffer_size() {
         cpal::SupportedBufferSize::Range { min, max } if prefs.buffer >= *min && prefs.buffer <= *max => prefs.buffer,
@@ -259,7 +260,7 @@ fn open_stream(
     let mut sc: cpal::StreamConfig = cfg.into();
     let name = dev.id().map(|i| i.to_string()).unwrap_or_else(|_| "default".into());
     let sr = sc.sample_rate;
-    let (Some(crx), Some(cgtx)) = (rx.take(), gtx.take()) else { return Err("audio queues already taken".into()) };
+    let (Some(crx), Some(cgtx)) = (rx.take(), gtx.take()) else { return Err(anyhow::anyhow!("audio queues already taken")) };
     let audio = Audio::new(crx, cgtx, shared.clone(), sr as f32);
     if want_buf > 0 {
         sc.buffer_size = cpal::BufferSize::Fixed(want_buf);
@@ -269,9 +270,9 @@ fn open_stream(
         cpal::SampleFormat::I16 => build::<i16>(&dev, sc, audio, fault),
         cpal::SampleFormat::I32 => build::<i32>(&dev, sc, audio, fault),
         cpal::SampleFormat::U16 => build::<u16>(&dev, sc, audio, fault),
-        f => Err(format!("unsupported sample format {f}")),
+        f => Err(anyhow::anyhow!("unsupported sample format {f}")),
     }?;
-    stream.play().map_err(|e| e.to_string())?;
+    stream.play()?;
     Ok((stream, sr, name))
 }
 fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(
@@ -279,7 +280,7 @@ fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(
     sc: cpal::StreamConfig,
     mut a: Audio,
     fault: Arc<Mutex<Option<String>>>,
-) -> Result<cpal::Stream, String> {
+) -> anyhow::Result<cpal::Stream> {
     let ch = sc.channels as usize;
     let sr = sc.sample_rate as f64;
     dev.build_output_stream(
@@ -316,7 +317,7 @@ fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(
         },
         None,
     )
-    .map_err(|e| e.to_string())
+    .map_err(anyhow::Error::from)
 }
 
 #[cfg(test)]

@@ -339,7 +339,7 @@ pub fn push(path: &Path) -> Result<String> {
     }
 }
 
-pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> Result<Value, String> {
+pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> anyhow::Result<Value> {
     let auth = format!("Bearer {token}");
     let mut resp = match (method, body) {
         ("PATCH", Some(b)) => ureq::patch(url)
@@ -362,11 +362,12 @@ pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> Result<
         ureq::Error::StatusCode(401) => "GitHub rejected the token".to_string(),
         ureq::Error::StatusCode(c) => format!("GitHub error {c}"),
         o => o.to_string(),
-    })?;
-    resp.body_mut().read_json::<Value>().map_err(|x| x.to_string())
+    })
+    .map_err(anyhow::Error::msg)?;
+    resp.body_mut().read_json::<Value>().map_err(anyhow::Error::from)
 }
 
-pub fn login(token: &str) -> Result<String, String> {
+pub fn login(token: &str) -> anyhow::Result<String> {
     api(token, "GET", "https://api.github.com/user", None).map(|v| v["login"].as_str().unwrap_or("").to_string())
 }
 
@@ -397,7 +398,7 @@ pub fn repo_from(r: &Value) -> Repo {
     }
 }
 
-pub fn repos(token: &str) -> Result<Vec<Repo>, String> {
+pub fn repos(token: &str) -> anyhow::Result<Vec<Repo>> {
     let mut out = vec![];
     for page in 1..=200 {
         let v = api(
@@ -440,7 +441,7 @@ pub fn github_slug(remote: &str) -> Option<String> {
     let r = remote.strip_prefix("https://github.com/")?.trim_end_matches('/').trim_end_matches(".git");
     (r.matches('/').count() == 1).then(|| r.to_string())
 }
-pub fn issues(token: &str, slug: &str) -> Result<Vec<Issue>, String> {
+pub fn issues(token: &str, slug: &str) -> anyhow::Result<Vec<Issue>> {
     let v = api(token, "GET", &format!("https://api.github.com/repos/{slug}/issues?state=open&per_page=50"), None)?;
     Ok(v.as_array()
         .cloned()
@@ -495,13 +496,13 @@ pub fn version(path: &Path) -> String {
     git::line(path, &["describe", "--tags"]).unwrap_or_else(|| "dev".into())
 }
 
-pub fn run(cmd: &mut Command, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
+pub fn run(cmd: &mut Command, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<()> {
     let mut ch = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|x| format!("Could not start {}: {x}", cmd.get_program().to_string_lossy()))?;
-    let (so, se) = (ch.stdout.take().ok_or("no output")?, ch.stderr.take().ok_or("no output")?);
+        .map_err(|x| anyhow::anyhow!("Could not start {}: {x}", cmd.get_program().to_string_lossy()))?;
+    let (so, se) = (ch.stdout.take().context("no output")?, ch.stderr.take().context("no output")?);
     std::thread::scope(|s| {
         s.spawn(|| {
             for l in BufReader::new(se).lines().map_while(Result::ok) {
@@ -512,8 +513,8 @@ pub fn run(cmd: &mut Command, log: &(dyn Fn(String) + Sync)) -> Result<(), Strin
             log(l)
         }
     });
-    let st = ch.wait().map_err(|x| x.to_string())?;
-    if st.success() { Ok(()) } else { Err(format!("Stopped with {st}")) }
+    let st = ch.wait()?;
+    if st.success() { Ok(()) } else { Err(anyhow::anyhow!("Stopped with {st}")) }
 }
 
 #[cfg(test)]

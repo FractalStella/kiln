@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use serde_json::{Value, json};
 
 const PRESETS: [&str; 18] = [
@@ -84,16 +85,16 @@ pub struct Meta {
     pub redistribution: bool,
 }
 
-pub fn wrap(glb: &[u8], title: &str, author: &str, role: &dyn Fn(&str) -> Option<(u8, i8)>) -> Result<Vec<u8>, String> {
+pub fn wrap(glb: &[u8], title: &str, author: &str, role: &dyn Fn(&str) -> Option<(u8, i8)>) -> anyhow::Result<Vec<u8>> {
     let meta = Meta { title: title.into(), author: author.into(), ..Default::default() };
     wrap_with(glb, &meta, role, Value::Null, Value::Null)
 }
 
 /// Turns a skinned GLB into a VRM 1.0: humanoid bones by role, expressions from morph target names, the meta block,
 /// plus optional extra VRMC_vrm members (lookAt, firstPerson) and a VRMC_springBone extension.
-pub fn wrap_with(glb: &[u8], meta: &Meta, role: &dyn Fn(&str) -> Option<(u8, i8)>, extra: Value, spring: Value) -> Result<Vec<u8>, String> {
+pub fn wrap_with(glb: &[u8], meta: &Meta, role: &dyn Fn(&str) -> Option<(u8, i8)>, extra: Value, spring: Value) -> anyhow::Result<Vec<u8>> {
     let (title, author) = (meta.title.as_str(), meta.author.as_str());
-    let (mut j, tail) = parts(glb).ok_or("The model could not be read back as glTF")?;
+    let (mut j, tail) = parts(glb).context("The model could not be read back as glTF")?;
     let nodes = j["nodes"].as_array().cloned().unwrap_or_default();
     let mut bones = serde_json::Map::new();
     let mut spines = vec![];
@@ -110,7 +111,7 @@ pub fn wrap_with(glb: &[u8], meta: &Meta, role: &dyn Fn(&str) -> Option<(u8, i8)
     }
     let missing: Vec<&str> = REQUIRED.into_iter().filter(|b| !bones.contains_key(*b)).collect();
     if !missing.is_empty() {
-        return Err(format!("A VRM needs a humanoid skeleton. No bone was found for: {}", missing.join(", ")));
+        return Err(anyhow::anyhow!("A VRM needs a humanoid skeleton. No bone was found for: {}", missing.join(", ")));
     }
     let (mut preset, mut custom) = (serde_json::Map::new(), serde_json::Map::new());
     for (i, node) in nodes.iter().enumerate() {
@@ -165,7 +166,7 @@ pub fn wrap_with(glb: &[u8], meta: &Meta, role: &dyn Fn(&str) -> Option<(u8, i8)
         }
     }
     j["extensionsUsed"] = Value::Array(used);
-    let mut text = serde_json::to_vec(&j).map_err(|e| e.to_string())?;
+    let mut text = serde_json::to_vec(&j)?;
     while text.len() % 4 != 0 {
         text.push(b' ');
     }

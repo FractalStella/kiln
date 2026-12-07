@@ -1,4 +1,5 @@
 use super::*;
+use anyhow::Context as _;
 
 const RELEASES: &str = "https://github.com/FractalStella/kiln-releases/releases/tag/v";
 
@@ -47,14 +48,14 @@ fn choice(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, title: &str, s
     resp
 }
 
-pub(super) fn backup(folder: &std::path::Path, version: &str) -> Result<PathBuf, String> {
-    let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("That folder has no name")?;
-    let parent = folder.parent().ok_or("That folder cannot be copied")?;
+pub(super) fn backup(folder: &std::path::Path, version: &str) -> anyhow::Result<PathBuf> {
+    let name = folder.file_name().map(|n| n.to_string_lossy().into_owned()).context("That folder has no name")?;
+    let parent = folder.parent().context("That folder cannot be copied")?;
     let to = (1..100)
         .map(|n| parent.join(format!("{name} (backup, Kiln {version}){}", if n == 1 { String::new() } else { format!(" {n}") })))
         .find(|p| !p.exists())
-        .ok_or("There are too many backups already")?;
-    copy_tree(folder, &to).map_err(|e| format!("The backup failed: {e}"))?;
+        .context("There are too many backups already")?;
+    copy_tree(folder, &to).map_err(|e| anyhow::anyhow!("The backup failed: {e}"))?;
     Ok(to)
 }
 
@@ -62,7 +63,7 @@ pub(super) fn old_kiln_exe(data: &std::path::Path, version: &str) -> PathBuf {
     data.join("versions").join(version).join(if cfg!(windows) { "kiln.exe" } else { "kiln" })
 }
 
-fn fetch_old_kiln(exe: &std::path::Path, version: &str) -> Result<(), String> {
+fn fetch_old_kiln(exe: &std::path::Path, version: &str) -> anyhow::Result<()> {
     if exe.is_file() {
         return Ok(());
     }
@@ -71,45 +72,44 @@ fn fetch_old_kiln(exe: &std::path::Path, version: &str) -> Result<(), String> {
         .header("User-Agent", "kiln-updater")
         .header("Accept", "application/vnd.github+json")
         .call()
-        .map_err(|e| format!("Kiln {version} could not be found online ({e}). Are you connected?"))?
+        .map_err(|e| anyhow::anyhow!("Kiln {version} could not be found online ({e}). Are you connected?"))?
         .body_mut()
-        .read_json()
-        .map_err(|e| e.to_string())?;
+        .read_json()?;
     let url = release["assets"]
         .as_array()
         .and_then(|a| a.iter().find(|x| x["name"] == asset.as_str()))
         .and_then(|x| x["browser_download_url"].as_str())
-        .ok_or(format!("Kiln {version} has no download for this computer"))?
+        .with_context(|| format!("Kiln {version} has no download for this computer"))?
         .to_string();
     let data = ureq::get(&url)
         .header("User-Agent", "kiln-updater")
         .call()
-        .map_err(|e| format!("The download failed ({e})"))?
+        .map_err(|e| anyhow::anyhow!("The download failed ({e})"))?
         .body_mut()
         .with_config()
         .limit(1 << 30)
         .read_to_vec()
-        .map_err(|e| format!("The download failed ({e})"))?;
+        .map_err(|e| anyhow::anyhow!("The download failed ({e})"))?;
     if data.len() < 1 << 20 {
-        return Err("The download is too small to be Kiln".into());
+        return Err(anyhow::anyhow!("The download is too small to be Kiln"));
     }
-    let folder = exe.parent().ok_or("No folder for the old Kiln")?;
-    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let folder = exe.parent().context("No folder for the old Kiln")?;
+    std::fs::create_dir_all(folder)?;
     let part = exe.with_extension("part");
-    std::fs::write(&part, &data).map_err(|e| e.to_string())?;
+    std::fs::write(&part, &data)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&part, std::fs::Permissions::from_mode(0o755))?;
     }
-    std::fs::rename(&part, exe).map_err(|e| e.to_string())
+    std::fs::rename(&part, exe).map_err(anyhow::Error::from)
 }
 
-pub(super) fn run_old_kiln(data: &std::path::Path, version: &str, project: &crate::workspace::Project) -> Result<(), String> {
+pub(super) fn run_old_kiln(data: &std::path::Path, version: &str, project: &crate::workspace::Project) -> anyhow::Result<()> {
     let exe = old_kiln_exe(data, version);
     fetch_old_kiln(&exe, version)?;
-    let own = exe.parent().ok_or("No folder for the old Kiln")?.join("data");
-    std::fs::create_dir_all(&own).map_err(|e| e.to_string())?;
+    let own = exe.parent().context("No folder for the old Kiln")?.join("data");
+    std::fs::create_dir_all(&own)?;
     let mut ws = crate::workspace::Workspace::load(&own);
     if !ws.projects.iter().any(|p| p.folder == project.folder) {
         ws.projects.push(project.clone());
@@ -119,7 +119,7 @@ pub(super) fn run_old_kiln(data: &std::path::Path, version: &str, project: &crat
     crate::quiet_command::quiet_command(&exe)
         .env("KILN_DATA_DIR", &own)
         .spawn()
-        .map_err(|e| format!("Kiln {version} would not start ({e})"))?;
+        .map_err(|e| anyhow::anyhow!("Kiln {version} would not start ({e})"))?;
     Ok(())
 }
 
@@ -141,7 +141,7 @@ impl Shell {
                     keep = true;
                 }
                 Ok(Err(e)) => {
-                    notify(Level::Error, e);
+                    notify(Level::Error, format!("{e:#}"));
                     self.projects_ui.backing_up = None;
                 }
                 Err(_) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
@@ -163,7 +163,7 @@ impl Shell {
                         leave = true;
                     }
                     Ok(Err(e)) => {
-                        notify(Level::Error, e);
+                        notify(Level::Error, format!("{e:#}"));
                         self.projects_ui.old_kiln = None;
                     }
                     Err(_) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
@@ -252,7 +252,7 @@ impl Shell {
             let mut about = project.about;
             about.kiln_version = now.to_string();
             if let Err(e) = self.ws.write_about(&folder, &about) {
-                notify(Level::Warn, e);
+                notify(Level::Warn, format!("{e:#}"));
             }
             if let Some(p) = self.ws.find_mut(&folder) {
                 p.about = about;

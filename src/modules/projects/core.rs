@@ -404,15 +404,15 @@ pub fn godot_presets(path: &Path) -> Vec<Preset> {
     out.into_iter().filter_map(|(n, p)| n.map(|name| Preset { name, platform: p })).collect()
 }
 
-pub fn valid_name(name: &str) -> Result<(), String> {
+pub fn valid_name(name: &str) -> anyhow::Result<()> {
     let mut c = name.chars();
     match c.next() {
-        None => return Err("Enter a project name".into()),
-        Some(f) if !f.is_ascii_alphanumeric() => return Err("Start with a letter or digit".into()),
+        None => return Err(anyhow::anyhow!("Enter a project name")),
+        Some(f) if !f.is_ascii_alphanumeric() => return Err(anyhow::anyhow!("Start with a letter or digit")),
         _ => {}
     }
     if name.len() > 100 || !name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)) {
-        return Err("Use letters, digits, . _ -".into());
+        return Err(anyhow::anyhow!("Use letters, digits, . _ -"));
     }
     Ok(())
 }
@@ -515,7 +515,7 @@ fn web_files(t: &str, name: &str) -> Vec<(String, String)> {
     }
 }
 
-pub fn scaffold(dest: &Path, template: &str) -> Result<(), String> {
+pub fn scaffold(dest: &Path, template: &str) -> anyhow::Result<()> {
     let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let files: Vec<(String, String)> = match template {
         "godot2d" | "godot3d" => vec![
@@ -533,15 +533,15 @@ pub fn scaffold(dest: &Path, template: &str) -> Result<(), String> {
         "static" | "landing" | "multipage" | "vite" => web_files(template, &name),
         _ => vec![("README.md".into(), format!("# {name}\n\n"))],
     };
-    std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dest)?;
     for (rel, text) in files {
         let f = dest.join(&rel);
         if let Some(p) = f.parent() {
-            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(p)?;
         }
-        crate::util::files::save_file(f, text).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(f, text)?;
     }
-    init_repo(dest).map_err(|e| format!("{e:#}"))
+    init_repo(dest).map_err(|e| anyhow::anyhow!("{e:#}"))
 }
 
 pub fn godot_projects(root: &Path) -> Vec<PathBuf> {

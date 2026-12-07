@@ -403,7 +403,7 @@ impl WaveEdit {
         }
     }
     fn open_file(&mut self, p: &std::path::Path) -> bool {
-        match std::fs::read(p).map_err(|e| e.to_string()).and_then(|b| crate::tabs::music::compile::decode_channels(&b)) {
+        match std::fs::read(p).map_err(anyhow::Error::from).and_then(|b| crate::tabs::music::compile::decode_channels(&b)) {
             Ok((mut sides, rate)) => {
                 let name = p.file_stem().map_or_else(|| "audio".to_string(), |s| s.to_string_lossy().to_string());
                 let empty = self.audio.is_empty() && self.others.is_empty();

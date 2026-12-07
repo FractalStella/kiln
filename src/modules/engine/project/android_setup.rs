@@ -1,4 +1,5 @@
 use crate::theme;
+use anyhow::Context as _;
 use eframe::egui;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -78,39 +79,39 @@ pub(super) fn with_paths(text: &str, sdk: &Path, java: Option<&Path>) -> String 
     out
 }
 
-pub(super) fn write_settings(version: &str, sdk: &Path, java: Option<&Path>) -> Result<PathBuf, String> {
-    let file = editor_settings(version).ok_or("No settings folder")?;
-    std::fs::create_dir_all(file.parent().unwrap_or(Path::new("."))).map_err(|e| e.to_string())?;
+pub(super) fn write_settings(version: &str, sdk: &Path, java: Option<&Path>) -> anyhow::Result<PathBuf> {
+    let file = editor_settings(version).context("No settings folder")?;
+    std::fs::create_dir_all(file.parent().unwrap_or(Path::new(".")))?;
     let text = std::fs::read_to_string(&file).unwrap_or_default();
-    crate::util::files::save_file(&file, with_paths(&text, sdk, java)).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(&file, with_paths(&text, sdk, java))?;
     Ok(file)
 }
 
 /// Downloads Google's command line tools into Kiln's own SDK folder, accepts the licences the person agreed to in the
 /// dialog and installs the packages a Godot Android export needs.
-fn install(log: &mpsc::Sender<String>) -> Result<PathBuf, String> {
+fn install(log: &mpsc::Sender<String>) -> anyhow::Result<PathBuf> {
     let sdk = kiln_sdk();
     let tools = sdk.join("cmdline-tools").join("latest");
     if !sdkmanager(&sdk).is_file() {
         let _ = log.send("Downloading Android command line tools (about 150 MB)".into());
         let url = if cfg!(windows) { TOOLS_WINDOWS } else { TOOLS_LINUX };
-        let mut resp = ureq::get(url).header("User-Agent", "kiln").call().map_err(|e| format!("Download failed: {e}"))?;
+        let mut resp = ureq::get(url).header("User-Agent", "kiln").call().map_err(|e| anyhow::anyhow!("Download failed: {e}"))?;
         let mut bytes = vec![];
-        resp.body_mut().as_reader().read_to_end(&mut bytes).map_err(|e| e.to_string())?;
-        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+        resp.body_mut().as_reader().read_to_end(&mut bytes)?;
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
         for i in 0..zip.len() {
-            let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
+            let mut f = zip.by_index(i)?;
             let Some(name) = f.enclosed_name() else { continue };
             let rel = name.strip_prefix("cmdline-tools").unwrap_or(&name).to_path_buf();
             let target = tools.join(rel);
             if f.is_dir() {
-                std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+                std::fs::create_dir_all(&target)?;
                 continue;
             }
-            std::fs::create_dir_all(target.parent().unwrap_or(&tools)).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(target.parent().unwrap_or(&tools))?;
             let mut data = vec![];
-            f.read_to_end(&mut data).map_err(|e| e.to_string())?;
-            std::fs::write(&target, data).map_err(|e| e.to_string())?;
+            f.read_to_end(&mut data)?;
+            std::fs::write(&target, data)?;
             #[cfg(unix)]
             if let Some(mode) = f.unix_mode() {
                 use std::os::unix::fs::PermissionsExt;
@@ -126,7 +127,7 @@ fn install(log: &mpsc::Sender<String>) -> Result<PathBuf, String> {
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::null())
         .spawn()
-        .map_err(|e| format!("Could not run sdkmanager (is Java installed?): {e}"))?;
+        .map_err(|e| anyhow::anyhow!("Could not run sdkmanager (is Java installed?): {e}"))?;
     if let Some(mut input) = child.stdin.take() {
         for _ in 0..30 {
             let _ = input.write_all(b"y\n");
@@ -142,7 +143,7 @@ fn install(log: &mpsc::Sender<String>) -> Result<PathBuf, String> {
             .map(|o| o.status.success())
             .unwrap_or(false);
         if !ok {
-            return Err(format!("sdkmanager could not install {package}"));
+            return Err(anyhow::anyhow!("sdkmanager could not install {package}"));
         }
     }
     Ok(sdk)
@@ -179,7 +180,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
                     if let (false, Some(v)) = (path.is_empty(), super::export::tool_version()) {
                         match write_settings(&v, Path::new(path), java.as_deref()) {
                             Ok(f) => st.log.push(format!("Ready. The engine's settings now point at it ({})", f.display())),
-                            Err(e) => st.log.push(e),
+                            Err(e) => st.log.push(format!("{e:#}")),
                         }
                     }
                     st.job = None;
@@ -193,7 +194,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
             if crate::theme::btn(ui, "Use these for Android export").clicked() {
                 match write_settings(&v, sdk, java.as_deref()) {
                     Ok(f) => st.log.push(format!("Written to {}", f.display())),
-                    Err(e) => st.log.push(e),
+                    Err(e) => st.log.push(format!("{e:#}")),
                 }
             }
         }
@@ -216,7 +217,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
                     let _ = tx.send(format!("DONE {}", sdk.display()));
                 }
                 Err(e) => {
-                    let _ = tx.send(e);
+                    let _ = tx.send(format!("{e:#}"));
                     let _ = tx.send(String::from("DONE "));
                 }
             });

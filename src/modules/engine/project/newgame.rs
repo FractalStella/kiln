@@ -206,24 +206,24 @@ pub fn files_for(name: &str, template: &Template) -> Vec<(String, String)> {
     ]
 }
 
-pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> Result<PathBuf, String> {
+pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> anyhow::Result<PathBuf> {
     let name: String = clean_name(raw_name);
     if name.is_empty() {
-        return Err("Enter a project name".into());
+        return Err(anyhow::anyhow!("Enter a project name"));
     }
     if !parent.is_dir() {
-        std::fs::create_dir_all(parent).map_err(|error| format!("Could not create the folder: {error}"))?;
+        std::fs::create_dir_all(parent).map_err(|error| anyhow::anyhow!("Could not create the folder: {error}"))?;
     }
     let dest: PathBuf = parent.join(&name);
     if dest.exists() && std::fs::read_dir(&dest).map(|mut entries| entries.next().is_some()).unwrap_or(false) {
-        return Err("The folder already exists and is not empty. Choose another name".into());
+        return Err(anyhow::anyhow!("The folder already exists and is not empty. Choose another name"));
     }
     for (relative, text) in files_for(&name, template) {
         let file: PathBuf = dest.join(&relative);
         if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+            std::fs::create_dir_all(folder)?;
         }
-        std::fs::write(&file, text).map_err(|error| error.to_string())?;
+        std::fs::write(&file, text)?;
     }
     if git && !dest.ancestors().skip(1).any(|a| a.join(".git").exists()) {
         let _ = crate::tabs::projects::core::init_repo(&dest);

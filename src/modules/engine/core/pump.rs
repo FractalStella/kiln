@@ -49,7 +49,7 @@ impl Engine {
         if let Some(program) = fd::take_many("debug_built_game").and_then(|mut f| f.pop()) {
             match self.debug_built_game(&program) {
                 Ok(()) => notify(Level::Info, "Started the built game with the debugger: breakpoints and the Debugger panel work on it"),
-                Err(why) => notify(Level::Error, why),
+                Err(why) => notify(Level::Error, format!("{why:#}")),
             }
         }
 
@@ -441,7 +441,7 @@ impl Engine {
                                     notify(Level::Success, format!("Added {method}() to the open script. Save it to keep it"));
                                 }
                                 Ok(None) => {}
-                                Err(error) => notify(Level::Error, error),
+                                Err(error) => notify(Level::Error, format!("{error:#}")),
                             }
                         } else if generated {
                             match wiring::with_method(&disk_text, &method, v["args"].as_str().unwrap_or("")) {
@@ -457,7 +457,7 @@ impl Engine {
                                     notify(Level::Success, format!("Added {method}() to the script"));
                                 }
                                 Ok(None) => {}
-                                Err(error) => notify(Level::Error, error),
+                                Err(error) => notify(Level::Error, format!("{error:#}")),
                             }
                         } else {
                             match wiring::add_method(&file, &method, v["args"].as_str().unwrap_or("")) {
@@ -471,7 +471,7 @@ impl Engine {
                                     notify(Level::Success, format!("Added {method}() to the script"));
                                 }
                                 Ok(false) => {}
-                                Err(error) => notify(Level::Error, error),
+                                Err(error) => notify(Level::Error, format!("{error:#}")),
                             }
                         }
                         if !csharp_like {

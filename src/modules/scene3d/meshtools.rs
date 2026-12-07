@@ -1,4 +1,5 @@
 use super::emesh::*;
+use anyhow::Context as _;
 use glam::Vec3;
 use std::collections::HashMap;
 
@@ -83,7 +84,7 @@ fn is_front(m: &EMesh, f: &Face, eye: Vec3) -> bool {
     (m.face_center(f) - eye).dot(m.face_normal(f)) < 0.0
 }
 
-fn connect(m: &mut EMesh, v1: u32, v2: u32, eye: Vec3, eps: f32) -> Result<usize, String> {
+fn connect(m: &mut EMesh, v1: u32, v2: u32, eye: Vec3, eps: f32) -> anyhow::Result<usize> {
     let (p1, p2) = (v3(m.verts[v1 as usize]), v3(m.verts[v2 as usize]));
     let len = p1.distance(p2);
     if len <= eps {
@@ -92,7 +93,7 @@ fn connect(m: &mut EMesh, v1: u32, v2: u32, eye: Vec3, eps: f32) -> Result<usize
     let dn = (p2 - p1) / len;
     let n = (p1 - eye).cross(p2 - eye).normalize_or_zero();
     if n == Vec3::ZERO {
-        return Err("Look at the cut from another angle: it lines up with the view".into());
+        return Err(anyhow::anyhow!("Look at the cut from another angle: it lines up with the view"));
     }
     let (mut cur, mut prog, mut cuts) = (v1, 0.0f32, 0);
     for _ in 0..100_000 {
@@ -140,7 +141,9 @@ fn connect(m: &mut EMesh, v1: u32, v2: u32, eye: Vec3, eps: f32) -> Result<usize
                 break;
             }
         }
-        let Some((_, fi, a, b, t, pr)) = best else { return Err("The cut leaves the surface: click points closer together".into()) };
+        let Some((_, fi, a, b, t, pr)) = best else {
+            return Err(anyhow::anyhow!("The cut leaves the surface: click points closer together"));
+        };
         let x = if t < 1e-3 {
             a
         } else if t > 1.0 - 1e-3 {
@@ -154,21 +157,21 @@ fn connect(m: &mut EMesh, v1: u32, v2: u32, eye: Vec3, eps: f32) -> Result<usize
         cur = x;
         prog = pr;
     }
-    Err("The cut did not finish".into())
+    Err(anyhow::anyhow!("The cut did not finish"))
 }
-pub fn cut_path(src: &EMesh, pts: &[Vec3], eye: Vec3) -> Result<EMesh, String> {
+pub fn cut_path(src: &EMesh, pts: &[Vec3], eye: Vec3) -> anyhow::Result<EMesh> {
     let mut m = src.clone();
     let b = m.bounds();
     let eps = (b.max.distance(b.min) * 1e-4).max(1e-5);
     let mut cuts = 0;
-    let mut prev = resolve(&mut m, pts[0], eps).ok_or("A knife point is no longer on the mesh")?;
+    let mut prev = resolve(&mut m, pts[0], eps).context("A knife point is no longer on the mesh")?;
     for p in &pts[1..] {
-        let v = resolve(&mut m, *p, eps).ok_or("A knife point is no longer on the mesh")?;
+        let v = resolve(&mut m, *p, eps).context("A knife point is no longer on the mesh")?;
         cuts += connect(&mut m, prev, v, eye, eps)?;
         prev = v;
     }
     if cuts == 0 {
-        return Err("Nothing to cut: pick points across a face, not along an edge".into());
+        return Err(anyhow::anyhow!("Nothing to cut: pick points across a face, not along an edge"));
     }
     Ok(m)
 }
@@ -314,9 +317,9 @@ fn has_directed(m: &EMesh, a: u32, b: u32) -> bool {
         (0..l).any(|k| f.v[k] == a && f.v[(k + 1) % l] == b)
     })
 }
-pub fn fill(m: &mut EMesh, set: &std::collections::HashSet<u32>, mat: Option<u32>) -> Result<usize, String> {
+pub fn fill(m: &mut EMesh, set: &std::collections::HashSet<u32>, mat: Option<u32>) -> anyhow::Result<usize> {
     if set.len() < 3 {
-        return Err("Fill: select at least 3 vertices or 2 connected edges".into());
+        return Err(anyhow::anyhow!("Fill: select at least 3 vertices or 2 connected edges"));
     }
     let ids: Vec<u32> = set.iter().copied().collect();
     let c = ids.iter().map(|i| v3(m.verts[*i as usize])).sum::<Vec3>() / ids.len() as f32;
@@ -327,7 +330,7 @@ pub fn fill(m: &mut EMesh, set: &std::collections::HashSet<u32>, mat: Option<u32
             n += if k.dot(n) < 0.0 { -k } else { k };
         }
     }
-    let n = n.try_normalize().ok_or("Fill: these vertices are in a straight line")?;
+    let n = n.try_normalize().context("Fill: these vertices are in a straight line")?;
     let u = n.any_orthonormal_vector();
     let w = n.cross(u);
     let mut ord = ids;
@@ -376,15 +379,15 @@ pub(super) fn chains(edges: &std::collections::HashSet<Edge>) -> Vec<(Vec<u32>, 
     }
     out
 }
-pub fn bridge(m: &mut EMesh, edges: &std::collections::HashSet<Edge>) -> Result<usize, String> {
+pub fn bridge(m: &mut EMesh, edges: &std::collections::HashSet<Edge>) -> anyhow::Result<usize> {
     let ch = chains(edges);
     if ch.len() != 2 {
-        return Err("Bridge: select two separate edge loops".into());
+        return Err(anyhow::anyhow!("Bridge: select two separate edge loops"));
     }
     let (a, closed) = (&ch[0].0, ch[0].1);
     let mut b = ch[1].0.clone();
     if a.len() != b.len() || closed != ch[1].1 {
-        return Err("Bridge: both loops need the same number of edges".into());
+        return Err(anyhow::anyhow!("Bridge: both loops need the same number of edges"));
     }
     let n = a.len();
     let dist = |b: &[u32], off: usize| -> f32 {

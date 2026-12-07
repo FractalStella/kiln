@@ -21,7 +21,7 @@ pub struct Job {
     label: String,
     prog: Arc<export::Progress>,
     picking: Arc<AtomicBool>,
-    rx: mpsc::Receiver<Result<String, String>>,
+    rx: mpsc::Receiver<anyhow::Result<String>>,
 }
 pub struct ExportUi {
     pub open: bool,
@@ -532,21 +532,18 @@ impl Rig2d {
                 return;
             }
             std::thread::spawn(move || {
-                let r = snap
-                    .with(|_, d, c| crate::rigasset::bake(c, d, &name, scale, Some(&p2)))
-                    .map(|a| {
-                        if let Ok(mut r) = rec.lock() {
-                            *r = Some((10, std::path::PathBuf::new()));
-                        }
-                        format!(
-                            "Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite) or Scenes",
-                            a.name,
-                            a.clips.len(),
-                            a.fw,
-                            a.fh
-                        )
-                    })
-                    .map_err(|e| e.to_string());
+                let r = snap.with(|_, d, c| crate::rigasset::bake(c, d, &name, scale, Some(&p2))).map(|a| {
+                    if let Ok(mut r) = rec.lock() {
+                        *r = Some((10, std::path::PathBuf::new()));
+                    }
+                    format!(
+                        "Saved the Kiln asset '{}' ({} clips, {}x{} px frames): add it in Level (Add > Rig sprite) or Scenes",
+                        a.name,
+                        a.clips.len(),
+                        a.fw,
+                        a.fh
+                    )
+                });
                 let _ = tx.send(r);
                 if let Some(c) = &ctx {
                     c.request_repaint();
@@ -579,18 +576,18 @@ impl Rig2d {
                 return;
             }
             std::thread::spawn(move || {
-                let r = (|| -> Result<String, String> {
+                let r = (|| -> anyhow::Result<String> {
                     let Some(path) = forced.or_else(|| {
                         crate::tabs::fd::Dialog::new().set_title("Export").set_file_name(&file).add_filter("PSD", &["psd"]).save_file()
                     }) else {
-                        return Err(String::new());
+                        return Err(anyhow::anyhow!(""));
                     };
                     pk2.store(false, Relaxed);
                     if let Some(c) = &ctx {
                         c.request_repaint();
                     }
-                    let (bytes, note) = snap.with(|g, d, _| export::psd_layers(g, d)).map_err(|e| e.to_string())?;
-                    std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?;
+                    let (bytes, note) = snap.with(|g, d, _| export::psd_layers(g, d))?;
+                    std::fs::write(&path, &bytes).map_err(|e| anyhow::anyhow!("Write failed: {e}"))?;
                     if let Ok(mut r) = rec.lock() {
                         *r = Some((9, path.clone()));
                     }
@@ -631,7 +628,7 @@ impl Rig2d {
             return;
         }
         std::thread::spawn(move || {
-            let r = (|| -> Result<String, String> {
+            let r = (|| -> anyhow::Result<String> {
                 let Some(path) = forced.or_else(|| {
                     crate::tabs::fd::Dialog::new()
                         .set_title("Export")
@@ -639,22 +636,20 @@ impl Rig2d {
                         .add_filter(ext.to_uppercase(), &[ext])
                         .save_file()
                 }) else {
-                    return Err(String::new());
+                    return Err(anyhow::anyhow!(""));
                 };
                 pk2.store(false, Relaxed);
                 if let Some(c) = &ctx {
                     c.request_repaint();
                 }
-                let (_, bytes, note) = snap
-                    .with(|g, d, c| {
-                        let an = d.anims.iter().find(|x| x.id == aid).cloned();
-                        match kind {
-                            1 | 2 => export::sheet_p(g, c, d, an.as_ref(), scale, kind == 2, Some(&p2)),
-                            k => export::anim_image_with(c, d, an.as_ref(), scale, fmt_of(k).unwrap_or(Format::Gif), &o, Some(&p2)),
-                        }
-                    })
-                    .map_err(|e| e.to_string())?;
-                std::fs::write(&path, &bytes).map_err(|e| format!("Write failed: {e}"))?;
+                let (_, bytes, note) = snap.with(|g, d, c| {
+                    let an = d.anims.iter().find(|x| x.id == aid).cloned();
+                    match kind {
+                        1 | 2 => export::sheet_p(g, c, d, an.as_ref(), scale, kind == 2, Some(&p2)),
+                        k => export::anim_image_with(c, d, an.as_ref(), scale, fmt_of(k).unwrap_or(Format::Gif), &o, Some(&p2)),
+                    }
+                })?;
+                std::fs::write(&path, &bytes).map_err(|e| anyhow::anyhow!("Write failed: {e}"))?;
                 if let Ok(mut r) = rec.lock() {
                     *r = Some((kind, path.clone()));
                 }
@@ -711,8 +706,8 @@ impl Rig2d {
                         crate::tabs::notify(crate::tabs::Level::Success, m.clone());
                         self.status = m;
                     }
-                    Err(e) if e.is_empty() => {}
-                    Err(e) if e.contains("cancelled") => self.status = "Export cancelled".into(),
+                    Err(e) if e.to_string().is_empty() => {}
+                    Err(e) if e.to_string().contains("cancelled") => self.status = "Export cancelled".into(),
                     Err(e) => {
                         let m = format!("Export failed: {e}");
                         crate::tabs::notify(crate::tabs::Level::Error, m.clone());

@@ -102,7 +102,7 @@ impl BuildTab {
             o.text = None;
             if !o.mods.is_empty() {
                 if let Err(e) = modifiers::apply(o, None) {
-                    self.toast(e);
+                    self.toast(format!("{e:#}"));
                 }
             }
         }

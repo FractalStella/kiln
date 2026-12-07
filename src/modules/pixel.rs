@@ -567,9 +567,9 @@ impl Pixel {
                 fd::save_into(
                     || crate::tabs::fd::Dialog::new().set_title("Folder for the sprite sheet (sheet.png + sheet.json)"),
                     move |dir| {
-                        let b = crate::imgfmt::png(sw, sh, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-                        std::fs::write(dir.join("sheet.png"), b).map_err(|e| e.to_string())?;
-                        std::fs::write(dir.join("sheet.json"), json).map_err(|e| e.to_string())?;
+                        let b = crate::imgfmt::png(sw, sh, &px, image::ExtendedColorType::Rgba8)?;
+                        std::fs::write(dir.join("sheet.png"), b)?;
+                        std::fs::write(dir.join("sheet.json"), json)?;
                         Ok(format!("Saved sheet.png and sheet.json to {}", dir.display()))
                     },
                 );

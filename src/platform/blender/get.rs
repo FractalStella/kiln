@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use sha2::{Digest, Sha256};
 use std::{
     io::{Read, Write},
@@ -77,13 +78,13 @@ pub fn installed() -> Option<PathBuf> {
     Some(program_in(&root()?)).filter(|p| p.is_file())
 }
 
-pub fn remove() -> Result<(), String> {
-    let root = root().ok_or("There is no data folder")?;
+pub fn remove() -> anyhow::Result<()> {
+    let root = root().context("There is no data folder")?;
     if job().working() {
-        return Err("Blender is still downloading".into());
+        return Err(anyhow::anyhow!("Blender is still downloading"));
     }
     if root.exists() {
-        std::fs::remove_dir_all(root).map_err(|e| e.to_string())?;
+        std::fs::remove_dir_all(root)?;
     }
     set(Job::Idle);
     super::refresh();
@@ -108,42 +109,42 @@ pub fn start(ctx: eframe::egui::Context) {
         match done {
             Ok(()) => set(Job::Done),
             Err(_) if CANCEL.load(Ordering::Relaxed) => set(Job::Idle),
-            Err(e) => set(Job::Failed(e)),
+            Err(e) => set(Job::Failed(format!("{e:#}"))),
         }
         super::refresh();
         ctx.request_repaint();
     });
 }
 
-fn cancelled() -> Result<(), String> {
-    if CANCEL.load(Ordering::Relaxed) { Err("Cancelled".into()) } else { Ok(()) }
+fn cancelled() -> anyhow::Result<()> {
+    if CANCEL.load(Ordering::Relaxed) { Err(anyhow::anyhow!("Cancelled")) } else { Ok(()) }
 }
 
-fn install(root: &Path, ctx: &eframe::egui::Context) -> Result<(), String> {
-    std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
+fn install(root: &Path, ctx: &eframe::egui::Context) -> anyhow::Result<()> {
+    std::fs::create_dir_all(root)?;
     let archive = root.join(FILE);
     download(&archive, ctx)?;
     set(Job::Unpacking);
     ctx.request_repaint();
     let stage = root.join("unpacking");
     let _ = std::fs::remove_dir_all(&stage);
-    std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&stage)?;
     unpack(&archive, &stage)?;
     cancelled()?;
     let target = root.join(FOLDER);
     let _ = std::fs::remove_dir_all(&target);
-    std::fs::rename(stage.join(FOLDER), &target).map_err(|e| format!("Could not put Blender in place: {e}"))?;
+    std::fs::rename(stage.join(FOLDER), &target).map_err(|e| anyhow::anyhow!("Could not put Blender in place: {e}"))?;
     if super::version(&program_in(root)).is_none() {
         let _ = std::fs::remove_dir_all(&target);
-        return Err("The downloaded Blender does not start on this computer. Use a copy installed by your system instead".into());
+        return Err(anyhow::anyhow!("The downloaded Blender does not start on this computer. Use a copy installed by your system instead"));
     }
     super::forget_choice();
     Ok(())
 }
 
-fn download(to: &Path, ctx: &eframe::egui::Context) -> Result<(), String> {
+fn download(to: &Path, ctx: &eframe::egui::Context) -> anyhow::Result<()> {
     let mut response =
-        ureq::get(URL).header("User-Agent", "kiln").call().map_err(|e| format!("Could not reach download.blender.org: {e}"))?;
+        ureq::get(URL).header("User-Agent", "kiln").call().map_err(|e| anyhow::anyhow!("Could not reach download.blender.org: {e}"))?;
     let total: u64 = response
         .headers()
         .get("content-length")
@@ -151,27 +152,27 @@ fn download(to: &Path, ctx: &eframe::egui::Context) -> Result<(), String> {
         .and_then(|v| v.parse().ok())
         .unwrap_or(DOWNLOAD_MB as u64 * 1_000_000);
     let mut reader = response.body_mut().with_config().limit(2_000_000_000).reader();
-    let mut file = std::fs::File::create(to).map_err(|e| e.to_string())?;
+    let mut file = std::fs::File::create(to)?;
     let (mut digest, mut got, mut buffer) = (Sha256::new(), 0u64, vec![0u8; 1 << 16]);
     loop {
         cancelled()?;
-        let n = reader.read(&mut buffer).map_err(|e| format!("The download stopped: {e}"))?;
+        let n = reader.read(&mut buffer).map_err(|e| anyhow::anyhow!("The download stopped: {e}"))?;
         if n == 0 {
             break;
         }
-        file.write_all(&buffer[..n]).map_err(|e| format!("Could not save the download: {e}"))?;
+        file.write_all(&buffer[..n]).map_err(|e| anyhow::anyhow!("Could not save the download: {e}"))?;
         digest.update(&buffer[..n]);
         got += n as u64;
         THOUSANDTHS.store((got * 1000 / total.max(1)).min(1000) as u32, Ordering::Relaxed);
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
     if crate::util::text::hex_bytes(&digest.finalize()) != SHA256 {
-        return Err("The download does not match Blender's official checksum, so it was thrown away. Try again".into());
+        return Err(anyhow::anyhow!("The download does not match Blender's official checksum, so it was thrown away. Try again"));
     }
     Ok(())
 }
 
-fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
+fn unpack(archive: &Path, into: &Path) -> anyhow::Result<()> {
     if cfg!(windows) {
         return crate::csharp::install::unpack_zip(archive, into);
     }
@@ -181,10 +182,10 @@ fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
         .arg("-C")
         .arg(into)
         .output()
-        .map_err(|e| format!("Unpacking needs the system's tar program: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("Unpacking needs the system's tar program: {e}"))?;
     if ran.status.success() {
         return Ok(());
     }
     let said = String::from_utf8_lossy(&ran.stderr);
-    Err(format!("Could not unpack Blender: {}", said.lines().last().unwrap_or("no message")))
+    Err(anyhow::anyhow!("Could not unpack Blender: {}", said.lines().last().unwrap_or("no message")))
 }

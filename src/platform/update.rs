@@ -1,3 +1,4 @@
+use anyhow::Context as _;
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, AtomicU32, Ordering},
@@ -52,17 +53,15 @@ pub fn check(ctx: &eframe::egui::Context) {
     set(State::Checking);
     let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let r = (|| -> Result<State, String> {
+        let r = (|| -> anyhow::Result<State> {
             let asset = crate::suite::own_asset();
             let v: serde_json::Value = ureq::get(format!("https://api.github.com/repos/{REPO}/releases/latest"))
                 .header("User-Agent", "kiln-updater")
                 .header("Accept", "application/vnd.github+json")
-                .call()
-                .map_err(|e| e.to_string())?
+                .call()?
                 .body_mut()
-                .read_json()
-                .map_err(|e| e.to_string())?;
-            let ver = v["tag_name"].as_str().ok_or("no release found")?.trim_start_matches('v').to_string();
+                .read_json()?;
+            let ver = v["tag_name"].as_str().context("no release found")?.trim_start_matches('v').to_string();
             if !newer(&ver, VERSION) {
                 return Ok(State::UpToDate);
             }
@@ -73,7 +72,7 @@ pub fn check(ctx: &eframe::egui::Context) {
                     .and_then(|x| x["browser_download_url"].as_str())
                     .map(str::to_string)
             };
-            let url = link(&asset).ok_or(format!("release {ver} has no {asset}"))?;
+            let url = link(&asset).with_context(|| format!("release {ver} has no {asset}"))?;
             Ok(State::Available {
                 ver,
                 url,
@@ -81,7 +80,7 @@ pub fn check(ctx: &eframe::egui::Context) {
                 notes: v["body"].as_str().unwrap_or("").chars().take(4000).collect(),
             })
         })();
-        set(r.unwrap_or_else(State::Failed));
+        set(r.unwrap_or_else(|e| State::Failed(format!("{e:#}"))));
         ctx.request_repaint();
     });
 }
@@ -92,15 +91,15 @@ pub fn install(ctx: &eframe::egui::Context) {
     PROGRESS.store(0, Ordering::Relaxed);
     let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let r = (|| -> Result<(), String> {
-            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            let mut resp = ureq::get(&url).header("User-Agent", "kiln-updater").call().map_err(|e| e.to_string())?;
+        let r = (|| -> anyhow::Result<()> {
+            let exe = std::env::current_exe()?;
+            let mut resp = ureq::get(&url).header("User-Agent", "kiln-updater").call()?;
             let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
             let mut body = resp.body_mut().with_config().limit(1 << 30).reader();
             let mut data = Vec::new();
             let mut buf = [0u8; 1 << 16];
             loop {
-                let n = std::io::Read::read(&mut body, &mut buf).map_err(|e| e.to_string())?;
+                let n = std::io::Read::read(&mut body, &mut buf)?;
                 if n == 0 {
                     break;
                 }
@@ -111,14 +110,14 @@ pub fn install(ctx: &eframe::egui::Context) {
                 }
             }
             if data.len() < 1 << 20 {
-                return Err("the download is too small to be Kiln".into());
+                return Err(anyhow::anyhow!("the download is too small to be Kiln"));
             }
             let new = exe.with_extension("new");
-            std::fs::write(&new, &data).map_err(|e| format!("cannot write next to {} ({e})", exe.display()))?;
+            std::fs::write(&new, &data).map_err(|e| anyhow::anyhow!("cannot write next to {} ({e})", exe.display()))?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+                std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))?;
             }
             if let Some(scripts) = &scripts {
                 crate::platform::blender::scripts::fetch(scripts)?;
@@ -127,14 +126,14 @@ pub fn install(ctx: &eframe::egui::Context) {
             {
                 let old = exe.with_extension("old");
                 let _ = std::fs::remove_file(&old);
-                std::fs::rename(&exe, &old).map_err(|e| e.to_string())?;
+                std::fs::rename(&exe, &old)?;
             }
-            std::fs::rename(&new, &exe).map_err(|e| e.to_string())?;
+            std::fs::rename(&new, &exe)?;
             Ok(())
         })();
         set(match r {
             Ok(()) => State::Ready { ver },
-            Err(e) => State::Failed(e),
+            Err(e) => State::Failed(format!("{e:#}")),
         });
         ctx.request_repaint();
     });

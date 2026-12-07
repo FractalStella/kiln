@@ -130,7 +130,7 @@ impl Host for Hosted<'_> {
         }
     }
 
-    fn save(&mut self, file: &Path) -> Result<(), String> {
+    fn save(&mut self, file: &Path) -> anyhow::Result<()> {
         self.with_file(file, |eng, f| eng.save_open_file(f));
         Ok(())
     }

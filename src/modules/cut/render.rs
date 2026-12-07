@@ -1,4 +1,5 @@
 use super::model::*;
+use anyhow::Context as _;
 use rayon::prelude::*;
 
 pub struct Opts {
@@ -177,14 +178,14 @@ impl Doc {
         }
         out
     }
-    pub fn graph(&self, o: &Opts) -> Result<Graph, String> {
+    pub fn graph(&self, o: &Opts) -> anyhow::Result<Graph> {
         let (cw, ch) = (o.w.max(2) / 2 * 2, o.h.max(2) / 2 * 2);
         let fps = self.fps.max(1);
         let fr = fps as f32;
         let px = ch as f32 / 1080.0;
         let runs: Vec<Run> = (0..self.layers() as u8).flat_map(|l| self.runs(l)).collect();
         if runs.is_empty() {
-            return Err("Put at least one clip on a video track first".into());
+            return Err(anyhow::anyhow!("Put at least one clip on a video track first"));
         }
         let total = runs.iter().flatten().map(|&(i, s, _)| s + self.clips[i].len).fold(self.end(), f32::max);
         let (w0, w1) = match o.at {
@@ -232,7 +233,7 @@ impl Doc {
             for (n, &j) in inc.iter().enumerate() {
                 let (i, s, d) = run[j];
                 let c = &self.clips[i];
-                let m = self.media.get(c.media).ok_or("A clip points at a file that is no longer in the bin")?;
+                let m = self.media.get(c.media).context("A clip points at a file that is no longer in the bin")?;
                 let tau = (w0 - s).max(0.0);
                 let full = c.len + ext(j);
                 let l = (if n + 1 == inc.len() { full.min(w1 - s) } else { full } - tau).max(1.0 / fr);
@@ -492,7 +493,7 @@ impl Doc {
         }
         Ok(Graph { inputs, filter: f.join(";"), audio: n_a > 0, masks, dur: total })
     }
-    pub fn export_plan(&self, out: &str, dir: &str) -> Result<(Vec<String>, Vec<MaskJob>), String> {
+    pub fn export_plan(&self, out: &str, dir: &str) -> anyhow::Result<(Vec<String>, Vec<MaskJob>)> {
         let g = self.graph(&Opts { w: self.w, h: self.h, at: None, audio: true, titles: true, raw: None, dir: dir.into() })?;
         let mut args: Vec<String> = ["-y", "-hide_banner", "-loglevel", "error"].map(String::from).to_vec();
         args.extend(g.inputs);
@@ -518,10 +519,10 @@ impl Doc {
         Ok((args, g.masks))
     }
     #[cfg(test)]
-    pub fn ffmpeg_args(&self, out: &str) -> Result<Vec<String>, String> {
+    pub fn ffmpeg_args(&self, out: &str) -> anyhow::Result<Vec<String>> {
         Ok(self.export_plan(out, &mask_dir("export"))?.0)
     }
-    pub fn preview_plan(&self, t: f32, w: u32, raw: Option<(usize, u8)>, dir: &str) -> Result<(Vec<String>, Vec<MaskJob>), String> {
+    pub fn preview_plan(&self, t: f32, w: u32, raw: Option<(usize, u8)>, dir: &str) -> anyhow::Result<(Vec<String>, Vec<MaskJob>)> {
         let h = ((w as f32 * self.h as f32 / self.w.max(1) as f32 / 2.0).round() as u32 * 2).max(2);
         let g = self.graph(&Opts { w, h, at: Some(t), audio: false, titles: false, raw, dir: dir.into() })?;
         let mut args: Vec<String> = ["-v", "error"].map(String::from).to_vec();
@@ -531,7 +532,7 @@ impl Doc {
         );
         Ok((args, g.masks))
     }
-    pub fn play_plan(&self, from: f32, w: u32, h: u32, dir: &str) -> Result<(Vec<String>, Option<Vec<String>>, Vec<MaskJob>), String> {
+    pub fn play_plan(&self, from: f32, w: u32, h: u32, dir: &str) -> anyhow::Result<(Vec<String>, Option<Vec<String>>, Vec<MaskJob>)> {
         let base = |g: &Graph| {
             let mut a: Vec<String> = ["-v", "error"].map(String::from).to_vec();
             a.extend(g.inputs.clone());
@@ -582,19 +583,20 @@ impl Doc {
         });
         Ok((video, sound, g.masks))
     }
-    pub fn write_masks(&self, jobs: &[MaskJob]) -> Result<(), String> {
+    pub fn write_masks(&self, jobs: &[MaskJob]) -> anyhow::Result<()> {
         for j in jobs {
             let Some(c) = self.clips.get(j.clip) else { continue };
             if let Some(d) = std::path::Path::new(&j.path).parent() {
-                std::fs::create_dir_all(d).map_err(|e| format!("Could not make a folder for masks: {e}"))?;
+                std::fs::create_dir_all(d).map_err(|e| anyhow::anyhow!("Could not make a folder for masks: {e}"))?;
             }
             (0..j.n).into_par_iter().try_for_each(|n| {
                 let px = mask_alpha(c, j.t0 + n as f32 / j.fps, j.w, j.h, j.masks);
                 let p = if j.n == 1 { j.path.clone() } else { j.path.replace("%05d", &format!("{n:05}")) };
                 image::GrayImage::from_raw(j.w, j.h, px)
-                    .ok_or("bad mask size".to_string())?
+                    .ok_or("bad mask size".to_string())
+                    .map_err(anyhow::Error::msg)?
                     .save(&p)
-                    .map_err(|e| format!("Could not write a mask picture: {e}"))
+                    .map_err(|e| anyhow::anyhow!("Could not write a mask picture: {e}"))
             })?;
         }
         Ok(())
