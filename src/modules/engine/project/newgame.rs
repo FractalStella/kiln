@@ -175,14 +175,15 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
 /// Takes folders that git already tracks out of the index (the files stay on disk), so ignoring them works for old projects too.
 fn untrack(game: &Path, folders: &[&str]) {
     for folder in folders {
-        let tracked = std::process::Command::new("git")
+        let tracked = crate::quiet_command::quiet_command("git")
             .arg("-C")
             .arg(game)
             .args(["ls-files", "--", folder])
             .output()
             .is_ok_and(|o| !o.stdout.is_empty());
         if tracked {
-            let _ = std::process::Command::new("git").arg("-C").arg(game).args(["rm", "-r", "-q", "--cached", "--", folder]).output();
+            let _ =
+                crate::quiet_command::quiet_command("git").arg("-C").arg(game).args(["rm", "-r", "-q", "--cached", "--", folder]).output();
         }
     }
 }

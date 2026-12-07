@@ -39,7 +39,7 @@ impl LintWorker {
     pub fn start(engine: &Path, project: &Path) -> Result<LintWorker, String> {
         let script: PathBuf = std::env::temp_dir().join(format!("kiln-lint-server-{}.gd", std::process::id()));
         std::fs::write(&script, SERVER_SCRIPT).map_err(|error| format!("Could not write the check script: {error}"))?;
-        let mut child: Child = crate::engine_command::engine_command(engine)
+        let mut child: Child = crate::quiet_command::quiet_command(engine)
             .args(["--headless", "--path"])
             .arg(project)
             .arg("-s")

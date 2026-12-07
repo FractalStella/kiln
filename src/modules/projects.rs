@@ -305,7 +305,7 @@ impl Projects {
         let editor = self.pcfg(&p.path).editor;
         let r = match p.kind {
             _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
-            Kind::Godot => crate::engine_command::engine_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),
+            Kind::Godot => crate::quiet_command::quiet_command("godot").args(["--editor", "--path"]).arg(&p.path).spawn().map(|_| ()),
             _ => {
                 open_url(&p.path.to_string_lossy());
                 Ok(())

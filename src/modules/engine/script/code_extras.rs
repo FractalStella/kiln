@@ -54,6 +54,7 @@ impl Engine {
         let template: String = self.xf.x.ep.prefs.external_editor.trim().to_string();
         let Some((program, args)) = external_command(&template, file, line) else { return false };
         let found = super::ide_pick::find_program(&program).unwrap_or_else(|| PathBuf::from(&program));
+        // Not quiet_command: the editor may be a terminal program that needs its console.
         match std::process::Command::new(&found).args(args).spawn() {
             Ok(mut child) => {
                 std::thread::spawn(move || {

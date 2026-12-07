@@ -5,7 +5,7 @@ fn resaved_by_the_engine(folder: &Path, text: &str) -> String {
     std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
     std::fs::write(folder.join("in.cfg"), text).unwrap();
     std::fs::write(folder.join("resave.gd"), "extends SceneTree\nfunc _initialize():\n\tvar file := ConfigFile.new()\n\tif file.load(\"res://in.cfg\") != OK:\n\t\tquit(1)\n\t\treturn\n\tfile.save(\"res://out.cfg\")\n\tquit()\n").unwrap();
-    let status = crate::engine_command::engine_command(engine)
+    let status = crate::quiet_command::quiet_command(engine)
         .arg("--headless")
         .arg("--path")
         .arg(folder)

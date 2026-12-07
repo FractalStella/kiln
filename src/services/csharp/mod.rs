@@ -85,7 +85,7 @@ impl Setup {
     }
 
     pub fn command(&self) -> std::process::Command {
-        let mut c = crate::engine_command::engine_command(self.dotnet_binary());
+        let mut c = crate::quiet_command::quiet_command(self.dotnet_binary());
         c.envs(self.env());
         c
     }

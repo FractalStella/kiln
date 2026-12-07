@@ -505,7 +505,7 @@ fn e2e_ref_out_and_operator_overloads_run_in_the_engine() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
     std::fs::write(folder.join("check.gd"), &made).unwrap();
-    let out = crate::engine_command::engine_command(&engine)
+    let out = crate::quiet_command::quiet_command(&engine)
         .args(["--headless", "--path"])
         .arg(&folder)
         .args(["--script", "res://check.gd"])

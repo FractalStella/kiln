@@ -1369,13 +1369,13 @@ impl Engine {
         let hits: Vec<&'static str> = if self.xf.x.rebinding.is_some() { vec![] } else { keymap::pressed(&self.xf.x.settings, ctx) };
         if game_focus {
             if hits.contains(&"stop") {
-                self.engine_command("stop", acts);
+                self.quiet_command("stop", acts);
             }
             return;
         }
         if self.playing {
             if hits.contains(&"stop") || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                self.engine_command("stop", acts);
+                self.quiet_command("stop", acts);
                 return;
             }
             for id in hits.iter().filter(|id| {
@@ -1384,7 +1384,7 @@ impl Engine {
                     "settings" | "maximize" | "drawer" | "focus_mode" | "screen_2d" | "screen_3d" | "screen_script" | "screen_game"
                 )
             }) {
-                self.engine_command(id, acts);
+                self.quiet_command(id, acts);
             }
             return;
         }
@@ -1415,7 +1415,7 @@ impl Engine {
         let _ = (ctrl, shift);
         for id in hits {
             if id != "stop" {
-                self.engine_command(id, acts);
+                self.quiet_command(id, acts);
             }
         }
     }

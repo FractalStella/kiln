@@ -160,7 +160,7 @@ pub fn self_signed(dir: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf
         return Ok((cert, key));
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let status = std::process::Command::new("openssl")
+    let status = crate::quiet_command::quiet_command("openssl")
         .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825", "-subj", "/CN=Kiln test server", "-keyout"])
         .arg(&key)
         .arg("-out")

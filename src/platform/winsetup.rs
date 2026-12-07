@@ -65,24 +65,14 @@ pub fn registry_values(p: &Places, version: &str, bytes: u64) -> Vec<[String; 3]
 }
 
 fn run(program: &str, args: &[&str]) -> Result<(), String> {
-    let mut c = std::process::Command::new(program);
+    let mut c = crate::quiet_command::quiet_command(program);
     c.args(args);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
     let out = c.output().map_err(|e| format!("{program}: {e}"))?;
     if out.status.success() { Ok(()) } else { Err(format!("{program} failed: {}", String::from_utf8_lossy(&out.stderr).trim())) }
 }
 pub fn special_folder(kind: &str) -> Option<PathBuf> {
-    let mut c = std::process::Command::new("powershell");
+    let mut c = crate::quiet_command::quiet_command("powershell");
     c.args(["-NoProfile", "-NonInteractive", "-Command", &format!("[Environment]::GetFolderPath('{kind}')")]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
     let out = c.output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (!text.is_empty()).then(|| PathBuf::from(text))
@@ -131,7 +121,7 @@ pub fn uninstall() -> Result<(), String> {
     }
     let _ = run("reg", &["delete", KEY, "/f"]);
     let command = format!("ping 127.0.0.1 -n 3 >nul & del /f /q \"{}\" & rmdir \"{}\"", p.program.display(), p.folder.display());
-    std::process::Command::new("cmd").args(["/C", &command]).spawn().map_err(|e| e.to_string())?;
+    crate::quiet_command::quiet_command("cmd").args(["/C", &command]).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -165,7 +155,7 @@ pub fn handle(what: Asked, version: &str) -> bool {
                         );
                     }
                     if confirm("Kiln is installed", "Open Kiln now?") {
-                        let _ = std::process::Command::new(program).spawn();
+                        let _ = crate::quiet_command::quiet_command(program).spawn();
                     }
                 }
                 Err(e) => say("Kiln could not be installed", &e),

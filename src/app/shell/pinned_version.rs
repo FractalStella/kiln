@@ -116,7 +116,10 @@ pub(super) fn run_old_kiln(data: &std::path::Path, version: &str, project: &crat
     }
     ws.current = Some(project.folder.clone());
     ws.save(&own)?;
-    std::process::Command::new(&exe).env("KILN_DATA_DIR", &own).spawn().map_err(|e| format!("Kiln {version} would not start ({e})"))?;
+    crate::quiet_command::quiet_command(&exe)
+        .env("KILN_DATA_DIR", &own)
+        .spawn()
+        .map_err(|e| format!("Kiln {version} would not start ({e})"))?;
     Ok(())
 }
 

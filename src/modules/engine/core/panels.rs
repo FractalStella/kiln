@@ -5,11 +5,11 @@ use eframe::egui::{Rect, Stroke, pos2, vec2};
 pub(super) fn open_path(p: &Path) {
     let s = p.to_string_lossy().to_string();
     let _ = if cfg!(windows) {
-        crate::engine_command::engine_command("explorer").arg(&s).spawn()
+        crate::quiet_command::quiet_command("explorer").arg(&s).spawn()
     } else if cfg!(target_os = "macos") {
-        crate::engine_command::engine_command("open").arg(&s).spawn()
+        crate::quiet_command::quiet_command("open").arg(&s).spawn()
     } else {
-        crate::engine_command::engine_command("xdg-open").arg(&s).spawn()
+        crate::quiet_command::quiet_command("xdg-open").arg(&s).spawn()
     };
 }
 

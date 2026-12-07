@@ -93,7 +93,7 @@ pub(super) fn build(
         target.display()
     ));
     crate::tabs::projects::net::run(
-        crate::engine_command::engine_command(crate::tabs::projects::core::godot_tool_for(path))
+        crate::quiet_command::quiet_command(crate::tabs::projects::core::godot_tool_for(path))
             .args(["--headless", "--path"])
             .arg(path)
             .args([export_args(debug, pack), p.name.as_str()])
@@ -149,7 +149,7 @@ pub(super) fn tool_version() -> Option<String> {
     if let Some((_, v)) = KNOWN.lock().ok().and_then(|k| k.clone()).filter(|k| k.0 == tool) {
         return Some(v);
     }
-    let o = crate::engine_command::engine_command(&tool).arg("--version").output().ok()?;
+    let o = crate::quiet_command::quiet_command(&tool).arg("--version").output().ok()?;
     let version = template_version(&String::from_utf8_lossy(&o.stdout))?;
     if let Ok(mut k) = KNOWN.lock() {
         *k = Some((tool, version.clone()));

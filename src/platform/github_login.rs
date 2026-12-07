@@ -84,7 +84,7 @@ fn check(token: String, state: &mut State, ctx: &egui::Context) {
 }
 
 fn from_command_line() -> Option<String> {
-    let out = crate::engine_command::engine_command("gh").args(["auth", "token"]).output().ok().filter(|o| o.status.success())?;
+    let out = crate::quiet_command::quiet_command("gh").args(["auth", "token"]).output().ok().filter(|o| o.status.success())?;
     Some(String::from_utf8_lossy(&out.stdout).trim().to_string()).filter(|t| !t.is_empty())
 }
 

@@ -13,7 +13,7 @@ pub(super) fn java_home() -> Option<PathBuf> {
     if let Some(home) = std::env::var_os("JAVA_HOME").map(PathBuf::from).filter(|p| p.join("bin").is_dir()) {
         return Some(home);
     }
-    let out = std::process::Command::new("java").args(["-XshowSettings:properties", "-version"]).output().ok()?;
+    let out = crate::quiet_command::quiet_command("java").args(["-XshowSettings:properties", "-version"]).output().ok()?;
     let text = String::from_utf8_lossy(&out.stderr).to_string() + &String::from_utf8_lossy(&out.stdout);
     text.lines().find_map(|l| l.trim().strip_prefix("java.home = ")).map(PathBuf::from).filter(|p| p.is_dir())
 }
@@ -120,7 +120,7 @@ fn install(log: &mpsc::Sender<String>) -> Result<PathBuf, String> {
     }
     let manager = sdkmanager(&sdk);
     let _ = log.send("Accepting the Android SDK licences you agreed to".into());
-    let mut child = std::process::Command::new(&manager)
+    let mut child = crate::quiet_command::quiet_command(&manager)
         .arg(format!("--sdk_root={}", sdk.display()))
         .arg("--licenses")
         .stdin(std::process::Stdio::piped())
@@ -135,7 +135,7 @@ fn install(log: &mpsc::Sender<String>) -> Result<PathBuf, String> {
     let _ = child.wait();
     for package in PACKAGES {
         let _ = log.send(format!("Installing {package}"));
-        let ok = std::process::Command::new(&manager)
+        let ok = crate::quiet_command::quiet_command(&manager)
             .arg(format!("--sdk_root={}", sdk.display()))
             .arg(package)
             .output()

@@ -809,7 +809,7 @@ pub(super) fn page_picture(url: &str, width: u32, height: u32, target: &Path) ->
         ),
     ];
     for (program, args) in tries {
-        if std::process::Command::new(program).args(&args).output().is_ok() && target.is_file() {
+        if crate::quiet_command::quiet_command(program).args(&args).output().is_ok() && target.is_file() {
             return Ok(());
         }
     }
@@ -1228,7 +1228,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     } else {
                         "xdg-open"
                     };
-                    let _ = crate::engine_command::engine_command(program).arg(&out).spawn();
+                    let _ = crate::quiet_command::quiet_command(program).arg(&out).spawn();
                 }
                 if st.preview.is_none() {
                     if theme::quiet_button(ui, "Test in the browser", "Starts a small local web server for the export and opens it")
@@ -1244,7 +1244,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                                 } else {
                                     "xdg-open"
                                 };
-                                let _ = crate::engine_command::engine_command(program).arg(&url).spawn();
+                                let _ = crate::quiet_command::quiet_command(program).arg(&url).spawn();
                                 st.msg = format!("Serving {} at {url}", out.display());
                                 st.preview = Some(p);
                             }

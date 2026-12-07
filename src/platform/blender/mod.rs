@@ -108,7 +108,7 @@ pub fn program() -> PathBuf {
 }
 
 pub fn version(program: &Path) -> Option<String> {
-    let ran = crate::engine_command::engine_command(program).arg("--version").output().ok()?;
+    let ran = crate::quiet_command::quiet_command(program).arg("--version").output().ok()?;
     String::from_utf8_lossy(&ran.stdout).lines().find(|l| l.starts_with("Blender ")).map(|l| l.trim().to_string())
 }
 
@@ -169,7 +169,7 @@ fn run_here(
     use std::io::BufRead;
     let log = folder.join("blender_errors.txt");
     let errors = std::fs::File::create(&log).map_err(|e| e.to_string())?;
-    let mut command = crate::engine_command::engine_command(program);
+    let mut command = crate::quiet_command::quiet_command(program);
     command.args(["-b", "--factory-startup", "--python-exit-code", "1", "--python"]).arg(script).arg("--").arg(folder).args(args);
     command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(errors);
     let mut child = command.spawn().map_err(|e| format!("Blender did not start: {e}"))?;

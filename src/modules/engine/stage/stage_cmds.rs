@@ -161,7 +161,7 @@ impl Engine {
                 "views:snap" => self.xf.x.arrange.snap_open = true,
                 other => {
                     if let Some(command) = other.strip_prefix("key:") {
-                        self.engine_command(command, acts);
+                        self.quiet_command(command, acts);
                     }
                     if let Some(panel) = other.strip_prefix("panel:") {
                         self.xf.station = forge::Station::Stage;

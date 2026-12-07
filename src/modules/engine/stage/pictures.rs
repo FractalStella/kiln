@@ -62,7 +62,7 @@ pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> Result<usize, String
     std::fs::write(&script, WEBP).map_err(|e| e.to_string())?;
     let lines: Vec<String> = files.iter().map(|f| format!("{}\t{}", f.display(), f.with_extension("webp").display())).collect();
     std::fs::write(&list, lines.join("\n")).map_err(|e| e.to_string())?;
-    let out = crate::engine_command::engine_command(&engine)
+    let out = crate::quiet_command::quiet_command(&engine)
         .args(["--headless", "-s"])
         .arg(&script)
         .arg("--")

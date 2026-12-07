@@ -160,7 +160,7 @@ fn offset() -> i64 {
     *O.get_or_init(|| {
         #[cfg(unix)]
         {
-            if let Some(s) = crate::engine_command::engine_command("date")
+            if let Some(s) = crate::quiet_command::quiet_command("date")
                 .arg("+%z")
                 .output()
                 .ok()

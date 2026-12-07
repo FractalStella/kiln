@@ -119,11 +119,11 @@ pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String
     std::thread::spawn(move || {
         let _working = crate::tabs::working(format!("Task: {name}"));
         let mut shell = if cfg!(windows) {
-            let mut c = crate::engine_command::engine_command("cmd");
+            let mut c = crate::quiet_command::quiet_command("cmd");
             c.args(["/C", &command]);
             c
         } else {
-            let mut c = crate::engine_command::engine_command("sh");
+            let mut c = crate::quiet_command::quiet_command("sh");
             c.args(["-c", &command]);
             c
         };

@@ -233,7 +233,7 @@ fn program_path(program: &str, search: Option<std::ffi::OsString>, windows: bool
 pub fn open_with(editor: &str, path: &Path) -> Result<(), String> {
     let mut parts = editor.split_whitespace();
     let prog = parts.next().ok_or("No editor set for this project")?;
-    crate::engine_command::engine_command(program_path(prog, std::env::var_os("PATH"), cfg!(windows)))
+    crate::quiet_command::quiet_command(program_path(prog, std::env::var_os("PATH"), cfg!(windows)))
         .args(parts)
         .arg(path)
         .spawn()

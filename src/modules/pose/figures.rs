@@ -1043,7 +1043,7 @@ pub(super) fn import_figure(p: &std::path::Path) -> Result<(Rig, u64), String> {
         let out = std::env::temp_dir().join(format!("kiln_figure_{}.glb", std::process::id()));
         let program = crate::platform::blender::find().ok_or(crate::platform::blender::MISSING)?;
         let script = crate::platform::blender::script("kiln_figure.py").ok_or("Kiln's Blender script is missing. Install Kiln again")?;
-        let mut cmd = crate::engine_command::engine_command(program);
+        let mut cmd = crate::quiet_command::quiet_command(program);
         cmd.args(["-b", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python"]);
         cmd.arg(script).arg("--").arg(p).arg(&out);
         let ran = cmd.output().map_err(|e| format!("Blender did not start: {e}"))?;

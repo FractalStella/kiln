@@ -31,7 +31,7 @@ pub(super) fn check_script_files(bin: &Path, root: &Path, files: &[PathBuf]) -> 
                 .map(|file| {
                     scope.spawn(move || {
                         let rel = format!("res://{}", file.strip_prefix(root).unwrap_or(file).to_string_lossy().replace('\\', "/"));
-                        crate::engine_command::engine_command(bin)
+                        crate::quiet_command::quiet_command(bin)
                             .args(["--headless", "--path"])
                             .arg(root)
                             .args(["--check-only", "--script", &rel])

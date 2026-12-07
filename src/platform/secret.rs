@@ -86,7 +86,7 @@ mod system {
 mod system {
     use std::{io::Write, process::Stdio};
     fn tool() -> std::process::Command {
-        crate::engine_command::engine_command("secret-tool")
+        crate::quiet_command::quiet_command("secret-tool")
     }
     pub fn store(name: &str, value: &str) -> Option<String> {
         let mut child = tool()

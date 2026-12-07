@@ -121,7 +121,7 @@ pub fn pressed(settings: &settings::Settings, ctx: &egui::Context) -> Vec<&'stat
 }
 
 impl Engine {
-    pub(super) fn engine_command(&mut self, id: &str, acts: &mut Vec<Act>) {
+    pub(super) fn quiet_command(&mut self, id: &str, acts: &mut Vec<Act>) {
         let in_scene: bool = self.center == 0 && self.scene.is_some();
         let targets: Vec<String> = self.arrange_targets();
         let parent: String = if self.sel.is_empty() { ".".into() } else { self.sel.clone() };

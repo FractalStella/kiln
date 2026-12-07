@@ -110,7 +110,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
     if !force && project.join(".godot").join("global_script_class_cache.cfg").is_file() {
         return Ok(());
     }
-    let mut st = crate::engine_command::engine_command(bin)
+    let mut st = crate::quiet_command::quiet_command(bin)
         .args(["--headless", "--path"])
         .arg(project)
         .arg("--import")
@@ -120,7 +120,7 @@ pub fn import_project(bin: &Path, project: &Path, force: bool) -> Result<(), Str
         .map_err(|e| format!("Could not start the engine: {e}"))?;
     if !st.success() {
         std::thread::sleep(std::time::Duration::from_millis(600));
-        st = crate::engine_command::engine_command(bin)
+        st = crate::quiet_command::quiet_command(bin)
             .args(["--headless", "--path"])
             .arg(project)
             .arg("--import")
@@ -369,7 +369,7 @@ impl Host {
             shm_path()
         };
         let _ = std::fs::remove_file(&shm);
-        let mut cmd = crate::engine_command::engine_command(bin);
+        let mut cmd = crate::quiet_command::quiet_command(bin);
         if let Some(p) = debug_port {
             cmd.args(["--remote-debug", &format!("tcp://127.0.0.1:{p}")]);
         }
@@ -765,7 +765,7 @@ pub fn display_hz() -> u32 {
         if let Some(v) = std::env::var("KILN_GAME_HZ").ok().and_then(|v| v.parse::<u32>().ok()) {
             return v.clamp(15, 360);
         }
-        let out = crate::engine_command::engine_command("hyprctl").args(["monitors", "-j"]).output().ok().filter(|o| o.status.success());
+        let out = crate::quiet_command::quiet_command("hyprctl").args(["monitors", "-j"]).output().ok().filter(|o| o.status.success());
         let parsed: Option<u32> = out.and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok()).and_then(|v| {
             let list = v.as_array()?;
             let m = list.iter().find(|m| m["focused"].as_bool() == Some(true)).or(list.first())?;

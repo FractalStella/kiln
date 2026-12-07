@@ -555,7 +555,7 @@ impl BuildTab {
             return;
         }
         let scene_res = format!("{res}/{base}_play.tscn");
-        match crate::engine_command::engine_command(&exe)
+        match crate::quiet_command::quiet_command(&exe)
             .arg("--path")
             .arg(&root)
             .arg(&scene_res)

@@ -146,7 +146,7 @@ pub fn request_relaunch() {
 pub fn relaunch_if_requested() {
     if RELAUNCH.load(Ordering::Relaxed) {
         if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).spawn();
+            let _ = crate::quiet_command::quiet_command(exe).spawn();
         }
     }
 }

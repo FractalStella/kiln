@@ -1,6 +1,7 @@
+// Starts a program without flashing a console window on Windows (CREATE_NO_WINDOW).
 use std::{ffi::OsStr, process::Command};
 
-pub fn engine_command(program: impl AsRef<OsStr>) -> Command {
+pub fn quiet_command(program: impl AsRef<OsStr>) -> Command {
     #[allow(unused_mut)]
     let mut command: Command = Command::new(program);
     #[cfg(windows)]

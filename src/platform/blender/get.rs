@@ -175,7 +175,7 @@ fn unpack(archive: &Path, into: &Path) -> Result<(), String> {
     if cfg!(windows) {
         return crate::csharp::install::unpack_zip(archive, into);
     }
-    let ran = crate::engine_command::engine_command("tar")
+    let ran = crate::quiet_command::quiet_command("tar")
         .arg("-xJf")
         .arg(archive)
         .arg("-C")

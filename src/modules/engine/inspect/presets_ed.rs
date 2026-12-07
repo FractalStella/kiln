@@ -326,7 +326,7 @@ pub(super) fn make_release_key(target: &Path, alias: &str, password: &str, who: 
         .filter(|p| p.is_file())
         .unwrap_or_else(|| PathBuf::from("keytool"));
     let name = who.replace([',', '=', '"', '\\'], " ");
-    let out = crate::engine_command::engine_command(keytool)
+    let out = crate::quiet_command::quiet_command(keytool)
         .args(["-genkeypair", "-keystore"])
         .arg(target)
         .args(["-alias", alias, "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-storepass", password, "-keypass", password])

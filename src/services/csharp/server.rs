@@ -624,7 +624,7 @@ impl Server {
                 ok
             };
             tell(Start::State(State::Starting));
-            let mut command = crate::engine_command::engine_command(&program);
+            let mut command = crate::quiet_command::quiet_command(&program);
             command.current_dir(&folder).args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
             let mut child = match command.spawn() {
                 Ok(c) => c,
