@@ -32,7 +32,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
 | rayon | 1.12 | MIT/Apache-2.0 | parallel processing | runs work on several cores |
 | regex | 1.13 | MIT/Apache-2.0 | regular expressions | find and replace in the code editor; matching engine messages |
-| resvg | 0.45 | Apache-2.0/MIT | SVG renderer | draws SVG pictures in Vector and Forge (picture support only, no text) |
+| resvg | 0.45 | Apache-2.0/MIT | SVG renderer and parser | draws SVG pictures in Vector and Forge; reads SVG files into Vector (its text feature adds fontdb, rustybuzz and three unicode crates, all MIT/Apache) |
 | rfd | 0.17 | MIT | native file dialogs | native file dialogs |
 | roxmltree | 0.20 | MIT/Apache-2.0 | XML reader | reading Word files (Scribe) and XLIFF translations (Forge) |
 | rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |

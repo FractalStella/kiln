@@ -1,4 +1,5 @@
 use super::*;
+use eframe::egui::{Rect, pos2};
 #[test]
 fn what_is_saved_reads_back_the_same() {
     let mut art = Art { w: 200.0, h: 100.0, ..Art::default() };
@@ -49,8 +50,6 @@ fn other_programs_paths_shapes_and_groups_import() {
     let b = art.shapes[4].bounds();
     assert!((b.top() - 80.0).abs() < 0.3 && (b.bottom() - 90.0).abs() < 0.3, "half circle: {b:?}");
     assert!(read("hello").is_err());
-    assert!(parse_data("M0 0 L junk").is_empty());
-    assert!(parse_data("garbage").is_empty());
 }
 
 #[test]

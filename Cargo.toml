@@ -51,8 +51,8 @@ time = "0.3"
 gif = "0.13"
 png = "0.18"
 roxmltree = "0.20"
-# SVG pictures (Vector, Forge); text needs fonts, so the text feature stays off.
-resvg = { version = "0.45", default-features = false, features = ["raster-images"] }
+# SVG pictures (Vector, Forge) and Vector's SVG import; "text" lets Vector import SVG text as editable text.
+resvg = { version = "0.45", default-features = false, features = ["raster-images", "text"] }
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }
 glam = "0.34.1"
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_materials_emissive_strength", "extras", "names"] }
