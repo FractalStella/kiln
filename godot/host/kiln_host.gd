@@ -60,19 +60,19 @@ func _initialize():
 	view.handle_input_locally = true
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	_apply_project_render_settings()
-	if OS.get_environment("KILN_GAME") == "" and OS.get_environment("KILN_NO_TOOL") == "" and has_method("kiln_set_editor_hint"):
+	if OS.get_environment("KILN_GAME") == "" and OS.get_environment("KILN_NO_TOOL") == "" and _has_tool("set_editor_hint"):
 		tool_mode = true
 		# Engine code now believes the full editor exists: calls to EditorNode, EditorSettings, EditorHelp or EditorUndoRedoManager crash. editor_guard.patch guards the known ones; after an engine update search the engine for new ones.
-		kiln_set_editor_hint(true)
+		_tool("set_editor_hint", [true])
 	if OS.get_environment("KILN_GAME") == "":
 		# The text saver opens the .tscn for writing, then reads it for its uid: save-and-swap keeps the old file there.
 		OS.set_use_file_access_save_and_swap(true)
-	if has_method("kiln_load_uid_cache"):
-		# Without the editor, ResourceSaver has no uid callback and scenes were saved without uid= (27 of 28 scenes changed on open + save): scene_tree.patch binds this.
-		kiln_load_uid_cache()
+	if _has_tool("load_uid_cache"):
+		# Without the editor, ResourceSaver has no uid callback and scenes were saved without uid= (27 of 28 scenes changed on open + save): KilnTools binds this.
+		_tool("load_uid_cache")
 	# With the editor flag on, saving a scene with an unknown class deletes its data unless missing classes are kept. Never call Object.property_can_revert on scene nodes from here: it crashed the engine.
-	if has_method("kiln_keep_missing_classes"):
-		call("kiln_keep_missing_classes")
+	if _has_tool("keep_missing_classes"):
+		_tool("keep_missing_classes")
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.add_child(view)
 	_strip_autoloads()
@@ -636,8 +636,8 @@ func _tree(n: Node) -> Dictionary:
 	if n.unique_name_in_owner:
 		d["u"] = true
 	var notes: Array = _renderer_notes(n)
-	if has_method("kiln_configuration_warnings"):
-		notes.append_array(Array(kiln_configuration_warnings(n)))
+	if _has_tool("configuration_warnings"):
+		notes.append_array(Array(_tool("configuration_warnings", [n])))
 	if notes.size() > 0:
 		d["w"] = notes
 	var editable: bool = n != scene and n.scene_file_path != "" and scene.is_editable_instance(n)
@@ -1242,7 +1242,7 @@ func _vs_graph(kind: int) -> Dictionary:
 	for id in vs_res.get_node_list(kind):
 		var node = vs_res.get_node(kind, id)
 		var at: Vector2 = vs_res.get_node_position(kind, id)
-		var info: Dictionary = call("kiln_shader_node_info", node)
+		var info: Dictionary = _tool("shader_node_info", [node])
 		var inputs := []
 		var number := 0
 		for port in info.get("inputs", []):
@@ -1650,12 +1650,12 @@ func _api_add(a):
 	return _ok({"path": _path(n)})
 
 func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
-	var off: bool = has_method("kiln_set_scripting")
+	var off: bool = _has_tool("set_scripting")
 	if off:
-		call("kiln_set_scripting", false)
+		_tool("set_scripting", [false])
 	var n: Node = ps.instantiate(state) if state >= 0 else ps.instantiate()
 	if off:
-		call("kiln_set_scripting", true)
+		_tool("set_scripting", [true])
 	return n
 
 func _scene_uses(path: String, target: String, depth: int) -> bool:
@@ -4371,10 +4371,27 @@ func _lint_tool() -> Object:
 		_kiln_lint = ClassDB.instantiate("KilnLint")
 	return _kiln_lint
 
+var _kiln_tools: Object = null
+
+# Engine internals from Kiln's KilnTools class (godot/patches/kiln/kiln_tools.h). Engines built before
+# it had the same calls on SceneTree as kiln_<name>: remove that fallback once those engines are gone.
+func _has_tool(method: String) -> bool:
+	if _kiln_tools == null and ClassDB.class_exists("KilnTools"):
+		_kiln_tools = ClassDB.instantiate("KilnTools")
+	return (_kiln_tools != null and _kiln_tools.has_method(method)) or has_method("kiln_" + method)
+
+func _tool(method: String, args: Array = []):
+	if not _has_tool(method):
+		return null
+	if _kiln_tools != null and _kiln_tools.has_method(method):
+		return _kiln_tools.callv(method, args)
+	return callv("kiln_" + method, args)
+
 func _api_lint(a):
 	var tool := _lint_tool()
 	if tool != null:
 		return _ok({"diags": tool.call("validate", str(a[0]), str(a[1]))})
+	# Engines built before KilnLint only had this; remove with the other kiln_<name> fallbacks.
 	if has_method("kiln_validate_script"):
 		return _ok({"diags": kiln_validate_script(str(a[0]), str(a[1]))})
 	return _err("This engine build cannot check scripts. Run the installer again.")
@@ -5163,10 +5180,10 @@ var tool_nodes: Array = []
 var tool_tick: int = 0
 
 func _set_tool_mode(on: bool):
-	if on == tool_mode or not has_method("kiln_set_editor_hint"):
+	if on == tool_mode or not _has_tool("set_editor_hint"):
 		return
 	tool_mode = on
-	kiln_set_editor_hint(on)
+	_tool("set_editor_hint", [on])
 	tool_nodes.clear()
 
 func _scan_tool_nodes():
@@ -5474,14 +5491,14 @@ func _api_bake(a):
 		return _err("Save the scene first")
 	var stem: String = scene_path.get_basename() + "_" + str(n.name).to_snake_case()
 	if n is OccluderInstance3D:
-		var result: int = call("kiln_bake_occluder", n, scene, stem + ".occluder.tres")
+		var result: int = _tool("bake_occluder", [n, scene, stem + ".occluder.tres"])
 		if result != 0:
 			return _err(["", "No scene root", "No meshes to bake from", "Could not save the occluder", "No meshes to bake from", "Occlusion needs a scene saved in the project", "The bake mask hides every mesh"][clampi(result, 0, 6)])
 		dirty = true
 		return _ok({"msg": "Occluder baked"})
 	if n is LightmapGI:
 		# ResourceLoader::import is only set by the editor, so lightmap.patch saves the baked layers as a .atlas.res Texture2DArray instead of importing them.
-		var outcome: int = call("kiln_bake_lightmap", n, scene, stem + ".lmbake")
+		var outcome: int = _tool("bake_lightmap", [n, scene, stem + ".lmbake"])
 		if outcome != 0:
 			return _err("The lightmap bake stopped with code " + str(outcome) + ". Meshes need a second UV set (import with static lightmaps) and Light baking set to Static.")
 		dirty = true

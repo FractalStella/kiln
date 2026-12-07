@@ -27,7 +27,7 @@ See [[Ember]]. The engine tab gained script editing with highlighting, IntelliSe
 
 ## Build the engine (Linux)
 `python3 -m venv ~/Projects/base/godot-venv && ~/Projects/base/godot-venv/bin/pip install scons`, copy `godot/patches/kiln` into godot-src/platform/linuxbsd/, apply linuxbsd.patch, then
-`scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j10` (nice it). `./install.sh` copies bin/godot.linuxbsd.editor.x86_64 to data_dir/engine/kiln-godot. Patches (apply all three with `git apply`): `godot/patches/linuxbsd.patch`, `godot/patches/rd.patch`, `godot/patches/scene_tree.patch` (adds `SceneTree::kiln_cancel_quit()` so a game calling `get_tree().quit()` ends the play session instead of the engine, and `kiln_set_scripting(bool)` so scenes opened for editing do not run the game's scripts).
+`scons platform=linuxbsd target=editor x11=no wayland=no module_mono_enabled=no debug_symbols=no -j10` (nice it). `./install.sh` copies bin/godot.linuxbsd.editor.x86_64 to data_dir/engine/kiln-godot. Patches: see godot/patches/README.md (what each one does and why, and the order tools/build_engine.sh applies them).
 ## Gotchas
 - `pkill -f scons` inside a Bash call kills the call itself: use `pgrep -f 'godot-venv/bin/sco[n]s'`.
 - Windows host is cross-built (`tools/build_engine_windows.sh`); macOS was dropped by the owner. The main engine is GDScript only (module_mono_enabled=no); C# uses the separate .NET engine pack (`tools/package_csharp.sh`), swapped in when a project needs it.
