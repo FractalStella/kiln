@@ -46,7 +46,7 @@ Two layers only.
 - Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
 - Undo has two kinds: a tab with `shell_undo() == true` uses the shell's snapshots (`undo_entries` / `undo_restore`); the others keep their own history and answer `undo_step`.
 - The engine (`src/modules/engine.rs`, `src/modules/engine/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `engine/patches/`, rebuilt with tools/build_engine.sh.
-- Adding a module touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`; plus its note in docs/vault/Modules/. (Too many: the redo should make a module register in one place.)
+- Adding a module touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
 - `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`); the 2D rig runtime (`crate::doc`, `crate::model`, `crate::rig`) lives in `modules/rig2d/`.
 
 | `src/` folder | Holds |

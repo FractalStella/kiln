@@ -31,8 +31,8 @@ tools/install.sh
 ## Working on Kiln (people and AI assistants)
 1. `CLAUDE.md`: the working rules of this repository.
 2. `docs/status/`: what is open: `tasks.md` (next work, in order), `broken.md`, `untested.md`, `questions.md`.
-3. The guides: `docs/coding.md` (how code is written), `docs/architecture.md` (where code goes, and every folder), `docs/design.md` (how the interface looks and behaves), `docs/testing.md` (test commands), `docs/tools.md` (scripts).
-4. Before editing a module, read its note in `docs/vault/Modules/<Name>.md`.
+3. `docs/README.md` lists every document. The guides: `docs/coding.md` (how code is written), `docs/architecture.md` (where code goes, and every folder), `docs/design.md` (how the interface looks and behaves), `docs/testing.md` (test commands), `docs/tools.md` (scripts).
+4. Before editing a module, read its note in `docs/modules/<Name>.md`.
 
 If a document contradicts the code, the code is right: fix the document.
 

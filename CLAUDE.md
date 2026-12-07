@@ -19,7 +19,7 @@ Rules:
 - Before building anything, check whether Kiln already has it. Never duplicate.
 - Get the user's explicit approval before adding any external dependency (a crate, a program, a download or a service), and add it to docs/dependencies.md.
 - Never commit generated files: generate them at build time (the build script in build/ writes to OUT_DIR).
-- Before editing a module, check docs/vault/Modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
+- Before editing a module, check docs/modules/<Name>.md. If a doc contradicts the code, the code is right: fix the doc.
 - Tests live in tests/unit/, never inline in src/.
 - After each change: a commit message that says what changed and why; update the status files and the module note.
 - Tests: run only the tests for what you changed (tests/unit/ mirrors src/); CI runs the whole suite on every pull request to master. Until the test split in docs/status/tasks.md is done, compile only. Commands for a single test: docs/testing.md.
