@@ -12,10 +12,10 @@ index 71316b7..eb08e42 100644
      common_win += ["gl_manager_windows_angle.cpp"]
  
 diff --git a/platform/windows/godot_windows.cpp b/platform/windows/godot_windows.cpp
-index 0acfb06..3d12262 100644
+index 0acfb06..709e4a5 100644
 --- a/platform/windows/godot_windows.cpp
 +++ b/platform/windows/godot_windows.cpp
-@@ -28,12 +28,18 @@
+@@ -28,12 +28,19 @@
  /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
  /**************************************************************************/
  
@@ -23,6 +23,7 @@ index 0acfb06..3d12262 100644
 +#include "kiln/kiln_host.h"
 +#include "kiln/kiln_lint.h"
 +#include "kiln/kiln_tools.h"
++#include "kiln/kiln_gltf.h"
  #include "os_windows.h"
  
  #include "core/profiling/profiling.h"
@@ -34,7 +35,7 @@ index 0acfb06..3d12262 100644
  
  // For export templates, add a section; the exporter will patch it to enclose
  // the data appended to the executable (bundled PCK).
-@@ -80,7 +86,24 @@ int widechar_main(int argc, wchar_t **argv) {
+@@ -80,7 +87,24 @@ int widechar_main(int argc, wchar_t **argv) {
  
  	TEST_MAIN_PARAM_OVERRIDE(argc, argv_utf8)
  
@@ -60,12 +61,13 @@ index 0acfb06..3d12262 100644
  
  	if (err != OK) {
  		for (int i = 0; i < argc; ++i) {
-@@ -94,8 +117,15 @@ int widechar_main(int argc, wchar_t **argv) {
+@@ -94,8 +118,16 @@ int widechar_main(int argc, wchar_t **argv) {
  		return EXIT_FAILURE;
  	}
  
 +	kiln_register_lint();
 +	kiln_register_tools();
++	kiln_register_gltf();
 +
  	if (Main::start() == EXIT_SUCCESS) {
 -		os.run();

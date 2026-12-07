@@ -383,16 +383,19 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         let bv = bin.view(pngb, None);
         images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)}));
         textures.push(json!({"source": images.len() - 1, "sampler": 0}));
-        let suffix = if godot { godot_blend_suffix(l.blend) } else { (l.blend == crate::model::Blend::Normal).then_some("") };
+        let suffix = if godot { godot_blend(l.blend) } else { (l.blend == crate::model::Blend::Normal).then_some("") };
         if suffix.is_none() {
             blend_lost.push(format!("{} ({})", doc.nodes[id].name, l.blend.label()));
         } else if godot && l.blend == crate::model::Blend::Multiply && (base_fac[id][3] < 0.999 || alpha_ptr[id]) {
             mul_fade.push(doc.nodes[id].name.clone());
         }
         let hard = cutout && base_fac[id][3] >= 0.999 && !alpha_ptr[id] && l.blend == crate::model::Blend::Normal;
-        let mut mat = json!({"name": format!("{}{}", slug(&doc.nodes[id].name), suffix.unwrap_or("")), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if hard { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
+        let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if hard { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
         if hard {
             mat["alphaCutoff"] = json!(0.5);
+        }
+        if let Some(mode) = suffix.filter(|m| godot && !m.is_empty()) {
+            mat["extras"] = json!({"kiln_blend": mode});
         }
         {
             let f = base_fac[id];
@@ -825,6 +828,10 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         }
     };
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
+    if godot {
+        // Lets Kiln's engine recognise a Rig 2D character on import (godot/patches/kiln/kiln_gltf.h).
+        root["asset"]["extras"] = json!({"kiln": "rig2d"});
+    }
     if !cams_json.is_empty() {
         root["cameras"] = json!(cams_json);
     }

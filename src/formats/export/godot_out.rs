@@ -42,26 +42,12 @@ pub fn glb_has_fx(bytes: &[u8]) -> bool {
     bytes.windows(7).any(|w| w == b"kiln_fx")
 }
 
-pub const RIG_IMPORT_SCRIPT: &str = include_str!("../../../godot/export/kiln_rig_import.gd");
-
-pub fn rig_import_file(existing: Option<&str>, script: &str) -> Option<String> {
-    let line = format!("import_script/path=\"{script}\"");
-    match existing {
-        None => Some(format!("[remap]\n\nimporter=\"scene\"\n\n[params]\n\n{line}\n")),
-        Some(t) => {
-            if t.contains(&line) {
-                return None;
-            }
-            if let Some(l) = t.lines().find(|l| l.starts_with("import_script/path=")) {
-                return (l.trim() == "import_script/path=\"\"").then(|| t.replacen(l, &line, 1));
-            }
-            Some(if t.contains("[params]") {
-                t.replacen("[params]\n", &format!("[params]\n\n{line}\n"), 1)
-            } else {
-                format!("{t}\n[params]\n\n{line}\n")
-            })
-        }
-    }
+// Rig 2D .glb files used to name kiln_rig_import.gd as their import script; Kiln's engine now does that work itself
+// (godot/patches/kiln/kiln_gltf.h), so the old line is blanked or the fixes would run twice.
+pub fn rig_import_cleared(existing: Option<&str>) -> Option<String> {
+    let text = existing?;
+    let line = text.lines().find(|l| l.starts_with("import_script/path=") && l.contains("kiln_rig_import.gd"))?;
+    Some(text.replacen(line, "import_script/path=\"\"", 1))
 }
 
 pub fn glb_needs_script(bytes: &[u8]) -> bool {

@@ -12,13 +12,14 @@ When moving to a new Godot version, check each line below: drop a patch Godot no
 | `kiln_host.*` | The link with Kiln: frames out, input and commands in; keeps the host alive when a played game quits. |
 | `kiln_platform.*` | Platform glue shared by the two `godot_<platform>.cpp` entry points. |
 | `kiln_lint.h` | `KilnLint`: Godot's own GDScript parser and analyzer for errors, completion, lookup and hints. |
+| `kiln_gltf.h` | `KilnRigImport`: fixes Rig 2D characters (.glb) on import: plain transparency, Kiln's layer order, blend modes (from material extras), opacity tracks under the skeleton and the camera zoom (two Godot importer bugs), show/hide keys, clips that play once. Editor-only. Was godot/export/kiln_rig_import.gd. |
 | `kiln_tools.h` | `KilnTools`: engine internals the host script needs but GDScript cannot reach (scripting off, editor mode, uid cache, missing classes, configuration warnings, shader node info, light and occlusion baking). |
 
 ## Patches to Godot's files
 
 | Patch | What it changes | Why |
 |---|---|---|
-| `linuxbsd.patch`, `windows.patch` | Build `kiln/` and start through it; register `KilnLint` and `KilnTools`. | Kiln's pieces have to be part of the binary. |
+| `linuxbsd.patch`, `windows.patch` | Build `kiln/` and start through it; register `KilnLint`, `KilnTools` and the Rig 2D importer. | Kiln's pieces have to be part of the binary. |
 | `scene_tree.patch` | Adds `SceneTree::kiln_cancel_quit()`. | When a game played inside Forge calls `quit()`, `kiln_host.cpp` cancels it and stops the game, instead of closing the whole host. The flag is private, so it needs this one line. |
 | `rd.patch` | `RenderingDevice` returns "unavailable" when there is no screen to present to. | With no window, presenting a frame would fail. |
 | `object.patch` | When scripts are off, a node's script gets a placeholder instance, as in the editor. | Scenes are opened for editing with scripts off; the placeholder keeps the script's exported values so they are not lost on save. |

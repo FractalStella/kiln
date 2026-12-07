@@ -1985,16 +1985,9 @@ impl Rig2d {
                                     format!("{}.tscn", name.trim_end_matches(".glb")),
                                     export::godot_scene(&name, &export::res_path(&dir), fx).into_bytes(),
                                 ));
-                                {
-                                    let res = export::res_path(&dir);
-                                    let script =
-                                        format!("{}/kiln_rig_import.gd", res.trim_end_matches('/')).replace("res:/kiln", "res://kiln");
-                                    files.push(("kiln_rig_import.gd".to_string(), export::RIG_IMPORT_SCRIPT.as_bytes().to_vec()));
-                                    let imp = dir.join(format!("{name}.import"));
-                                    let cur = std::fs::read_to_string(&imp).ok();
-                                    if let Some(t) = export::rig_import_file(cur.as_deref(), &script) {
-                                        files.push((format!("{name}.import"), t.into_bytes()));
-                                    }
+                                let imp = dir.join(format!("{name}.import"));
+                                if let Some(t) = export::rig_import_cleared(std::fs::read_to_string(&imp).ok().as_deref()) {
+                                    files.push((format!("{name}.import"), t.into_bytes()));
                                 }
                                 let mut done = vec![];
                                 for (n, b) in &files {
