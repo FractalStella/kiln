@@ -2224,7 +2224,7 @@ impl Engine {
                                             .size(12.0),
                                         );
                                         let mut pick = None;
-                                        for pack in [super::export::Pack::Desktop, super::export::Pack::WebAndroid] {
+                                        for pack in [super::export::Pack::Desktop, super::export::Pack::Web, super::export::Pack::Android] {
                                             let have = v.as_deref().is_some_and(|v| super::export::has_pack(v, pack));
                                             if v.is_some()
                                                 && !have

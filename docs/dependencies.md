@@ -84,7 +84,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | Program | Version | Licence | What it is | What Kiln uses it for | From | Checked |
 |---|---|---|---|---|---|---|
 | Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases | SHA256 from GitHub |
-| Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (two downloads: Linux, Windows and slim 2D; web and Android) | exporting games | kiln-releases | SHA256 from GitHub |
+| Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (three downloads, each only when first exporting to it: Linux, Windows and slim 2D; web; Android) | exporting games | kiln-releases | SHA256 from GitHub |
 | C# pack | 0.30.0 (Godot 4.7 .NET) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
 | Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | version only |
 | .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | version only |

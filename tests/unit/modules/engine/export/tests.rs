@@ -39,8 +39,8 @@ fn versions() {
 }
 #[test]
 fn each_platform_needs_its_pack() {
-    assert_eq!(Pack::for_platform("Web"), Pack::WebAndroid);
-    assert_eq!(Pack::for_platform("Android"), Pack::WebAndroid);
+    assert_eq!(Pack::for_platform("Web"), Pack::Web);
+    assert_eq!(Pack::for_platform("Android"), Pack::Android);
     assert_eq!(Pack::for_platform("Linux"), Pack::Desktop);
     assert_eq!(Pack::for_platform("Windows Desktop"), Pack::Desktop);
 }

@@ -14,7 +14,7 @@
 #   2. Writes the version into Cargo.toml and Cargo.lock.
 #   3. Builds into dist/: kiln-linux-x86_64, kiln-windows-x86_64.exe, kiln-setup-windows-x86_64.exe,
 #      kiln-blender-scripts.zip, the engine archives and the export templates when needed (kiln-templates-desktop.zip:
-#      Linux, Windows and the slim 2D players; kiln-templates-web-android.zip), and SHA256SUMS.txt.
+#      Linux, Windows and the slim 2D players; kiln-templates-web.zip; kiln-templates-android.zip), and SHA256SUMS.txt.
 #   4. Lists the files and asks "Commit, tag, push and publish?".
 #      y: commits "Version X.Y.Z", tags vX.Y.Z, pushes both, uploads to a draft release,
 #         checks every upload against GitHub's checksum, then publishes it as latest.
@@ -92,7 +92,7 @@ grep -q "^version = \"$version\"" Cargo.toml || { echo "Could not set the versio
 mkdir -p dist
 rm -f dist/kiln-linux-x86_64 dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe \
       dist/kiln-blender-scripts.zip dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz \
-      dist/kiln-templates-desktop.zip dist/kiln-templates-web-android.zip dist/SHA256SUMS.txt
+      dist/kiln-templates-desktop.zip dist/kiln-templates-web.zip dist/kiln-templates-android.zip dist/SHA256SUMS.txt
 
 echo "== Linux"
 nice -n 19 cargo build --profile dist
@@ -111,11 +111,12 @@ if [ "$engine" = yes ]; then
     PATH="$TC/bin:$PATH" SCONS_ARGS="use_mingw=yes use_llvm=yes ${SCONS_ARGS:-}" tools/build_engine_windows.sh
     echo "== Export templates, every platform"
     PATH="$TC/bin:$PATH" KILN_WINDOWS_ARGS="use_llvm=yes" tools/build_templates.sh
-    # Two downloads, so a desktop-only game does not fetch the web and Android players. Forge finds them by these names.
+    # Three downloads, so each game fetches only the players it exports to (Android is the biggest and least used). Forge finds them by these names.
     (cd dist/templates && v=$(ls -d */ | grep -v '^slim/$' | tr -d /) && [ "$(echo "$v" | wc -l)" = 1 ] \
         && zip -q -r ../kiln-templates-desktop.zip "$v/version.txt" "$v"/linux_* "$v"/windows_* slim \
-        && zip -q -r ../kiln-templates-web-android.zip "$v/version.txt" "$v"/web_* "$v"/android_*)
-    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/kiln-templates-desktop.zip dist/kiln-templates-web-android.zip)
+        && zip -q -r ../kiln-templates-web.zip "$v/version.txt" "$v"/web_* \
+        && zip -q -r ../kiln-templates-android.zip "$v/version.txt" "$v"/android_*)
+    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/kiln-templates-desktop.zip dist/kiln-templates-web.zip dist/kiln-templates-android.zip)
 fi
 
 for f in "${files[@]}"; do [ -s "$f" ] || { echo "Missing or empty: $f"; false; }; done

@@ -165,35 +165,43 @@ pub(super) fn adopt_close_templates(version: &str) -> bool {
     adopt_in(parent, version)
 }
 
-/// Kiln's export templates come as two downloads in kiln-releases, built from the patched engine by tools/release.sh.
+/// Kiln's export templates come as three downloads in kiln-releases, built from the patched engine by tools/release.sh.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Pack {
     Desktop,
-    WebAndroid,
+    Web,
+    Android,
 }
 impl Pack {
     pub(super) fn asset(self) -> &'static str {
         match self {
             Pack::Desktop => "kiln-templates-desktop.zip",
-            Pack::WebAndroid => "kiln-templates-web-android.zip",
+            Pack::Web => "kiln-templates-web.zip",
+            Pack::Android => "kiln-templates-android.zip",
         }
     }
     pub(super) fn what(self) -> &'static str {
         match self {
             Pack::Desktop => "Linux and Windows",
-            Pack::WebAndroid => "web and Android",
+            Pack::Web => "the web",
+            Pack::Android => "Android",
         }
     }
     /// The download an export to `platform` (a preset's platform name) needs.
     pub(super) fn for_platform(platform: &str) -> Pack {
-        if matches!(platform, "Web" | "Android") { Pack::WebAndroid } else { Pack::Desktop }
+        match platform {
+            "Web" => Pack::Web,
+            "Android" => Pack::Android,
+            _ => Pack::Desktop,
+        }
     }
 }
 
 pub(super) fn has_pack(version: &str, pack: Pack) -> bool {
     let files: &[&str] = match pack {
         Pack::Desktop => &["linux_release.x86_64", "windows_release_x86_64.exe"],
-        Pack::WebAndroid => &["web_release.zip", "web_nothreads_release.zip", "android_release.apk"],
+        Pack::Web => &["web_release.zip", "web_nothreads_release.zip"],
+        Pack::Android => &["android_release.apk"],
     };
     templates_dir(version).is_some_and(|d| files.iter().any(|f| d.join(f).exists()))
 }
