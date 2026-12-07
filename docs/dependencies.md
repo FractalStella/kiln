@@ -10,12 +10,12 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | anyhow | 1.0 | MIT/Apache-2.0 | simple error type | error handling |
 | arboard | 3.7 | MIT/Apache-2.0 | clipboard access | system clipboard (text and pictures) |
 | argon2 | 0.5 | MIT/Apache-2.0 | password hashing | password hashing in the self-hosted server (to be deleted, see docs/refactor.md) |
-| brotli | 8.0 | BSD-3-Clause and MIT | Brotli compression | compresses web exports |
 | base64 | 0.22 | MIT/Apache-2.0 | base64 encoding | base64 in Story, Forge's clipboard, Model's glTF import, Mind, Music, Present |
+| brotli | 8.0 | BSD-3-Clause and MIT | Brotli compression | compresses web exports |
 | bytemuck | 1.25 | Zlib/Apache-2.0/MIT | safe casting of plain data | turns data into GPU buffers |
 | color_quant | 2.0 | MIT | colour palette reduction (NeuQuant) | reduces colours for GIF export |
-| crc32fast | 1.5 | MIT/Apache-2.0 | CRC32 checksums | checksums in the PNG/APNG writers and Present's export |
 | cpal | 0.18 | Apache-2.0 | cross-platform audio input/output | audio playback and recording |
+| crc32fast | 1.5 | MIT/Apache-2.0 | CRC32 checksums | checksums in the PNG/APNG writers and Present's export |
 | eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop |
 | egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
 | egui-wgpu | 0.37 | MIT/Apache-2.0 | egui renderer on wgpu (GPU) | GPU drawing inside the UI (canvases, 3D views) |
@@ -27,6 +27,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | glam | 0.34 | MIT/Apache-2.0 | vector and matrix maths | 3D maths |
 | gltf | 1.4 | MIT/Apache-2.0 | glTF 3D model reader | reads glTF/GLB models |
 | image | 0.25 | MIT/Apache-2.0 | picture decoding and encoding | reads and writes pictures |
+| keyring-core | 1 | MIT/Apache-2.0 | one API over system password stores | keeps the GitHub token and itch key out of the settings file (platform/secret.rs) |
 | md5 | 0.7 | Apache-2.0/MIT | MD5 hashing | file hashes (web export, Forge assets) |
 | png | 0.18 | MIT/Apache-2.0 | PNG and APNG writer | animated PNG export of textures |
 | portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
@@ -43,12 +44,14 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | sha2 | 0.10 | MIT/Apache-2.0 | SHA-256 hashing | checks downloads against their SHA256 |
 | symphonia | 0.6 | MPL-2.0 | audio decoders (MP3, OGG, FLAC, WAV...) | decodes audio files |
 | tar | 0.4 | MIT/Apache-2.0 | tar archives | unpacks downloads (engine, C# pack) |
-| tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview, self-hosted server) |
 | time | 0.3 | MIT/Apache-2.0 | calendar dates | dates in Board, Jams, Database formulas, Playtest, Scribe (util::time) |
+| tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview, self-hosted server) |
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
 | weezl | 0.2 | MIT/Apache-2.0 | LZW compression | LZW compression (GIF, TIFF) |
+| windows-native-keyring-store | 1 (Windows only) | MIT/Apache-2.0 | Windows Credential Manager store for keyring-core | the password store on Windows |
+| zbus-secret-service-keyring-store | 1 (Linux only) | MIT/Apache-2.0 | Secret Service store for keyring-core, pure Rust | the password store on Linux (GNOME Keyring, KWallet), no secret-tool needed |
 | zip | 9.1 | MIT | zip archives | zip files (project files, add-ons, downloads) |
 
 

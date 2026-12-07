@@ -4,6 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+// Markers of tokens saved before keyring-core (see legacy below).
 const KEYRING: &str = "keyring:";
 const WINDOWS: &str = "dpapi:";
 static KNOWN: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
@@ -11,118 +12,120 @@ static UNREADABLE: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
 const RETRY: Duration = Duration::from_secs(120);
 const PATIENCE: Duration = Duration::from_secs(5);
 
+// Tokens live in the system password store (Windows Credential Manager, Linux Secret
+// Service) through keyring-core; the settings file keeps only a "store:<name>" marker.
+const STORE: &str = "store:";
+const SERVICE: &str = "kiln";
+
 pub fn is_sealed(stored: &str) -> bool {
-    stored.starts_with(KEYRING) || stored.starts_with(WINDOWS)
+    [STORE, KEYRING, WINDOWS].iter().any(|p| stored.starts_with(p))
 }
-#[cfg(any(test, windows))]
-use crate::util::text::hex_bytes as hex;
+
+// The store is set up once; None when the system has none (no Secret Service running).
+fn ready() -> bool {
+    static READY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *READY.get_or_init(|| {
+        #[cfg(windows)]
+        let store = windows_native_keyring_store::Store::new();
+        #[cfg(target_os = "linux")]
+        let store = zbus_secret_service_keyring_store::Store::new();
+        // The closure coerces Arc<Store> into the Arc<dyn ...> set_default_store takes.
+        store.map(|s| keyring_core::set_default_store(s)).is_ok()
+    })
+}
+
+// A locked keyring may wait on an unlock prompt; give up after `limit` instead of freezing the UI.
+fn within<T: Send + 'static>(limit: Duration, work: impl FnOnce() -> Option<T> + Send + 'static) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    rx.recv_timeout(limit).ok().flatten()
+}
+
+mod system {
+    use keyring_core::Entry;
+    pub fn store(name: &str, value: &str) -> Option<String> {
+        if !super::ready() {
+            return None;
+        }
+        let (name, value) = (name.to_string(), value.to_string());
+        super::within(super::PATIENCE, move || {
+            Entry::new(super::SERVICE, &name).ok()?.set_password(&value).ok()?;
+            let marker = format!("{}{name}", super::STORE);
+            (read(&marker).as_deref() == Some(value.as_str())).then_some(marker)
+        })
+    }
+    pub fn read(stored: &str) -> Option<String> {
+        if let Some(name) = stored.strip_prefix(super::STORE) {
+            if !super::ready() {
+                return None;
+            }
+            let name = name.to_string();
+            return super::within(super::PATIENCE, move || Entry::new(super::SERVICE, &name).ok()?.get_password().ok());
+        }
+        super::legacy::read(stored)
+    }
+}
+
+// Legacy: reads tokens saved before keyring-core (secret-tool on Linux, DPAPI on Windows).
+// They are moved to the store the next time settings are saved. Remove after the beta.
+mod legacy {
+    #[cfg(target_os = "linux")]
+    pub fn read(stored: &str) -> Option<String> {
+        let name = stored.strip_prefix(super::KEYRING)?.to_string();
+        if !super::ready() {
+            return None;
+        }
+        super::within(super::PATIENCE, move || {
+            let spec = std::collections::HashMap::from([("application", "kiln"), ("key", name.as_str())]);
+            keyring_core::Entry::search(&spec).ok()?.first()?.get_password().ok()
+        })
+    }
+    #[cfg(windows)]
+    pub fn read(stored: &str) -> Option<String> {
+        #[repr(C)]
+        struct Blob {
+            len: u32,
+            data: *mut u8,
+        }
+        #[link(name = "crypt32")]
+        unsafe extern "system" {
+            fn CryptUnprotectData(
+                input: *const Blob,
+                name: *mut *mut u16,
+                entropy: *const Blob,
+                reserved: *const u8,
+                prompt: *const u8,
+                flags: u32,
+                output: *mut Blob,
+            ) -> i32;
+        }
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn LocalFree(memory: *mut u8) -> *mut u8;
+        }
+        let bytes = super::unhex(stored.strip_prefix(super::WINDOWS)?)?;
+        let source = Blob { len: bytes.len() as u32, data: bytes.as_ptr() as *mut u8 };
+        let mut out = Blob { len: 0, data: std::ptr::null_mut() };
+        // Flag 1 = CRYPTPROTECT_UI_FORBIDDEN, as the old writer used.
+        let ok =
+            unsafe { CryptUnprotectData(&source, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 1, &mut out) };
+        if ok == 0 || out.data.is_null() {
+            return None;
+        }
+        let plain = unsafe { std::slice::from_raw_parts(out.data, out.len as usize).to_vec() };
+        unsafe { LocalFree(out.data) };
+        String::from_utf8(plain).ok()
+    }
+}
+
 #[cfg(any(test, windows))]
 fn unhex(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) || !text.is_ascii() {
         return None;
     }
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
-}
-
-#[cfg(windows)]
-mod system {
-    #[repr(C)]
-    struct Blob {
-        len: u32,
-        data: *mut u8,
-    }
-    #[link(name = "crypt32")]
-    unsafe extern "system" {
-        fn CryptProtectData(
-            input: *const Blob,
-            name: *const u16,
-            entropy: *const Blob,
-            reserved: *const u8,
-            prompt: *const u8,
-            flags: u32,
-            output: *mut Blob,
-        ) -> i32;
-        fn CryptUnprotectData(
-            input: *const Blob,
-            name: *mut *mut u16,
-            entropy: *const Blob,
-            reserved: *const u8,
-            prompt: *const u8,
-            flags: u32,
-            output: *mut Blob,
-        ) -> i32;
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn LocalFree(memory: *mut u8) -> *mut u8;
-    }
-    fn run(input: &[u8], protect: bool) -> Option<Vec<u8>> {
-        let source = Blob { len: input.len() as u32, data: input.as_ptr() as *mut u8 };
-        let mut out = Blob { len: 0, data: std::ptr::null_mut() };
-        let ok = unsafe {
-            if protect {
-                CryptProtectData(&source, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 1, &mut out)
-            } else {
-                CryptUnprotectData(&source, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 1, &mut out)
-            }
-        };
-        if ok == 0 || out.data.is_null() {
-            return None;
-        }
-        let bytes = unsafe { std::slice::from_raw_parts(out.data, out.len as usize).to_vec() };
-        unsafe { LocalFree(out.data) };
-        Some(bytes)
-    }
-    pub fn store(_name: &str, value: &str) -> Option<String> {
-        run(value.as_bytes(), true).map(|b| format!("{}{}", super::WINDOWS, super::hex(&b)))
-    }
-    pub fn read(stored: &str) -> Option<String> {
-        let bytes = super::unhex(stored.strip_prefix(super::WINDOWS)?)?;
-        String::from_utf8(run(&bytes, false)?).ok()
-    }
-}
-
-#[cfg(not(windows))]
-mod system {
-    use std::{io::Write, process::Stdio};
-    fn tool() -> std::process::Command {
-        crate::quiet_command::quiet_command("secret-tool")
-    }
-    pub fn store(name: &str, value: &str) -> Option<String> {
-        let mut child = tool()
-            .args(["store", "--label", &format!("Kiln: {name}"), "application", "kiln", "key", name])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        child.stdin.take()?.write_all(value.as_bytes()).ok()?;
-        child.wait().ok()?.success().then(|| format!("{}{name}", super::KEYRING)).filter(|marker| read(marker).as_deref() == Some(value))
-    }
-    pub fn read(stored: &str) -> Option<String> {
-        let name = stored.strip_prefix(super::KEYRING)?;
-        let mut command = tool();
-        command.args(["lookup", "application", "kiln", "key", name]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-        let out = super::output_within(command, super::PATIENCE).filter(|o| o.status.success())?;
-        String::from_utf8(out.stdout).ok().map(|s| s.trim_end_matches('\n').to_string()).filter(|s| !s.is_empty())
-    }
-}
-
-#[cfg(not(windows))]
-fn output_within(mut command: std::process::Command, limit: Duration) -> Option<std::process::Output> {
-    let mut child = command.spawn().ok()?;
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => return child.wait_with_output().ok(),
-            Ok(None) if started.elapsed() < limit => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
 }
 
 fn failed_lately(stored: &str) -> bool {
@@ -160,7 +163,8 @@ pub fn seal(name: &str, value: &str, previous: &str) -> String {
         let unreadable = UNREADABLE.lock().ok().and_then(|u| u.as_ref().map(|u| u.contains_key(previous))).unwrap_or(false);
         return if unreadable { previous.to_string() } else { String::new() };
     }
-    if is_sealed(previous) && open(previous) == value {
+    // Legacy markers are not kept, so the token moves to the store.
+    if previous.starts_with(STORE) && open(previous) == value {
         return previous.to_string();
     }
     if cfg!(test) {

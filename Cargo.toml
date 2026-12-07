@@ -76,6 +76,16 @@ md5 = { version = "0.7", optional = true }
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 
+keyring-core = "1"
+
+# System password stores for platform/secret.rs: Windows Credential Manager, and the
+# Secret Service on Linux (pure Rust over D-Bus, no libdbus or secret-tool needed).
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+
 [dev-dependencies]
 egui_kittest = "0.37.0"
 naga = { version = "30.0.1", features = ["wgsl-in"] }
