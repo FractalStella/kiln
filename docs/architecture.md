@@ -85,15 +85,10 @@ src/
     gpu/       2D GPU compositing (layer.wgsl, Paint GpuDoc)
   audio/  formats/  platform/  project/  services/
   modules/
-    art/       paint pixel photo vector brushes patterns texmix generate shaders nodes font particles refboard rig2d
-    threed/    scene3d (Model + Level) pose rooms animate library(Assets) world
-    game/      engine(Forge) code uidesign scenes playtest
-    sound/     studio wavedit foley music cut
-    writing/   dialogue(Story) office(Scribe, Present)
-    planning/  desk(Board, Notes, Mind) jams projects teamtab fd(Database)
-    kiln/      customize
-```
-Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving.
+    mod.rs       the module interface (Tab, TabCtx, notify...): shared folders may use it
+    <module>/    one folder per module in app/suite.rs: mod.rs (what its tabs share) + tabs/<tab>/ (always, even for one tab)
+                 folder names: forge (id engine), uidesign (id ui), settings (id customize), refboard (id ref), team, git (id projects)
+Moving out of modules, because several modules use them (decided 2026-12-07): fd (file dialogs) to ui/files; office csv and md to formats; the spell dictionary to util; ShaderDef and published shaders to gfx/shaderdef; audio decoding to audio/decode; Rig 2D's document, import types, runtime and liquid to gfx/rig2d (replacing the lib.rs aliases doc, model, rig); the library API to project/assets and its Godot export helpers to formats/godot_res; the humanoid bones and clips to gfx/gfx3d/humanoid; scene3d, animate and world (the Model/Level editor, also used by Assets and formats) to gfx/scene3d as one block, Model and Level keeping thin tabs. The git and Godot-project code Forge and the Git Tracker share waits for refactor.md's git-program task. The crate::tabs alias goes.
 
 ## Assets and docs
 - `kiln_host.gd` (6,939 lines, now `godot/host/`) to be split by job later.
