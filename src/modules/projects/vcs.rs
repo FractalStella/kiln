@@ -384,6 +384,14 @@ pub fn resolve(p: &Path, file: &str, side_name: &str) -> Result<()> {
         keep_copy(p, "not-kept", file, label, &other)
             .with_context(|| format!("Nothing was changed: the other version of {file} could not be kept"))?;
     }
+    // Both versions exist: merge them the Kiln way with the chosen side winning where you both changed the same
+    // spot, so the rest of the other side's work stays (their new item, your other fix).
+    if let (Some(chosen), Some(other)) = (side(p, want, file), side(p, 5 - want, file)) {
+        if let Ok(merged) = merge_one(file, side(p, 1, file).as_deref(), &chosen, &other) {
+            std::fs::write(p.join(file), merged.bytes)?;
+            return git::run(p, &["add", "--", file]).map(|_| ());
+        }
+    }
     let Some(chosen) = side(p, want, file) else {
         if p.join(file).is_file() {
             std::fs::remove_file(p.join(file))?;
@@ -401,12 +409,13 @@ pub fn combine_all(p: &Path) -> (usize, Vec<String>) {
     let mut done = 0;
     for f in &git::conflicts(p) {
         match combine_conflict(p, f) {
-            Ok(note) => {
+            Ok(Some(note)) => {
                 done += 1;
                 if !note.is_empty() {
                     notes.push(format!("{f}: {note}"));
                 }
             }
+            Ok(None) => {}
             Err(x) => notes.push(format!("{f}: {x:#}")),
         }
     }
@@ -416,32 +425,70 @@ pub fn can_combine(_file: &str) -> bool {
     true
 }
 /// Kiln's 3-way merge for one file: Godot scenes through Forge's scene merge, everything else through kiln_merge.
-pub fn merge_one(file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<(Vec<u8>, String)> {
+pub struct Merge {
+    pub bytes: Vec<u8>,
+    /// What Kiln did, for the user ("2 new items from both of you kept side by side").
+    pub note: String,
+    /// Both sides changed the same spot: `bytes` holds yours there, and the user must decide.
+    pub clash: bool,
+}
+
+pub fn merge_one(file: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Result<Merge> {
     #[cfg(feature = "m-engine")]
     if [".tscn", ".tres", ".escn"].iter().any(|x| file.ends_with(x))
         && let (Ok(b), Ok(m), Ok(t)) = (std::str::from_utf8(base.unwrap_or(b"")), std::str::from_utf8(mine), std::str::from_utf8(theirs))
         && let Ok(merged) = crate::tabs::engine::merge::merge_scene(b, m, t)
     {
-        return Ok((merged.text.into_bytes(), merged.notes.join("; ")));
+        // Every note of the scene merge is a spot where it had to pick a side.
+        let clash = !merged.notes.is_empty();
+        return Ok(Merge { bytes: merged.text.into_bytes(), note: merged.notes.join("; "), clash });
     }
-    let (bytes, report) = super::kiln_merge::merge_file(file, base, mine, theirs).map_err(anyhow::Error::msg)?;
-    Ok((bytes, report.summary()))
+    let (bytes, report) = super::kiln_merge::merge_file(file, base, mine, theirs)?;
+    Ok(Merge { bytes, note: report.summary(), clash: !report.both_changed.is_empty() })
 }
-pub fn combine_conflict(p: &Path, file: &str) -> Result<String> {
+pub fn combine_conflict(p: &Path, file: &str) -> Result<Option<String>> {
     let (base, mine, theirs) = (side(p, 1, file), side(p, 2, file), side(p, 3, file));
-    let (merged, note) = match (&mine, &theirs) {
-        (Some(m), Some(t)) => {
-            let _ = keep_copy(p, "merged", file, "mine", m);
-            let _ = keep_copy(p, "merged", file, "theirs", t);
-            merge_one(file, base.as_deref(), m, t)?
+    let (Some(m), Some(t)) = (&mine, &theirs) else {
+        if mine.is_none() && theirs.is_none() {
+            bail!("No version to keep");
         }
-        (Some(m), None) => (m.clone(), "they deleted it, you changed it: kept yours".into()),
-        (None, Some(t)) => (t.clone(), "you deleted it, they changed it: kept theirs".into()),
-        (None, None) => bail!("No version to keep"),
+        return Ok(None);
     };
-    crate::util::files::save_file(p.join(file), &merged)?;
-    git::run(p, &["add", "--", file])?;
-    Ok(note)
+    let _ = keep_copy(p, "merged", file, "mine", m);
+    let _ = keep_copy(p, "merged", file, "theirs", t);
+    let merged = merge_one(file, base.as_deref(), m, t);
+    match merged {
+        Ok(merged) if !merged.clash => {
+            crate::util::files::save_file(p.join(file), &merged.bytes)?;
+            git::run(p, &["add", "--", file])?;
+            Ok(Some(merged.note))
+        }
+        _ => {
+            if let Some(marked) = with_markers(base.as_deref(), m, t) {
+                crate::util::files::save_file(p.join(file), &marked)?;
+            }
+            Ok(None)
+        }
+    }
+}
+
+/// Text a person can fix in an editor: UTF-8, no NUL bytes, not a zip.
+pub fn is_text(bytes: &[u8]) -> bool {
+    !bytes.contains(&0) && !bytes.starts_with(b"PK\x03\x04") && std::str::from_utf8(bytes).is_ok()
+}
+
+/// git's conflict markers for a clash in a text file (`<<<<<<< yours`, `>>>>>>> theirs`); None when a side is not text.
+pub fn with_markers(base: Option<&[u8]>, mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
+    let base = base.unwrap_or(b"");
+    if ![base, mine, theirs].iter().all(|b| is_text(b)) {
+        return None;
+    }
+    git::merge_file(base, mine, theirs, ["yours", "common version", "theirs"]).ok().map(|(bytes, _)| bytes)
+}
+
+/// Whether a file still has conflict markers (a line starting with <<<<<<<, ======= or >>>>>>>).
+pub fn has_markers(text: &str) -> bool {
+    text.lines().any(|l| l.starts_with("<<<<<<< ") || l == "=======" || l.starts_with(">>>>>>> "))
 }
 
 pub fn conflict_text(p: &Path, file: &str) -> String {
@@ -516,6 +563,9 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
     Ok(())
 }
 
+#[cfg(test)]
+#[path = "../../../tests/unit/modules/projects/vcs/merge_tests.rs"]
+mod merge_tests;
 #[cfg(test)]
 #[path = "../../../tests/unit/modules/projects/vcs/tests.rs"]
 mod tests;

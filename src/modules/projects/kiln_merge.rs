@@ -109,6 +109,10 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
         if let Some(text) = crate::util::textmerge::merge_text(b, m, t) {
             return Ok(text.into_bytes());
         }
+        // Kiln's line table gives up on big files: git's own text merge still combines changes in different places.
+        if let Ok((text, true)) = crate::platform::git::merge_file(b.as_bytes(), mine, theirs, ["yours", "common version", "theirs"]) {
+            return Ok(text);
+        }
     }
     r.both_changed.push(name.to_string());
     Ok(mine.to_vec())
@@ -557,18 +561,27 @@ pub fn run_driver(args: &[String]) -> i32 {
     // git passes an empty file when there is no common version.
     let b = std::fs::read(base).ok().filter(|b| !b.is_empty());
     match super::vcs::merge_one(name, b.as_deref(), &m, &t) {
-        Ok((bytes, note)) => {
-            if !note.is_empty() {
-                keep_sides(name, &m, &t);
-                eprintln!("Kiln merged {name}: {note}");
+        Ok(merged) if !merged.clash => {
+            if !merged.note.is_empty() {
+                eprintln!("Kiln merged {name}: {}", merged.note);
             }
-            if std::fs::write(mine, bytes).is_err() {
+            if std::fs::write(mine, merged.bytes).is_err() {
                 return 1;
             }
             0
         }
-        Err(e) => {
-            eprintln!("Kiln could not merge {name}: {e:#}");
+        // A real clash is left to the user, as git does: conflict markers in text files, yours in other files.
+        result => {
+            keep_sides(name, &m, &t);
+            if let Some(marked) = super::vcs::with_markers(b.as_deref(), &m, &t) {
+                let _ = std::fs::write(mine, marked);
+            }
+            match result {
+                Ok(_) => eprintln!(
+                    "Kiln could not merge {name}: you both changed the same spot. Pick a version in Git Tracker, or fix it by hand."
+                ),
+                Err(e) => eprintln!("Kiln could not merge {name}: {e:#}"),
+            }
             1
         }
     }

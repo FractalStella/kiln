@@ -349,25 +349,47 @@ impl Commit {
 
     fn conflict_panel(&mut self, ui: &mut egui::Ui) {
         let clashing: Vec<String> = self.files.iter().filter(|f| f.conflicted).map(|f| f.path.clone()).collect();
+        let mut fixed = None;
         egui::Frame::new().stroke(egui::Stroke::new(1.5, theme::WARN)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             if clashing.is_empty() {
                 ui.label(RichText::new("All conflicts are solved. Write a summary and commit to finish the merge.").color(theme::SUCCESS));
             } else {
                 ui.label(RichText::new("You and a teammate changed the same files").strong().color(theme::WARN));
-                ui.label(RichText::new("Pick whose version to keep for each one. The other version is saved in .git/kiln-rescue.").color(theme::BONE2));
-                if clashing.iter().any(|f| crate::suite::module_for(Path::new(f)).is_some()) {
-                    ui.label(RichText::new("Art and other Kiln files cannot be combined line by line. Keep one, then copy your changes over from the saved version.").color(theme::WARN));
-                }
+                ui.label(
+                    RichText::new("Pick whose version wins where you both changed the same spot (everything else from both of you is kept), or fix it by hand. Both versions are saved in .git/kiln-rescue.")
+                        .color(theme::BONE2),
+                );
                 egui::ScrollArea::vertical().id_salt("commit_conflicts").max_height(150.0).show(ui, |ui| {
                     for file in &clashing {
                         ui.add(egui::Label::new(RichText::new(file).color(theme::BONE)).truncate()).on_hover_text(file);
+                        // Text with conflict markers can be fixed in Code; art and other binary files only by picking a side.
+                        let text = std::fs::read(self.project.join(file)).ok().filter(|b| vcs::is_text(b)).map(|b| String::from_utf8_lossy(&b).into_owned());
                         ui.horizontal(|ui| {
                             if crate::theme::btn(ui, "Keep mine").clicked() {
                                 self.ask = Some(Danger::Side(file.clone(), "ours"));
                             }
                             if crate::theme::btn(ui, "Use theirs").clicked() {
                                 self.ask = Some(Danger::Side(file.clone(), "theirs"));
+                            }
+                            if let Some(text) = &text {
+                                let marked = vcs::has_markers(text);
+                                if marked
+                                    && crate::theme::btn(ui, "Fix by hand")
+                                        .on_hover_text("Open it in Code: keep what you want between the <<<<<<< and >>>>>>> lines, delete the marker lines, save")
+                                        .clicked()
+                                {
+                                    let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0) + 1;
+                                    crate::tabs::code::open_at(&self.project, &self.project.join(file), line);
+                                }
+                                if ui
+                                    .add_enabled_ui(!marked, |ui| crate::theme::btn(ui, "Mark as fixed"))
+                                    .inner
+                                    .on_disabled_hover_text("The file still has conflict markers (<<<<<<<, =======, >>>>>>>)")
+                                    .clicked()
+                                {
+                                    fixed = Some(file.clone());
+                                }
                             }
                         });
                     }
@@ -377,6 +399,13 @@ impl Commit {
                 self.ask = Some(Danger::AbortMerge);
             }
         });
+        if let Some(file) = fixed {
+            match vcs::mark_resolved(&self.project, &file) {
+                Ok(()) => notify(Level::Success, format!("Solved {file}")),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
+            }
+            self.open(&self.project.clone());
+        }
     }
 
     fn side(&mut self, ui: &mut egui::Ui, list_height: f32, suggest: &mut bool, did: &mut Option<anyhow::Result<()>>) {
@@ -726,7 +755,7 @@ impl Commit {
             Danger::ResetAll => ("Discard all changes?".to_string(), "Every changed file goes back to the last commit, and new files are deleted. Kiln keeps a copy of them in .git/kiln-rescue.".to_string(), "Discard everything"),
             Danger::Side(file, side) => (
                 format!("Keep {} version?", if *side == "ours" { "your" } else { "their" }),
-                format!("{file} becomes that version. The other version is saved in .git/kiln-rescue, so nothing is lost."),
+                format!("Where you both changed the same spot, {file} takes {} version. Everything else from both of you is kept, and both versions are saved in .git/kiln-rescue.", if *side == "ours" { "your" } else { "their" }),
                 "Keep this version",
             ),
             Danger::AbortMerge => ("Cancel the merge?".to_string(), "The pull is undone. Anything you fixed during the merge is copied to .git/kiln-rescue.".to_string(), "Cancel the merge"),

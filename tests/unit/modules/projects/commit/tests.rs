@@ -173,16 +173,21 @@ fn a_clash_never_loses_work_and_can_be_solved_or_cancelled() {
     assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "not committed");
     commit(&mine, "mine", "my work");
     commit(&origin, "theirs again", "team again");
+    // A real clash is never decided for the user: the pull stops and Git Tracker asks.
     let pulled = net::pull(&mine);
-    assert!(pulled.is_ok(), "{pulled:?}");
-    assert!(!vcs::in_merge(&mine));
-    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "mine");
+    assert!(format!("{:#}", pulled.unwrap_err()).contains("both changed a.txt"));
+    assert!(vcs::in_merge(&mine));
+    assert!(vcs::has_markers(&std::fs::read_to_string(mine.join("a.txt")).unwrap()));
     let saved: Vec<String> = std::fs::read_dir(mine.join(".git").join(vcs::RESCUE))
         .unwrap()
         .flatten()
         .filter_map(|e| std::fs::read_to_string(e.path().join("theirs-a.txt")).ok())
         .collect();
-    assert!(saved.iter().any(|s| s == "theirs again"), "the version not kept is saved: {saved:?}");
+    assert!(saved.iter().any(|s| s == "theirs again"), "their version is saved: {saved:?}");
+    vcs::resolve(&mine, "a.txt", "ours").unwrap();
+    vcs::finish_merge(&mine, "Merge remote changes").unwrap();
+    assert!(!vcs::in_merge(&mine));
+    assert_eq!(std::fs::read_to_string(mine.join("a.txt")).unwrap(), "mine");
     assert!(vcs::file_states(&mine).is_empty());
     for d in [origin, mine] {
         let _ = std::fs::remove_dir_all(d);

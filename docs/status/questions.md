@@ -10,7 +10,6 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - Code module languages: keep Rust, C/C++, Python, TypeScript and Go support? (to discuss)
 - Later: Kiln's own file dialog (project-aware, Kiln's look, with a "System dialog..." button) instead of the system ones (rfd)? Decided: keep the system dialogs for now (2026-12-06).
 - Top bar: should its tabs only ever open whole modules, with Settings, Git Tracker and Team as panels opened from buttons? To review (removed from design.md 2026-12-06).
-- Git merge driver (branch refactor): Kiln's merge now runs for every file in a command-line `git merge` (`* merge=kiln` in .git/info/attributes). For a plain code file with a real clash it keeps your side and saves both sides to .git/kiln-rescue, where git used to leave conflict markers. Keep that, or let Kiln's driver hand text files it cannot merge back to git (conflict markers)?
 - Export templates download size: the packs' sizes are only known once Kiln reads the release, so the Build page buttons no longer show "138 MB" / "1 GB"; the size appears in the log when the download starts. OK, or look the sizes up when the page opens?
 - Shared library: where does it live (Kiln's data folder or a folder the user picks)?
 - Shared library: when a project uses a library asset, does it copy it (project stays self-contained) or point to it (saves space, breaks if removed from the library)?

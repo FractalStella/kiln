@@ -402,6 +402,32 @@ pub fn parse_status(raw: &str) -> Status {
     out
 }
 
+/// git's own 3-way text merge (`git merge-file`): the merged text, with conflict markers where both sides changed
+/// the same lines, and whether it is clean. Labels name the sides in the markers.
+pub fn merge_file(base: &[u8], mine: &[u8], theirs: &[u8], labels: [&str; 3]) -> anyhow::Result<(Vec<u8>, bool)> {
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("kiln-merge-file-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let paths = [dir.join("mine"), dir.join("base"), dir.join("theirs")];
+    let done = (|| {
+        for (path, bytes) in paths.iter().zip([mine, base, theirs]) {
+            std::fs::write(path, bytes)?;
+        }
+        let mut c = bare();
+        c.args(["merge-file", "-p", "-L", labels[0], "-L", labels[1], "-L", labels[2]]).args(&paths);
+        let out = output(&mut c)?;
+        // The exit code is the number of conflicts; negative (shown as 255 and up) means git failed.
+        match out.status.code() {
+            Some(0) => Ok((out.stdout, true)),
+            Some(n) if (1..128).contains(&n) => Ok((out.stdout, false)),
+            _ => Err(anyhow::anyhow!("git merge-file failed: {}", String::from_utf8_lossy(&out.stderr).trim())),
+        }
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    done
+}
+
 /// The files with a merge conflict.
 pub fn conflicts(dir: &Path) -> Vec<String> {
     let raw = run(dir, &["diff", "--name-only", "--diff-filter=U", "-z"]).unwrap_or_default();

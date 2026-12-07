@@ -1,0 +1,345 @@
+// Every way a merge can go: what Kiln combines by itself, and every real clash it leaves for the user to decide
+// (Keep mine, Use theirs, Fix by hand, Cancel). Each test merges two branches in a throwaway repository.
+use super::*;
+use serde_json::Value;
+use std::path::PathBuf;
+
+struct Repo(PathBuf);
+impl Drop for Repo {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+impl Repo {
+    /// A repository on `main` with `files` committed as the common version, and a branch `teammate` from there.
+    fn new(tag: &str, files: &[(&str, &[u8])]) -> Repo {
+        let d = std::env::temp_dir().join(format!("kiln-merge-case-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        git::run_command(git::bare().args(["init", "-q", "-b", "main"]).arg(&d)).unwrap();
+        for (k, v) in [("user.name", "T"), ("user.email", "t@example.com")] {
+            git::run(&d, &["config", k, v]).unwrap();
+        }
+        let r = Repo(d);
+        r.commit(files, "common version");
+        git::run(&r.0, &["branch", "teammate"]).unwrap();
+        r
+    }
+    /// Writes the files (None deletes one) and commits them on the current branch.
+    fn change(&self, files: &[(&str, Option<&[u8]>)], msg: &str) {
+        for (name, bytes) in files {
+            match bytes {
+                Some(b) => std::fs::write(self.0.join(name), b).unwrap(),
+                None => {
+                    let _ = std::fs::remove_file(self.0.join(name));
+                }
+            }
+        }
+        git::run(&self.0, &["add", "-A"]).unwrap();
+        git::run(&self.0, &["commit", "-q", "-m", msg]).unwrap();
+    }
+    fn commit(&self, files: &[(&str, &[u8])], msg: &str) {
+        self.change(&files.iter().map(|(n, b)| (*n, Some(*b))).collect::<Vec<_>>(), msg);
+    }
+    /// Mine on `main`, theirs on `teammate`, then merges `teammate` into `main` the way Git Tracker does.
+    fn merge(&self, mine: &[(&str, Option<&[u8]>)], theirs: &[(&str, Option<&[u8]>)]) -> Merged {
+        git::run(&self.0, &["switch", "-q", "teammate"]).unwrap();
+        self.change(theirs, "theirs");
+        git::run(&self.0, &["switch", "-q", "main"]).unwrap();
+        self.change(mine, "mine");
+        merge(&self.0, "teammate").unwrap()
+    }
+    fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.0.join(name)).unwrap()
+    }
+    fn conflicted(&self) -> Vec<String> {
+        git::conflicts(&self.0)
+    }
+}
+
+fn items(list: &[(&str, &str, i64)]) -> Vec<u8> {
+    let v: Vec<Value> = list.iter().map(|(id, k, n)| serde_json::json!({"id": id, *k: n})).collect();
+    serde_json::to_vec_pretty(&serde_json::json!({ "items": v })).unwrap()
+}
+fn ids(text: &str) -> Vec<String> {
+    let v: Value = serde_json::from_str(text).unwrap();
+    v["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap().to_string()).collect()
+}
+fn damage_of(text: &str, id: &str) -> i64 {
+    let v: Value = serde_json::from_str(text).unwrap();
+    v["items"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["damage"].as_i64().unwrap()
+}
+const BASE_ITEMS: &[(&str, &str, i64)] = &[("sword", "damage", 5), ("shield", "armour", 3)];
+
+#[test]
+fn changes_in_different_places_merge_without_asking() {
+    let r = Repo::new("apart", &[("items.json", &items(BASE_ITEMS)), ("player.cfg", b"speed = 5\njump = 2\n")]);
+    let merged = r.merge(
+        &[
+            ("items.json", Some(&items(&[("sword", "damage", 7), ("shield", "armour", 3), ("potion", "heal", 10)]))),
+            ("player.cfg", Some(b"speed = 6\njump = 2\n")),
+        ],
+        &[
+            ("items.json", Some(&items(&[("sword", "damage", 5), ("shield", "armour", 3), ("bow", "damage", 4)]))),
+            ("player.cfg", Some(b"speed = 5\njump = 3\n")),
+        ],
+    );
+    assert!(matches!(merged, Merged::Merged(_)), "{merged:?}");
+    assert_eq!(ids(&r.read("items.json")), ["sword", "shield", "potion", "bow"]);
+    assert_eq!(damage_of(&r.read("items.json"), "sword"), 7);
+    assert_eq!(r.read("player.cfg"), "speed = 6\njump = 3\n");
+    assert!(!in_merge(&r.0));
+}
+
+#[test]
+fn the_same_change_on_both_sides_is_not_a_clash() {
+    let r = Repo::new("same", &[("player.cfg", b"speed = 5\n")]);
+    let merged = r.merge(&[("player.cfg", Some(b"speed = 8\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    assert!(matches!(merged, Merged::Merged(_) | Merged::UpToDate), "{merged:?}");
+    assert_eq!(r.read("player.cfg"), "speed = 8\n");
+}
+
+#[test]
+fn a_clash_in_a_text_file_leaves_markers_and_waits_for_the_user() {
+    let r = Repo::new("text", &[("player.cfg", b"speed = 5\njump = 2\n")]);
+    let merged = r.merge(&[("player.cfg", Some(b"speed = 6\njump = 2\n"))], &[("player.cfg", Some(b"speed = 8\njump = 2\n"))]);
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["player.cfg"]), "{merged:?}");
+    assert!(in_merge(&r.0));
+    let text = r.read("player.cfg");
+    assert!(has_markers(&text), "{text}");
+    assert!(
+        text.contains("<<<<<<< yours") && text.contains("speed = 6") && text.contains("speed = 8") && text.contains(">>>>>>> theirs"),
+        "{text}"
+    );
+    assert!(finish_merge(&r.0, "too early").is_err(), "a merge with an open clash cannot be finished");
+}
+
+#[test]
+fn keep_mine_takes_my_side_of_the_clash_and_keeps_their_other_work() {
+    let r = Repo::new("mine", &[("items.json", &items(BASE_ITEMS))]);
+    let merged = r.merge(
+        &[("items.json", Some(&items(&[("sword", "damage", 7), ("shield", "armour", 3), ("potion", "heal", 10)])))],
+        &[("items.json", Some(&items(&[("sword", "damage", 9), ("shield", "armour", 3), ("bow", "damage", 4)])))],
+    );
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["items.json"]), "{merged:?}");
+    resolve(&r.0, "items.json", "ours").unwrap();
+    let text = r.read("items.json");
+    assert_eq!(damage_of(&text, "sword"), 7);
+    assert_eq!(ids(&text), ["sword", "shield", "potion", "bow"], "their new bow stays");
+    assert!(r.conflicted().is_empty());
+    finish_merge(&r.0, "merged").unwrap();
+    assert!(!in_merge(&r.0));
+}
+
+#[test]
+fn use_theirs_takes_their_side_of_the_clash_and_keeps_my_other_work() {
+    let r = Repo::new("theirs", &[("items.json", &items(BASE_ITEMS))]);
+    r.merge(
+        &[("items.json", Some(&items(&[("sword", "damage", 7), ("shield", "armour", 3), ("potion", "heal", 10)])))],
+        &[("items.json", Some(&items(&[("sword", "damage", 9), ("shield", "armour", 3), ("bow", "damage", 4)])))],
+    );
+    resolve(&r.0, "items.json", "theirs").unwrap();
+    let text = r.read("items.json");
+    assert_eq!(damage_of(&text, "sword"), 9);
+    assert!(ids(&text).contains(&"potion".to_string()), "my new potion stays: {text}");
+    assert!(ids(&text).contains(&"bow".to_string()));
+}
+
+#[test]
+fn both_versions_of_a_clash_are_saved_in_the_rescue_folder() {
+    let r = Repo::new("rescue", &[("player.cfg", b"speed = 5\n")]);
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    resolve(&r.0, "player.cfg", "ours").unwrap();
+    let mut saved = vec![];
+    for dir in std::fs::read_dir(r.0.join(".git").join(RESCUE)).unwrap().flatten() {
+        for f in std::fs::read_dir(dir.path()).unwrap().flatten() {
+            saved.push(std::fs::read_to_string(f.path()).unwrap_or_default());
+        }
+    }
+    assert!(saved.iter().any(|s| s == "speed = 6\n") && saved.iter().any(|s| s == "speed = 8\n"), "{saved:?}");
+}
+
+#[test]
+fn fix_by_hand_then_mark_as_fixed_finishes_the_merge() {
+    let r = Repo::new("hand", &[("player.cfg", b"speed = 5\n")]);
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    std::fs::write(r.0.join("player.cfg"), "speed = 7\n").unwrap();
+    assert!(!has_markers(&r.read("player.cfg")));
+    mark_resolved(&r.0, "player.cfg").unwrap();
+    finish_merge(&r.0, "fixed by hand").unwrap();
+    assert_eq!(git::show(&r.0, "HEAD:player.cfg").unwrap(), b"speed = 7\n");
+}
+
+#[test]
+fn markers_are_found_only_at_the_start_of_a_line() {
+    assert!(has_markers("a\n<<<<<<< yours\nb\n=======\nc\n>>>>>>> theirs\n"));
+    assert!(has_markers("=======\n"));
+    assert!(!has_markers("a = \"<<<<<<< not a marker\"\n// ======= banner =======\n"));
+}
+
+#[test]
+fn cancel_goes_back_to_how_things_were() {
+    let r = Repo::new("cancel", &[("player.cfg", b"speed = 5\n")]);
+    r.merge(&[("player.cfg", Some(b"speed = 6\n"))], &[("player.cfg", Some(b"speed = 8\n"))]);
+    merge_abort(&r.0).unwrap();
+    assert!(!in_merge(&r.0));
+    assert_eq!(r.read("player.cfg"), "speed = 6\n");
+}
+
+#[test]
+fn deleted_on_one_side_and_changed_on_the_other_is_asked() {
+    let r = Repo::new("deleted", &[("notes.txt", b"one\n")]);
+    let merged = r.merge(&[("notes.txt", None)], &[("notes.txt", Some(b"one\ntwo\n"))]);
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["notes.txt"]), "{merged:?}");
+    resolve(&r.0, "notes.txt", "theirs").unwrap();
+    assert_eq!(r.read("notes.txt"), "one\ntwo\n");
+    finish_merge(&r.0, "kept theirs").unwrap();
+}
+
+#[test]
+fn deleted_on_one_side_can_stay_deleted() {
+    let r = Repo::new("deleted-mine", &[("notes.txt", b"one\n")]);
+    r.merge(&[("notes.txt", None)], &[("notes.txt", Some(b"one\ntwo\n"))]);
+    resolve(&r.0, "notes.txt", "ours").unwrap();
+    assert!(!r.0.join("notes.txt").exists());
+    finish_merge(&r.0, "kept deleted").unwrap();
+}
+
+#[test]
+fn a_clash_in_a_binary_file_is_asked_without_markers() {
+    let base: &[u8] = b"\x00\x01base";
+    let r = Repo::new("binary", &[("data.bin", base)]);
+    let merged = r.merge(&[("data.bin", Some(b"\x00\x01mine"))], &[("data.bin", Some(b"\x00\x01theirs"))]);
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["data.bin"]), "{merged:?}");
+    assert_eq!(std::fs::read(r.0.join("data.bin")).unwrap(), b"\x00\x01mine");
+    resolve(&r.0, "data.bin", "theirs").unwrap();
+    assert_eq!(std::fs::read(r.0.join("data.bin")).unwrap(), b"\x00\x01theirs");
+}
+
+#[test]
+fn a_file_both_added_differently_has_no_common_version_and_is_asked() {
+    let r = Repo::new("added", &[("readme.txt", b"x\n")]);
+    let merged = r.merge(&[("new.txt", Some(b"mine\n"))], &[("new.txt", Some(b"theirs\n"))]);
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["new.txt"]), "{merged:?}");
+    let text = r.read("new.txt");
+    assert!(text.contains("mine") && text.contains("theirs") && has_markers(&text), "{text}");
+}
+
+#[test]
+fn a_big_text_file_merges_changes_far_apart() {
+    let base: String = (0..6000).map(|i| format!("line {i}\n")).collect();
+    let r = Repo::new("big", &[("big.txt", base.as_bytes())]);
+    let mine = base.replace("line 10\n", "line 10 mine\n");
+    let theirs = base.replace("line 5000\n", "line 5000 theirs\n");
+    let merged = r.merge(&[("big.txt", Some(mine.as_bytes()))], &[("big.txt", Some(theirs.as_bytes()))]);
+    assert!(matches!(merged, Merged::Merged(_)), "{merged:?}");
+    let text = r.read("big.txt");
+    assert!(text.contains("line 10 mine\n") && text.contains("line 5000 theirs\n"));
+}
+
+#[test]
+fn a_big_text_file_with_a_real_clash_is_asked() {
+    let base: String = (0..6000).map(|i| format!("line {i}\n")).collect();
+    let r = Repo::new("big-clash", &[("big.txt", base.as_bytes())]);
+    let merged = r.merge(
+        &[("big.txt", Some(base.replace("line 3000\n", "mine\n").as_bytes()))],
+        &[("big.txt", Some(base.replace("line 3000\n", "theirs\n").as_bytes()))],
+    );
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["big.txt"]), "{merged:?}");
+}
+
+#[test]
+fn new_items_with_the_same_number_are_not_a_clash() {
+    let base = br#"{"cards":[{"id":1,"title":"Base"}],"next":1}"#;
+    let mine = br#"{"cards":[{"id":1,"title":"Base"},{"id":2,"title":"Mine"}],"next":2}"#;
+    let theirs = br#"{"cards":[{"id":1,"title":"Base"},{"id":2,"title":"Theirs"}],"next":2}"#;
+    let merged = merge_one("board.json", Some(base), mine, theirs).unwrap();
+    assert!(!merged.clash, "{}", merged.note);
+    let text = String::from_utf8(merged.bytes).unwrap();
+    assert!(text.contains("Mine") && text.contains("Theirs"), "{text}");
+}
+
+#[test]
+fn a_clash_inside_a_kiln_zip_file_is_asked_and_keeps_the_rest() {
+    use super::super::kiln_merge::{unzip, zip};
+    let pack = |cards: &str| zip(&[("board/boards.json".to_string(), format!(r#"{{"cards":[{cards}]}}"#).into_bytes())]).unwrap();
+    let base = pack(r#"{"id":1,"title":"Base"}"#);
+    let r = Repo::new("zip", &[("plan.kboard", &base)]);
+    let merged = r.merge(
+        &[("plan.kboard", Some(&pack(r#"{"id":1,"title":"Mine"}"#)))],
+        &[("plan.kboard", Some(&pack(r#"{"id":1,"title":"Theirs"},{"id":2,"title":"New"}"#)))],
+    );
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["plan.kboard"]), "{merged:?}");
+    resolve(&r.0, "plan.kboard", "ours").unwrap();
+    let entries = unzip(&std::fs::read(r.0.join("plan.kboard")).unwrap()).unwrap();
+    let text = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(text.contains("Mine") && text.contains("New") && !text.contains("Theirs"), "{text}");
+}
+
+#[cfg(feature = "m-engine")]
+#[test]
+fn a_clash_in_a_scene_is_asked_and_keeps_the_rest() {
+    let base = "[gd_scene format=3]\n\n[node name=\"Main\" type=\"Node3D\"]\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\".\"]\nfov = 70.0\n";
+    let mine = base.replace("fov = 70.0", "fov = 90.0");
+    let theirs = format!("{}\n[node name=\"Light\" type=\"OmniLight3D\" parent=\".\"]\n", base.replace("fov = 70.0", "fov = 60.0"));
+    let r = Repo::new("scene", &[("main.tscn", base.as_bytes())]);
+    let merged = r.merge(&[("main.tscn", Some(mine.as_bytes()))], &[("main.tscn", Some(theirs.as_bytes()))]);
+    assert!(matches!(&merged, Merged::Conflicts(f) if f == &["main.tscn"]), "{merged:?}");
+    resolve(&r.0, "main.tscn", "ours").unwrap();
+    let text = r.read("main.tscn");
+    assert!(text.contains("fov = 90.0") && text.contains("Light"), "{text}");
+}
+
+/// The merge driver git runs for command-line merges: `kiln --git-merge-driver base mine theirs name`.
+fn drive(tag: &str, base: &[u8], mine: &[u8], theirs: &[u8], name: &str) -> (i32, Vec<u8>) {
+    let d = std::env::temp_dir().join(format!("kiln-driver-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let paths = [d.join("base"), d.join("mine"), d.join("theirs")];
+    for (p, b) in paths.iter().zip([base, mine, theirs]) {
+        std::fs::write(p, b).unwrap();
+    }
+    let args: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).chain([name.to_string()]).collect();
+    let code = super::super::kiln_merge::run_driver(&args);
+    let out = std::fs::read(&paths[1]).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    (code, out)
+}
+
+#[test]
+fn the_driver_merges_what_it_can_and_says_merged() {
+    let (code, out) = drive(
+        "clean",
+        &items(BASE_ITEMS),
+        &items(&[("sword", "damage", 7), ("shield", "armour", 3)]),
+        &items(&[("sword", "damage", 5), ("shield", "armour", 3), ("bow", "damage", 4)]),
+        "items.json",
+    );
+    assert_eq!(code, 0);
+    let text = String::from_utf8(out).unwrap();
+    assert_eq!(damage_of(&text, "sword"), 7);
+    assert_eq!(ids(&text), ["sword", "shield", "bow"]);
+}
+
+#[test]
+fn the_driver_leaves_markers_for_a_text_clash_and_says_conflict() {
+    let (code, out) = drive("text", b"speed = 5\n", b"speed = 6\n", b"speed = 8\n", "player.cfg");
+    assert_ne!(code, 0, "git must stop the merge");
+    let text = String::from_utf8(out).unwrap();
+    assert!(has_markers(&text) && text.contains("speed = 6") && text.contains("speed = 8"), "{text}");
+}
+
+#[test]
+fn the_driver_keeps_mine_untouched_for_a_binary_clash_and_says_conflict() {
+    let (code, out) = drive("binary", b"\x00base", b"\x00mine", b"\x00theirs", "data.bin");
+    assert_ne!(code, 0);
+    assert_eq!(out, b"\x00mine");
+}
+
+#[test]
+fn the_driver_with_no_common_version_still_merges_json() {
+    let (code, out) = drive("nobase", b"", br#"{"a":1}"#, br#"{"b":2}"#, "x.json");
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&out));
+    let v: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!((v["a"].as_i64(), v["b"].as_i64()), (Some(1), Some(2)));
+}

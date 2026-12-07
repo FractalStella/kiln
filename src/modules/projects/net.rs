@@ -302,7 +302,10 @@ fn pull_with(path: &Path, before: &mut dyn FnMut() -> Result<()>) -> Result<Stri
     if !git::succeeds(path, &["merge-base", "--is-ancestor", "HEAD", &theirs]) {
         let (left, combined) = super::vcs::start_merge(path, &theirs, "pull")?;
         if !left.is_empty() {
-            bail!("You and a teammate both changed {}. Open Git Tracker and pick which version to keep", left.join(", "));
+            bail!(
+                "You and a teammate both changed {}. Open Git Tracker to pick whose version wins there, or fix it by hand",
+                left.join(", ")
+            );
         }
         let news = arrived(path, &head, &theirs);
         super::vcs::finish_merge(path, "Merge remote changes")?;
