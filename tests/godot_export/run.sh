@@ -7,7 +7,6 @@ noise='RID allocations|ObjectDB instances|resources still in use|Leaked instance
 timeout 300 godot --headless --editor --import --path . > import.log 2>&1
 # run the post-import script for real: make it the root script of the .glb and import again
 sleep 2   # Godot notices a changed .import by its timestamp
-sed -i 's#^import_script/path=.*#import_script/path="res://levels/lobby/kiln_post_import.gd"#' levels/lobby/lobby.glb.import
 timeout 300 godot --headless --editor --import --path . >> import.log 2>&1
 grep -E "ERROR|Parse Error|SHADER ERROR|Failed" import.log | grep -Ev "$noise" | cut -c1-200 | sort -u | head -30
 for f in $(find . -name '*.gd' -not -name check.gd -not -path './.godot/*'); do

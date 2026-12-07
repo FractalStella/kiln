@@ -429,7 +429,9 @@ pub fn export_glb_for(scene: &BuildScene, shared: &Shared, godot: bool) -> Resul
     if !textures.is_empty() {
         root["textures"] = json!(textures);
         root["images"] = json!(images);
-        root["samplers"] = json!([{"magFilter": 9728, "minFilter": 9728, "wrapS": 10497, "wrapT": 10497}]);
+        // Crisp nearest-pixel textures, with mipmaps when far away (minFilter NEAREST_MIPMAP_LINEAR): Godot's importer turns
+        // this into TEXTURE_FILTER_NEAREST_WITH_MIPMAPS by itself (no import script needed).
+        root["samplers"] = json!([{"magFilter": 9728, "minFilter": 9986, "wrapS": 10497, "wrapT": 10497}]);
     }
     if !cameras.is_empty() {
         root["cameras"] = json!(cameras);
@@ -719,7 +721,6 @@ pub fn env_tres(e: &Env) -> String {
     s += &crate::godot_props::godot_lines(&["Environment"], &e.extra);
     s
 }
-const POST_IMPORT: &str = "@tool\n# KILN post-import script: gives plain materials a crisp PSX-style nearest filter.\n# Use: select the .glb in FileSystem > Import dock > Advanced... > Root Script, and pick this file.\nextends EditorScenePostImport\n\nfunc _post_import(scene: Node) -> Object:\n\t_walk(scene)\n\treturn scene\n\nfunc _walk(n: Node) -> void:\n\tif n is MeshInstance3D and n.mesh:\n\t\tfor s in n.mesh.get_surface_count():\n\t\t\tvar m: Material = n.mesh.surface_get_material(s)\n\t\t\tif m is BaseMaterial3D:\n\t\t\t\tm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS\n\tfor c in n.get_children():\n\t\t_walk(c)\n";
 pub enum CustomKind {
     Shader(crate::tabs::shaders::ShaderDef),
     Anim(crate::texgen::anim::Graph),
@@ -856,7 +857,7 @@ pub fn material_godot(
 }
 fn glb_import(res: &str, base: &str, lightmaps: bool) -> String {
     format!(
-        "[remap]\n\nimporter=\"scene\"\nimporter_version=1\ntype=\"PackedScene\"\n\n[deps]\n\nsource_file=\"{res}/{base}.glb\"\n\n[params]\n\nimport_script/path=\"{res}/kiln_post_import.gd\"\ngltf/embedded_image_handling=3\n{}",
+        "[remap]\n\nimporter=\"scene\"\nimporter_version=1\ntype=\"PackedScene\"\n\n[deps]\n\nsource_file=\"{res}/{base}.glb\"\n\n[params]\n\ngltf/embedded_image_handling=3\n{}",
         if lightmaps { "meshes/light_baking=2\nmeshes/lightmap_texel_size=0.25\n" } else { "" }
     )
 }
@@ -1037,7 +1038,6 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
         let t = env_tres_files(&scene.env, shared, res, &mut files);
         files.push((format!("{base}_env.tres"), format!("{t}{vol}").into_bytes()));
     }
-    files.push(("kiln_post_import.gd".into(), POST_IMPORT.as_bytes().to_vec()));
     let sfx = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)).map(|t| t.1);
     // The sounds become audio tracks when Kiln's engine imports the .glb (godot/patches/kiln/kiln_gltf.h).
     if let Some(sf) = &sfx {

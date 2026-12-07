@@ -34,9 +34,6 @@ func _init() -> void:
 		var ext := f.get_extension()
 		if not checked.has(ext) or f.ends_with("check.gd") or (f.contains("addons/") and not f.contains("/example/")):
 			continue
-		# the post-import script and editor plugins only exist in the editor: run.sh checks those with --editor
-		if f.ends_with("kiln_post_import.gd"):
-			continue
 		var r: Resource = load(f)
 		if r == null:
 			fail("cannot load " + f)
@@ -195,12 +192,12 @@ func run_live() -> void:
 			fail("the clip's sound event never played")
 	fx.queue_free()
 	await process_frame
-	# post-import really ran during --import (run.sh sets it as the .glb's root script)
+	# The nearest filter comes from the .glb's sampler (NEAREST_MIPMAP_LINEAR), read by Godot's own importer
 	var imported: Node = (load("res://levels/lobby/lobby.glb") as PackedScene).instantiate()
 	var wall := find(imported, "Wall") as MeshInstance3D
 	var wm := wall.mesh.surface_get_material(0) as BaseMaterial3D if wall != null else null
 	if wm == null or wm.texture_filter != BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS:
-		fail("post-import script did not set the nearest filter")
+		fail("the .glb sampler did not give the nearest filter")
 	imported.free()
 	await play_dialogue()
 
