@@ -212,6 +212,8 @@ pub fn mtl_in(text: &str) -> Vec<ObjMaterial> {
     out
 }
 
+// Own reader, not tobj: tobj splits parts per material (tearing shared edges),
+// reads polylines as faces and drops points no face uses.
 pub fn obj_in(text: &str, stem: &str) -> Result<(Vec<ObjPart>, Vec<String>), String> {
     let mut points: Vec<[f32; 3]> = vec![];
     let mut colours: Vec<Option<[f32; 3]>> = vec![];
