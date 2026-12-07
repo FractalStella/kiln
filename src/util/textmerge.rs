@@ -1,3 +1,6 @@
+//! Kiln's own line diff and 3-way line merge, for small texts inside a file: text fields of Kiln's JSON and scene
+//! files, and Code's gutter marks and diffs. Whole files are merged by git itself (`platform::git::merge_file`);
+//! this table gives up on big inputs (about 6 million line pairs after the shared ends are trimmed).
 fn lcs_hunks(a: &[&str], b: &[&str]) -> Option<Vec<(usize, usize, Vec<String>)>> {
     let (n, m) = (a.len(), b.len());
     if n.saturating_mul(m) > 6_000_000 {

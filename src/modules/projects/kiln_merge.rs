@@ -106,12 +106,14 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
     }
     if let (Ok(m), Ok(t)) = (std::str::from_utf8(mine), std::str::from_utf8(theirs)) {
         let b = base.and_then(|b| std::str::from_utf8(b).ok()).unwrap_or("");
-        if let Some(text) = crate::util::textmerge::merge_text(b, m, t) {
-            return Ok(text.into_bytes());
-        }
-        // Kiln's line table gives up on big files: git's own text merge still combines changes in different places.
+        // Whole text files go through git's own 3-way merge, which has no size limit. git calls edits on neighbouring
+        // lines a clash; Kiln's line table then gets a try, as it keeps both when no line was changed two ways (and
+        // it is the only merge when git cannot run). It returns None on a real clash, which stays the user's call.
         if let Ok((text, true)) = crate::platform::git::merge_file(b.as_bytes(), mine, theirs, ["yours", "common version", "theirs"]) {
             return Ok(text);
+        }
+        if let Some(text) = crate::util::textmerge::merge_text(b, m, t) {
+            return Ok(text.into_bytes());
         }
     }
     r.both_changed.push(name.to_string());
