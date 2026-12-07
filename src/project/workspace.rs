@@ -109,7 +109,7 @@ impl Workspace {
         let about = About { name: name.trim().to_string(), colour: COLOURS[self.projects.len() % COLOURS.len()], ..Default::default() };
         self.write_about(&folder, &about)?;
         if git && !folder.join(".git").exists() {
-            git2::Repository::init(&folder).map_err(|e| e.message().to_string())?;
+            crate::platform::git::init(&folder).map_err(|e| format!("{e:#}"))?;
             let ignore = folder.join(".gitignore");
             if !ignore.exists() {
                 let _ = std::fs::write(ignore, "*.bak\n.godot/\n.kiln/\n");

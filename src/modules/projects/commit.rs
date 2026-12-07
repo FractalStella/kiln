@@ -538,13 +538,13 @@ impl Commit {
                         self.skip.clear();
                         *did = Some(Ok(()));
                     }
-                    Err(e) => *did = Some(Err(e)),
+                    Err(e) => *did = Some(Err(format!("{e:#}"))),
                 }
             }
         });
     }
 
-    fn commit_ticked(&self, message: &str) -> Result<String, String> {
+    fn commit_ticked(&self, message: &str) -> anyhow::Result<String> {
         let p = &self.project;
         vcs::stage_all(p)?;
         if vcs::in_merge(p) {
@@ -763,7 +763,7 @@ impl Commit {
             };
             match result {
                 Ok(message) => notify(Level::Success, message),
-                Err(e) => notify(Level::Error, e),
+                Err(e) => notify(Level::Error, format!("{e:#}")),
             }
             self.ask = None;
             self.open(&project);

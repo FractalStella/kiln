@@ -59,15 +59,8 @@ pub fn likely_kind(repo: &Repo) -> Kind {
 }
 
 pub fn folder_has_remote(folder: &Path, full: &str) -> bool {
-    git2::Repository::open(folder).is_ok_and(|repository| {
-        repository.remotes().is_ok_and(|names| {
-            names
-                .iter()
-                .filter_map(|name| name)
-                .filter_map(|name| repository.find_remote(name).ok())
-                .any(|remote| remote.url().and_then(remote_slug).is_some_and(|slug| slug == full.to_lowercase()))
-        })
-    })
+    let urls = crate::platform::git::run(folder, &["config", "--get-regexp", r"^remote\..*\.url$"]).unwrap_or_default();
+    urls.lines().filter_map(|l| l.split_once(' ')).any(|(_, url)| remote_slug(url).is_some_and(|slug| slug == full.to_lowercase()))
 }
 
 #[cfg(test)]

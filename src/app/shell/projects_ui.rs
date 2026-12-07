@@ -729,7 +729,6 @@ impl Shell {
             let ctx = ctx.clone();
             let _ = std::fs::create_dir_all(&parent);
             std::thread::spawn(move || {
-                let token = crate::tabs::projects::net::load().token;
                 let wake = ctx.clone();
                 let log = move |line: String| {
                     if let Ok(mut l) = lines.lock() {
@@ -737,7 +736,7 @@ impl Shell {
                     }
                     wake.request_repaint();
                 };
-                let done = crate::tabs::projects::net::clone_logged(&url, &target, &token, &log);
+                let done = crate::tabs::projects::net::clone_logged(&url, &target, &log).map_err(|e| format!("{e:#}"));
                 if let Err(e) = &done {
                     log(format!("fatal: {e}"));
                 }

@@ -512,6 +512,76 @@ fn merge_keyed(ba: &[&Value], m: &[Value], t: &[Value], k: &str, path: &str, r: 
     out
 }
 
+/// The flag git's merge driver calls Kiln with: `kiln --git-merge-driver %O %A %B %P`.
+pub const DRIVER_FLAG: &str = "--git-merge-driver";
+
+/// Points git's `kiln` merge driver at this program and lists every file for it in .git/info/attributes, once per run and
+/// repository, so any git merge (Kiln's or the command line's) merges like Kiln. Both stay local to this copy: never committed.
+pub fn install_driver_once(dir: &std::path::Path) {
+    use crate::platform::git;
+    static DONE: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
+    // Tests run as a test binary, which cannot act as the driver.
+    if cfg!(test) {
+        return;
+    }
+    let Ok(mut done) = DONE.lock() else { return };
+    if done.iter().any(|d| d == dir) {
+        return;
+    }
+    done.push(dir.to_path_buf());
+    drop(done);
+    let (Ok(exe), Ok(git_dir)) = (std::env::current_exe(), git::git_dir(dir)) else { return };
+    let exe = exe.to_string_lossy().replace('\\', "/");
+    let _ = git::run(dir, &["config", "merge.kiln.name", "Kiln merge"]);
+    let _ = git::run(dir, &["config", "merge.kiln.driver", &format!("\"{exe}\" {DRIVER_FLAG} %O %A %B %P")]);
+    let attributes = git_dir.join("info").join("attributes");
+    let old = std::fs::read_to_string(&attributes).unwrap_or_default();
+    if !old.lines().any(|l| l.trim() == "* merge=kiln") {
+        let _ = std::fs::create_dir_all(git_dir.join("info"));
+        let _ = crate::util::files::save_file(
+            &attributes,
+            format!("{old}{}* merge=kiln\n", if old.is_empty() || old.ends_with('\n') { "" } else { "\n" }),
+        );
+    }
+}
+
+/// Runs as git's merge driver: merges the base (%O), mine (%A) and theirs (%B) of the file named %P into %A.
+/// Returns the exit code: 0 when merged, 1 to leave the conflict to the person.
+pub fn run_driver(args: &[String]) -> i32 {
+    let [base, mine, theirs, name] = args else { return 2 };
+    let (Ok(m), Ok(t)) = (std::fs::read(mine), std::fs::read(theirs)) else { return 1 };
+    // git passes an empty file when there is no common version.
+    let b = std::fs::read(base).ok().filter(|b| !b.is_empty());
+    match super::vcs::merge_one(name, b.as_deref(), &m, &t) {
+        Ok((bytes, note)) => {
+            if !note.is_empty() {
+                keep_sides(name, &m, &t);
+                eprintln!("Kiln merged {name}: {note}");
+            }
+            if std::fs::write(mine, bytes).is_err() {
+                return 1;
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("Kiln could not merge {name}: {e:#}");
+            1
+        }
+    }
+}
+
+/// Both versions go to .git/kiln-rescue/<time>-merged, as the Git Tracker's own merge does.
+fn keep_sides(name: &str, mine: &[u8], theirs: &[u8]) {
+    let Ok(git_dir) = crate::platform::git::git_dir(std::path::Path::new(".")) else { return };
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let file = std::path::Path::new(name);
+    let short = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let folder = git_dir.join(super::vcs::RESCUE).join(format!("{stamp}-merged")).join(file.parent().unwrap_or(std::path::Path::new("")));
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = std::fs::write(folder.join(format!("mine-{short}")), mine);
+    let _ = std::fs::write(folder.join(format!("theirs-{short}")), theirs);
+}
+
 #[cfg(test)]
 #[path = "../../../tests/unit/modules/projects/kiln_merge/tests.rs"]
 mod tests;

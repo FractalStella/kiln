@@ -1,4 +1,4 @@
-use git2::{BranchType, Repository, Sort, Status, StatusOptions};
+use crate::platform::git;
 use rayon::prelude::*;
 use std::{
     collections::HashMap,
@@ -150,47 +150,39 @@ pub fn fill_git(p: &mut Project) {
     if !p.is_git {
         return;
     }
-    let Ok(repo) = Repository::open(&p.path) else { return };
-    if let Ok(head) = repo.head() {
-        p.branch = head.shorthand().unwrap_or("").to_string();
-        if let (Some(local), Ok(b)) = (head.target(), repo.find_branch(&p.branch, BranchType::Local)) {
-            if let Some(up) = b.upstream().ok().and_then(|u| u.get().target()) {
-                if let Ok((a, bh)) = repo.graph_ahead_behind(local, up) {
-                    p.ahead = a;
-                    p.behind = bh;
-                }
-            }
-        }
-    } else {
-        p.branch = "(no commits)".into();
-    }
-    p.remote = repo.find_remote("origin").ok().and_then(|r| r.url().map(String::from)).unwrap_or_default();
-    p.dirty = changes(&p.path).len();
+    let Ok(status) = git::status(&p.path) else { return };
+    p.branch = match (&status.head, &status.branch) {
+        (None, _) => "(no commits)".into(),
+        (Some(_), Some(b)) => b.clone(),
+        (Some(_), None) => "HEAD".into(),
+    };
+    p.ahead = status.ahead;
+    p.behind = status.behind;
+    p.remote = git::remote_url(&p.path, "origin").unwrap_or_default();
+    p.dirty = status.changes.len();
 }
 
 pub fn changes(path: &Path) -> Vec<(char, String)> {
     #[cfg(feature = "m-engine")]
     crate::modules::engine::newgame::tidy_git_once(path);
-    let Ok(repo) = Repository::open(path) else { return vec![] };
-    let mut o = StatusOptions::new();
-    o.include_untracked(true).recurse_untracked_dirs(true).renames_head_to_index(true);
-    let Ok(st) = repo.statuses(Some(&mut o)) else { return vec![] };
-    st.iter()
-        .filter(|e| !e.status().contains(Status::IGNORED))
-        .map(|e| {
-            let s = e.status();
-            let c = if s.intersects(Status::WT_NEW | Status::INDEX_NEW) {
-                'A'
-            } else if s.intersects(Status::WT_DELETED | Status::INDEX_DELETED) {
-                'D'
-            } else if s.intersects(Status::WT_RENAMED | Status::INDEX_RENAMED) {
-                'R'
-            } else if s.contains(Status::CONFLICTED) {
+    let Ok(status) = git::status(path) else { return vec![] };
+    status
+        .changes
+        .into_iter()
+        .map(|c| {
+            let either = |x: char| c.staged == Some(x) || c.unstaged == Some(x);
+            let code = if c.conflicted {
                 'U'
+            } else if either('A') || either('?') {
+                'A'
+            } else if either('D') {
+                'D'
+            } else if either('R') {
+                'R'
             } else {
                 'M'
             };
-            (c, e.path().unwrap_or("").to_string())
+            (code, c.path)
         })
         .collect()
 }
@@ -246,28 +238,14 @@ pub fn suggest_message(path: &Path) -> String {
 
 // Only the tests use this.
 #[cfg(test)]
-pub fn commit_all(path: &Path, msg: &str) -> Result<String, String> {
-    let e = |x: git2::Error| x.message().to_string();
-    let repo = Repository::open(path).map_err(e)?;
-    let mut idx = repo.index().map_err(e)?;
-    idx.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None).map_err(e)?;
-    idx.update_all(["*"].iter(), None).map_err(e)?;
-    idx.write().map_err(e)?;
-    let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
-    let sig = super::vcs::author(&repo)?;
-    let parent = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
-    if let Some(p) = &parent {
-        if p.tree_id() == tree.id() {
-            return Err("Nothing to commit".into());
-        }
-    }
-    let parents: Vec<&git2::Commit> = parent.iter().collect();
-    let id = repo.commit(Some("HEAD"), &sig, &sig, msg, &tree, &parents).map_err(e)?;
-    Ok(id.to_string()[..7].to_string())
+pub fn commit_all(path: &Path, msg: &str) -> anyhow::Result<String> {
+    git::run(path, &["add", "-A"])?;
+    super::vcs::commit_staged(path, msg, false)
+        .map_err(|e| if e.to_string() == "Nothing staged" { anyhow::anyhow!("Nothing to commit") } else { e })
 }
 
-pub fn init_repo(path: &Path) -> Result<(), String> {
-    Repository::init(path).map(|_| ()).map_err(|e| e.message().to_string())
+pub fn init_repo(path: &Path) -> anyhow::Result<()> {
+    git::init(path)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -299,27 +277,29 @@ fn ago(t: i64) -> String {
 }
 
 pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
-    let Ok(repo) = Repository::open(path) else { return vec![] };
-    let mut refs: HashMap<git2::Oid, Vec<String>> = HashMap::new();
-    for r in repo.references().into_iter().flatten().flatten() {
-        let Some(n) = r.shorthand() else { continue };
-        if r.is_tag() || r.is_branch() || r.is_remote() {
-            if let Ok(c) = r.peel_to_commit() {
-                refs.entry(c.id()).or_default().push(n.to_string());
-            }
+    let mut refs: HashMap<String, Vec<String>> = HashMap::new();
+    let raw = git::run(
+        path,
+        &["for-each-ref", "--format=%(objectname) %(*objectname) %(refname) %(refname:short)", "refs/heads", "refs/remotes", "refs/tags"],
+    )
+    .unwrap_or_default();
+    for l in raw.lines() {
+        let mut f = l.splitn(4, ' ');
+        let (Some(direct), Some(peeled), Some(full), Some(short)) = (f.next(), f.next(), f.next(), f.next()) else { continue };
+        // origin/HEAD only points at another branch.
+        if full.ends_with("/HEAD") {
+            continue;
         }
+        refs.entry(if peeled.is_empty() { direct } else { peeled }.to_string()).or_default().push(short.to_string());
     }
-    let Ok(mut w) = repo.revwalk() else { return vec![] };
-    let _ = w.set_sorting(Sort::TOPOLOGICAL | Sort::TIME);
-    let _ = w.push_glob("refs/heads/*");
-    let _ = w.push_glob("refs/remotes/*");
-    let _ = w.push_glob("refs/tags/*");
-    let mut lanes: Vec<Option<git2::Oid>> = vec![];
+    let limit = limit.to_string();
+    let commits = git::log(path, &["--date-order", "--branches", "--remotes", "--tags", "-n", &limit]);
+    let mut lanes: Vec<Option<String>> = vec![];
     let mut rows = vec![];
-    for oid in w.flatten().take(limit) {
-        let Ok(c) = repo.find_commit(oid) else { continue };
+    for c in commits {
+        let oid = Some(c.id.clone());
         let above: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| l.is_some()).map(|(i, _)| i).collect();
-        let waiting: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| **l == Some(oid)).map(|(i, _)| i).collect();
+        let waiting: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| **l == oid).map(|(i, _)| i).collect();
         let col = waiting.first().copied().unwrap_or_else(|| {
             lanes.iter().position(|l| l.is_none()).unwrap_or_else(|| {
                 lanes.push(None);
@@ -330,21 +310,20 @@ pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
         for &m in &merges {
             lanes[m] = None;
         }
-        let ps: Vec<git2::Oid> = c.parent_ids().collect();
         let mut pcols = vec![];
-        if let Some(&p0) = ps.first() {
-            lanes[col] = Some(p0);
+        if let Some(p0) = c.parents.first() {
+            lanes[col] = Some(p0.clone());
             pcols.push(col);
         } else {
             lanes[col] = None;
         }
-        for &p in ps.iter().skip(1) {
-            let at = lanes.iter().position(|l| *l == Some(p)).unwrap_or_else(|| {
+        for p in c.parents.iter().skip(1) {
+            let at = lanes.iter().position(|l| l.as_ref() == Some(p)).unwrap_or_else(|| {
                 let s = lanes.iter().position(|l| l.is_none()).unwrap_or_else(|| {
                     lanes.push(None);
                     lanes.len() - 1
                 });
-                lanes[s] = Some(p);
+                lanes[s] = Some(p.clone());
                 s
             });
             pcols.push(at);
@@ -354,12 +333,12 @@ pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
         }
         let below: Vec<usize> = lanes.iter().enumerate().filter(|(_, l)| l.is_some()).map(|(i, _)| i).collect();
         rows.push(Row {
-            hash: oid.to_string()[..7].to_string(),
-            refs: refs.get(&oid).cloned().unwrap_or_default(),
-            subject: c.summary().unwrap_or("").to_string(),
-            when: ago(c.time().seconds()),
-            author: c.author().name().unwrap_or("").to_string(),
-            email: c.author().email().unwrap_or("").to_string(),
+            hash: c.id.chars().take(7).collect(),
+            refs: refs.get(&c.id).cloned().unwrap_or_default(),
+            subject: c.subject,
+            when: ago(c.when),
+            author: c.author,
+            email: c.email,
             col,
             above,
             merges,
@@ -562,7 +541,7 @@ pub fn scaffold(dest: &Path, template: &str) -> Result<(), String> {
         }
         crate::util::files::save_file(f, text).map_err(|e| e.to_string())?;
     }
-    init_repo(dest)
+    init_repo(dest).map_err(|e| format!("{e:#}"))
 }
 
 pub fn godot_projects(root: &Path) -> Vec<PathBuf> {

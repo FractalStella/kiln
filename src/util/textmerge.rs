@@ -38,6 +38,30 @@ fn lcs_hunks(a: &[&str], b: &[&str]) -> Option<Vec<(usize, usize, Vec<String>)>>
     Some(hunks)
 }
 
+/// A changed stretch between two texts: lines `old` of the first became lines `new` of the second (0-based, end excluded).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineHunk {
+    pub old: std::ops::Range<usize>,
+    pub new: std::ops::Range<usize>,
+}
+
+/// The line changes from `a` to `b`. Shared lines at both ends are skipped first, so the table only covers the edited
+/// middle; None when that middle is still too big to compare.
+pub fn line_hunks(a: &[&str], b: &[&str]) -> Option<Vec<LineHunk>> {
+    let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let (a_mid, b_mid) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+    let raw = lcs_hunks(a_mid, b_mid)?;
+    let mut out = vec![];
+    let mut shift: isize = 0;
+    for (start, end, lines) in raw {
+        let new_start = (start as isize + shift) as usize;
+        out.push(LineHunk { old: head + start..head + end, new: head + new_start..head + new_start + lines.len() });
+        shift += lines.len() as isize - (end - start) as isize;
+    }
+    Some(out)
+}
+
 fn overlap(a: &(usize, usize, Vec<String>), b: &(usize, usize, Vec<String>)) -> bool {
     a.0 == b.0 || (a.0 < b.1 && b.0 < a.1)
 }
@@ -100,3 +124,7 @@ pub fn merge_text(base: &str, local: &str, incoming: &str) -> Option<String> {
     }
     Some(text)
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/util/textmerge/tests.rs"]
+mod tests;

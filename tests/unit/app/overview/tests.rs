@@ -11,12 +11,9 @@ fn a_git_folder_reports_its_commits() {
     let d = std::env::temp_dir().join(format!("kiln-overview-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    let repo = git2::Repository::init(&d).unwrap();
-    {
-        let mut config = repo.config().unwrap();
-        config.set_str("user.name", "T").unwrap();
-        config.set_str("user.email", "t@example.com").unwrap();
-    }
+    crate::platform::git::init(&d).unwrap();
+    crate::platform::git::run(&d, &["config", "user.name", "T"]).unwrap();
+    crate::platform::git::run(&d, &["config", "user.email", "t@example.com"]).unwrap();
     std::fs::write(d.join("a.txt"), "x").unwrap();
     core::commit_all(&d, "first thing").unwrap();
     let git = read_git(&d).unwrap();

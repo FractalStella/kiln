@@ -4,30 +4,6 @@ Every task here must be done as part of the refactor (the architecture review). 
 
 The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
-## Use the git program instead of git2
-
-Kiln does git through git2 (libgit2, built with vendored OpenSSL and libssh2: three C libraries compiled into Kiln). Switch to the `git` program, like GitHub Desktop and VS Code.
-
-Behaviour:
-- **Linux:** the first time git is needed (Git Tracker, or a project with a `.git` folder), Kiln runs `git --version` in the background.
-  - Found: everything works with the user's own git, SSH keys and saved logins.
-  - Missing or too old: the git features show one card instead ("Git isn't installed. Install it, then press Check again."), with the install command for the distribution read from /etc/os-release (Ubuntu/Debian `sudo apt install git`, Fedora `sudo dnf install git`, Arch `sudo pacman -S git`, openSUSE `sudo zypper install git`), a Copy button and Check again. Kiln never installs it itself. The rest of Kiln keeps working.
-- **Windows:** Kiln downloads MinGit (Git for Windows' minimal build made for apps to ship) on first use, like the engine: one pinned version checked against its SHA256, unpacked into Kiln's data folder, used only by Kiln. MinGit is GPLv2: credit it in assets/licenses and point to its source.
-- Status checks run in the background, never every frame.
-- Logins come from git itself (SSH keys, SSH agent, credential helpers). GitHub sign-in stays only for the GitHub API (issues, pull requests, repository list).
-- Kiln's own file merging (src/modules/projects/kiln_merge.rs) runs as a git merge driver set up in the project (.gitattributes), so it works for any git merge.
-
-Code to change:
-- every git2 call (src/modules/projects/{core,vcs,history,net,cloud}.rs, src/modules/code/{history,files}.rs, src/ui/code/git.rs, src/modules/engine/project/git_dock.rs, src/modules/engine/assets/library_bar.rs, src/modules/teamtab.rs, src/app/overview.rs, src/project/{team,workspace}.rs);
-- the login code in src/modules/projects/net.rs (`callbacks`, `cb`, `ssh_key_files`);
-- the two `git` program calls in src/modules/engine/project/newgame.rs (keep, but through the same new git layer).
-
-Lines to remove or change when done:
-- Cargo.toml: `git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2", "https", "ssh", "vendored-openssl"] }`.
-- docs/dependencies.md: the `git2` row in the crate table; the `git` row under "Used only if installed" (becomes: git, required, all git features; installed by the user on Linux). Add MinGit under "Downloaded by Kiln when needed".
-- docs/modules/old/Projects.md: "Git is built in (git2, vendored libgit2 + openssl, https only)." becomes "Git runs through the git program (MinGit on Windows)."
-
-Also: once the git program is used, replace util/textmerge.rs (a line-by-line table that gives up on files over about 2,500 lines and uses a lot of memory) with `git merge-file`, git's own 3-way text merge.
 ## Use anyhow for errors everywhere
 use anyhow everywhere (the usual choice for a Rust application): replace the ~420 `Result<_, String>` in ~135 files with `anyhow::Result` and `.context(...)`, module by module during the architecture review. A specific error type (thiserror) only where code must tell errors apart; ask before adding that crate.
 

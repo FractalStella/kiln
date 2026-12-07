@@ -1,4 +1,5 @@
-use git2::{Cred, FetchOptions, PushOptions, RemoteCallbacks, Repository, build::RepoBuilder};
+use crate::platform::git;
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -70,79 +71,6 @@ pub fn save(c: &Cfg) {
     }
 }
 
-fn e(x: git2::Error) -> String {
-    friendly(x.message())
-}
-
-pub fn friendly(message: &str) -> String {
-    let m = message.to_lowercase();
-    let offline = [
-        "failed to resolve",
-        "could not resolve",
-        "failed to connect",
-        "network is unreachable",
-        "timed out",
-        "connection refused",
-        "no route to host",
-    ];
-    if offline.iter().any(|w| m.contains(w)) {
-        return format!("Could not reach the server. Check the internet connection, then try again ({message})");
-    }
-    message.to_string()
-}
-pub fn ssh_key_files() -> Vec<PathBuf> {
-    let h = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).unwrap_or_default().join(".ssh");
-    ["id_ed25519", "id_ecdsa", "id_rsa"].iter().map(|n| h.join(n)).filter(|p| p.is_file()).collect()
-}
-static SSH_PASSPHRASE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-pub fn set_ssh_passphrase(text: &str) {
-    if let Ok(mut kept) = SSH_PASSPHRASE.lock() {
-        *kept = text.to_string();
-    }
-}
-
-pub fn callbacks(token: String) -> RemoteCallbacks<'static> {
-    cb(token)
-}
-
-fn cb(token: String) -> RemoteCallbacks<'static> {
-    let mut c = RemoteCallbacks::new();
-    let mut tries = 0usize;
-    c.credentials(move |url, user, allowed| {
-        tries += 1;
-        if tries > 6 {
-            return Err(git2::Error::from_str("Authentication failed (no working ssh key or token)"));
-        }
-        if allowed.contains(git2::CredentialType::SSH_KEY) {
-            let u = user.unwrap_or("git");
-            if tries == 1 {
-                if let Ok(c) = Cred::ssh_key_from_agent(u) {
-                    return Ok(c);
-                }
-            }
-            let keys = ssh_key_files();
-            if let Some(k) = keys.get(tries.saturating_sub(2)) {
-                let phrase = SSH_PASSPHRASE.lock().map(|p| p.clone()).unwrap_or_default();
-                return Cred::ssh_key(u, None, k, Some(phrase.as_str()).filter(|p| !p.is_empty()));
-            }
-            return Err(git2::Error::from_str("No ssh key found in ~/.ssh and no ssh-agent running"));
-        }
-        if token.is_empty() {
-            if tries == 1
-                && let Some(url) = Some(url)
-                && let Ok(config) = git2::Config::open_default()
-                && let Ok(found) = Cred::credential_helper(&config, url, user)
-            {
-                return Ok(found);
-            }
-            return Err(git2::Error::from_str("Authentication required: sign in to GitHub"));
-        }
-        Cred::userpass_plaintext("x-access-token", &token)
-    });
-    c
-}
-
 pub fn clone_ok(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("ssh://") || url.starts_with("git@")) && !url.contains(char::is_whitespace)
 }
@@ -182,100 +110,47 @@ pub fn repo_name(url: &str) -> String {
         .to_string()
 }
 
-pub fn clone(url: &str, dest: &Path, token: &str) -> Result<(), String> {
-    clone_logged(url, dest, token, &|_| {})
+/// `git clone`, showing git's progress lines in `log`. Logins come from git itself (SSH keys, credential helpers).
+pub fn clone(url: &str, dest: &Path) -> Result<()> {
+    clone_logged(url, dest, &|_| {})
 }
-pub fn clone_logged(url: &str, dest: &Path, token: &str, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {
+pub fn clone_logged(url: &str, dest: &Path, log: &(dyn Fn(String) + Sync)) -> Result<()> {
     let url = &tidy_url(url);
     if !clone_ok(url) {
-        return Err("Use an https:// or ssh (git@host:user/repo) URL".into());
+        bail!("Use an https:// or ssh (git@host:user/repo) URL");
     }
     log(format!("$ git clone {url} \"{}\"", dest.display()));
-    log("Connecting…".into());
-    let mut calls = cb(token.to_string());
-    let (mut shown, mut said) = (0usize, 0usize);
-    calls.sideband_progress(|bytes| {
-        for line in String::from_utf8_lossy(bytes).split(['\r', '\n']).filter(|l| !l.trim().is_empty()) {
-            if line.contains("done") || !line.contains('%') {
-                log(format!("remote: {}", line.trim()));
-            }
-        }
-        true
-    });
-    calls.transfer_progress(|p| {
-        let total = p.total_objects().max(1);
-        let got = p.received_objects() * 100 / total;
-        if got >= shown + 5 || (got == 100 && shown < 100) {
-            shown = got;
-            log(format!(
-                "Receiving objects: {got}% ({}/{}), {:.1} MB",
-                p.received_objects(),
-                p.total_objects(),
-                p.received_bytes() as f64 / 1_048_576.0
-            ));
-        }
-        let deltas = p.total_deltas();
-        if deltas > 0 {
-            let done = p.indexed_deltas() * 100 / deltas;
-            if done >= said + 20 || (done == 100 && said < 100) {
-                said = done;
-                log(format!("Resolving deltas: {done}%"));
-            }
-        }
-        true
-    });
-    let mut f = FetchOptions::new();
-    f.remote_callbacks(calls);
-    let mut files = git2::build::CheckoutBuilder::new();
-    let mut step = 0usize;
-    files.progress(move |_, done, total| {
-        let at = done * 100 / total.max(1);
-        if at >= step + 25 || (at == 100 && step < 100) {
-            step = at;
-            log(format!("Checking out files: {at}% ({done}/{total})"));
-        }
-    });
-    RepoBuilder::new().fetch_options(f).with_checkout(files).clone(url, dest).map_err(e)?;
+    let mut c = git::bare();
+    c.args(["clone", "--progress", "--", url]).arg(dest);
+    git::run_logged(c, log)?;
     log("Done.".into());
     Ok(())
 }
 
-pub fn fetch(path: &Path, token: &str) -> Result<(), String> {
-    let repo = Repository::open(path).map_err(e)?;
-    let mut remote = repo.find_remote("origin").map_err(|_| "No remote named origin")?;
-    let mut options = FetchOptions::new();
-    options.remote_callbacks(cb(token.to_string()));
-    remote.fetch(&[] as &[&str], Some(&mut options), None).map_err(e)
+fn has_origin(path: &Path) -> Result<()> {
+    git::remote_url(path, "origin").map(|_| ()).context("No remote named origin")
 }
 
-fn arrived(repo: &Repository, from: git2::Oid, to: git2::Oid) -> String {
-    let Ok(mut walk) = repo.revwalk() else { return String::new() };
-    if walk.push(to).is_err() || walk.hide(from).is_err() {
-        return String::new();
-    }
+pub fn fetch(path: &Path) -> Result<()> {
+    has_origin(path)?;
+    git::run(path, &["fetch", "-q", "origin"]).map(|_| ())
+}
+
+fn arrived(path: &Path, from: &str, to: &str) -> String {
     let team = crate::team::load();
     let mut people: Vec<String> = vec![];
-    let mut count = 0;
-    let mut newest: String = String::new();
-    for id in walk.flatten().take(500) {
-        count += 1;
-        let Ok(c) = repo.find_commit(id) else { continue };
-        if newest.is_empty() {
-            newest = c.summary().unwrap_or("").trim().to_string();
-        }
-        let (name, email) = (c.author().name().unwrap_or("").to_string(), c.author().email().unwrap_or("").to_string());
+    let commits = git::log(path, &["-n", "500", &format!("{from}..{to}")]);
+    for c in &commits {
         let who = team
-            .who(&email)
-            .or_else(|| team.who(&name))
-            .map_or(name, |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
+            .who(&c.email)
+            .or_else(|| team.who(&c.author))
+            .map_or(c.author.clone(), |m| if m.name == team.me { "you".to_string() } else { m.name.clone() });
         if !people.contains(&who) {
             people.push(who);
         }
     }
-    if count == 0 {
-        return String::new();
-    }
-    arrived_text(count, &people, &newest)
+    let Some(newest) = commits.first() else { return String::new() };
+    arrived_text(commits.len(), &people, newest.subject.trim())
 }
 
 pub fn arrived_text(count: usize, people: &[String], newest: &str) -> String {
@@ -296,17 +171,17 @@ pub struct Shelved {
     mine: Option<Vec<u8>>,
 }
 
-pub fn shelve(path: &Path) -> Result<Vec<Shelved>, String> {
-    let repo = Repository::open(path).map_err(e)?;
-    let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
-    let tree = head.tree().map_err(e)?;
+pub fn shelve(path: &Path) -> Result<Vec<Shelved>> {
+    if !git::has_commits(path) {
+        bail!("Make a first commit first");
+    }
     super::vcs::rescue(path, None)?;
     let mut out = vec![];
     for f in super::vcs::file_states(path) {
         if f.conflicted || (f.staged.is_none() && f.unstaged == Some('A')) {
             continue;
         }
-        let base = tree.get_path(Path::new(&f.path)).ok().and_then(|x| repo.find_blob(x.id()).ok()).map(|b| b.content().to_vec());
+        let base = git::show(path, &format!("HEAD:{}", f.path));
         let mine = std::fs::read(path.join(&f.path)).ok();
         out.push(Shelved { file: f.path, base, mine });
     }
@@ -315,16 +190,16 @@ pub fn shelve(path: &Path) -> Result<Vec<Shelved>, String> {
         match &s.base {
             Some(b) => {
                 let _ = to.parent().map(std::fs::create_dir_all);
-                std::fs::write(&to, b).map_err(|x| format!("Could not set {} aside ({x}). Nothing was changed", s.file))?;
+                std::fs::write(&to, b).with_context(|| format!("Could not set {} aside. Nothing was changed", s.file))?;
             }
             None => {
                 let _ = std::fs::remove_file(&to);
             }
         }
     }
-    let paths: Vec<&str> = out.iter().map(|s| s.file.as_str()).collect();
-    if !paths.is_empty() {
-        repo.reset_default(Some(head.as_object()), paths.iter()).map_err(e)?;
+    if !out.is_empty() {
+        let list: Vec<u8> = out.iter().flat_map(|s| s.file.bytes().chain([0])).collect();
+        git::run_with_input(path, &["reset", "-q", "HEAD", "--pathspec-from-file=-", "--pathspec-file-nul"], &list)?;
     }
     Ok(out)
 }
@@ -343,12 +218,8 @@ fn keep_theirs(path: &Path, file: &str, bytes: &[u8]) {
 }
 
 pub fn put_back(path: &Path, shelf: &[Shelved], merged: bool) -> Vec<String> {
-    let theirs_of = |file: &str| -> Option<Vec<u8>> {
-        let repo = Repository::open(path).ok()?;
-        let tree = repo.head().ok()?.peel_to_tree().ok()?;
-        let entry = tree.get_path(Path::new(file)).ok()?;
-        Some(repo.find_blob(entry.id()).ok()?.content().to_vec())
-    };
+    let theirs_of = |file: &str| git::show(path, &format!("HEAD:{file}"));
+
     let mut notes = vec![];
     for s in shelf {
         let to = path.join(&s.file);
@@ -398,9 +269,9 @@ pub fn put_back(path: &Path, shelf: &[Shelved], merged: bool) -> Vec<String> {
     notes
 }
 
-pub fn pull(path: &Path, token: &str) -> Result<String, String> {
+pub fn pull(path: &Path) -> Result<String> {
     let mut shelf: Option<Vec<Shelved>> = None;
-    let r = pull_with(path, token, &mut || {
+    let r = pull_with(path, &mut || {
         if super::vcs::has_tracked_changes(path) {
             shelf = Some(shelve(path)?);
         }
@@ -408,7 +279,7 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
     });
     let Some(s) = shelf else { return r };
     if super::vcs::in_merge(path) {
-        return r.map_err(|x| format!("{x}. Your work in progress is saved in .git/kiln-rescue"));
+        return r.context("Your work in progress is saved in .git/kiln-rescue");
     }
     let notes = put_back(path, &s, r.is_ok());
     r.map(|m| {
@@ -417,106 +288,55 @@ pub fn pull(path: &Path, token: &str) -> Result<String, String> {
     })
 }
 
-fn pull_with(path: &Path, token: &str, before: &mut dyn FnMut() -> Result<(), String>) -> Result<String, String> {
-    let repo = Repository::open(path).map_err(e)?;
-    let mut r = repo.find_remote("origin").map_err(|_| "No remote named origin")?;
-    let mut f = FetchOptions::new();
-    f.remote_callbacks(cb(token.to_string()));
-    r.fetch(&[] as &[&str], Some(&mut f), None).map_err(e)?;
-    let fh = {
-        let head = repo.head().map_err(e)?;
-        let branch = head.shorthand().ok_or("Detached HEAD")?.to_string();
-        let tracked = repo
-            .find_branch(&branch, git2::BranchType::Local)
-            .ok()
-            .and_then(|b| b.upstream().ok())
-            .map(|u| u.into_reference())
-            .or_else(|| repo.find_reference(&format!("refs/remotes/origin/{branch}")).ok())
-            .ok_or_else(|| format!("The branch {branch} is not on the server yet. Press Push to put it there"))?;
-        repo.reference_to_annotated_commit(&tracked).map_err(e)?
-    };
-    let (an, _) = repo.merge_analysis(&[&fh]).map_err(e)?;
-    if an.is_up_to_date() {
+fn pull_with(path: &Path, before: &mut dyn FnMut() -> Result<()>) -> Result<String> {
+    fetch(path)?;
+    let branch = git::branch(path).context("Detached HEAD")?;
+    let theirs = git::line(path, &["rev-parse", "-q", "--verify", "@{upstream}"])
+        .or_else(|| git::commit_id(path, &format!("refs/remotes/origin/{branch}")))
+        .with_context(|| format!("The branch {branch} is not on the server yet. Press Push to put it there"))?;
+    if git::succeeds(path, &["merge-base", "--is-ancestor", &theirs, "HEAD"]) {
         return Ok("Already up to date".into());
     }
     before()?;
-    if !an.is_fast_forward() {
-        if let Err(x) = repo.merge(&[&fh], None, Some(git2::build::CheckoutBuilder::new().safe())) {
-            let _ = repo.cleanup_state();
-            return Err(format!("The pull could not be merged. Nothing was changed ({})", x.message()));
+    let head = git::commit_id(path, "HEAD").context("Make a first commit first")?;
+    if !git::succeeds(path, &["merge-base", "--is-ancestor", "HEAD", &theirs]) {
+        let (left, combined) = super::vcs::start_merge(path, &theirs, "pull")?;
+        if !left.is_empty() {
+            bail!("You and a teammate both changed {}. Open Git Tracker and pick which version to keep", left.join(", "));
         }
-        let mut idx = repo.index().map_err(e)?;
-        let mut combined = vec![];
-        if idx.has_conflicts() {
-            combined = super::vcs::combine_all(path).1;
-            idx.read(true).map_err(e)?;
-        }
-        if idx.has_conflicts() {
-            let c: Vec<String> = idx
-                .conflicts()
-                .map_err(e)?
-                .flatten()
-                .filter_map(|c| c.our.or(c.their).and_then(|x| String::from_utf8(x.path).ok()))
-                .collect();
-            return Err(format!("You and a teammate both changed {}. Open Git Tracker and pick which version to keep", c.join(", ")));
-        }
-        let tree = repo.find_tree(idx.write_tree().map_err(e)?).map_err(e)?;
-        let sig = super::vcs::author(&repo)?;
-        let head = repo.head().map_err(e)?.peel_to_commit().map_err(e)?;
-        let theirs = repo.find_commit(fh.id()).map_err(e)?;
-        let news = arrived(&repo, head.id(), theirs.id());
-        repo.commit(Some("HEAD"), &sig, &sig, "Merge remote changes", &tree, &[&head, &theirs]).map_err(e)?;
-        repo.cleanup_state().map_err(e)?;
+        let news = arrived(path, &head, &theirs);
+        super::vcs::finish_merge(path, "Merge remote changes")?;
         let extra = if combined.is_empty() { String::new() } else { format!(". Combined by Kiln: {}", combined.join(" · ")) };
         return Ok(format!("Pulled and merged {news}{extra}"));
     }
-    let head = repo.head().map_err(e)?;
-    let name = head.name().ok_or("Detached HEAD")?.to_string();
-    let news = head.target().map(|from| arrived(&repo, from, fh.id())).unwrap_or_default();
-    forward(&repo, &name, fh.id(), "pull")?;
+    let news = arrived(path, &head, &theirs);
+    forward(path, &theirs)?;
     Ok(if news.is_empty() { "Pulled new commits".into() } else { format!("Pulled {news}") })
 }
 
-// Check out the target tree first, move the branch after: the other order leaves old files that look like the user's own changes.
-pub fn forward(repo: &Repository, branch: &str, to: git2::Oid, why: &str) -> Result<(), String> {
-    let target = repo.find_object(to, None).map_err(e)?;
-    repo.checkout_tree(&target, Some(git2::build::CheckoutBuilder::new().safe())).map_err(|x| {
-        format!("Your uncommitted changes touch the same files. Commit them first, then try again. Nothing was changed ({})", x.message())
-    })?;
-    repo.find_reference(branch).map_err(e)?.set_target(to, why).map_err(e)?;
-    Ok(())
+/// Moves the current branch forward to `to`; git refuses, changing nothing, when uncommitted changes touch the same files.
+pub fn forward(path: &Path, to: &str) -> Result<()> {
+    git::run(path, &["merge", "--ff-only", "-q", to])
+        .map(|_| ())
+        .context("Your uncommitted changes touch the same files. Commit them first, then try again. Nothing was changed")
 }
 
-pub fn push(path: &Path, token: &str) -> Result<String, String> {
-    let repo = Repository::open(path).map_err(e)?;
-    let mut r = repo.find_remote("origin").map_err(|_| "No remote yet: use Publish to GitHub")?;
-    let head = repo.head().map_err(e)?;
-    let b = head.shorthand().ok_or("Detached HEAD")?.to_string();
-    let refused = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
-    let heard = refused.clone();
-    let mut calls = cb(token.to_string());
-    calls.push_update_reference(move |_, why| {
-        if let (Some(why), Ok(mut slot)) = (why, heard.lock()) {
-            *slot = Some(why.to_string());
-        }
-        Ok(())
-    });
-    let mut o = PushOptions::new();
-    o.remote_callbacks(calls);
-    r.push(&[format!("refs/heads/{b}:refs/heads/{b}")], Some(&mut o)).map_err(|x| {
-        if x.code() == git2::ErrorCode::NotFastForward || x.message().contains("not present locally") {
-            "Your team pushed first. Pull their work, then push again".to_string()
-        } else {
-            e(x)
-        }
-    })?;
-    if let Some(why) = refused.lock().ok().and_then(|s| s.clone()) {
-        return Err(format!("The server refused the push, so your commits are not shared yet: {why}"));
+pub fn push(path: &Path) -> Result<String> {
+    git::remote_url(path, "origin").context("No remote yet: use Publish to GitHub")?;
+    let b = git::branch(path).context("Detached HEAD")?;
+    let spec = format!("refs/heads/{b}:refs/heads/{b}");
+    let o = git::output(git::command(path).args(["push", "--porcelain", "-u", "origin", &spec]))?;
+    if o.status.success() {
+        return Ok(format!("Pushed {b}"));
     }
-    if let Ok(mut br) = repo.find_branch(&b, git2::BranchType::Local) {
-        let _ = br.set_upstream(Some(&format!("origin/{b}")));
+    // --porcelain lists each refused branch as `!\t<from>:<to>\t[rejected] (reason)`.
+    let said = String::from_utf8_lossy(&o.stdout);
+    let refused = said.lines().find(|l| l.starts_with('!')).map(|l| l.rsplit('\t').next().unwrap_or("").to_string());
+    match refused {
+        Some(why) if why.contains("[rejected]") => bail!("Your team pushed first. Pull their work, then push again"),
+        Some(why) => bail!("The server refused the push, so your commits are not shared yet: {why}"),
+        None => bail!("{}", git::friendly(&String::from_utf8_lossy(&o.stderr))),
     }
-    Ok(format!("Pushed {b}"))
 }
 
 pub fn api(token: &str, method: &str, url: &str, body: Option<Value>) -> Result<Value, String> {
@@ -598,12 +418,13 @@ pub fn repos(token: &str) -> Result<Vec<Repo>, String> {
     Ok(out)
 }
 
-pub fn create_repo(token: &str, path: &Path, private: bool) -> Result<String, String> {
+pub fn create_repo(token: &str, path: &Path, private: bool) -> Result<String> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let v = api(token, "POST", "https://api.github.com/user/repos", Some(serde_json::json!({ "name": name, "private": private })))?;
-    let url = v["clone_url"].as_str().ok_or("GitHub did not return a URL")?.to_string();
-    Repository::open(path).map_err(e)?.remote("origin", &url).map_err(e)?;
-    push(path, token)?;
+    let v = api(token, "POST", "https://api.github.com/user/repos", Some(serde_json::json!({ "name": name, "private": private })))
+        .map_err(anyhow::Error::msg)?;
+    let url = v["clone_url"].as_str().context("GitHub did not return a URL")?.to_string();
+    git::run(path, &["remote", "add", "origin", &url])?;
+    push(path)?;
     Ok(url)
 }
 
@@ -635,54 +456,35 @@ pub fn issues(token: &str, slug: &str) -> Result<Vec<Issue>, String> {
         .collect())
 }
 
-pub fn branches(path: &Path) -> Vec<(String, bool)> {
-    let Ok(repo) = Repository::open(path) else { return vec![] };
-    let cur = repo.head().ok().and_then(|h| h.shorthand().map(String::from)).unwrap_or_default();
-    repo.branches(Some(git2::BranchType::Local))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|(b, _)| b.name().ok().flatten().map(|n| (n.to_string(), n == cur)))
-        .collect()
+pub fn checkout(path: &Path, name: &str) -> Result<()> {
+    git::run(path, &["switch", "-q", name]).map(|_| ()).context("Commit or discard your changes first")
 }
-pub fn checkout(path: &Path, name: &str) -> Result<(), String> {
-    let repo = Repository::open(path).map_err(e)?;
-    let (obj, r) = repo.revparse_ext(&format!("refs/heads/{name}")).map_err(e)?;
-    repo.checkout_tree(&obj, Some(git2::build::CheckoutBuilder::new().safe()))
-        .map_err(|_| "Commit or discard your changes first".to_string())?;
-    repo.set_head(r.and_then(|r| r.name().map(String::from)).as_deref().unwrap_or(&format!("refs/heads/{name}"))).map_err(e)
-}
-pub fn new_branch(path: &Path, name: &str) -> Result<(), String> {
-    let repo = Repository::open(path).map_err(e)?;
-    let c = repo.head().and_then(|h| h.peel_to_commit()).map_err(|_| "Make a first commit before branching")?;
-    repo.branch(name, &c, false).map_err(e)?;
-    drop(c);
-    checkout(path, name)
+pub fn new_branch(path: &Path, name: &str) -> Result<()> {
+    if !git::has_commits(path) {
+        bail!("Make a first commit before branching");
+    }
+    git::run(path, &["switch", "-q", "-c", name]).map(|_| ())
 }
 
 pub fn changelog(path: &Path) -> (String, Vec<String>) {
-    let Ok(repo) = Repository::open(path) else { return (String::new(), vec![]) };
-    let mut tags: HashMap<git2::Oid, String> = HashMap::new();
-    for r in repo.references_glob("refs/tags/*").into_iter().flatten().flatten() {
-        if let (Some(n), Ok(c)) = (r.shorthand(), r.peel_to_commit()) {
-            tags.insert(c.id(), n.to_string());
-        }
-    }
-    let Ok(mut w) = repo.revwalk() else { return (String::new(), vec![]) };
-    if w.push_head().is_err() {
-        return (String::new(), vec![]);
+    // Annotated tags point at a tag object: %(*objectname) is the commit behind it.
+    let raw = git::run(path, &["for-each-ref", "--format=%(objectname) %(*objectname) %(refname:short)", "refs/tags"]).unwrap_or_default();
+    let mut tags: HashMap<String, String> = HashMap::new();
+    for l in raw.lines() {
+        let mut f = l.splitn(3, ' ');
+        let (Some(direct), Some(peeled), Some(name)) = (f.next(), f.next(), f.next()) else { continue };
+        tags.insert(if peeled.is_empty() { direct } else { peeled }.to_string(), name.to_string());
     }
     let mut lines = vec![];
     let mut last = String::new();
-    for (i, oid) in w.flatten().enumerate() {
-        if let Some(t) = tags.get(&oid) {
-            if i > 0 {
-                last = t.clone();
-                break;
-            }
+    for (i, c) in git::log(path, &["-n", "200", "HEAD"]).into_iter().enumerate() {
+        if i > 0
+            && let Some(t) = tags.get(&c.id)
+        {
+            last = t.clone();
+            break;
         }
-        let Ok(c) = repo.find_commit(oid) else { continue };
-        lines.push(format!("- {}", c.summary().unwrap_or("")));
+        lines.push(format!("- {}", c.subject));
         if lines.len() >= 60 {
             break;
         }
@@ -690,10 +492,7 @@ pub fn changelog(path: &Path) -> (String, Vec<String>) {
     (last, lines)
 }
 pub fn version(path: &Path) -> String {
-    Repository::open(path)
-        .ok()
-        .and_then(|r| r.describe(git2::DescribeOptions::new().describe_tags()).ok().and_then(|d| d.format(None).ok()))
-        .unwrap_or_else(|| "dev".into())
+    git::line(path, &["describe", "--tags"]).unwrap_or_else(|| "dev".into())
 }
 
 pub fn run(cmd: &mut Command, log: &(dyn Fn(String) + Sync)) -> Result<(), String> {

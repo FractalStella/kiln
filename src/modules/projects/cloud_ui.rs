@@ -225,10 +225,9 @@ impl Projects {
 
     fn clone_into(&mut self, repo: &Repo, target: PathBuf) {
         let clone_url: String = repo.url.clone();
-        let token: String = self.cfg.token.clone();
         let clone_target: PathBuf = target.clone();
         self.spawn("Cloning…", After::Cloned(target), move |log| {
-            net::clone_logged(&clone_url, &clone_target, &token, log).map(|_| "Cloned".into())
+            net::clone_logged(&clone_url, &clone_target, log).map(|_| "Cloned".into())
         });
     }
 }

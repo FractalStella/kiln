@@ -6,17 +6,15 @@ use crate::{
 use eframe::egui::{self, vec2};
 
 fn git_identity() -> Option<Member> {
-    let config = git2::Config::open_default().ok()?;
-    let name = config.get_string("user.name").ok().filter(|n| !n.trim().is_empty())?;
-    Some(Member { name, email: config.get_string("user.email").unwrap_or_default(), ..Default::default() })
+    let (name, email) = crate::platform::git::identity(None).filter(|(n, _)| !n.trim().is_empty())?;
+    Some(Member { name, email, ..Default::default() })
 }
 
 type Fetched = std::sync::mpsc::Receiver<Result<(Option<Member>, Vec<Member>), String>>;
 
 fn project_slug() -> Option<String> {
     let folder = crate::workspace::current_folder()?;
-    let repo = git2::Repository::open(folder).ok()?;
-    let url = repo.find_remote("origin").ok()?.url()?.to_string();
+    let url = crate::platform::git::remote_url(&folder, "origin")?;
     crate::tabs::projects::net::github_slug(&url)
 }
 

@@ -1,9 +1,6 @@
-use git2::{Commit, Oid, Repository, build::CheckoutBuilder};
+use crate::platform::git;
+use anyhow::{Context, Result, bail};
 use std::path::Path;
-
-fn e(x: git2::Error) -> String {
-    x.message().to_string()
-}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -21,107 +18,109 @@ pub struct Step {
 }
 
 pub fn editable(p: &Path, most: usize) -> Vec<Step> {
-    let Ok(repo) = Repository::open(p) else { return vec![] };
+    // Records end with \x1e; fields are id, parents, full message.
+    let raw = git::run(p, &["log", "--first-parent", "-n", &most.to_string(), "--format=%H%x1f%P%x1f%B%x1e", "HEAD"]).unwrap_or_default();
     let mut found = vec![];
-    let mut at = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
-    while let Some(commit) = at {
-        if found.len() >= most || commit.parent_count() != 1 {
+    for record in raw.split('\x1e') {
+        let mut f = record.trim_start_matches('\n').splitn(3, '\x1f');
+        let (Some(id), Some(parents), Some(message)) = (f.next(), f.next(), f.next()) else { break };
+        if parents.split(' ').filter(|x| !x.is_empty()).count() != 1 {
             break;
         }
-        found.push(Step {
-            id: commit.id().to_string(),
-            message: commit.message().unwrap_or("").trim_end().to_string(),
-            action: Action::Keep,
-        });
-        at = commit.parent(0).ok();
+        found.push(Step { id: id.to_string(), message: message.trim_end().to_string(), action: Action::Keep });
     }
     found.reverse();
     found
 }
 
-pub fn rewrite(p: &Path, steps: &[Step]) -> Result<String, String> {
+/// A commit's author and date, so a rewritten copy keeps them.
+fn authored(p: &Path, id: &str) -> Result<[(String, String); 3]> {
+    let raw = git::run(p, &["log", "-1", "--format=%an%x1f%ae%x1f%ad", "--date=raw", id])?;
+    let mut f = raw.trim_end().splitn(3, '\x1f');
+    let mut next = || f.next().unwrap_or("").to_string();
+    Ok([("GIT_AUTHOR_NAME".into(), next()), ("GIT_AUTHOR_EMAIL".into(), next()), ("GIT_AUTHOR_DATE".into(), next())])
+}
+
+/// Applies `steps` (oldest first) on top of the commit below them. Each step is cherry-picked in a detached checkout;
+/// the branch only moves at the end, so a clash leaves it as it was.
+pub fn rewrite(p: &Path, steps: &[Step]) -> Result<String> {
     if !super::vcs::file_states(p).is_empty() {
-        return Err("Commit, stash or discard your changes first".into());
+        bail!("Commit, stash or discard your changes first");
     }
-    let repo = Repository::open(p).map_err(e)?;
-    if !repo.head().map_err(e)?.is_branch() {
-        return Err("Switch to a branch first".into());
-    }
+    let branch = git::branch(p).context("Switch to a branch first")?;
     let before = editable(p, steps.len());
     let mut wanted: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
     let mut have: Vec<&str> = before.iter().map(|s| s.id.as_str()).collect();
     wanted.sort_unstable();
     have.sort_unstable();
     if wanted != have || before.is_empty() {
-        return Err("The branch changed since this list was made. Reload it".into());
+        bail!("The branch changed since this list was made. Reload it");
     }
-    let first = repo.find_commit(Oid::from_str(&before[0].id).map_err(e)?).map_err(e)?;
-    let mut tip: Commit = first.parent(0).map_err(e)?;
-    let base = tip.id();
-    let who = super::vcs::author(&repo)?;
+    let old = git::commit_id(p, "HEAD").context("No commits")?;
+    let base = git::commit_id(p, &format!("{}^", before[0].id)).context("The oldest commit has no parent")?;
+    git::run(p, &["switch", "-q", "--detach", &base])?;
+    let done = replay(p, steps, &base);
+    if done.is_err() {
+        let _ = git::run(p, &["cherry-pick", "--abort"]);
+        let _ = git::run(p, &["reset", "-q", "--hard"]);
+        let _ = git::run(p, &["switch", "-q", "--force", &branch]);
+        done?;
+    }
+    git::run(p, &["switch", "-q", "-C", &branch])?;
+    Ok(format!("History rewritten. The old tip was {}", &old[..old.len().min(7)]))
+}
+
+fn replay(p: &Path, steps: &[Step], base: &str) -> Result<()> {
     for step in steps {
         if step.action == Action::Drop {
             continue;
         }
-        let source = repo.find_commit(Oid::from_str(&step.id).map_err(e)?).map_err(e)?;
-        let mut merged = repo.cherrypick_commit(&source, &tip, 0, None).map_err(e)?;
-        if merged.has_conflicts() {
+        let picked = git::output(git::command(p).args(["cherry-pick", "--no-commit", "--allow-empty", &step.id]))?;
+        if !picked.status.success() {
             let subject = step.message.lines().next().unwrap_or("");
-            return Err(format!("“{subject}” clashes with the new order. Nothing was changed"));
+            bail!("“{subject}” clashes with the new order. Nothing was changed");
         }
-        let tree = repo.find_tree(merged.write_tree_to(&repo).map_err(e)?).map_err(e)?;
-        let made = if step.action == Action::Join {
-            if tip.id() == base {
-                return Err("The oldest kept commit has nothing above it to join. Nothing was changed".into());
+        // The authors are set below; a left-over CHERRY_PICK_HEAD would also stop --amend.
+        git::clear_busy(p)?;
+        let mut c = super::vcs::as_me(p)?;
+        if step.action == Action::Join {
+            if git::commit_id(p, "HEAD").as_deref() == Some(base) {
+                bail!("The oldest kept commit has nothing above it to join. Nothing was changed");
             }
-            let text = format!("{}\n\n{}", tip.message().unwrap_or("").trim_end(), step.message.trim_end());
-            let parent = tip.parent(0).map_err(e)?;
-            repo.commit(None, &tip.author(), &who, &text, &tree, &[&parent]).map_err(e)?
+            let tip = git::run(p, &["log", "-1", "--format=%B"])?;
+            let text = format!("{}\n\n{}", tip.trim_end(), step.message.trim_end());
+            // --amend keeps the joined commit's author.
+            c.args(["commit", "-q", "--amend", "--allow-empty", "--cleanup=whitespace", "-m", &text]);
         } else {
-            let original = source.message().unwrap_or("").trim_end();
-            let text = if step.action == Action::Rename { step.message.trim_end() } else { original };
+            let original = git::run(p, &["log", "-1", "--format=%B", &step.id])?;
+            let text = if step.action == Action::Rename { step.message.trim_end() } else { original.trim_end() };
             if text.is_empty() {
-                return Err("A commit needs a message. Nothing was changed".into());
+                bail!("A commit needs a message. Nothing was changed");
             }
-            repo.commit(None, &source.author(), &who, text, &tree, &[&tip]).map_err(e)?
-        };
-        tip = repo.find_commit(made).map_err(e)?;
+            for (key, value) in authored(p, &step.id)? {
+                c.env(key, value);
+            }
+            c.args(["commit", "-q", "--allow-empty", "--cleanup=whitespace", "-m", text]);
+        }
+        git::run_command(&mut c)?;
     }
-    repo.checkout_tree(tip.as_object(), Some(CheckoutBuilder::new().safe().remove_untracked(false))).map_err(e)?;
-    let mut branch = repo.head().map_err(e)?;
-    let old = branch.target().map(|id| id.to_string()).unwrap_or_default();
-    branch.set_target(tip.id(), "kiln: rewrite history").map_err(e)?;
-    Ok(format!("History rewritten. The old tip was {}", &old[..old.len().min(7)]))
+    Ok(())
 }
 
 pub fn submodules(p: &Path) -> Vec<(String, bool)> {
-    let Ok(repo) = Repository::open(p) else { return vec![] };
-    repo.submodules().unwrap_or_default().iter().map(|s| (s.path().to_string_lossy().into_owned(), s.open().is_ok())).collect()
+    let raw = git::run(p, &["config", "-f", ".gitmodules", "--get-regexp", "^submodule\\..*\\.path$"]).unwrap_or_default();
+    raw.lines()
+        .filter_map(|l| l.split_once(' ').map(|(_, path)| path.to_string()))
+        .map(|path| {
+            let fetched = p.join(&path).join(".git").exists();
+            (path, fetched)
+        })
+        .collect()
 }
 
-pub fn update_submodules(p: &Path, token: &str) -> Result<String, String> {
-    let repo = Repository::open(p).map_err(e)?;
-    let mut count = 0;
-    update_in(&repo, token, 0, &mut count)?;
-    Ok(format!("Updated {count} submodule(s)"))
-}
-
-fn update_in(repo: &Repository, token: &str, depth: usize, count: &mut usize) -> Result<(), String> {
-    if depth > 6 {
-        return Ok(());
-    }
-    for mut module in repo.submodules().map_err(e)? {
-        let name = module.path().display().to_string();
-        let mut fetch = git2::FetchOptions::new();
-        fetch.remote_callbacks(super::net::callbacks(token.to_string()));
-        let mut options = git2::SubmoduleUpdateOptions::new();
-        options.fetch(fetch);
-        module.update(true, Some(&mut options)).map_err(|x| format!("{name}: {}", x.message()))?;
-        *count += 1;
-        let inner = module.open().map_err(|x| format!("{name}: {}", x.message()))?;
-        update_in(&inner, token, depth + 1, count)?;
-    }
-    Ok(())
+pub fn update_submodules(p: &Path) -> Result<String> {
+    git::run(p, &["submodule", "update", "--init", "--recursive"])?;
+    Ok(format!("Updated {} submodule(s)", submodules(p).len()))
 }
 
 pub fn side_by_side(patch: &str) -> Vec<(Option<String>, Option<String>)> {

@@ -11,27 +11,23 @@ pub struct GitView {
     pub blame_on: bool,
 }
 
-fn blame_text(project: &Path, file: &str) -> Result<String, String> {
-    let repository = git2::Repository::open(project).map_err(|error| error.message().to_string())?;
-    let blame = repository.blame_file(Path::new(file), None).map_err(|_| "This file has no history yet".to_string())?;
-    let current: Vec<u8> = std::fs::read(project.join(file)).map_err(|error| error.to_string())?;
-    let blame = blame.blame_buffer(&current).map_err(|error| error.message().to_string())?;
+fn blame_text(project: &Path, file: &str) -> anyhow::Result<String> {
+    let lines = crate::platform::git::blame(project, file).map_err(|_| anyhow::anyhow!("This file has no history yet"))?;
+    let current: Vec<u8> = std::fs::read(project.join(file))?;
     let team = crate::team::load();
     let mut out: String = String::new();
-    for (number, line) in String::from_utf8_lossy(&current).lines().enumerate() {
-        let who: String = match blame.get_line(number + 1) {
-            Some(hunk) if !hunk.final_commit_id().is_zero() => {
-                let sig = hunk.final_signature();
-                let (name, email) = (sig.name().unwrap_or("").to_string(), sig.email().unwrap_or("").to_string());
+    for (text, line) in String::from_utf8_lossy(&current).lines().zip(lines) {
+        let who: String = match line.id {
+            Some(_) => {
                 let shown = team
-                    .who(&email)
-                    .or_else(|| team.who(&name))
-                    .map_or(name, |m| if m.name == team.me { "you".into() } else { m.name.clone() });
+                    .who(&line.email)
+                    .or_else(|| team.who(&line.author))
+                    .map_or(line.author, |m| if m.name == team.me { "you".into() } else { m.name.clone() });
                 format!("{:<14.14}", shown)
             }
-            _ => format!("{:<14}", "not committed"),
+            None => format!("{:<14}", "not committed"),
         };
-        out.push_str(&format!("{who} │ {line}\n"));
+        out.push_str(&format!("{who} │ {text}\n"));
     }
     Ok(out)
 }
@@ -39,7 +35,7 @@ fn blame_text(project: &Path, file: &str) -> Result<String, String> {
 impl Engine {
     pub(super) fn git_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let Some(project) = self.project() else { return };
-        let repo_root = git2::Repository::discover(&project).ok().and_then(|r| r.workdir().map(Path::to_path_buf));
+        let repo_root = crate::platform::git::toplevel(&project);
         let Some(root) = repo_root else {
             crate::forge_ui::empty(
                 ui,
@@ -50,7 +46,7 @@ impl Engine {
             return;
         };
         if self.xf.x.gitv.branches_at.is_none_or(|at| at.elapsed() > Duration::from_secs(3)) {
-            self.xf.x.gitv.branches = net::branches(&root);
+            self.xf.x.gitv.branches = crate::tabs::projects::vcs::branches(&root);
             self.xf.x.gitv.branches_at = Some(Instant::now());
         }
         let branches = self.xf.x.gitv.branches.clone();
@@ -64,7 +60,7 @@ impl Engine {
                                 notify(Level::Success, format!("Now on {name}"));
                                 acts.push(Act::RefreshFiles);
                             }
-                            Err(error) => notify(Level::Error, error),
+                            Err(error) => notify(Level::Error, format!("{error:#}")),
                         }
                         self.xf.x.gitv.branches_at = None;
                         ui.close();
@@ -75,7 +71,7 @@ impl Engine {
                 if crate::theme::btn(ui, "Make and switch").clicked() && !self.xf.x.gitv.new_branch.trim().is_empty() {
                     match net::new_branch(&root, self.xf.x.gitv.new_branch.trim()) {
                         Ok(()) => self.xf.x.gitv.new_branch.clear(),
-                        Err(error) => notify(Level::Error, error),
+                        Err(error) => notify(Level::Error, format!("{error:#}")),
                     }
                     self.xf.x.gitv.branches_at = None;
                     ui.close();
@@ -97,7 +93,7 @@ impl Engine {
             && let Some(file) = self.xf.x.gitv.page.picked().map(String::from)
         {
             if self.xf.x.gitv.blame.as_ref().is_none_or(|b| b.0 != file) {
-                let text = blame_text(&root, &file).unwrap_or_else(|e| e);
+                let text = blame_text(&root, &file).unwrap_or_else(|e| format!("{e:#}"));
                 self.xf.x.gitv.blame = Some((file.clone(), text));
             }
             if let Some((_, text)) = &self.xf.x.gitv.blame {

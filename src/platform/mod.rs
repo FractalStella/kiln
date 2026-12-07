@@ -1,5 +1,6 @@
 pub mod blender;
 pub mod ffmpeg;
+pub mod git;
 pub mod github_login;
 pub mod open_target;
 pub mod quiet_command;

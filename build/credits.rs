@@ -48,18 +48,6 @@ pub fn generate(src: &Path, out: &Path) {
     }
     o.push(read(&lic.join("c_libraries.txt")));
     let dir_of = |p: &Value| PathBuf::from(p["manifest_path"].as_str().unwrap()).parent().unwrap().to_path_buf();
-    for (krate, files) in
-        [("libgit2-sys", ["libgit2/COPYING"]), ("libssh2-sys", ["libssh2/COPYING"]), ("openssl-src", ["openssl/LICENSE.txt"])]
-    {
-        for ((n, v), p) in &pk {
-            if n != krate {
-                continue;
-            }
-            for f in files {
-                o.push(format!("\n--- {f} ({n} {v}) ---\n{}", read(&dir_of(p).join(f)).trim()));
-            }
-        }
-    }
     o.push("\nCRATES\n======".into());
     let mut texts: BTreeMap<String, String> = BTreeMap::new();
     for ((n, v), p) in &pk {

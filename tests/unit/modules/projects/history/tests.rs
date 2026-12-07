@@ -1,14 +1,18 @@
 use super::*;
 use crate::tabs::projects::vcs::{commit_staged, stage};
 
+/// Runs git in `d` for the test's own setup.
+fn g(d: &Path, args: &[&str]) -> String {
+    git::run(d, args).unwrap().trim().to_string()
+}
+
 fn repo(tag: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("kiln-history-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    let r = Repository::init(&d).unwrap();
-    let mut c = r.config().unwrap();
-    c.set_str("user.name", "T").unwrap();
-    c.set_str("user.email", "t@t").unwrap();
+    git::init(&d).unwrap();
+    g(&d, &["config", "user.name", "T"]);
+    g(&d, &["config", "user.email", "t@t"]);
     d
 }
 
@@ -49,11 +53,11 @@ fn a_clash_or_a_stale_list_changes_nothing() {
     commit(&d, "base", "0", "base");
     commit(&d, "f", "one\n", "one");
     commit(&d, "f", "two\n", "two");
-    let tip = || Repository::open(&d).unwrap().head().unwrap().target().unwrap();
+    let tip = || g(&d, &["rev-parse", "HEAD"]);
     let before = tip();
     let mut steps = editable(&d, 2);
     steps.swap(0, 1);
-    assert!(rewrite(&d, &steps).unwrap_err().contains("Nothing was changed"));
+    assert!(rewrite(&d, &steps).unwrap_err().to_string().contains("Nothing was changed"));
     assert_eq!(tip(), before);
     assert_eq!(std::fs::read_to_string(d.join("f")).unwrap(), "two\n");
     let stale = editable(&d, 2);
@@ -72,20 +76,14 @@ fn a_submodule_is_listed_and_fetched_into_a_fresh_clone() {
     commit(&part, "inside.txt", "x", "inside");
     let whole = repo("whole");
     commit(&whole, "base", "0", "base");
-    {
-        let r = Repository::open(&whole).unwrap();
-        let url = file_url(&part);
-        let mut module = r.submodule(&url, Path::new("lib"), true).unwrap();
-        module.clone(None).unwrap();
-        module.add_finalize().unwrap();
-    }
+    g(&whole, &["submodule", "add", "-q", &file_url(&part), "lib"]);
     stage(&whole, ".gitmodules").unwrap();
     commit_staged(&whole, "add lib", false).unwrap();
     let copy = std::env::temp_dir().join(format!("kiln-history-copy-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&copy);
-    Repository::clone(&file_url(&whole), &copy).unwrap();
+    git::run_command(git::bare().args(["clone", "-q", &file_url(&whole)]).arg(&copy)).unwrap();
     assert_eq!(submodules(&copy), vec![("lib".to_string(), false)]);
-    update_submodules(&copy, "").unwrap();
+    update_submodules(&copy).unwrap();
     assert_eq!(std::fs::read_to_string(copy.join("lib/inside.txt")).unwrap(), "x");
     assert_eq!(submodules(&copy), vec![("lib".to_string(), true)]);
     for d in [part, whole, copy] {

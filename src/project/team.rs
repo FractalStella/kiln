@@ -81,9 +81,7 @@ fn from_git() -> Option<Member> {
     if cfg!(test) {
         return None;
     }
-    let config = git2::Config::open_default().ok()?;
-    let name = config.get_string("user.name").ok().filter(|n| !n.trim().is_empty())?;
-    let email = config.get_string("user.email").unwrap_or_default();
+    let (name, email) = crate::platform::git::identity(None).filter(|(n, _)| !n.trim().is_empty())?;
     Some(Member { name, email, ..Default::default() })
 }
 

@@ -18,6 +18,30 @@ pub enum TTab {
     Setup,
 }
 
+/// What the Git Tracker shows, read in the background: every read runs the git program.
+#[derive(Default)]
+struct Snapshot {
+    files: Vec<vcs::FileState>,
+    stashes: Vec<String>,
+    branches: Vec<(String, bool)>,
+    tags: Vec<String>,
+    merging: bool,
+    submodules: Vec<(String, bool)>,
+}
+
+impl Snapshot {
+    fn read(p: &Path) -> Self {
+        Self {
+            files: vcs::file_states(p),
+            stashes: vcs::stash_list(p),
+            branches: vcs::branches(p),
+            tags: vcs::tags(p),
+            merging: vcs::in_merge(p),
+            submodules: history::submodules(p),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct GitTools {
     pub open: bool,
@@ -25,11 +49,12 @@ pub struct GitTools {
     files: Vec<vcs::FileState>,
     loaded_for: String,
     loaded_at: Option<Instant>,
+    snap: Snapshot,
+    reading: Option<mpsc::Receiver<Snapshot>>,
     diff: Option<(String, bool, String)>,
     split_view: bool,
     steps: Vec<history::Step>,
     steps_for: String,
-    passphrase: String,
     msg: String,
     amend: bool,
     stash_msg: String,
@@ -112,23 +137,35 @@ impl GitTools {
         self.tab = tab;
     }
     fn reload(&mut self, p: &Path) {
-        self.files = vcs::file_states(p);
         self.loaded_for = p.to_string_lossy().into_owned();
         self.loaded_at = Some(Instant::now());
+        let (tx, rx) = mpsc::channel();
+        self.reading = Some(rx);
+        let p = p.to_path_buf();
+        std::thread::spawn(move || {
+            let _ = tx.send(Snapshot::read(&p));
+        });
     }
-    fn run(&mut self, p: &Path, r: Result<String, String>) {
+    fn take_snapshot(&mut self) {
+        if let Some(snap) = self.reading.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.files = snap.files.clone();
+            self.snap = snap;
+            self.reading = None;
+        }
+    }
+    fn run<E: std::fmt::Display>(&mut self, p: &Path, r: Result<String, E>) {
         self.out = match r {
             Ok(m) => m,
-            Err(e) => format!("▲ {e}"),
+            Err(e) => format!("▲ {e:#}"),
         };
         self.reload(p);
     }
-    fn bg(&mut self, ctx: &egui::Context, f: impl FnOnce() -> Result<String, String> + Send + 'static) {
+    fn bg<E: std::fmt::Display>(&mut self, ctx: &egui::Context, f: impl FnOnce() -> Result<String, E> + Send + 'static) {
         let (tx, rx) = mpsc::channel();
         self.net_rx = Some(rx);
         let c = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(f());
+            let _ = tx.send(f().map_err(|e| format!("{e:#}")));
             c.request_repaint();
         });
     }
@@ -207,7 +244,11 @@ impl GitTools {
         let mut cfg_changed = false;
         let mut open = true;
         let key = path.to_string_lossy().into_owned();
-        if self.loaded_for == key && self.loaded_at.is_some_and(|t| t.elapsed() >= Duration::from_secs(3)) {
+        self.take_snapshot();
+        if self.reading.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        if self.loaded_for == key && self.reading.is_none() && self.loaded_at.is_some_and(|t| t.elapsed() >= Duration::from_secs(3)) {
             self.reload(path);
         }
         if self.open {
@@ -327,7 +368,7 @@ impl GitTools {
                                 }
                                 if ui.selectable_label(self.diff.as_ref().is_some_and(|d| d.0 == f.path), &f.path).clicked() {
                                     let staged = f.staged.is_some() && f.unstaged.is_none();
-                                    let d = vcs::diff(path, &f.path, staged).unwrap_or_else(|e| e);
+                                    let d = vcs::diff(path, &f.path, staged).unwrap_or_else(|e| format!("{e:#}"));
                                     self.diff = Some((f.path.clone(), staged, d));
                                 }
                                 if crate::theme::small(ui, crate::theme::danger("Discard"))
@@ -386,7 +427,7 @@ impl GitTools {
                             self.run(path, r);
                         }
                     });
-                    for s in vcs::stash_list(path) {
+                    for s in self.snap.stashes.clone() {
                         let idx: usize = s.split(':').next().and_then(|n| n.parse().ok()).unwrap_or(0);
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&s).size(12.0));
@@ -401,7 +442,7 @@ impl GitTools {
                     }
                 }
                 TTab::Branches => {
-                    for (b, cur) in vcs::branches(path) {
+                    for (b, cur) in self.snap.branches.clone() {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(if cur { format!("● {b}") } else { format!("  {b}") }).color(if cur {
                                 theme::EMBER_HI
@@ -447,7 +488,7 @@ impl GitTools {
                     });
                     ui.separator();
                     theme::section(ui, "Tags");
-                    for t in vcs::tags(path) {
+                    for t in self.snap.tags.clone() {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&t).monospace());
                             if crate::theme::small(ui, crate::theme::danger("Delete")).clicked() {
@@ -482,14 +523,14 @@ impl GitTools {
                     });
                 }
                 TTab::Merge => {
-                    if vcs::in_merge(path) {
+                    if self.snap.merging {
                         ui.label(RichText::new("A merge is in progress").color(theme::EMBER_HI));
                     }
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_salt("gt_merge")
                             .selected_text(if self.merge_with.is_empty() { "choose branch".into() } else { self.merge_with.clone() })
                             .show_ui(ui, |ui| {
-                                for (b, cur) in vcs::branches(path) {
+                                for (b, cur) in self.snap.branches.clone() {
                                     if !cur {
                                         ui.selectable_value(&mut self.merge_with, b.clone(), b);
                                     }
@@ -504,7 +545,7 @@ impl GitTools {
                             });
                             self.run(path, r);
                         }
-                        if vcs::in_merge(path) && crate::theme::btn(ui, "Abort merge").clicked() {
+                        if self.snap.merging && crate::theme::btn(ui, "Abort merge").clicked() {
                             self.sure = Some(Sure::AbortMerge);
                         }
                     });
@@ -536,7 +577,7 @@ impl GitTools {
                         if crate::theme::btn(ui, "Save and mark resolved").clicked() {
                             let r = crate::util::files::save_file(path.join(&*f), t.as_bytes())
                                 .map_err(|e| format!("{f} could not be saved, so it is still marked as a conflict: {e}"))
-                                .and_then(|_| vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")));
+                                .and_then(|_| vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")).map_err(|e| format!("{e:#}")));
                             self.out = match r {
                                 Ok(m) => {
                                     done = true;
@@ -550,7 +591,7 @@ impl GitTools {
                         self.conflict = None;
                         self.reload(path);
                     }
-                    if vcs::in_merge(path) {
+                    if self.snap.merging {
                         ui.horizontal(|ui| {
                             ui.add(egui::TextEdit::singleline(&mut self.msg).hint_text("Merge message").desired_width(260.0));
                             if crate::theme::btn(ui, "Finish the merge").clicked() {
@@ -694,22 +735,15 @@ impl GitTools {
                     });
                 }
                 TTab::Setup => {
-                    ui.horizontal(|ui| {
-                        let field = egui::TextEdit::singleline(&mut self.passphrase).password(true).desired_width(220.0);
-                        if ui.add(field.hint_text("SSH key passphrase")).changed() {
-                            net::set_ssh_passphrase(&self.passphrase);
-                        }
-                        ui.label(RichText::new("Kept only until Kiln closes").color(theme::BONE3).size(11.0));
-                    });
-                    let modules = history::submodules(path);
+                    let modules = self.snap.submodules.clone();
                     if !modules.is_empty() {
                         for (name, present) in &modules {
                             let state = if *present { "fetched" } else { "not fetched yet" };
                             ui.label(RichText::new(format!("Submodule {name}: {state}")).size(12.0));
                         }
                         if crate::theme::btn(ui, "Fetch submodules").clicked() {
-                            let (p, token) = (path.to_path_buf(), cfg.token.clone());
-                            self.bg(ctx, move || history::update_submodules(&p, &token));
+                            let p = path.to_path_buf();
+                            self.bg(ctx, move || history::update_submodules(&p));
                         }
                     }
                     ui.separator();
