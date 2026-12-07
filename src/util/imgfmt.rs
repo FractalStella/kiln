@@ -47,101 +47,31 @@ fn looks_like_tga(b: &[u8]) -> bool {
     b.len() > 18 && b[1] <= 1 && matches!(b[2], 1 | 2 | 3 | 9 | 10 | 11) && matches!(b[16], 8 | 16 | 24 | 32)
 }
 
-fn gif_first_frame(b: &[u8]) -> Option<image::RgbaImage> {
-    let word = |at: usize| -> Option<usize> { Some(u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?]) as usize) };
-    let (width, height) = (word(6)?, word(8)?);
-    if width == 0 || height == 0 || width * height > 64_000_000 {
+// The first frame through the gif crate, placed on the full canvas (a frame can be smaller and offset).
+fn gif_first_frame(bytes: &[u8]) -> Option<image::RgbaImage> {
+    let mut options = gif::DecodeOptions::new();
+    options.set_color_output(gif::ColorOutput::RGBA);
+    let mut decoder = options.read_info(bytes).ok()?;
+    let (width, height) = (decoder.width() as u32, decoder.height() as u32);
+    if width == 0 || height == 0 || width as u64 * height as u64 > 64_000_000 {
         return None;
     }
-    let flags = *b.get(10)?;
-    let mut at = 13;
-    let table = |at: &mut usize, flags: u8| -> Option<Vec<u8>> {
-        let n = 3 << ((flags & 7) + 1);
-        let t = b.get(*at..*at + n)?.to_vec();
-        *at += n;
-        Some(t)
-    };
-    let global = if flags & 0x80 != 0 { table(&mut at, flags)? } else { vec![] };
-    let mut clear: Option<u8> = None;
-    loop {
-        match *b.get(at)? {
-            0x21 => {
-                if *b.get(at + 1)? == 0xf9 && *b.get(at + 3)? & 1 != 0 {
-                    clear = Some(*b.get(at + 6)?);
-                }
-                at += 2;
-                loop {
-                    let n = *b.get(at)? as usize;
-                    at += n + 1;
-                    if n == 0 {
-                        break;
-                    }
-                }
+    let frame = decoder.read_next_frame().ok()??;
+    let mut canvas = image::RgbaImage::new(width, height);
+    let (fw, fh) = (frame.width as u32, frame.height as u32);
+    for y in 0..fh {
+        for x in 0..fw {
+            let (cx, cy) = (frame.left as u32 + x, frame.top as u32 + y);
+            let at = ((y * fw + x) * 4) as usize;
+            if cx < width
+                && cy < height
+                && let Some(px) = frame.buffer.get(at..at + 4)
+            {
+                canvas.put_pixel(cx, cy, image::Rgba([px[0], px[1], px[2], px[3]]));
             }
-            0x2c => {
-                let (x, y, w, h) = (word(at + 1)?, word(at + 3)?, word(at + 5)?, word(at + 7)?);
-                let f = *b.get(at + 9)?;
-                at += 10;
-                if w == 0 || h == 0 || w * h > 64_000_000 {
-                    return None;
-                }
-                let local = if f & 0x80 != 0 { Some(table(&mut at, f)?) } else { None };
-                let palette = local.as_deref().unwrap_or(&global);
-                let size = *b.get(at)?;
-                at += 1;
-                if !(2..=11).contains(&size) {
-                    return None;
-                }
-                let mut packed = Vec::new();
-                loop {
-                    let n = *b.get(at)? as usize;
-                    at += 1;
-                    if n == 0 {
-                        break;
-                    }
-                    packed.extend_from_slice(b.get(at..at + n)?);
-                    at += n;
-                }
-                let mut pixels = vec![0u8; w * h];
-                let mut done = 0;
-                let mut input = &packed[..];
-                let mut lzw = weezl::decode::Decoder::new(weezl::BitOrder::Lsb, size);
-                while done < pixels.len() {
-                    let r = lzw.decode_bytes(input, &mut pixels[done..]);
-                    input = &input[r.consumed_in..];
-                    done += r.consumed_out;
-                    if !matches!(r.status, Ok(weezl::LzwStatus::Ok)) || (r.consumed_in == 0 && r.consumed_out == 0) {
-                        break;
-                    }
-                }
-                if done == 0 {
-                    return None;
-                }
-                let rows: Vec<usize> = if f & 0x40 != 0 {
-                    [(0, 8), (4, 8), (2, 4), (1, 2)].iter().flat_map(|(from, step)| (*from..h).step_by(*step)).collect()
-                } else {
-                    (0..h).collect()
-                };
-                let mut out = image::RgbaImage::new(width as u32, height as u32);
-                for (line, row) in rows.iter().enumerate() {
-                    for col in 0..w {
-                        let k = line * w + col;
-                        if k >= done || x + col >= width || y + row >= height {
-                            continue;
-                        }
-                        let index = pixels[k];
-                        if Some(index) == clear {
-                            continue;
-                        }
-                        let c = palette.get(index as usize * 3..index as usize * 3 + 3)?;
-                        out.put_pixel((x + col) as u32, (y + row) as u32, image::Rgba([c[0], c[1], c[2], 255]));
-                    }
-                }
-                return Some(out);
-            }
-            _ => return None,
         }
     }
+    Some(canvas)
 }
 
 // PNG through the image crate. `png` favours speed (project saves, previews);

@@ -118,13 +118,7 @@ pub(super) fn history_ui(ui: &mut egui::Ui, project: &Path) {
                 for a in e["artifacts"].as_array().into_iter().flatten().filter_map(|a| a.as_str()) {
                     if theme::sbtn(ui, a.rsplit('/').next().unwrap_or(a)).on_hover_text(a).clicked() {
                         let dir = Path::new(a);
-                        let _ = if cfg!(windows) {
-                            crate::quiet_command::quiet_command("explorer").arg(dir.parent().unwrap_or(dir)).spawn()
-                        } else if cfg!(target_os = "macos") {
-                            crate::quiet_command::quiet_command("open").arg(dir.parent().unwrap_or(dir)).spawn()
-                        } else {
-                            crate::quiet_command::quiet_command("xdg-open").arg(dir.parent().unwrap_or(dir)).spawn()
-                        };
+                        let _ = crate::open_target::open_target(&dir.parent().unwrap_or(dir).to_string_lossy());
                     }
                 }
             });

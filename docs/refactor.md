@@ -83,3 +83,9 @@ Games can still run inside Kiln (the old in-process fallback, `KILN_GAME_INPROC=
 
 ## One glTF writer
 `modules/scene3d/glb.rs` and `formats/export.rs` (with `formats/export/gltf.rs`) each build glTF/GLB files with their own `Bin` buffer (data, views, accessors). Keep one writer in `formats/` and have Model call it. Check first whether the `gltf-json` crate (MIT/Apache) can replace the hand-built JSON.
+
+## Safe saves everywhere
+About 200 `std::fs::write` calls in src/ write files the user owns. Move them to `util::files::save_file` (docs/coding.md), module by module during the folder review.
+
+## No macOS branches
+Kiln runs on Windows and Linux only. Remove the leftover `cfg!(target_os = "macos")` branches (engine/project/export.rs, project_menu.rs, web.rs, projects/release.rs, app/shell.rs); where one opens a file or folder, call `platform::open_target`. Check first that a branch is not about exporting games to Mac.

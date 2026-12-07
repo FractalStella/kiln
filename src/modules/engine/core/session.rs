@@ -230,11 +230,14 @@ impl Engine {
         let (tx, rx) = mpsc::channel();
         let c = ctx.clone();
         self.starting = Some(rx);
-        self.status = if crate::modules::engine::engine_out_of_date(&bin) {
-            "This engine was built for another Kiln version: rebuild it (tools/build_engine.sh) or download it again.".into()
-        } else {
-            "Importing the project and warming up the kiln…".into()
-        };
+        // The engine still starts, so the progress text stays; the mismatch is a separate warning.
+        if crate::modules::engine::engine_out_of_date(&bin) {
+            notify(
+                Level::Warn,
+                "This engine was made for another Kiln version, so some tools may not work. Download the latest engine from the Kiln releases page.",
+            );
+        }
+        self.status = "Importing the project and warming up the kiln…".into();
         self.sent_size = (0, 0);
         std::thread::spawn(move || {
             let _working = crate::tabs::working("Starting the engine");

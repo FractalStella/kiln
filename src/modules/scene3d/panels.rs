@@ -146,7 +146,6 @@ impl BuildTab {
 
     pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, cx: &mut TabCtx) {
         let level = self.kind == Kind::Level;
-        let _engine = "Godot";
         let me = RefCell::new((&mut *self, &mut *scene, &mut *cx));
         crate::theme::top_bar(
             ui,

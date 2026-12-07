@@ -14,11 +14,21 @@ pub fn unb64(s: &str) -> Option<Vec<u8>> {
     STANDARD.decode(&clean).or_else(|_| URL_SAFE.decode(&clean)).or_else(|_| pad(&NO_PAD_STD)).or_else(|_| pad(&NO_PAD_URL)).ok()
 }
 
-// Lenient: anything that is not base64 is skipped, and a bad input gives an empty result.
+// Lenient: anything that is not base64 is skipped, and a cut-off end still decodes as far as it goes.
 pub fn unb64_lossy(s: &str) -> Vec<u8> {
-    let kept: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_')).collect();
-    unb64(&kept).unwrap_or_default()
+    let mut kept: String = s.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '-' | '_')).collect();
+    // One character alone cannot make a byte.
+    if kept.len() % 4 == 1 {
+        kept.pop();
+    }
+    if kept.contains(['-', '_']) { LENIENT_URL.decode(&kept) } else { LENIENT_STD.decode(&kept) }.unwrap_or_default()
 }
+
+const LENIENT: base64::engine::GeneralPurposeConfig = base64::engine::GeneralPurposeConfig::new()
+    .with_decode_allow_trailing_bits(true)
+    .with_decode_padding_mode(base64::engine::DecodePaddingMode::Indifferent);
+const LENIENT_STD: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(&base64::alphabet::STANDARD, LENIENT);
+const LENIENT_URL: base64::engine::GeneralPurpose = base64::engine::GeneralPurpose::new(&base64::alphabet::URL_SAFE, LENIENT);
 
 const NO_PAD_STD: base64::engine::GeneralPurpose =
     base64::engine::GeneralPurpose::new(&base64::alphabet::STANDARD, base64::engine::general_purpose::NO_PAD);
@@ -35,6 +45,14 @@ pub fn xml_attr(t: &str) -> String {
 
 pub fn hex_bytes(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+// The reverse of hex_bytes; None if the text is not hex pairs.
+pub fn unhex_bytes(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+        return None;
+    }
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
 }
 
 // Fuzzy search: every letter of the query must appear in order. Higher is better: letters next to each other,

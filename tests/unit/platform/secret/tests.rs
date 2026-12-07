@@ -13,7 +13,7 @@ fn a_stuck_password_store_is_given_up_on() {
 fn plain_values_pass_through_and_hex_round_trips() {
     assert_eq!(open("ghp_plain"), "ghp_plain");
     assert_eq!(seal("t", "", ""), "");
-    assert_eq!(unhex(&crate::util::text::hex_bytes(b"abc\x00\xff")).unwrap(), b"abc\x00\xff");
-    assert!(unhex("zz").is_none() && !is_sealed("ghp_x"));
+    assert_eq!(crate::util::text::unhex_bytes(&crate::util::text::hex_bytes(b"abc\x00\xff")).unwrap(), b"abc\x00\xff");
+    assert!(crate::util::text::unhex_bytes("zz").is_none() && !is_sealed("ghp_x"));
     assert!(is_sealed("store:github") && is_sealed("keyring:github") && is_sealed("dpapi:00"));
 }

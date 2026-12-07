@@ -3,14 +3,7 @@ use crate::ember::ide as eide;
 use eframe::egui::{Rect, Stroke, pos2, vec2};
 
 pub(super) fn open_path(p: &Path) {
-    let s = p.to_string_lossy().to_string();
-    let _ = if cfg!(windows) {
-        crate::quiet_command::quiet_command("explorer").arg(&s).spawn()
-    } else if cfg!(target_os = "macos") {
-        crate::quiet_command::quiet_command("open").arg(&s).spawn()
-    } else {
-        crate::quiet_command::quiet_command("xdg-open").arg(&s).spawn()
-    };
+    let _ = crate::open_target::open_target(&p.to_string_lossy());
 }
 
 fn text_field(ui: &mut egui::Ui, id: egui::Id, cur: &str, multiline: bool) -> Option<String> {

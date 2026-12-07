@@ -37,8 +37,16 @@ pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut std::fs::File) -
     }
     let mut temp = tempfile::Builder::new().prefix(&format!(".{name}.")).suffix(".kiln-tmp").tempfile_in(folder)?;
     fill(temp.as_file_mut())?;
-    if let Some(p) = old {
-        temp.as_file().set_permissions(p)?;
+    match old {
+        Some(p) => temp.as_file().set_permissions(p)?,
+        // tempfile creates its file owner-only (0600); a new file gets the usual 0644 instead.
+        #[cfg(unix)]
+        None => {
+            use std::os::unix::fs::PermissionsExt;
+            temp.as_file().set_permissions(std::fs::Permissions::from_mode(0o644))?
+        }
+        #[cfg(not(unix))]
+        None => {}
     }
     temp.as_file().sync_all()?;
     temp.persist(&path).map_err(|e| e.error)?;

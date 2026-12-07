@@ -105,7 +105,7 @@ mod legacy {
         unsafe extern "system" {
             fn LocalFree(memory: *mut u8) -> *mut u8;
         }
-        let bytes = super::unhex(stored.strip_prefix(super::WINDOWS)?)?;
+        let bytes = crate::util::text::unhex_bytes(stored.strip_prefix(super::WINDOWS)?)?;
         let source = Blob { len: bytes.len() as u32, data: bytes.as_ptr() as *mut u8 };
         let mut out = Blob { len: 0, data: std::ptr::null_mut() };
         // Flag 1 = CRYPTPROTECT_UI_FORBIDDEN, as the old writer used.
@@ -118,14 +118,6 @@ mod legacy {
         unsafe { LocalFree(out.data) };
         String::from_utf8(plain).ok()
     }
-}
-
-#[cfg(any(test, windows))]
-fn unhex(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) || !text.is_ascii() {
-        return None;
-    }
-    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
 }
 
 fn failed_lately(stored: &str) -> bool {

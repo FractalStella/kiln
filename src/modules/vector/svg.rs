@@ -153,8 +153,12 @@ fn with_svg_namespace(text: &str) -> String {
     while let Some(i) = rest.find("xmlns=") {
         fixed += &rest[..i];
         let after = &rest[i + 6..];
-        let quote = after.chars().next().unwrap_or('"');
-        rest = after[1..].find(quote).map_or("", |j| &after[j + 2..]);
+        let Some(quote) = after.chars().next() else {
+            rest = "";
+            break;
+        };
+        let value = &after[quote.len_utf8()..];
+        rest = value.find(quote).map_or("", |j| &value[j + quote.len_utf8()..]);
     }
     format!("{}{fixed}{rest}{}", &text[..start], &text[end..])
 }
@@ -183,7 +187,7 @@ fn add_group(g: &resvg::usvg::Group, group: u32, opacity: f32, art: &mut Art, gr
                 let fill = p.fill().and_then(|f| colour_of(f.paint(), f.opacity().get() * opacity));
                 let stroke = p.stroke().and_then(|s| colour_of(s.paint(), s.opacity().get() * opacity));
                 art.add(Shape {
-                    name: label(p.id(), "path"),
+                    name: label(p.id(), "Shape"),
                     subs,
                     fill,
                     stroke,
@@ -203,7 +207,7 @@ fn add_group(g: &resvg::usvg::Group, group: u32, opacity: f32, art: &mut Art, gr
                 ts.map_point(&mut at);
                 let span = first.spans().first();
                 art.add(Shape {
-                    name: label(t.id(), "text"),
+                    name: label(t.id(), "Text"),
                     fill: span.and_then(|s| s.fill()).and_then(|f| colour_of(f.paint(), f.opacity().get() * opacity)),
                     group,
                     text: Some(Words {
@@ -225,6 +229,7 @@ fn add_group(g: &resvg::usvg::Group, group: u32, opacity: f32, art: &mut Art, gr
 }
 
 // A shape's name from its SVG id: "big_box-12" becomes "big box"; no id gives `fallback`.
+// usvg turns rect, circle and ellipse into paths and keeps no tag name, so an unnamed one is "Shape", like a shape drawn in Vector.
 fn label(id: &str, fallback: &str) -> String {
     if id.is_empty() {
         return fallback.to_string();

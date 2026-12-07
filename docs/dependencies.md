@@ -50,7 +50,6 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
-| weezl | 0.2 | MIT/Apache-2.0 | LZW compression | LZW compression (GIF, TIFF) |
 | windows-native-keyring-store | 1 (Windows only) | MIT/Apache-2.0 | Windows Credential Manager store for keyring-core | the password store on Windows |
 | zbus-secret-service-keyring-store | 1 (Linux only) | MIT/Apache-2.0 | Secret Service store for keyring-core, pure Rust | the password store on Linux (GNOME Keyring, KWallet), no secret-tool needed |
 | zip | 9.1 | MIT | zip archives | zip files (project files, add-ons, downloads) |
