@@ -117,7 +117,7 @@ fn godot_key(k: egui::Key) -> Option<i64> {
     })
 }
 
-use crate::util::shared::seg_dist;
+use crate::ui::egui_util::seg_dist;
 
 impl Engine {
     pub(super) fn draw_center(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {

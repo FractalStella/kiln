@@ -2500,7 +2500,7 @@ impl Engine {
                             f.text = nt.clone();
                             f.saved = nt.clone();
                         }
-                        let _ = crate::util::save_file(&p, nt);
+                        let _ = crate::util::files::save_file(&p, nt);
                     }
                 }
             }
@@ -2533,9 +2533,9 @@ impl Engine {
         let mut files = vec![];
         let ql = q.to_lowercase();
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(
+            crate::util::files::files_into(
                 d,
-                &crate::util::hidden,
+                &crate::util::files::hidden,
                 &|p| {
                     matches!(
                         p.extension().and_then(|e| e.to_str()),

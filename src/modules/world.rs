@@ -4,7 +4,7 @@ use egui::RichText;
 
 pub mod preview;
 
-use crate::util::shared::hex_to_f32 as hex;
+use crate::util::color::hex_to_f32 as hex;
 pub fn presets() -> Vec<(&'static str, Env)> {
     let mk = |fog: (bool, u32, bool, f32, f32, f32),
               sky: (u32, u32, u32),

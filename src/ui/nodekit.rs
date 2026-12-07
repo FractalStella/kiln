@@ -113,12 +113,6 @@ pub fn path(a: Pos2, bends: &[[f32; 2]], b: Pos2) -> Vec<Pos2> {
     out
 }
 
-fn seg_dist(p: Pos2, a: Pos2, b: Pos2) -> f32 {
-    let ab = b - a;
-    let t = if ab.length_sq() < 1e-6 { 0.0 } else { ((p - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) };
-    p.distance(a + ab * t)
-}
-
 pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(Pos2) -> Pos2) {
     let painter = ui.painter();
     for w in wires {
@@ -303,7 +297,7 @@ pub fn interact(
             for (si, pair) in stops.windows(2).enumerate() {
                 let mut pts = vec![];
                 sample(cubic(pair[0], pair[1]), &mut pts);
-                let d = pts.windows(2).map(|s| seg_dist(wp, s[0], s[1])).fold(f32::MAX, f32::min);
+                let d = pts.windows(2).map(|s| crate::ui::egui_util::seg_dist(wp, s[0], s[1])).fold(f32::MAX, f32::min);
                 if best.is_none_or(|b| d < b.0) {
                     best = Some((d, wi, si));
                 }

@@ -497,7 +497,7 @@ impl Host {
                         }
                     } else if let Some(v) = rest.strip_prefix("CLIP ") {
                         if let Ok(mut copied) = clip2.lock() {
-                            *copied = String::from_utf8(crate::util::unb64_lossy(v.trim())).ok();
+                            *copied = String::from_utf8(crate::util::text::unb64_lossy(v.trim())).ok();
                         }
                         if let Some(c) = &c2 {
                             c.request_repaint();
@@ -671,7 +671,7 @@ impl Host {
         if self.is_game { self.frame() } else { self.frame_game() }
     }
     pub fn set_clipboard(&mut self, text: &str) {
-        self.send(format!("clip {}\n", crate::util::b64(text.as_bytes())));
+        self.send(format!("clip {}\n", crate::util::text::b64(text.as_bytes())));
     }
     pub fn take_clipboard(&self) -> Option<String> {
         self.clipboard.lock().ok().and_then(|mut copied| copied.take())

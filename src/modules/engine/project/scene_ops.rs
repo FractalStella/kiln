@@ -355,7 +355,7 @@ impl Engine {
             if let Some(folder) = file.parent() {
                 let _ = std::fs::create_dir_all(folder);
             }
-            let _ = crate::util::save_file(&file, &now);
+            let _ = crate::util::files::save_file(&file, &now);
             self.xf.x.ops.kept_tabs = Some(now);
         }
     }

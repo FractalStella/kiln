@@ -424,7 +424,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
     ask
 }
 
-pub use crate::util::shared::rgb;
+pub use crate::ui::egui_util::rgb;
 
 #[cfg(test)]
 #[path = "../../tests/unit/project/workspace/tests.rs"]

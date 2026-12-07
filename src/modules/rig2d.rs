@@ -2070,7 +2070,7 @@ fn heat(w: f32) -> Color32 {
 fn wrap_deg(a: f32) -> f32 {
     ((a + 540.0) % 360.0) - 180.0
 }
-use crate::util::shared::seg_dist;
+use crate::ui::egui_util::seg_dist;
 
 pub struct RigSnap {
     gpu: Gpu,

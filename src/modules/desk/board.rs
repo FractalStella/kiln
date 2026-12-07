@@ -287,7 +287,7 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Board::fresh())
 }
 
-use crate::util::shared::rgb;
+use crate::ui::egui_util::rgb;
 fn key(bd: &Bd, id: u32) -> String {
     format!("{}-{id}", bd.key)
 }

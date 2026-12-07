@@ -347,7 +347,7 @@ pub fn show_rich(
     clicked
 }
 
-pub use crate::util::xml_text as esc;
+pub use crate::util::text::xml_text as esc;
 fn inline_html(t: &str) -> String {
     spans(t)
         .into_iter()

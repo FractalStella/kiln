@@ -76,7 +76,7 @@ pub fn ensure_default_icon(project: &Path) {
         return;
     }
     if let Some(res) = use_kiln_icon(project) {
-        let _ = crate::util::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\"")));
+        let _ = crate::util::files::save_file(&file, super::pcfg::set(&text, "application/config/icon", &format!("\"{res}\"")));
     }
 }
 
@@ -169,7 +169,7 @@ pub fn keep_generated_out_of_git(game: &Path) -> bool {
         text.push_str(line);
         text.push('\n');
     }
-    crate::util::save_file(&file, text).is_ok()
+    crate::util::files::save_file(&file, text).is_ok()
 }
 
 /// Takes folders that git already tracks out of the index (the files stay on disk), so ignoring them works for old projects too.
@@ -270,7 +270,7 @@ pub fn enable_plugin(game: &Path, dir: &str) -> bool {
         lines.push(String::new());
         lines.push(format!("enabled=PackedStringArray({entry})"));
     }
-    crate::util::save_file(&file, lines.join("\n") + "\n").is_ok()
+    crate::util::files::save_file(&file, lines.join("\n") + "\n").is_ok()
 }
 
 static TIDIED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());

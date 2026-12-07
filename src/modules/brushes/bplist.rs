@@ -151,7 +151,7 @@ pub fn write(top: &V) -> Vec<u8> {
 }
 
 pub fn xml(top: &V) -> String {
-    use crate::util::xml_text as esc;
+    use crate::util::text::xml_text as esc;
     fn go(v: &V, o: &mut String, ind: usize) {
         let pad = "\t".repeat(ind);
         match v {

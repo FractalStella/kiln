@@ -451,7 +451,7 @@ impl Engine {
                                         f.text = next;
                                         self.save_open_file(&mut f);
                                         self.open_files.insert(i, f);
-                                    } else if crate::util::save_file(&file, &next).is_ok() {
+                                    } else if crate::util::files::save_file(&file, &next).is_ok() {
                                         let _ = self.compile_kn(&file, &next);
                                     }
                                     notify(Level::Success, format!("Added {method}() to the script"));

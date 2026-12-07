@@ -43,6 +43,6 @@ pub(super) fn add_method(file: &Path, method: &str, args: &str) -> Result<bool, 
         return Err(format!("{method} is not a method name"));
     }
     let next: String = format!("{}\n\n\nfunc {method}({args}) -> void:\n\tpass\n", text.trim_end());
-    crate::util::save_file(file, next).map_err(|error| error.to_string())?;
+    crate::util::files::save_file(file, next).map_err(|error| error.to_string())?;
     Ok(true)
 }

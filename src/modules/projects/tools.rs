@@ -534,7 +534,7 @@ impl GitTools {
                             ui.add(egui::TextEdit::multiline(t).code_editor().desired_width(f32::INFINITY).desired_rows(10));
                         });
                         if crate::theme::btn(ui, "Save and mark resolved").clicked() {
-                            let r = crate::util::save_file(path.join(&*f), t.as_bytes())
+                            let r = crate::util::files::save_file(path.join(&*f), t.as_bytes())
                                 .map_err(|e| format!("{f} could not be saved, so it is still marked as a conflict: {e}"))
                                 .and_then(|_| vcs::mark_resolved(path, f).map(|_| format!("Resolved {f}")));
                             self.out = match r {

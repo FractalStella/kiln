@@ -82,7 +82,7 @@ pub(crate) fn fetch(url: &str, to: &Path) -> Result<(), String> {
     std::fs::rename(&part, to).map_err(|e| e.to_string())
 }
 
-use crate::util::shared::hex_bytes as hex;
+use crate::util::text::hex_bytes as hex;
 pub(crate) fn file_digest<D: Digest>(path: &Path) -> Result<String, String> {
     let mut file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut digest = D::new();

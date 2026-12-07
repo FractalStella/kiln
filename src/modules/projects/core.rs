@@ -560,7 +560,7 @@ pub fn scaffold(dest: &Path, template: &str) -> Result<(), String> {
         if let Some(p) = f.parent() {
             std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
         }
-        crate::util::save_file(f, text).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(f, text).map_err(|e| e.to_string())?;
     }
     init_repo(dest)
 }

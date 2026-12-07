@@ -193,11 +193,11 @@ pub(super) fn load(project: &Path) -> WebOpts {
 
 pub(super) fn save(project: &Path, o: &WebOpts) -> Result<(), String> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::save_file(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n")
+    crate::util::files::save_file(config_path(project), serde_json::to_string_pretty(o).map_err(|e| e.to_string())? + "\n")
         .map_err(|e| e.to_string())
 }
 
-pub(super) use crate::util::xml_attr as esc;
+pub(super) use crate::util::text::xml_attr as esc;
 fn js(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into()).replace("</", "<\\/")
 }
@@ -528,7 +528,7 @@ pub(super) fn prepare(project: &Path) -> Result<(), String> {
     if let Ok(t) = std::fs::read_to_string(&f) {
         let n = set_web_options(&t, &option_values(&o, project_info(project).has_icon));
         if n != t {
-            crate::util::save_file(&f, n).map_err(|e| e.to_string())?;
+            crate::util::files::save_file(&f, n).map_err(|e| e.to_string())?;
         }
     }
     Ok(())

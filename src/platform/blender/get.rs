@@ -165,7 +165,7 @@ fn download(to: &Path, ctx: &eframe::egui::Context) -> Result<(), String> {
         THOUSANDTHS.store((got * 1000 / total.max(1)).min(1000) as u32, Ordering::Relaxed);
         ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
-    if crate::util::shared::hex_bytes(&digest.finalize()) != SHA256 {
+    if crate::util::text::hex_bytes(&digest.finalize()) != SHA256 {
         return Err("The download does not match Blender's official checksum, so it was thrown away. Try again".into());
     }
     Ok(())

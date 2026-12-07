@@ -930,7 +930,7 @@ pub(super) fn registry(project: &Path) -> BTreeMap<String, Installed> {
 }
 fn save_registry(project: &Path, r: &BTreeMap<String, Installed>) -> Result<(), String> {
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::save_file(registry_path(project), serde_json::to_string_pretty(r).map_err(|e| e.to_string())? + "\n")
+    crate::util::files::save_file(registry_path(project), serde_json::to_string_pretty(r).map_err(|e| e.to_string())? + "\n")
         .map_err(|e| e.to_string())
 }
 

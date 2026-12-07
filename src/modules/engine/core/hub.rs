@@ -316,7 +316,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
             if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
                 return Err(format!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
             }
-            crate::util::save_file(file, f.text).map_err(|e| e.to_string())?;
+            crate::util::files::save_file(file, f.text).map_err(|e| e.to_string())?;
         }
     }
     std::fs::write(dir.join("README.md"), KIT_README).map_err(|e| e.to_string())?;
@@ -339,7 +339,7 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> Resul
         .collect();
     let new = set_autoloads(&text, &entries, &[]);
     if new != text {
-        crate::util::save_file(&pg, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&pg, new).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -363,7 +363,7 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> Result<(), String> {
     if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) {
         let pg = project.join("project.godot");
         if let Ok(t) = std::fs::read_to_string(&pg) {
-            let _ = crate::util::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()]));
+            let _ = crate::util::files::save_file(&pg, set_autoloads(&t, &[], &[n.to_string()]));
         }
     }
     Ok(())
@@ -2765,9 +2765,9 @@ pub(super) fn write_event_preview(project: &Path, event: &Path) -> Result<String
         "extends Node\n\nfunc _ready() -> void:\n\tvar events := get_node_or_null(\"/root/KilnEvents\")\n\tif events == null:\n\t\tpush_error(\"Install the Events kit first\")\n\t\treturn\n\tawait events.run_file({})\n\tprint(\"Event preview finished\")\n",
         serde_json::to_string(&resource).map_err(|e| e.to_string())?
     );
-    crate::util::save_file(folder.join("event.gd"), script.as_bytes()).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(folder.join("event.gd"), script.as_bytes()).map_err(|e| e.to_string())?;
     let scene = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"res://.kiln_preview/event.gd\" id=\"1\"]\n\n[node name=\"EventPreview\" type=\"Node\"]\nscript = ExtResource(\"1\")\n";
-    crate::util::save_file(folder.join("event.tscn"), scene.as_bytes()).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(folder.join("event.tscn"), scene.as_bytes()).map_err(|e| e.to_string())?;
     Ok("res://.kiln_preview/event.tscn".to_string())
 }
 

@@ -283,7 +283,7 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> Res
             .iter()
             .flat_map(|p| (p.files)())
             .find(|f| f.0.ends_with(".png") && f.0 != "pixel_sheet.png")
-            .map(|f| crate::util::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
+            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
             .unwrap_or_else(|| write_blank_like(&path))
     } else if ext == "wav" {
         tab.forge_files("sound", cx)
@@ -291,20 +291,20 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> Res
             .next()
             .map(|mut made| {
                 made.make();
-                crate::util::save_file(path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
+                crate::util::files::save_file(path, &made.bytes).map(|_| made.bytes.len()).map_err(|er| er.to_string())
             })
             .unwrap_or(Err("there is no sound to save".into()))
     } else if ext == "glb" {
         tab.asset_bytes("glb", cx).unwrap_or(Err("this editor cannot write a model".into())).and_then(|bytes| {
             keep_original(&path)?;
-            crate::util::save_file(path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
+            crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(|er| er.to_string())
         })
     } else if ext == "kdlg" {
         tab.assets()
             .iter()
             .flat_map(|p| (p.files)())
             .find(|f| f.0.ends_with(".kdlg"))
-            .map(|f| crate::util::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
+            .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(|er| er.to_string()))
             .unwrap_or(Err("no dialogue to save yet".into()))
     } else {
         let mut entries = tab.save_entries(cx);
@@ -317,7 +317,7 @@ fn write_blank_like(path: &Path) -> Result<usize, String> {
     let (w, h) = image::image_dimensions(path).map_err(|e| e.to_string())?;
     let empty = vec![0u8; w as usize * h as usize * 4];
     let bytes = crate::project::png(w, h, &empty, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
-    crate::util::save_file(path, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string())
+    crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string())
 }
 
 pub(super) fn addable_editors() -> Vec<(&'static str, &'static str)> {

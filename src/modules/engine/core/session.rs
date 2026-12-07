@@ -313,7 +313,7 @@ impl Engine {
         let file: PathBuf = root.join("project.godot");
         let Ok(text) = std::fs::read_to_string(&file) else { return };
         let next: String = pcfg::set(&text, "application/run/main_scene", &format!("\"{res}\""));
-        match crate::util::save_file(&file, next) {
+        match crate::util::files::save_file(&file, next) {
             Ok(_) => notify(Level::Success, format!("{} is now the main scene", res.trim_start_matches("res://"))),
             Err(e) => notify(Level::Error, format!("Could not save project.godot: {e}")),
         }

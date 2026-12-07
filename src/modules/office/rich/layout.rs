@@ -9,7 +9,7 @@ pub const LINK: Color32 = Color32::from_rgb(28, 92, 190);
 pub const RULE: Color32 = Color32::from_rgb(196, 188, 180);
 pub const CODE_BG: Color32 = Color32::from_rgb(242, 238, 232);
 pub const PAPER: Color32 = Color32::from_rgb(253, 251, 247);
-pub use crate::util::shared::rgb;
+pub use crate::ui::egui_util::rgb;
 
 pub struct Base {
     pub size: f32,

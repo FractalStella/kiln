@@ -48,33 +48,10 @@ fn enc3(c: [f32; 3]) -> [f32; 3] {
     [srgb_enc(c[0]), srgb_enc(c[1]), srgb_enc(c[2])]
 }
 
-fn b64(s: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(s.len() * 3 / 4);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    for c in s.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            b'=' | b'\r' | b'\n' | b' ' => continue,
-            _ => return None,
-        } as u32;
-        acc = acc << 6 | v;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
-        }
-    }
-    Some(out)
-}
 pub(crate) fn load_uri(uri: &str, base: Option<&Path>) -> Result<Vec<u8>> {
     if let Some(rest) = uri.strip_prefix("data:") {
         let (_, data) = rest.split_once(',').ok_or_else(|| anyhow!("bad data uri"))?;
-        return b64(data).ok_or_else(|| anyhow!("bad base64"));
+        return crate::util::text::unb64(data).ok_or_else(|| anyhow!("bad base64"));
     }
     let dec: String = {
         let mut o = String::new();

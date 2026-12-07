@@ -325,4 +325,4 @@ pub fn hex_rgb(h: &str) -> [f64; 3] {
     let n = u32::from_str_radix(h.trim_start_matches('#'), 16).unwrap_or(0);
     [(n >> 16 & 255) as f64 / 255.0, (n >> 8 & 255) as f64 / 255.0, (n & 255) as f64 / 255.0]
 }
-pub use crate::util::shared::rgb_hex;
+pub use crate::util::color::rgb_hex;

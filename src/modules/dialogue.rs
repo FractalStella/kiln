@@ -64,9 +64,9 @@ impl Images {
     }
 }
 
-use crate::util::b64;
-use crate::util::shared::rgb_hex as color_hex;
-pub(crate) use crate::util::unb64_lossy as unb64;
+use crate::util::color::rgb_hex as color_hex;
+use crate::util::text::b64;
+pub(crate) use crate::util::text::unb64_lossy as unb64;
 fn parse_hex(s: &str) -> [u8; 3] {
     canvas::hex_color(s).map(|c| [c.r(), c.g(), c.b()]).unwrap_or([232, 64, 12])
 }

@@ -241,8 +241,8 @@ pub fn to_markdown(d: &Doc) -> String {
     o
 }
 
-use crate::util::shared::rgb_hex as hex;
-pub use crate::util::xml_attr as esc;
+use crate::util::color::rgb_hex as hex;
+pub use crate::util::text::xml_attr as esc;
 pub fn runs_html(p: &Para) -> String {
     p.runs
         .iter()

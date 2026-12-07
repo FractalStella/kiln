@@ -144,6 +144,13 @@ fn gif_first_frame(b: &[u8]) -> Option<image::RgbaImage> {
     }
 }
 
+pub fn png_rgba(w: u32, h: u32, rgba: &[u8]) -> image::ImageResult<Vec<u8>> {
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out).write_image(rgba, w, h, image::ExtendedColorType::Rgba8)?;
+    Ok(out)
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/util/imgfmt/tests.rs"]
 mod tests;

@@ -2,10 +2,6 @@ use super::*;
 use crate::{rig::scene::*, theme};
 use egui::{Painter, Shape};
 
-fn seg_d(p: Pos2, a: Pos2, b: Pos2) -> f32 {
-    seg_dist(p, a, b)
-}
-
 impl Rig2d {
     pub(super) fn camera_view_active(&self) -> bool {
         self.sc.cam_view && self.doc.as_ref().is_some_and(|d| d.active_camera().is_some())
@@ -72,7 +68,7 @@ impl Rig2d {
             }
             let Some(v) = self.cam_frame(id) else { continue };
             let c = self.screen_corners(origin, &v);
-            let d = (0..4).map(|i| seg_d(p, c[i], c[(i + 1) % 4])).fold(f32::MAX, f32::min);
+            let d = (0..4).map(|i| seg_dist(p, c[i], c[(i + 1) % 4])).fold(f32::MAX, f32::min);
             if d < best.1 {
                 best = (Some(id), d);
             }

@@ -1,4 +1,4 @@
-use super::*;
+use super::{files::*, hash::*, text::*};
 
 #[test]
 fn b64_matches_the_standard_vectors() {
@@ -44,4 +44,13 @@ fn save_file_replaces_in_place_and_leaves_no_temp_file() {
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o755);
     }
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn unb64_is_strict_and_reads_url_safe() {
+    assert_eq!(unb64("aGk=").as_deref(), Some(&b"hi"[..]));
+    assert_eq!(unb64("-_8=").as_deref(), Some(&[0xfb, 0xff][..]));
+    assert_eq!(unb64("aG k\n=").as_deref(), Some(&b"hi"[..]));
+    assert!(unb64("aG*k").is_none());
+    assert_eq!(unb64_lossy("aG*k"), b"hi");
 }

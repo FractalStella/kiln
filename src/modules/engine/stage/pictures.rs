@@ -211,7 +211,7 @@ pub(super) fn thumbnails(project: &Path, width: u32, height: u32, force: bool) -
         }
     }
     if made > 0 {
-        let _ = crate::util::save_file(&file, serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n");
+        let _ = crate::util::files::save_file(&file, serde_json::to_string_pretty(&moments).unwrap_or_default() + "\n");
     }
     (made, notes)
 }
@@ -363,7 +363,7 @@ pub(super) fn platform_compression(project: &Path, folder: &Path, target: &str) 
         let file = project.join("project.godot");
         let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
         let text = super::pcfg::set(&text, "rendering/textures/vram_compression/import_etc2_astc", "true");
-        crate::util::save_file(&file, text).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&file, text).map_err(|e| e.to_string())?;
     }
     Ok(n)
 }
@@ -375,7 +375,7 @@ pub(super) fn batch_import_value(project: &Path, folder: &Path, key: &str, value
         if let Ok(t) = std::fs::read_to_string(&sc) {
             let new = super::assets::write_value(&t, key, value);
             if new != t {
-                let _ = crate::util::save_file(&sc, new);
+                let _ = crate::util::files::save_file(&sc, new);
                 n += 1;
             }
         }

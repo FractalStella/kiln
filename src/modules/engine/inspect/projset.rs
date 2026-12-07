@@ -480,7 +480,7 @@ impl ProjSet {
         let t = std::fs::read_to_string(&p).unwrap_or_default();
         let n = f(&t);
         if n != t {
-            match crate::util::save_file(&p, n) {
+            match crate::util::files::save_file(&p, n) {
                 Ok(_) => {
                     self.msg = "Saved. Restart the engine to apply".into();
                     self.g.restart_needed = true;

@@ -152,7 +152,8 @@ pub(super) fn read_map(project: &Path, name: &str) -> BTreeMap<String, String> {
 
 pub(super) fn write_map(project: &Path, name: &str, map: &BTreeMap<String, String>) {
     let _ = std::fs::create_dir_all(project.join("kiln/i18n"));
-    let _ = crate::util::save_file(project.join("kiln/i18n").join(name), serde_json::to_string_pretty(map).unwrap_or_default() + "\n");
+    let _ =
+        crate::util::files::save_file(project.join("kiln/i18n").join(name), serde_json::to_string_pretty(map).unwrap_or_default() + "\n");
 }
 
 /// How many characters fit in the dialogue box of the active text box look (columns × lines).

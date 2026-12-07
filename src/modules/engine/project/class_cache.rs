@@ -192,7 +192,7 @@ pub(crate) fn sync(project: &Path) -> bool {
     if had == wanted && !old_text.is_empty() {
         return false;
     }
-    crate::util::save_file(&file, write(&wanted)).is_ok()
+    crate::util::files::save_file(&file, write(&wanted)).is_ok()
 }
 
 #[cfg(test)]

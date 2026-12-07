@@ -276,7 +276,7 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
     data
 }
 
-use crate::util::shared::unix_now as now;
+use crate::util::time::unix_now as now;
 fn since(at: i64) -> String {
     crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64))
 }

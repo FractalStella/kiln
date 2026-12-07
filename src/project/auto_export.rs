@@ -385,7 +385,7 @@ pub fn ignore(project: &Path, commit_outputs: bool) -> Result<(), String> {
     let old = std::fs::read_to_string(&file).unwrap_or_default();
     let new = with_block(&old, &paths);
     if new != old {
-        crate::util::save_file(file, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(file, new).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

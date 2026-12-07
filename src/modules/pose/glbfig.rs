@@ -137,7 +137,7 @@ pub fn options() -> ExportOptions {
 pub fn set_options(o: &ExportOptions) {
     if let Some(f) = options_file() {
         let _ = std::fs::create_dir_all(f.parent().unwrap_or(std::path::Path::new(".")));
-        let _ = crate::util::save_file(f, serde_json::to_string_pretty(o).unwrap_or_default());
+        let _ = crate::util::files::save_file(f, serde_json::to_string_pretty(o).unwrap_or_default());
     }
 }
 

@@ -405,7 +405,7 @@ impl Obj {
         }
     }
 }
-pub use crate::util::shared::seg_dist;
+use crate::ui::egui_util::seg_dist;
 pub fn poly_dist(p: Pos2, pts: &[Pos2]) -> f32 {
     pts.windows(2).map(|w| seg_dist(p, w[0], w[1])).fold(f32::MAX, f32::min)
 }

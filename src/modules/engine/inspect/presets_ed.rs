@@ -346,7 +346,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
     let current = signing_of(&credentials, index);
     let store = |path: &str, user: &str, password: &str| -> Result<(), String> {
         std::fs::create_dir_all(file.parent().unwrap_or(proj)).map_err(|e| e.to_string())?;
-        crate::util::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(|e| e.to_string())
+        crate::util::files::save_file(&file, &with_signing(&credentials, index, path, user, password)).map_err(|e| e.to_string())
     };
     crate::forge_ui::slab(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
         match &current {

@@ -280,7 +280,8 @@ impl FolderColors {
             let _ = std::fs::create_dir_all(d);
         }
         let old = std::fs::read_to_string(&p).unwrap_or_default();
-        let _ = crate::util::save_file(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)]));
+        let _ =
+            crate::util::files::save_file(&p, write_sections(&old, &[("folder_colors", &self.map), ("kiln_folder_icons", &self.icons)]));
     }
     pub fn color_of(&self, proj: &Path, dir: &Path) -> Color32 {
         let picked: Color32 = self.picked_color(proj, dir);

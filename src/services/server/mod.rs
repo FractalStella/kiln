@@ -131,7 +131,7 @@ impl Handle {
     }
 }
 
-use crate::util::shared::unix_now as now;
+use crate::util::time::unix_now as now;
 fn rand_hex(n: usize) -> String {
     let mut b = vec![0u8; n];
     let _ = getrandom::fill(&mut b);

@@ -304,7 +304,7 @@ pub fn grid(out: &mut Vec<Shape>, rect: Rect, v: &View) {
 }
 
 fn hex(c: Col) -> String {
-    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+    crate::util::color::rgb_hex([c[0], c[1], c[2]])
 }
 fn paint(attr: &str, c: Col) -> String {
     if c[3] == 0 {
@@ -315,11 +315,11 @@ fn paint(attr: &str, c: Col) -> String {
         format!(" {attr}=\"{}\" {attr}-opacity=\"{:.3}\"", hex(c), c[3] as f32 / 255.0)
     }
 }
-use crate::util::xml_attr as esc;
+use crate::util::text::xml_attr as esc;
 fn pts_attr(v: &[Pos2]) -> String {
     v.iter().map(|p| format!("{:.1},{:.1}", p.x, p.y)).collect::<Vec<_>>().join(" ")
 }
-pub use crate::util::b64 as base64;
+pub use crate::util::text::b64 as base64;
 fn svg_text(s: &mut String, p: &Painter, o: &Obj) {
     let Some((g, size)) = layout(p, o, 1.0) else { return };
     let (c, sz) = text_box(o);

@@ -76,7 +76,7 @@ pub(super) fn set_enabled(project: &Path, id: &str, on: bool) -> Result<(), Stri
         super::hub::set_autoloads(&text, &[], &p.autoloads.iter().map(|a| a.0.clone()).collect::<Vec<_>>())
     };
     if new != text {
-        crate::util::save_file(&pg, new).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&pg, new).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

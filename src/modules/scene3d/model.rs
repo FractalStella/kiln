@@ -655,7 +655,7 @@ pub struct Env {
     pub glow: bool,
     pub glow_intensity: f32,
 }
-use crate::util::shared::hex_to_f32 as hex;
+use crate::util::color::hex_to_f32 as hex;
 impl Default for Env {
     fn default() -> Self {
         Env {

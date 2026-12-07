@@ -126,7 +126,7 @@ pub(super) fn apply(project: &Path) -> Result<usize, String> {
         if text.ends_with('\n') {
             t.push('\n');
         }
-        crate::util::save_file(&f, t).map_err(|e| e.to_string())?;
+        crate::util::files::save_file(&f, t).map_err(|e| e.to_string())?;
     }
     Ok(changed)
 }
@@ -146,7 +146,7 @@ pub(super) fn report(project: &Path) -> Report {
     let mut by: std::collections::BTreeMap<String, u64> = Default::default();
     let mut files = vec![];
     fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-        crate::util::files_into(d, &crate::util::hidden, &|_| true, out)
+        crate::util::files::files_into(d, &crate::util::files::hidden, &|_| true, out)
     }
     walk(project, &mut files);
     for f in files {

@@ -157,7 +157,7 @@ fn store() -> Option<std::path::PathBuf> {
         .map(|d| d.join("jams"))
 }
 
-use crate::util::shared::unix_now as now;
+use crate::util::time::unix_now as now;
 fn offset() -> i64 {
     static O: OnceLock<i64> = OnceLock::new();
     *O.get_or_init(|| {
@@ -314,7 +314,7 @@ fn pill(ui: &mut egui::Ui, text: &str, c: Color32, tip: &str) {
     let tip = if t != text { format!("{text}\n{tip}") } else { tip.to_string() };
     resp.on_hover_text(tip);
 }
-use crate::util::shared::rgb;
+use crate::ui::egui_util::rgb;
 fn focus(jams: &[Jam], t: i64) -> Option<&Jam> {
     jams.iter().filter(|j| running(j, t) && j.submitted == 0 && j.status < 3).max_by_key(|j| (j.priority, -j.end))
 }

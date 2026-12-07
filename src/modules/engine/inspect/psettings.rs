@@ -405,7 +405,7 @@ impl PSet {
             None => pcfg::remove(&t, name),
         };
         if n != t {
-            match crate::util::save_file(&p, n) {
+            match crate::util::files::save_file(&p, n) {
                 Ok(_) => {
                     self.restart_needed = true;
                     self.msg.clear();

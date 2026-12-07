@@ -36,7 +36,7 @@ pub(super) fn add_preset(project: &Path, platform: &str) -> Result<String, Strin
         t.push_str("\n\n");
     }
     t.push_str(&preset_text(n, platform, path));
-    crate::util::save_file(&f, t).map_err(|e| e.to_string())?;
+    crate::util::files::save_file(&f, t).map_err(|e| e.to_string())?;
     Ok(format!("Added the {platform} preset"))
 }
 

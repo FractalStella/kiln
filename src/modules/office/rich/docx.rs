@@ -1,11 +1,12 @@
 use super::doc::*;
 use std::io::{Read, Write};
 
-use crate::util::xml_attr as esc;
+use crate::util::text::xml_attr as esc;
 fn tw(pt: f32) -> i32 {
     (pt * 20.0).round() as i32
 }
-fn hex(c: [u8; 3]) -> String {
+// Office files write colours as six upper-case hex digits with no '#'.
+pub(crate) fn ooxml_hex(c: [u8; 3]) -> String {
     format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2])
 }
 fn style_id(k: Kind) -> &'static str {
@@ -46,7 +47,7 @@ impl W {
                 pr += "<w:strike/>";
             }
             if let Some(c) = s.color {
-                pr += &format!("<w:color w:val=\"{}\"/>", hex(c));
+                pr += &format!("<w:color w:val=\"{}\"/>", ooxml_hex(c));
             } else if s.link.is_some() {
                 pr += "<w:color w:val=\"1F5FBF\"/>";
             }
@@ -54,7 +55,7 @@ impl W {
                 pr += &format!("<w:sz w:val=\"{}\"/>", (z * 2.0).round() as i32);
             }
             if let Some(h) = s.highlight {
-                pr += &format!("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{}\"/>", hex(h));
+                pr += &format!("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{}\"/>", ooxml_hex(h));
             }
             if s.underline || s.link.is_some() {
                 pr += "<w:u w:val=\"single\"/>";

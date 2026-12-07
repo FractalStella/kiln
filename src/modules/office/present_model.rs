@@ -230,7 +230,7 @@ impl Obj {
     pub fn hit(&self, p: P, tol: f32) -> bool {
         if self.kind.is_line() {
             let (a, b) = self.ends();
-            return seg_dist(p, a, b) <= tol + self.stroke_w / 2.0;
+            return crate::util::geom::segment_distance(p, a, b) <= tol + self.stroke_w / 2.0;
         }
         let l = self.to_local(p);
         let (hw, hh) = (self.w / 2.0 + tol, self.h / 2.0 + tol);
@@ -253,9 +253,6 @@ impl Obj {
             _ => vec![[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]],
         }
     }
-}
-pub fn seg_dist(p: P, a: P, b: P) -> f32 {
-    crate::geom::segment_distance(p, a, b)
 }
 pub fn union(it: impl Iterator<Item = B>) -> Option<B> {
     it.fold(None, |acc: Option<B>, b| {

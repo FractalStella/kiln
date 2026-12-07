@@ -27,7 +27,7 @@ pub use godot_out::{
 };
 
 fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
-    Ok(crate::util::png_rgba(w, h, rgba)?)
+    Ok(crate::util::imgfmt::png_rgba(w, h, rgba)?)
 }
 
 struct Bin {
@@ -197,7 +197,7 @@ pub fn glb_plain(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, 
     glb_for(g, doc, ppu, cutout, false)
 }
 
-use crate::util::crc32;
+use crate::util::hash::crc32;
 
 #[cfg(test)]
 #[path = "../../tests/unit/formats/export/deform_godot.rs"]

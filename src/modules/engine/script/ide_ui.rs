@@ -353,7 +353,7 @@ impl Engine {
             notify(Level::Warn, format!("{} exists already: remove it first", name(&backup)));
             return;
         }
-        if crate::util::save_file(&p, t).is_err() {
+        if crate::util::files::save_file(&p, t).is_err() {
             return;
         }
         let moved = std::fs::rename(&original, &backup).is_ok();
@@ -424,7 +424,7 @@ impl Engine {
         let Some(root) = self.project() else { return vec![] };
         let since: std::time::SystemTime = self.xf.x.scripts_checked;
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
         }
         let mut files = vec![];
         walk(&root, &mut files);
@@ -458,7 +458,7 @@ impl Engine {
         let Some(root) = self.project() else { return true };
         let mut ok = true;
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "kn"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "kn"), out)
         }
         let mut files = vec![];
         walk(&root, &mut files);
@@ -487,7 +487,7 @@ impl Engine {
         let mut classes: Vec<String> = vec![];
         let mut parents = HashMap::new();
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd"), out)
         }
         let mut files = vec![];
         walk(&root, &mut files);
@@ -589,7 +589,12 @@ impl Engine {
         } else {
             let root = self.project()?;
             let mut files = vec![];
-            crate::util::files_into(&root, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), &mut files);
+            crate::util::files::files_into(
+                &root,
+                &crate::util::files::hidden,
+                &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"),
+                &mut files,
+            );
             files.into_iter().find_map(|p| {
                 let text = std::fs::read_to_string(&p).ok()?;
                 first_line(&text).map(|line| (p, line, text))
@@ -1383,7 +1388,7 @@ impl Engine {
         let Some(root) = self.project() else { return vec![] };
         let mut files = vec![];
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(d, &crate::util::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), out)
+            crate::util::files::files_into(d, &crate::util::files::hidden, &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"), out)
         }
         walk(&root, &mut files);
         let mut rows = vec![];
@@ -1625,7 +1630,7 @@ impl Engine {
             return false;
         };
         fn walk(d: &Path, out: &mut Vec<PathBuf>) {
-            crate::util::files_into(
+            crate::util::files::files_into(
                 d,
                 &|n| n.starts_with('.') || n == "addons",
                 &|p| p.extension().is_some_and(|x| x == "gd" || x == "kn"),

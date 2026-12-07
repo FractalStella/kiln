@@ -27,6 +27,7 @@ Lines to remove or change when done:
 - docs/dependencies.md: the `git2` row in the crate table; the `git` row under "Used only if installed" (becomes: git, required, all git features; installed by the user on Linux). Add MinGit under "Downloaded by Kiln when needed".
 - docs/modules/old/Projects.md: "Git is built in (git2, vendored libgit2 + openssl, https only)." becomes "Git runs through the git program (MinGit on Windows)."
 
+Also: once the git program is used, replace util/textmerge.rs (a line-by-line table that gives up on files over about 2,500 lines and uses a lot of memory) with `git merge-file`, git's own 3-way text merge.
 ## Use anyhow for errors everywhere
 use anyhow everywhere (the usual choice for a Rust application): replace the ~420 `Result<_, String>` in ~135 files with `anyhow::Result` and `.context(...)`, module by module during the architecture review. A specific error type (thiserror) only where code must tell errors apart; ask before adding that crate.
 

@@ -202,7 +202,7 @@ impl Engine {
             {
                 let old_name = from.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let new_name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let _ = crate::util::save_file(
+                let _ = crate::util::files::save_file(
                     &new_gd,
                     text.replace(&format!("# kiln-generated-from: {old_name}"), &format!("# kiln-generated-from: {new_name}")),
                 );
@@ -319,7 +319,7 @@ impl Engine {
             self.open_files.insert(i, f);
             true
         } else {
-            crate::util::save_file(path, text).is_ok()
+            crate::util::files::save_file(path, text).is_ok()
         }
     }
 

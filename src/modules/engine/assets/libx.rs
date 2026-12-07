@@ -148,7 +148,7 @@ impl Engine {
         if let Some(folder) = file.parent() {
             let _ = std::fs::create_dir_all(folder);
         }
-        if let Err(error) = crate::util::save_file(file, text) {
+        if let Err(error) = crate::util::files::save_file(file, text) {
             notify(Level::Error, format!("Could not keep the favorite: {error}"));
         }
     }

@@ -513,7 +513,7 @@ pub fn combine_conflict(p: &Path, file: &str) -> Result<String, String> {
         (None, Some(t)) => (t.clone(), "you deleted it, they changed it: kept theirs".into()),
         (None, None) => return Err("No version to keep".into()),
     };
-    crate::util::save_file(p.join(file), &merged).map_err(|x| x.to_string())?;
+    crate::util::files::save_file(p.join(file), &merged).map_err(|x| x.to_string())?;
     idx.conflict_remove(Path::new(file)).map_err(e)?;
     idx.add_path(Path::new(file)).map_err(e)?;
     idx.write().map_err(e)?;
@@ -610,7 +610,7 @@ pub fn add_ignore_and_license(p: &Path, ignore: Option<&str>, license: Option<&s
                 out.push('\n');
             }
         }
-        crate::util::save_file(f, out).map_err(|x| x.to_string())?;
+        crate::util::files::save_file(f, out).map_err(|x| x.to_string())?;
     }
     if let Some(l) = license {
         let t = LICENSES.iter().find(|g| g.0 == l).ok_or("Unknown licence")?.1;

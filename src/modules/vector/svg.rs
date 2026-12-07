@@ -8,7 +8,7 @@ fn n(x: f32) -> String {
     let s = format!("{x:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
-use crate::util::xml_attr as escape;
+use crate::util::text::xml_attr as escape;
 
 pub fn path_data(shape: &Shape) -> String {
     let mut d = String::new();
