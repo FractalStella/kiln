@@ -896,9 +896,6 @@ impl Tab for PhotoTab {
     fn id(&self) -> &'static str {
         "photo"
     }
-    fn title(&self) -> &'static str {
-        "PHOTO"
-    }
     fn takes_drop(&self, p: &std::path::Path) -> bool {
         crate::imgfmt::is_image(p)
     }

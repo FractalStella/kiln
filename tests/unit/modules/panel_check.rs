@@ -7,7 +7,7 @@ fn panel_overflow() {
         for i in 0..crate::shell::n_tabs() {
             let mut tab = crate::shell::make_tab(i, &gpu, &rs);
             let mut shared = super::Shared::default();
-            let title = tab.title();
+            let title = crate::shell::tab_title(tab.id());
             for stage in ["empty", "sample"] {
                 if stage == "sample" {
                     let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };

@@ -1580,9 +1580,6 @@ impl Tab for Present {
     fn id(&self) -> &'static str {
         "present"
     }
-    fn title(&self) -> &'static str {
-        "PRESENT"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("present_img")

@@ -1015,9 +1015,6 @@ impl Tab for WaveEdit {
     fn id(&self) -> &'static str {
         "wavedit"
     }
-    fn title(&self) -> &'static str {
-        "EDIT"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("wave_open") {

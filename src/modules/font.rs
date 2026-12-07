@@ -2047,9 +2047,6 @@ impl Tab for FontTab {
     fn id(&self) -> &'static str {
         "font"
     }
-    fn title(&self) -> &'static str {
-        "FONT"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = fd::take_many("font_pages") {

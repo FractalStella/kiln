@@ -1708,9 +1708,6 @@ impl Tab for Rooms {
     fn id(&self) -> &'static str {
         "rooms"
     }
-    fn title(&self) -> &'static str {
-        "ROOMS"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "rooms_name");

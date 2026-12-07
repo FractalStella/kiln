@@ -913,9 +913,6 @@ impl Tab for Pixel {
     fn id(&self) -> &'static str {
         "pixel"
     }
-    fn title(&self) -> &'static str {
-        "PIXEL"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("pixel_png") {
             self.open_image(&p);

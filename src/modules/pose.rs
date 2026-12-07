@@ -138,9 +138,6 @@ impl Tab for Pose {
     fn id(&self) -> &'static str {
         "pose"
     }
-    fn title(&self) -> &'static str {
-        "POSE"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         clips::forget_if_moved();
         if crate::theme::rename_key(ui.ctx()) {

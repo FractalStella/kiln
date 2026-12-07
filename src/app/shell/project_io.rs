@@ -518,7 +518,7 @@ impl Shell {
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() {
                         notify(
                             Level::Error,
-                            format!("{}: post-save step failed (internal error) - the project itself was saved", tab.title()),
+                            format!("{}: post-save step failed (internal error) - the project itself was saved", tab_title(tab.id())),
                         );
                     }
                 }

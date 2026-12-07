@@ -414,7 +414,6 @@ pub fn raw_keys_focused(ctx: &egui::Context) -> bool {
 
 pub trait Tab: AsAnyMut {
     fn id(&self) -> &'static str;
-    fn title(&self) -> &'static str;
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
     #[cfg(test)]
     fn as_any_mut(&mut self) -> &mut dyn Any {
@@ -509,9 +508,6 @@ pub struct Placeholder {
 impl Tab for Placeholder {
     fn id(&self) -> &'static str {
         self.id
-    }
-    fn title(&self) -> &'static str {
-        self.title
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         ui.centered_and_justified(|ui| {

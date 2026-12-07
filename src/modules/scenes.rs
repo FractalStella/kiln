@@ -1229,9 +1229,6 @@ impl Tab for Scenes {
     fn id(&self) -> &'static str {
         "scenes"
     }
-    fn title(&self) -> &'static str {
-        "SCENES"
-    }
     fn help(&self) -> &'static str {
         "1. In Rig, save your character with Export > Kiln asset (every clip is baked).\n2. Add a scene: pick the character, a background, music. Each step under the stage plays a clip, can show a dialogue line (speaker + text) and play sounds a number of seconds in.\n3. Play mode tries it: the stage's Next / Back / Menu buttons work, sounds play, steps with 'Go on when it ends' move on by themselves. In Edit mode drag the character to place it.\n4. Export Godot project: an empty folder becomes a runnable Godot 4 project (menu.tscn is the main scene); a folder that already has project.godot gets a kiln_scenes subfolder."
     }

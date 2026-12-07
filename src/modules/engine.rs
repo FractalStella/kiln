@@ -622,9 +622,6 @@ impl Tab for Engine {
     fn id(&self) -> &'static str {
         "engine"
     }
-    fn title(&self) -> &'static str {
-        "Forge"
-    }
     fn commands(&self) -> Vec<(String, String)> {
         stage_cmds::list(&self.xf.x.settings)
     }

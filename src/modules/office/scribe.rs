@@ -515,9 +515,6 @@ impl Tab for Scribe {
     fn id(&self) -> &'static str {
         "scribe"
     }
-    fn title(&self) -> &'static str {
-        "SCRIBE"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if let Some(p) = fd::take("scribe_open") {
             self.load(&p);

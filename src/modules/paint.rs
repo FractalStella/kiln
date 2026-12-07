@@ -2599,9 +2599,6 @@ impl Tab for Paint {
     fn help(&self) -> &'static str {
         "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)"
     }
-    fn title(&self) -> &'static str {
-        "PAINT"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "paint_layer_name");

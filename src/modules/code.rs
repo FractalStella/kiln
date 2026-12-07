@@ -1043,9 +1043,6 @@ impl Tab for Code {
     fn id(&self) -> &'static str {
         "code"
     }
-    fn title(&self) -> &'static str {
-        "CODE"
-    }
     fn unsaved_work(&self) -> bool {
         self.docs.iter().any(|d| d.dirty())
     }

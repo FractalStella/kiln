@@ -1684,9 +1684,6 @@ impl Tab for Library {
     fn help(&self) -> &'static str {
         "Click - select      Ctrl+click or tick the corner box - toggle      Shift+click - select a range\nSearch box / category list - filter (the selection follows the filter)\nDelete - remove the selected textures / files (asks first)\nDrop PNG / WAV / GLB / .gdshader files or folders - import"
     }
-    fn title(&self) -> &'static str {
-        "LIBRARY"
-    }
     fn ready(&self) -> bool {
         self.refreshed
     }

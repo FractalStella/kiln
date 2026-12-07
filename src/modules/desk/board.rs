@@ -3391,9 +3391,6 @@ impl Tab for Board {
         self.pb = 0;
         self.picked = vec![3];
     }
-    fn title(&self) -> &'static str {
-        "BOARD"
-    }
     fn background(&mut self, ctx: &egui::Context) {
         self.live_sync(ctx);
     }

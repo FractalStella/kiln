@@ -370,7 +370,7 @@ impl Shell {
             let tab = &mut self.tabs[i];
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.forge_files(&stem, &mut cx))) {
                 Ok(more) => files.extend(more),
-                Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab.title())),
+                Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab_title(tab.id()))),
             }
         }
         if files.is_empty() {

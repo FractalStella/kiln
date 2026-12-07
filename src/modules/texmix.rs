@@ -390,9 +390,6 @@ impl Tab for TexMix {
     fn id(&self) -> &'static str {
         "texmix"
     }
-    fn title(&self) -> &'static str {
-        "BUILD"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         self.sel = self.sel.min(self.mix.layers.len().saturating_sub(1));

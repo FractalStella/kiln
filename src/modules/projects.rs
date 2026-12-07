@@ -499,9 +499,6 @@ impl Tab for Projects {
     fn id(&self) -> &'static str {
         "projects"
     }
-    fn title(&self) -> &'static str {
-        "Git Tracker"
-    }
     fn help(&self) -> &'static str {
         "The history of the project you are working in: changes, commits, pull and push, branches, issues and releases. 'See every project on this computer' lists the rest"
     }

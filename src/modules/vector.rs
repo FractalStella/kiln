@@ -1001,9 +1001,6 @@ impl Tab for Vector {
     fn id(&self) -> &'static str {
         "vector"
     }
-    fn title(&self) -> &'static str {
-        "VECTOR"
-    }
     fn takes_drop(&self, p: &std::path::Path) -> bool {
         p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"))
     }

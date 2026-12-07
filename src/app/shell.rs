@@ -27,6 +27,7 @@ mod tab_table;
 use prefs::*;
 pub use prefs::{Prefs, data_dir, restore_geometry};
 use tab_table::tab_blurb;
+pub(crate) use tab_table::tab_title;
 mod modules;
 #[allow(unused_imports)]
 use modules::*;
@@ -85,9 +86,6 @@ pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box
 struct Unbuilt(&'static str);
 impl Tab for Unbuilt {
     fn id(&self) -> &'static str {
-        self.0
-    }
-    fn title(&self) -> &'static str {
         self.0
     }
     fn ui(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
@@ -350,22 +348,6 @@ pub struct Shell {
     ready: bool,
 }
 
-fn workspace_title(id: &str, title: &str) -> String {
-    if id == "model" { "Build".into() } else { nice_title(title) }
-}
-
-fn nice_title(t: &str) -> String {
-    match t {
-        "DAW" => "DAW".into(),
-        "RIG 2D" => "Rig 2D".into(),
-        "SOUND FX" => "Sound FX".into(),
-        _ => {
-            let l = t.to_lowercase();
-            let mut c = l.chars();
-            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
-        }
-    }
-}
 #[derive(Default)]
 struct Palette {
     query: String,
@@ -965,7 +947,7 @@ impl eframe::App for Shell {
             self.content_rect = Some(ui.max_rect());
             match &crashed {
                 _ if away => card = popped_card(ui, _module.title),
-                Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
+                Some(msg) => card = crash_card(ui, tab_title(self.tabs[cur].id()), msg),
                 None => {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
@@ -998,7 +980,7 @@ impl eframe::App for Shell {
                 Level::Error,
                 format!(
                     "{} hit a problem. Your project was saved for recovery; the other workspaces keep working.",
-                    self.tabs[cur].title()
+                    tab_title(self.tabs[cur].id())
                 ),
             );
         }

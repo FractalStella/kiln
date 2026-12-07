@@ -2018,9 +2018,6 @@ impl Tab for DialogueTab {
     fn id(&self) -> &'static str {
         "dialogue"
     }
-    fn title(&self) -> &'static str {
-        "DIALOGUE"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.prompt.is_none() && !ui.ctx().text_edit_focused() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F2)) {
             if let Some(gi) = self.gi() {

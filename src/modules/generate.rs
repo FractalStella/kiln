@@ -647,9 +647,6 @@ impl Tab for GenerateTab {
     fn help(&self) -> &'static str {
         "Click a generator - pick it\nDrag a slider - live re-render (release updates the linked texture)\nDouble-click a slider value - type a number\nDrag inside the 3D cube - rotate it"
     }
-    fn title(&self) -> &'static str {
-        "GENERATE"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.draw(ui, cx);
     }

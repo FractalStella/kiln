@@ -1793,9 +1793,6 @@ impl Tab for Tiles {
         }
         self.map.layers.push(det);
     }
-    fn title(&self) -> &'static str {
-        "TILES"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if !self.map.layers.is_empty()
             && !ui.ctx().text_edit_focused()

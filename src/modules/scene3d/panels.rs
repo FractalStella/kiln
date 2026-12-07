@@ -3082,12 +3082,6 @@ impl Tab for BuildTab {
             Kind::Level => "level",
         }
     }
-    fn title(&self) -> &'static str {
-        match self.kind {
-            Kind::Model => "MODEL",
-            Kind::Level => "LEVEL",
-        }
-    }
     fn ready(&self) -> bool {
         self.rendered
     }

@@ -824,9 +824,6 @@ impl Tab for Foley {
     fn id(&self) -> &'static str {
         "foley"
     }
-    fn title(&self) -> &'static str {
-        "SOUNDS"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "foley_name");

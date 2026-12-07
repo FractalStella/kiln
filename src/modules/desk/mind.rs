@@ -1417,9 +1417,6 @@ impl Tab for Mind {
     fn id(&self) -> &'static str {
         "mind"
     }
-    fn title(&self) -> &'static str {
-        "MIND"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("mind_outline")

@@ -2301,9 +2301,6 @@ impl Tab for PatternsTab {
     fn help(&self) -> &'static str {
         "B pencil, A airbrush, E eraser, U smudge, L line, R rect, O ellipse, K stamp (HD shapes)\nS spray, D dither, N hatch, P pattern, G fill, C recolor, W shade, I picker\nStabilizer (tool options): the brush trails the pointer on a string for smooth lines\nLeft / right mouse - draw primary / secondary color\nHold Alt or I - pick a color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      F - recentre\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Ctrl+Shift+Z) - undo / redo\nStrokes mirror / wrap per the symmetry group"
     }
-    fn title(&self) -> &'static str {
-        "PATTERNS"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if self.d.linked.is_some_and(|id| cx.shared.texture(id).is_none()) {
             self.d.linked = None;

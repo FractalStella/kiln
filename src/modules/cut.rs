@@ -459,9 +459,6 @@ impl Tab for Cut {
     fn id(&self) -> &'static str {
         "cut"
     }
-    fn title(&self) -> &'static str {
-        "CUT"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = fd::take_many("cut_media") {

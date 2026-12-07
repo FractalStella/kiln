@@ -1319,9 +1319,6 @@ impl Tab for Database {
             charts: vec![],
         }];
     }
-    fn title(&self) -> &'static str {
-        "DATABASE"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         self.view(ui);
     }

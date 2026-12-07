@@ -46,9 +46,6 @@ impl Tab for TeamTab {
     fn id(&self) -> &'static str {
         "team"
     }
-    fn title(&self) -> &'static str {
-        "TEAM"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         if self.from != team::source() {
             self.from = team::source();

@@ -40,7 +40,7 @@ impl Shell {
                         entries.push((format!("{id}/{n}"), b));
                     }
                 }
-                Err(_) => self.unsavable.push(tab.title().to_string()),
+                Err(_) => self.unsavable.push(tab_title(tab.id()).to_string()),
             }
         }
         let meta: Vec<serde_json::Value> =

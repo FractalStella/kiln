@@ -162,9 +162,6 @@ impl Tab for Customize {
     fn id(&self) -> &'static str {
         "customize"
     }
-    fn title(&self) -> &'static str {
-        "SETTINGS"
-    }
     fn help(&self) -> &'static str {
         "Look: pick a background, choose for every module whether it shows and which picture, set your own pictures and tune how Kiln looks.\nStorage: what you brought into Kiln, how much space it takes, and removing it."
     }

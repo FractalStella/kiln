@@ -840,9 +840,6 @@ impl Tab for Particles {
             self.sim.step(&self.fx, 1.0 / 30.0);
         }
     }
-    fn title(&self) -> &'static str {
-        "PARTICLES"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());

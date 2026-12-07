@@ -705,9 +705,6 @@ impl Tab for Playtest {
         self.doc.next = 6;
         self.sel = Some(1);
     }
-    fn title(&self) -> &'static str {
-        "PLAYTEST"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());

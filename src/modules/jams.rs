@@ -1221,9 +1221,6 @@ impl Tab for Jams {
     fn id(&self) -> &'static str {
         "jams"
     }
-    fn title(&self) -> &'static str {
-        "JAMS"
-    }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         let t = now();
         let d = 86400;

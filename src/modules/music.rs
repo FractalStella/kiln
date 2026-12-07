@@ -68,13 +68,6 @@ impl Tab for MusicTab {
             Flavor::Sfx => "soundfx",
         }
     }
-    fn title(&self) -> &'static str {
-        match self.flavor {
-            Flavor::Tracker => "COMPOSE",
-            Flavor::Daw => "ARRANGE",
-            Flavor::Sfx => "SOUND FX",
-        }
-    }
     fn help(&self) -> &'static str {
         if self.flavor == Flavor::Sfx {
             "Pick a kind on the left (Coin, Laser, Explosion…): every click rolls a new one. Mutate makes a close variation, Back returns to the one before. A sound an instrument uses is copied first, not rolled over\nShape it with the sliders; tick a lock to keep a slider while rolling\nSpace or a click on the wave plays it\nKeep a copy builds a set; Export writes WAV files. Send to sound bank makes it usable in Rig, Model and Audio. Use as instrument plays it as notes"
@@ -2238,9 +2231,6 @@ impl Tab for Music {
     }
     fn id(&self) -> &'static str {
         "music"
-    }
-    fn title(&self) -> &'static str {
-        "COMPOSE"
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();

@@ -603,9 +603,6 @@ impl Tab for ShadersTab {
     fn help(&self) -> &'static str {
         "Drag in the preview - orbit      Scroll - zoom\nDouble-click a shader name - rename (Enter commits, Esc cancels)\nTick an effect card to enable it, click its arrow to open the sliders"
     }
-    fn title(&self) -> &'static str {
-        "SHADERS"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         publish_shaders(&self.shaders);
         let mut fx = self.fx_mode;

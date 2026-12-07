@@ -429,9 +429,6 @@ impl Tab for Notes {
         ];
         self.cur = 0;
     }
-    fn title(&self) -> &'static str {
-        "NOTES"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());

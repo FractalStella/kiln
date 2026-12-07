@@ -528,9 +528,6 @@ impl Tab for RefBoard {
     fn id(&self) -> &'static str {
         "ref"
     }
-    fn title(&self) -> &'static str {
-        "REF"
-    }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if let Some(paths) = fd::take_many("ref_import") {

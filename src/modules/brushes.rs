@@ -736,9 +736,6 @@ impl Tab for Brushes {
     fn id(&self) -> &'static str {
         "brushes"
     }
-    fn title(&self) -> &'static str {
-        "BRUSHES"
-    }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {
         self.set = vec![model::preset("Watercolor"), model::preset("Chalk")];
         self.playing = false;
