@@ -1,3 +1,4 @@
+use crate::audio::decode::decode_audio;
 #[test]
 fn decodes_ogg_mp3_flac() {
     for (f, rate) in [("tone.ogg", 22050.0), ("tone.flac", 22050.0), ("tone.mp3", 22050.0)] {

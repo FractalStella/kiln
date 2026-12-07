@@ -1,8 +1,8 @@
 #[test]
 #[ignore]
 fn dump_godot_exports() {
-    use crate::tabs::build::{emesh::make_box, glb, model::*};
     use crate::gfx::shaderdef::{ShaderDef, generate_godot_shader, publish_shaders};
+    use crate::tabs::build::{emesh::make_box, glb, model::*};
     use crate::texgen::anim;
     use glam::Vec3;
     let Ok(dir) = crate::dev_env("KILN_GODOT_DUMP") else { return };

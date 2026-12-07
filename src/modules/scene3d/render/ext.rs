@@ -1,7 +1,7 @@
 use super::*;
+use crate::gfx::shaderdef::{self as shaders, ShaderDef, WgslAlpha};
 use crate::tabs::build::emesh::EdgeTable;
 use crate::tabs::build::modelpaint::{Dab, PaintCanvas, PaintPipe};
-use crate::gfx::shaderdef::{self as shaders, ShaderDef, WgslAlpha};
 use crate::texgen::anim as tanim;
 use std::{
     sync::Arc,

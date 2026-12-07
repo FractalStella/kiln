@@ -603,7 +603,7 @@ impl Music {
         }
     }
     fn import_sample_bytes(&mut self, name: &str, bytes: Vec<u8>) {
-        match decode_audio(&bytes) {
+        match crate::audio::decode::decode_audio(&bytes) {
             Ok((pcm, rate)) => {
                 let h = self.lib.add_bytes(bytes.clone());
                 if !self.d.assets.iter().any(|a| a.hash == h) {

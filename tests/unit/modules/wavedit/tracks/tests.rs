@@ -15,9 +15,9 @@ fn tracks_mix_with_their_volume_pan_and_mute() {
 #[test]
 fn a_stereo_wav_reads_back_with_both_sides() {
     let bytes = wav_two(&[0.5, -0.5], &[0.25, 0.0], 44_100);
-    let (sides, rate) = crate::tabs::music::compile::decode_channels(&bytes).unwrap();
+    let (sides, rate) = crate::audio::decode::decode_channels(&bytes).unwrap();
     assert_eq!((sides.len(), rate), (2, 44_100.0));
     assert!((sides[0][1] + 0.5).abs() < 0.001 && (sides[1][0] - 0.25).abs() < 0.001);
-    let (mono, _) = crate::tabs::music::compile::decode_audio(&bytes).unwrap();
+    let (mono, _) = crate::audio::decode::decode_audio(&bytes).unwrap();
     assert!((mono[0] - 0.375).abs() < 0.001);
 }

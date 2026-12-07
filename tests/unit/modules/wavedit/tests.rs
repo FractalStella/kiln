@@ -95,6 +95,6 @@ fn a_stereo_sound_becomes_two_panned_tracks_and_exports_both_sides() {
     let mut w = WaveEdit::default();
     w.open_two("amb", vec![0.5; 8], vec![-0.5; 8], 8000.0);
     assert_eq!((w.count(), w.at, w.strip.pan), (2, 0, -1.0));
-    let (sides, _) = crate::tabs::music::compile::decode_channels(&w.wav_bytes(0, w.longest())).unwrap();
+    let (sides, _) = crate::audio::decode::decode_channels(&w.wav_bytes(0, w.longest())).unwrap();
     assert!(sides.len() == 2 && sides[0][0] > 0.4 && sides[1][0] < -0.4);
 }

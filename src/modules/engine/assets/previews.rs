@@ -66,7 +66,7 @@ pub(super) fn waveform(ctx: &egui::Context, path: &Path) -> Option<Vec<f32>> {
             return None;
         }
         let bytes = std::fs::read(&file).ok()?;
-        let (samples, _) = crate::tabs::music::compile::decode_audio(&bytes).ok()?;
+        let (samples, _) = crate::audio::decode::decode_audio(&bytes).ok()?;
         if samples.is_empty() {
             return None;
         }
