@@ -19,3 +19,11 @@ One line per tool in tools/ (and release.sh at the root). Filled in as each tool
 - `view_parity.py 2d|3d`: compare Forge's editor view with the running game, no window (needs KILN_GODOT).
 - `engine_lint_conformance.py`: run Godot's own GDScript test suite through Kiln's engine checker and compare lines, codes and messages.
 - `KILN_INPUT=script.json kiln-rs --tab <id> --auto-shot out.png`: play scripted mouse and keyboard input into a module, then screenshot it (script format: top of src/inject.rs). Opens a window: only when the user asks.
+- `e2e.sh`: Forge's UI tests against a real engine process, no window (needs KILN_GODOT; about 10 minutes).
+- `parity.sh 2d|3d`: compare pixels between plain Godot and Forge's game pane.
+- `content_test.sh`, `stage_view_test.sh`, `xform_test.sh`, `kit_test.sh`: engine-side checks of the tile, sprite-frame and audio-bus APIs, the Stage viewport helpers, the transform tools, and the Kiln Kit runtime.
+- `engine_harness.py`: shared helper those engine checks use to talk to the engine.
+- `engine_lint_probe.gd`: the engine side of `engine_lint_conformance.py`.
+- `dump_class_members.gd`: prints an engine class's members (used by the fx_script_lint test).
+- `package.sh`: make the downloadable Linux archive.
+- `package_csharp.sh`: make the optional C# download (needs ../godot-mono-src).
