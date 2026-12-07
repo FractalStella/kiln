@@ -2103,10 +2103,9 @@ impl Board {
                     });
                     ui.label(if c.points > 0 { c.points.to_string() } else { String::new() });
                     ui.label(short_date(&c.start, &f.today));
-                    ui.label(
-                        egui::RichText::new(short_date(&c.due, &f.today))
-                            .color(if col.state < 3 && crate::util::time::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 }),
-                    );
+                    ui.label(egui::RichText::new(short_date(&c.due, &f.today)).color(
+                        if col.state < 3 && crate::util::time::is_date(&c.due) && c.due < f.today { theme::EMBER_HI } else { theme::BONE2 },
+                    ));
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         for l in &c.labels {

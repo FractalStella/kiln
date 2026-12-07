@@ -383,11 +383,6 @@ pub fn decode_audio(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
 }
 
 pub fn decode_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
-    if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE" {
-        if let Ok(r) = wav_channels(b) {
-            return Ok(r);
-        }
-    }
     use symphonia::core::{
         audio::sample::Sample,
         codecs::audio::AudioDecoderOptions,
@@ -441,56 +436,6 @@ pub fn decode_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
     }
     Ok((out, rate as f32))
 }
-// Only the tests use this.
-#[cfg(test)]
-pub fn decode_wav(b: &[u8]) -> Result<(Vec<f32>, f32), String> {
-    wav_channels(b).map(|(sides, rate)| (mixed(sides), rate))
-}
-
-pub fn wav_channels(b: &[u8]) -> Result<(Vec<Vec<f32>>, f32), String> {
-    if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
-        return Err("Only .wav samples are supported (RIFF/WAVE)".into());
-    }
-    let (mut fmt, mut data): (Option<(u16, u16, u32, u16)>, Option<&[u8]>) = (None, None);
-    let mut o = 12;
-    while o + 8 <= b.len() {
-        let id = &b[o..o + 4];
-        let sz = u32::from_le_bytes([b[o + 4], b[o + 5], b[o + 6], b[o + 7]]) as usize;
-        let body = o + 8;
-        let end = (body + sz).min(b.len());
-        if id == b"fmt " && end - body >= 16 {
-            let g = |i: usize| u16::from_le_bytes([b[body + i], b[body + i + 1]]);
-            fmt = Some((g(0), g(2), u32::from_le_bytes([b[body + 4], b[body + 5], b[body + 6], b[body + 7]]), g(14)));
-        } else if id == b"data" {
-            data = Some(&b[body..end]);
-        }
-        o = body + sz + (sz & 1);
-    }
-    let (tag, ch, rate, bits) = fmt.ok_or("WAV has no fmt chunk")?;
-    let data = data.ok_or("WAV has no data chunk")?;
-    let ch = ch.max(1) as usize;
-    let bps = (bits / 8) as usize;
-    if bps == 0 {
-        return Err("bad bit depth".into());
-    }
-    let frames = data.len() / (bps * ch);
-    let mut out = vec![Vec::with_capacity(frames); ch.min(8)];
-    for f in 0..frames {
-        for c in 0..ch.min(8) {
-            let q = &data[(f * ch + c) * bps..(f * ch + c + 1) * bps];
-            out[c].push(match (tag, bits) {
-                (1, 8) => (q[0] as f32 - 128.0) / 128.0,
-                (1, 16) => i16::from_le_bytes([q[0], q[1]]) as f32 / 32768.0,
-                (1, 24) => (i32::from_le_bytes([0, q[0], q[1], q[2]]) >> 8) as f32 / 8388608.0,
-                (1, 32) => i32::from_le_bytes([q[0], q[1], q[2], q[3]]) as f32 / 2147483648.0,
-                (3, 32) => f32::from_le_bytes([q[0], q[1], q[2], q[3]]),
-                _ => return Err(format!("unsupported WAV format {tag}/{bits}")),
-            });
-        }
-    }
-    Ok((out, rate as f32))
-}
-
 #[derive(Default)]
 pub struct Library {
     pub bytes: HashMap<String, Arc<Vec<u8>>>,
