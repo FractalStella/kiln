@@ -112,7 +112,7 @@ impl Shell {
         crate::sfx::bank().reset();
         crate::texgen::anim::store_replace(vec![]);
         crate::tabs::build::forget_scenes();
-        crate::tabs::shaders::publish_shaders(&[]);
+        crate::gfx::shaderdef::publish_shaders(&[]);
         crate::screenfx::publish_stacks(&[]);
         self.asset_sig.clear();
         self.asset_rev.clear();

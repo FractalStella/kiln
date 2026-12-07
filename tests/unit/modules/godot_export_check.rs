@@ -2,7 +2,7 @@
 #[ignore]
 fn dump_godot_exports() {
     use crate::tabs::build::{emesh::make_box, glb, model::*};
-    use crate::tabs::shaders::{ShaderDef, generate_godot_shader, publish_shaders};
+    use crate::gfx::shaderdef::{ShaderDef, generate_godot_shader, publish_shaders};
     use crate::texgen::anim;
     use glam::Vec3;
     let Ok(dir) = crate::dev_env("KILN_GODOT_DUMP") else { return };
@@ -24,7 +24,7 @@ fn dump_godot_exports() {
     q.cols = 2;
     q.rows = 2;
     anim::store_set(t_book, anim::build_quick(&q));
-    let defs: Vec<ShaderDef> = crate::tabs::shaders::PRESETS
+    let defs: Vec<ShaderDef> = crate::gfx::shaderdef::PRESETS
         .iter()
         .map(|(k, _)| {
             let mut d = ShaderDef::new(k, k);

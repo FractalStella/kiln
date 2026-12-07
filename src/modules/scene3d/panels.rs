@@ -2820,7 +2820,7 @@ impl BuildTab {
             }
         });
         {
-            let (_, list) = crate::tabs::shaders::published_shaders();
+            let (_, list) = crate::gfx::shaderdef::published_shaders();
             let cur =
                 m.shader_id.as_ref().and_then(|id| list.iter().find(|s| &s.id == id)).map(|s| s.name.clone()).unwrap_or("- none -".into());
             ui.horizontal_wrapped(|ui| {

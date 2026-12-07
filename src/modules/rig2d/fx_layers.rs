@@ -576,7 +576,7 @@ pub fn shader_picker(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::D
                 changed = true;
             }
         }
-        let (_, defs) = crate::tabs::shaders::published_shaders();
+        let (_, defs) = crate::gfx::shaderdef::published_shaders();
         if !defs.is_empty() {
             crate::forge_ui::callout(
                 ui,

@@ -722,17 +722,17 @@ pub fn env_tres(e: &Env) -> String {
     s
 }
 pub enum CustomKind {
-    Shader(crate::tabs::shaders::ShaderDef),
+    Shader(crate::gfx::shaderdef::ShaderDef),
     Anim(crate::texgen::anim::Graph),
 }
-pub fn custom_kind(m: &Material, shaders: &[crate::tabs::shaders::ShaderDef]) -> Option<CustomKind> {
+pub fn custom_kind(m: &Material, shaders: &[crate::gfx::shaderdef::ShaderDef]) -> Option<CustomKind> {
     if let Some(sd) = m.shader_id.as_ref().and_then(|id| shaders.iter().find(|s| &s.id == id)) {
         return Some(CustomKind::Shader(sd.clone()));
     }
     m.tex.and_then(crate::texgen::anim::store_get).filter(|g| g.godot_shader("x").is_some()).map(CustomKind::Anim)
 }
-fn gd_value(v: &crate::tabs::shaders::GodotValue) -> String {
-    use crate::tabs::shaders::GodotValue as V;
+fn gd_value(v: &crate::gfx::shaderdef::GodotValue) -> String {
+    use crate::gfx::shaderdef::GodotValue as V;
     match v {
         V::Float(f) => num(*f as f32),
         V::Int(i) => i.to_string(),
@@ -778,13 +778,13 @@ pub fn tex_stems(scene: &BuildScene, shared: &Shared) -> HashMap<u32, String> {
 pub fn material_godot(
     m: &Material,
     shared: &Shared,
-    shaders: &[crate::tabs::shaders::ShaderDef],
+    shaders: &[crate::gfx::shaderdef::ShaderDef],
     res: &str,
     tex: Option<&str>,
     stem: &str,
     anim: Option<&crate::texgen::anim::Graph>,
 ) -> (String, Vec<(String, Vec<u8>)>) {
-    use crate::tabs::shaders::{generate_godot_shader, godot_uniforms};
+    use crate::gfx::shaderdef::{generate_godot_shader, godot_uniforms};
     let mut files = vec![];
     let kind =
         match (m.shader_id.as_ref().and_then(|id| shaders.iter().find(|s| &s.id == id)), anim.filter(|g| g.godot_shader("x").is_some())) {
@@ -996,7 +996,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     let sprite_tscn = super::sprite::godot_nodes(full, shared, res, &mut sprite_files, &mut sprite_ext);
     let base = slug(&scene.name);
     let mut files = vec![(format!("{base}.glb"), export_glb(scene, shared)?)];
-    let (_, shaders) = crate::tabs::shaders::published_shaders();
+    let (_, shaders) = crate::gfx::shaderdef::published_shaders();
     let (mstem, tstem) = (mat_stems(scene), tex_stems(scene, shared));
     let mut seen_file = HashSet::new();
     let mut custom_mats: Vec<&Material> = vec![];

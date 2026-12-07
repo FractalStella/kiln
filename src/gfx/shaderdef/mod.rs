@@ -1,7 +1,14 @@
+// Shader definitions made in the Shaders tab: effect stacks (ShaderDef), the WGSL Kiln draws with, the Godot
+// shader it exports, and the list currently published to other modules (Model, Rig 2D, Assets, screen effects).
+#[allow(dead_code)]
+pub mod godot;
+pub mod wgsl;
+pub use godot::{GodotValue, generate_godot_shader, godot_uniforms};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
+pub use wgsl::{Alpha as WgslAlpha, build_wgsl};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ShaderDef {
@@ -326,3 +333,17 @@ pub fn hex_rgb(h: &str) -> [f64; 3] {
     [(n >> 16 & 255) as f64 / 255.0, (n >> 8 & 255) as f64 / 255.0, (n & 255) as f64 / 255.0]
 }
 pub use crate::util::color::rgb_hex;
+
+pub fn published_shaders() -> (u64, std::sync::Arc<Vec<ShaderDef>>) {
+    let g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner());
+    (g.0, g.1.clone().unwrap_or_default())
+}
+static PUBLISHED: std::sync::Mutex<(u64, Option<std::sync::Arc<Vec<ShaderDef>>>)> = std::sync::Mutex::new((0, None));
+pub fn publish_shaders(list: &[ShaderDef]) {
+    let mut g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner());
+    if g.1.as_ref().is_some_and(|c| c.as_slice() == list) {
+        return;
+    }
+    g.0 += 1;
+    g.1 = Some(std::sync::Arc::new(list.to_vec()));
+}

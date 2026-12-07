@@ -246,7 +246,7 @@ impl Plan {
         }
         let m = self.scene.mat(mid)?.clone();
         let tex = m.tex.and_then(|t| self.ensure_tex(t));
-        let (_, shaders) = crate::tabs::shaders::published_shaders();
+        let (_, shaders) = crate::gfx::shaderdef::published_shaders();
         let stem = self.uniq(format!("materials/{}.tres", slug(&m.name)));
         let shared = Shared { textures: self.textures.to_vec(), next_id: 0 };
         let s = stem.trim_start_matches("materials/").trim_end_matches(".tres").to_string();

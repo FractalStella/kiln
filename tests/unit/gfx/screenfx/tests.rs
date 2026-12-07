@@ -120,7 +120,7 @@ fn godot_export_files() {
 }
 #[test]
 fn shader_def_converts_to_2d_stack() {
-    let mut d = crate::tabs::shaders::ShaderDef::new("t", "psx");
+    let mut d = crate::gfx::shaderdef::ShaderDef::new("t", "psx");
     d.set("quantize", "on", true.into());
     d.set("emission", "on", true.into());
     let s = stack_from_shader_def(&d);

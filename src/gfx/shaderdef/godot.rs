@@ -1,4 +1,4 @@
-use super::def::*;
+use super::*;
 use serde_json::Value;
 
 pub fn fl(n: f64) -> String {
@@ -244,5 +244,5 @@ pub fn godot_uniforms(def: &ShaderDef) -> Vec<(String, GodotValue)> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/shaders/godot/tests.rs"]
+#[path = "../../../tests/unit/gfx/shaderdef/godot/tests.rs"]
 mod tests;

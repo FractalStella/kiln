@@ -1,22 +1,14 @@
 use super::*;
 use serde_json::json;
 
-#[allow(dead_code)]
-mod def;
 mod geom;
-#[allow(dead_code)]
-mod godot;
 mod highlight;
 mod preview;
-mod wgsl;
 
-pub use def::{Effect, Kind, PRESETS, ShaderDef, effects};
-#[allow(unused_imports)]
-pub use godot::{GodotValue, generate_godot_shader, godot_uniforms};
-pub use wgsl::{Alpha as WgslAlpha, build_wgsl};
+use crate::gfx::shaderdef::{Effect, Kind, PRESETS, ShaderDef, effects, generate_godot_shader};
 
+use crate::gfx::shaderdef::{When, hex_rgb, rgb_hex};
 use crate::theme;
-use def::{When, hex_rgb, rgb_hex};
 use egui::{Color32, RichText, vec2};
 
 const ENTRY: &str = "shaders.json";
@@ -35,19 +27,7 @@ pub fn shaders_from_entries(entries: &HashMap<String, Vec<u8>>) -> Vec<ShaderDef
         .unwrap_or_default()
 }
 
-pub fn published_shaders() -> (u64, Arc<Vec<ShaderDef>>) {
-    let g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner());
-    (g.0, g.1.clone().unwrap_or_default())
-}
-static PUBLISHED: std::sync::Mutex<(u64, Option<Arc<Vec<ShaderDef>>>)> = std::sync::Mutex::new((0, None));
-pub fn publish_shaders(list: &[ShaderDef]) {
-    let mut g = PUBLISHED.lock().unwrap_or_else(|e| e.into_inner());
-    if g.1.as_ref().is_some_and(|c| c.as_slice() == list) {
-        return;
-    }
-    g.0 += 1;
-    g.1 = Some(Arc::new(list.to_vec()));
-}
+use crate::gfx::shaderdef::publish_shaders;
 
 pub struct ShadersTab {
     gpu: Gpu,

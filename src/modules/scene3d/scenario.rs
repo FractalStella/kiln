@@ -110,11 +110,11 @@ impl BuildTab {
             assert_eq!(px2[(10 * 64 + 10) * 4 + 3], 0, "erase clears alpha");
             scene.delete_objects(&[bx].into());
             if crate::dev_env("KILN_SHADER").is_ok() {
-                crate::tabs::shaders::publish_shaders(&[
-                    crate::tabs::shaders::ShaderDef::new("Water", "water"),
-                    crate::tabs::shaders::ShaderDef::new("Lava", "lava"),
+                crate::gfx::shaderdef::publish_shaders(&[
+                    crate::gfx::shaderdef::ShaderDef::new("Water", "water"),
+                    crate::gfx::shaderdef::ShaderDef::new("Lava", "lava"),
                 ]);
-                let (_, list) = crate::tabs::shaders::published_shaders();
+                let (_, list) = crate::gfx::shaderdef::published_shaders();
                 let wt = scene.new_material("water", Some(scene.materials[0].tex.unwrap()));
                 scene.mat_mut(wt).unwrap().shader_id = Some(list[0].id.clone());
                 let lv = scene.new_material("lava", Some(scene.materials[0].tex.unwrap()));

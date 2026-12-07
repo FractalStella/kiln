@@ -1,4 +1,4 @@
-use super::def::*;
+use super::*;
 use serde_json::Value;
 
 pub const HEAD: usize = 60;
@@ -164,5 +164,5 @@ pub fn build_wgsl(def: &ShaderDef) -> Wgsl {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/shaders/wgsl/tests.rs"]
+#[path = "../../../tests/unit/gfx/shaderdef/wgsl/tests.rs"]
 mod tests;

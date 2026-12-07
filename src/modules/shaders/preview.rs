@@ -1,9 +1,9 @@
-use super::def::ShaderDef;
-use super::{
-    geom,
+use super::geom;
+use crate::gfx::gfx3d::{camera::Cam, target::Target};
+use crate::gfx::shaderdef::{
+    ShaderDef,
     wgsl::{self, Alpha, Wgsl},
 };
-use crate::gfx::gfx3d::{camera::Cam, target::Target};
 use crate::{
     gpu::{Gpu, GpuTex},
     tabs::SharedTex,
