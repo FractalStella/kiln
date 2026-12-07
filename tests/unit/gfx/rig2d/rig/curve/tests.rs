@@ -1,5 +1,5 @@
 use super::*;
-use crate::rig::*;
+use crate::gfx::rig2d::rig::*;
 fn ks() -> Vec<Key> {
     vec![Key::new(0.0, 0.0, Ease::Bezier), Key::new(1.0, 10.0, Ease::Bezier), Key::new(2.0, 0.0, Ease::Bezier)]
 }

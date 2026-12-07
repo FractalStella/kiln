@@ -1,4 +1,4 @@
-use crate::rig::V2;
+use crate::gfx::rig2d::rig::V2;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_DRIPS: u32 = 24;
@@ -103,5 +103,5 @@ pub fn pick_alpha(l: &Liquid, w: u32, h: u32) -> Vec<u8> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/liquid/tests.rs"]
+#[path = "../../../tests/unit/gfx/rig2d/liquid/tests.rs"]
 mod tests;

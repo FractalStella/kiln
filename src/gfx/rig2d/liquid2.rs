@@ -1,5 +1,5 @@
 use super::liquid::Liquid;
-use crate::rig::V2;
+use crate::gfx::rig2d::rig::V2;
 use serde::{Deserialize, Serialize};
 
 pub const MAX_P: usize = 900;
@@ -1218,5 +1218,5 @@ pub fn sdf(prims: &[P], p: V2) -> f32 {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/liquid2/tests.rs"]
+#[path = "../../../tests/unit/gfx/rig2d/liquid2/tests.rs"]
 mod tests;

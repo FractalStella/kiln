@@ -5,7 +5,7 @@ pub mod groupclip;
 pub mod psd;
 pub mod rigforge;
 pub mod vrm;
-use crate::model::*;
+use crate::gfx::rig2d::model::*;
 use anyhow::{Result, bail};
 use std::path::Path;
 

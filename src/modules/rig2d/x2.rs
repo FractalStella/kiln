@@ -1,8 +1,8 @@
 use super::bend::Curve;
 use super::ext::Ext;
-use crate::doc::*;
+use crate::gfx::rig2d::doc::*;
+use crate::gfx::rig2d::rig::*;
 use crate::gpu::{GpuMask, procs};
-use crate::rig::*;
 use std::sync::Arc;
 
 impl Ext {

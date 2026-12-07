@@ -1,9 +1,9 @@
 use super::liquid::{self, Liquid};
 use super::masks::{self, Follow, MaskDef};
-use crate::doc::*;
+use crate::gfx::rig2d::doc::*;
+use crate::gfx::rig2d::model::Blend;
+use crate::gfx::rig2d::rig::*;
 use crate::gpu::{Gpu, GpuMask, LayerGeo, procs};
-use crate::model::Blend;
-use crate::rig::*;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -47,7 +47,7 @@ pub struct Ext {
     #[serde(default)]
     pub fills: HashMap<usize, Fill>,
     #[serde(default)]
-    pub rigx: crate::rig::drive::RigX,
+    pub rigx: crate::gfx::rig2d::rig::drive::RigX,
     #[serde(default)]
     pub locked: std::collections::BTreeSet<usize>,
     #[serde(default)]
@@ -61,11 +61,11 @@ pub struct Ext {
     #[serde(default)]
     pub texts: std::collections::BTreeMap<usize, super::text::TextDef>,
     #[serde(default)]
-    pub groups: std::collections::BTreeMap<usize, crate::model::GroupProps>,
+    pub groups: std::collections::BTreeMap<usize, crate::gfx::rig2d::model::GroupProps>,
     #[serde(default)]
-    pub scene: crate::rig::scene::Scene,
+    pub scene: crate::gfx::rig2d::rig::scene::Scene,
     #[serde(default)]
-    pub source: Option<super::sync::Source>,
+    pub source: Option<Source>,
     #[serde(default)]
     pub src_keys: std::collections::BTreeMap<usize, String>,
     #[serde(default)]
@@ -420,4 +420,13 @@ fn copy_tex(g: &Gpu, from: &crate::gpu::GpuTex, to: &crate::gpu::GpuTex) {
         wgpu::Extent3d { width: from.w.min(to.w), height: from.h.min(to.h), depth_or_array_layers: 1 },
     );
     g.queue.submit([enc.finish()]);
+}
+
+// Where a synced rig layer comes from (Rig 2D re-imports it when the file changes).
+#[derive(Clone, Default, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Source {
+    pub path: String,
+    pub mtime: u64,
+    #[serde(default)]
+    pub first: bool,
 }

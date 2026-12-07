@@ -490,5 +490,5 @@ fn rebase_track(tr: &mut Track, m: &Aff, base: &Xf) {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/rig/scene/tests.rs"]
+#[path = "../../../../tests/unit/gfx/rig2d/rig/scene/tests.rs"]
 mod tests;

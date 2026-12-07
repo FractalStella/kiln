@@ -1,4 +1,4 @@
-use crate::{auto_export::ForgeFile, doc::Doc, gpu::Compositor};
+use crate::{auto_export::ForgeFile, gfx::rig2d::doc::Doc, gpu::Compositor};
 
 pub fn asset_name(stem: &str) -> String {
     format!("{} on save", stem.trim())

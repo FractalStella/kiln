@@ -797,7 +797,7 @@ pub struct Deformed {
     pub local: Vec<V2>,
 }
 
-use crate::doc::{Doc, Id, Kind};
+use crate::gfx::rig2d::doc::{Doc, Id, Kind};
 
 thread_local! { static SIM: RefCell<HashMap<(Id, u32, u32), Sim>> = RefCell::new(HashMap::new()); static REST: RefCell<Option<(usize, std::rc::Rc<Pose>)>> = const { RefCell::new(None) }; }
 pub struct RestScope<'a> {
@@ -1375,5 +1375,5 @@ impl Doc {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/rig/name_tests.rs"]
+#[path = "../../../../tests/unit/gfx/rig2d/rig/name_tests.rs"]
 mod name_tests;

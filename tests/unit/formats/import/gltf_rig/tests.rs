@@ -8,7 +8,7 @@ fn matches_reference_skinning() {
     let Some(g) = crate::gpu::blend_test::test_gpu() else { return };
     let bytes = std::fs::read(p).unwrap();
     let rig = read_bytes(&bytes, p.parent(), "w").unwrap();
-    let doc = crate::doc::Doc::from_gltf_rig(&g, rig);
+    let doc = crate::gfx::rig2d::doc::Doc::from_gltf_rig(&g, rig);
     let gl = gltf::Gltf::from_slice(&bytes).unwrap();
     let d = &gl.document;
     let blob = crate::tabs::build::import::load_uri(

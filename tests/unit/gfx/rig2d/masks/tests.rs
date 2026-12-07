@@ -27,7 +27,7 @@ fn outside_values() {
 }
 #[test]
 fn follow_matrix_tracks_the_node() {
-    use crate::rig::{NodePose, Xf, trs};
+    use crate::gfx::rig2d::rig::{NodePose, Xf, trs};
     let node = |world: Aff| NodePose { xf: Xf::default(), parent_world: IDENT, world, eff_alpha: 1.0, hidden: false };
     let ref_w = trs(100.0, 0.0, 0.0, 1.0, 1.0);
     let mut m = MaskDef::new(1, 0, "m", Shape::Polygon(vec![[100.0, 0.0]]));

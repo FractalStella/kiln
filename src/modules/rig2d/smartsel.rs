@@ -69,7 +69,7 @@ impl Rig2d {
     pub(super) fn smart_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let Some(doc) = &self.doc else { return };
         let Some(p) = hover else { return };
-        let name = |id: Id| doc.nodes.get(id).map_or(String::new(), |n| crate::rig::display_name(&n.name).to_string());
+        let name = |id: Id| doc.nodes.get(id).map_or(String::new(), |n| crate::gfx::rig2d::rig::display_name(&n.name).to_string());
         let ember = accent();
         if let Some(d) = &self.drag {
             let txt = match d {
@@ -103,7 +103,11 @@ impl Rig2d {
         }
         if self.show_bones {
             if let Some(b) = self.hit_bone(origin, p) {
-                let n = doc.bones.iter().find(|x| x.id == b).map_or("bone".to_string(), |x| crate::rig::display_name(&x.name).to_string());
+                let n = doc
+                    .bones
+                    .iter()
+                    .find(|x| x.id == b)
+                    .map_or("bone".to_string(), |x| crate::gfx::rig2d::rig::display_name(&x.name).to_string());
                 Self::tag(painter, p + vec2(18.0, 14.0), &format!("bone: {n}"), Color32::from_rgb(63, 184, 168));
                 return;
             }

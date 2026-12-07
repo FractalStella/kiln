@@ -11,7 +11,7 @@ thread_local! { static LIGHT_DRAG: Cell<Option<(usize, u32)>> = const { Cell::ne
 static FILTER_PENDING: Cell<bool> = const { Cell::new(false) }; }
 
 pub fn decorate(doc: &Doc, id: Id, name: &str) -> String {
-    let name = crate::rig::display_name(name);
+    let name = crate::gfx::rig2d::rig::display_name(name);
     if doc.fx.is_effect(id) {
         format!("[fx] {name}")
     } else if doc.fx.layer_stacks.get(&id).is_some_and(|s| !s.items.is_empty()) {

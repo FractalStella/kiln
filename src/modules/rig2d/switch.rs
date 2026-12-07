@@ -1,5 +1,5 @@
 use super::*;
-use crate::{rig::drive::*, theme};
+use crate::{gfx::rig2d::rig::drive::*, theme};
 
 fn first_layer(d: &Doc, id: Id, depth: usize) -> Option<Id> {
     if d.layer(id).is_some() {

@@ -14,7 +14,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         .collect();
     const A0: f32 = 0.004;
     let nn = doc.nodes.len();
-    let mul_layer = |i: usize| doc.layer(i).is_some_and(|l| l.blend == crate::model::Blend::Multiply);
+    let mul_layer = |i: usize| doc.layer(i).is_some_and(|l| l.blend == crate::gfx::rig2d::model::Blend::Multiply);
     let fac = |i: usize, p: &Pose, a: Option<&Anim>, t: f32| -> [f32; 4] {
         let Some(l) = doc.layer(i) else { return [1.0, 1.0, 1.0, p.nodes[i].eff_alpha.clamp(0.0, 1.0)] };
         let (al, c) = if l.fx.iter().any(|f| f.on && color_fx(&f.ty)) {
@@ -238,7 +238,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
                     p[3] = (p[3] as f32 * c.clamp(0.0, 1.0)).round() as u8;
                 }
             }
-            if godot && ever[i] && l.blend == crate::model::Blend::Multiply {
+            if godot && ever[i] && l.blend == crate::gfx::rig2d::model::Blend::Multiply {
                 for p in px.chunks_mut(4) {
                     let a = p[3] as f32 / 255.0 * base_fac[i][3];
                     for c in 0..3 {
@@ -383,13 +383,13 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         let bv = bin.view(pngb, None);
         images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)}));
         textures.push(json!({"source": images.len() - 1, "sampler": 0}));
-        let suffix = if godot { godot_blend(l.blend) } else { (l.blend == crate::model::Blend::Normal).then_some("") };
+        let suffix = if godot { godot_blend(l.blend) } else { (l.blend == crate::gfx::rig2d::model::Blend::Normal).then_some("") };
         if suffix.is_none() {
             blend_lost.push(format!("{} ({})", doc.nodes[id].name, l.blend.label()));
-        } else if godot && l.blend == crate::model::Blend::Multiply && (base_fac[id][3] < 0.999 || alpha_ptr[id]) {
+        } else if godot && l.blend == crate::gfx::rig2d::model::Blend::Multiply && (base_fac[id][3] < 0.999 || alpha_ptr[id]) {
             mul_fade.push(doc.nodes[id].name.clone());
         }
-        let hard = cutout && base_fac[id][3] >= 0.999 && !alpha_ptr[id] && l.blend == crate::model::Blend::Normal;
+        let hard = cutout && base_fac[id][3] >= 0.999 && !alpha_ptr[id] && l.blend == crate::gfx::rig2d::model::Blend::Normal;
         let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if hard { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
         if hard {
             mat["alphaCutoff"] = json!(0.5);
@@ -454,7 +454,8 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             .filter_map(|(&id, gp)| {
                 let fades = rest.nodes[id].eff_alpha < 0.999 || anim_poses.iter().flatten().any(|p| p.nodes[id].eff_alpha < 0.999);
                 let multi = matches!(&doc.nodes[id].kind, Kind::Group { children } if children.len() > 1);
-                (gp.blend() != crate::model::Blend::Normal || (gp.isolated && fades && multi)).then(|| doc.nodes[id].name.clone())
+                (gp.blend() != crate::gfx::rig2d::model::Blend::Normal || (gp.isolated && fades && multi))
+                    .then(|| doc.nodes[id].name.clone())
             })
             .collect();
         if !lost.is_empty() {

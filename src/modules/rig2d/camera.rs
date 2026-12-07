@@ -1,5 +1,5 @@
 use super::*;
-use crate::{rig::scene::*, theme};
+use crate::{gfx::rig2d::rig::scene::*, theme};
 use egui::{Painter, Shape};
 
 impl Rig2d {
@@ -476,7 +476,7 @@ impl Rig2d {
         self.cam_preset(cam, "push");
         self.cam_preset(cam, "handheld");
         if layers.len() > 2 && bones.len() > 1 {
-            self.attach_nodes(&[layers[2]], Some(crate::rig::scene::Attach { bone: bones[1], ..Default::default() }));
+            self.attach_nodes(&[layers[2]], Some(crate::gfx::rig2d::rig::scene::Attach { bone: bones[1], ..Default::default() }));
         }
         if layers.len() > 3 {
             self.set_opacity(&[layers[3]], 50.0);

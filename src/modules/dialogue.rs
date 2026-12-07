@@ -97,11 +97,11 @@ struct PickTex {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/dialogue/shared_script_tests.rs"]
-mod shared_script_tests;
-#[cfg(test)]
 #[path = "../../tests/unit/modules/dialogue/ink_roundtrip_tests.rs"]
 mod ink_roundtrip_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/modules/dialogue/shared_script_tests.rs"]
+mod shared_script_tests;
 
 pub struct DialogueTab {
     d: Dialogue,

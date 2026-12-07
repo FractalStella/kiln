@@ -160,7 +160,7 @@ impl Rig2d {
                     if self.ensure_anim().is_some() {
                         let t = self.t;
                         if let Some(an) = self.anim_mut() {
-                            crate::rig::set_key(an.params.entry(bend::key(bid, "insertion")).or_default(), t, v);
+                            crate::gfx::rig2d::rig::set_key(an.params.entry(bend::key(bid, "insertion")).or_default(), t, v);
                         }
                     }
                 } else if let Some(b) = self.doc.as_mut().and_then(|d| d.ext.bends.iter_mut().find(|b| b.id == bid)) {
@@ -173,8 +173,8 @@ impl Rig2d {
                     if self.ensure_anim().is_some() {
                         let t = self.t;
                         if let Some(an) = self.anim_mut() {
-                            crate::rig::set_key(an.params.entry(bend::key(bid, &format!("p{i}x"))).or_default(), t, w[0]);
-                            crate::rig::set_key(an.params.entry(bend::key(bid, &format!("p{i}y"))).or_default(), t, w[1]);
+                            crate::gfx::rig2d::rig::set_key(an.params.entry(bend::key(bid, &format!("p{i}x"))).or_default(), t, w[0]);
+                            crate::gfx::rig2d::rig::set_key(an.params.entry(bend::key(bid, &format!("p{i}y"))).or_default(), t, w[1]);
                         }
                     }
                     self.status = "Path point keyed at the playhead".into();
@@ -600,7 +600,7 @@ impl Rig2d {
         let t = self.t;
         let k = bend::key(bid, what);
         if let Some(a) = self.anim_mut() {
-            crate::rig::set_key(a.params.entry(k).or_default(), t, v);
+            crate::gfx::rig2d::rig::set_key(a.params.entry(k).or_default(), t, v);
         }
         bump_rev();
         self.dirty = true;

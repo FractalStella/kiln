@@ -266,7 +266,7 @@ fn fuzz_presets_and_extremes_never_panic_or_nan() {
                         assert!(v.iter().all(|x| x.is_finite()) && v.len() == (HEADER_VEC4 + 2 * MAX_P) * 4);
                     }
                     let (sw, sh) = l.size();
-                    let _ = crate::tabs::rig2d::liquid::pick_alpha(&l, sw.min(300), sh.min(300));
+                    let _ = crate::gfx::rig2d::liquid::pick_alpha(&l, sw.min(300), sh.min(300));
                     let _ = (l.settled_t(), preview_len(&l), arc_points(&l, 24));
                 }
             }

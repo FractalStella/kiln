@@ -1,5 +1,5 @@
 use super::*;
-use crate::{rig::phys, theme};
+use crate::{gfx::rig2d::rig::phys, theme};
 
 impl Rig2d {
     pub(super) fn reparent_bone(&mut self, id: u32, np: Option<u32>) -> bool {
@@ -62,7 +62,7 @@ impl Rig2d {
         self.commit();
         true
     }
-    pub(super) fn mirror_of(&self, b: u32) -> Option<(u32, crate::rig::scene::MirrorLink)> {
+    pub(super) fn mirror_of(&self, b: u32) -> Option<(u32, crate::gfx::rig2d::rig::scene::MirrorLink)> {
         self.doc.as_ref()?.ext.scene.mirror.iter().find_map(|l| l.other(b).map(|o| (o, l.clone())))
     }
     fn mirror_ui(&mut self, ui: &mut egui::Ui) {
@@ -100,7 +100,7 @@ impl Rig2d {
             {
                 if let Some(d) = self.doc.as_mut() {
                     d.ext.scene.mirror.retain(|x| x.other(a).is_none() && x.other(b).is_none());
-                    d.ext.scene.mirror.push(crate::rig::scene::MirrorLink { a, b, horizontal: false });
+                    d.ext.scene.mirror.push(crate::gfx::rig2d::rig::scene::MirrorLink { a, b, horizontal: false });
                 }
                 changed = true;
             }
@@ -117,7 +117,12 @@ impl Rig2d {
             .bones
             .iter()
             .map(|b| {
-                (b.id, crate::rig::display_name(&b.name).to_string(), b.parent.filter(|p| doc.bones.iter().any(|x| x.id == *p)), b.phys.on)
+                (
+                    b.id,
+                    crate::gfx::rig2d::rig::display_name(&b.name).to_string(),
+                    b.parent.filter(|p| doc.bones.iter().any(|x| x.id == *p)),
+                    b.phys.on,
+                )
             })
             .collect();
         if bones.is_empty() {

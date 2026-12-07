@@ -533,7 +533,7 @@ impl Pixel {
                         rgba: upscale(&self.cels[self.frame][i], w, h, s),
                         opacity: 1.0,
                         hidden: !vis,
-                        blend: crate::model::Blend::Normal,
+                        blend: crate::gfx::rig2d::model::Blend::Normal,
                     })
                     .collect();
                 let b = crate::psd::write(w * s, h * s, &items, Some(&upscale(&self.compose(self.frame), w, h, s)));

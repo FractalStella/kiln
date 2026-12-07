@@ -1,10 +1,10 @@
 // Ink import (formats/dialogue/ink_read) checked against Dialogue's own Ink writer and runner.
+use super::*;
 use super::{
     ink::to_ink,
     runner::{Event, Runner},
 };
-use crate::formats::dialogue::{ink_read::*, model::*};
-use super::*;
+use crate::formats::dialogue::ink_read::*;
 fn sample() -> Dialogue {
     let mut d = Dialogue::default();
     let mut n = 0;

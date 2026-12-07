@@ -1,5 +1,5 @@
 use super::*;
-use crate::doc::{Doc, Id, Kind};
+use crate::gfx::rig2d::doc::{Doc, Id, Kind};
 use serde::{Deserialize, Serialize};
 use std::{cell::Cell, collections::HashMap};
 
@@ -358,7 +358,7 @@ impl DriveEval {
         }
         out
     }
-    pub fn liquid_mod(&self, node: usize, lq: &mut crate::tabs::rig2d::liquid::Liquid) -> bool {
+    pub fn liquid_mod(&self, node: usize, lq: &mut crate::gfx::rig2d::liquid::Liquid) -> bool {
         let mut any = false;
         for ((n, key), dv) in &self.liquid {
             if *n != node {
@@ -627,8 +627,8 @@ impl Doc {
     }
 }
 
-impl crate::tabs::rig2d::ext::Ext {
-    pub fn prepare_liquid_driven(&self, l: &crate::doc::LayerData, id: usize, with_fx: bool, t: f32, drv: &DriveEval) {
+impl crate::gfx::rig2d::ext::Ext {
+    pub fn prepare_liquid_driven(&self, l: &crate::gfx::rig2d::doc::LayerData, id: usize, with_fx: bool, t: f32, drv: &DriveEval) {
         let Some(lq) = self.liquids.get(&id) else { return };
         if self.frozen.load(std::sync::atomic::Ordering::Relaxed) {
             return;
@@ -639,7 +639,7 @@ impl crate::tabs::rig2d::ext::Ext {
         }
         let mut m = lq.clone();
         drv.liquid_mod(id, &mut m);
-        crate::tabs::rig2d::ext::render_liquid(p, &l.color, &m, self.liquid_time(&m, with_fx, t));
+        crate::gfx::rig2d::ext::render_liquid(p, &l.color, &m, self.liquid_time(&m, with_fx, t));
     }
 }
 
@@ -650,14 +650,14 @@ pub struct Neutral {
     off: HashMap<usize, Vec<f32>>,
     fx: HashMap<usize, Vec<Fx>>,
     fxdoc: crate::screenfx::rigdoc::FxDoc,
-    liquids: HashMap<usize, crate::tabs::rig2d::liquid::Liquid>,
+    liquids: HashMap<usize, crate::gfx::rig2d::liquid::Liquid>,
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Only {
     Node(usize),
     Bone(u32),
 }
-fn full_off(l: &crate::doc::LayerData, n: usize) -> Vec<f32> {
+fn full_off(l: &crate::gfx::rig2d::doc::LayerData, n: usize) -> Vec<f32> {
     if l.mesh.off.len() == n * 2 { l.mesh.off.clone() } else { vec![0.0; n * 2] }
 }
 impl Neutral {
@@ -803,7 +803,7 @@ impl Neutral {
             }
             if let (Some(a), Some(b)) = (d.ext.liquids.get(&i), self.liquids.get(&i)) {
                 for key in LIQUID_KEYS {
-                    let g = |l: &crate::tabs::rig2d::liquid::Liquid| match key {
+                    let g = |l: &crate::gfx::rig2d::liquid::Liquid| match key {
                         "opacity" => l.opacity,
                         "gloss" => l.gloss,
                         "edge_dark" => l.edge_dark,
@@ -949,5 +949,5 @@ pub fn preset(doc: &mut Doc, kind: &str, target: Option<usize>) -> u32 {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/rig/drive/tests.rs"]
+#[path = "../../../../tests/unit/gfx/rig2d/rig/drive/tests.rs"]
 mod tests;

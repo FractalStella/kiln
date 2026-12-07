@@ -1,7 +1,7 @@
 use crate::{
-    doc::*,
+    gfx::rig2d::doc::*,
+    gfx::rig2d::rig::{scene::CamView, *},
     gpu::*,
-    rig::{scene::CamView, *},
 };
 use anyhow::{Result, bail};
 use rayon::prelude::*;
@@ -119,8 +119,8 @@ fn clip_gltf_name(name: &str, looping: bool, godot: bool) -> String {
     }
 }
 // Blend modes Kiln's engine applies on import (godot/patches/kiln/kiln_gltf.h reads them from the material's extras).
-fn godot_blend(b: crate::model::Blend) -> Option<&'static str> {
-    use crate::model::Blend as B;
+fn godot_blend(b: crate::gfx::rig2d::model::Blend) -> Option<&'static str> {
+    use crate::gfx::rig2d::model::Blend as B;
     match b {
         B::Normal => Some(""),
         B::Multiply => Some("mul"),

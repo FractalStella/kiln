@@ -46,7 +46,7 @@ pub struct Multi {
     pub last_click: std::cell::Cell<Option<Pos2>>,
     pub drop: Option<(Id, Id, i8)>,
     pub img_rx: Option<std::sync::mpsc::Receiver<Option<Vec<std::path::PathBuf>>>>,
-    pub view_mid: crate::rig::V2,
+    pub view_mid: crate::gfx::rig2d::rig::V2,
     pub undo_rev: u64,
     pub bone_q: String,
 }
@@ -865,8 +865,8 @@ impl Rig2d {
         }
         for c in doc.ext.scene.cameras.values_mut() {
             let dead = match c.follow.target {
-                Some(crate::rig::scene::FTarget::Node(n)) => gone.contains(&n),
-                Some(crate::rig::scene::FTarget::Bone(b)) => gone_b.contains(&b),
+                Some(crate::gfx::rig2d::rig::scene::FTarget::Node(n)) => gone.contains(&n),
+                Some(crate::gfx::rig2d::rig::scene::FTarget::Bone(b)) => gone_b.contains(&b),
                 None => false,
             };
             if dead {

@@ -1,5 +1,5 @@
-use crate::model::{ImpDoc, ImportOpts};
-use crate::rig::{Chan, Ease};
+use crate::gfx::rig2d::model::{ImpDoc, ImportOpts};
+use crate::gfx::rig2d::rig::{Chan, Ease};
 use anyhow::{Result, anyhow, bail};
 use glam::{Mat4, Quat, Vec3};
 use std::{collections::HashMap, path::Path};

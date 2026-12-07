@@ -1,6 +1,6 @@
 use super::*;
 use super::{chrome, inspector};
-use crate::{rig::scene::Attach, theme};
+use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 #[derive(Clone, Copy)]
 pub struct LayerDrag(pub Id);
@@ -56,7 +56,7 @@ impl Rig2d {
                 let tint = if hidden { theme::BONE3 } else if selected { theme::EMBER_HI } else { theme::BONE2 };
                 if is_sw { theme::switch_icon(ui, tint); } else { chrome::inline_glyph(ui, if is_cam { "camera" } else if is_group { "group" } else if is_fx { "fxlayer" } else if is_liq { "liquid" } else if is_text { "text" } else { "box" }, tint); }
                 if renaming {
-                    let shown = crate::rig::display_name(&name).to_string();
+                    let shown = crate::gfx::rig2d::rig::display_name(&name).to_string();
                     let mut buf = ui.data(|d| d.get_temp::<String>(rename_key.with("buf"))).unwrap_or_else(|| shown.clone());
                     let first = ui.data(|d| d.get_temp::<String>(rename_key.with("buf")).is_none());
                     let r = ui.add(egui::TextEdit::singleline(&mut buf).desired_width(150.0)).on_hover_text("Enter or click anywhere else to keep the name, Esc to cancel"); if first { r.request_focus(); }

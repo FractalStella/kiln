@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::Blend;
+use crate::gfx::rig2d::model::Blend;
 use crate::screenfx::{FxPass, FxStack, PassKind};
 
 #[test]

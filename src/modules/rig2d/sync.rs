@@ -1,15 +1,8 @@
 use super::*;
+use crate::gfx::rig2d::ext::Source;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
-
-#[derive(Clone, Default, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
-pub struct Source {
-    pub path: String,
-    pub mtime: u64,
-    #[serde(default)]
-    pub first: bool,
-}
 
 struct Watch {
     path: String,
@@ -211,11 +204,11 @@ fn refresh_layer(doc: &mut Doc, g: &Gpu, e: Id, fl: LayerData, clip: Option<Id>)
             l.clip = clip;
         }
         let m = &l.mesh;
-        let p = crate::rig::meshgen::Params { detail: m.detail, density: m.density, margin: m.margin };
+        let p = crate::gfx::rig2d::rig::meshgen::Params { detail: m.detail, density: m.density, margin: m.margin };
         let fitted = if contour {
             let px = g.read_tex(&l.color, 4);
             let a: Vec<u8> = px.chunks_exact(4).map(|p| p[3]).collect();
-            Some(crate::rig::meshgen::generate(&a, l.w as usize, l.h as usize, &p)).filter(|x| !x.tris.is_empty())
+            Some(crate::gfx::rig2d::rig::meshgen::generate(&a, l.w as usize, l.h as usize, &p)).filter(|x| !x.tris.is_empty())
         } else {
             None
         };
@@ -299,7 +292,7 @@ fn refresh_layer(doc: &mut Doc, g: &Gpu, e: Id, fl: LayerData, clip: Option<Id>)
     }
     for d in &mut doc.ext.rigx.drives {
         for b in &mut d.binds {
-            if b.prop == crate::rig::drive::Prop::Ffd(e) {
+            if b.prop == crate::gfx::rig2d::rig::drive::Prop::Ffd(e) {
                 for pt in &mut b.pts {
                     pt.v = if pt.v.len() == n_old * 2 { carry(&map, &pt.v, 2) } else { vec![0.0; new.len() * 2] };
                 }

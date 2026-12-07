@@ -1,5 +1,5 @@
 use super::{fx_tracks::FxRow, *};
-use crate::rig::scene::{ENV_KEYS, env_info};
+use crate::gfx::rig2d::rig::scene::{ENV_KEYS, env_info};
 
 pub fn rows(app: &Rig2d) -> Vec<FxRow> {
     let Some(a) = app.cur_anim() else { return vec![] };

@@ -20,14 +20,8 @@ pub use services::{csharp, server};
 pub use ui::a11y;
 pub use ui::{forge_ui, theme};
 pub use util::{geom, imgfmt};
-#[path = "modules/rig2d/doc.rs"]
-pub mod doc;
-#[path = "modules/rig2d/import_types.rs"]
-pub mod model;
 pub mod modules;
 pub mod project;
-#[path = "modules/rig2d/runtime/mod.rs"]
-pub mod rig;
 pub use modules as tabs;
 #[cfg(test)]
 #[path = "../tests/unit/support/mod.rs"]
@@ -52,9 +46,9 @@ pub fn shot(input: &str, out: &str) -> anyhow::Result<()> {
         pollster_block(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() }))?;
     let g = gpu::Gpu { device, queue };
     let t = std::time::Instant::now();
-    let imp = import::open(std::path::Path::new(input), &model::ImportOpts::default())?;
+    let imp = import::open(std::path::Path::new(input), &gfx::rig2d::model::ImportOpts::default())?;
     let t_imp = t.elapsed();
-    let doc = doc::Doc::from_import(&g, imp);
+    let doc = gfx::rig2d::doc::Doc::from_import(&g, imp);
     let t_up = t.elapsed();
     let mut comp = gpu::Compositor::new(&g);
     comp.resize(doc.width, doc.height);

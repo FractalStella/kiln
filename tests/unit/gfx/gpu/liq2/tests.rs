@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::rig2d::liquid2::{self, Mode};
+use crate::gfx::rig2d::liquid2::{self, Mode};
 fn shared_gpu() -> Option<Gpu> {
     super::blend_test::test_gpu()
 }
@@ -65,7 +65,7 @@ fn contact_sheet() {
                 positions: vec![[r[0], r[1]], [r[2], r[1]], [r[0], r[3]], [r[2], r[3]]],
                 src: [r[0], r[1], r[2] - r[0], r[3] - r[1]],
                 opacity: 1.0,
-                blend: crate::model::Blend::Normal,
+                blend: crate::gfx::rig2d::model::Blend::Normal,
                 tint: [1.0; 3],
                 masks: vec![],
                 clip: None,

@@ -1,5 +1,5 @@
 use super::Target;
-use crate::rig::{curve::reverse_ease, *};
+use crate::gfx::rig2d::rig::{curve::reverse_ease, *};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct KSel {
@@ -416,7 +416,7 @@ fn pingpong_keys(keys: &mut Vec<Key>) -> usize {
     let src = keys.clone();
     for j in (0..n - 1).rev() {
         let s = &src[j];
-        let (hl, hr) = crate::rig::curve::handles(&src, j);
+        let (hl, hr) = crate::gfx::rig2d::rig::curve::handles(&src, j);
         let e = reverse_ease(src[j].e);
         let _ = e;
         let e = if j > 0 { reverse_ease(src[j - 1].e) } else { Ease::Linear };
@@ -430,7 +430,7 @@ fn pingpong_keys(keys: &mut Vec<Key>) -> usize {
         });
     }
     let last = n - 1;
-    let (hl, _) = crate::rig::curve::handles(&src, last);
+    let (hl, _) = crate::gfx::rig2d::rig::curve::handles(&src, last);
     keys[last].e = reverse_ease(src[n - 2].e);
     if keys[last].e == Ease::Bezier || src[n - 2].e == Ease::Bezier {
         keys[last].ht = Hnd::Free;

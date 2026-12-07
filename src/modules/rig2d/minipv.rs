@@ -81,7 +81,7 @@ impl Rig2d {
             self.mini.size = (w, h);
             fresh = true;
         }
-        let key = (crate::doc::draw_generation(), t.to_bits(), (w, h), camv.is_some(), anim.as_ref().map(|a| a.id), self.fx_on);
+        let key = (crate::gfx::rig2d::doc::draw_generation(), t.to_bits(), (w, h), camv.is_some(), anim.as_ref().map(|a| a.id), self.fx_on);
         if fresh || self.mini.shown != Some(key) {
             let (dw, dh, k) = (doc.width as f32, doc.height as f32, w as f32 / doc.width.max(1) as f32);
             let to_px: Box<dyn Fn(V2) -> V2> = match camv {

@@ -1,6 +1,6 @@
+use crate::gfx::rig2d::model::*;
+use crate::gfx::rig2d::rig::*;
 use crate::gpu::*;
-use crate::model::*;
-use crate::rig::*;
 use std::{collections::HashMap, sync::Arc};
 
 pub type Id = usize;
@@ -136,7 +136,7 @@ pub struct Doc {
     pub bones: Vec<Bone>,
     pub anims: Vec<Anim>,
     pub next_id: u32,
-    pub ext: crate::tabs::rig2d::ext::Ext,
+    pub ext: crate::gfx::rig2d::ext::Ext,
     pub fx: crate::screenfx::rigdoc::FxDoc,
 }
 
@@ -524,7 +524,7 @@ impl Doc {
         if alpha.len() < w * h {
             anyhow::bail!("pixel size mismatch");
         }
-        let mg = crate::rig::meshgen::generate(alpha, w, h, &meshgen::Params { detail, density, margin });
+        let mg = crate::gfx::rig2d::rig::meshgen::generate(alpha, w, h, &meshgen::Params { detail, density, margin });
         if mg.tris.is_empty() {
             anyhow::bail!("the layer has no visible pixels to fit a contour to");
         }
@@ -589,7 +589,7 @@ struct State {
     anims: Vec<Anim>,
     next_id: u32,
     #[serde(default)]
-    ext: crate::tabs::rig2d::ext::Ext,
+    ext: crate::gfx::rig2d::ext::Ext,
     #[serde(default)]
     fx: crate::screenfx::rigdoc::FxDoc,
 }
@@ -625,7 +625,7 @@ impl Doc {
             bones: self.bones.clone(),
             anims: self.anims.clone(),
             next_id: self.next_id,
-            ext: crate::tabs::rig2d::ext::Ext {
+            ext: crate::gfx::rig2d::ext::Ext {
                 liquids: self.ext.liquids.clone(),
                 masks: self.ext.masks.clone(),
                 fills: self.ext.fills.clone(),

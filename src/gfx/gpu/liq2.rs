@@ -1,6 +1,6 @@
 use super::*;
-use crate::tabs::rig2d::liquid::Liquid;
-use crate::tabs::rig2d::liquid2;
+use crate::gfx::rig2d::liquid::Liquid;
+use crate::gfx::rig2d::liquid2;
 use std::sync::{Mutex, OnceLock};
 
 pub struct Liq2 {

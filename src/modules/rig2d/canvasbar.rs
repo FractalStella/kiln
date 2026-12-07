@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    rig::{phys, scene::Attach},
+    gfx::rig2d::rig::{phys, scene::Attach},
     theme,
 };
 

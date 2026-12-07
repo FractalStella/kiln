@@ -1,5 +1,5 @@
-pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::doc::Doc {
-    use crate::{doc::*, gpu::*, model::Blend, rig::scene::Cam, rig::*};
+pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::gfx::rig2d::doc::Doc {
+    use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::scene::Cam, gfx::rig2d::rig::*, gpu::*};
     let mut doc = Doc {
         width: 400,
         height: 400,
@@ -106,7 +106,7 @@ fn export_rig_file() {
 #[test]
 #[ignore]
 fn dump_deform_glb() {
-    use crate::{doc::*, gpu::*, model::Blend, rig::*};
+    use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::*, gpu::*};
     let Ok(out) = std::env::var("KILN_OUT") else { return };
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
     let mut doc = Doc {

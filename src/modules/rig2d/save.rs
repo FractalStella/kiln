@@ -1,5 +1,5 @@
 // Rig 2D's document in the project file: doc.json plus one PNG per layer and per mask.
-use crate::{doc::*, gpu::*};
+use crate::{gfx::rig2d::doc::*, gpu::*};
 use anyhow::Result;
 use rayon::prelude::*;
 use std::{collections::HashMap, sync::Arc};

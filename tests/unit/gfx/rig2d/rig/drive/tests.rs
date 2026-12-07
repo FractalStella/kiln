@@ -1,5 +1,5 @@
 use super::*;
-use crate::doc::{Kind, Node};
+use crate::gfx::rig2d::doc::{Kind, Node};
 fn doc() -> Doc {
     let mut d = Doc {
         width: 100,

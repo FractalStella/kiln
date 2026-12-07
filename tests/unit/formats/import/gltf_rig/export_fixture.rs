@@ -39,7 +39,7 @@ fn write_godot_fixture() {
         None => {
             let bytes = std::fs::read(p).unwrap();
             let rig = read_bytes(&bytes, p.parent(), "w").unwrap();
-            crate::doc::Doc::from_gltf_rig(&g, rig)
+            crate::gfx::rig2d::doc::Doc::from_gltf_rig(&g, rig)
         }
     };
     if crate::dev_env("KILN_SFX").is_ok() {
@@ -67,7 +67,7 @@ fn write_godot_fixture() {
     }
     let tpls: Vec<&str> = crate::dev_env("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
     if !from_kiln && !tpls.is_empty() && tpls[0] != "none" {
-        use crate::{doc::*, gpu::*, model::Blend, rig::*};
+        use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::*, gpu::*};
         let id = doc.nodes.len();
         let ld = LayerData {
             w: 1,
@@ -110,7 +110,7 @@ fn write_godot_fixture() {
         let (dw, dh) = (doc.width as f32, doc.height as f32);
         let mut c = crate::gpu::Compositor::new(&g);
         c.resize(w, h);
-        let (list, _) = doc.draw_list(None, 1e-5, true, &|p: crate::rig::V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]);
+        let (list, _) = doc.draw_list(None, 1e-5, true, &|p: crate::gfx::rig2d::rig::V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]);
         c.compose(&list, [0.078, 0.067, 0.055], false);
         let px = c.read_display();
         let mut o = Vec::new();

@@ -809,4 +809,3 @@ pub fn keep_places(new: &mut Graph, old: &Graph) -> bool {
     new.groups.retain(|g| !g.members.is_empty());
     all
 }
-

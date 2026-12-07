@@ -1,5 +1,5 @@
 use super::{keyops::*, timeline::TlDrag, *};
-use crate::{rig::curve, theme};
+use crate::{gfx::rig2d::rig::curve, theme};
 
 #[derive(Clone, Debug)]
 pub enum CDrag {

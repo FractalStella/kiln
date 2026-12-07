@@ -1,5 +1,5 @@
 use super::{keyops::tq, *};
-use crate::{rig::drive::*, theme};
+use crate::{gfx::rig2d::rig::drive::*, theme};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum XKind {

@@ -174,7 +174,7 @@ fn compositor_applies_effect_layer_and_layer_shader() {
         positions: quad(16.0, 16.0),
         src: [0.0, 0.0, 32.0, 32.0],
         opacity: 1.0,
-        blend: crate::model::Blend::Normal,
+        blend: crate::gfx::rig2d::model::Blend::Normal,
         tint: [1.0; 3],
         masks: vec![],
         clip: None,
@@ -204,7 +204,7 @@ fn compositor_applies_effect_layer_and_layer_shader() {
         positions: vec![],
         src: [0.0; 4],
         opacity: 1.0,
-        blend: crate::model::Blend::Normal,
+        blend: crate::gfx::rig2d::model::Blend::Normal,
         tint: [1.0; 3],
         masks: vec![],
         clip: None,
@@ -223,7 +223,7 @@ fn compositor_applies_effect_layer_and_layer_shader() {
         positions: vec![],
         src: [0.0; 4],
         opacity: 0.0,
-        blend: crate::model::Blend::Normal,
+        blend: crate::gfx::rig2d::model::Blend::Normal,
         tint: [1.0; 3],
         masks: vec![],
         clip: None,
@@ -244,22 +244,25 @@ fn compositor_applies_effect_layer_and_layer_shader() {
 
 #[test]
 fn old_anims_and_fxdoc_load_without_new_fields() {
-    let a: crate::rig::Anim =
+    let a: crate::gfx::rig2d::rig::Anim =
         serde_json::from_str(r#"{"id":1,"name":"a","length":2.0,"fps":30.0,"looping":true,"nodes":{},"bones":{}}"#).unwrap();
     assert!(a.params.is_empty());
     let d: rigdoc::FxDoc = serde_json::from_str("{}").unwrap();
     assert!(d.effect_layers.is_empty() && d.layer_stacks.is_empty());
-    let mut an = crate::rig::Anim::new(1, "x");
+    let mut an = crate::gfx::rig2d::rig::Anim::new(1, "x");
     an.params.insert(
         "fx5.1:lx".into(),
-        vec![crate::rig::Key::new(0.0, 0.2, crate::rig::Ease::Linear), crate::rig::Key::new(1.0, 0.8, crate::rig::Ease::Linear)],
+        vec![
+            crate::gfx::rig2d::rig::Key::new(0.0, 0.2, crate::gfx::rig2d::rig::Ease::Linear),
+            crate::gfx::rig2d::rig::Key::new(1.0, 0.8, crate::gfx::rig2d::rig::Ease::Linear),
+        ],
     );
     let mut st = FxStack::new("s");
     st.add("god_rays");
     let r = rigdoc::resolve(&st, 5, Some(&an), 0.5);
     assert!((r.items[0].light_pos()[0] - 0.5).abs() < 1e-5);
     let js = serde_json::to_string(&an).unwrap();
-    assert!(serde_json::from_str::<crate::rig::Anim>(&js).unwrap().params.contains_key("fx5.1:lx"));
+    assert!(serde_json::from_str::<crate::gfx::rig2d::rig::Anim>(&js).unwrap().params.contains_key("fx5.1:lx"));
 }
 #[test]
 #[ignore]

@@ -1,7 +1,7 @@
 use super::library;
 use super::{Tab, TabCtx};
 use crate::theme;
-use crate::{doc::*, export, gpu::*, import, model::*, rig::*, texgen::animenc::Format};
+use crate::{export, gfx::rig2d::doc::*, gfx::rig2d::model::*, gfx::rig2d::rig::*, gpu::*, import, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use std::{
@@ -11,7 +11,7 @@ use std::{
 };
 mod assets;
 mod attach;
-pub mod bend;
+use crate::gfx::rig2d::bend;
 mod bonesui;
 mod camera;
 mod canvasbar;
@@ -20,17 +20,17 @@ mod chrome;
 mod curves;
 mod drive_ui;
 mod exportui;
-pub mod ext;
+use crate::gfx::rig2d::ext;
 pub mod fx_layers;
 mod fx_tracks;
 mod images;
 mod inspector;
 mod keyops;
-pub mod liquid;
-pub mod liquid2;
+use crate::gfx::rig2d::liquid;
+use crate::gfx::rig2d::liquid2;
 mod liquid2ui;
 mod lists;
-pub mod masks;
+use crate::gfx::rig2d::masks;
 mod meshui;
 mod minipv;
 mod multi;
@@ -1017,11 +1017,11 @@ impl Rig2d {
                 )
             );
             let want = self.x.phys_on && !posing;
-            if crate::rig::phys::enabled() != want {
-                crate::rig::phys::set_enabled(want);
+            if crate::gfx::rig2d::rig::phys::enabled() != want {
+                crate::gfx::rig2d::rig::phys::set_enabled(want);
                 self.dirty = true;
             }
-            crate::rig::phys::set_pose_test(if self.pose_t() < 0.0 { self.wp_bone.map(|b| (b, self.x.wp_bend)) } else { None });
+            crate::gfx::rig2d::rig::phys::set_pose_test(if self.pose_t() < 0.0 { self.wp_bone.map(|b| (b, self.x.wp_bend)) } else { None });
         }
         if let Some(b) = Some(self.sel_items().1).filter(|b| !b.is_empty()) {
             self.qa.last_bones = b;
@@ -2092,7 +2092,7 @@ impl RigSnap {
                 gp,
                 &self.json,
                 &|id| self.layers.iter().find(|l| l.0 == id).map(|(_, t)| (t.w, t.h, gp.read_tex(t, 4))),
-                &|i| self.masks.get(i).map(|t| crate::doc::LoadedMask { w: t.w, h: t.h, a: gp.read_tex(t, 1) }),
+                &|i| self.masks.get(i).map(|t| crate::gfx::rig2d::doc::LoadedMask { w: t.w, h: t.h, a: gp.read_tex(t, 1) }),
             )?;
             *g = Some((d, Compositor::new(gp)));
         }
@@ -2292,11 +2292,11 @@ impl Tab for Rig2d {
                     }
                 }
             }
-            crate::model::ImpNode::Layer {
+            crate::gfx::rig2d::model::ImpNode::Layer {
                 name: name.into(),
                 opacity: 1.0,
                 hidden: false,
-                blend: crate::model::Blend::Normal,
+                blend: crate::gfx::rig2d::model::Blend::Normal,
                 x,
                 y,
                 w,
@@ -2312,7 +2312,7 @@ impl Tab for Rig2d {
             layer("Arm", 100, 290, 70, 190, [190, 90, 44], false),
             layer("Head", 166, 90, 180, 190, [238, 196, 160], true),
         ];
-        let imp = crate::model::ImpDoc { rig: None, width: 512, height: 720, nodes, notes: vec![] };
+        let imp = crate::gfx::rig2d::model::ImpDoc { rig: None, width: 512, height: 720, nodes, notes: vec![] };
         let doc = Doc::from_import(&self.gpu, imp);
         self.undo.clear();
         self.undo.push(doc.snapshot());

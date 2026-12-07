@@ -1,5 +1,5 @@
 use super::{selection::top_level, *};
-use crate::{rig::scene::Attach, theme};
+use crate::{gfx::rig2d::rig::scene::Attach, theme};
 
 pub const ATTACH_TIP: &str = "Pinned fixes the whole layer (or group) rigidly to one bone: it moves, rotates and scales with the bone like a sprite parented to a bone in Spine / Moho. No mesh deformation, no weights; the layer keeps its current position on screen and you can still move / key it relative to the bone.\nBIND (Mesh & skin) is different: automatic-weight skinning, the mesh bends between several bones.";
 pub const BIND_TIP: &str = "Skinned = auto-weight skinning: every point follows its nearest bones, so the layer bends (arms, tails, hair). Use Pinned instead to move a whole layer rigidly with one bone.";
@@ -9,7 +9,7 @@ impl Rig2d {
         self.doc
             .as_ref()
             .and_then(|d| d.bones.iter().find(|b| b.id == id))
-            .map_or("?".into(), |b| crate::rig::display_name(&b.name).to_string())
+            .map_or("?".into(), |b| crate::gfx::rig2d::rig::display_name(&b.name).to_string())
     }
     pub(super) fn attach_nodes(&mut self, nodes: &[Id], to: Option<Attach>) {
         let Some(doc) = self.doc.as_mut() else { return };
@@ -76,7 +76,7 @@ impl Rig2d {
         let names: Vec<String> = set
             .iter()
             .filter_map(|b| doc.bones.iter().find(|x| x.id == *b))
-            .map(|b| crate::rig::display_name(&b.name).to_string())
+            .map(|b| crate::gfx::rig2d::rig::display_name(&b.name).to_string())
             .collect();
         self.bind_set = set.iter().copied().collect();
         self.status = crate::pl(format!(

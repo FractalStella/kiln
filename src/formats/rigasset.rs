@@ -1,4 +1,4 @@
-use crate::{doc::Doc, export, gpu::Compositor};
+use crate::{export, gfx::rig2d::doc::Doc, gpu::Compositor};
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;

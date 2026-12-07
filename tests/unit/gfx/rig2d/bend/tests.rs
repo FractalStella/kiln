@@ -80,8 +80,8 @@ fn keyed_insertion_and_serde() {
     let mut b = straight();
     b.id = 3;
     let mut a = Anim::new(1, "a");
-    crate::rig::set_key(a.params.entry(key(3, "insertion")).or_default(), 0.0, 50.0);
-    crate::rig::set_key(a.params.entry(key(3, "insertion")).or_default(), 2.0, 250.0);
+    crate::gfx::rig2d::rig::set_key(a.params.entry(key(3, "insertion")).or_default(), 0.0, 50.0);
+    crate::gfx::rig2d::rig::set_key(a.params.entry(key(3, "insertion")).or_default(), 2.0, 250.0);
     assert!((b.state(Some(&a), 1.0).insertion - 150.0).abs() < 1e-3);
     let s = serde_json::to_string(&b).unwrap();
     assert_eq!(serde_json::from_str::<Bend>(&s).unwrap(), b);
@@ -101,9 +101,7 @@ fn portal_pushes_body_only_when_inserted() {
     let o = b.body_offset(&c, &st2, q, 0.0);
     assert!(o[1] > 1.0, "{o:?}");
     let poly = b.hide_polygon().unwrap();
-    assert!(
-        crate::tabs::rig2d::masks::point_in_poly(&poly, [200.0, 5.0]) && !crate::tabs::rig2d::masks::point_in_poly(&poly, [100.0, 5.0])
-    );
+    assert!(crate::gfx::rig2d::masks::point_in_poly(&poly, [200.0, 5.0]) && !crate::gfx::rig2d::masks::point_in_poly(&poly, [100.0, 5.0]));
 }
 #[test]
 fn axis_fit() {

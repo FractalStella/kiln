@@ -52,7 +52,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Undo has two kinds: a tab with `shell_undo() == true` uses the shell's snapshots (`undo_entries` / `undo_restore`); the others keep their own history and answer `undo_step`.
 - The engine (`src/modules/engine.rs`, `src/modules/engine/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
 - Adding a module touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
-- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`); the 2D rig runtime (`crate::doc`, `crate::model`, `crate::rig`) lives in `modules/rig2d/`.
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
 
 | `src/` folder | Holds |
 |---|---|
@@ -201,7 +201,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
-`lerp` x7 (`texmix`, `particles`, `rig2d/liquid2`, `engine/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
+`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `engine/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
 
 ## Order
 1. `util` helpers (small, proves the pattern).

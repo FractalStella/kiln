@@ -1,5 +1,5 @@
+use crate::gfx::rig2d::rig::{Aff, IDENT, Pose, V2, apply, inv, mul};
 use crate::gpu::procs::{MAX_MASKS, MAX_PTS, MaskShape};
-use crate::rig::{Aff, IDENT, Pose, V2, apply, inv, mul};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -190,5 +190,5 @@ pub fn point_in_poly(pts: &[V2], p: V2) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/masks/tests.rs"]
+#[path = "../../../tests/unit/gfx/rig2d/masks/tests.rs"]
 mod tests;

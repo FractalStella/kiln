@@ -420,5 +420,5 @@ pub fn delaunay(pts: &[[f64; 2]]) -> Vec<[u32; 3]> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/unit/rig/meshgen/tests.rs"]
+#[path = "../../../../tests/unit/gfx/rig2d/rig/meshgen/tests.rs"]
 mod tests;

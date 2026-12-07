@@ -1,4 +1,4 @@
-use crate::rig::{Aff, Anim, Pose, V2, apply, inv, sample_keys};
+use crate::gfx::rig2d::rig::{Aff, Anim, Pose, V2, apply, inv, sample_keys};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
@@ -230,10 +230,10 @@ impl Bend {
         let ins = get(key(self.id, "insertion"), self.insertion) + self.pulse_amp * (std::f32::consts::TAU * self.pulse_hz * t).sin();
         State { path, insertion: ins, bulge: get(key(self.id, "swell"), self.bulge) }
     }
-    pub fn affects_object(&self, doc: &crate::doc::Doc, id: usize) -> bool {
+    pub fn affects_object(&self, doc: &crate::gfx::rig2d::doc::Doc, id: usize) -> bool {
         self.enabled && in_subtree(doc, id, self.target)
     }
-    pub fn affects_body(&self, doc: &crate::doc::Doc, id: usize) -> bool {
+    pub fn affects_body(&self, doc: &crate::gfx::rig2d::doc::Doc, id: usize) -> bool {
         self.enabled
             && self
                 .portal
@@ -335,7 +335,7 @@ impl Bend {
         }
         Some((p.lc, unit(p.ln).unwrap_or([0.0, 1.0])))
     }
-    fn anchor_skin(&self, doc: &crate::doc::Doc) -> Vec<usize> {
+    fn anchor_skin(&self, doc: &crate::gfx::rig2d::doc::Doc) -> Vec<usize> {
         let Some(p) = self.portal.as_ref() else { return vec![] };
         if p.anchor_bone.is_some() {
             return vec![];
@@ -351,7 +351,7 @@ impl Bend {
         }
         ids
     }
-    pub fn hole_in(&self, doc: Option<&crate::doc::Doc>, pose: &Pose) -> Option<(V2, V2)> {
+    pub fn hole_in(&self, doc: Option<&crate::gfx::rig2d::doc::Doc>, pose: &Pose) -> Option<(V2, V2)> {
         if let (Some(d), Some(p)) = (doc, self.portal.as_ref()) {
             let ids = self.anchor_skin(d);
             if !ids.is_empty() {
@@ -366,7 +366,7 @@ impl Bend {
         }
         self.hole(pose)
     }
-    pub fn set_hole_in(&mut self, doc: Option<&crate::doc::Doc>, pose: &Pose, c: V2, n: V2) {
+    pub fn set_hole_in(&mut self, doc: Option<&crate::gfx::rig2d::doc::Doc>, pose: &Pose, c: V2, n: V2) {
         if let Some(d) = doc {
             let ids = self.anchor_skin(d);
             if let (false, Some(a)) = (ids.is_empty(), self.portal.as_ref().and_then(|p| p.anchor)) {
@@ -393,7 +393,7 @@ impl Bend {
         }
         self.set_hole(pose, c, n)
     }
-    pub fn reattach(&mut self, doc: Option<&crate::doc::Doc>, pose: &Pose, node: Option<usize>, bone: Option<u32>) {
+    pub fn reattach(&mut self, doc: Option<&crate::gfx::rig2d::doc::Doc>, pose: &Pose, node: Option<usize>, bone: Option<u32>) {
         let Some((c, n)) = self.hole_in(doc, pose) else { return };
         if let Some(p) = self.portal.as_mut() {
             p.anchor = node;
@@ -402,11 +402,11 @@ impl Bend {
         self.set_hole_in(doc, pose, c, n);
     }
     pub fn anchor_matrix(&self, pose: &Pose) -> Aff {
-        let Some(p) = self.portal.as_ref() else { return crate::rig::IDENT };
+        let Some(p) = self.portal.as_ref() else { return crate::gfx::rig2d::rig::IDENT };
         if let Some(b) = p.anchor_bone.and_then(|b| pose.bones.get(&b)) {
             return b.world;
         }
-        p.anchor.and_then(|a| pose.nodes.get(a)).map_or(crate::rig::IDENT, |n| n.world)
+        p.anchor.and_then(|a| pose.nodes.get(a)).map_or(crate::gfx::rig2d::rig::IDENT, |n| n.world)
     }
     pub fn set_hole(&mut self, pose: &Pose, c: V2, n: V2) {
         let m = self.anchor_matrix(pose);
@@ -418,7 +418,7 @@ impl Bend {
             p.rot = (-n[0]).atan2(n[1]).to_degrees();
         }
     }
-    fn axis(&self, doc: Option<&crate::doc::Doc>, pose: &Pose) -> Option<(V2, V2)> {
+    fn axis(&self, doc: Option<&crate::gfx::rig2d::doc::Doc>, pose: &Pose) -> Option<(V2, V2)> {
         let m = pose.nodes.get(self.target)?.world;
         let (st, sp) = if self.flip { (self.s1, self.s0) } else { (self.s0, self.s1) };
         let loc = |s: f32| [self.lo[0] + self.ld[0] * s, self.lo[1] + self.ld[1] * s];
@@ -455,11 +455,11 @@ impl Bend {
         let (b, t) = self.axis(None, pose)?;
         self.live_from(None, pose, b, t)
     }
-    pub fn live_in(&self, doc: &crate::doc::Doc, pose: &Pose) -> Option<Live> {
+    pub fn live_in(&self, doc: &crate::gfx::rig2d::doc::Doc, pose: &Pose) -> Option<Live> {
         let (b, t) = self.axis(Some(doc), pose)?;
         self.live_from(Some(doc), pose, b, t)
     }
-    fn live_from(&self, doc: Option<&crate::doc::Doc>, pose: &Pose, base: V2, tip: V2) -> Option<Live> {
+    fn live_from(&self, doc: Option<&crate::gfx::rig2d::doc::Doc>, pose: &Pose, base: V2, tip: V2) -> Option<Live> {
         let len = (tip[0] - base[0]).hypot(tip[1] - base[1]);
         let e = unit([tip[0] - base[0], tip[1] - base[1]])?;
         let (c, n) = self.hole_in(doc, pose)?;
@@ -517,7 +517,7 @@ impl Bend {
         [dx / r * radial + lv.n[0] * p.dimple * f, dy / r * radial + lv.n[1] * p.dimple * f]
     }
 }
-pub fn in_subtree(doc: &crate::doc::Doc, mut id: usize, root: usize) -> bool {
+pub fn in_subtree(doc: &crate::gfx::rig2d::doc::Doc, mut id: usize, root: usize) -> bool {
     let mut guard = 0;
     loop {
         if id == root {
@@ -555,5 +555,5 @@ pub fn fit_axis(verts: &[V2]) -> (V2, V2, f32, f32) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/bend/tests.rs"]
+#[path = "../../../tests/unit/gfx/rig2d/bend/tests.rs"]
 mod tests;
