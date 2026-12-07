@@ -84,8 +84,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | Program | Version | Licence | What it is | What Kiln uses it for | From | Checked |
 |---|---|---|---|---|---|---|
 | Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases | SHA256 from GitHub |
-| Export templates, Kiln build | 4.7 (zip from 0.30.0) | MIT | per-platform game player | exporting games (Linux, Windows; moving to kiln-releases, all platforms: docs/refactor.md) | kiln.genofrac.com/downloads | SHA256 in code |
-| Export templates, Godot official | 4.7 | MIT | per-platform game player, plain Godot | web and Android exports (to be removed: docs/refactor.md) | GitHub godot-builds | no |
+| Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (two downloads: Linux, Windows and slim 2D; web and Android) | exporting games | kiln-releases | SHA256 from GitHub |
 | C# pack | 0.30.0 (Godot 4.7 .NET) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
 | Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | version only |
 | .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | version only |
@@ -107,3 +106,12 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | Java, keytool | GPLv2 with Classpath exception (OpenJDK) | Java runtime and key tool | Android export, signing keys |
 | openssl | Apache-2.0 | crypto toolkit | a certificate for the self-hosted server (to be deleted: docs/refactor.md) |
 | pyright, typescript-language-server, gopls | MIT, MIT, BSD-3-Clause | language servers | Python, TypeScript and Go editing help |
+
+### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)
+
+| Program | Licence | What it is | What it builds |
+|---|---|---|---|
+| SCons | MIT | Godot's build tool | the engine and the export templates |
+| llvm-mingw | Apache-2.0 with LLVM exception, mingw-w64 (ZPL and others) | Windows cross-compiler | Kiln, the engine and the templates for Windows |
+| Emscripten | MIT / University of Illinois NCSA | C++ to WebAssembly compiler | the web export templates (its small JavaScript runtime is inside them) |
+| Android SDK, Java 17 | Android SDK License Agreement; OpenJDK GPLv2 with Classpath exception | Android build tools (Gradle) | the Android export templates (Godot's Android library, with AndroidX under Apache-2.0) |

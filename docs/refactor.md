@@ -11,15 +11,8 @@ src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge
 md5 only makes short ids and names in Forge (src/modules/engine/project/merge.rs, engine/assets/parts.rs, engine/project/web.rs, engine/core/studio.rs). sha2 is already a dependency (download checks) and does the same job, so use it there and drop md5. Existing files keep their ids; only new ones look different.
 Lines to remove when done: Cargo.toml `md5` (and its place in the `m-engine` feature list); docs/dependencies.md the `md5` row.
 
-## Kiln's own export templates for every platform
-Export templates are the per-platform "player" Forge packs with a game when exporting. Kiln builds its own from the patched engine (tools/build_templates.sh, tools/slim_templates.sh) so exported games run on the same engine as in Forge, but today only for Linux (release, debug, slim 2D) and optionally Windows. Web and Android exports fall back to Godot's official templates (plain Godot, about 1 GB, not checksummed), and Kiln's zip is built and uploaded by hand to kiln.genofrac.com/downloads (still 0.30.0).
-- Build Kiln templates for every platform Forge exports: Linux, Windows, web (needs Emscripten) and Android (needs the Android SDK), plus the slim 2D variants.
-- release.sh builds them when engine/patches changed (like the engines) and uploads them to kiln-releases; Forge finds them there like the engine (src/modules/engine/host/engine_dl.rs), checked against GitHub's SHA256.
-- Remove the official templates fallback (the godot-builds URL in src/modules/engine/project/export.rs ~131) and the hand-uploaded zip (KILN_TEMPLATES_URL and KILN_TEMPLATES_SHA256 in export.rs ~178; the file on kiln.genofrac.com/downloads).
-Lines to remove or change when done: docs/dependencies.md the two "Export templates" rows become one row "Export templates, Kiln build | kiln-releases | SHA256 from GitHub | exporting games".
-
 ## Pin and checksum every download
-Every program Kiln downloads must be one pinned version checked against its SHA256 before use. Not yet: Roslyn language server and the .NET SDK (version only), butler ("latest"), ffmpeg on Windows (BtbN "latest" GPL: switch to one pinned, dated LGPL build; src/platform/ffmpeg.rs WIN_ZIP). steamcmd cannot be pinned (Valve only publishes the latest; it updates itself): note that in the UI or docs. The official Godot templates are removed by the templates task.
+Every program Kiln downloads must be one pinned version checked against its SHA256 before use. Not yet: Roslyn language server and the .NET SDK (version only), butler ("latest"), ffmpeg on Windows (BtbN "latest" GPL: switch to one pinned, dated LGPL build; src/platform/ffmpeg.rs WIN_ZIP). steamcmd cannot be pinned (Valve only publishes the latest; it updates itself): note that in the UI or docs.
 Lines to change when done: docs/dependencies.md, the "Checked" column of each row.
 
 ## Build and publish the C# pack with each release

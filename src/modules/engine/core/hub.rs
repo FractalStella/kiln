@@ -2224,23 +2224,17 @@ impl Engine {
                                             .size(12.0),
                                         );
                                         let mut pick = None;
-                                        let desktop = v.as_deref() == Some(super::export::KILN_TEMPLATES_VERSION);
-                                        if desktop
-                                            && !ok
-                                            && !busy
-                                            && crate::theme::btn(ui, "Download for Linux and Windows (138 MB)").clicked()
-                                        {
-                                            pick = Some(false);
+                                        for pack in [super::export::Pack::Desktop, super::export::Pack::WebAndroid] {
+                                            let have = v.as_deref().is_some_and(|v| super::export::has_pack(v, pack));
+                                            if v.is_some()
+                                                && !have
+                                                && !busy
+                                                && crate::theme::btn(ui, &format!("Download for {}", pack.what())).clicked()
+                                            {
+                                                pick = Some(pack);
+                                            }
                                         }
-                                        let full = v.as_deref().is_some_and(super::export::has_all_templates);
-                                        if v.is_some()
-                                            && !full
-                                            && !busy
-                                            && crate::theme::btn(ui, "All templates, with web and Android (1 GB)").clicked()
-                                        {
-                                            pick = Some(true);
-                                        }
-                                        if let Some(all) = pick {
+                                        if let Some(pack) = pick {
                                             let (tx, rx) = mpsc::channel();
                                             hs.job = Some(rx);
                                             hs.log.clear();
@@ -2251,14 +2245,9 @@ impl Engine {
                                                     let _ = tx.send(l);
                                                     ctx2.request_repaint();
                                                 };
-                                                let done = if all {
-                                                    super::export::install_templates(&log)
-                                                } else {
-                                                    super::export::install_kiln_templates(&log, &|_| {})
-                                                };
-                                                match done {
+                                                match super::export::install_pack(pack, &log, &|_| {}) {
                                                     Ok(m) => log(format!("DONE {m}")),
-                                                    Err(e) => log(format!("FAILED {e}")),
+                                                    Err(e) => log(format!("FAILED {e:#}")),
                                                 }
                                             });
                                         }

@@ -681,11 +681,15 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             signing_ui(ui, proj, &mut ed, sel, &game);
             super::android_setup::panel(ui);
         }
-        if p.platform == "Linux" || p.platform == "Linux/X11" {
-            let slim =
-                crate::shell::data_dir(false).map(|d| d.join("engine").join("templates").join("slim").join("linux_release_2d.x86_64"));
+        let slim_file = match p.platform.as_str() {
+            "Linux" | "Linux/X11" => Some("linux_release_2d.x86_64"),
+            "Windows Desktop" => Some("windows_release_2d_x86_64.exe"),
+            _ => None,
+        };
+        if let Some(file) = slim_file {
+            let slim = crate::shell::data_dir(false).map(|d| d.join("engine").join("templates").join("slim").join(file));
             if let Some(slim) = slim.filter(|s| s.is_file()) {
-                let using = opt(&p, "custom_template/release").is_some_and(|v| v.contains("linux_release_2d"));
+                let using = opt(&p, "custom_template/release").is_some_and(|v| v.contains(file));
                 let mut on = using;
                 if crate::forge_ui::toggle(
                     ui,

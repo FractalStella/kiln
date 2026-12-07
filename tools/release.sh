@@ -4,16 +4,17 @@
 #
 # Usage (from master, with everything committed):
 #   tools/release.sh 0.32.0 "What changed, written for users"
-#   tools/release.sh 0.32.0 "What changed" --engine      also rebuild both engines
-#   tools/release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines
-#   Without a flag, the engines are rebuilt only if engine/patches changed since the last tag.
+#   tools/release.sh 0.32.0 "What changed" --engine      also rebuild both engines and the export templates
+#   tools/release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines and templates
+#   Without a flag, the engines and templates are rebuilt only if engine/patches changed since the last tag.
 #   The notes become the tag message and the text of the GitHub release.
 #
 # What it does:
 #   1. Checks: version is X.Y.Z, no uncommitted changes, the tag is new, gh is signed in.
 #   2. Writes the version into Cargo.toml and Cargo.lock.
 #   3. Builds into dist/: kiln-linux-x86_64, kiln-windows-x86_64.exe, kiln-setup-windows-x86_64.exe,
-#      kiln-blender-scripts.zip, the engine archives when needed, and SHA256SUMS.txt.
+#      kiln-blender-scripts.zip, the engine archives and the export templates when needed (kiln-templates-desktop.zip:
+#      Linux, Windows and the slim 2D players; kiln-templates-web-android.zip), and SHA256SUMS.txt.
 #   4. Lists the files and asks "Commit, tag, push and publish?".
 #      y: commits "Version X.Y.Z", tags vX.Y.Z, pushes both, uploads to a draft release,
 #         checks every upload against GitHub's checksum, then publishes it as latest.
@@ -22,14 +23,15 @@
 # Needs:
 #   gh signed in (gh auth login) with write access to kiln-releases.
 #   llvm-mingw for the Windows build (~/Projects/base/toolchains/llvm-mingw-*, or set LLVM_MINGW).
-#   For engine builds: scons and the Godot build libraries (see tools/build_engine_linux.sh).
+#   For engine builds: scons and the Godot build libraries (see tools/build_engine_linux.sh); for the templates also
+#   Emscripten (emcc on PATH) and the Android SDK (ANDROID_HOME) with Java 17 (see tools/build_templates.sh).
 #
 # After it, by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal) and, when
 # needed, the C# pack (tools/package_csharp.sh, needs ../godot-mono-src).
 #
 # Must keep: every release carries kiln-blender-scripts.zip under that exact name (the updater and the Windows setup
-# download it by name). Kiln looks for the engine in the last 12 kiln-releases releases, so rebuild the engines
-# (--engine) at least every 12 releases.
+# download it by name). Kiln looks for the engine and the templates in the last 12 kiln-releases releases, so rebuild
+# them (--engine) at least every 12 releases.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -89,7 +91,8 @@ grep -q "^version = \"$version\"" Cargo.toml || { echo "Could not set the versio
 
 mkdir -p dist
 rm -f dist/kiln-linux-x86_64 dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe \
-      dist/kiln-blender-scripts.zip dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/SHA256SUMS.txt
+      dist/kiln-blender-scripts.zip dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz \
+      dist/kiln-templates-desktop.zip dist/kiln-templates-web-android.zip dist/SHA256SUMS.txt
 
 echo "== Linux"
 nice -n 19 cargo build --profile dist
@@ -106,7 +109,13 @@ if [ "$engine" = yes ]; then
     echo "== Engine, Windows"
     TC="${LLVM_MINGW:-$(ls -d "$HOME"/Projects/base/toolchains/llvm-mingw-*/ | tail -1)}"
     PATH="$TC/bin:$PATH" SCONS_ARGS="use_mingw=yes use_llvm=yes ${SCONS_ARGS:-}" tools/build_engine_windows.sh
-    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz)
+    echo "== Export templates, every platform"
+    PATH="$TC/bin:$PATH" KILN_WINDOWS_ARGS="use_llvm=yes" tools/build_templates.sh
+    # Two downloads, so a desktop-only game does not fetch the web and Android players. Forge finds them by these names.
+    (cd dist/templates && v=$(ls -d */ | grep -v '^slim/$' | tr -d /) && [ "$(echo "$v" | wc -l)" = 1 ] \
+        && zip -q -r ../kiln-templates-desktop.zip "$v/version.txt" "$v"/linux_* "$v"/windows_* slim \
+        && zip -q -r ../kiln-templates-web-android.zip "$v/version.txt" "$v"/web_* "$v"/android_*)
+    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/kiln-templates-desktop.zip dist/kiln-templates-web-android.zip)
 fi
 
 for f in "${files[@]}"; do [ -s "$f" ] || { echo "Missing or empty: $f"; false; }; done

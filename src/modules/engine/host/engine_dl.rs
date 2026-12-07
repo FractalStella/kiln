@@ -64,10 +64,8 @@ pub(super) fn find_asset(list: &Value, name: &str) -> Option<(String, String, u6
     None
 }
 
-pub(super) fn check_blocking() -> anyhow::Result<()> {
-    let Some(name) = asset_name() else {
-        return Err(anyhow::anyhow!("The engine is not built for this computer yet. Kiln's other tools work without it."));
-    };
+/// The newest kiln-releases release that has the file `name`: (version, url, size, SHA256 from GitHub). Export templates use it too.
+pub(super) fn release_asset(name: &str) -> anyhow::Result<Option<(String, String, u64, Option<String>)>> {
     let list: Value = ureq::get(releases_url())
         .header("User-Agent", "kiln-engine")
         .header("Accept", "application/vnd.github+json")
@@ -75,7 +73,14 @@ pub(super) fn check_blocking() -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("Could not reach the download page: {e}"))?
         .body_mut()
         .read_json()?;
-    let (ver, url, size, digest) = find_asset(&list, name).context("No release has the engine yet.")?;
+    Ok(find_asset(&list, name))
+}
+
+pub(super) fn check_blocking() -> anyhow::Result<()> {
+    let Some(name) = asset_name() else {
+        return Err(anyhow::anyhow!("The engine is not built for this computer yet. Kiln's other tools work without it."));
+    };
+    let (ver, url, size, digest) = release_asset(name)?.context("No release has the engine yet.")?;
     if let Ok(mut g) = FOUND.lock() {
         *g = Some((ver.clone(), url, digest));
     }
