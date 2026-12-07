@@ -11,8 +11,10 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | arboard | 3.7 | MIT/Apache-2.0 | clipboard access | system clipboard (text and pictures) |
 | argon2 | 0.5 | MIT/Apache-2.0 | password hashing | password hashing in the self-hosted server (to be deleted, see docs/refactor.md) |
 | brotli | 8.0 | BSD-3-Clause and MIT | Brotli compression | compresses web exports |
+| base64 | 0.22 | MIT/Apache-2.0 | base64 encoding | base64 in Story, Forge's clipboard, Model's glTF import, Mind, Music, Present |
 | bytemuck | 1.25 | Zlib/Apache-2.0/MIT | safe casting of plain data | turns data into GPU buffers |
 | color_quant | 2.0 | MIT | colour palette reduction (NeuQuant) | reduces colours for GIF export |
+| crc32fast | 1.5 | MIT/Apache-2.0 | CRC32 checksums | checksums in the PNG/APNG writers and Present's export |
 | cpal | 0.18 | Apache-2.0 | cross-platform audio input/output | audio playback and recording |
 | eframe | 0.37 | MIT/Apache-2.0 | window and app framework for egui | the app window and main loop |
 | egui | 0.37 | MIT/Apache-2.0 | immediate-mode UI toolkit | the whole UI |
