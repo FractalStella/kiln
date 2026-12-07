@@ -80,3 +80,6 @@ Games can still run inside Kiln (the old in-process fallback, `KILN_GAME_INPROC=
 
 ## One path per module
 `src/lib.rs` re-exports moved modules under their old names (`crate::theme` and `crate::ui::theme` are the same). Remove the old names so every module has one path.
+
+## One glTF writer
+`modules/scene3d/glb.rs` and `formats/export.rs` (with `formats/export/gltf.rs`) each build glTF/GLB files with their own `Bin` buffer (data, views, accessors). Keep one writer in `formats/` and have Model call it. Check first whether the `gltf-json` crate (MIT/Apache) can replace the hand-built JSON.

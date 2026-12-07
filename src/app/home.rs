@@ -199,7 +199,7 @@ impl Home {
                 return tex.clone();
             }
         }
-        let tex = std::fs::read(&path).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| {
+        let tex = std::fs::read(&path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| {
             crate::ui::texture::upload(
                 ctx,
                 format!("thumb_{}", path.display()),

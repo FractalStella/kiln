@@ -1,7 +1,7 @@
 use super::library;
 use super::{Tab, TabCtx};
 use crate::theme;
-use crate::{doc::*, export, gpu::*, import, model::*, project, rig::*, texgen::animenc::Format};
+use crate::{doc::*, export, gpu::*, import, model::*, rig::*, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use std::{
@@ -37,6 +37,7 @@ mod multi;
 mod opacity;
 mod qa;
 mod qol;
+pub mod save;
 mod scene_tracks;
 pub mod scene_ui;
 mod selection;
@@ -2196,13 +2197,13 @@ impl Tab for Rig2d {
         self.doc.as_ref().and_then(|d| d.ext.export_to.as_ref()).is_some_and(|t| t.on_save)
     }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        self.doc.as_ref().map(|d| project::entries(cx.gpu, d)).unwrap_or_default()
+        self.doc.as_ref().map(|d| save::entries(cx.gpu, d)).unwrap_or_default()
     }
     fn load_entries(&mut self, e: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         if !e.contains_key("doc.json") {
             return;
         }
-        match project::from_entries(cx.gpu, e) {
+        match save::from_entries(cx.gpu, e) {
             Ok(doc) => {
                 self.multi.undo_rev += 1;
                 self.undo.clear();

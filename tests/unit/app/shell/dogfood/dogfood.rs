@@ -67,7 +67,7 @@ impl Img {
         }
     }
     fn png(&self) -> Vec<u8> {
-        crate::project::png(self.w, self.h, &self.px, image::ExtendedColorType::Rgba8).unwrap()
+        crate::imgfmt::png(self.w, self.h, &self.px, image::ExtendedColorType::Rgba8).unwrap()
     }
 }
 
@@ -441,7 +441,7 @@ fn dogfood_keeper() {
                     }
                 }
             }
-            fe.push((format!("g/{:04X}.png", ch as u32), crate::project::png(512, 512, &m, image::ExtendedColorType::L8).unwrap()));
+            fe.push((format!("g/{:04X}.png", ch as u32), crate::imgfmt::png(512, 512, &m, image::ExtendedColorType::L8).unwrap()));
         }
         r.load("font", &fe);
         r.frames("font", 1);
@@ -620,7 +620,7 @@ fn dogfood_ember() {
     let (floor_tex, floor_px) = tex("cobble", "Stone floor");
     let (wall_tex, wall_px) = tex("brick", "Brick wall");
     report.push(format!("texture: generated cobble + brick ({} + {} bytes)", floor_px.len(), wall_px.len()));
-    put(&root, "assets/textures/cobble.png", &crate::project::png(256, 256, &floor_px, image::ExtendedColorType::Rgba8).unwrap());
+    put(&root, "assets/textures/cobble.png", &crate::imgfmt::png(256, 256, &floor_px, image::ExtendedColorType::Rgba8).unwrap());
 
     let mut scene = BuildScene::default();
     scene.name = "ember_arena".into();

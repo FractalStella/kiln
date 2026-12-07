@@ -316,7 +316,7 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> Res
 fn write_blank_like(path: &Path) -> Result<usize, String> {
     let (w, h) = image::image_dimensions(path).map_err(|e| e.to_string())?;
     let empty = vec![0u8; w as usize * h as usize * 4];
-    let bytes = crate::project::png(w, h, &empty, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+    let bytes = crate::imgfmt::png(w, h, &empty, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
     crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(|e| e.to_string())
 }
 
@@ -338,7 +338,7 @@ pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> Result<
     let target =
         (1..1000).map(|n| folder.join(format!("{stem}_{n}.{ext}"))).find(|p| !p.exists()).ok_or("too many files of this kind already")?;
     if ext == "png" {
-        let blank = crate::project::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+        let blank = crate::imgfmt::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
         std::fs::write(&target, blank).map_err(|e| e.to_string())?;
     } else {
         let entries = vec![("manifest.json".to_string(), crate::project::manifest())];

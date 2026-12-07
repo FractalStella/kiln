@@ -16,7 +16,7 @@ fn deck() -> (Deck, Media) {
     a.set_ends([200.0, 900.0], [800.0, 700.0]);
     s.objs.push(a);
     let png =
-        crate::project::png(2, 2, &[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255], image::ExtendedColorType::Rgba8)
+        crate::imgfmt::png(2, 2, &[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255], image::ExtendedColorType::Rgba8)
             .unwrap();
     let mut m = Media::new();
     m.insert("p1".into(), png);

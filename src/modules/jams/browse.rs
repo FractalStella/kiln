@@ -200,7 +200,7 @@ impl Browse {
                 }
                 let Some(l) = self.cache.list.iter().find(|l| l.url == *url) else { continue };
                 if let Some(png) = std::fs::read(dir.join(format!("{}.png", l.id))).ok() {
-                    if let Some((w, h, px)) = crate::project::decode_rgba(&png) {
+                    if let Some((w, h, px)) = crate::imgfmt::decode_rgba(&png) {
                         self.thumbs.insert(url.clone(), Img { png: Arc::new(png), rgba: Arc::new(px), w, h, tex: None });
                     }
                 }
@@ -303,7 +303,7 @@ impl Browse {
                             let r = im.to_rgba8();
                             let (w, h) = (r.width(), r.height());
                             let px = r.into_raw();
-                            let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
+                            let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
                             if let Some(dir) = store().map(|d| d.join("browse_img")) {
                                 let _ = std::fs::create_dir_all(&dir);
                                 let _ = std::fs::write(dir.join(format!("{id}.png")), &png);

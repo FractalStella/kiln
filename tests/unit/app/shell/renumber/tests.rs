@@ -1,7 +1,7 @@
 use super::*;
 
 fn picture(pixel: u8) -> Vec<u8> {
-    project::png(2, 2, &[pixel; 16], image::ExtendedColorType::Rgba8).unwrap()
+    crate::imgfmt::png(2, 2, &[pixel; 16], image::ExtendedColorType::Rgba8).unwrap()
 }
 fn put(all: &mut HashMap<String, Vec<u8>>, name: &str, value: Value) {
     all.insert(name.into(), serde_json::to_vec(&value).unwrap());

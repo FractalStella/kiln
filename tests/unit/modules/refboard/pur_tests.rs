@@ -67,7 +67,7 @@ CREATE TABLE items_notes (text_color TEXT,id INTEGER PRIMARY KEY,fixed_size TEXT
 CREATE TABLE items_drawings (id INTEGER PRIMARY KEY,strokes BLOB);",
     )
     .unwrap();
-    let png = crate::project::png(40, 20, &vec![200u8; 40 * 20 * 4], image::ExtendedColorType::Rgba8).unwrap();
+    let png = crate::imgfmt::png(40, 20, &vec![200u8; 40 * 20 * 4], image::ExtendedColorType::Rgba8).unwrap();
     conn.execute("INSERT INTO images VALUES (0,1,'a.png','a.png','PNG','x',?1,40,20)", [&png]).unwrap();
     let to_centre = variant_transform([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -20.0, -10.0, 1.0]);
     let place = |scale: f64, quarter: bool, x: f64, y: f64| {
@@ -144,6 +144,6 @@ fn the_downloads_board_opens() {
     }
     assert_eq!(board.placed.len(), 26);
     for pic in &board.pictures {
-        assert!(crate::project::decode_rgba(&pic.bytes).is_some());
+        assert!(crate::imgfmt::decode_rgba(&pic.bytes).is_some());
     }
 }

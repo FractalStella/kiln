@@ -147,7 +147,7 @@ impl Pose {
                                 "{}_guides.png",
                                 path.file_stem().map_or_else(|| "pose".into(), |s| s.to_string_lossy().to_string())
                             ));
-                            std::fs::write(&gp, crate::project::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
+                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
                                 .map_err(|e| e.to_string())?;
                             format!(" and the guides to {}", gp.display())
                         } else {
@@ -495,7 +495,7 @@ pub(super) fn picture(sc: &Scene, meshes: &[Arc<Mesh>], w: u32, h: u32) -> Resul
     let (px, _) = render(sc, meshes, w as usize * 2, h as usize * 2, None, 0);
     let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
     let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-    crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+    crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
 }
 
 pub(super) fn hand_to_animate(p: &Prop, clip: &str, keys: &clips::Keys) -> Result<std::path::PathBuf, String> {

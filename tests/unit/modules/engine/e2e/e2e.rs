@@ -293,7 +293,7 @@ fn e2e_new_files_are_imported_before_play() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "ImportGame");
-    std::fs::write(proj.join("icon.png"), crate::project::png(4, 4, &[200u8; 64], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    std::fs::write(proj.join("icon.png"), crate::imgfmt::png(4, 4, &[200u8; 64], image::ExtendedColorType::Rgba8).unwrap()).unwrap();
     assert!(!proj.join("icon.png.import").exists());
     station(&mut h, STAGE);
     click(&mut h, "Play");
@@ -1239,7 +1239,7 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "AssetEdit");
     let art = proj.join("art.png");
-    std::fs::write(&art, crate::project::png(8, 8, &[220u8, 60, 40, 255].repeat(64), image::ExtendedColorType::Rgba8).unwrap()).unwrap();
+    std::fs::write(&art, crate::imgfmt::png(8, 8, &[220u8, 60, 40, 255].repeat(64), image::ExtendedColorType::Rgba8).unwrap()).unwrap();
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     h.state_mut().eng.scan_files();
@@ -1267,7 +1267,7 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
         let host = eng.emb_host.as_mut().unwrap();
         let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
         let doc = serde_json::json!({"w": 16, "h": 16, "layers": [["Layer 1", true]], "ms": [100], "palette": []});
-        let png16 = crate::project::png(16, 16, &[30u8, 200, 90, 255].repeat(256), image::ExtendedColorType::Rgba8).unwrap();
+        let png16 = crate::imgfmt::png(16, 16, &[30u8, 200, 90, 255].repeat(256), image::ExtendedColorType::Rgba8).unwrap();
         let entries: std::collections::HashMap<String, Vec<u8>> =
             [("pixel.json".to_string(), serde_json::to_vec(&doc).unwrap()), ("c/0_0.png".to_string(), png16)].into();
         eng.emb[0].tab.load_entries(&entries, &mut cx);
@@ -3528,7 +3528,7 @@ fn e2e_game_cursor_shape_and_custom_image_reach_kiln() {
     let proj = new_game(&mut h, "2D project", "CursorGame");
     std::fs::write(
         proj.join("cur.png"),
-        crate::project::png(8, 6, &[250u8, 40, 40, 255].repeat(48), image::ExtendedColorType::Rgba8).unwrap(),
+        crate::imgfmt::png(8, 6, &[250u8, 40, 40, 255].repeat(48), image::ExtendedColorType::Rgba8).unwrap(),
     )
     .unwrap();
     std::fs::write(proj.join("main.gd"), "extends Node2D\nfunc _ready():\n\tInput.set_default_cursor_shape(Input.CURSOR_POINTING_HAND)\n\tInput.set_custom_mouse_cursor(load(\"res://cur.png\"), Input.CURSOR_ARROW, Vector2(2, 3))\n").unwrap();
@@ -3584,7 +3584,7 @@ fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
     let dir = new_game(&mut h, "2D project", "FolderMove");
     std::fs::create_dir_all(dir.join("art/sprites")).unwrap();
     std::fs::create_dir_all(dir.join("misc")).unwrap();
-    std::fs::write(dir.join("art/sprites/hero.png"), crate::project::png(4, 4, &[200u8; 64], image::ExtendedColorType::Rgba8).unwrap())
+    std::fs::write(dir.join("art/sprites/hero.png"), crate::imgfmt::png(4, 4, &[200u8; 64], image::ExtendedColorType::Rgba8).unwrap())
         .unwrap();
     std::fs::write(dir.join("scenes/user.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://art/sprites/hero.png\" id=\"1\"]\n\n[node name=\"U\" type=\"Sprite2D\"]\ntexture = ExtResource(\"1\")\n").unwrap();
     station(&mut h, STAGE);
@@ -3789,7 +3789,7 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
     let proj = new_game(&mut h, "2D project", "PickLive");
     std::fs::write(
         proj.join("tex.png"),
-        crate::project::png(64, 64, &[240u8, 60, 60, 255].repeat(64 * 64), image::ExtendedColorType::Rgba8).unwrap(),
+        crate::imgfmt::png(64, 64, &[240u8, 60, 60, 255].repeat(64 * 64), image::ExtendedColorType::Rgba8).unwrap(),
     )
     .unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Texture2D\" path=\"res://tex.png\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\n\n[node name=\"Ball\" type=\"Sprite2D\" parent=\".\"]\nposition = Vector2(200, 150)\ntexture = ExtResource(\"1\")\n").unwrap();
@@ -4032,7 +4032,7 @@ fn e2e_changing_a_picture_updates_the_running_game_without_restarting() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "LiveArt");
-    let png = |rgb: [u8; 3]| crate::project::png(8, 8, &[rgb[0], rgb[1], rgb[2], 255].repeat(64), image::ExtendedColorType::Rgba8).unwrap();
+    let png = |rgb: [u8; 3]| crate::imgfmt::png(8, 8, &[rgb[0], rgb[1], rgb[2], 255].repeat(64), image::ExtendedColorType::Rgba8).unwrap();
     std::fs::write(proj.join("tex.png"), png([250, 10, 10])).unwrap();
     std::fs::write(proj.join("main.gd"), "extends Node2D\nvar n := 0\nvar tex = preload(\"res://tex.png\")\nfunc _process(_d):\n\tn += 1\n\tif n % 20 == 0:\n\t\tvar c = tex.get_image().get_pixel(0, 0)\n\t\tprint(\"PIX \", int(c.r * 255), \" \", int(c.g * 255))\n").unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
@@ -5074,7 +5074,7 @@ fn e2e_changes_to_a_tile_set_file_can_be_undone() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "TileUndoGame");
-    std::fs::write(proj.join("tiles.png"), crate::project::png(32, 32, &[200u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).unwrap())
+    std::fs::write(proj.join("tiles.png"), crate::imgfmt::png(32, 32, &[200u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8).unwrap())
         .unwrap();
     std::fs::write(proj.join("ground.tres"), "[gd_resource type=\"TileSet\" format=3]\n\n[resource]\ntile_size = Vector2i(8, 8)\n")
         .unwrap();
@@ -6150,7 +6150,7 @@ fn e2e_frames_come_from_separate_pictures_and_can_be_reordered() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "FramePics");
-    let png = |rgb: [u8; 3]| crate::project::png(4, 4, &[rgb[0], rgb[1], rgb[2], 255].repeat(16), image::ExtendedColorType::Rgba8).unwrap();
+    let png = |rgb: [u8; 3]| crate::imgfmt::png(4, 4, &[rgb[0], rgb[1], rgb[2], 255].repeat(16), image::ExtendedColorType::Rgba8).unwrap();
     for (name, rgb) in [("a", [255, 0, 0]), ("b", [0, 255, 0]), ("c", [0, 0, 255])] {
         std::fs::write(proj.join(format!("{name}.png")), png(rgb)).unwrap();
     }

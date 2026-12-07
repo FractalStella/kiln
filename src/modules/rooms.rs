@@ -1112,7 +1112,7 @@ impl Rooms {
                         let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2);
                         let big = image::RgbaImage::from_raw(w * 2, h * 2, px).ok_or("render failed")?;
                         let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-                        let b = crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+                        let b = crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
                         std::fs::write(path, b).map_err(|e| e.to_string())?;
                         let extra = if doc.guides_file {
                             let g = guide_png(&doc, w as usize, h as usize);
@@ -1120,7 +1120,7 @@ impl Rooms {
                                 "{}_guides.png",
                                 path.file_stem().map_or_else(|| "room".into(), |s| s.to_string_lossy().to_string())
                             ));
-                            std::fs::write(&gp, crate::project::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
+                            std::fs::write(&gp, crate::imgfmt::png(w, h, &g, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?)
                                 .map_err(|e| e.to_string())?;
                             format!(" and the guides to {}", gp.display())
                         } else {
@@ -1702,7 +1702,7 @@ impl Tab for Rooms {
             let (px, _) = render(&doc, &meshes, w as usize * 2, h as usize * 2);
             let Some(big) = image::RgbaImage::from_raw(w * 2, h * 2, px) else { return vec![] };
             let small = image::imageops::resize(&big, w, h, image::imageops::FilterType::Triangle);
-            crate::project::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default()
+            crate::imgfmt::png(w, h, small.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default()
         })]
     }
     fn id(&self) -> &'static str {

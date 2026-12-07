@@ -60,7 +60,7 @@ impl Images {
     }
     pub fn png(&self, id: u32) -> Option<Vec<u8>> {
         let i = self.get(id)?;
-        crate::project::png(i.w, i.h, &i.rgba, image::ExtendedColorType::Rgba8).ok()
+        crate::imgfmt::png(i.w, i.h, &i.rgba, image::ExtendedColorType::Rgba8).ok()
     }
 }
 
@@ -577,7 +577,7 @@ impl DialogueTab {
         let mut d: Dialogue = serde_json::from_value(v["dialogue"].clone()).map_err(|e| e.to_string())?;
         let mut map = std::collections::HashMap::new();
         for im in v["images"].as_array().cloned().unwrap_or_default() {
-            let Some((w, h, px)) = crate::project::decode_rgba(&unb64(im["png"].as_str().unwrap_or(""))) else { continue };
+            let Some((w, h, px)) = crate::imgfmt::decode_rgba(&unb64(im["png"].as_str().unwrap_or(""))) else { continue };
             map.insert(im["id"].as_u64().unwrap_or(0) as u32, self.images.add(im["name"].as_str().unwrap_or("portrait"), w, h, px));
         }
         for c in &mut d.characters {
@@ -2257,10 +2257,10 @@ impl Tab for DialogueTab {
         let mut images = Images { list: vec![], next: v["next_img"].as_u64().unwrap_or(0) as u32 };
         for im in v["images"].as_array().cloned().unwrap_or_default() {
             let id = im["id"].as_u64().unwrap_or(0) as u32;
-            if !e.get(&format!("img/{id}.png")).is_some_and(|b| crate::project::decode_rgba(b).is_some()) {
+            if !e.get(&format!("img/{id}.png")).is_some_and(|b| crate::imgfmt::decode_rgba(b).is_some()) {
                 crate::project::note_damage(format!("portrait {id}"));
             }
-            if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::project::decode_rgba(b)) {
+            if let Some((w, h, px)) = e.get(&format!("img/{id}.png")).and_then(|b| crate::imgfmt::decode_rgba(b)) {
                 let link = im["shared"].as_u64().map(|s| s as u32).and_then(|s| cx.shared.texture(s).map(|t| (s, t.rev)));
                 images.list.push(Img {
                     id,

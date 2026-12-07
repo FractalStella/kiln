@@ -91,7 +91,7 @@ fn counters_take_the_larger_number() {
 }
 
 fn png(px: &[u8]) -> Vec<u8> {
-    crate::project::png(2, 1, px, image::ExtendedColorType::Rgba8).unwrap()
+    crate::imgfmt::png(2, 1, px, image::ExtendedColorType::Rgba8).unwrap()
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn two_painters_on_one_layer_keep_both_strokes() {
     let mine = png(&[255, 0, 0, 255, 0, 0, 0, 255]);
     let theirs = png(&[0, 0, 0, 255, 0, 0, 255, 255]);
     let (out, r) = merge_file("l.png", Some(&base), &mine, &theirs).unwrap();
-    assert_eq!(crate::project::decode_rgba(&out).unwrap().2, vec![255, 0, 0, 255, 0, 0, 255, 255]);
+    assert_eq!(crate::imgfmt::decode_rgba(&out).unwrap().2, vec![255, 0, 0, 255, 0, 0, 255, 255]);
     assert!(r.both_changed.is_empty());
 }
 

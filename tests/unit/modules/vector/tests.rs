@@ -52,7 +52,7 @@ fn a_curve_split_keeps_its_shape_and_png_export_paints_it() {
     t.fill = Some([255, 0, 0, 255]);
     t.stroke = None;
     t.made(vec2(10.0, 10.0), vec2(30.0, 30.0), false, false);
-    let (w, h, px) = crate::project::decode_rgba(&t.export_png(2.0).unwrap()).unwrap();
+    let (w, h, px) = crate::imgfmt::decode_rgba(&t.export_png(2.0).unwrap()).unwrap();
     assert_eq!((w, h), (80, 80));
     let at = |x: usize, y: usize| &px[(y * 80 + x) * 4..(y * 80 + x) * 4 + 4];
     assert_eq!(at(40, 40), [255, 0, 0, 255]);

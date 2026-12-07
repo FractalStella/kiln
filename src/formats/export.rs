@@ -27,7 +27,7 @@ pub use godot_out::{
 };
 
 fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
-    Ok(crate::util::imgfmt::png_rgba(w, h, rgba)?)
+    Ok(crate::util::imgfmt::png_small(w, h, rgba)?)
 }
 
 struct Bin {

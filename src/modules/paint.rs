@@ -893,7 +893,7 @@ impl Paint {
     }
     fn export_png(&mut self, doc: &Doc, name: &str) {
         let n = format!("{name}.png");
-        match crate::project::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8)
+        match crate::imgfmt::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8)
             .map(|b| super::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
         {
             Ok(_) => {}
@@ -905,7 +905,7 @@ impl Paint {
             self.status = format!("Could not read {}", p.display());
             return;
         };
-        let Some((w, h, d)) = crate::project::decode_rgba(&b) else {
+        let Some((w, h, d)) = crate::imgfmt::decode_rgba(&b) else {
             self.status = "Could not decode image".into();
             return;
         };
@@ -2590,7 +2590,7 @@ impl Tab for Paint {
         let Some(doc) = self.cur.and_then(|id| self.docs.get(&id)) else { return vec![] };
         let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
         vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
-            crate::project::png(w, h, &flat, image::ExtendedColorType::Rgba8).unwrap_or_default()
+            crate::imgfmt::png(w, h, &flat, image::ExtendedColorType::Rgba8).unwrap_or_default()
         })]
     }
     fn id(&self) -> &'static str {

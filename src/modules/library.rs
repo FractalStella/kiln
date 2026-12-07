@@ -383,7 +383,7 @@ impl Library {
             let decoded: Vec<Option<(String, u32, u32, Vec<u8>)>> = imgs
                 .par_iter()
                 .map(|p| {
-                    let r = std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| (stem(p), w, h, px));
+                    let r = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| (stem(p), w, h, px));
                     pr.fetch_add(1, Ordering::Relaxed);
                     r
                 })
@@ -444,7 +444,7 @@ impl Library {
     pub fn keep_export(&mut self, name: &str, ext: &str, bytes: Vec<u8>, replaces: Option<u32>, shared: &mut crate::tabs::Shared) -> u32 {
         self.dirty = true;
         if matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga")
-            && let Some((w, h, px)) = crate::project::decode_rgba(&bytes)
+            && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes)
         {
             if let Some(id) = replaces.filter(|id| shared.texture(*id).is_some()) {
                 shared.update_texture(id, w, h, px);

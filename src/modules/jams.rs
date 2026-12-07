@@ -571,7 +571,7 @@ fn fetch(url: &str) -> Result<Page, String> {
                 let r = im.to_rgba8();
                 let (w, h) = (r.width(), r.height());
                 let px = r.into_raw();
-                let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
+                let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
                 p.banner = Some((w, h, px, png));
             }
         }
@@ -619,7 +619,7 @@ impl Jams {
                 continue;
             }
             if let Some(png) = std::fs::read(dir.join(format!("img/{}.png", j.banner))).ok() {
-                if let Some((w, h, px)) = crate::project::decode_rgba(&png) {
+                if let Some((w, h, px)) = crate::imgfmt::decode_rgba(&png) {
                     self.imgs.insert(j.banner, Img { png: Arc::new(png), rgba: Arc::new(px), w, h, tex: None });
                 }
             }
@@ -1506,7 +1506,7 @@ impl Tab for Jams {
             }
             if let Some((w, h, px)) = e
                 .get(&format!("img/{}.png", j.banner))
-                .and_then(|b| crate::project::decode_rgba(b).map(|d| (d, b.clone())))
+                .and_then(|b| crate::imgfmt::decode_rgba(b).map(|d| (d, b.clone())))
                 .map(|((w, h, px), png)| (w, h, (px, png)))
             {
                 self.doc.next += 1;

@@ -86,7 +86,7 @@ fn save_and_load_round_trip() {
     f.doc.adj.insert('é', [5, -3]);
     f.doc.sets.push("west".into());
     let doc = serde_json::to_vec(&f.doc).unwrap();
-    let png = crate::project::png(CELL as u32, CELL as u32, &f.masks[&'é'], image::ExtendedColorType::L8).unwrap();
+    let png = crate::imgfmt::png(CELL as u32, CELL as u32, &f.masks[&'é'], image::ExtendedColorType::L8).unwrap();
     let back: Doc = serde_json::from_slice(&doc).unwrap();
     assert_eq!(back, f.doc);
     assert_eq!(crate::imgfmt::load(&png).unwrap().to_luma8().into_raw(), f.masks[&'é']);

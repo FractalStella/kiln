@@ -132,7 +132,7 @@ pub(super) fn import_xliff(text: &str, source: &BTreeMap<String, String>, table:
         let target: String = unit
             .children()
             .find(|n| n.tag_name().name() == "target")
-            .map(|t| t.descendants().filter_map(|d| d.text()).collect())
+            .map(|t| t.descendants().filter(|d| d.is_text()).filter_map(|d| d.text()).collect())
             .unwrap_or_default();
         if source.contains_key(id) && !target.is_empty() {
             table.insert(id.to_string(), target);

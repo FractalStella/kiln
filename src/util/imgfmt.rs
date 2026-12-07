@@ -144,11 +144,32 @@ fn gif_first_frame(b: &[u8]) -> Option<image::RgbaImage> {
     }
 }
 
-pub fn png_rgba(w: u32, h: u32, rgba: &[u8]) -> image::ImageResult<Vec<u8>> {
+// PNG through the image crate. `png` favours speed (project saves, previews);
+// `png_small` favours size (files exported to other programs).
+pub fn png(w: u32, h: u32, px: &[u8], color: image::ExtendedColorType) -> image::ImageResult<Vec<u8>> {
+    use image::codecs::png::{CompressionType, FilterType};
+    encode_png(w, h, px, color, CompressionType::Fast, FilterType::Sub)
+}
+pub fn png_small(w: u32, h: u32, rgba: &[u8]) -> image::ImageResult<Vec<u8>> {
+    use image::codecs::png::{CompressionType, FilterType};
+    encode_png(w, h, rgba, image::ExtendedColorType::Rgba8, CompressionType::Default, FilterType::Adaptive)
+}
+fn encode_png(
+    w: u32,
+    h: u32,
+    px: &[u8],
+    color: image::ExtendedColorType,
+    compression: image::codecs::png::CompressionType,
+    filter: image::codecs::png::FilterType,
+) -> image::ImageResult<Vec<u8>> {
     use image::ImageEncoder;
     let mut out = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut out).write_image(rgba, w, h, image::ExtendedColorType::Rgba8)?;
+    image::codecs::png::PngEncoder::new_with_quality(&mut out, compression, filter).write_image(px, w, h, color)?;
     Ok(out)
+}
+pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
+    let rgba = load(bytes).ok()?.to_rgba8();
+    Some((rgba.width(), rgba.height(), rgba.into_raw()))
 }
 
 #[cfg(test)]

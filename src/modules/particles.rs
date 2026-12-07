@@ -674,7 +674,7 @@ impl Particles {
                             if e.look == 5 && !self.custom_png.is_empty() {
                                 self.custom_png.clone()
                             } else {
-                                crate::project::png(
+                                crate::imgfmt::png(
                                     TEX as u32,
                                     TEX as u32,
                                     &self.looks[(e.look as usize).min(4)],
@@ -713,7 +713,7 @@ impl Particles {
                         sheet[a..a + 1024].copy_from_slice(&f[y * 1024..(y + 1) * 1024]);
                     }
                 }
-                match crate::project::png(w as u32, h as u32, &sheet, image::ExtendedColorType::Rgba8) {
+                match crate::imgfmt::png(w as u32, h as u32, &sheet, image::ExtendedColorType::Rgba8) {
                     Ok(b) => {
                         let name = format!("{}_sheet_{cols}x{rows}.png", self.file_name());
                         fd::save_bytes(
@@ -794,7 +794,7 @@ impl Tab for Particles {
             let png = if e.look == 5 && !self.custom_png.is_empty() {
                 self.custom_png.clone()
             } else {
-                crate::project::png(TEX as u32, TEX as u32, &self.looks[(e.look as usize).min(4)], image::ExtendedColorType::Rgba8)
+                crate::imgfmt::png(TEX as u32, TEX as u32, &self.looks[(e.look as usize).min(4)], image::ExtendedColorType::Rgba8)
                     .unwrap_or_default()
             };
             out.push(crate::auto_export::ForgeFile::new("effects", format!("{name}_{i}.png"), png));
@@ -814,7 +814,7 @@ impl Tab for Particles {
                 if e.look == 5 && !self.custom_png.is_empty() {
                     self.custom_png.clone()
                 } else {
-                    crate::project::png(TEX as u32, TEX as u32, &self.looks[(e.look as usize).min(4)], image::ExtendedColorType::Rgba8)
+                    crate::imgfmt::png(TEX as u32, TEX as u32, &self.looks[(e.look as usize).min(4)], image::ExtendedColorType::Rgba8)
                         .unwrap_or_default()
                 },
             ));
@@ -855,7 +855,7 @@ impl Tab for Particles {
         }
         let ctx = ui.ctx().clone();
         if let Some(p) = fd::take("fx_pic") {
-            match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b).map(|d| (d, b))) {
+            match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b).map(|d| (d, b))) {
                 Some((d, b)) => {
                     self.custom = Some(d);
                     self.custom_png = b;
@@ -1470,7 +1470,7 @@ impl Tab for Particles {
         *self = Particles { rev, ..Particles::fresh() };
         self.fx = e.get("effect.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         if let Some(b) = e.get("picture.png") {
-            self.custom = crate::project::decode_rgba(b);
+            self.custom = crate::imgfmt::decode_rgba(b);
             self.custom_png = b.clone();
         }
         self.seen = self.fx.clone();

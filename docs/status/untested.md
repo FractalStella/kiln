@@ -38,3 +38,5 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 - Word (.docx) and XLIFF import on roxmltree (2026-12-07): compiled only; docx and loc_extra tests run in CI. Not tried on real Word files.
 - Vector's SVG import on usvg (2026-12-07): compiled only; Vector's SVG tests run in CI. Not tried on real files from other programs (Inkscape, Illustrator, Figma).
 - Tokens in the system password store through keyring-core (2026-12-07): compiled on Linux only; the Windows code is first compiled by the Windows CI job. Not tried with a real keyring. Check: a new GitHub sign-in is saved and survives a restart; a token saved by the old code (secret-tool on Linux, DPAPI on Windows) still opens and moves to the store on the next save; a locked keyring does not freeze Kiln (5 s limit).
+- One safe save on tempfile (2026-12-07): compiled only. Saves now also create missing folders. Check on Windows: saving over a file open in another program, and over a read-only file (should refuse).
+- PNG helpers merged into util::imgfmt (2026-12-07): compiled only. Same compression settings as before for each caller.

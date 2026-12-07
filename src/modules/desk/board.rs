@@ -936,7 +936,7 @@ impl Board {
         };
         self.doc.next_img += 1;
         let im = self.doc.next_img;
-        let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
+        let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default();
         self.imgs.insert(im, Img { png: Arc::new(png), rgba: Arc::new(rgba), w, h, tex: None });
         if let Some(c) = card_mut(&mut self.doc.boards[b], id) {
             c.images.push(im);
@@ -1287,7 +1287,7 @@ impl Board {
                         .iter()
                         .filter_map(|im| {
                             let png = get(&format!("img/{im}.png"))?;
-                            let (w, h, px) = crate::project::decode_rgba(png)?;
+                            let (w, h, px) = crate::imgfmt::decode_rgba(png)?;
                             self.doc.next_img += 1;
                             self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
                             Some(self.doc.next_img)
@@ -1346,7 +1346,7 @@ impl Board {
                     .iter()
                     .filter_map(|im| {
                         let png = get(&format!("img/{im}.png"))?;
-                        let (w, h, px) = crate::project::decode_rgba(png)?;
+                        let (w, h, px) = crate::imgfmt::decode_rgba(png)?;
                         self.doc.next_img += 1;
                         self.imgs.insert(self.doc.next_img, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
                         Some(self.doc.next_img)
@@ -3454,7 +3454,7 @@ impl Tab for Board {
         }
         if let Some(ps) = fd::take_many("board_imgs") {
             for p in ps {
-                match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+                match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                     Some((w, h, px)) => self.add_image(w, h, px),
                     None => notify(Level::Warn, format!("Couldn't read {}", p.display())),
                 }
@@ -3852,7 +3852,7 @@ impl Tab for Board {
                 for c in &col.cards {
                     for id in &c.images {
                         if let Some(png) = e.get(&format!("img/{id}.png")) {
-                            if let Some((w, h, px)) = crate::project::decode_rgba(png) {
+                            if let Some((w, h, px)) = crate::imgfmt::decode_rgba(png) {
                                 self.imgs.insert(*id, Img { png: Arc::new(png.clone()), rgba: Arc::new(px), w, h, tex: None });
                             }
                         }
@@ -3895,7 +3895,7 @@ impl Tab for Board {
         if !crate::imgfmt::is_ext(&ext) {
             return false;
         }
-        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) else {
+        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else {
             notify(Level::Warn, format!("Couldn't read {}", p.display()));
             return true;
         };

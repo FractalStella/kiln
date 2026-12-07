@@ -45,7 +45,7 @@ pub fn picture(shared: &crate::tabs::Shared, id: Option<u32>, stem: &str) -> Opt
     let (w, h, pixels) = (texture.w, texture.h, texture.rgba.clone());
     let name: String = texture.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
     Some(ForgeFile::later("textures", format!("{stem} {}.png", name.trim()), move || {
-        crate::project::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()
+        crate::imgfmt::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()
     }))
 }
 

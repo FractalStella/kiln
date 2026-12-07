@@ -253,7 +253,7 @@ impl Scenes {
         self.imgs
             .entry(path.to_string())
             .or_insert_with(|| {
-                std::fs::read(path).ok().and_then(|b| crate::project::decode_rgba(&b)).map(|(w, h, px)| {
+                std::fs::read(path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| {
                     crate::ui::texture::upload(ctx, format!("sc_img_{path}"), [w as usize, h as usize], &px, egui::TextureOptions::LINEAR)
                 })
             })

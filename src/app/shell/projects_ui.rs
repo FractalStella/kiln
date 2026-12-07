@@ -536,7 +536,7 @@ impl Shell {
         if let Some(list) = entries.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
             for t in list["textures"].as_array().into_iter().flatten() {
                 let id = t["id"].as_u64().unwrap_or(0) as u32;
-                if let Some((w, h, px)) = entries.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) {
+                if let Some((w, h, px)) = entries.get(&format!("shared/{id}.png")).and_then(|b| crate::imgfmt::decode_rgba(b)) {
                     shared.textures.push(SharedTex {
                         id,
                         name: t["name"].as_str().unwrap_or("tex").into(),

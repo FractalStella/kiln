@@ -549,7 +549,7 @@ impl Pixel {
             }
             "png" => {
                 let s = self.scale.max(1);
-                match crate::project::png(w * s, h * s, &upscale(&self.compose(self.frame), w, h, s), image::ExtendedColorType::Rgba8) {
+                match crate::imgfmt::png(w * s, h * s, &upscale(&self.compose(self.frame), w, h, s), image::ExtendedColorType::Rgba8) {
                     Ok(b) => fd::save_bytes(
                         || {
                             crate::tabs::fd::Dialog::new()
@@ -567,7 +567,7 @@ impl Pixel {
                 fd::save_into(
                     || crate::tabs::fd::Dialog::new().set_title("Folder for the sprite sheet (sheet.png + sheet.json)"),
                     move |dir| {
-                        let b = crate::project::png(sw, sh, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+                        let b = crate::imgfmt::png(sw, sh, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
                         std::fs::write(dir.join("sheet.png"), b).map_err(|e| e.to_string())?;
                         std::fs::write(dir.join("sheet.json"), json).map_err(|e| e.to_string())?;
                         Ok(format!("Saved sheet.png and sheet.json to {}", dir.display()))
@@ -602,7 +602,7 @@ impl Pixel {
         }
     }
     fn open_image(&mut self, p: &std::path::Path) -> bool {
-        match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+        match std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
             Some((w, h, px)) if w <= 1024 && h <= 1024 => {
                 self.resize_doc(w, h, vec![vec![px]]);
                 self.meta.layers = vec![("Layer 1".into(), true)];
@@ -851,7 +851,7 @@ impl Tab for Pixel {
             return vec![];
         }
         let (w, h, px, frames) = self.sheet();
-        let Ok(png) = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8) else { return vec![] };
+        let Ok(png) = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8) else { return vec![] };
         let mut out = vec![crate::auto_export::ForgeFile::new("sprites", format!("{stem}.png"), png)];
         if self.cels.len() > 1 {
             out.push(crate::auto_export::ForgeFile::new("sprites", format!("{stem}.frames.json"), frames.into_bytes()));
@@ -870,7 +870,7 @@ impl Tab for Pixel {
         let files = std::sync::Arc::new(move || {
             let mut out: Vec<(String, Vec<u8>)> = vec![];
             for (i, f) in frames.iter().enumerate() {
-                if let Ok(b) = crate::project::png(w, h, f, image::ExtendedColorType::Rgba8) {
+                if let Ok(b) = crate::imgfmt::png(w, h, f, image::ExtendedColorType::Rgba8) {
                     out.push((format!("pixel_{i}.png"), b));
                 }
             }
@@ -902,7 +902,7 @@ impl Tab for Pixel {
                         sheet[d..d + w as usize * 4].copy_from_slice(&f[s..s + w as usize * 4]);
                     }
                 }
-                if let Ok(b) = crate::project::png(sw as u32, h, &sheet, image::ExtendedColorType::Rgba8) {
+                if let Ok(b) = crate::imgfmt::png(sw as u32, h, &sheet, image::ExtendedColorType::Rgba8) {
                     out.push(("pixel_sheet.png".to_string(), b));
                 }
             }
@@ -1242,7 +1242,7 @@ impl Tab for Pixel {
         let mut out = vec![("pixel.json".to_string(), serde_json::to_vec(&self.meta).unwrap_or_default())];
         for (f, layers) in self.cels.iter().enumerate() {
             for (l, px) in layers.iter().enumerate() {
-                if let Ok(b) = crate::project::png(self.meta.w, self.meta.h, px, image::ExtendedColorType::Rgba8) {
+                if let Ok(b) = crate::imgfmt::png(self.meta.w, self.meta.h, px, image::ExtendedColorType::Rgba8) {
                     out.push((format!("c/{f}_{l}.png"), b));
                 }
             }
@@ -1262,7 +1262,7 @@ impl Tab for Pixel {
                 (0..meta.layers.len())
                     .map(|l| {
                         e.get(&format!("c/{f}_{l}.png"))
-                            .and_then(|b| crate::project::decode_rgba(b))
+                            .and_then(|b| crate::imgfmt::decode_rgba(b))
                             .filter(|d| d.0 == meta.w && d.1 == meta.h)
                             .map_or_else(|| blank(meta.w, meta.h), |d| d.2)
                     })

@@ -111,9 +111,9 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
 }
 
 fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
-    let (bw, bh, b) = crate::project::decode_rgba(base)?;
-    let (mw, mh, m) = crate::project::decode_rgba(mine)?;
-    let (tw, th, t) = crate::project::decode_rgba(theirs)?;
+    let (bw, bh, b) = crate::imgfmt::decode_rgba(base)?;
+    let (mw, mh, m) = crate::imgfmt::decode_rgba(mine)?;
+    let (tw, th, t) = crate::imgfmt::decode_rgba(theirs)?;
     if (bw, bh) != (mw, mh) || (mw, mh) != (tw, th) {
         return None;
     }
@@ -123,7 +123,7 @@ fn merge_pixels(base: &[u8], mine: &[u8], theirs: &[u8]) -> Option<Vec<u8>> {
             out[i..i + 4].copy_from_slice(&t[i..i + 4]);
         }
     }
-    crate::project::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
+    crate::imgfmt::png(mw, mh, &out, image::ExtendedColorType::Rgba8).ok()
 }
 
 fn merge_zip(base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &mut Report) -> Result<Vec<u8>, String> {

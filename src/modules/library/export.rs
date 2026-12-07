@@ -132,7 +132,7 @@ pub struct Plan {
 }
 
 pub fn png_bytes(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
-    crate::project::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default()
+    crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default()
 }
 
 fn f3(c: [f32; 3]) -> String {

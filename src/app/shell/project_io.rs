@@ -630,7 +630,7 @@ impl Shell {
             if self.shared.textures.iter().any(|x| x.id == id) {
                 continue;
             }
-            match all.get(&format!("shared/{id}.png")).and_then(|b| project::decode_rgba(b)) {
+            match all.get(&format!("shared/{id}.png")).and_then(|b| crate::imgfmt::decode_rgba(b)) {
                 Some((w, h, px)) => self.shared.textures.push(SharedTex {
                     id,
                     name: t["name"].as_str().unwrap_or("tex").into(),

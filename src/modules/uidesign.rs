@@ -644,9 +644,9 @@ impl UiDesign {
     }
     fn add_image_file(&mut self, p: &std::path::Path) -> Option<u32> {
         let b = std::fs::read(p).ok()?;
-        let (w, h, rgba) = crate::project::decode_rgba(&b)?;
+        let (w, h, rgba) = crate::imgfmt::decode_rgba(&b)?;
         let id = self.doc.id();
-        let png = crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).ok()?;
+        let png = crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).ok()?;
         self.imgs.insert(id, Img { png, w, h, rgba, tex: None });
         Some(id)
     }
@@ -1740,7 +1740,7 @@ impl Tab for UiDesign {
         self.doc = e.get("ui.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         for (k, b) in e {
             if let Some(id) = k.strip_prefix("uiimg/").and_then(|s| s.strip_suffix(".png")).and_then(|s| s.parse::<u32>().ok()) {
-                if let Some((w, h, rgba)) = crate::project::decode_rgba(b) {
+                if let Some((w, h, rgba)) = crate::imgfmt::decode_rgba(b) {
                     self.imgs.insert(id, Img { png: b.clone(), w, h, rgba, tex: None });
                 }
             }

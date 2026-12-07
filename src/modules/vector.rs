@@ -225,7 +225,7 @@ impl Vector {
             1,
         );
         let (rw, rh, px) = crate::util::svg::rasterize(&sized, w, h).ok_or("Could not draw the picture")?;
-        crate::project::png(rw as u32, rh as u32, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
+        crate::imgfmt::png(rw as u32, rh as u32, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())
     }
     fn open_file(&mut self, p: &std::path::Path) -> bool {
         match std::fs::read_to_string(p).map_err(|e| e.to_string()).and_then(|t| svg::read(&t)) {
@@ -1206,7 +1206,7 @@ impl Tab for Vector {
                 ),
                 Err(e) => notify(Level::Error, e),
             },
-            Some(4) => match self.export_png(1.0).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+            Some(4) => match self.export_png(1.0).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                 Some((w, h, px)) => {
                     cx.shared.add_texture("drawing", w, h, px);
                     notify(Level::Success, "Added to Assets");

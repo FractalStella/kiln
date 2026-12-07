@@ -435,7 +435,7 @@ pub fn cover(w: f32, h: f32) -> Obj {
     Obj { kind: Kind::Image, x: (SW - w) / 2.0, y: (SH - h) / 2.0, w, h, ..Default::default() }
 }
 pub fn png_rgb(cv: &Canvas) -> Vec<u8> {
-    crate::project::png(cv.w as u32, cv.h as u32, &cv.rgb(), image::ExtendedColorType::Rgb8).unwrap_or_default()
+    crate::imgfmt::png(cv.w as u32, cv.h as u32, &cv.rgb(), image::ExtendedColorType::Rgb8).unwrap_or_default()
 }
 
 fn idat(png: &[u8]) -> Vec<u8> {
@@ -699,7 +699,7 @@ pub fn pptx(deck: &Deck, media: &Media) -> Vec<u8> {
             let name = format!("image{}.png", pics.len() + 1);
             files.push((
                 format!("ppt/media/{name}"),
-                crate::project::png(img.width(), img.height(), img.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default(),
+                crate::imgfmt::png(img.width(), img.height(), img.as_raw(), image::ExtendedColorType::Rgba8).unwrap_or_default(),
             ));
             pics.insert(k, name);
         }

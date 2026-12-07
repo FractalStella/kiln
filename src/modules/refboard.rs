@@ -125,10 +125,10 @@ fn picture_link(text: &str) -> Option<Link> {
 }
 
 fn decoded(bytes: Vec<u8>) -> Result<Fetched, String> {
-    let Some((w, h, px)) = crate::project::decode_rgba(&bytes) else {
+    let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes) else {
         return Err("That link is not a picture Kiln can read. On a web page, use Copy Image rather than Copy Link".into());
     };
-    let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+    let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
     Ok((w, h, px, png))
 }
 pub fn new() -> Box<dyn Tab> {
@@ -171,7 +171,7 @@ impl RefBoard {
         ((p - org - self.pan) / self.zoom).to_pos2()
     }
     fn add_picture(&mut self, w: u32, h: u32, rgba: Vec<u8>, png: Vec<u8>) {
-        let png = if png.is_empty() { crate::project::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default() } else { png };
+        let png = if png.is_empty() { crate::imgfmt::png(w, h, &rgba, image::ExtendedColorType::Rgba8).unwrap_or_default() } else { png };
         self.doc.next += 1;
         let id = self.doc.next;
         let right = self.doc.items.iter().map(|i| i.rect().right()).fold(0.0f32, f32::max);
@@ -192,7 +192,7 @@ impl RefBoard {
         let decoded: Vec<Option<(u32, u32, Arc<Vec<u8>>, Arc<Vec<u8>>)>> = board
             .pictures
             .par_iter()
-            .map(|pic| crate::project::decode_rgba(&pic.bytes).map(|(w, h, px)| (w, h, Arc::new(px), Arc::new(pic.bytes.clone()))))
+            .map(|pic| crate::imgfmt::decode_rgba(&pic.bytes).map(|(w, h, px)| (w, h, Arc::new(px), Arc::new(pic.bytes.clone()))))
             .collect();
         let (mut left, mut top) = (f32::MAX, f32::MAX);
         for it in &board.placed {
@@ -268,12 +268,12 @@ impl RefBoard {
         if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pur")) {
             return self.add_pur(p);
         }
-        match std::fs::read(p).ok().and_then(|b| crate::project::decode_rgba(&b).map(|d| (d, b))) {
+        match std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b).map(|d| (d, b))) {
             Some(((w, h, px), b)) => {
                 let png = if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
                     b
                 } else {
-                    crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
+                    crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
                 };
                 self.add_picture(w, h, px, png);
                 true
@@ -289,7 +289,7 @@ impl RefBoard {
             Ok(img) => {
                 let (w, h) = (img.width as u32, img.height as u32);
                 let px = img.bytes.into_owned();
-                let png = crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
+                let png = crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default();
                 self.add_picture(w, h, px, png);
             }
             Err(_) => match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
@@ -655,7 +655,7 @@ impl Tab for RefBoard {
         self.doc = e.get("board.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();
         for it in &self.doc.items {
             if let Some(b) = e.get(&format!("img/{}.png", it.id)) {
-                if let Some((_, _, px)) = crate::project::decode_rgba(b) {
+                if let Some((_, _, px)) = crate::imgfmt::decode_rgba(b) {
                     self.pics.insert(it.id, Pic { rgba: Arc::new(px), png: Arc::new(b.clone()), tex: None, grey: None });
                 }
             }

@@ -300,7 +300,7 @@ impl Cut {
                     let key = key.clone();
                     self.job = None;
                     self.frame_for = Some(key);
-                    if let Some((w, h, px)) = png.and_then(|b| crate::project::decode_rgba(&b)) {
+                    if let Some((w, h, px)) = png.and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                         let img = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &px);
                         self.px = Some((w as usize, h as usize, px));
                         match &mut self.frame {

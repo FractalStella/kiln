@@ -106,7 +106,9 @@ type PendingPng = Vec<(u32, u32, u32, Arc<Vec<u8>>)>;
 fn encode_shared(texs: PendingPng) -> Vec<(String, Vec<u8>)> {
     use rayon::prelude::*;
     texs.into_par_iter()
-        .filter_map(|(id, w, h, px)| project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok().map(|b| (format!("shared/{id}.png"), b)))
+        .filter_map(|(id, w, h, px)| {
+            crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).ok().map(|b| (format!("shared/{id}.png"), b))
+        })
         .collect()
 }
 

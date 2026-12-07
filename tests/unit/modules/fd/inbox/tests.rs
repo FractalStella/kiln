@@ -24,7 +24,7 @@ fn a_finished_file_is_handed_over_once_and_again_when_it_changes() {
 
 #[test]
 fn a_half_written_file_is_recognised() {
-    let png = crate::project::png(2, 2, &[0u8; 16], image::ExtendedColorType::Rgba8).unwrap();
+    let png = crate::imgfmt::png(2, 2, &[0u8; 16], image::ExtendedColorType::Rgba8).unwrap();
     assert!(!looks_unfinished("png", &png) && looks_unfinished("png", &png[..png.len() - 12]));
     let wav = |said: u32| [b"RIFF".as_slice(), &said.to_le_bytes(), b"WAVEdata"].concat();
     assert!(!looks_unfinished("wav", &wav(8)) && looks_unfinished("wav", &wav(900)) && !looks_unfinished("wav", &wav(u32::MAX)));

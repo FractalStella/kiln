@@ -682,7 +682,7 @@ impl BuildTab {
                     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("hdr")) {
                         read_hdr(&bytes).map(|(w, h, p)| (w, h, expose(&p)))
                     } else {
-                        crate::project::decode_rgba(&bytes).ok_or_else(|| "That picture could not be read".to_string())
+                        crate::imgfmt::decode_rgba(&bytes).ok_or_else(|| "That picture could not be read".to_string())
                     }
                 });
                 match made {

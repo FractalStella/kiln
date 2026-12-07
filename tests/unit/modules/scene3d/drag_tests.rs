@@ -493,11 +493,11 @@ fn every_flat_layout_shows_the_picture_the_right_way_up() {
         let (above, below) = (colour(-(ph as i32) / 12), colour(ph as i32 / 12));
         assert!(above[0] > above[1] && below[1] > below[0], "{how}: red belongs on top and blue below, got {above:?} over {below:?}");
         let layout = uv_editor::layout_png(&h.mesh(), &[0], 32, 32);
-        assert!(crate::project::decode_rgba(&layout).is_some());
+        assert!(crate::imgfmt::decode_rgba(&layout).is_some());
     }
     let mut corner = emesh::make_plane(1.0, 1.0, 1, 1);
     corner.faces[0].uv = vec![[0.0, 0.0], [0.25, 0.0], [0.25, 0.25], [0.0, 0.25]];
-    let (w, _, px) = crate::project::decode_rgba(&uv_editor::layout_png(&corner, &[0], 32, 32)).unwrap();
+    let (w, _, px) = crate::imgfmt::decode_rgba(&uv_editor::layout_png(&corner, &[0], 32, 32)).unwrap();
     assert!(
         px[((24 * w + 0) * 4 + 3) as usize] > 0 && px[((2 * w + 0) * 4 + 3) as usize] == 0,
         "low V is drawn at the bottom of the saved layout"

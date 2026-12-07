@@ -320,7 +320,7 @@ impl Mind {
                 let mut sh = vec![egui::Shape::rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32)), 0.0, theme::INK0)];
                 sh.extend(self.shapes(&p, &v, only.as_ref(), None));
                 match render::rgba(ctx, cx.rs, sh, w, h, false)
-                    .and_then(|px| crate::project::png(w, h, &px, image::ExtendedColorType::Rgba8).ok())
+                    .and_then(|px| crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).ok())
                 {
                     Some(b) => fd::save_bytes(
                         || crate::tabs::fd::Dialog::new().set_title("Export PNG").add_filter("PNG", &["png"]).set_file_name("board.png"),

@@ -270,7 +270,7 @@ pub fn files(b: &Brush) -> Vec<(String, Vec<u8>)> {
     let mut v = vec![
         ("Brush.archive".to_string(), archive(b)),
         ("Shape.png".into(), shape.png(false)),
-        ("QuickLook/Thumbnail.png".into(), crate::project::png(600, 184, &top, image::ExtendedColorType::Rgba8).unwrap_or_default()),
+        ("QuickLook/Thumbnail.png".into(), crate::imgfmt::png(600, 184, &top, image::ExtendedColorType::Rgba8).unwrap_or_default()),
     ];
     v.push(("Grain.png".into(), b.mask(1).png(false)));
     v

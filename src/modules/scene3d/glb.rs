@@ -153,7 +153,7 @@ pub fn godot_paths(scene: &BuildScene) -> HashMap<ObjId, String> {
     out
 }
 pub(super) fn png(w: u32, h: u32, px: &[u8]) -> Result<Vec<u8>> {
-    Ok(crate::util::imgfmt::png_rgba(w, h, px)?)
+    Ok(crate::util::imgfmt::png_small(w, h, px)?)
 }
 
 struct Bin {

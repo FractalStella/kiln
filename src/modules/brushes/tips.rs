@@ -28,7 +28,7 @@ impl Mask {
         top * (1.0 - fy) + bot * fy
     }
     pub fn from_png(b: &[u8]) -> Option<Mask> {
-        let (w, h, px) = crate::project::decode_rgba(b)?;
+        let (w, h, px) = crate::imgfmt::decode_rgba(b)?;
         let has_alpha = px.chunks_exact(4).any(|c| c[3] < 250);
         let a = px
             .chunks_exact(4)
@@ -38,7 +38,7 @@ impl Mask {
     }
     pub fn png(&self, invert: bool) -> Vec<u8> {
         let px: Vec<u8> = self.a.iter().map(|v| if invert { 255 - v } else { *v }).collect();
-        crate::project::png(self.w as u32, self.h as u32, &px, image::ExtendedColorType::L8).unwrap_or_default()
+        crate::imgfmt::png(self.w as u32, self.h as u32, &px, image::ExtendedColorType::L8).unwrap_or_default()
     }
     pub fn baked(&self, angle: f32, fx: bool, fy: bool) -> Mask {
         if angle.abs() < 0.01 && !fx && !fy {

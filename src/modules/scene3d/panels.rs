@@ -1610,7 +1610,7 @@ impl BuildTab {
         self.poll_sprites(scene, cx);
         for (k, key) in [(0u8, "ref_0"), (1, "ref_1"), (2, "ref_2")] {
             if let Some(p) = crate::tabs::fd::take(key) {
-                match std::fs::read(&p).ok().and_then(|b| crate::project::decode_rgba(&b)) {
+                match std::fs::read(&p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) {
                     Some((w, h, px)) => {
                         let n = p.file_stem().map_or("image".to_string(), |s| s.to_string_lossy().to_string());
                         ops::add_reference(scene, &mut self.sel, cx.shared, &n, w, h, px, k, self.ref_opacity);

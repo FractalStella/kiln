@@ -1,4 +1,4 @@
-use crate::{project, tabs::Shared};
+use crate::tabs::Shared;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -18,7 +18,7 @@ fn clashing(shared: &Shared, all: &HashMap<String, Vec<u8>>) -> (Vec<u32>, u32) 
         let Some(held) = shared.textures.iter().find(|t| t.id == id) else { continue };
         let differs = all
             .get(&format!("shared/{id}.png"))
-            .and_then(|b| project::decode_rgba(b))
+            .and_then(|b| crate::imgfmt::decode_rgba(b))
             .is_some_and(|(w, h, px)| w != held.w || h != held.h || px != *held.rgba);
         if differs {
             out.push(id);
