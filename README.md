@@ -37,4 +37,4 @@ tools/install.sh
 If a document contradicts the code, the code is right: fix the document.
 
 ## Licence
-Closed source, all rights reserved: see `EULA.md`. The only exception is the scripts in `tools/blender/`, which are GPL-3.0-or-later.
+Closed source, all rights reserved: see `LICENCE.md`. The only exception is the scripts in `tools/blender/`, which are GPL-3.0-or-later.

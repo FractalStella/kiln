@@ -13,4 +13,5 @@ Ask, do not guess. When answered, delete the line, write the answer where it bel
 - Shared library: where does it live (Kiln's data folder or a folder the user picks)?
 - Shared library: when a project uses a library asset, does it copy it (project stays self-contained) or point to it (saves space, breaks if removed from the library)?
 - Shared library: may only the module that made an asset change it (Forge uses Paint's picture read-only and opens it in Paint to edit), or can any module change it?
-- EULA.md (Fractal): players never see it today (releases upload bare programs, the Windows "setup" is a copy of the program, About shows only third-party credits). Show it in About and/or ship it with each release? Also out of date: it mentions the Kiln server (`kiln-rs --serve`, being removed) and Godot's licence files "next to the engine" (engine/godot-LICENSE.txt), which nothing ships (Godot's MIT notice is in About's credits).
+
+- LICENCE.md (Fractal): the rewritten licence needs the copyright holder (name or company), the country whose law applies, and a contact address or website. Then: how players see it (built into Help > About, and on the website's download page). Not legal advice: have it checked before Kiln leaves closed beta.
