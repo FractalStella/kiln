@@ -496,7 +496,7 @@ pub fn pdf(deck: &Deck, media: &Media, w: usize) -> Vec<u8> {
     out
 }
 
-pub use crate::util::hash::crc32;
+pub use crc32fast::hash as crc32;
 pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     let (mut out, mut cd) = (vec![], vec![]);
     let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());

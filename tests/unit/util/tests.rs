@@ -1,4 +1,4 @@
-use super::{files::*, hash::*, text::*};
+use super::{files::*, text::*};
 
 #[test]
 fn b64_matches_the_standard_vectors() {
@@ -15,12 +15,6 @@ fn b64_matches_the_standard_vectors() {
 fn xml_escapes() {
     assert_eq!(xml_text("a<b>&\"c"), "a&lt;b&gt;&amp;\"c");
     assert_eq!(xml_attr("a<b>&\"c"), "a&lt;b&gt;&amp;&quot;c");
-}
-
-#[test]
-fn crc32_matches_the_check_value() {
-    assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    assert_eq!(crc32(b""), 0);
 }
 
 #[test]

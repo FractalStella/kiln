@@ -1,7 +1,6 @@
 pub mod color;
 pub mod files;
 pub mod geom;
-pub mod hash;
 pub mod imgfmt;
 pub mod svg;
 pub mod text;

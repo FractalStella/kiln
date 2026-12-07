@@ -197,7 +197,7 @@ pub fn glb_plain(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool) -> Result<(String, 
     glb_for(g, doc, ppu, cutout, false)
 }
 
-use crate::util::hash::crc32;
+use crc32fast::hash as crc32;
 
 #[cfg(test)]
 #[path = "../../tests/unit/formats/export/deform_godot.rs"]
