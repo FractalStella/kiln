@@ -588,7 +588,7 @@ fn dogfood_ember() {
         ops::{self, Place},
         sel::Sel,
     };
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use crate::texgen::{
         defs,
         lab::{Family, Lab, LabTex},
@@ -987,7 +987,7 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
 #[test]
 #[ignore]
 fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
     let Some(bin) = std::env::var_os("KILN_GODOT") else {
         eprintln!("skipped: set KILN_GODOT");
@@ -1059,7 +1059,7 @@ fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
 #[test]
 #[ignore]
 fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
     let Some(bin) = std::env::var_os("KILN_GODOT") else {
         eprintln!("skipped: set KILN_GODOT");
@@ -1130,7 +1130,7 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
     assert_eq!(copied.as_deref(), Some("from the game \u{e9}"));
     let tool = |h: &mut Harness<Rig>| {
         let tab = h.state_mut().app.tabs.iter_mut().find(|t| t.id() == "engine").expect("engine tab");
-        tab.as_any_mut().downcast_mut::<crate::modules::engine::Engine>().expect("engine").stage_tool()
+        tab.as_any_mut().downcast_mut::<crate::modules::forge::tabs::forge::Engine>().expect("engine").stage_tool()
     };
     h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
     step(&mut h, 2);

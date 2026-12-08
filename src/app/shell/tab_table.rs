@@ -217,7 +217,7 @@ pub(super) const TABS: &[TabDef] = &[
         title: "Forge",
         needs: None,
         blurb: "A game engine for 2D and 3D: scenes, scripts, play and export",
-        make: |_, _| engine::new(),
+        make: |_, _| crate::modules::forge::tabs::forge::new(),
     },
     TabDef {
         id: "font",

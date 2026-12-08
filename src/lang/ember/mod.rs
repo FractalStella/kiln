@@ -151,8 +151,8 @@ pub fn docs_sources() -> Vec<(String, String, &'static str)> {
     #[cfg_attr(not(feature = "m-engine"), allow(unused_mut))]
     let mut out = vec![];
     #[cfg(feature = "m-engine")]
-    for f in crate::tabs::engine::kit_sources() {
-        let auto = crate::tabs::engine::kit_autoload_for(f.name);
+    for f in crate::modules::forge::tabs::forge::kit_sources() {
+        let auto = crate::modules::forge::tabs::forge::kit_autoload_for(f.name);
         out.push((auto.unwrap_or_default(), f.name.to_string(), f.text));
     }
     out
@@ -161,7 +161,7 @@ pub fn docs_sources() -> Vec<(String, String, &'static str)> {
 /// Reference entries made from the project's own tables (event commands).
 pub fn docs_generated_entries() -> Vec<docs::Entry> {
     #[cfg(feature = "m-engine")]
-    return crate::tabs::engine::event_command_docs();
+    return crate::modules::forge::tabs::forge::event_command_docs();
     #[cfg(not(feature = "m-engine"))]
     Vec::new()
 }

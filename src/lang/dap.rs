@@ -1,6 +1,6 @@
 use crate::{
     lint_worker::{engine_binary, project_root, resource_path},
-    modules::engine::dbg::{Dbg, Msg, Var},
+    modules::forge::tabs::forge::dbg::{Dbg, Msg, Var},
 };
 use anyhow::Context as _;
 use serde_json::{Value, json};
@@ -387,7 +387,7 @@ impl<W: Write> Session<W> {
             let id = *self.objects.get((reference - OBJECT_BASE) as usize).context("That value is gone")?;
             self.send("scene:inspect_objects", vec![Var::Arr(vec![Var::Int(id as i64)]), Var::Bool(false)]);
             let message = self.wait_for("scene:inspect_objects", 3000).or_else(|| self.wait_for("scene:inspect_object", 500));
-            let fields = message.map(|m| crate::modules::engine::dbg::object_fields(&m.data)).unwrap_or_default();
+            let fields = message.map(|m| crate::modules::forge::tabs::forge::dbg::object_fields(&m.data)).unwrap_or_default();
             let list: Vec<(String, Var)> = fields.into_iter().find(|(object, _)| *object == id).map(|(_, f)| f).unwrap_or_default();
             return Ok(json!({"variables": list.iter().map(|(name, value)| self.variable(name, value, "")).collect::<Vec<_>>()}));
         }

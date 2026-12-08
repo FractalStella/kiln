@@ -18,7 +18,7 @@ for p in files:
         if os.path.exists(os.path.join(d, name + '.rs')) or os.path.isdir(os.path.join(d, name)): return t.group(0)
         return tabpath(name)
     # Forge's files are linked with #[path] from engine.rs, so super:: there does not follow folders: left alone.
-    if not p.startswith('tests/') and not p.startswith('src/modules/engine'):
+    if not p.startswith('tests/') and not p.startswith('src/modules/forge/tabs/forge'):
         s = re.sub(rf'(?<![A-Za-z0-9_:])(super::)+({alt})\b(?!::tabs)', sup, s)
     if p == 'src/app/shell/tab_table.rs':
         s = re.sub(rf'(?<![A-Za-z0-9_:])({alt})::', lambda t: tabpath(t.group(1)) + '::', s)

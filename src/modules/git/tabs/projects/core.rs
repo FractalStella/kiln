@@ -164,7 +164,7 @@ pub fn fill_git(p: &mut Project) {
 
 pub fn changes(path: &Path) -> Vec<(char, String)> {
     #[cfg(feature = "m-engine")]
-    crate::modules::engine::newgame::tidy_git_once(path);
+    crate::modules::forge::tabs::forge::newgame::tidy_git_once(path);
     let Ok(status) = git::status(path) else { return vec![] };
     status
         .changes

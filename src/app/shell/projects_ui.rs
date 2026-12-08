@@ -425,7 +425,7 @@ impl Shell {
             #[cfg(feature = "m-engine")]
             {
                 let game = self.projects_ui.story_game.clone();
-                let off = game.as_ref().is_some_and(|g| crate::modules::engine::newgame::plugin_is_off(g, "kiln_dialogue"));
+                let off = game.as_ref().is_some_and(|g| crate::modules::forge::tabs::forge::newgame::plugin_is_off(g, "kiln_dialogue"));
                 if off {
                     crate::forge_ui::callout(
                         ui,
@@ -434,7 +434,7 @@ impl Shell {
                     );
                     if crate::theme::btn(ui, "Turn the plugin on").clicked() {
                         if let Some(g) = &game {
-                            if crate::modules::engine::newgame::enable_plugin(g, "kiln_dialogue") {
+                            if crate::modules::forge::tabs::forge::newgame::enable_plugin(g, "kiln_dialogue") {
                                 notify(Level::Success, "Dialogue plugin turned on. Restart the engine in Forge to apply it");
                             }
                         }

@@ -223,11 +223,17 @@ fn changes_page_screenshots() {
         let (_gpu, rs) = crate::shell::dogfood::headless_rs();
         let ctx = egui::Context::default();
         theme::apply(&ctx);
-        crate::tabs::engine::shots::png(&rs, &ctx, (w as u32, h as u32), &Path::new(&out).join(format!("{name}.png")), |ui| {
-            egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                page.ui(ui, &mut suggest);
-            });
-        });
+        crate::modules::forge::tabs::forge::shots::png(
+            &rs,
+            &ctx,
+            (w as u32, h as u32),
+            &Path::new(&out).join(format!("{name}.png")),
+            |ui| {
+                egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                    page.ui(ui, &mut suggest);
+                });
+            },
+        );
     };
     let origin = repo("shot-origin");
     std::fs::create_dir_all(origin.join("scripts")).unwrap();

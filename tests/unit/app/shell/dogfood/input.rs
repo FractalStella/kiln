@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::engine::newgame;
+use crate::modules::forge::tabs::forge::newgame;
 use egui::{Event, Key, Modifiers};
 use egui_kittest::{Harness, kittest::Queryable};
 

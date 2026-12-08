@@ -25,7 +25,7 @@ fi
 mode="${1:-auto}"
 case "$mode" in auto|quick|full) ;; *) echo "usage: tools/test.sh [auto|quick|full]"; exit 2 ;; esac
 if [ "$mode" = auto ]; then
-  if git status --porcelain | grep -qE ' (src/modules/engine|tests/unit/modules/engine|engine/)'; then mode=full; else mode=quick; fi
+  if git status --porcelain | grep -qE ' (src/modules/forge|tests/unit/modules/forge|godot/)'; then mode=full; else mode=quick; fi
 fi
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
@@ -57,13 +57,13 @@ window=(
   app::shell::audit::undo_gives_back_exactly_what_it_took
   app::shell::audit::the_top_bar_undo_works_in_each_module
   app::shell::audit::every_module_with_undo_buttons_answers_them
-  modules::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
-  modules::patterns::tests::generate_settings_can_be_undone
+  modules::audio::tabs::studio::tests::takes_clips_deletes_and_the_script_can_be_undone
+  modules::texture::tabs::patterns::tests::generate_settings_can_be_undone
   app::shell::audit::small_click_targets
   app::shell::audit::text_inside_open_menus_and_popups_never_overlaps
   app::shell::audit::lists_that_shrink_to_nothing_never_crash
   app::shell::audit::dragging_around_in_cut_paint_model_and_rig_never_crashes
-  modules::projects::buttons::every_projects_button_can_be_clicked_without_a_crash
+  modules::git::tabs::projects::buttons::every_projects_button_can_be_clicked_without_a_crash
   app::shell::audit::top_bar_and_text_size_hold_on_every_screen
   app::shell::audit::hostile_files
   app::shell::audit::command_search_opens_in_any_window_size
