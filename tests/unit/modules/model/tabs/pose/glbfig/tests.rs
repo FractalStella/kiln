@@ -40,8 +40,8 @@ fn exports_a_valid_skinned_glb_and_vrm() {
 #[cfg(feature = "m-engine")]
 fn e2e_an_exported_character_is_retargeted_by_the_engine() {
     let Some(engine) = crate::lint_worker::engine_binary() else { return };
-    let p = crate::modules::pose::Prop { kind: 0, figure: 1, ..Default::default() };
-    assert!(crate::modules::pose::body_of(&p).is_some(), "the built-in figures load in tests");
+    let p = crate::modules::model::tabs::pose::Prop { kind: 0, figure: 1, ..Default::default() };
+    assert!(crate::modules::model::tabs::pose::body_of(&p).is_some(), "the built-in figures load in tests");
     let root = std::env::temp_dir().join(format!("kiln-retarget-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -72,8 +72,8 @@ fn a_skin_picture_is_wrapped_on_the_body_and_exported_as_a_texture() {
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("paint.png");
     image::RgbaImage::from_pixel(8, 8, image::Rgba([10, 200, 30, 255])).save(&file).unwrap();
-    let mut p = crate::modules::pose::Prop { kind: 0, figure: 1, ..Default::default() };
-    assert!(crate::modules::pose::body_of(&p).is_some(), "the built-in figures load in tests");
+    let mut p = crate::modules::model::tabs::pose::Prop { kind: 0, figure: 1, ..Default::default() };
+    assert!(crate::modules::model::tabs::pose::body_of(&p).is_some(), "the built-in figures load in tests");
     p.look.skin_image = file.display().to_string();
     let bytes = super::build(&p, false, "Painted").unwrap();
     let read = gltf::Gltf::from_slice(&bytes).unwrap();

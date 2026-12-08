@@ -6,11 +6,13 @@ pub(super) const FIGS: [&str; 5] = ["Wooden mannequin", "Woman", "Man", "Stylise
 
 pub(super) const SKIN: [u8; 3] = [226, 190, 165];
 
-pub(super) const KHM: [&[u8]; 2] =
-    [include_bytes!("../../../assets/humans/female_realistic.khm"), include_bytes!("../../../assets/humans/male_realistic.khm")];
+pub(super) const KHM: [&[u8]; 2] = [
+    include_bytes!("../../../../../assets/humans/female_realistic.khm"),
+    include_bytes!("../../../../../assets/humans/male_realistic.khm"),
+];
 
 pub(super) const RIGS: [&[u8]; 2] =
-    [include_bytes!("../../../assets/humans/stylized_female.rig"), include_bytes!("../../../assets/humans/stylized_male.rig")];
+    [include_bytes!("../../../../../assets/humans/stylized_female.rig"), include_bytes!("../../../../../assets/humans/stylized_male.rig")];
 
 pub(super) fn load_rig(z: &[u8]) -> Option<Human> {
     use std::io::Read;

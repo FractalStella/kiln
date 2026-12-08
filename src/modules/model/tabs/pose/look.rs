@@ -507,5 +507,5 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/look/tests.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/pose/look/tests.rs"]
 mod tests;

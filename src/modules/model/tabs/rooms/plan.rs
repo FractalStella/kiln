@@ -1675,5 +1675,5 @@ pub(super) fn example() -> Plan {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rooms/plan/tests.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/rooms/plan/tests.rs"]
 mod tests;

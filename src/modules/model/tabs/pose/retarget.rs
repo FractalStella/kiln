@@ -200,5 +200,5 @@ pub fn clips_from_glb(bytes: &[u8], h: &Human) -> anyhow::Result<Vec<(String, cl
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/retarget/tests.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/pose/retarget/tests.rs"]
 mod tests;

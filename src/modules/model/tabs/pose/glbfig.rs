@@ -707,23 +707,23 @@ fn add_extras(prims: &mut [Prim], w_final: &[Mat4], bust: f32, figure_h: f32) ->
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/glbfig/clip_tests.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/pose/glbfig/clip_tests.rs"]
 mod clip_tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/glbfig/tests.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/pose/glbfig/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/glbfig/sample.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/pose/glbfig/sample.rs"]
 mod sample;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/glbfig/debug_counts.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/pose/glbfig/debug_counts.rs"]
 mod debug_counts;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/glbfig/clip_sample.rs"]
+#[path = "../../../../../tests/unit/modules/model/tabs/pose/glbfig/clip_sample.rs"]
 mod clip_sample;
 
 pub fn godot_companions(glb: &std::path::Path) -> anyhow::Result<bool> {

@@ -2148,5 +2148,5 @@ impl Tab for Rooms {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/rooms/tests.rs"]
+#[path = "../../../../tests/unit/modules/model/tabs/rooms/tests.rs"]
 mod tests;

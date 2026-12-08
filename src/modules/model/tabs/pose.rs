@@ -1,8 +1,9 @@
 use crate::gfx::gfx3d::humanoid::clips;
 use crate::{
     tabs::{
-        Level, Tab, TabCtx, notify,
-        rooms::{self, Cam, Mesh},
+        Level, Tab, TabCtx,
+        model::tabs::rooms::{self, Cam, Mesh},
+        notify,
     },
     theme,
 };
@@ -1197,15 +1198,15 @@ impl Tab for Pose {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/pose/tests.rs"]
+#[path = "../../../../tests/unit/modules/model/tabs/pose/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/pose/speed_tests.rs"]
+#[path = "../../../../tests/unit/modules/model/tabs/pose/speed_tests.rs"]
 mod speed_tests;
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/pose/picture_tests.rs"]
+#[path = "../../../../tests/unit/modules/model/tabs/pose/picture_tests.rs"]
 mod picture_tests;
 
 #[cfg(test)]
