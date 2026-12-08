@@ -56,6 +56,102 @@ impl<T: Clone + PartialEq> History<T> {
     }
 }
 
+/// One change a tab made to its document `D`, able to undo and redo itself.
+/// The new way to do undo (docs/refactor.md, "One undo"): a tab records a step for
+/// each change and keeps them in its own `Steps`; `Tab::undo_step` calls `Steps::undo`.
+pub trait Step<D> {
+    fn undo(&mut self, doc: &mut D);
+    fn redo(&mut self, doc: &mut D);
+    /// Short name for the menu, e.g. "Move node". Empty when there is none.
+    fn name(&self) -> &str {
+        ""
+    }
+    /// Rough memory the step keeps, in bytes, so old steps can be dropped.
+    fn bytes(&self) -> usize {
+        0
+    }
+}
+
+/// A tab's undo and redo stacks of recorded steps.
+pub struct Steps<D> {
+    undo: Vec<Box<dyn Step<D>>>,
+    redo: Vec<Box<dyn Step<D>>>,
+    /// Most steps kept, and most memory they may use; the oldest go first.
+    max_steps: usize,
+    max_bytes: usize,
+}
+
+impl<D> Steps<D> {
+    pub fn new(max_steps: usize, max_bytes: usize) -> Self {
+        Steps { undo: Vec::new(), redo: Vec::new(), max_steps, max_bytes }
+    }
+
+    /// Records a change that was just made. Clears redo.
+    pub fn record(&mut self, step: impl Step<D> + 'static) {
+        self.undo.push(Box::new(step));
+        self.redo.clear();
+        let mut bytes: usize = self.undo.iter().map(|s| s.bytes()).sum();
+        while self.undo.len() > 1 && (self.undo.len() > self.max_steps || bytes > self.max_bytes) {
+            bytes -= self.undo.remove(0).bytes();
+        }
+    }
+
+    /// Undoes the last step; false when there is none.
+    pub fn undo(&mut self, doc: &mut D) -> bool {
+        let Some(mut s) = self.undo.pop() else { return false };
+        s.undo(doc);
+        self.redo.push(s);
+        true
+    }
+
+    /// Redoes the last undone step; false when there is none.
+    pub fn redo(&mut self, doc: &mut D) -> bool {
+        let Some(mut s) = self.redo.pop() else { return false };
+        s.redo(doc);
+        self.undo.push(s);
+        true
+    }
+
+    /// Name of the step Undo would undo, for the menu.
+    pub fn undo_name(&self) -> Option<&str> {
+        self.undo.last().map(|s| s.name())
+    }
+
+    pub fn redo_name(&self) -> Option<&str> {
+        self.redo.last().map(|s| s.name())
+    }
+
+    pub fn clear(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+}
+
+/// Ready-made step for small documents: keeps a whole copy from before and after
+/// the change. A big document (a painting, a sound) records smaller steps instead.
+pub struct Snapshot<D> {
+    pub name: String,
+    pub before: D,
+    pub after: D,
+    /// Rough size of one copy, in bytes.
+    pub size: usize,
+}
+
+impl<D: Clone> Step<D> for Snapshot<D> {
+    fn undo(&mut self, doc: &mut D) {
+        *doc = self.before.clone();
+    }
+    fn redo(&mut self, doc: &mut D) {
+        *doc = self.after.clone();
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn bytes(&self) -> usize {
+        self.size * 2
+    }
+}
+
 #[cfg(test)]
 #[path = "../../tests/unit/ui/history.rs"]
 mod tests;

@@ -17,3 +17,41 @@ fn undo_redo_and_cap() {
     h.observe(&doc);
     assert!(!h.step(&mut doc, true));
 }
+
+struct Add(i32);
+impl Step<Vec<i32>> for Add {
+    fn undo(&mut self, doc: &mut Vec<i32>) {
+        doc.pop();
+    }
+    fn redo(&mut self, doc: &mut Vec<i32>) {
+        doc.push(self.0);
+    }
+    fn name(&self) -> &str {
+        "Add"
+    }
+    fn bytes(&self) -> usize {
+        4
+    }
+}
+
+#[test]
+fn steps_undo_redo_and_limits() {
+    let mut doc = vec![];
+    let mut s = Steps::new(2, 1 << 20);
+    for n in [1, 2, 3] {
+        doc.push(n);
+        s.record(Add(n));
+    }
+    assert!(s.undo(&mut doc) && s.undo(&mut doc));
+    assert!(!s.undo(&mut doc), "only two steps are kept");
+    assert_eq!(doc, [1]);
+    assert_eq!(s.redo_name(), Some("Add"));
+    assert!(s.redo(&mut doc));
+    assert_eq!(doc, [1, 2]);
+    doc.push(9);
+    s.record(Snapshot { name: "Paste".into(), before: vec![1, 2], after: vec![1, 2, 9], size: 12 });
+    assert!(!s.redo(&mut doc), "recording clears redo");
+    assert_eq!(s.undo_name(), Some("Paste"));
+    assert!(s.undo(&mut doc));
+    assert_eq!(doc, [1, 2]);
+}
