@@ -267,7 +267,7 @@ fn real_scenes_parse_round_trip_and_survive_stripping() {
     for text in [
         include_str!("../../../../../tools/parity/3d/main.tscn"),
         include_str!("../../../../dogfood/keeper_main.tscn"),
-        include_str!("../../../../../src/modules/dialogue/addon/example__dialogue_box.tscn"),
+        include_str!("../../../../../src/modules/story/tabs/dialogue/addon/example__dialogue_box.tscn"),
     ] {
         let doc = parse_tscn(text);
         let n = nodes(&doc);

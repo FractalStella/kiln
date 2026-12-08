@@ -1,6 +1,11 @@
-use super::*;
+use crate::gpu::Gpu;
+use crate::modules::*;
+#[allow(unused_imports)]
+use eframe::egui_wgpu;
 use egui::{Color32, RichText, pos2, vec2};
 use std::collections::HashSet;
+#[allow(unused_imports)]
+use std::{any::Any, collections::HashMap, path::Path, sync::Arc, sync::Mutex};
 
 pub(crate) mod addon;
 use crate::formats::dialogue::{expr, ink_read, model};
@@ -97,10 +102,10 @@ struct PickTex {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/dialogue/ink_roundtrip_tests.rs"]
+#[path = "../../../../tests/unit/modules/story/tabs/dialogue/ink_roundtrip_tests.rs"]
 mod ink_roundtrip_tests;
 #[cfg(test)]
-#[path = "../../tests/unit/modules/dialogue/shared_script_tests.rs"]
+#[path = "../../../../tests/unit/modules/story/tabs/dialogue/shared_script_tests.rs"]
 mod shared_script_tests;
 
 pub struct DialogueTab {
@@ -2383,5 +2388,5 @@ impl DialogueTab {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/dialogue/tests.rs"]
+#[path = "../../../../tests/unit/modules/story/tabs/dialogue/tests.rs"]
 mod tests;

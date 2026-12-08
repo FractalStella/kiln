@@ -428,7 +428,7 @@ fn dump_godot_exports() {
         nid += 1;
         nid
     });
-    for (n, f) in crate::tabs::dialogue::addon::build_files(&d, "story", &|_| None) {
+    for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&d, "story", &|_| None) {
         put(&n, &f);
     }
     {
@@ -455,7 +455,7 @@ fn dump_godot_exports() {
             ],
             ..Default::default()
         };
-        for (n, f) in crate::tabs::dialogue::addon::build_files(&mix, "mix", &|_| None) {
+        for (n, f) in crate::modules::story::tabs::dialogue::addon::build_files(&mix, "mix", &|_| None) {
             if n.starts_with("dialogue/") {
                 put(&n, &f);
             }

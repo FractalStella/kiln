@@ -7,7 +7,7 @@ dir=$(mktemp -d)
 printf 'config_version=5\n\n[application]\n\nconfig/name="check"\n' > "$dir/project.godot"
 mkdir -p "$dir/addons/kiln_kit" "$dir/addons/kiln_dialogue"
 cp godot/kit/*.gd "$dir/addons/kiln_kit/"
-for f in src/modules/dialogue/addon/*.gd; do cp "$f" "$dir/addons/kiln_dialogue/$(basename "$f" | sed 's/^example__//')"; done
+for f in src/modules/story/tabs/dialogue/addon/*.gd; do cp "$f" "$dir/addons/kiln_dialogue/$(basename "$f" | sed 's/^example__//')"; done
 bad=0
 for f in "$dir"/addons/*/*.gd; do
   rel="res://${f#"$dir"/}"

@@ -19,7 +19,7 @@ fn files_layout() {
     let rb = files.iter().find(|f| f.0.ends_with("README.md")).unwrap();
     assert!(std::str::from_utf8(&rb.1).unwrap().contains("`res://addons/kiln_dialogue/`"));
     assert!(
-        include_str!("../../../../../src/modules/dialogue/addon/kiln_dialogue_runner.gd")
+        include_str!("../../../../../../../src/modules/story/tabs/dialogue/addon/kiln_dialogue_runner.gd")
             .starts_with("class_name KilnDialogue\nextends Node")
     );
 }

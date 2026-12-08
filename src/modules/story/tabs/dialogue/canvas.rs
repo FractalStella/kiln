@@ -1373,5 +1373,5 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/dialogue/canvas/by_hand.rs"]
+#[path = "../../../../../tests/unit/modules/story/tabs/dialogue/canvas/by_hand.rs"]
 mod by_hand;

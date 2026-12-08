@@ -442,5 +442,5 @@ impl Runner {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/dialogue/runner/tests.rs"]
+#[path = "../../../../../tests/unit/modules/story/tabs/dialogue/runner/tests.rs"]
 mod tests;

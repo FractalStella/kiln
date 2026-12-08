@@ -69,5 +69,5 @@ pub fn slug(s: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/dialogue/addon/tests.rs"]
+#[path = "../../../../../tests/unit/modules/story/tabs/dialogue/addon/tests.rs"]
 mod tests;

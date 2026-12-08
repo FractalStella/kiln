@@ -562,5 +562,5 @@ fn chain(d: &Dialogue, g: &Graph, head: &str, nm: &Names, vars: &HashSet<String>
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/dialogue/ink/tests.rs"]
+#[path = "../../../../../tests/unit/modules/story/tabs/dialogue/ink/tests.rs"]
 mod tests;

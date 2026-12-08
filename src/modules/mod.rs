@@ -14,7 +14,6 @@ pub mod brushes;
 pub mod code;
 pub mod cut;
 pub mod database;
-pub mod dialogue;
 #[cfg(feature = "m-engine")]
 pub mod engine;
 pub mod fonts;
@@ -35,6 +34,7 @@ pub mod rooms;
 pub mod scenes;
 pub mod scribe;
 pub mod settings;
+pub mod story;
 pub mod team;
 pub mod texture;
 pub mod tiles;
