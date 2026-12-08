@@ -18,7 +18,7 @@ fn dir(name: &str) -> PathBuf {
     d
 }
 fn hex(data: &[u8]) -> String {
-    Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+    crate::util::text::sha256_hex(data)
 }
 
 #[test]

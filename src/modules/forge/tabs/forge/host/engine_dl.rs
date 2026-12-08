@@ -1,7 +1,6 @@
 use super::*;
 use anyhow::Context as _;
 use eframe::egui::RichText;
-use sha2::{Digest, Sha256};
 use std::sync::{
     Mutex,
     atomic::{AtomicU32, Ordering},
@@ -112,7 +111,7 @@ fn safe_name(p: &Path) -> Option<String> {
 
 pub(super) fn install_from_bytes(data: &[u8], dest: &Path, digest: Option<&str>) -> anyhow::Result<()> {
     if let Some(want) = digest {
-        let got: String = Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect();
+        let got: String = crate::util::text::sha256_hex(data);
         if got != want {
             return Err(anyhow::anyhow!("The download is damaged (its checksum does not match). Try again."));
         }

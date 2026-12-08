@@ -642,7 +642,7 @@ pub(super) fn file_warnings(project: &Path, included: &[String], excluded: &BTre
 
 // ---------------------------------------------------------------- the store
 fn hash(bytes: &[u8]) -> String {
-    format!("{:x}", md5::compute(bytes))
+    crate::util::text::sha256_hex(bytes)
 }
 fn now() -> String {
     let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);

@@ -555,7 +555,6 @@ pub fn download(ctx: &egui::Context) {
 }
 
 fn fetch_mingit(ctx: &egui::Context) -> Result<()> {
-    use sha2::{Digest, Sha256};
     let dir = mingit_dir().context("Kiln has no data folder")?;
     let mut resp = ureq::get(MINGIT_URL).header("User-Agent", "kiln").call().context("The download failed")?;
     let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
@@ -573,7 +572,7 @@ fn fetch_mingit(ctx: &egui::Context) -> Result<()> {
             ctx.request_repaint();
         }
     }
-    let got: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
+    let got: String = crate::util::text::sha256_hex(&data);
     if got != MINGIT_SHA256 {
         bail!("The download is damaged (its checksum does not match). Try again.");
     }

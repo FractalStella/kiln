@@ -27,7 +27,6 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | gltf | 1.4 | MIT/Apache-2.0 | glTF 3D model reader | reads glTF/GLB models |
 | image | 0.25 | MIT/Apache-2.0 | picture decoding and encoding | reads and writes pictures |
 | keyring-core | 1 | MIT/Apache-2.0 | one API over system password stores | keeps the GitHub token and itch key out of the settings file (platform/secret.rs) |
-| md5 | 0.7 | Apache-2.0/MIT | MD5 hashing | file hashes (web export, Forge assets) |
 | png | 0.18 | MIT/Apache-2.0 | PNG and APNG writer | animated PNG export of textures |
 | portable-pty | 0.9 | MIT | pseudo-terminal | runs a shell for the Code module's terminal |
 | rayon | 1.12 | MIT/Apache-2.0 | parallel processing | runs work on several cores |

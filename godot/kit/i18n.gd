@@ -1,5 +1,5 @@
 extends Node
-## Kiln Kit: translated text. Strings are keyed by their own text (md5), so editing a line in an event never loses the other languages by position.
+## Kiln Kit: translated text. Strings are keyed by their own text (SHA-256), so editing a line in an event never loses the other languages by position.
 ## Autoload name: KilnI18n. Translations: res://kiln/i18n/<lang>.json = {"key": "translated text"}. Made in Kiln (Hub > Text).
 
 signal language_changed(lang: String)
@@ -24,7 +24,7 @@ func _ready() -> void:
 
 ## The key a line is stored under: its own text hashed, so editing other lines never shifts the translations.
 func key_of(text: String) -> String:
-	return "t_" + text.md5_text().substr(0, 12)
+	return "t_" + text.sha256_text().substr(0, 12)
 
 
 ## Reads every language file in res://kiln/i18n (plus mod tables).

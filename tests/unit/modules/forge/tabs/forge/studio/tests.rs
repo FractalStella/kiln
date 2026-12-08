@@ -12,7 +12,7 @@ fn pity_caps_the_gap_and_rates_hold() {
 }
 #[test]
 fn key_matches_godot() {
-    assert_eq!(text_key("Hello"), "t_8b1a9953c461");
+    assert_eq!(text_key("Hello"), "t_185f8db32271");
 }
 #[test]
 fn csv_roundtrip() {
