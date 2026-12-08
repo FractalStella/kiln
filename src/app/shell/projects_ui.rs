@@ -242,11 +242,11 @@ impl Shell {
                     }
                 }
             }
-            let Some(i) = s.tabs_of(m).first().copied() else { return false };
-            let tab: &mut dyn crate::modules::Tab = s.tabs[i].as_mut();
-            let Some(library) = tab.as_any_mut_().downcast_mut::<crate::modules::assets::tabs::library::Library>() else { return false };
+            if s.tabs_of(m).is_empty() {
+                return false;
+            }
             for item in &items {
-                let id = library.keep_export(&item.name, &item.ext, item.bytes.clone(), item.replaces, &mut s.shared);
+                let id = s.shared.keep(&item.name, &item.ext, item.bytes.clone(), item.replaces);
                 inbox::stored(&item.stage, &item.file, id);
             }
             s.shared.sync_events();

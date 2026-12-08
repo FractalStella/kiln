@@ -1,6 +1,6 @@
 use crate::gfx::scene3d::emesh::EMesh;
 use crate::gfx::scene3d::model::*;
-use crate::modules::Shared;
+use crate::modules::{Shared, SharedFile};
 use crate::project::assets::{Kind, Provided, is_marked_starter};
 use glam::Mat4;
 use std::{
@@ -18,13 +18,6 @@ pub enum Key {
     Prov(u32),
 }
 
-#[derive(Clone)]
-pub struct FileAsset {
-    pub id: u32,
-    pub name: String,
-    pub ext: String,
-    pub bytes: Arc<Vec<u8>>,
-}
 
 pub fn classify(ext: &str) -> Option<Kind> {
     match ext.to_ascii_lowercase().as_str() {
@@ -122,7 +115,7 @@ fn hash_u32<T: Hash>(t: &T) -> u32 {
     h.finish() as u32
 }
 
-pub fn signature(shared: &Shared, scene_gen: u64, files: &[FileAsset], pgen: u64, anim_ids: &[(u32, String)]) -> u64 {
+pub fn signature(shared: &Shared, scene_gen: u64, files: &[SharedFile], pgen: u64, anim_ids: &[(u32, String)]) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     shared.textures.len().hash(&mut h);
     for t in &shared.textures {
@@ -136,6 +129,7 @@ pub fn signature(shared: &Shared, scene_gen: u64, files: &[FileAsset], pgen: u64
     for f in files {
         f.id.hash(&mut h);
         f.name.hash(&mut h);
+        f.rev.hash(&mut h);
     }
     anim_ids.hash(&mut h);
     h.finish()
@@ -155,7 +149,7 @@ pub fn build_items(
     shared: &Shared,
     scene: &BuildScene,
     anims: &HashMap<u32, String>,
-    files: &[FileAsset],
+    files: &[SharedFile],
     provided: &[Provided],
 ) -> Vec<Item> {
     let mut out: Vec<Item> =

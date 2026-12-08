@@ -239,7 +239,7 @@ pub fn save_env_only(scene: &BuildScene, shared: &Shared) {
     crate::ui::files::save_into(
         || crate::ui::files::Dialog::new().set_title("Save the environment into this folder (inside your Godot project)"),
         move |dir| {
-            let shared = Shared { textures: sh, next_id: 0 };
+            let shared = Shared { textures: sh, ..Default::default() };
             let mut files = vec![];
             let t = glb::env_tres_files(&env, &shared, &crate::export::res_path(dir), &mut files);
             files.push((format!("{base}_env.tres"), t.into_bytes()));

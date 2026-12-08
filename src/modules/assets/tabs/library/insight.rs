@@ -138,7 +138,7 @@ impl Library {
             }
             if it.kind == Kind::Audio {
                 let bytes = match (&it.prov, it.key) {
-                    (_, Key::File(id)) => self.files.iter().find(|f| f.id == id).map(|f| (*f.bytes).clone()),
+                    (_, Key::File(id)) => shared.files.iter().find(|f| f.id == id).map(|f| (*f.bytes).clone()),
                     (Some(p), _) => (p.files)()
                         .into_iter()
                         .find(|(n, _)| n.ends_with(".wav") || n.ends_with(".ogg") || n.ends_with(".mp3") || n.ends_with(".flac"))

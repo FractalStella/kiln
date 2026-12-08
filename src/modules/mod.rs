@@ -1,7 +1,6 @@
 use crate::gpu::Gpu;
 use eframe::{egui, egui_wgpu};
 use std::{
-    any::Any,
     collections::HashMap,
     path::Path,
     sync::{Arc, Mutex},
@@ -71,10 +70,24 @@ pub enum SharedEvent {
     Reset,
 }
 
+/// A file in the shared library that is not a picture: a sound, a mesh, a shader...
+#[derive(Clone)]
+pub struct SharedFile {
+    pub id: u32,
+    pub name: String,
+    pub ext: String,
+    pub bytes: Arc<Vec<u8>>,
+    /// Goes up each time the bytes are replaced, so views notice the change.
+    pub rev: u32,
+}
+
 #[derive(Default)]
 pub struct Shared {
     pub textures: Vec<SharedTex>,
     pub next_id: u32,
+    pub files: Vec<SharedFile>,
+    /// Next free id in `files`; ids start at 1.
+    pub next_file: u32,
 }
 #[derive(Default)]
 struct EvLog {
@@ -126,9 +139,45 @@ impl Shared {
             t.name = name.to_string();
         }
     }
+    /// Adds a file as is, keeping its name even if another file has it.
+    pub fn add_file(&mut self, name: &str, ext: &str, bytes: Vec<u8>) -> u32 {
+        let id = self.next_file.max(1);
+        self.next_file = id + 1;
+        self.files.push(SharedFile { id, name: name.to_string(), ext: ext.to_string(), bytes: Arc::new(bytes), rev: 1 });
+        id
+    }
+    /// Keeps something a module exported: a picture becomes a texture, anything else a
+    /// file. `replaces` updates that earlier item instead of adding a new one; a new
+    /// file whose name is taken gets "_2", "_3"... Returns the item's id.
+    pub fn keep(&mut self, name: &str, ext: &str, bytes: Vec<u8>, replaces: Option<u32>) -> u32 {
+        if matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga")
+            && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes)
+        {
+            if let Some(id) = replaces.filter(|id| self.texture(*id).is_some()) {
+                self.update_texture(id, w, h, px);
+                return id;
+            }
+            return self.add_texture(name, w, h, px);
+        }
+        if let Some(f) = self.files.iter_mut().find(|f| Some(f.id) == replaces && f.ext == ext) {
+            f.bytes = Arc::new(bytes);
+            f.rev += 1;
+            return f.id;
+        }
+        let taken = |n: &str| self.files.iter().any(|f| f.ext == ext && f.name == n);
+        let mut free = name.to_string();
+        let mut i = 2;
+        while taken(&free) {
+            free = format!("{name}_{i}");
+            i += 1;
+        }
+        self.add_file(&free, ext, bytes)
+    }
     pub fn reset(&mut self) {
         self.textures.clear();
         self.next_id = 0;
+        self.files.clear();
+        self.next_file = 0;
         let mut l = evlog();
         l.shadow.clear();
         l.push(SharedEvent::Reset);
@@ -247,20 +296,6 @@ pub mod mailbox {
             }
         });
         out
-    }
-}
-
-// Lets code cast a tab back to its real type. Only the shell's export inbox uses it,
-// to reach the Library tab's file list (shell/projects_ui.rs), and one dogfood test
-// reaches the Forge stage tool with it; it goes away when that
-// list moves into the shared library (docs/refactor.md, "Shared library"). Modules
-// never use it: they talk through the mailbox.
-pub trait AsAnyMut {
-    fn as_any_mut_(&mut self) -> &mut dyn Any;
-}
-impl<T: Any> AsAnyMut for T {
-    fn as_any_mut_(&mut self) -> &mut dyn Any {
-        self
     }
 }
 
@@ -405,7 +440,7 @@ pub fn raw_keys_focused(ctx: &egui::Context) -> bool {
 
 /// One tab of a module. Every method below says what it is for; methods not yet
 /// reviewed are listed in docs/refactor.md ("Review the Tab trait").
-pub trait Tab: AsAnyMut {
+pub trait Tab {
     /// The tab's id, the same string as its entry in the tab table (`shell::tab_table`).
     /// The shell uses it to find the tab's title, description and module, and to
     /// remember which tabs are open.

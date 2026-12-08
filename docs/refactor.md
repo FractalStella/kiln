@@ -28,7 +28,7 @@ UI sizes are raw numbers (button icon space 22.0, padding, corner radius 6.0, ro
 Two widget kits live side by side: `src/ui/theme/` and `src/ui/forge_ui.rs` (both have a `card`, sections, tooltips...). Merge them into one kit that follows docs/design.md, and move every screen to it.
 
 ## Shared library: everyone reads, changes go through its functions
-Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Do it with the shared assets library task (docs/status/tasks.md).
+Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Non-picture files (`Shared::files`, `keep`, `add_file`) already live there; the Library tab still saves and loads them with its own data. Do it with the shared assets library task (docs/status/tasks.md).
 
 ## One way to run games
 Games can still run inside Kiln (the old in-process fallback, `KILN_GAME_INPROC=1`, `engine::inproc()`) besides their own engine process. Bring its two extras to the normal mode (Move/Rotate/Scale in the Game tab, profiler watch expressions), or ask the user to drop them, then delete the fallback.
@@ -51,12 +51,11 @@ Nine functions turn a name into a file-safe name, each with its own rules: `form
 ## Review the Tab trait
 Go through every method of the `Tab` trait (src/modules/mod.rs) one by one with the user and redo it where needed. Every method gets a doc comment saying exactly what it expects and returns, so no field is lost or misread. Methods are wired where the shell calls them even when no module fills them yet; modules fill them at their rework.
 
-Applied: `id` and `ui` (kept), `on_show` (new), `on_hide` (was `hidden`), `while_hidden` (was `background`), `loaded` (was `ready`, test-only), `suggested_name` (was `doc_name`).
+Applied: `id` and `ui` (kept), `as_any_mut` (removed: the Library's file list moved into the shared library, and the dogfood test reads the selected stage tool from the screen), `on_show` (new), `on_hide` (was `hidden`), `while_hidden` (was `background`), `loaded` (was `ready`, test-only), `suggested_name` (was `doc_name`).
 
 Decided, still to apply:
 - `help` becomes `shortcuts()`: shortcuts as data in `src/ui/shortcuts.rs`, used for key handling, tooltips and the generated F1 window; explanations go in button tooltips or the module's docs note.
 - `placeholder` leaves the trait: the shell stores each slot as built or not built (an enum that derefs to the tab), and the `Unbuilt` stand-in with its fake `revision`/`reset` goes away. About 70 places index `tabs`, tests included.
-- `as_any_mut` (cast a tab to its real type) goes away when the Library's file list moves into the shared library ("Shared library" above): the shell's export inbox and one dogfood test are its only users.
 - At their rework: Dialogue, Shader and Brushes fill `suggested_name` with their name, and Rig 2D, Model, Paint and Pixel with the file they were imported from; slow GPU tabs fill `loaded` if their screenshots come out half-drawn; the Library uses `on_show` to refresh.
 
 To review: undo (`shell_undo`, `undo_entries`, `undo_restore`, `undo_step`); saving (`save_entries`, `load_entries`, `after_save`, `exports_itself_on_save`, `revision`, `unsaved_work`, `save_work`, `reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`, `forge_files`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).

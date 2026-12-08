@@ -1128,9 +1128,17 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
         assert!(seen.lines().any(|l| l == want), "missing {want:?} in {seen:?}");
     }
     assert_eq!(copied.as_deref(), Some("from the game \u{e9}"));
-    let tool = |h: &mut Harness<Rig>| {
-        let tab = h.state_mut().app.tabs.iter_mut().find(|t| t.id() == "engine").expect("engine tab");
-        tab.as_any_mut_().downcast_mut::<crate::modules::forge::tabs::forge::Engine>().expect("engine").stage_tool()
+    use egui_kittest::kittest::NodeT;
+    // Reads the tool from what is on screen: the stage tool button shown as selected.
+    let tool = |h: &mut Harness<Rig>| -> u8 {
+        let names = ["Select", "Move", "Rotate", "Scale", "Rect"];
+        h.root()
+            .children_recursive()
+            .find_map(|n| {
+                let a = n.accesskit_node();
+                (a.is_selected() == Some(true)).then(|| a.label()).flatten().and_then(|l| names.iter().position(|x| *x == l.as_str()))
+            })
+            .map_or(u8::MAX, |i| i as u8)
     };
     h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
     step(&mut h, 2);
