@@ -1,6 +1,6 @@
 use crate::{
     sfx::{self, Pcm},
-    tabs::{Level, Tab, TabCtx, notify, studio::rec::Recorder},
+    tabs::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
     theme,
 };
 use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
@@ -1217,5 +1217,5 @@ impl Tab for WaveEdit {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/wavedit/tests.rs"]
+#[path = "../../../../tests/unit/modules/audio/tabs/wavedit/tests.rs"]
 mod tests;

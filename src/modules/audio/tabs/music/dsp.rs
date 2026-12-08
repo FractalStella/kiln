@@ -1305,5 +1305,5 @@ impl SongPlayer {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/dsp/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/dsp/tests.rs"]
 mod tests;

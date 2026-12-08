@@ -548,5 +548,5 @@ pub fn mutate(p: &SfxParams, amount: f32, seed: i64) -> SfxParams {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/sfx/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/sfx/tests.rs"]
 mod tests;

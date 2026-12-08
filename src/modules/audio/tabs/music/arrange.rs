@@ -1,6 +1,6 @@
 use super::*;
+use crate::modules::audio::tabs::studio::rec::Recorder;
 use crate::sfx::bank::{self, Edit};
-use crate::tabs::studio::rec::Recorder;
 use std::collections::HashMap;
 
 enum ADrag {
@@ -939,7 +939,7 @@ impl Music {
             let mut note = String::new();
             let (q, apos, ans) = self.eng.as_ref().map_or((0, 0.0, 0), |e| e.shared.anchor());
             if let (Some(t0), true) = (t0, q > seq0) {
-                let extra = crate::tabs::studio::mic_prefs().3 as f64 / 1000.0;
+                let extra = crate::modules::audio::tabs::studio::mic_prefs().3 as f64 / 1000.0;
                 let song_t = apos + (t0 as f64 - ans as f64) / 1e9 - extra;
                 let want = beat as f64 * 60.0 / bpm;
                 let lead = want - song_t;
@@ -975,7 +975,7 @@ impl Music {
             self.status = format!("Recording placed on the track{note}");
             return;
         }
-        let (dev, chan, gain, _) = crate::tabs::studio::mic_prefs();
+        let (dev, chan, gain, _) = crate::modules::audio::tabs::studio::mic_prefs();
         match Recorder::open(dev.as_deref(), chan, gain, 0.0) {
             Ok(r) => {
                 let beat = self.roll.start;

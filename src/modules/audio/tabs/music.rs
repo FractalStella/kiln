@@ -1,5 +1,10 @@
-use super::*;
+use crate::gpu::Gpu;
+use crate::modules::*;
 use eframe::egui::{Align2, Color32, FontId, Rect, Sense, pos2, vec2};
+#[allow(unused_imports)]
+use eframe::egui_wgpu;
+#[allow(unused_imports)]
+use std::{any::Any, collections::HashMap, path::Path, sync::Mutex};
 use std::{
     sync::{
         Arc,
@@ -231,7 +236,7 @@ fn audio_prefs_path() -> Option<std::path::PathBuf> {
     crate::shell::data_dir(test).map(|d| d.join("music_audio.json"))
 }
 
-use super::studio::kit;
+use crate::modules::audio::tabs::studio::kit;
 use crate::theme::{DANGER, EMBER_HI, GOLD, MOSS, PANEL_BG, TEAL, WELL};
 fn accent() -> Color32 {
     EMBER_HI
@@ -2577,5 +2582,5 @@ fn export_everything(
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/music/asset_tests.rs"]
+#[path = "../../../../tests/unit/modules/audio/tabs/music/asset_tests.rs"]
 mod asset_tests;

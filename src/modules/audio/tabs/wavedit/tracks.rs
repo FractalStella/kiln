@@ -63,5 +63,5 @@ pub fn wav_two(left: &[f32], right: &[f32], rate: u32) -> Vec<u8> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/wavedit/tracks/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/wavedit/tracks/tests.rs"]
 mod tests;

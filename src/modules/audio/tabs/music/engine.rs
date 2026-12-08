@@ -321,5 +321,5 @@ fn build<T: cpal::SizedSample + cpal::FromSample<f32>>(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/engine/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/engine/tests.rs"]
 mod tests;

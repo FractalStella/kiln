@@ -643,5 +643,5 @@ pub fn demo_roll(_insts: &[Instrument]) -> Song {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/model/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/model/tests.rs"]
 mod tests;

@@ -1,8 +1,9 @@
 use crate::{
     sfx::{self, Pcm},
     tabs::{
-        Level, Tab, TabCtx, notify,
-        studio::{kit, rec::Recorder},
+        Level, Tab, TabCtx,
+        audio::tabs::studio::{kit, rec::Recorder},
+        notify,
     },
     theme,
 };
@@ -980,5 +981,5 @@ impl Tab for Foley {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/foley/tests.rs"]
+#[path = "../../../../tests/unit/modules/audio/tabs/foley/tests.rs"]
 mod tests;

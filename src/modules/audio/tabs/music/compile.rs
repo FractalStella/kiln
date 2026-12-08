@@ -451,5 +451,5 @@ impl Library {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/compile/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/compile/tests.rs"]
 mod tests;

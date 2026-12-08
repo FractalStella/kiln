@@ -211,5 +211,5 @@ pub fn slug(s: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/export/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/export/tests.rs"]
 mod tests;

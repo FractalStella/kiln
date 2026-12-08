@@ -1,11 +1,16 @@
-use super::*;
+use crate::gpu::Gpu;
+use crate::modules::*;
 use crate::sfx::{
     Pcm, bank,
     fx::{self, Fx, FxKind},
 };
 use crate::theme::{self as theme, BONE, BONE2, BONE3, DANGER, GOLD, INK0, MOSS, PANEL_BG, TEAL, WARN, WELL};
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
+#[allow(unused_imports)]
+use eframe::egui_wgpu;
 use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
+use std::{any::Any, path::Path, sync::Mutex};
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
@@ -2255,5 +2260,5 @@ impl Tab for Studio {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/studio/tests.rs"]
+#[path = "../../../../tests/unit/modules/audio/tabs/studio/tests.rs"]
 mod tests;

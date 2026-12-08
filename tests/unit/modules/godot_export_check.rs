@@ -510,5 +510,8 @@ fn dump_godot_exports() {
     for (n, f) in crate::modules::tiles::tabs::tiles::godot_sample_files("kmap") {
         put(&n, &f);
     }
-    put("audio/loop.wav", &crate::tabs::music::export::encode_wav(&[vec![0.25; 200], vec![-0.25; 200]], 44100, Some((10, 149)), 16));
+    put(
+        "audio/loop.wav",
+        &crate::modules::audio::tabs::music::export::encode_wav(&[vec![0.25; 200], vec![-0.25; 200]], 44100, Some((10, 149)), 16),
+    );
 }

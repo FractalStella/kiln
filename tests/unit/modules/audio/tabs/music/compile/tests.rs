@@ -71,7 +71,7 @@ fn roll_tracker_roundtrip() {
 #[test]
 fn wav_roundtrip_decode() {
     let pcm: Vec<f32> = (0..1000).map(|i| (i as f32 * 0.1).sin() * 0.5).collect();
-    let w = crate::tabs::music::export::encode_wav(&[pcm.clone()], 22050, None, 16);
+    let w = crate::modules::audio::tabs::music::export::encode_wav(&[pcm.clone()], 22050, None, 16);
     let (d, r) = decode_audio(&w).unwrap();
     assert_eq!(r, 22050.0);
     assert_eq!(d.len(), 1000);

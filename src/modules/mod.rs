@@ -8,6 +8,7 @@ use std::{
 };
 
 pub mod assets;
+pub mod audio;
 pub mod brushes;
 pub mod code;
 pub mod cut;
@@ -15,11 +16,9 @@ pub mod desk;
 pub mod dialogue;
 #[cfg(feature = "m-engine")]
 pub mod engine;
-pub mod foley;
 pub mod fonts;
 pub mod git;
 pub mod jams;
-pub mod music;
 pub mod office;
 pub mod paint;
 pub mod particles;
@@ -32,13 +31,11 @@ pub mod rig2d;
 pub mod rooms;
 pub mod scenes;
 pub mod settings;
-pub mod studio;
 pub mod team;
 pub mod texture;
 pub mod tiles;
 pub mod uidesign;
 pub mod vector;
-pub mod wavedit;
 
 pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
     match phase {

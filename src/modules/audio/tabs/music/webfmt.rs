@@ -165,5 +165,5 @@ pub fn parse_project_music(v: &Value) -> anyhow::Result<(MusicData, Vec<(String,
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/webfmt/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/webfmt/tests.rs"]
 mod tests;

@@ -62,10 +62,34 @@ pub(super) const TABS: &[TabDef] = &[
         make: crate::modules::texture::tabs::nodes::new,
     },
     TabDef { id: "dialogue", title: "Dialogue", needs: Some("story"), blurb: "Branching dialogue", make: dialogue::new },
-    TabDef { id: "studio", title: "Record", needs: Some("audio"), blurb: "Record and clean up voice lines", make: studio::new },
-    TabDef { id: "music", title: "Compose", needs: Some("audio"), blurb: "Tracker: compose music and sounds", make: music::new },
-    TabDef { id: "daw", title: "Arrange", needs: Some("audio"), blurb: "Arrange audio tracks and mix", make: music::new_daw },
-    TabDef { id: "soundfx", title: "Sound FX", needs: Some("audio"), blurb: "Retro game sound maker", make: |_, _| music::new_sfx() },
+    TabDef {
+        id: "studio",
+        title: "Record",
+        needs: Some("audio"),
+        blurb: "Record and clean up voice lines",
+        make: crate::modules::audio::tabs::studio::new,
+    },
+    TabDef {
+        id: "music",
+        title: "Compose",
+        needs: Some("audio"),
+        blurb: "Tracker: compose music and sounds",
+        make: crate::modules::audio::tabs::music::new,
+    },
+    TabDef {
+        id: "daw",
+        title: "Arrange",
+        needs: Some("audio"),
+        blurb: "Arrange audio tracks and mix",
+        make: crate::modules::audio::tabs::music::new_daw,
+    },
+    TabDef {
+        id: "soundfx",
+        title: "Sound FX",
+        needs: Some("audio"),
+        blurb: "Retro game sound maker",
+        make: |_, _| crate::modules::audio::tabs::music::new_sfx(),
+    },
     TabDef {
         id: "library",
         title: "Library",
@@ -97,7 +121,13 @@ pub(super) const TABS: &[TabDef] = &[
     TabDef { id: "tiles", title: "Tiles", needs: None, blurb: "2D tile maps", make: |_, _| crate::modules::tiles::tabs::tiles::new() },
     TabDef { id: "rooms", title: "Rooms", needs: None, blurb: "Room backgrounds for visual novels", make: |_, _| rooms::new() },
     TabDef { id: "pose", title: "Pose", needs: None, blurb: "Posing stage with a mannequin", make: |_, _| pose::new() },
-    TabDef { id: "foley", title: "Sounds", needs: None, blurb: "A library of short sounds", make: |_, _| foley::new() },
+    TabDef {
+        id: "foley",
+        title: "Sounds",
+        needs: None,
+        blurb: "A library of short sounds",
+        make: |_, _| crate::modules::audio::tabs::foley::new(),
+    },
     TabDef {
         id: "playtest",
         title: "Playtest",
@@ -156,7 +186,13 @@ pub(super) const TABS: &[TabDef] = &[
         make: |_, _| crate::modules::texture::tabs::texmix::new(),
     },
     TabDef { id: "vector", title: "Vector", needs: None, blurb: "SVG drawing", make: |_, _| crate::modules::vector::tabs::vector::new() },
-    TabDef { id: "wavedit", title: "Edit", needs: None, blurb: "Edit sounds like in Audacity", make: |_, _| crate::tabs::wavedit::new() },
+    TabDef {
+        id: "wavedit",
+        title: "Edit",
+        needs: None,
+        blurb: "Edit sounds like in Audacity",
+        make: |_, _| crate::modules::audio::tabs::wavedit::new(),
+    },
     #[cfg(feature = "m-engine")]
     TabDef {
         id: "engine",

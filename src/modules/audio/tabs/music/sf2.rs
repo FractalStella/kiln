@@ -317,9 +317,9 @@ impl Sf2 {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/sf2/testing.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/sf2/testing.rs"]
 pub mod testing;
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/sf2/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/sf2/tests.rs"]
 mod tests;

@@ -16,7 +16,7 @@ for p in files:
         items=split_items(mt.group(2)); out=[]
         for it in items:
             mm=re.match(r'([a-z0-9_]+)(::.*)?$',it,re.S)
-            if mm and mm.group(1) in m:
+            if mm and mm.group(1) in m and not (mm.group(2) or '').startswith('::tabs::'):
                 mod,tab=m[mm.group(1)]
                 rest=mm.group(2) or ''
                 if rest: out.append(f'{mod}::tabs::{tab}{rest}')

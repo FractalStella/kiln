@@ -486,5 +486,5 @@ impl Music {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/music/sfxtab/tests.rs"]
+#[path = "../../../../../tests/unit/modules/audio/tabs/music/sfxtab/tests.rs"]
 mod tests;
