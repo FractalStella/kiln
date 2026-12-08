@@ -323,7 +323,7 @@ pub fn box_lines(a: (f32, f32), b: (f32, f32)) -> Vec<((f32, f32), (f32, f32))> 
 
 pub fn text(words: &str, size: f32, colour: [u8; 4]) -> Option<RgbaImage> {
     use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
-    let font = FontRef::try_from_slice(include_bytes!("../../../assets/fonts/Inter-Medium.ttf")).ok()?;
+    let font = FontRef::try_from_slice(include_bytes!("../../../../../assets/fonts/Inter-Medium.ttf")).ok()?;
     let scaled = font.as_scaled(PxScale::from(size.clamp(6.0, 600.0)));
     let width_of = |line: &str| {
         let mut x = 0.0;
@@ -378,5 +378,5 @@ pub fn text(words: &str, size: f32, colour: [u8; 4]) -> Option<RgbaImage> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/photo/ops/tests.rs"]
+#[path = "../../../../../tests/unit/modules/photo/tabs/photo/ops/tests.rs"]
 mod tests;

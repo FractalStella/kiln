@@ -99,7 +99,13 @@ pub(super) const TABS: &[TabDef] = &[
         make: |_, _| scenes::new(),
     },
     TabDef { id: "team", title: "Team", needs: None, blurb: "Your teammates", make: |_, _| crate::tabs::teamtab::new() },
-    TabDef { id: "photo", title: "Photo", needs: None, blurb: "Edit pictures and screenshots", make: |_, _| crate::tabs::photo::new() },
+    TabDef {
+        id: "photo",
+        title: "Photo",
+        needs: None,
+        blurb: "Edit pictures and screenshots",
+        make: |_, _| crate::modules::photo::tabs::photo::new(),
+    },
     TabDef {
         id: "texmix",
         title: "Build",

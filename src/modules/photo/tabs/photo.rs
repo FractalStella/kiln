@@ -1146,5 +1146,5 @@ impl Tab for PhotoTab {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/photo/tests.rs"]
+#[path = "../../../../tests/unit/modules/photo/tabs/photo/tests.rs"]
 mod tests;
