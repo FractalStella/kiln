@@ -1094,5 +1094,5 @@ impl Rig2d {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/timeline/clip_order_tests.rs"]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/timeline/clip_order_tests.rs"]
 mod clip_order_tests;

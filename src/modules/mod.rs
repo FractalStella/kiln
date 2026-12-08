@@ -29,7 +29,7 @@ pub mod playtest;
 pub mod pose;
 pub mod present;
 pub mod refboard;
-pub mod rig2d;
+pub mod rig;
 pub mod rooms;
 pub mod scenes;
 pub mod scribe;

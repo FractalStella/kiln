@@ -1134,5 +1134,5 @@ fn copy_tex(g: &Gpu, from: &GpuTex, to: &GpuTex) {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/selection/tests.rs"]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/selection/tests.rs"]
 mod tests;

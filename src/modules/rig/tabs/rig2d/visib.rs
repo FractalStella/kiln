@@ -366,5 +366,5 @@ pub fn draw_row(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/visib/tests.rs"]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/visib/tests.rs"]
 mod tests;

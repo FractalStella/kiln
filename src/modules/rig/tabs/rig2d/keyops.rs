@@ -507,5 +507,5 @@ pub fn loop_first(a: &mut Anim, targets: &[Target], at: f32) -> usize {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/keyops/tests.rs"]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/keyops/tests.rs"]
 mod tests;

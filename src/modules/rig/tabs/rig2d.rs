@@ -1,4 +1,4 @@
-use super::{Tab, TabCtx};
+use crate::modules::{Tab, TabCtx};
 use crate::theme;
 use crate::{export, gfx::rig2d::doc::*, gfx::rig2d::model::*, gfx::rig2d::rig::*, gpu::*, import, texgen::animenc::Format};
 use eframe::{egui, egui_wgpu, wgpu};
@@ -1311,7 +1311,7 @@ impl Rig2d {
     }
     fn open_dialog(&mut self, ctx: &egui::Context) {
         if self.pick_rx.is_none() {
-            self.pick_rx = Some(super::dialog_thread(ctx, || {
+            self.pick_rx = Some(crate::modules::dialog_thread(ctx, || {
                 crate::ui::files::Dialog::new()
                     .add_filter("Layered images and rigs", &["clip", "psd", "psb", "png", "jpg", "glb", "gltf"])
                     .pick_file()
@@ -1966,7 +1966,7 @@ impl Rig2d {
                         if let Some(ctx) = self.ectx.clone() {
                             let (forced, rec) = (self.ex.forced.take(), self.ex.rec.clone());
                             self.status = "Choose the folder to save the Godot export into…".into();
-                            self.export_rx = Some(super::dialog_thread(&ctx, move || {
+                            self.export_rx = Some(crate::modules::dialog_thread(&ctx, move || {
                                 let dir = match forced {
                                     Some(d) => d,
                                     None => crate::ui::files::Dialog::new()

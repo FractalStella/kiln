@@ -425,7 +425,7 @@ impl Rig2d {
     }
     fn pick_source(&mut self, ctx: &egui::Context) {
         if self.qa.sync.pick_rx.is_none() {
-            self.qa.sync.pick_rx = Some(super::super::dialog_thread(ctx, || {
+            self.qa.sync.pick_rx = Some(crate::modules::dialog_thread(ctx, || {
                 crate::ui::files::Dialog::new().add_filter("Layered images", &["clip", "psd", "psb"]).pick_file()
             }));
         }
@@ -570,5 +570,5 @@ impl Rig2d {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/sync/tests.rs"]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/sync/tests.rs"]
 mod tests;

@@ -682,5 +682,5 @@ fn jacobians(doc: &Doc, pose: &Pose, id: Id, n: usize) -> Vec<[f32; 4]> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/meshui/tests.rs"]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/meshui/tests.rs"]
 mod tests;

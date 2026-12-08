@@ -286,5 +286,5 @@ pub fn clean_channel(keys: &mut Vec<Key>) -> usize {
     n
 }
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/rig2d/qol/tests.rs"]
+#[path = "../../../../../tests/unit/modules/rig/tabs/rig2d/qol/tests.rs"]
 mod tests;

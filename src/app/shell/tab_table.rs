@@ -16,7 +16,7 @@ pub(super) const TABS: &[TabDef] = &[
         title: "Rig 2D",
         needs: Some("rig"),
         blurb: "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
-        make: |g, rs| Box::new(rig2d::Rig2d::new(g, rs)),
+        make: |g, rs| Box::new(crate::modules::rig::tabs::rig2d::Rig2d::new(g, rs)),
     },
     TabDef {
         id: "model",
