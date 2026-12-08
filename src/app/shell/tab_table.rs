@@ -10,7 +10,7 @@ pub(super) struct TabDef {
 }
 
 pub(super) const TABS: &[TabDef] = &[
-    TabDef { id: "customize", title: "Settings", needs: None, blurb: "", make: |_, _| customize::new() },
+    TabDef { id: "customize", title: "Settings", needs: None, blurb: "", make: |_, _| crate::modules::settings::tabs::customize::new() },
     TabDef {
         id: "rig2d",
         title: "Rig 2D",
@@ -49,7 +49,13 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Every asset made in Kiln, ready to export",
         make: library::new,
     },
-    TabDef { id: "particles", title: "Particles", needs: None, blurb: "2D particle effects", make: |_, _| particles::new() },
+    TabDef {
+        id: "particles",
+        title: "Particles",
+        needs: None,
+        blurb: "2D particle effects",
+        make: |_, _| crate::modules::particles::tabs::particles::new(),
+    },
     TabDef {
         id: "brushes",
         title: "Brushes",
@@ -57,18 +63,30 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Brush maker for Clip Studio, Photoshop and Procreate",
         make: |_, _| brushes::new(),
     },
-    TabDef { id: "ref", title: "Ref", needs: None, blurb: "Reference pictures on a board", make: |_, _| refboard::new() },
-    TabDef { id: "tiles", title: "Tiles", needs: None, blurb: "2D tile maps", make: |_, _| tiles::new() },
+    TabDef {
+        id: "ref",
+        title: "Ref",
+        needs: None,
+        blurb: "Reference pictures on a board",
+        make: |_, _| crate::modules::refboard::tabs::refboard::new(),
+    },
+    TabDef { id: "tiles", title: "Tiles", needs: None, blurb: "2D tile maps", make: |_, _| crate::modules::tiles::tabs::tiles::new() },
     TabDef { id: "rooms", title: "Rooms", needs: None, blurb: "Room backgrounds for visual novels", make: |_, _| rooms::new() },
     TabDef { id: "pose", title: "Pose", needs: None, blurb: "Posing stage with a mannequin", make: |_, _| pose::new() },
     TabDef { id: "foley", title: "Sounds", needs: None, blurb: "A library of short sounds", make: |_, _| foley::new() },
-    TabDef { id: "playtest", title: "Playtest", needs: None, blurb: "Tester feedback and bugs", make: |_, _| playtest::new() },
+    TabDef {
+        id: "playtest",
+        title: "Playtest",
+        needs: None,
+        blurb: "Tester feedback and bugs",
+        make: |_, _| crate::modules::playtest::tabs::playtest::new(),
+    },
     TabDef {
         id: "jams",
         title: "Jams",
         needs: None,
         blurb: "Game jams: deadlines, themes, rules and your entries",
-        make: |_, _| jams::new(),
+        make: |_, _| crate::modules::jams::tabs::jams::new(),
     },
     TabDef {
         id: "projects",
@@ -89,16 +107,16 @@ pub(super) const TABS: &[TabDef] = &[
         title: "UI",
         needs: None,
         blurb: "Game menus and HUDs, exported as Godot Control scenes",
-        make: |_, _| uidesign::new(),
+        make: |_, _| crate::modules::uidesign::tabs::uidesign::new(),
     },
     TabDef {
         id: "scenes",
         title: "Scenes",
         needs: None,
         blurb: "Click-through scene viewers: menu, Rig characters, clips, dialogue, sounds",
-        make: |_, _| scenes::new(),
+        make: |_, _| crate::modules::scenes::tabs::scenes::new(),
     },
-    TabDef { id: "team", title: "Team", needs: None, blurb: "Your teammates", make: |_, _| crate::tabs::teamtab::new() },
+    TabDef { id: "team", title: "Team", needs: None, blurb: "Your teammates", make: |_, _| crate::modules::team::tabs::team::new() },
     TabDef {
         id: "photo",
         title: "Photo",
@@ -148,7 +166,13 @@ pub(super) const TABS: &[TabDef] = &[
     TabDef { id: "board", title: "Board", needs: None, blurb: "Task board: cards, labels, due dates", make: |_, _| desk::board::new() },
     TabDef { id: "notes", title: "Notes", needs: None, blurb: "Linked notes and a project wiki", make: |_, _| desk::notes::new() },
     TabDef { id: "mind", title: "Mind", needs: None, blurb: "Mind maps and idea boards", make: |_, _| desk::mind::new() },
-    TabDef { id: "pixel", title: "Pixel", needs: None, blurb: "Pixel art and sprite animation", make: |_, _| pixel::new() },
+    TabDef {
+        id: "pixel",
+        title: "Pixel",
+        needs: None,
+        blurb: "Pixel art and sprite animation",
+        make: |_, _| crate::modules::pixel::tabs::pixel::new(),
+    },
     TabDef { id: "cut", title: "Cut", needs: None, blurb: "Video editor for trailers and cutscenes", make: |_, _| cut::new() },
 ];
 

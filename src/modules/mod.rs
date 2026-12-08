@@ -9,7 +9,6 @@ use std::{
 
 pub mod brushes;
 pub mod code;
-pub mod customize;
 pub mod cut;
 pub mod desk;
 pub mod dialogue;
@@ -37,9 +36,10 @@ pub mod refboard;
 pub mod rig2d;
 pub mod rooms;
 pub mod scenes;
+pub mod settings;
 pub mod shaders;
 pub mod studio;
-pub mod teamtab;
+pub mod team;
 pub mod texmix;
 pub mod tiles;
 pub mod uidesign;

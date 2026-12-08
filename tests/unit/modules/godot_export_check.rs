@@ -502,12 +502,12 @@ fn dump_godot_exports() {
             serde_json::json!({"vars": {"gold": 10, "flag": true, "name": "Bob", "x": 1.5}, "cases": cases}).to_string().as_bytes(),
         );
     }
-    let fx = crate::tabs::particles::sample_effect();
-    put("kfire.tscn", crate::tabs::particles::godot_scene(&fx, "kfire").as_bytes());
+    let fx = crate::modules::particles::tabs::particles::sample_effect();
+    put("kfire.tscn", crate::modules::particles::tabs::particles::godot_scene(&fx, "kfire").as_bytes());
     for i in 0..2 {
         put(&format!("kfire_{i}.png"), &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());
     }
-    for (n, f) in crate::tabs::tiles::godot_sample_files("kmap") {
+    for (n, f) in crate::modules::tiles::tabs::tiles::godot_sample_files("kmap") {
         put(&n, &f);
     }
     put("audio/loop.wav", &crate::tabs::music::export::encode_wav(&[vec![0.25; 200], vec![-0.25; 200]], 44100, Some((10, 149)), 16));
