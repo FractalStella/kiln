@@ -239,7 +239,7 @@ fn monkey() {
                 idle(&mut app, 80);
             }
             let _ = std::fs::remove_dir_all(&dir);
-            println!("rig open: {}", app.tabs[t].ready());
+            println!("rig open: {}", app.tabs[t].loaded());
         }
         let mut trace = 0xcbf29ce484222325u64;
         let mut rng = Rng(seed0.wrapping_mul(0x9E3779B97F4A7C15) ^ (t as u64 + 1));

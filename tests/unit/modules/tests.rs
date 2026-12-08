@@ -19,10 +19,7 @@ fn shared_events_track_direct_mutation() {
     assert!(sh.poll(&mut cur).is_empty());
 }
 #[test]
-fn downcast_and_requests() {
-    let mut tabs: Vec<Box<dyn Tab>> = vec![Box::new(Placeholder { id: "x", title: "X" })];
-    assert!(tab_mut::<Placeholder>(&mut tabs).is_some());
-    assert!(tab_mut::<paint::tabs::paint::Paint>(&mut tabs).is_none());
+fn requests() {
     request_tab("zzz");
     assert_eq!(take_tab_request().as_deref(), Some("zzz"));
     mailbox::post("t", "k", "p".into());

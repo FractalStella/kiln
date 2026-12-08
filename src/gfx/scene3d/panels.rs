@@ -3082,7 +3082,7 @@ impl Tab for BuildTab {
             Kind::Level => "level",
         }
     }
-    fn ready(&self) -> bool {
+    fn loaded(&self) -> bool {
         self.rendered
     }
     fn help(&self) -> &'static str {

@@ -250,6 +250,11 @@ pub mod mailbox {
     }
 }
 
+// Lets code cast a tab back to its real type. Only the shell's export inbox uses it,
+// to reach the Library tab's file list (shell/projects_ui.rs), and one dogfood test
+// reaches the Forge stage tool with it; it goes away when that
+// list moves into the shared library (docs/refactor.md, "Shared library"). Modules
+// never use it: they talk through the mailbox.
 pub trait AsAnyMut {
     fn as_any_mut_(&mut self) -> &mut dyn Any;
 }
@@ -257,10 +262,6 @@ impl<T: Any> AsAnyMut for T {
     fn as_any_mut_(&mut self) -> &mut dyn Any {
         self
     }
-}
-#[cfg(test)]
-pub fn tab_mut<T: Tab + 'static>(tabs: &mut [Box<dyn Tab>]) -> Option<&mut T> {
-    tabs.iter_mut().find_map(|t| t.as_any_mut().downcast_mut::<T>())
 }
 
 pub struct TabCtx<'a> {
@@ -402,13 +403,23 @@ pub fn raw_keys_focused(ctx: &egui::Context) -> bool {
     ctx.memory(|m| m.focused()).is_some_and(|id| RAW_KEY_OWNERS.lock().is_ok_and(|v| v.contains(&id)))
 }
 
+/// One tab of a module. Every method below says what it is for; methods not yet
+/// reviewed are listed in docs/refactor.md ("Review the Tab trait").
 pub trait Tab: AsAnyMut {
+    /// The tab's id, the same string as its entry in the tab table (`shell::tab_table`).
+    /// The shell uses it to find the tab's title, description and module, and to
+    /// remember which tabs are open.
     fn id(&self) -> &'static str;
+    /// Draws the tab. Called every frame while the tab is shown.
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
-    #[cfg(test)]
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self.as_any_mut_()
-    }
+    /// Called once when the tab becomes shown (opened, or switched back to).
+    fn on_show(&mut self, _ctx: &egui::Context) {}
+    /// Called once when the tab stops being shown (switched away, or popped out).
+    /// Stop what should not carry on unseen: playback, recording, game input.
+    fn on_hide(&mut self, _ctx: &egui::Context) {}
+    /// Called every frame while the tab is not shown, for work that must keep
+    /// running in the background (e.g. Board's live sync). Keep it cheap.
+    fn while_hidden(&mut self, _ctx: &egui::Context) {}
     fn shell_undo(&self) -> bool {
         false
     }
@@ -455,15 +466,20 @@ pub trait Tab: AsAnyMut {
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
         vec![]
     }
-    fn ready(&self) -> bool {
+    /// Only for tests and automated screenshots, never used by the app: true once
+    /// the tab shows its real content (document loaded, first frame drawn), so a
+    /// screenshot is not taken half-loaded.
+    fn loaded(&self) -> bool {
         true
     }
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
     fn placeholder(&self) -> bool {
         false
     }
-    fn hidden(&mut self, _ctx: &egui::Context) {}
-    fn doc_name(&self) -> Option<String> {
+    /// The file name to suggest the first time a new document is saved, taken from
+    /// the document itself (a title, or the file it was imported from). None lets
+    /// the shell suggest one from the project and module names.
+    fn suggested_name(&self) -> Option<String> {
         None
     }
     fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
@@ -485,24 +501,6 @@ pub trait Tab: AsAnyMut {
     #[cfg(test)]
     fn make_example(&mut self, cx: &mut TabCtx) {
         self.load_example(cx);
-    }
-    fn background(&mut self, _ctx: &egui::Context) {}
-}
-
-#[cfg(test)]
-pub struct Placeholder {
-    pub id: &'static str,
-    pub title: &'static str,
-}
-#[cfg(test)]
-impl Tab for Placeholder {
-    fn id(&self) -> &'static str {
-        self.id
-    }
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        ui.centered_and_justified(|ui| {
-            ui.label(format!("{} - not ported to the native app yet", self.title));
-        });
     }
 }
 

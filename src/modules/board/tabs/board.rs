@@ -3397,7 +3397,7 @@ impl Tab for Board {
         self.pb = 0;
         self.picked = vec![3];
     }
-    fn background(&mut self, ctx: &egui::Context) {
+    fn while_hidden(&mut self, ctx: &egui::Context) {
         self.live_sync(ctx);
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {

@@ -174,7 +174,7 @@ impl Shell {
         let scope = self.scope();
         let own = scope
             .iter()
-            .find_map(|i| self.tabs[*i].doc_name())
+            .find_map(|i| self.tabs[*i].suggested_name())
             .map(|n| workspace::safe_name(&n))
             .filter(|n| !n.eq_ignore_ascii_case("untitled") && n != "Project");
         let module = self.module.map_or("file", |m| m.title);

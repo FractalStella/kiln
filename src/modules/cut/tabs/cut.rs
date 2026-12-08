@@ -625,7 +625,7 @@ impl Tab for Cut {
             self.seen = self.doc.clone();
         }
     }
-    fn hidden(&mut self, _ctx: &egui::Context) {
+    fn on_hide(&mut self, _ctx: &egui::Context) {
         self.playing = None;
     }
     fn exports_itself_on_save(&self) -> bool {

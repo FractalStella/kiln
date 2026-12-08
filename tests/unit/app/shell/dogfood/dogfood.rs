@@ -462,11 +462,11 @@ fn dogfood_keeper() {
         };
         assert!(opened, "Rig 2D did not accept a PNG sprite");
         let t = std::time::Instant::now();
-        while !r.app.tabs[i].ready() && t.elapsed().as_secs() < 20 {
+        while !r.app.tabs[i].loaded() && t.elapsed().as_secs() < 20 {
             r.frames("rig2d", 2);
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        assert!(r.app.tabs[i].ready(), "Rig 2D never finished importing the sprite");
+        assert!(r.app.tabs[i].loaded(), "Rig 2D never finished importing the sprite");
         let saved = r.save("rig2d");
         assert!(!saved.is_empty(), "Rig 2D saved nothing after importing a sprite");
         report.push(format!("rig2d: imported keeper_0.png, saved {} entries", saved.len()));
@@ -1130,7 +1130,7 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
     assert_eq!(copied.as_deref(), Some("from the game \u{e9}"));
     let tool = |h: &mut Harness<Rig>| {
         let tab = h.state_mut().app.tabs.iter_mut().find(|t| t.id() == "engine").expect("engine tab");
-        tab.as_any_mut().downcast_mut::<crate::modules::forge::tabs::forge::Engine>().expect("engine").stage_tool()
+        tab.as_any_mut_().downcast_mut::<crate::modules::forge::tabs::forge::Engine>().expect("engine").stage_tool()
     };
     h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
     step(&mut h, 2);

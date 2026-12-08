@@ -621,19 +621,20 @@ impl eframe::App for Shell {
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.1);
         self.last = now;
-        self.ready = self.module.is_none() || self.tabs[self.cur].ready();
+        self.ready = self.module.is_none() || self.tabs[self.cur].loaded();
         let shown: Option<usize> = self.module.filter(|m| !self.is_popped(m.id)).map(|_| self.cur);
         if shown != self.last_shown {
-            if let Some(p) = self.last_shown {
-                if let Some(t) = self.tabs.get_mut(p) {
-                    t.hidden(ctx);
-                }
+            if let Some(t) = self.last_shown.and_then(|p| self.tabs.get_mut(p)) {
+                t.on_hide(ctx);
+            }
+            if let Some(t) = shown.and_then(|p| self.tabs.get_mut(p)) {
+                t.on_show(ctx);
             }
             self.last_shown = shown;
         }
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if Some(i) != shown {
-                t.background(ctx);
+                t.while_hidden(ctx);
             }
         }
         self.live_board(ctx);
@@ -1087,7 +1088,7 @@ impl eframe::App for Shell {
             }
             ctx.request_repaint();
         } else if let Some((path, frames)) = &mut self.auto_shot {
-            if self.tabs[self.cur].ready() || self.crashed.is_some() {
+            if self.tabs[self.cur].loaded() || self.crashed.is_some() {
                 *frames += 1;
             }
             if *frames == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() {

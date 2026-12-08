@@ -655,7 +655,7 @@ impl Tab for GenerateTab {
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         self.draw(ui, cx);
     }
-    fn ready(&self) -> bool {
+    fn loaded(&self) -> bool {
         self.bufs.is_some()
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {

@@ -744,7 +744,7 @@ impl Tab for Scribe {
         self.ed.set_doc(d);
         self.ed.rev += 1;
     }
-    fn doc_name(&self) -> Option<String> {
+    fn suggested_name(&self) -> Option<String> {
         Some(self.ed.doc.title.trim().to_string()).filter(|t| !t.is_empty())
     }
     fn help(&self) -> &'static str {

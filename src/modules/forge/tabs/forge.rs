@@ -643,7 +643,7 @@ impl Tab for Engine {
             false
         }
     }
-    fn hidden(&mut self, ctx: &egui::Context) {
+    fn on_hide(&mut self, ctx: &egui::Context) {
         self.game_release_all();
         self.xf.x.game.pane_seen = false;
         self.game_input_guard(ctx);

@@ -2735,9 +2735,6 @@ impl Tab for Paint {
             }
         }
     }
-    fn ready(&self) -> bool {
-        true
-    }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
     }

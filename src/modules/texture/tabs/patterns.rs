@@ -2378,7 +2378,7 @@ impl Tab for PatternsTab {
         }
         flush_status(&mut self.status);
     }
-    fn ready(&self) -> bool {
+    fn loaded(&self) -> bool {
         self.d.tex.is_some()
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
