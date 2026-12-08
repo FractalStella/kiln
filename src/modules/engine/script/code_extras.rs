@@ -112,7 +112,10 @@ impl Engine {
             }
             if crate::theme::btn(ui, "Open in Code").on_hover_text("Edit, run and debug this file in the Code module").clicked() {
                 if let Some(root) = self.project() {
-                    crate::tabs::code::open_at(&root, &f.path, line);
+                    {
+                        crate::tabs::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&root).display(), (&f.path).display()));
+                        crate::tabs::request_tab("code");
+                    }
                 }
                 ui.close();
             }

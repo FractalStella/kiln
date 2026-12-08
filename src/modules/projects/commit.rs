@@ -380,7 +380,10 @@ impl Commit {
                                         .clicked()
                                 {
                                     let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0) + 1;
-                                    crate::tabs::code::open_at(&self.project, &self.project.join(file), line);
+                                    {
+ crate::tabs::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&self.project).display(), (&self.project.join(file)).display()));
+ crate::tabs::request_tab("code");
+ }
                                 }
                                 if crate::theme::enabled_group(
                                     ui,

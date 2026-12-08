@@ -92,15 +92,6 @@ pub struct Code {
     undo_req: Option<bool>,
 }
 
-static GOTO: std::sync::Mutex<Option<(PathBuf, PathBuf, usize)>> = std::sync::Mutex::new(None);
-
-pub fn open_at(root: &Path, file: &Path, line: usize) {
-    if let Ok(mut g) = GOTO.lock() {
-        *g = Some((root.to_path_buf(), file.to_path_buf(), line));
-    }
-    super::request_tab("code");
-}
-
 pub fn now_unix() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
@@ -1135,7 +1126,17 @@ impl Tab for Code {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        if let Some((root, file, line)) = GOTO.lock().ok().and_then(|mut g| g.take()) {
+        // Other modules open a file here through the mailbox: "goto" with "<line>\n<project root>\n<file>".
+        let goto = super::mailbox::take("code")
+            .into_iter()
+            .filter(|(k, _)| k == "goto")
+            .filter_map(|(_, p)| {
+                let mut it = p.splitn(3, '\n');
+                let line = it.next()?.parse::<usize>().ok()?;
+                Some((PathBuf::from(it.next()?), PathBuf::from(it.next()?), line))
+            })
+            .last();
+        if let Some((root, file, line)) = goto {
             if self.root.as_ref() != Some(&root) {
                 if self.docs.iter().any(|d| d.dirty()) {
                     self.save_all();
