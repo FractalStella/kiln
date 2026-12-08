@@ -1,6 +1,6 @@
 use super::blend_test::{composite, test_gpu};
 use super::*;
-use crate::model::Blend;
+use crate::gfx::rig2d::model::Blend;
 
 const N: u32 = 64;
 const BGC: [u8; 3] = [40, 160, 90];

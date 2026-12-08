@@ -175,18 +175,18 @@ pub const LINKS: &[L] = &[
 pub fn link_key(l: &L) -> String {
     format!("{}.{}", l.class, l.name)
 }
-fn tex_file(v: &str, shared: &crate::tabs::Shared, files: &mut Vec<(String, Vec<u8>)>) -> Option<String> {
+fn tex_file(v: &str, shared: &crate::modules::Shared, files: &mut Vec<(String, Vec<u8>)>) -> Option<String> {
     let t = shared.texture(v.parse().ok()?)?;
-    let p = format!("textures/{}.png", crate::tabs::build::glb::slug(&t.name));
+    let p = format!("textures/{}.png", crate::gfx::scene3d::glb::slug(&t.name));
     if !files.iter().any(|f| f.0 == p) {
-        files.push((p.clone(), crate::tabs::library::export::png_bytes(t.w, t.h, &t.rgba)));
+        files.push((p.clone(), crate::imgfmt::png(t.w, t.h, &t.rgba, image::ExtendedColorType::Rgba8).unwrap_or_default()));
     }
     Some(p)
 }
 pub fn godot_links(
     classes: &[&str],
     links: &Links,
-    shared: &crate::tabs::Shared,
+    shared: &crate::modules::Shared,
     res: &str,
     files: &mut Vec<(String, Vec<u8>)>,
     ext: &mut Vec<String>,
@@ -227,7 +227,7 @@ pub fn with_ext(text: String, ext: &[String]) -> String {
         None => text,
     }
 }
-pub fn links_ui(ui: &mut egui::Ui, classes: &[&str], links: &mut Links, shared: &crate::tabs::Shared, salt: &str) -> bool {
+pub fn links_ui(ui: &mut egui::Ui, classes: &[&str], links: &mut Links, shared: &crate::modules::Shared, salt: &str) -> bool {
     let mut ch = false;
     let names: Vec<(u32, String)> = shared.textures.iter().map(|t| (t.id, t.name.clone())).collect();
     for l in LINKS.iter().filter(|l| classes.contains(&l.class)) {

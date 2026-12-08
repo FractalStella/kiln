@@ -1,0 +1,28 @@
+# Godot patches
+
+Kiln's engine is Godot 4.7-stable built as an editor binary with these changes. `tools/build_engine.sh` copies `kiln/` into `platform/<linuxbsd|windows>/kiln/` and applies the patches in this order: the platform patch, then `scene_tree rd object editor_guard lightmap perf`.
+
+When moving to a new Godot version, check each line below: drop a patch Godot no longer needs, port the rest. Keep changes to Godot's own files as small as possible; new engine-side code goes in `kiln/`.
+
+## kiln/ (Kiln's own C++, added to Godot's build)
+
+| File | What it is |
+|---|---|
+| `display_server_kiln.*` | A display server with no window: frames go to Kiln, which draws them in its own window. |
+| `kiln_host.*` | The link with Kiln: frames out, input and commands in; keeps the host alive when a played game quits. |
+| `kiln_platform.*` | Platform glue shared by the two `godot_<platform>.cpp` entry points. |
+| `kiln_lint.h` | `KilnLint`: Godot's own GDScript parser and analyzer for errors, completion, lookup and hints. |
+| `kiln_gltf.h` | `KilnRigImport`: fixes Rig 2D characters (.glb) on import: plain transparency, Kiln's layer order, blend modes (from material extras), opacity tracks under the skeleton and the camera zoom (two Godot importer bugs), show/hide keys, clips that play once. `KilnSounds`: sounds placed on Rig 2D and Model clips become Godot audio tracks. Editor-only. Replaced godot/export/kiln_rig_import.gd and the sound half of kiln_fx.gd. |
+| `kiln_tools.h` | `KilnTools`: engine internals the host script needs but GDScript cannot reach (scripting off, editor mode, uid cache, missing classes, configuration warnings, shader node info, light and occlusion baking). |
+
+## Patches to Godot's files
+
+| Patch | What it changes | Why |
+|---|---|---|
+| `linuxbsd.patch`, `windows.patch` | Build `kiln/` and start through it; register `KilnLint`, `KilnTools` and the Rig 2D importer. | Kiln's pieces have to be part of the binary. |
+| `scene_tree.patch` | Adds `SceneTree::kiln_cancel_quit()`. | When a game played inside Forge calls `quit()`, `kiln_host.cpp` cancels it and stops the game, instead of closing the whole host. The flag is private, so it needs this one line. |
+| `rd.patch` | `RenderingDevice` returns "unavailable" when there is no screen to present to. | With no window, presenting a frame would fail. |
+| `object.patch` | When scripts are off, a node's script gets a placeholder instance, as in the editor. | Scenes are opened for editing with scripts off; the placeholder keeps the script's exported values so they are not lost on save. |
+| `editor_guard.patch` | Guards 7 places that call editor singletons (`EditorNode`, `EditorSettings`, `EditorUndoRedoManager`). | Kiln turns the editor flag on without loading the editor; those calls would crash. After a Godot update, search for new ones. |
+| `lightmap.patch` | After a bake, builds the lightmap texture directly and saves it as `.atlas.res`. | Godot normally imports the baked pictures through the editor's import system, which Kiln's engine does not have. |
+| `perf.patch` | The debugger sends performance numbers every 0.2 s instead of every 1 s. | Forge's performance graphs update smoothly. |

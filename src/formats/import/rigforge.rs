@@ -1,4 +1,4 @@
-use crate::{auto_export::ForgeFile, doc::Doc, gpu::Compositor};
+use crate::{auto_export::ForgeFile, gfx::rig2d::doc::Doc, gpu::Compositor};
 
 pub fn asset_name(stem: &str) -> String {
     format!("{} on save", stem.trim())
@@ -16,7 +16,7 @@ pub fn files(c: &mut Compositor, doc: &Doc, stem: &str) -> Vec<ForgeFile> {
     match made {
         Ok((files, _)) => game_files(files, &slug),
         Err(e) => {
-            crate::tabs::notify(crate::tabs::Level::Warn, format!("Could not make the rig's game files: {e}"));
+            crate::modules::notify(crate::modules::Level::Warn, format!("Could not make the rig's game files: {e}"));
             vec![]
         }
     }

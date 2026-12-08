@@ -8,6 +8,8 @@ pub struct Module {
     pub blurb: &'static str,
     pub tabs: &'static [&'static str],
     pub ext: &'static str,
+    // True once the module has been through the architecture rework (docs/modules/<Name>.md rewritten, code reviewed).
+    pub reworked: bool,
 }
 
 pub const GROUPS: &[(&str, &str)] = &[
@@ -29,6 +31,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Turn layered character art (PSD, CLIP) into a rigged, animated 2D character for your game",
         tabs: &["rig2d"],
         ext: "krig",
+        reworked: false,
     },
     Module {
         id: "model",
@@ -38,6 +41,7 @@ pub const MODULES: &[Module] = &[
         blurb: "A 3D modeller: shape meshes, lay out UVs, add bones, paint and animate walk cycles, attacks and cutscenes; export glTF. Pose figures for drawing references and render room backgrounds",
         tabs: &["model", "pose", "rooms"],
         ext: "kmodel",
+        reworked: false,
     },
     Module {
         id: "level",
@@ -47,6 +51,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Block out 3D levels with brushes and rooms, texture faces, add colliders, fog and lights, export to Godot",
         tabs: &["level"],
         ext: "klevel",
+        reworked: false,
     },
     Module {
         id: "paint",
@@ -56,6 +61,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Paint and touch up textures, sprites and backgrounds",
         tabs: &["paint"],
         ext: "kpaint",
+        reworked: false,
     },
     Module {
         id: "texture",
@@ -65,6 +71,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Generate seamless textures, patterns and shaders without painting them by hand",
         tabs: &["texmix", "generate", "patterns", "shaders", "nodes"],
         ext: "ktex",
+        reworked: false,
     },
     Module {
         id: "story",
@@ -74,6 +81,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Write branching conversations and choices, and export them for your game",
         tabs: &["dialogue"],
         ext: "kstory",
+        reworked: false,
     },
     Module {
         id: "fonts",
@@ -83,6 +91,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Make your own font: draw the letters here, or print a sheet, fill it in by hand and scan it",
         tabs: &["font"],
         ext: "kfont",
+        reworked: false,
     },
     Module {
         id: "audio",
@@ -92,6 +101,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Edit sounds, record voice lines, keep a shelf of short sounds, make game sound effects, compose music and mix tracks",
         tabs: &["studio", "wavedit", "foley", "music", "daw", "soundfx"],
         ext: "kaudio",
+        reworked: false,
     },
     Module {
         id: "assets",
@@ -101,6 +111,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Browse everything a project has produced and export it in one go",
         tabs: &["library"],
         ext: "kassets",
+        reworked: false,
     },
     Module {
         id: "scribe",
@@ -110,6 +121,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Write documents such as design docs and scripts, with headings and page headers",
         tabs: &["scribe"],
         ext: "kscribe",
+        reworked: false,
     },
     Module {
         id: "present",
@@ -119,6 +131,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Build a slide deck for a pitch or a devlog and present it full screen",
         tabs: &["present"],
         ext: "kslides",
+        reworked: false,
     },
     Module {
         id: "cut",
@@ -128,6 +141,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Edit video: cut clips into a trailer or cutscene and export an MP4. Needs ffmpeg",
         tabs: &["cut"],
         ext: "kcut",
+        reworked: false,
     },
     Module {
         id: "pixel",
@@ -137,6 +151,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Draw pixel art and animate sprites frame by frame",
         tabs: &["pixel"],
         ext: "kpixel",
+        reworked: false,
     },
     Module {
         id: "board",
@@ -146,6 +161,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Plan the work on several boards: task cards with types, priorities, sub-tasks and due dates, in columns, swimlanes, a list or a calendar",
         tabs: &["board"],
         ext: "kboard",
+        reworked: false,
     },
     Module {
         id: "notes",
@@ -155,6 +171,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Keep linked notes: a private wiki for lore, characters and design decisions",
         tabs: &["notes"],
         ext: "knotes",
+        reworked: false,
     },
     Module {
         id: "mind",
@@ -164,6 +181,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Map out ideas: mind maps, flowcharts and quest trees on an endless canvas",
         tabs: &["mind"],
         ext: "kmind",
+        reworked: false,
     },
     Module {
         id: "particles",
@@ -173,6 +191,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Make 2D effects from layered emitters with a live preview; export to Godot, a sprite sheet or a GIF",
         tabs: &["particles"],
         ext: "kfx",
+        reworked: false,
     },
     Module {
         id: "brushes",
@@ -182,6 +201,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Make a brush and see it as Clip Studio Paint, Photoshop and Procreate draw it; export .sut, .abr, .brush and packs",
         tabs: &["brushes"],
         ext: "kbrushes",
+        reworked: false,
     },
     Module {
         id: "customize",
@@ -191,6 +211,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Wallpapers and looks for every module, and what you imported with the space it takes",
         tabs: &["customize"],
         ext: "",
+        reworked: false,
     },
     Module {
         id: "ref",
@@ -200,6 +221,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Pin reference pictures on an endless board, pick colours off them, keep it floating over your drawing app",
         tabs: &["ref"],
         ext: "kref",
+        reworked: false,
     },
     Module {
         id: "tiles",
@@ -209,6 +231,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Paint 2D levels from tilesets in layers, mark solid tiles, export to Godot, PNG, JSON or CSV",
         tabs: &["tiles"],
         ext: "ktiles",
+        reworked: false,
     },
     Module {
         id: "photo",
@@ -218,6 +241,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Edit pictures: paste screenshots, crop, resize, draw arrows and text, hide private parts and adjust colours",
         tabs: &["photo"],
         ext: "kphoto",
+        reworked: false,
     },
     Module {
         id: "vector",
@@ -227,6 +251,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Draw shapes and curves that stay sharp at any size: pen tool, points, align, group; opens and saves SVG",
         tabs: &["vector"],
         ext: "kvector",
+        reworked: false,
     },
     Module {
         id: "team",
@@ -236,6 +261,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Keep your teammates in one list: the Board offers them as card owners, and commit history shows them by name",
         tabs: &["team"],
         ext: "",
+        reworked: false,
     },
     Module {
         id: "playtest",
@@ -245,6 +271,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards",
         tabs: &["playtest"],
         ext: "kplay",
+        reworked: false,
     },
     Module {
         id: "jams",
@@ -254,6 +281,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Track the game jams you are in: paste an itch.io link for the dates, theme and rules, see which deadline needs you first",
         tabs: &["jams"],
         ext: "",
+        reworked: false,
     },
     Module {
         id: "projects",
@@ -263,6 +291,7 @@ pub const MODULES: &[Module] = &[
         blurb: "What changed in the project you are working in: commit, pull and push, branches and history. It can also list every repository on your PC",
         tabs: &["projects"],
         ext: "",
+        reworked: false,
     },
     Module {
         id: "engine",
@@ -272,6 +301,7 @@ pub const MODULES: &[Module] = &[
         blurb: "A general-purpose game engine: build scenes on the Stage, write scripts, play and export for every platform",
         tabs: &["engine"],
         ext: "",
+        reworked: false,
     },
     Module {
         id: "code",
@@ -281,6 +311,7 @@ pub const MODULES: &[Module] = &[
         blurb: "A code editor for any folder: C# with errors, hover and go to definition, run with one key, output with clickable errors",
         tabs: &["code"],
         ext: "",
+        reworked: false,
     },
     Module {
         id: "ui",
@@ -290,6 +321,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes",
         tabs: &["uidesign"],
         ext: "kui",
+        reworked: false,
     },
     Module {
         id: "scenes",
@@ -299,6 +331,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Assemble small games fast: a main menu and scenes where a Rig character plays clip after clip with next / back buttons, dialogue and sounds; export a ready Godot project",
         tabs: &["scenes"],
         ext: "kscenes",
+        reworked: false,
     },
     Module {
         id: "database",
@@ -308,6 +341,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV",
         tabs: &["database"],
         ext: "kdata",
+        reworked: false,
     },
 ];
 pub const ALL_TABS: &[&str] = &[
@@ -366,16 +400,13 @@ pub fn built(id: &str) -> bool {
         id => MODULES.iter().any(|m| m.id == id),
     }
 }
-pub fn renamed(id: &str) -> &str {
-    match id {
-        "foley" | "sfx" => "audio",
-        "animate" | "pose" | "rooms" => "model",
-        other => other,
-    }
-}
+// A module by its own id, or by the id of one of its tabs (pose and rooms are tabs of Model, foley of Audio).
 pub fn module(id: &str) -> Option<&'static Module> {
-    let id = renamed(id);
-    MODULES.iter().find(|m| m.id == id).or_else(|| INSTANCES.lock().ok().and_then(|v| v.iter().find(|m| m.id == id).copied()))
+    MODULES
+        .iter()
+        .find(|m| m.id == id)
+        .or_else(|| MODULES.iter().find(|m| m.tabs.contains(&id)))
+        .or_else(|| INSTANCES.lock().ok().and_then(|v| v.iter().find(|m| m.id == id).copied()))
 }
 static INSTANCES: std::sync::Mutex<Vec<&'static Module>> = std::sync::Mutex::new(Vec::new());
 pub fn register_instance(m: &'static Module) {

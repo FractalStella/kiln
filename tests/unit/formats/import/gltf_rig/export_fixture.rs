@@ -31,7 +31,7 @@ fn write_godot_fixture() {
         let pre = all.keys().find_map(|k| k.strip_suffix("doc.json")).expect("no rig in project").to_string();
         let mine: std::collections::HashMap<String, Vec<u8>> =
             all.iter().filter_map(|(k, v)| k.strip_prefix(&pre).map(|r| (r.to_string(), v.clone()))).collect();
-        crate::modules::rig2d::save::from_entries(&g, &mine).unwrap()
+        crate::modules::rig::tabs::rig2d::save::from_entries(&g, &mine).unwrap()
     });
     let from_kiln = kdoc.is_some();
     let mut doc = match kdoc {
@@ -39,7 +39,7 @@ fn write_godot_fixture() {
         None => {
             let bytes = std::fs::read(p).unwrap();
             let rig = read_bytes(&bytes, p.parent(), "w").unwrap();
-            crate::doc::Doc::from_gltf_rig(&g, rig)
+            crate::gfx::rig2d::doc::Doc::from_gltf_rig(&g, rig)
         }
     };
     if crate::dev_env("KILN_SFX").is_ok() {
@@ -67,7 +67,7 @@ fn write_godot_fixture() {
     }
     let tpls: Vec<&str> = crate::dev_env("KILN_FX_TPL").unwrap_or("vignette,aurora".into()).leak().split(',').collect();
     if !from_kiln && !tpls.is_empty() && tpls[0] != "none" {
-        use crate::{doc::*, gpu::*, model::Blend, rig::*};
+        use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::*, gpu::*};
         let id = doc.nodes.len();
         let ld = LayerData {
             w: 1,
@@ -97,29 +97,25 @@ fn write_godot_fixture() {
     eprintln!("exported {name}: {} MB; {note}", bytes.len() / 1_000_000);
     let stem = crate::dev_env("KILN_NAME").unwrap_or("rig".into());
     let res = crate::dev_env("KILN_RES").unwrap_or("res://".into());
-    let fx = crate::export::glb_needs_script(&bytes);
     std::fs::write(format!("{out}/{stem}.glb"), &bytes).unwrap();
     for (n, b) in crate::export::sfx_files(&doc) {
         let p = std::path::Path::new(&out).join(n);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, b).unwrap();
     }
-    if fx {
-        std::fs::write(format!("{out}/kiln_fx.gd"), crate::export::KILN_FX_SCRIPT).unwrap();
-    }
-    std::fs::write(format!("{out}/{stem}.tscn"), crate::export::godot_scene(&format!("{stem}.glb"), &res, fx)).unwrap();
+    std::fs::write(format!("{out}/{stem}.tscn"), crate::export::godot_scene(&format!("{stem}.glb"), &res)).unwrap();
     {
         let (w, h) = (1130u32, 665u32);
         let k = w as f32 / doc.width as f32;
         let (dw, dh) = (doc.width as f32, doc.height as f32);
         let mut c = crate::gpu::Compositor::new(&g);
         c.resize(w, h);
-        let (list, _) = doc.draw_list(None, 1e-5, true, &|p: crate::rig::V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]);
+        let (list, _) = doc.draw_list(None, 1e-5, true, &|p: crate::gfx::rig2d::rig::V2| [(p[0] + dw / 2.0) * k, (dh / 2.0 - p[1]) * k]);
         c.compose(&list, [0.078, 0.067, 0.055], false);
         let px = c.read_display();
         let mut o = Vec::new();
         image::codecs::png::PngEncoder::new(&mut o).write_image(&px, w, h, image::ExtendedColorType::Rgba8).unwrap();
         std::fs::write(format!("{out}/kiln.png"), o).unwrap();
     }
-    eprintln!("canvas {}x{} fx={fx}", doc.width, doc.height);
+    eprintln!("canvas {}x{}", doc.width, doc.height);
 }

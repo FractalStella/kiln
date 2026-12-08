@@ -10,7 +10,7 @@ impl Shell {
 
     #[cfg(feature = "m-engine")]
     fn open_linked_file(&mut self, path: PathBuf, ctx: &egui::Context) {
-        let Some((_, tab_id, _)) = crate::tabs::engine::editor_for(&path) else { return };
+        let Some((_, tab_id, _)) = crate::modules::forge::tabs::forge::editor_for(&path) else { return };
         let Some(m) = suite::MODULES.iter().find(|m| m.tabs.contains(&tab_id) && suite::built(m.id)) else {
             notify(Level::Warn, "Kiln has no module for this kind of file");
             return;
@@ -53,7 +53,7 @@ impl Shell {
 
     #[cfg(feature = "m-engine")]
     fn save_linked_file(&mut self, path: PathBuf) -> Option<bool> {
-        if !crate::tabs::engine::editor_for(&path).is_some_and(|(_, _, writes)| writes) {
+        if !crate::modules::forge::tabs::forge::editor_for(&path).is_some_and(|(_, _, writes)| writes) {
             notify(Level::Info, "This kind of file cannot be written back. Use the module's Export instead");
             return Some(false);
         }
@@ -64,7 +64,7 @@ impl Shell {
         let i = self.cur;
         let gpu = self.gpu.clone();
         let mut cx = TabCtx { gpu: &gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
-        match crate::tabs::engine::write_back(self.tabs[i].as_mut(), &mut cx, &path) {
+        match crate::modules::forge::tabs::forge::write_back(self.tabs[i].as_mut(), &mut cx, &path) {
             Ok(_) => {
                 self.mark_clean_soon();
                 let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());

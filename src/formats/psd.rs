@@ -1,4 +1,4 @@
-use crate::model::Blend;
+use crate::gfx::rig2d::model::Blend;
 
 pub enum Node {
     Layer { name: String, x: i32, y: i32, w: u32, h: u32, rgba: Vec<u8>, opacity: f32, hidden: bool, blend: Blend },

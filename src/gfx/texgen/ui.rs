@@ -4,7 +4,7 @@ use super::{
     defs::{self, ColorDef, ParamDef},
     lab::{AnimDraw, Lab, LabTex},
 };
-use crate::tabs::TabCtx;
+use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu::RenderState, wgpu};
 use egui::{Color32, RichText, vec2};
 use serde::{Deserialize, Serialize};
@@ -151,8 +151,8 @@ pub fn hint(ui: &mut egui::Ui, s: &str) {
 
 pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
     let (px, n) = (rgba.to_vec(), format!("{name}.png"));
-    crate::tabs::fd::save(
-        move || crate::tabs::fd::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n),
+    crate::ui::files::save(
+        move || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n),
         move |p| {
             image::save_buffer(p, &px, w, h, image::ColorType::Rgba8)
                 .map(|_| format!("Saved {}", p.display()))
@@ -163,7 +163,7 @@ pub fn save_png(w: u32, h: u32, rgba: &[u8], name: &str) -> Option<String> {
 }
 pub fn save_text(name: &str, ext: &str, text: &str) -> Option<String> {
     let n = format!("{name}.{ext}");
-    crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().set_file_name(&n), text.as_bytes().to_vec());
+    crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().set_file_name(&n), text.as_bytes().to_vec());
     None
 }
 pub fn slug(s: &str) -> String {

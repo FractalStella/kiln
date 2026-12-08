@@ -43,7 +43,7 @@ pub fn publish_stacks(list: &[FxStack]) {
     g.1 = Some(Arc::new(list.to_vec()));
 }
 
-pub fn stack_from_shader_def(def: &crate::tabs::shaders::ShaderDef) -> FxStack {
+pub fn stack_from_shader_def(def: &crate::gfx::shaderdef::ShaderDef) -> FxStack {
     let r = def.resolve();
     let mut s = FxStack::new(&def.name);
     let on = |k: &str| r[k].on;

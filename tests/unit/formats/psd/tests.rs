@@ -11,13 +11,13 @@ fn round_trips_through_the_importer() {
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("t.psd");
     std::fs::write(&p, &b).unwrap();
-    let doc = crate::import::psd::read(&p, &crate::model::ImportOpts { hidden: true, paper: false, masks: true, clip: true })
+    let doc = crate::import::psd::read(&p, &crate::gfx::rig2d::model::ImportOpts { hidden: true, paper: false, masks: true, clip: true })
         .expect("Kiln reads its own PSD");
-    fn walk(n: &[crate::model::ImpNode], out: &mut Vec<String>) {
+    fn walk(n: &[crate::gfx::rig2d::model::ImpNode], out: &mut Vec<String>) {
         for x in n {
             match x {
-                crate::model::ImpNode::Layer { name, opacity, .. } => out.push(format!("{name}@{opacity:.1}")),
-                crate::model::ImpNode::Group { name, children, .. } => {
+                crate::gfx::rig2d::model::ImpNode::Layer { name, opacity, .. } => out.push(format!("{name}@{opacity:.1}")),
+                crate::gfx::rig2d::model::ImpNode::Group { name, children, .. } => {
                     out.push(format!("[{name}]"));
                     walk(children, out);
                 }

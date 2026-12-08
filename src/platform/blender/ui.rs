@@ -1,6 +1,6 @@
 use super::get::{self, Job};
 use crate::{
-    tabs::{Level, fd, notify},
+    modules::{Level, notify},
     theme,
 };
 use eframe::egui::{self, RichText};
@@ -47,7 +47,7 @@ pub fn button(ui: &mut egui::Ui, label: &str, tip: &str, what: &str) -> bool {
 }
 
 pub fn window(ctx: &egui::Context) {
-    if let Some(picked) = fd::take("get_blender") {
+    if let Some(picked) = crate::ui::files::take("get_blender") {
         match super::choose(&picked) {
             Ok(version) => notify(Level::Success, format!("Kiln will use {version}")),
             Err(e) => notify(Level::Warn, format!("{e:#}")),
@@ -144,5 +144,5 @@ pub fn window(ctx: &egui::Context) {
 }
 
 fn pick() {
-    fd::pick("get_blender", || fd::Dialog::new().set_title("Pick the Blender program"));
+    crate::ui::files::pick("get_blender", || crate::ui::files::Dialog::new().set_title("Pick the Blender program"));
 }

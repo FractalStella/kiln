@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::Blend;
+use crate::gfx::rig2d::model::Blend;
 
 pub(crate) fn test_gpu() -> Option<Gpu> {
     static G: std::sync::OnceLock<Option<Gpu>> = std::sync::OnceLock::new();

@@ -293,7 +293,7 @@ impl Shell {
             return;
         }
         let start = self.dialog_dir();
-        let rx = crate::tabs::dialog_thread(ctx, move || {
+        let rx = crate::modules::dialog_thread(ctx, move || {
             let all = [
                 crate::suite::ext(),
                 "kiln",
@@ -338,7 +338,7 @@ impl Shell {
             if ext != "kiln" {
                 mine.push("kiln");
             }
-            let mut d = crate::tabs::fd::Dialog::new()
+            let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &mine)
                 .add_filter("All supported", &all)
                 .add_filter("Layered images (.clip .psd .psb)", &["clip", "psd", "psb"])
@@ -369,8 +369,8 @@ impl Shell {
         } else {
             start
         };
-        let rx = crate::tabs::dialog_thread(ctx, move || {
-            let mut d = crate::tabs::fd::Dialog::new()
+        let rx = crate::modules::dialog_thread(ctx, move || {
+            let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()])
                 .set_file_name(name);
             if let Some(dir) = start {
@@ -505,7 +505,7 @@ impl Shell {
                     self.remember_file(m.id, &path);
                 }
                 self.project_path = Some(path);
-                crate::tabs::set_project_path(self.project_path.clone());
+                crate::modules::set_project_path(self.project_path.clone());
                 self.mark_clean_soon();
                 self.thumb_at = self.frame + 2;
                 self.poll_autosave(true);
@@ -518,7 +518,7 @@ impl Shell {
                     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.after_save(&mut cx))).is_err() {
                         notify(
                             Level::Error,
-                            format!("{}: post-save step failed (internal error) - the project itself was saved", tab.title()),
+                            format!("{}: post-save step failed (internal error) - the project itself was saved", tab_title(tab.id())),
                         );
                     }
                 }

@@ -1,0 +1,81 @@
+diff --git a/platform/windows/SCsub b/platform/windows/SCsub
+index 71316b7..eb08e42 100644
+--- a/platform/windows/SCsub
++++ b/platform/windows/SCsub
+@@ -25,6 +25,8 @@ common_win = [
+     "drop_target_windows.cpp",
+ ]
+ 
++common_win += ["kiln/display_server_kiln.cpp", "kiln/kiln_host.cpp", "kiln/kiln_platform.cpp"]
++
+ if env["angle"]:
+     common_win += ["gl_manager_windows_angle.cpp"]
+ 
+diff --git a/platform/windows/godot_windows.cpp b/platform/windows/godot_windows.cpp
+index 0acfb06..709e4a5 100644
+--- a/platform/windows/godot_windows.cpp
++++ b/platform/windows/godot_windows.cpp
+@@ -28,12 +28,19 @@
+ /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+ /**************************************************************************/
+ 
++#include "kiln/display_server_kiln.h"
++#include "kiln/kiln_host.h"
++#include "kiln/kiln_lint.h"
++#include "kiln/kiln_tools.h"
++#include "kiln/kiln_gltf.h"
+ #include "os_windows.h"
+ 
+ #include "core/profiling/profiling.h"
+ #include "main/main.h"
+ 
+ #include <clocale>
++#include <cstring>
++#include <vector>
+ 
+ // For export templates, add a section; the exporter will patch it to enclose
+ // the data appended to the executable (bundled PCK).
+@@ -80,7 +87,24 @@ int widechar_main(int argc, wchar_t **argv) {
+ 
+ 	TEST_MAIN_PARAM_OVERRIDE(argc, argv_utf8)
+ 
+-	Error err = Main::setup(argv_utf8[0], argc - 1, &argv_utf8[1]);
++	const char *kiln_shm = nullptr;
++	for (int i = 1; i + 1 < argc; i++) {
++		if (strcmp(argv_utf8[i], "--kiln-shm") == 0) {
++			kiln_shm = argv_utf8[i + 1];
++		}
++	}
++	if (kiln_shm) {
++		DisplayServerKiln::register_driver();
++	}
++	std::vector<char *> kiln_args;
++	for (int i = 0; i < argc; i++) {
++		if (kiln_shm && strcmp(argv_utf8[i], "--kiln-shm") == 0 && i + 1 < argc) {
++			i++;
++			continue;
++		}
++		kiln_args.push_back(argv_utf8[i]);
++	}
++	Error err = Main::setup(argv_utf8[0], (int)kiln_args.size() - 1, &kiln_args[1]);
+ 
+ 	if (err != OK) {
+ 		for (int i = 0; i < argc; ++i) {
+@@ -94,8 +118,16 @@ int widechar_main(int argc, wchar_t **argv) {
+ 		return EXIT_FAILURE;
+ 	}
+ 
++	kiln_register_lint();
++	kiln_register_tools();
++	kiln_register_gltf();
++
+ 	if (Main::start() == EXIT_SUCCESS) {
+-		os.run();
++		if (kiln_shm) {
++			os.set_exit_code(kiln_host_loop(kiln_shm));
++		} else {
++			os.run();
++		}
+ 	} else {
+ 		os.set_exit_code(EXIT_FAILURE);
+ 	}

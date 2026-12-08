@@ -1,7 +1,7 @@
 use anyhow::Context as _;
 use std::path::{Path, PathBuf};
 
-const SCRIPT: &str = include_str!("../../../engine/tools/convert_model.gd");
+const SCRIPT: &str = include_str!("../../../godot/tools/convert_model.gd");
 
 /// Where the engine binary (Kiln's own Godot) lives, if it is installed.
 pub fn engine_bin() -> Option<PathBuf> {

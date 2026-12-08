@@ -17,7 +17,7 @@ impl Shell {
             }
             if changed || self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) {
                 self.asset_sig.insert(id, sig);
-                library::provide(id, list);
+                crate::project::assets::provide(id, list);
             }
         }
     }
@@ -82,6 +82,7 @@ impl Shell {
                     blurb: base.blurb,
                     tabs: base.tabs,
                     ext: base.ext,
+                    reworked: base.reworked,
                 }));
                 suite::register_instance(inst);
                 let idx: Vec<usize> = base

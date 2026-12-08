@@ -14,7 +14,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         .collect();
     const A0: f32 = 0.004;
     let nn = doc.nodes.len();
-    let mul_layer = |i: usize| doc.layer(i).is_some_and(|l| l.blend == crate::model::Blend::Multiply);
+    let mul_layer = |i: usize| doc.layer(i).is_some_and(|l| l.blend == crate::gfx::rig2d::model::Blend::Multiply);
     let fac = |i: usize, p: &Pose, a: Option<&Anim>, t: f32| -> [f32; 4] {
         let Some(l) = doc.layer(i) else { return [1.0, 1.0, 1.0, p.nodes[i].eff_alpha.clamp(0.0, 1.0)] };
         let (al, c) = if l.fx.iter().any(|f| f.on && color_fx(&f.ty)) {
@@ -238,7 +238,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
                     p[3] = (p[3] as f32 * c.clamp(0.0, 1.0)).round() as u8;
                 }
             }
-            if godot && ever[i] && l.blend == crate::model::Blend::Multiply {
+            if godot && ever[i] && l.blend == crate::gfx::rig2d::model::Blend::Multiply {
                 for p in px.chunks_mut(4) {
                     let a = p[3] as f32 / 255.0 * base_fac[i][3];
                     for c in 0..3 {
@@ -383,16 +383,19 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         let bv = bin.view(pngb, None);
         images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": slug(&doc.nodes[id].name)}));
         textures.push(json!({"source": images.len() - 1, "sampler": 0}));
-        let suffix = if godot { godot_blend_suffix(l.blend) } else { (l.blend == crate::model::Blend::Normal).then_some("") };
+        let suffix = if godot { godot_blend(l.blend) } else { (l.blend == crate::gfx::rig2d::model::Blend::Normal).then_some("") };
         if suffix.is_none() {
             blend_lost.push(format!("{} ({})", doc.nodes[id].name, l.blend.label()));
-        } else if godot && l.blend == crate::model::Blend::Multiply && (base_fac[id][3] < 0.999 || alpha_ptr[id]) {
+        } else if godot && l.blend == crate::gfx::rig2d::model::Blend::Multiply && (base_fac[id][3] < 0.999 || alpha_ptr[id]) {
             mul_fade.push(doc.nodes[id].name.clone());
         }
-        let hard = cutout && base_fac[id][3] >= 0.999 && !alpha_ptr[id] && l.blend == crate::model::Blend::Normal;
-        let mut mat = json!({"name": format!("{}{}", slug(&doc.nodes[id].name), suffix.unwrap_or("")), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if hard { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
+        let hard = cutout && base_fac[id][3] >= 0.999 && !alpha_ptr[id] && l.blend == crate::gfx::rig2d::model::Blend::Normal;
+        let mut mat = json!({"name": slug(&doc.nodes[id].name), "pbrMetallicRoughness": {"baseColorTexture": {"index": textures.len() - 1}, "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": if hard { "MASK" } else { "BLEND" }, "extensions": {"KHR_materials_unlit": {}}});
         if hard {
             mat["alphaCutoff"] = json!(0.5);
+        }
+        if let Some(mode) = suffix.filter(|m| godot && !m.is_empty()) {
+            mat["extras"] = json!({"kiln_blend": mode});
         }
         {
             let f = base_fac[id];
@@ -451,7 +454,8 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             .filter_map(|(&id, gp)| {
                 let fades = rest.nodes[id].eff_alpha < 0.999 || anim_poses.iter().flatten().any(|p| p.nodes[id].eff_alpha < 0.999);
                 let multi = matches!(&doc.nodes[id].kind, Kind::Group { children } if children.len() > 1);
-                (gp.blend() != crate::model::Blend::Normal || (gp.isolated && fades && multi)).then(|| doc.nodes[id].name.clone())
+                (gp.blend() != crate::gfx::rig2d::model::Blend::Normal || (gp.isolated && fades && multi))
+                    .then(|| doc.nodes[id].name.clone())
             })
             .collect();
         if !lost.is_empty() {
@@ -488,170 +492,11 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
             cam_nodes.push((cid, me, cams_json.len() - 1));
         }
     }
-    let fx_note = if !godot {
-        if doc.fx.effect_layers.values().any(|e| e.stack.any_active()) {
-            " · screen effects are not in a plain glTF (use the Godot export, or bake to a sheet / GIF)".to_string()
-        } else {
-            String::new()
-        }
+    // Screen effects are not exported: Godot has no per-character effect stack (kiln_fx.gd, which rebuilt it, was removed).
+    let fx_note = if doc.fx.effect_layers.values().any(|e| e.stack.any_active()) {
+        " · screen effects are not exported (bake to a sheet / GIF / video to keep them)".to_string()
     } else {
-        let mut order: Vec<usize> = vec![];
-        let mut st: Vec<usize> = doc.roots.iter().rev().copied().collect();
-        while let Some(i) = st.pop() {
-            if i >= doc.nodes.len() {
-                continue;
-            }
-            order.push(i);
-            for c in doc.children(i).iter().rev() {
-                st.push(*c);
-            }
-        }
-        let mut groups: Vec<crate::screenfx::lang::SpatialGroup> = vec![];
-        let mut layer_shaders = 0;
-        let mut mask_layers: Vec<usize> = vec![];
-        let mut dropped_masks = 0;
-        let mut group_ids: Vec<usize> = vec![];
-        for &id in &order {
-            if !doc.is_live(id) || doc.nodes[id].hidden {
-                continue;
-            }
-            if let Some(e) = doc.fx.effect_layers.get(&id) {
-                let act: Vec<_> = e.stack.items.iter().filter(|i| i.active()).filter_map(|i| i.template().map(|t| (t, i))).collect();
-                if act.is_empty() {
-                    continue;
-                }
-                let masked = !doc.ext.chain_defs(doc, id).is_empty();
-                let ch = if masked {
-                    if mask_layers.len() < 3 {
-                        mask_layers.push(id);
-                        Some(mask_layers.len() - 1)
-                    } else {
-                        dropped_masks += 1;
-                        None
-                    }
-                } else {
-                    None
-                };
-                let (opacity, blend) = (
-                    rest.nodes[id].eff_alpha.clamp(0.0, 1.0),
-                    doc.layer(id).map_or(0, |l| crate::screenfx::lang::blend_from_layer(l.blend.index())),
-                );
-                groups.push(crate::screenfx::lang::SpatialGroup { items: act, mask: ch, opacity, blend, alpha_mask: e.alpha_mask });
-                group_ids.push(id);
-            }
-            if doc.fx.layer_stacks.get(&id).is_some_and(|s| s.any_active()) {
-                layer_shaders += 1;
-            }
-        }
-        let n_items: usize = groups.iter().map(|g| g.items.len()).sum();
-        let mut note = String::new();
-        if n_items > 0 {
-            let mut slice = 0usize;
-            let mut used = vec![false; groups.len() + 1];
-            for &id in &order {
-                if group_ids.contains(&id) {
-                    slice += 1;
-                    continue;
-                }
-                if let Some(&n) = node_of.get(&id)
-                    && doc.layer(id).is_some()
-                    && !doc.fx.is_effect(id)
-                    && nodes[n].get("mesh").is_some()
-                {
-                    used[slice] = true;
-                    let o = nodes[n].as_object_mut().unwrap();
-                    let e = o.entry("extras").or_insert(json!({}));
-                    e["kiln_slice"] = json!(slice);
-                }
-            }
-            let mut passes: Vec<Value> = vec![];
-            for (n, g) in groups.iter().enumerate() {
-                for (t, item) in &g.items {
-                    passes.push(
-                        json!({"t": "fx", "shader": crate::screenfx::lang::godot_pass(t, item, &format!("{} (layer {})", t.label, n + 1))}),
-                    );
-                }
-                passes.push(json!({"t": "grp", "shader": crate::screenfx::lang::godot_group_pass(g.opacity, g.blend, g.alpha_mask, g.mask, &format!("layer {}", n + 1))}));
-                if used[n + 1] {
-                    passes.push(json!({"t": "over", "slice": n + 1}));
-                }
-            }
-            let extras = json!({"kiln_fx": {"passes": passes, "canvas_units": [doc.width as f32 * k, doc.height as f32 * k], "canvas_px": [doc.width, doc.height], "effects": n_items, "slices": groups.len() + 1}});
-            let pos = [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0];
-            let pa = bin.f32s(&pos, "VEC3", 4, Some(([-1.0, -1.0, 0.0], [1.0, 1.0, 0.0])));
-            let idx: [u16; 6] = [0, 1, 2, 0, 2, 3];
-            let ia = bin.acc(bytemuck::cast_slice(&idx), None, 5123, 6, "SCALAR", None, false);
-            let mut mat = json!({"name": "kiln_fx_hidden", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 0.0], "metallicFactor": 0.0, "roughnessFactor": 1.0}, "doubleSided": true, "alphaMode": "BLEND", "extensions": {"KHR_materials_unlit": {}}});
-            if !mask_layers.is_empty() {
-                let (dw, dh) = (doc.width.max(1) as f32, doc.height.max(1) as f32);
-                let to_px = move |p: V2| [p[0] + dw / 2.0, dh / 2.0 - p[1]];
-                let (sw, sh) = (doc.width.max(1) as usize, doc.height.max(1) as usize);
-                let kk = (1024.0 / sw as f32).min(1.0);
-                let (mw, mh) = (((sw as f32 * kk) as usize).max(1), ((sh as f32 * kk) as usize).max(1));
-                let mut img = vec![255u8; mw * mh * 4];
-                for (ch, &id) in mask_layers.iter().enumerate() {
-                    let Some(m) = doc.ext.rt_masks_stage(doc, id, &rest, &to_px).into_iter().next() else { continue };
-                    let full = g.read_tex(&m.tex, 1);
-                    if full.len() < sw * sh {
-                        continue;
-                    }
-                    for y in 0..mh {
-                        for x in 0..mw {
-                            let (x0, x1, y0, y1) = (
-                                x * sw / mw,
-                                ((x + 1) * sw / mw).max(x * sw / mw + 1).min(sw),
-                                y * sh / mh,
-                                ((y + 1) * sh / mh).max(y * sh / mh + 1).min(sh),
-                            );
-                            let (mut acc, mut n) = (0u32, 0u32);
-                            for yy in y0..y1 {
-                                for xx in x0..x1 {
-                                    acc += full[yy * sw + xx] as u32;
-                                    n += 1;
-                                }
-                            }
-                            img[(y * mw + x) * 4 + ch] = (acc / n.max(1)) as u8;
-                        }
-                    }
-                }
-                if let Ok(pngb) = png(mw as u32, mh as u32, &img) {
-                    let bv = bin.view(&pngb, None);
-                    images.push(json!({"bufferView": bv, "mimeType": "image/png", "name": "kiln_fx_masks"}));
-                    textures.push(json!({"source": images.len() - 1, "sampler": 0}));
-                    mat["pbrMetallicRoughness"]["baseColorTexture"] = json!({"index": textures.len() - 1});
-                }
-            }
-            materials.push(mat);
-            meshes
-                .push(json!({"primitives": [{"attributes": {"POSITION": pa}, "indices": ia, "material": materials.len() - 1, "mode": 4}]}));
-            let me = nodes.len();
-            nodes.push(json!({"name": "Kiln_FX", "mesh": meshes.len() - 1, "extras": extras}));
-            scene_roots.push(me);
-            note.push_str(&crate::pl(format!(
-                " · {} screen effect(s) as a live Godot shader (drag the saved .tscn into your scene){}",
-                n_items,
-                if mask_layers.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {} effect mask(s) included (positioned for the exported camera)", mask_layers.len())
-                }
-            )));
-            if dropped_masks > 0 {
-                note.push_str(&crate::pl(format!(" · {dropped_masks} more masked effect layer(s) exported without a mask (3 maximum)")));
-            }
-        }
-        if n_items > 0
-            && (doc.anims.iter().any(|a| !a.params.is_empty())
-                || group_ids
-                    .iter()
-                    .any(|&id| anim_poses.iter().flatten().any(|p| (p.nodes[id].eff_alpha - rest.nodes[id].eff_alpha).abs() > 1e-3)))
-        {
-            note.push_str(" · animated screen-effect settings and effect-layer opacity play at their rest values in Godot (bake to a sheet / GIF / video for those)");
-        }
-        if layer_shaders > 0 {
-            note.push_str(&crate::pl(format!(" · {layer_shaders} per-layer shader(s) cannot be exported")));
-        }
-        note
+        String::new()
     };
     let mut anims: Vec<Value> = vec![];
     for (ai, a) in doc.anims.iter().enumerate() {
@@ -825,6 +670,10 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
         }
     };
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
+    if godot {
+        // Lets Kiln's engine recognise a Rig 2D character on import (godot/patches/kiln/kiln_gltf.h).
+        root["asset"]["extras"] = json!({"kiln": "rig2d"});
+    }
     if !cams_json.is_empty() {
         root["cameras"] = json!(cams_json);
     }

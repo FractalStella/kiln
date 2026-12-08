@@ -5,7 +5,7 @@ use super::{
     stack::{FxItem, FxStack},
 };
 use crate::gpu::{Gpu, GpuTex};
-use crate::tabs::TabCtx;
+use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, RichText, pos2, vec2};
 
@@ -443,8 +443,8 @@ impl FxLab {
                 .clicked()
             {
                 let files = super::godot_files(&st, "shaders/fx");
-                crate::tabs::fd::save_into(
-                    || crate::tabs::fd::Dialog::new().set_title("Save the stack into this folder (inside your Godot project)"),
+                crate::ui::files::save_into(
+                    || crate::ui::files::Dialog::new().set_title("Save the stack into this folder (inside your Godot project)"),
                     move |dir| {
                         let mut n = 0;
                         for (name, data) in &files {

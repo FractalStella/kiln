@@ -1,9 +1,7 @@
 use super::*;
 mod input;
-use crate::tabs::{
-    dialogue::{addon, model::*},
-    particles,
-};
+use crate::formats::dialogue::model::*;
+use crate::modules::{particles::tabs::particles, story::tabs::dialogue::addon};
 use eframe::wgpu;
 use std::{
     collections::HashMap,
@@ -281,11 +279,11 @@ impl Rig {
     }
     fn export(&mut self, id: &str, cmd: &str, dir: &Path) {
         std::fs::create_dir_all(dir).unwrap();
-        *tabs::fd::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf());
+        *crate::ui::files::TEST_OUT.lock().unwrap() = Some(dir.to_path_buf());
         let i = self.idx(id);
         self.app.tabs[i].run_command(cmd);
         self.frames(id, 4);
-        *tabs::fd::TEST_OUT.lock().unwrap() = None;
+        *crate::ui::files::TEST_OUT.lock().unwrap() = None;
     }
 }
 fn ext(module: &str) -> &'static str {
@@ -329,7 +327,7 @@ fn pixel_doc(frames: &[Img], ms: u32) -> E {
 fn dogfood_keeper() {
     let Ok(root) = std::env::var("KILN_DOGFOOD") else { return };
     let root = PathBuf::from(root);
-    tabs::fd::set_game_project(Some(root.clone()));
+    crate::ui::files::set_game_project(Some(root.clone()));
     let mut r = rig();
     let mut report: Vec<String> = vec![];
 
@@ -516,7 +514,7 @@ fn dogfood_keeper() {
     addon::write_dir(&root, &files).unwrap();
 
     {
-        use crate::tabs::library::{
+        use crate::modules::assets::tabs::library::{
             export::{self, ExportOpts, Plan},
             items,
         };
@@ -525,7 +523,7 @@ fn dogfood_keeper() {
             let i = r.idx(id);
             provided.extend(r.app.tabs[i].assets());
         }
-        let scene = crate::tabs::build::model::BuildScene::default();
+        let scene = crate::gfx::scene3d::model::BuildScene::default();
         let anims = HashMap::new();
         let list = items::build_items(&r.app.shared, &scene, &HashMap::new(), &[], &provided);
         let mut plan = Plan::new(&r.app.shared, &scene, &anims, ExportOpts::default());
@@ -583,14 +581,14 @@ fn walk_files(d: &Path) -> Vec<String> {
 #[test]
 #[ignore]
 fn dogfood_ember() {
-    use crate::tabs::build::{
+    use crate::gfx::scene3d::{
         glb,
         levelgen::{self, GenKind, GenOpts},
         model::BuildScene,
         ops::{self, Place},
         sel::Sel,
     };
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use crate::texgen::{
         defs,
         lab::{Family, Lab, LabTex},
@@ -604,7 +602,7 @@ fn dogfood_ember() {
     let _ = std::fs::remove_dir_all(&root);
     let t = newgame::TEMPLATES.iter().find(|t| t.id == "three_d").expect("3d template");
     newgame::create(&parent, "EmberRun", t, false).unwrap();
-    tabs::fd::set_game_project(Some(root.clone()));
+    crate::ui::files::set_game_project(Some(root.clone()));
 
     let lab = Lab::global(&r.app.gpu);
     let mut shared = tabs::Shared::default();
@@ -753,7 +751,7 @@ fn dogfood_ember() {
 fn library_offers_the_latest_edit_not_a_stale_copy() {
     let mut r = rig();
     let sheet = || -> Vec<u8> {
-        let (_, list) = crate::tabs::library::provided_snapshot();
+        let (_, list) = crate::project::assets::provided_snapshot();
         list.iter()
             .filter(|p| p.source == "pixel")
             .flat_map(|p| (p.files)())
@@ -776,7 +774,7 @@ fn library_offers_the_latest_edit_not_a_stale_copy() {
 #[test]
 #[ignore]
 fn dogfood_animated_texture_shader_compiles_in_the_engine() {
-    use crate::tabs::library::{
+    use crate::modules::assets::tabs::library::{
         export::{self, ExportOpts, Plan},
         items,
     };
@@ -798,7 +796,7 @@ fn dogfood_animated_texture_shader_compiles_in_the_engine() {
             }
         }
     }
-    let scene = crate::tabs::build::model::BuildScene::default();
+    let scene = crate::gfx::scene3d::model::BuildScene::default();
     let list = items::build_items(&s, &scene, &ids, &[], &[]);
     let mut plan = Plan::new(&s, &scene, &anims, ExportOpts::shader_only());
     for it in &list {
@@ -893,7 +891,7 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&game);
     std::fs::create_dir_all(&game).unwrap();
-    tabs::fd::set_game_project(Some(game.clone()));
+    crate::ui::files::set_game_project(Some(game.clone()));
     let mut r = rig();
     r.load("pixel", &pixel_doc(&[keeper(0), keeper(1)], 150));
     r.frames("pixel", 2);
@@ -989,7 +987,7 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
 #[test]
 #[ignore]
 fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
     let Some(bin) = std::env::var_os("KILN_GODOT") else {
         eprintln!("skipped: set KILN_GODOT");
@@ -1061,7 +1059,7 @@ fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
 #[test]
 #[ignore]
 fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
-    use crate::tabs::engine::newgame;
+    use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
     let Some(bin) = std::env::var_os("KILN_GODOT") else {
         eprintln!("skipped: set KILN_GODOT");
@@ -1132,7 +1130,7 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
     assert_eq!(copied.as_deref(), Some("from the game \u{e9}"));
     let tool = |h: &mut Harness<Rig>| {
         let tab = h.state_mut().app.tabs.iter_mut().find(|t| t.id() == "engine").expect("engine tab");
-        tab.as_any_mut().downcast_mut::<crate::modules::engine::Engine>().expect("engine").stage_tool()
+        tab.as_any_mut().downcast_mut::<crate::modules::forge::tabs::forge::Engine>().expect("engine").stage_tool()
     };
     h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
     step(&mut h, 2);

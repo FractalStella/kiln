@@ -1,9 +1,12 @@
 use crate::{
     app::inject::Script,
     gpu::Gpu,
-    hearth, home, project,
+    hearth,
+    home,
+    // Named tabs here: the shell has its own `modules` submodule (module list and instances).
+    modules::{self as tabs, *},
+    project,
     suite::{self, Module},
-    tabs::{self, library, *},
     theme,
 };
 use eframe::{egui, egui_wgpu};
@@ -27,6 +30,7 @@ mod tab_table;
 use prefs::*;
 pub use prefs::{Prefs, data_dir, restore_geometry};
 use tab_table::tab_blurb;
+pub(crate) use tab_table::tab_title;
 mod modules;
 #[allow(unused_imports)]
 use modules::*;
@@ -85,9 +89,6 @@ pub(crate) fn make_tab_id(id: &str, g: &Gpu, rs: &egui_wgpu::RenderState) -> Box
 struct Unbuilt(&'static str);
 impl Tab for Unbuilt {
     fn id(&self) -> &'static str {
-        self.0
-    }
-    fn title(&self) -> &'static str {
         self.0
     }
     fn ui(&mut self, _ui: &mut egui::Ui, _cx: &mut TabCtx) {}
@@ -350,22 +351,6 @@ pub struct Shell {
     ready: bool,
 }
 
-fn workspace_title(id: &str, title: &str) -> String {
-    if id == "model" { "Build".into() } else { nice_title(title) }
-}
-
-fn nice_title(t: &str) -> String {
-    match t {
-        "DAW" => "DAW".into(),
-        "RIG 2D" => "Rig 2D".into(),
-        "SOUND FX" => "Sound FX".into(),
-        _ => {
-            let l = t.to_lowercase();
-            let mut c = l.chars();
-            c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
-        }
-    }
-}
 #[derive(Default)]
 struct Palette {
     query: String,
@@ -409,70 +394,8 @@ impl Shell {
         if let Some(d) = &data_dir {
             migrate_separate_programs(d, &mut prefs);
         }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs] {
-            if let Some(k) = list.iter().position(|w| w == "build") {
-                list.splice(k..=k, ["model".to_string(), "level".to_string()]);
-            }
-        }
-        for list in [&mut prefs.wall, &mut prefs.open_tabs] {
-            let mut seen = std::collections::HashSet::new();
-            for id in list.iter_mut() {
-                *id = suite::renamed(id).to_string();
-            }
-            list.retain(|id| seen.insert(id.clone()));
-        }
-        for id in prefs.popped.iter_mut() {
-            *id = suite::renamed(id).to_string();
-        }
         for list in [&mut prefs.wall, &mut prefs.open_tabs, &mut prefs.popped] {
             list.retain(|id| !suite::is_panel(id));
-        }
-        if let Some(r) = prefs.recent_by.remove("animate") {
-            let list = prefs.recent_by.entry("model".into()).or_default();
-            for p in r {
-                if !list.contains(&p) {
-                    list.push(p);
-                }
-            }
-            list.truncate(RECENT_MAX);
-        }
-        if let Some(l) = prefs.last_by.remove("animate") {
-            prefs.last_by.entry("model".into()).or_insert(l);
-        }
-        if let Some(pins) = &mut prefs.pins {
-            let mut seen = std::collections::HashSet::new();
-            for id in pins.iter_mut() {
-                *id = suite::renamed(id).to_string();
-            }
-            pins.retain(|id| seen.insert(id.clone()));
-        }
-        for old in ["pose", "rooms"] {
-            if let Some(r) = prefs.recent_by.remove(old) {
-                let list = prefs.recent_by.entry("model".into()).or_default();
-                for p in r {
-                    if !list.contains(&p) {
-                        list.push(p);
-                    }
-                }
-                list.truncate(RECENT_MAX);
-            }
-            if let Some(l) = prefs.last_by.remove(old) {
-                prefs.last_by.entry("model".into()).or_insert(l);
-            }
-        }
-        for old in ["foley", "sfx"] {
-            if let Some(r) = prefs.recent_by.remove(old) {
-                prefs.recent_by.entry("audio".into()).or_default().extend(r);
-            }
-            if let Some(l) = prefs.last_by.remove(old) {
-                prefs.last_by.entry("audio".into()).or_insert(l);
-            }
-        }
-        if let Some(r) = prefs.recent_by.remove("build") {
-            prefs.recent_by.entry("level".into()).or_insert(r);
-        }
-        if let Some(l) = prefs.last_by.remove("build") {
-            prefs.last_by.entry("level".into()).or_insert(l);
         }
         let cur = tab.clone().and_then(|t| tabs.iter().position(|x| x.id() == t)).unwrap_or(0);
         let script = match crate::dev_env("KILN_INPUT") {
@@ -585,7 +508,7 @@ impl Shell {
             inst_free: vec![],
             sundo: HashMap::new(),
         };
-        crate::tabs::fd::init(&cc.egui_ctx);
+        crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
         if s.data_dir.is_some() && !crate::update::is_dev_build() {
             crate::update::check(&cc.egui_ctx);
@@ -675,7 +598,7 @@ impl eframe::App for Shell {
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        crate::tabs::set_project_path(self.project_path.clone());
+        crate::modules::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {
@@ -872,7 +795,7 @@ impl eframe::App for Shell {
                 }
             }
             let mut names: Vec<String> = self.prefs.collections.clone();
-            if let Some(g) = crate::tabs::fd::game_project().map(|g| g.display().to_string()) {
+            if let Some(g) = crate::ui::files::game_project().map(|g| g.display().to_string()) {
                 if !names.contains(&g) {
                     names.insert(0, g);
                 }
@@ -886,14 +809,14 @@ impl eframe::App for Shell {
                     recent.clear();
                 }
             }
-            if let Some(mut v) = crate::tabs::fd::take_many("collection_add") {
+            if let Some(mut v) = crate::ui::files::take_many("collection_add") {
                 if let Some(p) = v.pop() {
                     let s = p.display().to_string();
                     if !self.prefs.collections.contains(&s) {
                         self.prefs.collections.push(s);
                     }
                     self.prefs.collection =
-                        self.prefs.collections.len().saturating_sub(1) + usize::from(crate::tabs::fd::game_project().is_some());
+                        self.prefs.collections.len().saturating_sub(1) + usize::from(crate::ui::files::game_project().is_some());
                     self.home.shelf_mode = true;
                 }
             }
@@ -946,12 +869,12 @@ impl eframe::App for Shell {
                         self.prefs.wall.retain(|w| !ids.iter().any(|i| i == w));
                         self.prefs.off_wall.extend(ids.iter().map(|i| i.to_string()));
                     }
-                    home::Act::AddCollection => crate::tabs::fd::pick_folder("collection_add", || {
-                        crate::tabs::fd::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
+                    home::Act::AddCollection => crate::ui::files::pick_folder("collection_add", || {
+                        crate::ui::files::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
                     }),
                     home::Act::PickCollection(i) => self.prefs.collection = i,
                     home::Act::RemoveCollection(i) => {
-                        let g = crate::tabs::fd::game_project().map(|g| g.display().to_string());
+                        let g = crate::ui::files::game_project().map(|g| g.display().to_string());
                         let offset = usize::from(g.as_ref().is_some_and(|g| !self.prefs.collections.contains(g)));
                         if i >= offset {
                             let k = i - offset;
@@ -994,7 +917,7 @@ impl eframe::App for Shell {
             self.about_window(ctx);
             self.help_window(ctx);
             self.session_windows(ctx);
-            crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
+            crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
             self.library_inbox(ctx);
             crate::platform::blender::ui::window(ctx);
             self.project_windows(ctx);
@@ -1027,7 +950,7 @@ impl eframe::App for Shell {
             self.content_rect = Some(ui.max_rect());
             match &crashed {
                 _ if away => card = popped_card(ui, _module.title),
-                Some(msg) => card = crash_card(ui, self.tabs[cur].title(), msg),
+                Some(msg) => card = crash_card(ui, tab_title(self.tabs[cur].id()), msg),
                 None => {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
@@ -1060,7 +983,7 @@ impl eframe::App for Shell {
                 Level::Error,
                 format!(
                     "{} hit a problem. Your project was saved for recovery; the other workspaces keep working.",
-                    self.tabs[cur].title()
+                    tab_title(self.tabs[cur].id())
                 ),
             );
         }
@@ -1126,7 +1049,7 @@ impl eframe::App for Shell {
         self.about_window(ctx);
         self.help_window(ctx);
         self.session_windows(ctx);
-        crate::tabs::fd::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
+        crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
         self.library_inbox(ctx);
         crate::platform::blender::ui::window(ctx);
         self.project_windows(ctx);

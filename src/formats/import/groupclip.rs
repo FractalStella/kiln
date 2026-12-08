@@ -1,4 +1,4 @@
-use crate::model::*;
+use crate::gfx::rig2d::model::*;
 use rayon::prelude::*;
 
 fn mask_value(m: &Mask, x: i32, y: i32) -> f32 {

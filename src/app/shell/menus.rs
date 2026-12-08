@@ -152,11 +152,8 @@ impl Shell {
 
     pub(super) fn palette_window(&mut self, ctx: &egui::Context) {
         let Some(mut pal) = self.palette.take() else { return };
-        let mut cmds: Vec<(String, &'static str, Cmd)> = self
-            .scope()
-            .into_iter()
-            .map(|i| (workspace_title(self.tabs[i].id(), self.tabs[i].title()), "Workspace", Cmd::Tab(i)))
-            .collect();
+        let mut cmds: Vec<(String, &'static str, Cmd)> =
+            self.scope().into_iter().map(|i| (tab_title(self.tabs[i].id()).to_string(), "Workspace", Cmd::Tab(i))).collect();
         for (k, m) in suite::MODULES.iter().enumerate() {
             if suite::built(m.id) && self.module.map(|x| x.id) != Some(m.id) {
                 cmds.push((format!("Open Kiln {}", m.title), "Module", Cmd::Module(k)));

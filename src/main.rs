@@ -1,12 +1,12 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use eframe::wgpu;
-use kiln_rs::{import, model, shell, shot};
+use kiln_rs::{gfx::rig2d::model, import, shell, shot};
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     // git runs Kiln as its merge driver for every merged file (kiln_merge::install_driver_once).
-    if args.get(1).map(String::as_str) == Some(kiln_rs::tabs::projects::kiln_merge::DRIVER_FLAG) {
-        std::process::exit(kiln_rs::tabs::projects::kiln_merge::run_driver(&args[2..]));
+    if args.get(1).map(String::as_str) == Some(kiln_rs::modules::git::tabs::projects::kiln_merge::DRIVER_FLAG) {
+        std::process::exit(kiln_rs::modules::git::tabs::projects::kiln_merge::run_driver(&args[2..]));
     }
     if cfg!(windows)
         && let Ok(exe) = std::env::current_exe()

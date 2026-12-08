@@ -196,7 +196,7 @@ impl Shell {
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::P) {
                 dock = true;
             }
-            crate::tabs::fd::place::window_for(&ctx, |asked| suite::base_id(m.id) == asked);
+            crate::ui::files::place::window_for(&ctx, |asked| suite::base_id(m.id) == asked);
             let dirty = s.popped[k].dirty_shown;
             egui::Panel::top("pop_head")
                 .exact_size(40.0)
@@ -217,7 +217,7 @@ impl Shell {
                         let idx = s.tabs_of(m);
                         if idx.len() > 1 {
                             ui.add_space(10.0);
-                            let titles: Vec<String> = idx.iter().map(|i| workspace_title(s.tabs[*i].id(), s.tabs[*i].title())).collect();
+                            let titles: Vec<String> = idx.iter().map(|i| tab_title(s.tabs[*i].id()).to_string()).collect();
                             let items: Vec<(usize, &str, &str)> =
                                 idx.iter().zip(titles.iter()).map(|(i, t)| (*i, t.as_str(), tab_blurb(s.tabs[*i].id()))).collect();
                             let mut cur = s.cur;
@@ -289,7 +289,7 @@ impl Shell {
                 egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
                     theme::heat_lines(ui, ui.max_rect(), 0.6);
                     match &crashed {
-                        Some(msg) => card = crash_card(ui, all[cur].title(), msg),
+                        Some(msg) => card = crash_card(ui, tab_title(all[cur].id()), msg),
                         None => {
                             let tab = &mut all[cur];
                             tabs::set_current_tab(tab.id());
@@ -311,7 +311,7 @@ impl Shell {
                     Level::Error,
                     format!(
                         "{} hit a problem. Your project was saved for recovery; the other workspaces keep working.",
-                        s.tabs[cur].title()
+                        tab_title(s.tabs[cur].id())
                     ),
                 );
             }

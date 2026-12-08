@@ -55,7 +55,7 @@ def view(project, work, flat):
     copy = os.path.join(work, "view")
     shutil.copytree(project, copy)
     shm = os.path.join(work, "view.shm")
-    process = subprocess.Popen([ENGINE, "--path", copy, "--script", os.path.join(ROOT, "engine/host/kiln_host.gd"), "--display-driver", "kiln", "--rendering-driver", "vulkan", "--kiln-shm", shm],
+    process = subprocess.Popen([ENGINE, "--path", copy, "--script", os.path.join(ROOT, "godot/host/kiln_host.gd"), "--display-driver", "kiln", "--rendering-driver", "vulkan", "--kiln-shm", shm],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     os.set_blocking(process.stdout.fileno(), False)
 

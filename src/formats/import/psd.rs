@@ -1,4 +1,4 @@
-use crate::model::*;
+use crate::gfx::rig2d::model::*;
 use anyhow::{Result, anyhow, bail};
 use rayon::prelude::*;
 use std::{io::Read, path::Path, sync::Arc};

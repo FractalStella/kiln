@@ -85,7 +85,7 @@ fn key_of(b: &[u8]) -> String {
     format!("{h:016x}{:x}", b.len())
 }
 pub fn decode(b: &[u8]) -> anyhow::Result<Pcm> {
-    crate::tabs::music::compile::decode_audio(b).map(|(data, rate)| Pcm { data, rate })
+    crate::audio::decode::decode_audio(b).map(|(data, rate)| Pcm { data, rate })
 }
 
 impl Bank {

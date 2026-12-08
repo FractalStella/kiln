@@ -7,49 +7,39 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub mod animate;
+pub mod assets;
+pub mod audio;
+pub mod board;
 pub mod brushes;
 pub mod code;
-pub mod scene3d;
-pub use scene3d as build;
-pub mod customize;
 pub mod cut;
-pub mod desk;
-pub mod dialogue;
+pub mod database;
+pub mod fonts;
 #[cfg(feature = "m-engine")]
-pub mod engine;
-pub mod fd;
-pub mod foley;
-pub mod font;
-pub mod generate;
+pub mod forge;
+pub mod git;
 pub mod jams;
-pub mod library;
-pub mod music;
-pub mod nodes;
-pub mod office;
+pub mod level;
+pub mod mind;
+pub mod model;
+pub mod notes;
 pub mod paint;
 pub mod particles;
-pub mod patterns;
-#[path = "patterns/hd.rs"]
-mod patterns_hd;
 pub mod photo;
 pub mod pixel;
 pub mod playtest;
-pub mod pose;
-pub mod projects;
+pub mod present;
 pub mod refboard;
-pub mod rig2d;
-pub mod rooms;
+pub mod rig;
 pub mod scenes;
-pub mod shaders;
-pub mod studio;
-pub mod teamtab;
-pub mod texmix;
+pub mod scribe;
+pub mod settings;
+pub mod story;
+pub mod team;
+pub mod texture;
 pub mod tiles;
 pub mod uidesign;
 pub mod vector;
-pub mod wavedit;
-pub mod world;
 
 pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
     match phase {
@@ -234,7 +224,7 @@ pub fn take_new_tab() -> Option<(String, std::path::PathBuf)> {
     NEW_TAB.lock().ok().and_then(|mut n| n.take())
 }
 pub fn take_tab_request() -> Option<String> {
-    TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(library::take_nav_request)
+    TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(crate::project::assets::take_nav_request)
 }
 
 pub mod mailbox {
@@ -331,7 +321,7 @@ impl Drop for Working {
         if let Ok(mut list) = WORK.lock() {
             list.retain(|(id, _)| *id != self.0);
         }
-        if let Some(ctx) = fd::ctx() {
+        if let Some(ctx) = crate::ui::files::ctx() {
             ctx.request_repaint();
         }
     }
@@ -414,7 +404,6 @@ pub fn raw_keys_focused(ctx: &egui::Context) -> bool {
 
 pub trait Tab: AsAnyMut {
     fn id(&self) -> &'static str;
-    fn title(&self) -> &'static str;
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx);
     #[cfg(test)]
     fn as_any_mut(&mut self) -> &mut dyn Any {
@@ -463,7 +452,7 @@ pub trait Tab: AsAnyMut {
     fn undo_step(&mut self, _redo: bool) -> bool {
         false
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         vec![]
     }
     fn ready(&self) -> bool {
@@ -509,9 +498,6 @@ pub struct Placeholder {
 impl Tab for Placeholder {
     fn id(&self) -> &'static str {
         self.id
-    }
-    fn title(&self) -> &'static str {
-        self.title
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         ui.centered_and_justified(|ui| {

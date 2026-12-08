@@ -1,7 +1,7 @@
 use crate::{
-    doc::*,
+    gfx::rig2d::doc::*,
+    gfx::rig2d::rig::{scene::CamView, *},
     gpu::*,
-    rig::{scene::CamView, *},
 };
 use anyhow::{Result, bail};
 use rayon::prelude::*;
@@ -22,9 +22,7 @@ pub use frames::{
 mod godot_out;
 #[allow(unused_imports)]
 use godot_out::*;
-pub use godot_out::{
-    KILN_FX_SCRIPT, RIG_IMPORT_SCRIPT, glb_has_fx, glb_needs_script, godot_scene, refresh_fx_scripts, res_path, rig_import_file, sfx_files,
-};
+pub use godot_out::{godot_scene, res_path, rig_import_cleared, sfx_files};
 
 fn png(w: u32, h: u32, rgba: &[u8]) -> Result<Vec<u8>> {
     Ok(crate::util::imgfmt::png_small(w, h, rgba)?)
@@ -120,13 +118,14 @@ fn clip_gltf_name(name: &str, looping: bool, godot: bool) -> String {
         name.into()
     }
 }
-fn godot_blend_suffix(b: crate::model::Blend) -> Option<&'static str> {
-    use crate::model::Blend as B;
+// Blend modes Kiln's engine applies on import (godot/patches/kiln/kiln_gltf.h reads them from the material's extras).
+fn godot_blend(b: crate::gfx::rig2d::model::Blend) -> Option<&'static str> {
+    use crate::gfx::rig2d::model::Blend as B;
     match b {
         B::Normal => Some(""),
-        B::Multiply => Some("__kiln_mul"),
-        B::LinearDodge => Some("__kiln_add"),
-        B::Subtract => Some("__kiln_sub"),
+        B::Multiply => Some("mul"),
+        B::LinearDodge => Some("add"),
+        B::Subtract => Some("sub"),
         _ => None,
     }
 }
@@ -202,7 +201,3 @@ use crc32fast::hash as crc32;
 #[cfg(test)]
 #[path = "../../tests/unit/formats/export/deform_godot.rs"]
 pub(crate) mod deform_godot;
-
-#[cfg(test)]
-#[path = "../../tests/unit/formats/export/fx_script_tests.rs"]
-mod fx_script_tests;

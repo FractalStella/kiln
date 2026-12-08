@@ -76,9 +76,9 @@ fn module_pictures() {
 }
 
 fn engine_patches_id() {
-    println!("cargo:rerun-if-changed=engine/patches");
+    println!("cargo:rerun-if-changed=godot/patches");
     let id = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD:engine/patches"])
+        .args(["rev-parse", "HEAD:godot/patches"])
         .output()
         .ok()
         .filter(|o| o.status.success())

@@ -613,7 +613,7 @@ pub fn save_texture_anim(gpu: &Gpu, src: &LabTex, g: &Graph, name: &str, fpx: u3
     match texture_anim_tex(gpu, src, g, fpx, fps, secs, f) {
         Ok(b) => {
             let (n, label, ext) = (format!("{name}.{}", f.ext()), f.label().to_string(), f.ext().to_string());
-            crate::tabs::fd::save_bytes(move || crate::tabs::fd::Dialog::new().add_filter(label, &[ext.as_str()]).set_file_name(&n), b);
+            crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter(label, &[ext.as_str()]).set_file_name(&n), b);
             None
         }
         Err(e) => Some(format!("{} export failed: {e}", f.label())),

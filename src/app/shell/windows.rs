@@ -13,7 +13,7 @@ impl Shell {
                 ui.label("Projects autosave every 2 minutes while there are unsaved changes; after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.");
                 let order: Vec<usize> = if self.module.is_some() { std::iter::once(self.cur).chain(self.scope().into_iter().filter(|i| *i != self.cur)).collect() } else { vec![] };
                 if self.module.is_none() { ui.separator(); ui.label("On the Kiln tab: click a module's brick to open it as a tab, right-click it for its recent files; the empty cell adds a module; recent files are on the left. Alt+Left comes back to the Kiln tab and leaves the module's work open."); }
-                for i in order { ui.separator(); let h = self.tabs[i].help(); ui.strong(format!("{}{}", self.tabs[i].title(), if i == self.cur { "  (current)" } else { "" }));
+                for i in order { ui.separator(); let h = self.tabs[i].help(); ui.strong(format!("{}{}", tab_title(self.tabs[i].id()), if i == self.cur { "  (current)" } else { "" }));
                     if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); } }
             });
         });

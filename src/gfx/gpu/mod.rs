@@ -1,4 +1,4 @@
-use crate::model::Blend;
+use crate::gfx::rig2d::model::Blend;
 use eframe::wgpu;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;

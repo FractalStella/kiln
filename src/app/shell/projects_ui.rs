@@ -44,11 +44,11 @@ impl Shell {
             Ask::FromGit => {
                 self.projects_ui.from_git = Some(FromGit { url: String::new(), error: String::new(), job: None, log: Default::default() })
             }
-            Ask::AddFolder => crate::tabs::fd::pick_folder("workspace_add", || {
-                crate::tabs::fd::Dialog::new().outside_projects().set_title("A folder to use as a project")
+            Ask::AddFolder => crate::ui::files::pick_folder("workspace_add", || {
+                crate::ui::files::Dialog::new().outside_projects().set_title("A folder to use as a project")
             }),
-            Ask::ImportGodot => crate::tabs::fd::pick_folder("workspace_godot", || {
-                crate::tabs::fd::Dialog::new().outside_projects().set_title("The folder of your Godot project")
+            Ask::ImportGodot => crate::ui::files::pick_folder("workspace_godot", || {
+                crate::ui::files::Dialog::new().outside_projects().set_title("The folder of your Godot project")
             }),
             Ask::Import(game) => self.import_godot(&game, ctx),
             Ask::Settings(folder) => self.projects_ui.settings = Some(folder),
@@ -60,8 +60,8 @@ impl Shell {
             }
             Ask::SaveRoot => {
                 let start = self.ws.root();
-                crate::tabs::fd::pick_folder("workspace_root", move || {
-                    crate::tabs::fd::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)
+                crate::ui::files::pick_folder("workspace_root", move || {
+                    crate::ui::files::Dialog::new().outside_projects().set_title("Where Kiln should keep your files").set_directory(start)
                 });
             }
         }
@@ -111,8 +111,8 @@ impl Shell {
         self.shared.reset();
         crate::sfx::bank().reset();
         crate::texgen::anim::store_replace(vec![]);
-        crate::tabs::build::forget_scenes();
-        crate::tabs::shaders::publish_shaders(&[]);
+        crate::gfx::scene3d::forget_scenes();
+        crate::gfx::shaderdef::publish_shaders(&[]);
         crate::screenfx::publish_stacks(&[]);
         self.asset_sig.clear();
         self.asset_rev.clear();
@@ -199,11 +199,11 @@ impl Shell {
             }
         }
         let first = dir.join(format!("{}.{}", self.suggested_name(), crate::suite::ext()));
-        let path = if first.exists() { crate::tabs::fd::place::numbered(&first) } else { first };
+        let path = if first.exists() { crate::ui::files::place::numbered(&first) } else { first };
         Some(self.save_to(path))
     }
     pub(super) fn library_inbox(&mut self, ctx: &egui::Context) {
-        use crate::tabs::fd::inbox;
+        use crate::ui::files::inbox;
         if !inbox::waiting() {
             return;
         }
@@ -217,8 +217,8 @@ impl Shell {
         }
     }
 
-    pub(super) fn keep_in_library(&mut self, items: Vec<crate::tabs::fd::inbox::Item>) {
-        use crate::tabs::fd::inbox;
+    pub(super) fn keep_in_library(&mut self, items: Vec<crate::ui::files::inbox::Item>) {
+        use crate::ui::files::inbox;
         let Some(m) = suite::module("assets") else { return };
         let quiet = std::mem::replace(&mut self.quiet_save, true);
         let count = items.len();
@@ -243,8 +243,8 @@ impl Shell {
                 }
             }
             let Some(i) = s.tabs_of(m).first().copied() else { return false };
-            let tab: &mut dyn crate::tabs::Tab = s.tabs[i].as_mut();
-            let Some(library) = tab.as_any_mut_().downcast_mut::<crate::tabs::library::Library>() else { return false };
+            let tab: &mut dyn crate::modules::Tab = s.tabs[i].as_mut();
+            let Some(library) = tab.as_any_mut_().downcast_mut::<crate::modules::assets::tabs::library::Library>() else { return false };
             for item in &items {
                 let id = library.keep_export(&item.name, &item.ext, item.bytes.clone(), item.replaces, &mut s.shared);
                 inbox::stored(&item.stage, &item.file, id);
@@ -312,7 +312,7 @@ impl Shell {
             self.live_seen.insert(new.clone(), t);
         }
         self.project_path = Some(new.clone());
-        crate::tabs::set_project_path(self.project_path.clone());
+        crate::modules::set_project_path(self.project_path.clone());
         self.ws_files = None;
         if let Some(root) = self.ws.current.clone() {
             match crate::auto_export::rename_source(&root, &old, &new) {
@@ -370,7 +370,7 @@ impl Shell {
             let tab = &mut self.tabs[i];
             match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.forge_files(&stem, &mut cx))) {
                 Ok(more) => files.extend(more),
-                Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab.title())),
+                Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab_title(tab.id()))),
             }
         }
         if files.is_empty() {
@@ -425,7 +425,7 @@ impl Shell {
             #[cfg(feature = "m-engine")]
             {
                 let game = self.projects_ui.story_game.clone();
-                let off = game.as_ref().is_some_and(|g| crate::modules::engine::newgame::plugin_is_off(g, "kiln_dialogue"));
+                let off = game.as_ref().is_some_and(|g| crate::modules::forge::tabs::forge::newgame::plugin_is_off(g, "kiln_dialogue"));
                 if off {
                     crate::forge_ui::callout(
                         ui,
@@ -434,7 +434,7 @@ impl Shell {
                     );
                     if crate::theme::btn(ui, "Turn the plugin on").clicked() {
                         if let Some(g) = &game {
-                            if crate::modules::engine::newgame::enable_plugin(g, "kiln_dialogue") {
+                            if crate::modules::forge::tabs::forge::newgame::enable_plugin(g, "kiln_dialogue") {
                                 notify(Level::Success, "Dialogue plugin turned on. Restart the engine in Forge to apply it");
                             }
                         }
@@ -451,7 +451,7 @@ impl Shell {
         });
         if open && let Some(m) = suite::module("engine") {
             self.switch_to(Some(m));
-            crate::tabs::mailbox::post("engine_scene", "open", format!("res://{sample}"));
+            crate::modules::mailbox::post("engine_scene", "open", format!("res://{sample}"));
         }
         if open || close || window.should_close() {
             self.projects_ui.story_ready = None;
@@ -652,11 +652,11 @@ impl Shell {
             }
         }
         let url = form.url.trim().to_string();
-        let name = crate::tabs::projects::net::repo_name(&url);
+        let name = crate::modules::git::tabs::projects::net::repo_name(&url);
         let target = parent.join(workspace::safe_name(&name));
         let problem = if url.is_empty() {
             None
-        } else if !crate::tabs::projects::net::clone_ok(&url) {
+        } else if !crate::modules::git::tabs::projects::net::clone_ok(&url) {
             Some("Use an address that starts with https://, ssh:// or git@".to_string())
         } else if name.is_empty() {
             Some("That address has no repository name".to_string())
@@ -736,7 +736,8 @@ impl Shell {
                     }
                     wake.request_repaint();
                 };
-                let done = crate::tabs::projects::net::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
+                let done =
+                    crate::modules::git::tabs::projects::net::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
                 if let Err(e) = &done {
                     log(format!("fatal: {e}"));
                 }
@@ -755,7 +756,7 @@ impl Shell {
         if self.frame < 3 {
             workspace::announce(&self.ws);
         }
-        if let Some(folder) = crate::tabs::fd::take("workspace_add") {
+        if let Some(folder) = crate::ui::files::take("workspace_add") {
             match self.ws.adopt(&folder) {
                 Ok(f) => {
                     self.save_workspace();
@@ -769,20 +770,20 @@ impl Shell {
         self.version_window(ctx);
         self.from_git_window(ctx);
         self.rename_window(ctx);
-        if let Some(folder) = crate::tabs::fd::take("workspace_godot") {
+        if let Some(folder) = crate::ui::files::take("workspace_godot") {
             self.import_godot(&folder, ctx);
         }
-        if let Some(folder) = crate::tabs::fd::take("workspace_root") {
+        if let Some(folder) = crate::ui::files::take("workspace_root") {
             self.ws.save_root = Some(folder.clone());
             self.save_workspace();
             notify(Level::Success, format!("New files will go in {}", folder.display()));
         }
-        if let Some(folder) = crate::tabs::fd::take("workspace_parent")
+        if let Some(folder) = crate::ui::files::take("workspace_parent")
             && let Some(new) = &mut self.projects_ui.new
         {
             new.1 = folder;
         }
-        for (kind, payload) in crate::tabs::mailbox::take("workspace") {
+        for (kind, payload) in crate::modules::mailbox::take("workspace") {
             match kind.as_str() {
                 "home" => {
                     self.switch_to(None);
@@ -863,8 +864,8 @@ impl Shell {
                 ui.horizontal(|ui| {
                     if crate::theme::btn(ui, "In…").clicked() {
                         let start = parent.clone();
-                        crate::tabs::fd::pick_folder("workspace_parent", move || {
-                            crate::tabs::fd::Dialog::new().outside_projects().set_directory(start)
+                        crate::ui::files::pick_folder("workspace_parent", move || {
+                            crate::ui::files::Dialog::new().outside_projects().set_directory(start)
                         });
                     }
                     ui.add(
@@ -934,11 +935,11 @@ impl Shell {
                     ui.add(egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::BONE3)).wrap());
                     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0)).show(ui, |ui| {
                         egui::Grid::new("project_folder_grid").num_columns(2).spacing(egui::vec2(10.0, 4.0)).show(ui, |ui| {
-                            for k in &crate::tabs::fd::layout::KINDS {
+                            for k in &crate::ui::files::layout::KINDS {
                                 ui.label(k.label);
                                 let mut value = about.folders.get(k.key).cloned().unwrap_or_default();
-                                let usable = value.trim().is_empty() || crate::tabs::fd::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
-                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::tabs::fd::layout::default_folder(&folder, k.key)).desired_width(250.0);
+                                let usable = value.trim().is_empty() || crate::ui::files::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
+                                let field = egui::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::ui::files::layout::default_folder(&folder, k.key)).desired_width(250.0);
                                 let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
                                 if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                                 if value.trim().is_empty() { about.folders.remove(k.key); } else { about.folders.insert(k.key.to_string(), value); }
@@ -953,7 +954,7 @@ impl Shell {
                     for (i, (name, at)) in about.own_kinds.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add(egui::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
-                            let usable = at.trim().is_empty() || crate::tabs::fd::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
+                            let usable = at.trim().is_empty() || crate::ui::files::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
                             let field = egui::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
                             let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }

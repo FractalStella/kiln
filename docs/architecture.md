@@ -11,22 +11,27 @@ Two layers only.
 - **Engines** (`src/ui`, `src/lang`, `src/gfx`, `src/audio`, `src/util`, `src/formats`): shared, know nothing about any module.
 - **Modules** (`src/modules/<shelf>/<module>`): screens. A module may use any engine, never another module's internals. When two modules need the same thing, it moves down into an engine.
 - Today's shared engines:
-  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code`) and Forge's script editor (`src/modules/engine/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
+  - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code/tabs/code`) and Forge's script editor (`src/modules/forge/tabs/forge/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
   - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
-  - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/modules/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
+  - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/gfx/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
 - UI widgets live in `src/ui/theme/` and `src/ui/forge_ui.rs`: use them, never build a new one for the same thing.
 - Split the biggest source files while reworking each module, so a search or a read costs less.
-- Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/projects/kiln_merge.rs (3-way), also run as git's merge driver (`kiln --git-merge-driver`), so command-line merges use it. Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
+- Git merging: every module works with git and merges properly, by Kiln, no extra steps. One engine: src/modules/git/tabs/projects/kiln_merge.rs (3-way), also run as git's merge driver (`kiln --git-merge-driver`), so command-line merges use it. Zip project files merge entry by entry; JSON merges structurally (lists of items by id/uid/key/name, plain lists line-by-line, multi-line strings line-by-line, next* counters take the larger); PNG layers merge pixel by pixel; text line by line (util/textmerge.rs, shared with Forge); Godot scenes use Forge's merge_scene. Items both people added with the same number: theirs is renumbered with its links and files. Where both changed the very same value, yours is kept and both versions go to .git/kiln-rescue/<time>-merged. Pull and branch merge set uncommitted work aside and merge it back (net::shelve/put_back).
 - Node editors (2026-12-02): src/ui/nodekit.rs: selection (Picks), groups and bend points (Layout, stored in each graph with serde default), Shift+drag / Ctrl+click / Ctrl+G / double-click a line. Used by Model nodes (scene3d/nodeui.rs) and Texture Nodes (nodes.rs). Story keeps its own older version; Forge's visual shader uses Godot frames and reroute nodes so files stay Godot files.
 
+## Kiln's Godot
+Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with stock Godot is not a goal, and games are exported with Kiln's own templates (docs/refactor.md). Where game-side code goes:
+- In the engine (C++, godot/patches): what costs games nothing or what every game needs. Editor-only code (importers, the host, lint, KilnTools) is not in export templates, so it adds nothing to games; engine bug fixes and rendering improvements help every game.
+- In the Kit (godot/kit, one add-on per game, addons/kiln_kit): anything optional (doors and entities, VN, battle, effects, the Scenes viewer, dialogue). A game only gets the packages it switches on, or that an export needs. A package that must be faster than GDScript becomes a GDExtension, still loaded only by the games that use it.
+
 ## Editions
-- **Kiln Studio**: every module plus the game engine (Forge, a patched Godot 4.7; patches in engine/patches/, rebuilt with tools/build_engine.sh). The default build.
+- **Kiln Studio**: every module plus the game engine (Forge, a patched Godot 4.7; patches in godot/patches/, rebuilt with tools/build_engine.sh). The default build.
 - **Kiln**: the modules without the engine (`--no-default-features --features kiln`). Engine-only code sits behind the `m-engine` feature, so both editions must compile (tools/check.sh checks both).
 
 ## Folders
 - `src/`: Kiln's code (layout below).
-- `engine/`: everything that runs inside Godot (Forge's engine), shipped with Kiln.
+- `godot/`: everything that runs inside Godot (Forge's engine): GDScript and the engine patches. Not Rust, so not in `src/`.
   - `patches/`: Kiln's changes to Godot 4.7 and the C++ host, applied by tools/build_engine.sh.
   - `host/`: the GDScript half of Forge's host, answering Forge's commands in the engine process.
   - `tools/`: one-shot headless scripts (model conversion, WebP, mod signing, the GDScript checker).
@@ -40,14 +45,14 @@ Two layers only.
 ## Today
 - One crate: the library `src/lib.rs` and the program `src/main.rs`.
 - `src/app/shell.rs` owns the window, the open project, the tab strip, undo and saving.
-- Every module screen implements `Tab` (`src/modules/mod.rs`): `id`, `title` and `ui` are required; the rest have defaults (save and load, undo, opening files, commands, examples).
+- Every tab implements `Tab` (`src/modules/mod.rs`): `id` and `ui` are required (its name is in `app/shell/tab_table.rs`); the rest have defaults (save and load, undo, opening files, commands, examples).
 - `src/app/suite.rs` lists the modules on the home wall and which tabs each one opens.
 - Tabs get a `TabCtx` (`cx.shared` is the shared library); how they talk to each other: Rule above. A `.kiln` project: comment on `project::write_zip`.
 - Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
 - Undo has two kinds: a tab with `shell_undo() == true` uses the shell's snapshots (`undo_entries` / `undo_restore`); the others keep their own history and answer `undo_step`.
-- The engine (`src/modules/engine.rs`, `src/modules/engine/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `engine/patches/`, rebuilt with tools/build_engine.sh.
-- Adding a module touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor and description), `src/modules/mod.rs`, `tabs::origin_label`, `src/modules/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
-- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`); the 2D rig runtime (`crate::doc`, `crate::model`, `crate::rig`) lives in `modules/rig2d/`.
+- Forge's engine (driven from `src/modules/forge/tabs/forge/host/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
+- Each module has its folder `src/modules/<module>/` with `tabs/<tab>`. Adding one touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor, name and description), `src/modules/mod.rs`, `modules::origin_label`, `src/modules/assets/tabs/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
 
 | `src/` folder | Holds |
 |---|---|
@@ -80,25 +85,20 @@ src/
     gpu/       2D GPU compositing (layer.wgsl, Paint GpuDoc)
   audio/  formats/  platform/  project/  services/
   modules/
-    art/       paint pixel photo vector brushes patterns texmix generate shaders nodes font particles refboard rig2d
-    threed/    scene3d (Model + Level) pose rooms animate library(Assets) world
-    game/      engine(Forge) code uidesign scenes playtest
-    sound/     studio wavedit foley music cut
-    writing/   dialogue(Story) office(Scribe, Present)
-    planning/  desk(Board, Notes, Mind) jams projects teamtab fd(Database)
-    kiln/      customize
-```
-Shelves match `app/suite.rs` groups. Check `fd` and `world` owners before moving.
+    mod.rs       the module interface (Tab, TabCtx, notify...): shared folders may use it
+    <module>/    one folder per module in app/suite.rs: mod.rs (what its tabs share) + tabs/<tab>/ (always, even for one tab)
+                 folder names: forge (id engine), uidesign (id ui), settings (id customize), refboard (id ref), team, git (id projects)
+Moving out of modules, because several modules use them (decided 2026-12-07): fd (file dialogs) to ui/files; office csv and md to formats (drawing markdown to ui/markdown); the spell dictionary to util/proof; ShaderDef and published shaders to gfx/shaderdef; audio decoding to audio/decode; Story's file format (model, expressions, Ink import) to formats/dialogue; Rig 2D's document, import types, runtime and liquid to gfx/rig2d (replacing the lib.rs aliases doc, model, rig); the library API to project/assets (its png and slug wrappers replaced, material_tres into scene3d's glb export); the humanoid bones and clips to gfx/gfx3d/humanoid; scene3d, animate and world (the Model/Level editor, also used by Assets and formats) to gfx/scene3d as one block, Model and Level keeping thin tabs. The git and Godot-project code Forge and the Git Tracker share waits for refactor.md's git-program task. The crate::tabs alias goes.
 
 ## Assets and docs
-- `kiln_host.gd` (6,939 lines, now `engine/host/`) to be split by job later.
+- `kiln_host.gd` (6,939 lines, now `godot/host/`) to be split by job later.
 
 ## Module interface `Tab`
-`src/modules/mod.rs` `Tab`: 3 required methods, ~30 defaults. Split into small traits by job (save/load, undo, files, shared assets, commands, example) so a module implements only what it does. Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Two undo systems live side by side (shell snapshots vs `undo_step`): pick one later. Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
+`src/modules/mod.rs` `Tab`: 2 required methods, ~30 defaults. Split into small traits by job (save/load, undo, files, shared assets, commands, example) so a module implements only what it does. Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Two undo systems live side by side (shell snapshots vs `undo_step`): pick one later. Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
 - Modules never call each other directly: they go through the shell (`tabs::request_tab` to switch module, `tabs::mailbox` to pass data, `Shared` events to follow the shared library).
 
 ## Web export pages, next task
-In `engine/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed on 2026-12-06.
+In `godot/export/web/`. Build `kiln-loader.js`: `createKilnInstance(canvas, {url, name}, onProgress) -> Promise<instance>` wrapping Godot's `Engine` (like Unity's `createUnityInstance`), so anyone can load a Kiln web build from their own page; instance has `fullscreen()`, `quit()`, `engine`, and (to confirm) `send(event, data)` / `on(event, fn)` backed by a Kit script using Godot's `JavaScriptBridge`. Pages on top of it: `fullscreen.html` (keep look), new `framed.html` (Unity-like: name, game in a box, fullscreen button), new `embed.html` (canvas + thin progress line, for other sites), `landing.html` (keep). Rewrite all of them readable (one rule/statement per line, clear names). Prototypes of framed/embed were previewed on 2026-12-06.
 
 ## Merge list (found 2026-12-05)
 ### Code vs Forge (into `lang::ide`)
@@ -190,18 +190,18 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 
 ### 3D (into `gfx3d`)
 - The real renderer lives in a module: `scene3d/render.rs` 2584, `render/ext.rs`, `scene3d/shaders/*.wgsl`, `picker.rs`, `bvh.rs`, `ray_tri` in `play.rs`, `ray_plane` copy in `viewport.rs` (gizmo.rs has one). Move to `gfx3d::{render, pick}`.
-- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`engine/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
+- Move / rotate / scale: `gfx3d::gizmo` exists but only scene3d and animate use it. Forge (`forge/stage/gizmo_live.rs`, own `project`), Pose and Rooms draw and drag their own handles. Split by job: `gfx3d::gizmo` (draw + hit test), `gfx3d::xform` (drag maths, snap, typed values, soft falloff from `scene3d/xform.rs`), `gfx3d::nav` (orbit/pan/zoom input; Forge `stage/nav.rs` has its own `orbit` and `to_screen`).
 - View cube only in Forge (`stage/viewcube.rs`); grid only in Forge 2D (`stage/grid2d.rs`) and inline elsewhere.
 - Then the leftovers already in docs/status/tasks.md (Pose/Rooms input, shader preview, texgen cube pipelines).
 
 ### 2D and UI (into `ui`)
-- Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `engine/anim/*` (dope sheet, curve editor), `engine/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `engine/anim/anim_ed.rs` becomes its graph mode.
+- Seven timelines each with their own time-to-x maths: `rig2d/timeline.rs`, `animate.rs`, `cut/panels.rs`, `music/arrange.rs`, `forge/anim/*` (dope sheet, curve editor), `forge/core/cutscene_ed.rs`, `pixel.rs` frames. One `ui::timeline`; the curve editor in `forge/anim/anim_ed.rs` becomes its graph mode.
 - Keyframe ops: `animate/clip.rs move_keys`, `rig2d/keyops.rs move_keys/scale_keys`, `rig2d/visib.rs move_xkeys`, `cut/model.rs`. One generic key track in `ui::timeline`.
-- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `engine/inspect/*`, `cut`, `uidesign`, `dialogue`: share row widgets in `ui::inspect`.
+- Inspectors: `rig2d/inspector.rs`, `pose/panels.rs`, `scene3d/panels.rs`, `forge/inspect/*`, `cut`, `uidesign`, `dialogue`: share row widgets in `ui::inspect`.
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
-`lerp` x7 (`texmix`, `particles`, `rig2d/liquid2`, `engine/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
+`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `forge/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
 
 ## Order
 1. `util` helpers (small, proves the pattern).

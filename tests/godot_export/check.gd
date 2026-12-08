@@ -34,9 +34,6 @@ func _init() -> void:
 		var ext := f.get_extension()
 		if not checked.has(ext) or f.ends_with("check.gd") or (f.contains("addons/") and not f.contains("/example/")):
 			continue
-		# the post-import script and editor plugins only exist in the editor: run.sh checks those with --editor
-		if f.ends_with("kiln_post_import.gd"):
-			continue
 		var r: Resource = load(f)
 		if r == null:
 			fail("cannot load " + f)
@@ -150,8 +147,17 @@ func check_level(path: String, env: bool) -> void:
 			fail(path + " fog wall height falloff did not reach Godot")
 	if bodies < 4:
 		fail(path + " expected at least 4 static bodies, got %d" % bodies)
-	if root.get_script() == null:
-		fail(path + " root is missing kiln_fx.gd for its sounds")
+	# Sounds placed on clips become audio tracks when Kiln's engine imports the .glb (KilnSounds, godot/patches/kiln/kiln_gltf.h).
+	var sounds := false
+	var ap := find(root, "AnimationPlayer") as AnimationPlayer
+	if ap != null:
+		for clip in ap.get_animation_list():
+			var a := ap.get_animation(clip)
+			for t in a.get_track_count():
+				if a.track_get_type(t) == Animation.TYPE_AUDIO:
+					sounds = true
+	if not sounds:
+		fail(path + " has no audio track for its sounds")
 	root.free()
 
 # Scenes in the running tree, so their scripts actually execute (load errors alone would miss runtime mistakes).
@@ -186,12 +192,12 @@ func run_live() -> void:
 			fail("the clip's sound event never played")
 	fx.queue_free()
 	await process_frame
-	# post-import really ran during --import (run.sh sets it as the .glb's root script)
+	# The nearest filter comes from the .glb's sampler (NEAREST_MIPMAP_LINEAR), read by Godot's own importer
 	var imported: Node = (load("res://levels/lobby/lobby.glb") as PackedScene).instantiate()
 	var wall := find(imported, "Wall") as MeshInstance3D
 	var wm := wall.mesh.surface_get_material(0) as BaseMaterial3D if wall != null else null
 	if wm == null or wm.texture_filter != BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS:
-		fail("post-import script did not set the nearest filter")
+		fail("the .glb sampler did not give the nearest filter")
 	imported.free()
 	await play_dialogue()
 
@@ -374,7 +380,7 @@ func compare(tag: String, obj: Object, fresh: Object, names: Array) -> void:
 	if fresh is Node:
 		(fresh as Node).free()
 
-# Rig 2D export (rig_fixture in src/export.rs), imported with kiln_rig_import.gd
+# Rig 2D export (rig_fixture in src/export.rs), imported by Kiln's engine (KilnRigImport in godot/patches/kiln/kiln_gltf.h)
 func check_rig2d() -> void:
 	var sf = load("res://sheet/walk_film.tres")
 	if sf == null or absf(sf.get_animation_speed(&"walk") - 23.976) > 0.001: fail("rig2d: sprite sheet .tres fps not kept (23.976)")

@@ -1,4 +1,4 @@
-use crate::model::*;
+use crate::gfx::rig2d::model::*;
 use anyhow::{Context, Result, anyhow, bail};
 use rayon::prelude::*;
 use rusqlite::{Connection, OpenFlags};

@@ -214,25 +214,8 @@ pub fn files(folder: &Path) -> Vec<(SystemTime, PathBuf, &'static suite::Module)
 
 static OPEN: std::sync::Mutex<(Option<PathBuf>, Vec<PathBuf>)> = std::sync::Mutex::new((None, Vec::new()));
 pub fn announce(ws: &Workspace) {
-    let mut changed = None;
     if let Ok(mut o) = OPEN.lock() {
-        if o.0 != ws.current {
-            changed = ws.current.clone();
-        }
         *o = (ws.current.clone(), ws.projects.iter().map(|p| p.folder.clone()).collect());
-    }
-    if let Some(folder) = changed {
-        if !cfg!(test) {
-            std::thread::spawn(move || {
-                let n = crate::export::refresh_fx_scripts(&folder);
-                if n > 0 {
-                    crate::tabs::notify(
-                        crate::tabs::Level::Info,
-                        crate::pl(format!("Updated {n} old Kiln effect script(s) in this project")),
-                    );
-                }
-            });
-        }
     }
 }
 pub fn library_for(project: &Path, shared: &Path, kind: &str) -> PathBuf {
@@ -296,7 +279,7 @@ pub fn games_in(folder: &Path) -> Vec<PathBuf> {
     if folder.join("project.godot").is_file() {
         return vec![folder.to_path_buf()];
     }
-    let mut found = crate::tabs::projects::core::godot_projects(folder);
+    let mut found = crate::modules::git::tabs::projects::core::godot_projects(folder);
     found.sort();
     found
 }
@@ -384,7 +367,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             .filter(|(at, _)| ui.input(|i| i.time) - at < 5.0)
             .map(|c| c.1)
             .unwrap_or_else(|| {
-                let list = crate::tabs::projects::godot_projects();
+                let list = crate::modules::git::tabs::projects::godot_projects();
                 let now = ui.input(|i| i.time);
                 ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
                 list

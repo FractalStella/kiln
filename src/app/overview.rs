@@ -1,10 +1,10 @@
 use crate::{
-    suite,
-    tabs::{
-        Level, notify,
-        projects::{core, net},
+    modules::{
+        Level,
+        git::tabs::projects::{core, net},
+        notify,
     },
-    team, theme, workspace,
+    suite, team, theme, workspace,
 };
 use eframe::egui::{self, RichText, vec2};
 use std::{
@@ -563,7 +563,7 @@ impl Overview {
                                 let mut picked = who.clone();
                                 picked.me = m.name.clone();
                                 if let Err(e) = team::set_identity(picked.mine()).and_then(|_| team::store(&picked)) {
-                                    crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}"));
+                                    crate::modules::notify(crate::modules::Level::Error, format!("{e:#}"));
                                 }
                             }
                         }
