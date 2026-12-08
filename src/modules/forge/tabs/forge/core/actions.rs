@@ -239,7 +239,7 @@ impl Engine {
                 }
             }
             Act::OpenFile(p) if file_kinds::module_of(&p).is_some() => {
-                crate::tabs::request_open_file(&p);
+                crate::modules::request_open_file(&p);
             }
             Act::OpenFile(p)
                 if p.extension().is_some_and(|e| e == "gd")
@@ -390,7 +390,7 @@ impl Engine {
                     notify(Level::Info, "Importing the project's assets…");
                     let c = crate::ui::files::ctx();
                     std::thread::spawn(move || {
-                        let _working = crate::tabs::working("Importing assets");
+                        let _working = crate::modules::working("Importing assets");
                         let r = host::import_project(&bin, &p, true);
                         notify(
                             if r.is_ok() { Level::Success } else { Level::Error },

@@ -219,13 +219,13 @@ pub fn channel(rgba: &[u8], k: usize) -> Vec<u8> {
     rgba.chunks_exact(4).flat_map(|c| [c[k], c[k], c[k], 255]).collect()
 }
 
-fn grey_at(t: &crate::tabs::SharedTex, u: f32, v: f32) -> u8 {
+fn grey_at(t: &crate::modules::SharedTex, u: f32, v: f32) -> u8 {
     let (x, y) = (((u * t.w as f32) as u32).min(t.w.saturating_sub(1)), ((v * t.h as f32) as u32).min(t.h.saturating_sub(1)));
     let i = ((y * t.w + x) * 4) as usize;
     t.rgba.get(i..i + 3).map_or(255, |c| ((u32::from(c[0]) * 54 + u32::from(c[1]) * 183 + u32::from(c[2]) * 19) / 256) as u8)
 }
 
-pub fn pack_maps(maps: [Option<&crate::tabs::SharedTex>; 4]) -> Option<(u32, u32, Vec<u8>)> {
+pub fn pack_maps(maps: [Option<&crate::modules::SharedTex>; 4]) -> Option<(u32, u32, Vec<u8>)> {
     let [rough, metal, occlusion, height] = maps;
     let w = maps.iter().flatten().map(|t| t.w).max()?.clamp(1, 2048);
     let h = maps.iter().flatten().map(|t| t.h).max()?.clamp(1, 2048);
@@ -233,7 +233,7 @@ pub fn pack_maps(maps: [Option<&crate::tabs::SharedTex>; 4]) -> Option<(u32, u32
     for y in 0..h {
         for x in 0..w {
             let (u, v) = ((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32);
-            let read = |t: Option<&crate::tabs::SharedTex>, otherwise: u8| t.map_or(otherwise, |t| grey_at(t, u, v));
+            let read = |t: Option<&crate::modules::SharedTex>, otherwise: u8| t.map_or(otherwise, |t| grey_at(t, u, v));
             out.extend_from_slice(&[read(occlusion, 255), read(rough, 255), read(metal, 255), read(height, 128)]);
         }
     }

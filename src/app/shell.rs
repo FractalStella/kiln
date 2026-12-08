@@ -1,9 +1,12 @@
 use crate::{
     app::inject::Script,
     gpu::Gpu,
-    hearth, home, project,
+    hearth,
+    home,
+    // Named tabs here: the shell has its own `modules` submodule (module list and instances).
+    modules::{self as tabs, *},
+    project,
     suite::{self, Module},
-    tabs::{self, *},
     theme,
 };
 use eframe::{egui, egui_wgpu};
@@ -595,7 +598,7 @@ impl eframe::App for Shell {
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        crate::tabs::set_project_path(self.project_path.clone());
+        crate::modules::set_project_path(self.project_path.clone());
         let ctx = ui.ctx().clone();
         let ctx = &ctx;
         {

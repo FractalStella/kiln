@@ -1,7 +1,7 @@
 use super::Scribe;
 use super::rich::{doc::*, editor::Editor, faces, proof};
 use crate::{
-    tabs::{Level, notify},
+    modules::{Level, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};

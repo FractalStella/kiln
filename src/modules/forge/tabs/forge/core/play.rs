@@ -75,7 +75,7 @@ impl Engine {
                     let c = crate::ui::files::ctx();
                     let started = std::time::SystemTime::now();
                     std::thread::spawn(move || {
-                        let _working = crate::tabs::working("Getting the game ready");
+                        let _working = crate::modules::working("Getting the game ready");
                         let imported = if import { host::import_project(&bin, &project, true) } else { Ok(()) };
                         let _ = tx.send(imported.map(|()| {
                             let mut errors = ide_ui::check_script_files(&bin, &project, &scripts);
@@ -192,7 +192,7 @@ impl Engine {
             let (tx, rx) = std::sync::mpsc::channel();
             let (b, r2) = (bin.clone(), root.clone());
             std::thread::spawn(move || {
-                let _working = crate::tabs::working("Updating the running game");
+                let _working = crate::modules::working("Updating the running game");
                 let _ = tx.send(host::import_project(&b, &r2, true).is_ok());
             });
             self.xf.x.asset_jobs.push((rx, res));

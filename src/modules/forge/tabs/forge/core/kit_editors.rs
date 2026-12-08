@@ -146,7 +146,7 @@ impl KitEditors {
                 let text = serde_json::to_string_pretty(&self.skins).unwrap_or_default();
                 match crate::util::files::save_file(project.join("kiln/ui_skins.json"), text.as_bytes()) {
                     Ok(()) => self.skins_dirty = false,
-                    Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save the looks: {why}")),
+                    Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the looks: {why}")),
                 }
             }
         });
@@ -376,7 +376,7 @@ impl KitEditors {
             let text = serde_json::to_string_pretty(&self.document).unwrap_or_default();
             match crate::util::files::save_file(&file, text.as_bytes()) {
                 Ok(()) => self.regions_dirty = false,
-                Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save the areas: {why}")),
+                Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the areas: {why}")),
             }
         }
     }

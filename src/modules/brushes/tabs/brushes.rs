@@ -8,7 +8,7 @@ pub mod settings;
 mod sut;
 pub mod tips;
 
-use crate::tabs::{Level, Tab, TabCtx, notify};
+use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
@@ -207,7 +207,7 @@ impl Brushes {
         let (force, down) = ui.input(|i| {
             (
                 i.events.iter().fold(held, |held, e| {
-                    if let egui::Event::Touch { phase, force, .. } = e { crate::tabs::pen_force(held, *phase, *force) } else { held }
+                    if let egui::Event::Touch { phase, force, .. } = e { crate::modules::pen_force(held, *phase, *force) } else { held }
                 }),
                 i.pointer.any_down(),
             )

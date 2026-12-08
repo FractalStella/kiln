@@ -1,6 +1,6 @@
 use super::{Cam, Rooms};
 use crate::{
-    tabs::{Level, notify},
+    modules::{Level, notify},
     theme,
 };
 use eframe::egui::{self, Color32, PointerButton, Pos2, Rect, Stroke, pos2, vec2};

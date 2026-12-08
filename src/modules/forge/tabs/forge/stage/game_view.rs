@@ -344,7 +344,7 @@ impl Engine {
         let (rect, _): (Rect, egui::Response) = ui.allocate_exact_size(avail.size(), egui::Sense::hover());
         let response: egui::Response = ui.interact(rect, game_pane_id(), sense);
         let painter: egui::Painter = ui.painter_at(rect);
-        crate::tabs::raw_key_owner(response.id);
+        crate::modules::raw_key_owner(response.id);
         painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
         let Some(texture) = self.xf.x.game.tex.clone() else {
             let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();

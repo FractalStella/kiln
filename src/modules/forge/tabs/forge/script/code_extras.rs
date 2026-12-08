@@ -113,8 +113,8 @@ impl Engine {
             if crate::theme::btn(ui, "Open in Code").on_hover_text("Edit, run and debug this file in the Code module").clicked() {
                 if let Some(root) = self.project() {
                     {
-                        crate::tabs::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&root).display(), (&f.path).display()));
-                        crate::tabs::request_tab("code");
+                        crate::modules::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&root).display(), (&f.path).display()));
+                        crate::modules::request_tab("code");
                     }
                 }
                 ui.close();
@@ -182,9 +182,9 @@ impl Engine {
                 match extract_function(&f.text, selection.0, selection.1, &format!("extracted_{n}")) {
                     Ok(next) => {
                         f.text = next;
-                        crate::tabs::notify(crate::tabs::Level::Info, format!("Made extracted_{n}(). Rename it with F2"));
+                        crate::modules::notify(crate::modules::Level::Info, format!("Made extracted_{n}(). Rename it with F2"));
                     }
-                    Err(why) => crate::tabs::notify(crate::tabs::Level::Warn, format!("{why:#}")),
+                    Err(why) => crate::modules::notify(crate::modules::Level::Warn, format!("{why:#}")),
                 }
                 ui.close();
             }

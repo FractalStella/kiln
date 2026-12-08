@@ -2025,9 +2025,9 @@ impl Rig2d {
                             if let Ok(mut r) = rec.lock() {
                                 *r = Some((kind, p.clone()));
                             }
-                            crate::tabs::notify(crate::tabs::Level::Success, format!("Exported {} - {note}", p.display()));
+                            crate::modules::notify(crate::modules::Level::Success, format!("Exported {} - {note}", p.display()));
                         }
-                        Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("Write failed: {e}")),
+                        Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("Write failed: {e}")),
                     }
                 } else {
                     crate::ui::files::save(

@@ -4,7 +4,7 @@ use super::{
     defs::{self, ColorDef, ParamDef},
     lab::{AnimDraw, Lab, LabTex},
 };
-use crate::tabs::TabCtx;
+use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu::RenderState, wgpu};
 use egui::{Color32, RichText, vec2};
 use serde::{Deserialize, Serialize};

@@ -1,6 +1,6 @@
 use crate::gfx::gfx3d::humanoid::clips;
 use crate::{
-    tabs::{
+    modules::{
         Level, Tab, TabCtx,
         model::tabs::rooms::{self, Cam, Mesh},
         notify,

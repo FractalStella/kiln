@@ -3,7 +3,7 @@ use super::{
     net::{self, Repo},
     open_url,
 };
-use crate::tabs::{Level, notify};
+use crate::modules::{Level, notify};
 use crate::ui::files;
 use crate::{forge_ui, theme};
 use eframe::egui::{self, Color32, Rect, vec2};

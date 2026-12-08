@@ -1,5 +1,5 @@
 use super::{csg, emesh::*, foliage, meshtools, model::*, sel::*};
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use anyhow::Context as _;
 use glam::{Mat4, Vec3};
 use rayon::prelude::*;

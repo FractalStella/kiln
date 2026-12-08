@@ -117,8 +117,8 @@ pub(super) fn sign(project: &Path, pack: &Path) -> anyhow::Result<()> {
 pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
     if let Some(pack) = crate::ui::files::take("mod_sign") {
         match sign(project, &pack) {
-            Ok(()) => crate::tabs::notify(crate::tabs::Level::Info, format!("Signed {}", pack.display())),
-            Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
+            Ok(()) => crate::modules::notify(crate::modules::Level::Info, format!("Signed {}", pack.display())),
+            Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
         }
     }
     let key = egui::Id::unique("mod_template_id");
@@ -134,8 +134,8 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
                 let out = project.join("builds");
                 let _ = std::fs::create_dir_all(&out);
                 match template(project, id, &out) {
-                    Ok(f) => crate::tabs::notify(crate::tabs::Level::Info, format!("Made {}", f.display())),
-                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
+                    Ok(f) => crate::modules::notify(crate::modules::Level::Info, format!("Made {}", f.display())),
+                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                 }
             }
         });
@@ -147,8 +147,8 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
                 .clicked()
             {
                 match keygen(project) {
-                    Ok(()) => crate::tabs::notify(crate::tabs::Level::Info, "Signing key made; the game now checks signatures"),
-                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
+                    Ok(()) => crate::modules::notify(crate::modules::Level::Info, "Signing key made; the game now checks signatures"),
+                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                 }
             }
             if ui.add_enabled(has_key, egui::Button::new("Sign a mod…")).clicked() {

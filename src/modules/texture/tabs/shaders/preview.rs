@@ -6,7 +6,7 @@ use crate::gfx::shaderdef::{
 };
 use crate::{
     gpu::{Gpu, GpuTex},
-    tabs::SharedTex,
+    modules::SharedTex,
 };
 use eframe::{egui, egui_wgpu, wgpu};
 use glam::{Mat4, Vec3};

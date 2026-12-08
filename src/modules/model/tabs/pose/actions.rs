@@ -262,7 +262,7 @@ impl Pose {
                         })
                         .unwrap_or_default();
                     match hand_to_animate(&p, &cname, &keys) {
-                        Ok(file) => crate::tabs::mailbox::post("workspace", "animate", file.display().to_string()),
+                        Ok(file) => crate::modules::mailbox::post("workspace", "animate", file.display().to_string()),
                         Err(why) => notify(Level::Warn, format!("{why:#}")),
                     }
                 }

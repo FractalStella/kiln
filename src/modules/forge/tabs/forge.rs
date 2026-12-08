@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32};
@@ -662,11 +662,11 @@ impl Engine {
         if !self.host.as_ref().is_some_and(|h| h.is_ready()) {
             return;
         }
-        for (_, scene) in crate::tabs::mailbox::take("engine_scene") {
+        for (_, scene) in crate::modules::mailbox::take("engine_scene") {
             self.run(Act::OpenScene(scene));
             self.xf.station = forge::Station::Anvil;
         }
-        for (_, payload) in crate::tabs::mailbox::take("engine_code") {
+        for (_, payload) in crate::modules::mailbox::take("engine_code") {
             if let Some((line, path)) = payload.split_once('\n') {
                 let line = line.parse::<u32>().unwrap_or(1);
                 self.run(Act::OpenAt(PathBuf::from(path), line.saturating_sub(1), 0));
@@ -677,7 +677,7 @@ impl Engine {
     fn ui_frame(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
         if self.emb_host.is_none() {
-            self.emb_host = Some(embed::EmbedHost { gpu: cx.gpu.clone(), rs: cx.rs.clone(), shared: crate::tabs::Shared::default() });
+            self.emb_host = Some(embed::EmbedHost { gpu: cx.gpu.clone(), rs: cx.rs.clone(), shared: crate::modules::Shared::default() });
         }
         if let Some(i) = self.save_embedded_next.take() {
             self.save_embedded(i);
@@ -1345,7 +1345,7 @@ impl Engine {
             return;
         }
         let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
-        let game_focus: bool = self.playing && crate::tabs::raw_keys_focused(ctx);
+        let game_focus: bool = self.playing && crate::modules::raw_keys_focused(ctx);
         if self.playing {
             let (pause_key, step_key) = (self.xf.x.settings.key("pause"), self.xf.x.settings.key("step"));
             if ctx.input(|i| i.key_pressed(pause_key)) {
@@ -1423,7 +1423,7 @@ impl Engine {
 mod crash_tests;
 
 fn work_chips(ui: &mut egui::Ui) {
-    let now = crate::tabs::work_now();
+    let now = crate::modules::work_now();
     if now.is_empty() {
         return;
     }

@@ -1,5 +1,5 @@
 use super::{camera::*, helpers::*, model::*, sel::*};
-use crate::{gpu::Gpu, tabs::Shared};
+use crate::{gpu::Gpu, modules::Shared};
 use eframe::{egui, egui_wgpu, wgpu};
 use glam::{Mat4, Vec2, Vec3};
 use rayon::prelude::*;
@@ -997,7 +997,7 @@ impl Renderer {
         }
     }
 
-    fn upload_texture(&self, t: &crate::tabs::SharedTex) -> TexGpu {
+    fn upload_texture(&self, t: &crate::modules::SharedTex) -> TexGpu {
         let (mut w, mut h) = (t.w.max(1), t.h.max(1));
         let mut data: Vec<u8> = Vec::new();
         let mut level = t.rgba.as_ref().clone();
@@ -1141,7 +1141,7 @@ impl Renderer {
                 continue;
             }
             if let Some((w, h, px)) = super::matmore::pack_maps(maps) {
-                let picture = crate::tabs::SharedTex { id: 0, name: String::new(), w, h, rgba: std::sync::Arc::new(px), rev: 1 };
+                let picture = crate::modules::SharedTex { id: 0, name: String::new(), w, h, rgba: std::sync::Arc::new(px), rev: 1 };
                 let made = self.upload_texture(&picture);
                 packed.insert(m.id, (want, made));
             }
@@ -1844,7 +1844,7 @@ impl Renderer {
         }
         self.checker_on = view.checker;
         if view.checker && self.checker_mat.is_none() {
-            let picture = crate::tabs::SharedTex {
+            let picture = crate::modules::SharedTex {
                 id: u32::MAX,
                 name: "checker".into(),
                 w: 512,

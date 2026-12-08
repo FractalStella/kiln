@@ -1533,8 +1533,8 @@ Double-click to open. Drop files on it to move them in.",
                                         let target = super::map_import::default_target(&project, &source);
                                         match super::map_import::import_tiled(&project, &source, &target) {
                                             Ok(n) => {
-                                                crate::tabs::notify(
-                                                    crate::tabs::Level::Info,
+                                                crate::modules::notify(
+                                                    crate::modules::Level::Info,
                                                     format!("Imported {n} tiles and objects into {}", target.display()),
                                                 );
                                                 acts.push(Act::OpenScene(format!(
@@ -1542,7 +1542,7 @@ Double-click to open. Drop files on it to move them in.",
                                                     target.strip_prefix(&project).unwrap_or(&target).to_string_lossy().replace('\\', "/")
                                                 )));
                                             }
-                                            Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
+                                            Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                                         }
                                         ui.close();
                                     }

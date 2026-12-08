@@ -631,11 +631,11 @@ fn name_cell(ui: &mut egui::Ui, text: &str, col: Color32) {
 fn add_new_action(st: &mut ProjSet) -> bool {
     let n = st.new_action.trim().to_lowercase().replace(' ', "_");
     if n.is_empty() {
-        crate::tabs::notify(crate::tabs::Level::Warn, "Type a name for the action first, for example jump");
+        crate::modules::notify(crate::modules::Level::Warn, "Type a name for the action first, for example jump");
         return false;
     }
     if st.actions.iter().any(|a| a.name == n) {
-        crate::tabs::notify(crate::tabs::Level::Warn, format!("There is already an action called {n}"));
+        crate::modules::notify(crate::modules::Level::Warn, format!("There is already an action called {n}"));
         return false;
     }
     st.actions.push(Action { name: n, deadzone: 0.5, keys: st.new_key.take().into_iter().collect(), ..Default::default() });
@@ -1060,11 +1060,11 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             let others: Vec<String> = new.iter().map(|a| a.0.clone()).collect();
             if !name.is_empty() && path.len() > 6 && path.starts_with("res://") {
                 if let Some(problem) = autoload_name_problem(&name, &others, proj) {
-                    crate::tabs::notify(crate::tabs::Level::Warn, problem);
+                    crate::modules::notify(crate::modules::Level::Warn, problem);
                 } else if !proj.join(path.trim_start_matches("res://")).exists()
                     && !proj.join(path.trim_start_matches("res://")).with_extension("kn").exists()
                 {
-                    crate::tabs::notify(crate::tabs::Level::Warn, format!("{path} is not in the project"));
+                    crate::modules::notify(crate::modules::Level::Warn, format!("{path} is not in the project"));
                 } else {
                     new.push((name, path, true));
                     st.new_auto = Default::default();

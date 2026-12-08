@@ -243,7 +243,7 @@ impl Shell {
                 }
             }
             let Some(i) = s.tabs_of(m).first().copied() else { return false };
-            let tab: &mut dyn crate::tabs::Tab = s.tabs[i].as_mut();
+            let tab: &mut dyn crate::modules::Tab = s.tabs[i].as_mut();
             let Some(library) = tab.as_any_mut_().downcast_mut::<crate::modules::assets::tabs::library::Library>() else { return false };
             for item in &items {
                 let id = library.keep_export(&item.name, &item.ext, item.bytes.clone(), item.replaces, &mut s.shared);
@@ -312,7 +312,7 @@ impl Shell {
             self.live_seen.insert(new.clone(), t);
         }
         self.project_path = Some(new.clone());
-        crate::tabs::set_project_path(self.project_path.clone());
+        crate::modules::set_project_path(self.project_path.clone());
         self.ws_files = None;
         if let Some(root) = self.ws.current.clone() {
             match crate::auto_export::rename_source(&root, &old, &new) {
@@ -451,7 +451,7 @@ impl Shell {
         });
         if open && let Some(m) = suite::module("engine") {
             self.switch_to(Some(m));
-            crate::tabs::mailbox::post("engine_scene", "open", format!("res://{sample}"));
+            crate::modules::mailbox::post("engine_scene", "open", format!("res://{sample}"));
         }
         if open || close || window.should_close() {
             self.projects_ui.story_ready = None;
@@ -783,7 +783,7 @@ impl Shell {
         {
             new.1 = folder;
         }
-        for (kind, payload) in crate::tabs::mailbox::take("workspace") {
+        for (kind, payload) in crate::modules::mailbox::take("workspace") {
             match kind.as_str() {
                 "home" => {
                     self.switch_to(None);

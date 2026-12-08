@@ -170,14 +170,14 @@ impl Engine {
                             "Pick a project on the Kiln home, make a new one, or bring in a Godot game you have.",
                         );
                         if theme::primary_button(ui, "", "Go to the Kiln home", "Choose a project there").clicked() {
-                            crate::tabs::mailbox::post("workspace", "home", String::new());
+                            crate::modules::mailbox::post("workspace", "home", String::new());
                         }
                         ui.add_space(8.0);
                         if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
-                            crate::tabs::mailbox::post("workspace", "new", String::new());
+                            crate::modules::mailbox::post("workspace", "new", String::new());
                         }
                         if crate::theme::btn_wide(ui, "Import a Godot project…", 230.0).clicked() {
-                            crate::tabs::mailbox::post("workspace", "import", String::new());
+                            crate::modules::mailbox::post("workspace", "import", String::new());
                         }
                         if let Some(open_now) = self.proj.clone() {
                             ui.add_space(8.0);
@@ -206,7 +206,7 @@ impl Engine {
                             .on_hover_text("It is added to the Kiln home as a project of its own")
                             .clicked()
                         {
-                            crate::tabs::mailbox::post("workspace", "import", String::new());
+                            crate::modules::mailbox::post("workspace", "import", String::new());
                         }
                     } else {
                         title(ui, "Games in this project", "Open one to work on it.");

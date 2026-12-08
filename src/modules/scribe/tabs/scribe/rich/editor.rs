@@ -886,7 +886,7 @@ impl Editor {
         let ctx = ui.ctx().clone();
         layout::begin_frame(&ctx);
         let id = id();
-        crate::tabs::keyboard_owner(id);
+        crate::modules::keyboard_owner(id);
         if self.want_focus {
             ctx.memory_mut(|m| m.request_focus(id));
             self.want_focus = false;

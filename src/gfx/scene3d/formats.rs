@@ -1,5 +1,5 @@
 use super::{emesh::*, model::*};
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use anyhow::Context as _;
 use glam::Vec3;
 use std::{collections::HashMap, fmt::Write as _};

@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use std::time::Instant as Clock;
 
 fn big_project(root: &Path, folders: usize, per: usize) -> PathBuf {

@@ -89,7 +89,7 @@ impl Engine {
             if theme::quiet_button(ui, "Open Git Tracker", "History, branches, push and pull").clicked()
                 && let Some(m) = crate::suite::module("projects")
             {
-                crate::tabs::mailbox::post("workspace", "module", m.id.to_string());
+                crate::modules::mailbox::post("workspace", "module", m.id.to_string());
             }
         });
         ui.add_space(4.0);

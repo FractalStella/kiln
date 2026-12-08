@@ -26,4 +26,3 @@ One line per tool in tools/.
 - `engine_lint_probe.gd`: the engine side of `engine_lint_conformance.py`.
 - `dump_class_members.gd`: prints an engine class's members (used by the fx_script_lint test).
 - `package_csharp.sh`: make the optional C# download (needs ../godot-mono-src).
-- `mv_rust.py`, `b_move.py`, `fix_groups.py`: temporary helpers for the module folder move (task 8 in docs/status/tasks.md): move Rust files with git mv and fix `#[path]`/include paths, move one module into `src/modules/<module>/tabs/<tab>/`, and fix grouped imports. Delete them when the move is done.

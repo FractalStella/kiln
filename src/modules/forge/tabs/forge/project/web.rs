@@ -1204,7 +1204,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                     let p = proj.to_path_buf();
                     let c = ctx.clone();
                     std::thread::spawn(move || {
-                        let _working = crate::tabs::working("Building the web export");
+                        let _working = crate::modules::working("Building the web export");
                         let log = |l: String| {
                             let _ = tx.send(l);
                             c.request_repaint();

@@ -661,7 +661,7 @@ impl Renderer {
         res
     }
 
-    pub fn paint_begin(&mut self, t: &crate::tabs::SharedTex) {
+    pub fn paint_begin(&mut self, t: &crate::modules::SharedTex) {
         let c = PaintCanvas::new(&self.g, t);
         self.textures.insert(t.id, TexGpu { rev: t.rev, w: t.w, h: t.h, view: c.view.clone() });
         self.x.paint = Some(c);

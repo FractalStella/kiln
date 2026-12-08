@@ -1134,7 +1134,7 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
             app.cur = t;
             app.unsaved = None;
             app.toasts.clear();
-            let _ = crate::tabs::take_notes();
+            let _ = crate::modules::take_notes();
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 time: Some(when),

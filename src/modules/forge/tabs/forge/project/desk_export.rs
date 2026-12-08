@@ -77,7 +77,7 @@ impl DeskUi {
         self.stage = "Getting ready".into();
         let (project, targets, ctx) = (project.to_path_buf(), self.picked.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _working = crate::tabs::working("Exporting");
+            let _working = crate::modules::working("Exporting");
             let tell = |m: Msg| {
                 let _ = tx.send(m);
                 ctx.request_repaint();

@@ -22,7 +22,6 @@ pub use ui::{forge_ui, theme};
 pub use util::{geom, imgfmt};
 pub mod modules;
 pub mod project;
-pub use modules as tabs;
 #[cfg(test)]
 #[path = "../tests/unit/support/mod.rs"]
 pub(crate) mod test_support;

@@ -341,7 +341,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                         let path = target(&ask, "", &form.name).ok().and_then(|p| p.file_name().map(|n| stage.join(n)));
                         answer = Some(Answer::Library(if ask.folder_only { stage } else { path.unwrap_or(stage) }));
                     }
-                    Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
+                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                 }
             }
             if crate::theme::btn(ui, "Export to computer…").on_hover_text("Pick any place on this computer").clicked() {
@@ -365,7 +365,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
             && let Some(parent) = if ask.folder_only { Some(path.as_path()) } else { path.parent() }
             && let Err(e) = std::fs::create_dir_all(parent)
         {
-            crate::tabs::notify(crate::tabs::Level::Error, format!("Could not make {}: {e}", parent.display()));
+            crate::modules::notify(crate::modules::Level::Error, format!("Could not make {}: {e}", parent.display()));
             return;
         }
         if let Some(top) = hide {

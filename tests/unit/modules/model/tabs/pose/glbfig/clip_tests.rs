@@ -40,7 +40,7 @@ fn a_clip_sent_to_animate_arrives_in_model_with_its_keys() {
     let keys: clips::Keys = vec![(0.0, vec![[0.0f32; 3]; 17]), (1.5, moved)];
     let file = crate::modules::model::tabs::pose::hand_to_animate_for_test(&p, "my wave", &keys).expect("written");
     let mut scene = crate::gfx::scene3d::model::BuildScene::default();
-    let mut shared = crate::tabs::Shared::default();
+    let mut shared = crate::modules::Shared::default();
     crate::gfx::scene3d::import::import_file(&mut scene, &mut shared, &file).expect("Model reads it");
     assert_eq!(scene.anims.len(), 1, "one clip");
     assert!((scene.anims[0].length - 1.5).abs() < 0.05, "{}", scene.anims[0].length);

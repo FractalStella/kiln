@@ -5,7 +5,7 @@ use super::{
     stack::{FxItem, FxStack},
 };
 use crate::gpu::{Gpu, GpuTex};
-use crate::tabs::TabCtx;
+use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, RichText, pos2, vec2};
 

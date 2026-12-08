@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Tab, TabCtx},
+    modules::{Tab, TabCtx},
     team::{self, Member, Team},
     theme,
 };
@@ -70,8 +70,8 @@ impl Tab for TeamTab {
                                 self.sel = at;
                                 self.error =
                                     team::set_identity(Some(&self.team.members[at])).err().map(|e| format!("{e:#}")).unwrap_or_default();
-                                crate::tabs::notify(
-                                    crate::tabs::Level::Success,
+                                crate::modules::notify(
+                                    crate::modules::Level::Success,
                                     format!("Connected to GitHub as {}", self.team.members[at].name),
                                 );
                             }
@@ -99,7 +99,7 @@ impl Tab for TeamTab {
         {
             let (delete, rename) = theme::list_keys(ui.ctx());
             if delete && self.sel < self.team.members.len() {
-                crate::tabs::notify(crate::tabs::Level::Info, "Removed from the team. Ctrl+Z brings them back");
+                crate::modules::notify(crate::modules::Level::Info, "Removed from the team. Ctrl+Z brings them back");
                 if self.team.members[self.sel].name == self.team.me {
                     self.team.me.clear();
                 }
@@ -395,7 +395,7 @@ impl Tab for TeamTab {
             self.error = team::set_identity(self.team.mine()).err().map(|e| format!("{e:#}")).unwrap_or_default();
         }
         if let Some(k) = remove {
-            crate::tabs::notify(crate::tabs::Level::Info, "Removed from the team. Ctrl+Z brings them back");
+            crate::modules::notify(crate::modules::Level::Info, "Removed from the team. Ctrl+Z brings them back");
             if self.team.members[k].name == self.team.me {
                 self.team.me.clear();
             }

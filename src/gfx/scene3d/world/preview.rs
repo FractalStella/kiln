@@ -1,6 +1,6 @@
 use crate::gfx::scene3d::{camera::Cam, helpers::HelperGeo, model::*, render, sel::Sel};
 use crate::gpu::Gpu;
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use eframe::{egui, egui_wgpu};
 use egui::{Color32, PointerButton, Rect, pos2};
 use glam::Vec3;

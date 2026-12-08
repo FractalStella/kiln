@@ -1,7 +1,7 @@
 use super::{atlas, emesh::*, model::*, picker::PickHit};
 use crate::{
     gpu::Gpu,
-    tabs::{Shared, SharedTex},
+    modules::{Shared, SharedTex},
 };
 use eframe::wgpu;
 use glam::Vec3;

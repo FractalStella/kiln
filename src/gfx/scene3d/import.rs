@@ -1,6 +1,6 @@
 use super::{emesh::*, model::*};
 use crate::gfx::scene3d::animate::clip::{self, Anim, Chan, Ease, Key};
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use anyhow::{Result, anyhow};
 use glam::{Mat4, Quat, Vec3};
 use rayon::prelude::*;

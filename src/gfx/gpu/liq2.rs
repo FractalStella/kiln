@@ -90,7 +90,7 @@ fn get(g: &Gpu) -> &'static Liq2 {
     })
 }
 
-pub fn sync_overlays(g: &Gpu, shared: &[crate::tabs::SharedTex], used: impl Iterator<Item = u32>) {
+pub fn sync_overlays(g: &Gpu, shared: &[crate::modules::SharedTex], used: impl Iterator<Item = u32>) {
     let mut o = OVL.lock().unwrap_or_else(|e| e.into_inner());
     for id in used {
         let Some(t) = shared.iter().find(|t| t.id == id) else { continue };

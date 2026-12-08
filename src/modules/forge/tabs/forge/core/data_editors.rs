@@ -701,7 +701,7 @@ impl DataEditors {
         let text = serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n";
         match crate::util::files::save_file(project.join(DOCS[self.doc].file), text.as_bytes()) {
             Ok(()) => self.dirty = false,
-            Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save {}: {why}", DOCS[self.doc].file)),
+            Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save {}: {why}", DOCS[self.doc].file)),
         }
     }
 

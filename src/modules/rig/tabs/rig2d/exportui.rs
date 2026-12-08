@@ -688,7 +688,7 @@ impl Rig2d {
         if t.kind != 10 {
             let p = std::path::PathBuf::from(&t.dest);
             if !(if t.kind == 0 { p.is_dir() } else { p.parent().is_some_and(|d| d.is_dir()) }) {
-                crate::tabs::notify(crate::tabs::Level::Warn, format!("Not re-exported: {} no longer exists", t.dest));
+                crate::modules::notify(crate::modules::Level::Warn, format!("Not re-exported: {} no longer exists", t.dest));
                 return;
             }
             self.ex.forced = Some(p);
@@ -703,14 +703,14 @@ impl Rig2d {
                 self.ex.job = None;
                 match r {
                     Ok(m) => {
-                        crate::tabs::notify(crate::tabs::Level::Success, m.clone());
+                        crate::modules::notify(crate::modules::Level::Success, m.clone());
                         self.status = m;
                     }
                     Err(e) if e.to_string().is_empty() => {}
                     Err(e) if e.to_string().contains("cancelled") => self.status = "Export cancelled".into(),
                     Err(e) => {
                         let m = format!("Export failed: {e}");
-                        crate::tabs::notify(crate::tabs::Level::Error, m.clone());
+                        crate::modules::notify(crate::modules::Level::Error, m.clone());
                         self.status = m;
                     }
                 }
@@ -732,7 +732,7 @@ fn exports_file() -> Option<std::path::PathBuf> {
     crate::shell::data_dir(cfg!(test)).map(|d| d.join("rig_exports.json"))
 }
 fn remember_export(t: &super::ext::ExportTo) {
-    let (Some(f), Some(p)) = (exports_file(), crate::tabs::project_path()) else { return };
+    let (Some(f), Some(p)) = (exports_file(), crate::modules::project_path()) else { return };
     let mut m: std::collections::BTreeMap<String, super::ext::ExportTo> =
         std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     m.insert(p.display().to_string(), t.clone());
@@ -741,7 +741,7 @@ fn remember_export(t: &super::ext::ExportTo) {
     }
 }
 fn remembered_export() -> Option<super::ext::ExportTo> {
-    let (f, p) = (exports_file()?, crate::tabs::project_path()?);
+    let (f, p) = (exports_file()?, crate::modules::project_path()?);
     let m: std::collections::BTreeMap<String, super::ext::ExportTo> = serde_json::from_slice(&std::fs::read(f).ok()?).ok()?;
     m.get(&p.display().to_string()).cloned()
 }

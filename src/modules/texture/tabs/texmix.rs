@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, RichText, pos2, vec2};
@@ -616,7 +616,7 @@ impl Tab for TexMix {
         "Stack layers of noise, cells, bricks, lines and colour; each mixes with what is under it\nEverything tiles seamlessly. Pick a layer to change its size, warp, colours and mixing\nStart from Rock, Brick wall and others, or Blank\nSave PNG, save a normal map for 3D lighting, or send it to Assets"
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        crate::tabs::json_entry("texmix.json", &self.mix, &start(1))
+        crate::modules::json_entry("texmix.json", &self.mix, &start(1))
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;

@@ -293,7 +293,7 @@ impl Shell {
             return;
         }
         let start = self.dialog_dir();
-        let rx = crate::tabs::dialog_thread(ctx, move || {
+        let rx = crate::modules::dialog_thread(ctx, move || {
             let all = [
                 crate::suite::ext(),
                 "kiln",
@@ -369,7 +369,7 @@ impl Shell {
         } else {
             start
         };
-        let rx = crate::tabs::dialog_thread(ctx, move || {
+        let rx = crate::modules::dialog_thread(ctx, move || {
             let mut d = crate::ui::files::Dialog::new()
                 .add_filter(format!("{} file", crate::suite::window_title()), &[crate::suite::ext()])
                 .set_file_name(name);
@@ -505,7 +505,7 @@ impl Shell {
                     self.remember_file(m.id, &path);
                 }
                 self.project_path = Some(path);
-                crate::tabs::set_project_path(self.project_path.clone());
+                crate::modules::set_project_path(self.project_path.clone());
                 self.mark_clean_soon();
                 self.thumb_at = self.frame + 2;
                 self.poll_autosave(true);

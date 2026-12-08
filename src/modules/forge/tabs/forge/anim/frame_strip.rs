@@ -57,7 +57,7 @@ impl Engine {
                 paths.sort();
                 let target: String = ui.data(|d| d.get_temp::<String>(egui::Id::unique("frames_pick_for"))).unwrap_or_default();
                 if paths.is_empty() {
-                    crate::tabs::notify(crate::tabs::Level::Warn, "Pick pictures inside the project");
+                    crate::modules::notify(crate::modules::Level::Warn, "Pick pictures inside the project");
                 } else if target.is_empty() {
                     acts.push(Act::Call(
                         "frames_from_pictures",

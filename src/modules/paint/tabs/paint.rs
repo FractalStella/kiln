@@ -2067,7 +2067,7 @@ impl Paint {
                     self.pressure = None;
                 }
                 egui::Event::Touch { phase, force, .. } => {
-                    self.pressure = crate::tabs::pen_force(self.pressure, phase, force);
+                    self.pressure = crate::modules::pen_force(self.pressure, phase, force);
                 }
                 _ => {}
             }

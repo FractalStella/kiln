@@ -1,7 +1,7 @@
 use super::liquid2;
 use super::masks::{self, Follow, MaskDef, MaskMode, Shape};
 use super::*;
-use crate::tabs::SharedTex;
+use crate::modules::SharedTex;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum MaskKind {

@@ -1,6 +1,6 @@
 use crate::formats::{csv::write_csv, md};
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
@@ -2691,8 +2691,8 @@ impl Board {
                             let (label, tip, module) = describe_link(link);
                             if ui.add(egui::Button::new(label).truncate()).on_hover_text(tip).clicked() {
                                 match (module, link.strip_prefix("module:")) {
-                                    (Some(m), Some(_)) => crate::tabs::request_tab(m.tabs[0]),
-                                    _ => crate::tabs::request_open_file(std::path::Path::new(link)),
+                                    (Some(m), Some(_)) => crate::modules::request_tab(m.tabs[0]),
+                                    _ => crate::modules::request_open_file(std::path::Path::new(link)),
                                 }
                             }
                             if crate::theme::icon_btn(ui, "close", "Remove the link (the file stays)").clicked() {
@@ -3402,7 +3402,7 @@ impl Tab for Board {
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
         let ctx = ui.ctx().clone();
-        for (kind, payload) in crate::tabs::mailbox::take("board") {
+        for (kind, payload) in crate::modules::mailbox::take("board") {
             if kind != "card" {
                 continue;
             }

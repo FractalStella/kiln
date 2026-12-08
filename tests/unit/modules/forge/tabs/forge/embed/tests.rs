@@ -22,7 +22,7 @@ fn the_entry_stamp_ignores_order_and_sees_changes() {
 #[test]
 fn a_model_file_opens_in_the_model_editor_and_writes_back_as_glb() {
     let (gpu, rs) = crate::test_support::gpu::headless();
-    let mut shared = crate::tabs::Shared::default();
+    let mut shared = crate::modules::Shared::default();
     let dir = std::env::temp_dir().join(format!("kiln-asset-model-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let obj = dir.join("tri.obj");

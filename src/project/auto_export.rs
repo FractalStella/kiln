@@ -40,7 +40,7 @@ impl ForgeFile {
     }
 }
 
-pub fn picture(shared: &crate::tabs::Shared, id: Option<u32>, stem: &str) -> Option<ForgeFile> {
+pub fn picture(shared: &crate::modules::Shared, id: Option<u32>, stem: &str) -> Option<ForgeFile> {
     let texture = shared.texture(id?)?;
     let (w, h, pixels) = (texture.w, texture.h, texture.rgba.clone());
     let name: String = texture.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();

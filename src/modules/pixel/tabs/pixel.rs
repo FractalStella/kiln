@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     texgen::animenc,
     theme,
 };

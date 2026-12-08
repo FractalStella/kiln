@@ -1,7 +1,6 @@
 use crate::{
-    rigasset,
-    tabs::{Level, Tab, TabCtx, notify},
-    theme,
+    modules::{Level, Tab, TabCtx, notify},
+    rigasset, theme,
 };
 use anyhow::Context as _;
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, pos2, vec2};
@@ -1291,8 +1290,8 @@ impl Tab for Scenes {
             theme::fixed_panel(ui, |ui| {
                 if let Sel::Scene(i) = self.sel {
                     if i < self.g.scenes.len() && theme::delete_here(ui) {
-                        crate::tabs::notify(
-                            crate::tabs::Level::Info,
+                        crate::modules::notify(
+                            crate::modules::Level::Info,
                             format!("Deleted “{}”. Ctrl+Z brings it back", self.g.scenes[i].name),
                         );
                         self.g.scenes.remove(i);
@@ -1322,7 +1321,7 @@ impl Tab for Scenes {
         }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        crate::tabs::json_entry("scenes.json", &self.g, &Game::default())
+        crate::modules::json_entry("scenes.json", &self.g, &Game::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let rev = self.rev + 1;

@@ -1,6 +1,6 @@
 use crate::{
     modules::git::tabs::projects::{net, remote},
-    tabs::{Level, notify},
+    modules::{Level, notify},
     theme,
 };
 use eframe::egui::{self, RichText};

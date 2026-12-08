@@ -2192,7 +2192,7 @@ impl Tab for Studio {
         true
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        crate::tabs::json_entry("session.json", &self.s, &Session::default())
+        crate::modules::json_entry("session.json", &self.s, &Session::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         self.s = e.get("session.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();

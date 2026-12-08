@@ -156,7 +156,7 @@ impl BuildTab {
         ctx.input(|i| {
             for e in &i.events {
                 if let egui::Event::Touch { phase, force, .. } = e {
-                    self.sculpt.pen = crate::tabs::pen_force(self.sculpt.pen, *phase, *force);
+                    self.sculpt.pen = crate::modules::pen_force(self.sculpt.pen, *phase, *force);
                 }
             }
         });

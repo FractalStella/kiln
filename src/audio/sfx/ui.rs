@@ -9,7 +9,7 @@ pub fn sound_color(id: u32) -> Color32 {
 }
 type FileRx = Receiver<Option<Vec<PathBuf>>>;
 fn pick_audio(ctx: &egui::Context) -> FileRx {
-    crate::tabs::dialog_thread(ctx, || crate::ui::files::Dialog::new().add_filter("Audio", &["wav", "ogg", "mp3", "flac"]).pick_files())
+    crate::modules::dialog_thread(ctx, || crate::ui::files::Dialog::new().add_filter("Audio", &["wav", "ogg", "mp3", "flac"]).pick_files())
 }
 pub fn is_audio(p: &std::path::Path) -> bool {
     p.extension().and_then(|e| e.to_str()).is_some_and(|e| ["wav", "ogg", "mp3", "flac"].contains(&e.to_lowercase().as_str()))
@@ -210,8 +210,8 @@ pub fn lane(
                     close = true;
                 }
                 if crate::theme::btn(ui, "Open the sound editor (Studio > Sound bank)").clicked() {
-                    crate::tabs::request_tab("studio");
-                    crate::tabs::mailbox::post("studio", "view", "bank".into());
+                    crate::modules::request_tab("studio");
+                    crate::modules::mailbox::post("studio", "view", "bank".into());
                     close = true;
                 }
             }

@@ -1688,7 +1688,7 @@ impl Engine {
                         self.scan_files();
                     }
                     if let Some(scene) = sample {
-                        crate::tabs::mailbox::post("engine_scene", "open", scene);
+                        crate::modules::mailbox::post("engine_scene", "open", scene);
                     }
                     if install {
                         match install_kits(&proj, &hs.sel_kits) {
@@ -1803,8 +1803,8 @@ impl Engine {
                                 }
                                 if crate::theme::btn(ui, "Make a character scene").on_hover_text("characters/<id>.tscn: a walking NPC with its picture, a collision shape and a talk event, ready to drop into a map").clicked() {
                                     match character_scene(&proj, c) {
-                                        Ok(path) => crate::tabs::notify(crate::tabs::Level::Info, format!("Made {}", path.display())),
-                                        Err(e) => crate::tabs::notify(crate::tabs::Level::Error, format!("{e:#}")),
+                                        Ok(path) => crate::modules::notify(crate::modules::Level::Info, format!("Made {}", path.display())),
+                                        Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                                     }
                                 }
                                 if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete this character").color(crate::theme::DANGER)).clicked() {
@@ -2240,7 +2240,7 @@ impl Engine {
                                             hs.log.clear();
                                             let ctx2 = ctx.clone();
                                             std::thread::spawn(move || {
-                                                let _working = crate::tabs::working("Building");
+                                                let _working = crate::modules::working("Building");
                                                 let log = |l: String| {
                                                     let _ = tx.send(l);
                                                     ctx2.request_repaint();
@@ -2276,7 +2276,7 @@ impl Engine {
                                                     hs.log.clear();
                                                     let (p2, app2, ctx2) = (proj.clone(), app.clone(), ctx.clone());
                                                     std::thread::spawn(move || {
-                                                        let _working = crate::tabs::working("Building");
+                                                        let _working = crate::modules::working("Building");
                                                         let log = |l: String| {
                                                             let _ = tx.send(l);
                                                             ctx2.request_repaint();
@@ -2402,7 +2402,7 @@ impl Engine {
                         let proj2 = proj.clone();
                         let ctx2 = ctx.clone();
                         std::thread::spawn(move || {
-                            let _working = crate::tabs::working("Building");
+                            let _working = crate::modules::working("Building");
                             let log = |l: String| {
                                 let _ = tx.send(l);
                                 ctx2.request_repaint();

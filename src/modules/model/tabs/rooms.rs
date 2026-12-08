@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use anyhow::Context as _;
@@ -345,7 +345,7 @@ impl Mesh {
 }
 pub(crate) fn mesh_from_scene(
     sc: &crate::gfx::scene3d::model::BuildScene,
-    shared: &crate::tabs::Shared,
+    shared: &crate::modules::Shared,
     ids: Option<&[u32]>,
     name: &str,
 ) -> Mesh {
@@ -467,7 +467,7 @@ pub(crate) fn mesh_from_file(p: &std::path::Path) -> anyhow::Result<Mesh> {
         return mesh_from_obj(p);
     }
     let mut sc = crate::gfx::scene3d::model::BuildScene::default();
-    let mut sh = crate::tabs::Shared::default();
+    let mut sh = crate::modules::Shared::default();
     crate::gfx::scene3d::import::import_file(&mut sc, &mut sh, p)?;
     Ok(mesh_from_scene(&sc, &sh, None, &p.file_stem().map_or_else(|| "Mesh".into(), |s| s.to_string_lossy().to_string())))
 }

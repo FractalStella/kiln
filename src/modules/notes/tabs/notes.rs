@@ -1,6 +1,6 @@
 use crate::formats::md;
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, vec2};

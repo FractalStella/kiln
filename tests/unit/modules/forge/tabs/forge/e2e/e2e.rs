@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use egui_kittest::{
     Harness,
     kittest::{NodeT, Queryable},
@@ -1255,9 +1255,9 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
         h.run_steps(1);
     }
     h.run_steps(3);
-    crate::tabs::mailbox::take("workspace");
+    crate::modules::mailbox::take("workspace");
     assert!(h.state_mut().eng.open_asset(art.clone()));
-    let asked = crate::tabs::mailbox::take("workspace");
+    let asked = crate::modules::mailbox::take("workspace");
     assert!(asked.iter().any(|(kind, path)| kind == "link" && path.ends_with("art.png")), "{asked:?}");
     assert!(h.state().eng.emb.is_empty(), "a module file must not open inside Forge");
     assert!(h.state_mut().eng.open_editor_tab(art.clone()));
@@ -2708,7 +2708,7 @@ fn e2e_convert_to_ember_keeps_the_game_playable() {
         std::fs::read_to_string(&gd).unwrap().contains("kiln-generated-from: hero.kn"),
         "hero.gd is not the compiled version of hero.kn"
     );
-    assert!(eng.compile_all(), "Play would be blocked after converting: {:?}", crate::tabs::take_notes());
+    assert!(eng.compile_all(), "Play would be blocked after converting: {:?}", crate::modules::take_notes());
     assert!(
         acts.iter().any(|a| matches!(a, Act::CloseFile(p) if *p == gd))
             && acts.iter().any(|a| matches!(a, Act::OpenFile(p) if *p == dir.join("hero.kn")))
@@ -4758,11 +4758,11 @@ fn e2e_module_documents_open_in_their_own_module_tab_not_inside_the_engine() {
     let proj = new_game(&mut h, "2D project", "ModDoc");
     let doc = proj.join("hero.krig");
     std::fs::write(&doc, b"not really a rig").unwrap();
-    while crate::tabs::take_open_file().is_some() {}
+    while crate::modules::take_open_file().is_some() {}
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     assert!(h.state_mut().eng.open_asset(doc.clone()));
-    assert_eq!(crate::tabs::take_open_file().as_deref(), Some(doc.as_path()), "the file was not handed to the shell");
+    assert_eq!(crate::modules::take_open_file().as_deref(), Some(doc.as_path()), "the file was not handed to the shell");
     assert!(h.state().eng.emb.is_empty(), "the document opened inside the Engine");
 }
 
@@ -5361,7 +5361,7 @@ fn e2e_a_lightmap_bake_finishes_on_a_mesh_with_a_second_uv_set() {
     h.state_mut().eng.call("bake", json!(["Baked"]), Rk::Mut);
     let end = Instant::now() + Duration::from_secs(90);
     while !proj.join("bake_baked.lmbake").is_file() {
-        assert!(Instant::now() < end, "notes {:?}", crate::tabs::take_notes());
+        assert!(Instant::now() < end, "notes {:?}", crate::modules::take_notes());
         h.run_steps(2);
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -6188,7 +6188,7 @@ fn e2e_long_jobs_show_in_the_top_bar() {
     new_game(&mut h, "2D project", "Busy");
     station(&mut h, STAGE);
     wait_frames(&mut h, 3);
-    let _job = crate::tabs::working("Exporting for the test");
+    let _job = crate::modules::working("Exporting for the test");
     wait_frames(&mut h, 3);
     assert!(h.query_all_by_label("Exporting for the test").next().is_some(), "no busy chip in the top bar");
     drop(_job);

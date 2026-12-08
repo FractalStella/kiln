@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use egui_wgpu::wgpu;
 use std::sync::Arc;
 

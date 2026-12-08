@@ -1,5 +1,5 @@
 use super::{emesh::*, model::*, render::lin3};
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use anyhow::Result;
 use glam::Vec3;
 use rayon::prelude::*;

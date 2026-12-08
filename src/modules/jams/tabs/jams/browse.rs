@@ -1,6 +1,6 @@
 use super::{Img, NSFW, Page, elide, fetch, get, guess_nsfw, nice, now, open_url, parse_dt, span, store};
 use crate::{
-    tabs::{Level, notify},
+    modules::{Level, notify},
     theme,
 };
 use anyhow::Context as _;

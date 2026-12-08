@@ -1,6 +1,6 @@
 use crate::formats::csv::write_csv;
 use crate::{
-    tabs::{Level, Tab, TabCtx, mailbox, notify},
+    modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, vec2};

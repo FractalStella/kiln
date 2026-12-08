@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, mailbox, notify},
+    modules::{Level, Tab, TabCtx, mailbox, notify},
     theme,
     util::time::{civil, days},
 };

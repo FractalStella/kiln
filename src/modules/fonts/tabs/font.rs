@@ -1956,7 +1956,7 @@ impl FontTab {
         });
         for e in ctx.input(|i| i.events.clone()) {
             if let egui::Event::Touch { phase, force, .. } = e {
-                self.pressure = crate::tabs::pen_force(self.pressure, phase, force);
+                self.pressure = crate::modules::pen_force(self.pressure, phase, force);
             }
         }
         let active = self.pen.is_some() || self.moving.is_some();

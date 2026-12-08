@@ -1,5 +1,5 @@
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
@@ -1052,7 +1052,7 @@ impl Tab for Projects {
                                     .color(theme::BONE3),
                             );
                             if crate::theme::btn(ui, "Open Board").clicked() {
-                                crate::tabs::mailbox::post("workspace", "module", "board".to_string());
+                                crate::modules::mailbox::post("workspace", "module", "board".to_string());
                             }
                         });
                         ui.add_space(6.0);

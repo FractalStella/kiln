@@ -1,6 +1,6 @@
 use super::vcs::{self, FileState};
 use crate::{
-    tabs::{Level, notify},
+    modules::{Level, notify},
     theme,
 };
 use eframe::egui::{self, Color32, RichText, vec2};
@@ -381,8 +381,8 @@ impl Commit {
                                 {
                                     let line = text.lines().position(|l| l.starts_with("<<<<<<< ")).unwrap_or(0) + 1;
                                     {
- crate::tabs::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&self.project).display(), (&self.project.join(file)).display()));
- crate::tabs::request_tab("code");
+ crate::modules::mailbox::post("code", "goto", format!("{}\n{}\n{}", line, (&self.project).display(), (&self.project.join(file)).display()));
+ crate::modules::request_tab("code");
  }
                                 }
                                 if crate::theme::enabled_group(
@@ -682,7 +682,7 @@ impl Commit {
             }
         }
         if open_team {
-            crate::tabs::mailbox::post("workspace", "module", "team".to_string());
+            crate::modules::mailbox::post("workspace", "module", "team".to_string());
         }
     }
 

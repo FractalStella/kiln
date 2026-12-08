@@ -804,16 +804,16 @@ impl Tab for NodesTab {
                             "Make a texture first, then animate it here.",
                             &["Generate one", "Draw a pattern", "Paint one"],
                         ) {
-                            Some(0) => crate::tabs::request_tab("generate"),
-                            Some(1) => crate::tabs::request_tab("patterns"),
-                            Some(2) => crate::tabs::request_tab("paint"),
+                            Some(0) => crate::modules::request_tab("generate"),
+                            Some(1) => crate::modules::request_tab("patterns"),
+                            Some(2) => crate::modules::request_tab("paint"),
                             _ => {}
                         }
                     }
                 }
             }
         });
-        crate::tabs::flush_status(&mut self.status);
+        crate::modules::flush_status(&mut self.status);
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         serde_json::to_vec_pretty(&Saved { graphs: anim::store_all(), selected: self.sel_tex, flip: Some(self.flip.clone()) })

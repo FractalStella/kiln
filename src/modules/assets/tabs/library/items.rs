@@ -1,7 +1,7 @@
 use crate::gfx::scene3d::emesh::EMesh;
 use crate::gfx::scene3d::model::*;
+use crate::modules::Shared;
 use crate::project::assets::{Kind, Provided, is_marked_starter};
-use crate::tabs::Shared;
 use glam::Mat4;
 use std::{
     collections::{HashMap, HashSet},
@@ -88,7 +88,7 @@ pub fn apply_meta(items: &mut [Item], meta: &mut HashMap<String, Meta>) {
             None => format!("{}:{}", it.kind.tag(), it.name),
         };
         let auto = match it.key {
-            Key::Tex(id) => crate::tabs::texture_origin(id).unwrap_or_default(),
+            Key::Tex(id) => crate::modules::texture_origin(id).unwrap_or_default(),
             Key::Mat(_) | Key::Model(_) => "model".into(),
             Key::File(_) => "import".into(),
             Key::Prov(_) => it.prov.as_ref().map(|p| p.source.clone()).unwrap_or_default(),
@@ -312,7 +312,7 @@ pub fn build_items(
     out
 }
 
-fn is_starter_texture(t: &crate::tabs::SharedTex) -> bool {
+fn is_starter_texture(t: &crate::modules::SharedTex) -> bool {
     let named = t.name == "checker" || t.name.strip_prefix("checker_").is_some_and(|n| n.parse::<u32>().is_ok());
     named && t.w == 64 && t.h == 64 && *t.rgba == crate::gfx::scene3d::starter_checker()
 }

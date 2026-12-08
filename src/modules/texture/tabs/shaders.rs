@@ -722,7 +722,7 @@ impl Tab for ShadersTab {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6)))
             .show(ui, |ui| self.preview_panel(ui, cx));
-        crate::tabs::flush_status(&mut self.status);
+        crate::modules::flush_status(&mut self.status);
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {
         if p.extension().is_none_or(|e| e != "gdshader") {

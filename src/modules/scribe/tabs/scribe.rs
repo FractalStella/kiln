@@ -5,7 +5,7 @@ mod word;
 #[allow(unused_imports)]
 use crate::formats::md;
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, Color32, RichText, vec2};
@@ -761,7 +761,7 @@ impl Tab for Scribe {
         }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        crate::tabs::json_entry("doc.json", &self.ed.doc, &Doc::default())
+        crate::modules::json_entry("doc.json", &self.ed.doc, &Doc::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         let d = e.get("doc.json").and_then(|b| crate::project::parse::<Doc>(b)).unwrap_or_default();

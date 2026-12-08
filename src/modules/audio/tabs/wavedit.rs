@@ -1,6 +1,6 @@
 use crate::{
+    modules::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
     sfx::{self, Pcm},
-    tabs::{Level, Tab, TabCtx, audio::tabs::studio::rec::Recorder, notify},
     theme,
 };
 use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};

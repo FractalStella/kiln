@@ -233,7 +233,7 @@ impl SceneDefs {
             }
             match crate::util::files::save_file(&file, text.as_bytes()) {
                 Ok(()) => self.dirty = false,
-                Err(why) => crate::tabs::notify(crate::tabs::Level::Error, format!("Could not save the scene: {why}")),
+                Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the scene: {why}")),
             }
         }
     }

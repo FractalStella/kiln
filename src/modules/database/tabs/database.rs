@@ -1,6 +1,6 @@
 use crate::formats::csv::{parse_csv, write_csv};
 use crate::{
-    tabs::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify},
     theme,
 };
 use eframe::egui::{self, vec2};
@@ -1338,7 +1338,7 @@ impl Tab for Database {
         }
     }
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
-        crate::tabs::json_entry("book.json", &self.book, &Book::default())
+        crate::modules::json_entry("book.json", &self.book, &Book::default())
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
         self.book = e.get("book.json").and_then(|b| crate::project::parse(b)).unwrap_or_default();

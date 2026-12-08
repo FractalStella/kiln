@@ -165,7 +165,7 @@ impl Engine {
             let (flag, built, wake) = (self.xf.x.cs.building.clone(), self.xf.x.cs.built.clone(), ctx.clone());
             flag.store(true, std::sync::atomic::Ordering::Release);
             std::thread::spawn(move || {
-                let _working = crate::tabs::working("Building C#");
+                let _working = crate::modules::working("Building C#");
                 let result = csharp::build(&setup, &root);
                 if let Ok(mut slot) = built.lock() {
                     *slot = Some(result);
@@ -326,7 +326,7 @@ impl Engine {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new("This game uses C#, which is an extra download that is not installed.").color(theme::WARN));
                     if crate::theme::btn(ui, "Open Settings").on_hover_text("Settings, then Storage, then C#").clicked() {
-                        crate::tabs::request_tab("customize");
+                        crate::modules::request_tab("customize");
                     }
                 });
             });

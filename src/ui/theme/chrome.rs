@@ -59,7 +59,7 @@ pub fn delete_twice(ui: &egui::Ui, what: &str, name: &str) -> bool {
         return true;
     }
     ui.data_mut(|d| d.insert_temp(id, (name.to_string(), now)));
-    crate::tabs::notify(crate::tabs::Level::Info, format!("Press Delete again to delete “{name}”"));
+    crate::modules::notify(crate::modules::Level::Info, format!("Press Delete again to delete “{name}”"));
     false
 }
 

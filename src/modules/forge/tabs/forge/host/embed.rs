@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::{Shared, Tab, TabCtx};
+use crate::modules::{Shared, Tab, TabCtx};
 use anyhow::Context as _;
 
 /// A module editor living inside the Engine, bound to one file of the project: edits are written back to that file a moment after you stop.
@@ -70,14 +70,14 @@ impl Engine {
             .iter()
             .any(|m| !m.ext.is_empty() && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case(m.ext)))
         {
-            crate::tabs::request_open_file(&path);
+            crate::modules::request_open_file(&path);
             return true;
         }
         if editor_for(&path).is_none() {
             notify(Level::Info, "Kiln has no editor for this kind of file");
             return false;
         }
-        crate::tabs::mailbox::post("workspace", "link", path.display().to_string());
+        crate::modules::mailbox::post("workspace", "link", path.display().to_string());
         true
     }
 

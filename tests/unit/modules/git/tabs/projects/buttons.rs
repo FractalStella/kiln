@@ -19,7 +19,7 @@ fn every_projects_button_can_be_clicked_without_a_crash() {
     std::fs::write(game.join("new.txt"), "x").unwrap();
     let (_, rs) = crate::test_support::gpu::headless();
     let gpu = crate::test_support::gpu::headless().0;
-    let mut shared = crate::tabs::Shared::default();
+    let mut shared = crate::modules::Shared::default();
     let mut tab = with_root(root.clone());
     tab.refresh();
     let ctx = egui::Context::default();

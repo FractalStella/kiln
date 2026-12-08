@@ -331,7 +331,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             if let Some((to, input)) = drop_on {
                 match graph.connect(book, Link { from, out, to, input }) {
                     Ok(()) => changed = true,
-                    Err(why) => crate::tabs::notify(crate::tabs::Level::Warn, why),
+                    Err(why) => crate::modules::notify(crate::modules::Level::Warn, why),
                 }
             }
             view.pulling = None;

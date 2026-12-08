@@ -1,10 +1,10 @@
 use crate::{
-    sfx::{self, Pcm},
-    tabs::{
+    modules::{
         Level, Tab, TabCtx,
         audio::tabs::studio::{kit, rec::Recorder},
         notify,
     },
+    sfx::{self, Pcm},
     theme,
 };
 use eframe::egui::{self, Rect, Stroke, pos2, vec2};

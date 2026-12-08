@@ -1,4 +1,4 @@
-use crate::tabs::Shared;
+use crate::modules::Shared;
 use serde_json::Value;
 use std::collections::HashMap;
 

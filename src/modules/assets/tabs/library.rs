@@ -435,7 +435,14 @@ impl Library {
         );
     }
 
-    pub fn keep_export(&mut self, name: &str, ext: &str, bytes: Vec<u8>, replaces: Option<u32>, shared: &mut crate::tabs::Shared) -> u32 {
+    pub fn keep_export(
+        &mut self,
+        name: &str,
+        ext: &str,
+        bytes: Vec<u8>,
+        replaces: Option<u32>,
+        shared: &mut crate::modules::Shared,
+    ) -> u32 {
         self.dirty = true;
         if matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga")
             && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes)
@@ -932,7 +939,7 @@ impl Library {
             p.text(
                 tr.right_bottom() + vec2(-3.0, -2.0),
                 Align2::RIGHT_BOTTOM,
-                crate::tabs::origin_label(&it.origin),
+                crate::modules::origin_label(&it.origin),
                 FontId::proportional(11.0),
                 Color32::from_rgba_unmultiplied(120, 220, 200, 220),
             );
@@ -1487,7 +1494,7 @@ impl Library {
                 ui.horizontal_wrapped(|ui| {
                     for (k, n) in list {
                         let on = cur.as_deref() == Some(k.as_str());
-                        if ui.selectable_label(on, format!("{} ({n})", crate::tabs::origin_label(k))).clicked() {
+                        if ui.selectable_label(on, format!("{} ({n})", crate::modules::origin_label(k))).clicked() {
                             *cur = if on { None } else { Some(k.clone()) };
                             ch = true;
                         }
@@ -1599,7 +1606,7 @@ impl Library {
         ui.horizontal_wrapped(|ui| {
             ui.label("made in");
             ui.label(
-                RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { crate::tabs::origin_label(&it.origin) })
+                RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { crate::modules::origin_label(&it.origin) })
                     .color(Color32::from_rgb(120, 220, 200)),
             );
             ui.menu_button("change", |ui| {
@@ -1618,7 +1625,7 @@ impl Library {
                     "dialogue",
                     "import",
                 ] {
-                    if crate::theme::btn_any(ui, crate::tabs::origin_label(o)).clicked() {
+                    if crate::theme::btn_any(ui, crate::modules::origin_label(o)).clicked() {
                         let o = o.to_string();
                         self.edit_meta(&keys, move |m| m.origin = o.clone());
                         ui.close();

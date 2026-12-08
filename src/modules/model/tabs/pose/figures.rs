@@ -156,7 +156,7 @@ pub(super) fn weld(m: &Mesh) -> (Vec<Vec3>, Vec<[u32; 3]>, Vec<[u8; 3]>) {
     (v, t, cols)
 }
 
-pub(super) fn rig_from_scene(sc: &crate::gfx::scene3d::model::BuildScene, shared: &crate::tabs::Shared, name: &str) -> Option<Rig> {
+pub(super) fn rig_from_scene(sc: &crate::gfx::scene3d::model::BuildScene, shared: &crate::modules::Shared, name: &str) -> Option<Rig> {
     use crate::gfx::scene3d::import::srgb_enc;
     let skinned: Vec<usize> = (0..sc.objects.len()).filter(|i| sc.objects[*i].visible && sc.objects[*i].valid_skin().is_some()).collect();
     if skinned.is_empty() {
@@ -927,7 +927,7 @@ pub(super) fn import_figure(p: &std::path::Path) -> anyhow::Result<(Rig, u64)> {
     }
     let rig = if matches!(src.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("glb" | "gltf" | "vrm")) {
         let mut sc = crate::gfx::scene3d::model::BuildScene::default();
-        let mut sh = crate::tabs::Shared::default();
+        let mut sh = crate::modules::Shared::default();
         let r = crate::gfx::scene3d::import::import_file(&mut sc, &mut sh, &src);
         if let Some(t) = &tmp {
             let _ = std::fs::remove_file(t);

@@ -577,7 +577,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
         if a.target.is_none() {
             ui::hint(ui, "Attached to the texture when you add it to the project (Export).");
         } else if ui.link("Fine-tune it in Nodes").on_hover_text("Edit this animation as a node graph").clicked() {
-            crate::tabs::request_tab("nodes");
+            crate::modules::request_tab("nodes");
         }
     }
 }

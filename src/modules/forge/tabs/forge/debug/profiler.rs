@@ -363,7 +363,7 @@ impl Engine {
                     }
                     if let Some((expression, old, new)) = changed.filter(|_| !self.xf.paused_game) {
                         self.toggle_pause();
-                        crate::tabs::notify(crate::tabs::Level::Warn, format!("Paused: {expression} changed from {old} to {new}"));
+                        crate::modules::notify(crate::modules::Level::Warn, format!("Paused: {expression} changed from {old} to {new}"));
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => return,

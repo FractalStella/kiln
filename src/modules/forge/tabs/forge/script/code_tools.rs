@@ -117,7 +117,7 @@ pub fn run_task(project: &Path, task: &Task) -> std::sync::mpsc::Receiver<String
     let (tx, rx) = std::sync::mpsc::channel();
     let (folder, command, name) = (project.to_path_buf(), task.command.clone(), task.name.clone());
     std::thread::spawn(move || {
-        let _working = crate::tabs::working(format!("Task: {name}"));
+        let _working = crate::modules::working(format!("Task: {name}"));
         let mut shell = if cfg!(windows) {
             let mut c = crate::quiet_command::quiet_command("cmd");
             c.args(["/C", &command]);

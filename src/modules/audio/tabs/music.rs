@@ -2255,7 +2255,7 @@ impl Tab for Music {
         if let (Some(si), Some(e)) = (self.song_idx(), self.eng.as_ref()) {
             e.shared.set_mix(&self.d.songs[si]);
         }
-        for (k, v) in crate::tabs::mailbox::take("music") {
+        for (k, v) in crate::modules::mailbox::take("music") {
             let ids: Vec<u32> = serde_json::from_str(&v).unwrap_or_default();
             match k.as_str() {
                 "daw_clips" => {
