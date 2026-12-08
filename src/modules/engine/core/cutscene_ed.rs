@@ -133,7 +133,7 @@ pub(super) fn sort_keys(track: &mut Value) {
 
 pub(super) fn pose_bones(pose: &[[f32; 3]]) -> Value {
     let mut bones = serde_json::Map::new();
-    for (name, rotation) in crate::modules::pose::glbfig::BONES.iter().zip(pose) {
+    for (name, rotation) in crate::gfx::gfx3d::humanoid::BONES.iter().zip(pose) {
         bones.insert(name.to_string(), json!([rotation[0], rotation[1], rotation[2]]));
     }
     Value::Object(bones)
@@ -479,7 +479,7 @@ impl CutsceneEditor {
         ui.label(RichText::new(format!("{kind} key")).color(colour(&kind)));
         ui.push_id(("cut_key", ti, ki), |ui| edit_fields(ui, key, key_fields(&kind), files));
         if kind == "pose" {
-            let (poses, _) = crate::modules::pose::clips::load_all();
+            let (poses, _) = crate::gfx::gfx3d::humanoid::clips::load_all();
             ui.menu_button("Use a saved pose…", |ui| {
                 if poses.is_empty() {
                     ui.label("No saved poses yet: save some in Pose.");

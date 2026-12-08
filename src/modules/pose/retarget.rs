@@ -55,7 +55,7 @@ fn skeleton(doc: &gltf::Document) -> anyhow::Result<Skeleton> {
     let mut joint = [None; 17];
     let mut spine = vec![];
     for at in &order {
-        let Some((role, side)) = nodes[*at].name().and_then(figures::bone_role) else { continue };
+        let Some((role, side)) = nodes[*at].name().and_then(crate::gfx::gfx3d::humanoid::bone_role) else { continue };
         if role == 1 {
             spine.push(*at);
         } else if let Some(k) = slot(role, side)

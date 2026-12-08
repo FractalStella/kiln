@@ -1,3 +1,4 @@
+use crate::gfx::gfx3d::humanoid::clips;
 use crate::{
     tabs::{
         Level, Tab, TabCtx, notify,
@@ -13,7 +14,6 @@ use std::{
     collections::HashMap,
     sync::{Arc, OnceLock},
 };
-pub(crate) mod clips;
 pub(crate) mod glbfig;
 mod look;
 mod retarget;
@@ -23,9 +23,6 @@ mod scene;
 use scene::*;
 mod figures;
 pub use figures::Rig;
-pub fn humanoid_role(name: &str) -> Option<(u8, i8)> {
-    figures::bone_role(name)
-}
 #[allow(unused_imports)]
 use figures::*;
 mod draw;

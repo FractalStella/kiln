@@ -143,5 +143,5 @@ pub fn clean(keys: &Keys) -> Keys {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/pose/clips/tests.rs"]
+#[path = "../../../../tests/unit/gfx/gfx3d/humanoid/clips/tests.rs"]
 mod tests;

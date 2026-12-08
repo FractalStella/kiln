@@ -1,26 +1,7 @@
 use super::*;
+use crate::gfx::gfx3d::humanoid::BONES;
 use anyhow::Context as _;
 use serde_json::{Value, json};
-
-pub(crate) const BONES: [&str; 17] = [
-    "Hips",
-    "Spine",
-    "Chest",
-    "Neck",
-    "Head",
-    "LeftUpperArm",
-    "LeftLowerArm",
-    "LeftHand",
-    "RightUpperArm",
-    "RightLowerArm",
-    "RightHand",
-    "LeftUpperLeg",
-    "LeftLowerLeg",
-    "LeftFoot",
-    "RightUpperLeg",
-    "RightLowerLeg",
-    "RightFoot",
-];
 
 struct Bin {
     data: Vec<u8>,

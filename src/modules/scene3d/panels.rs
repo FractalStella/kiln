@@ -545,7 +545,7 @@ impl BuildTab {
                 .clicked()
         {
             let made = glb::export_glb_plain(scene, cx.shared)
-                .and_then(|bytes| crate::export::vrm::wrap(&bytes, &scene.name, "", &crate::tabs::pose::humanoid_role));
+                .and_then(|bytes| crate::export::vrm::wrap(&bytes, &scene.name, "", &crate::gfx::gfx3d::humanoid::bone_role));
             match made {
                 Ok(bytes) => {
                     let n = format!("{}.vrm", glb::slug(&scene.name));
