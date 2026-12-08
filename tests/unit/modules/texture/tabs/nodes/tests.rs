@@ -14,7 +14,7 @@ fn paint_graph_message_decodes() {
 fn shader_nodes_stacked_on_each_other_hide_what_is_under_them() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let tab = NodesTab::new(&gpu, &rs);
-    let mut graph = crate::tabs::nodes::Graph::new_empty();
+    let mut graph = crate::modules::texture::tabs::nodes::Graph::new_empty();
     for (k, ty) in [Ty::Time, Ty::Wave, Ty::Const].into_iter().enumerate() {
         graph.add(ty, 40.0 + k as f32 * 22.0, 40.0 + k as f32 * 16.0);
     }

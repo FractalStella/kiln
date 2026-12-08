@@ -1,4 +1,5 @@
-use super::*;
+use crate::gpu::Gpu;
+use crate::modules::*;
 use crate::texgen::{
     Family, Lab, LabTex,
     anim::QuickOpts,
@@ -8,7 +9,11 @@ use crate::texgen::{
     ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, Thumbs, Vals},
 };
 pub(super) use crate::theme;
+#[allow(unused_imports)]
+use eframe::{egui, egui_wgpu};
 use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
+use std::{any::Any, collections::HashMap, path::Path, sync::Arc, sync::Mutex};
 
 #[derive(Serialize, Deserialize, Default)]
 struct State {

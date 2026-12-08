@@ -1,8 +1,9 @@
-use super::generate::{
+use crate::modules::texture::tabs::generate::{
     anim_export, anim_tick, anim_ui, inspector_title, linked_chip, name_field, project_items, stage, stage_frame, theme, toggle, view_bar,
 };
-use super::patterns_hd as hd;
-use super::*;
+mod hd;
+use crate::gpu::Gpu;
+use crate::modules::*;
 use crate::texgen::{
     Family, Lab, LabTex,
     anim::QuickOpts,
@@ -10,7 +11,11 @@ use crate::texgen::{
     defs::{self, FilterDef, Group},
     ui::{self, AnimPanel, FlipSettings, PrevOpts, Preview, SharedGpu, Thumbs, Vals},
 };
+#[allow(unused_imports)]
+use eframe::{egui, egui_wgpu};
 use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
+use std::{any::Any, collections::HashMap, path::Path, sync::Arc, sync::Mutex};
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(PatternsTab::new(gpu, rs))
@@ -2804,7 +2809,7 @@ fn palette_menus(ui: &mut egui::Ui, d: &mut Design) {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/patterns/tests.rs"]
+#[path = "../../../../tests/unit/modules/texture/tabs/patterns/tests.rs"]
 mod tests;
 
 fn shape_icon(ctx: &egui::Context, i: usize) -> egui::TextureHandle {

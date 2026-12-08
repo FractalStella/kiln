@@ -1,5 +1,6 @@
-use super::generate::{flip_settings, theme};
-use super::*;
+use crate::gpu::Gpu;
+use crate::modules::texture::tabs::generate::{flip_settings, theme};
+use crate::modules::*;
 use crate::texgen::{
     Lab,
     anim::{self, ADDABLE, Graph, OUT_ID, OUT_PORTS, Ty},
@@ -7,8 +8,12 @@ use crate::texgen::{
     ui::{self, FlipSettings, PrevOpts, Preview, SharedGpu},
 };
 use crate::ui::nodekit::{self, Picks, Wire};
+#[allow(unused_imports)]
+use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
+use std::{any::Any, collections::HashMap, path::Path, sync::Arc, sync::Mutex};
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(NodesTab::new(gpu, rs))
@@ -870,5 +875,5 @@ impl Tab for NodesTab {
     }
 }
 #[cfg(test)]
-#[path = "../../tests/unit/modules/nodes/tests.rs"]
+#[path = "../../../../tests/unit/modules/texture/tabs/nodes/tests.rs"]
 mod tests;

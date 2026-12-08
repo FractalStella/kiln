@@ -204,5 +204,5 @@ pub fn layout_job(src: &str) -> LayoutJob {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/modules/shaders/highlight/tests.rs"]
+#[path = "../../../../../tests/unit/modules/texture/tabs/shaders/highlight/tests.rs"]
 mod tests;

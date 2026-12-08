@@ -85,8 +85,7 @@ impl Engine {
         };
         match texture {
             Some(id) => {
-                let shown =
-                    crate::modules::engine::library::fitted(ui.ctx(), &self.project().unwrap_or_default(), rp, tile.shrink(1.0));
+                let shown = crate::modules::engine::library::fitted(ui.ctx(), &self.project().unwrap_or_default(), rp, tile.shrink(1.0));
                 p.image(id, shown, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
             }
             None => {

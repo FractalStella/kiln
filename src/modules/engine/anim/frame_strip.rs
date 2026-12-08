@@ -144,8 +144,7 @@ impl Engine {
                             StrokeKind::Inside,
                         );
                         if let Some((resource, uv, aspect)) = cell_uv(cell) {
-                            if let Some(texture) = crate::modules::engine::library::thumb(ui.ctx(), &project, &resource, &mut budget)
-                            {
+                            if let Some(texture) = crate::modules::engine::library::thumb(ui.ctx(), &project, &resource, &mut budget) {
                                 let room = CELL - 12.0;
                                 let size = if aspect >= 1.0 { vec2(room, room / aspect) } else { vec2(room * aspect, room) };
                                 painter.image(

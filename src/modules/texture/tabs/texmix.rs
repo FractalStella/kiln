@@ -638,5 +638,5 @@ impl Tab for TexMix {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/modules/texmix/tests.rs"]
+#[path = "../../../../tests/unit/modules/texture/tabs/texmix/tests.rs"]
 mod tests;
