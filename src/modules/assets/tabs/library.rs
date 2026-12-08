@@ -1756,7 +1756,7 @@ impl Tab for Library {
             false
         }
     }
-    fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
+    fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         let used: HashMap<&String, &Meta> = self
             .meta
             .iter()
@@ -1769,18 +1769,8 @@ impl Tab for Library {
                 serde_json::to_vec(&serde_json::json!({"meta": used, "folders": self.folders})).unwrap_or_default(),
             ));
         }
-        // The shared library's files are saved here, with the Library's own data.
-        let files = &cx.shared.files;
-        if files.is_empty() {
-            return pre;
-        }
-        let meta = serde_json::json!({"files": files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect::<Vec<_>>(), "next": cx.shared.next_file});
-        let mut out = vec![("library.json".to_string(), serde_json::to_vec(&meta).unwrap_or_default())];
-        for f in files {
-            out.push((format!("file/{}", f.id), (*f.bytes).clone()));
-        }
-        out.extend(pre);
-        out
+        // The shared files are saved by the shell (Shared::save_files).
+        pre
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         self.meta.clear();
@@ -1790,31 +1780,7 @@ impl Tab for Library {
             self.meta = serde_json::from_value(m["meta"].clone()).unwrap_or_default();
             self.folders = serde_json::from_value(m["folders"].clone()).unwrap_or_default();
         }
-        if !e.contains_key("library.json") {
-            cx.shared.files.clear();
-            self.files_hash = files_hash(cx.shared);
-            return;
-        }
-        let Some(v) = e.get("library.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else {
-            notify(Level::Error, "The Library data of this project could not be read. The file may be damaged: restore it from git");
-            return;
-        };
-        let files = &mut cx.shared.files;
-        files.clear();
-        for f in v["files"].as_array().cloned().unwrap_or_default() {
-            let id = f["id"].as_u64().unwrap_or(0) as u32;
-            if let Some(b) = e.get(&format!("file/{id}")) {
-                files.push(SharedFile {
-                    id,
-                    name: f["name"].as_str().unwrap_or("file").into(),
-                    ext: f["ext"].as_str().unwrap_or("bin").into(),
-                    bytes: Arc::new(b.clone()),
-                    rev: 1,
-                });
-            }
-        }
-        cx.shared.next_file = v["next"].as_u64().unwrap_or(1).max(files.iter().map(|f| f.id as u64 + 1).max().unwrap_or(1)) as u32;
-        self.dirty = true;
+        // The shared files were loaded by the shell (Shared::load_files).
         self.files_hash = files_hash(cx.shared);
         self.atlas.forget_all();
         self.src.clear();

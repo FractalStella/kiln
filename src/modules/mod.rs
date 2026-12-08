@@ -173,6 +173,51 @@ impl Shared {
         }
         self.add_file(&free, ext, bytes)
     }
+    /// The shared files as save entries: `shared/files.json` lists them and
+    /// `shared/file/<id>` holds each one's bytes.
+    pub fn save_files(&self) -> Vec<(String, Vec<u8>)> {
+        if self.files.is_empty() {
+            return vec![];
+        }
+        let list: Vec<serde_json::Value> =
+            self.files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect();
+        let mut out = vec![("shared/files.json".to_string(), serde_json::to_vec(&serde_json::json!({"files": list, "next": self.next_file})).unwrap_or_default())];
+        out.extend(self.files.iter().map(|f| (format!("shared/file/{}", f.id), (*f.bytes).clone())));
+        out
+    }
+    /// Adds the files saved by `save_files`. Projects saved before the files moved
+    /// here kept them in the Library tab's entries (`library/library.json`,
+    /// `library/file/<id>`), so those are read too. A file whose id is already here
+    /// is left as it is, like textures.
+    pub fn load_files(&mut self, all: &HashMap<String, Vec<u8>>) {
+        let Some((key, dir)) =
+            [("shared/files.json", "shared/file"), ("library/library.json", "library/file")].into_iter().find(|(k, _)| all.contains_key(*k))
+        else {
+            return;
+        };
+        let Some(v) = all.get(key).and_then(|b| crate::project::parse::<serde_json::Value>(b)) else {
+            crate::project::note_damage(key);
+            return;
+        };
+        for f in v["files"].as_array().into_iter().flatten() {
+            let id = f["id"].as_u64().unwrap_or(0) as u32;
+            if self.files.iter().any(|x| x.id == id) {
+                continue;
+            }
+            match all.get(&format!("{dir}/{id}")) {
+                Some(b) => self.files.push(SharedFile {
+                    id,
+                    name: f["name"].as_str().unwrap_or("file").into(),
+                    ext: f["ext"].as_str().unwrap_or("bin").into(),
+                    bytes: Arc::new(b.clone()),
+                    rev: 1,
+                }),
+                None => crate::project::note_damage(format!("{dir}/{id}")),
+            }
+        }
+        let top = self.files.iter().map(|f| f.id + 1).max().unwrap_or(1);
+        self.next_file = self.next_file.max(v["next"].as_u64().unwrap_or(1) as u32).max(top);
+    }
     pub fn reset(&mut self) {
         self.textures.clear();
         self.next_id = 0;

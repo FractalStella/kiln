@@ -549,6 +549,7 @@ impl Shell {
             }
             shared.next_id = shared.textures.iter().map(|t| t.id).max().unwrap_or(0);
         }
+        shared.load_files(&entries);
         let stem = source.file_stem().map_or_else(|| "kiln".to_string(), |n| n.to_string_lossy().to_string());
         let mut files = vec![];
         for id in module.tabs {

@@ -28,7 +28,7 @@ UI sizes are raw numbers (button icon space 22.0, padding, corner radius 6.0, ro
 Two widget kits live side by side: `src/ui/theme/` and `src/ui/forge_ui.rs` (both have a `card`, sections, tooltips...). Merge them into one kit that follows docs/design.md, and move every screen to it.
 
 ## Shared library: everyone reads, changes go through its functions
-Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Non-picture files (`Shared::files`, `keep`, `add_file`) already live there; the Library tab still saves and loads them with its own data. Do it with the shared assets library task (docs/status/tasks.md).
+Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Non-picture files (`Shared::files`, `keep`, `add_file`) already live there, and the shell saves them (`save_files`, `load_files`, only where the Library is saved). Do it with the shared assets library task (docs/status/tasks.md).
 
 ## One way to run games
 Games can still run inside Kiln (the old in-process fallback, `KILN_GAME_INPROC=1`, `engine::inproc()`) besides their own engine process. Bring its two extras to the normal mode (Move/Rotate/Scale in the Game tab, profiler watch expressions), or ask the user to drop them, then delete the fallback.

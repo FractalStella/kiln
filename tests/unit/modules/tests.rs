@@ -56,3 +56,25 @@ fn shared_keep_files() {
     assert!(sh.files.is_empty());
     assert_eq!(sh.add_file("x", "txt", vec![]), 1);
 }
+
+#[test]
+fn shared_files_save_and_load() {
+    let mut sh = Shared::default();
+    sh.add_file("boom", "wav", vec![1, 2]);
+    sh.add_file("hero", "glb", vec![3]);
+    let all: HashMap<String, Vec<u8>> = sh.save_files().into_iter().collect();
+    let mut back = Shared::default();
+    back.load_files(&all);
+    assert_eq!(back.files.iter().map(|f| (f.id, f.name.as_str(), f.bytes.len())).collect::<Vec<_>>(), [(1, "boom", 2), (2, "hero", 1)]);
+    assert_eq!(back.add_file("next", "txt", vec![]), 3);
+    // Projects saved before the move kept the files in the Library tab's entries.
+    let old: HashMap<String, Vec<u8>> = [
+        ("library/library.json".to_string(), br#"{"files":[{"id":4,"name":"theme","ext":"mid"}],"next":5}"#.to_vec()),
+        ("library/file/4".to_string(), vec![9]),
+    ]
+    .into_iter()
+    .collect();
+    let mut from_old = Shared::default();
+    from_old.load_files(&old);
+    assert_eq!((from_old.files[0].id, from_old.files[0].name.as_str(), from_old.next_file), (4, "theme", 5));
+}

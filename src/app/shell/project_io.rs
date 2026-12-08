@@ -643,6 +643,7 @@ impl Shell {
             }
         }
         self.shared.next_id = self.shared.next_id.max(self.shared.textures.iter().map(|t| t.id).max().unwrap_or(0));
+        self.shared.load_files(all);
         self.shared.sync_events();
     }
 
