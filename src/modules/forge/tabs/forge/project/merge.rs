@@ -412,7 +412,8 @@ pub(crate) fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Re
     let mut ext_id: HashMap<String, String> = HashMap::new();
     for p in &ext_used {
         let want = l.ext_ids.get(p).or_else(|| i.ext_ids.get(p)).or_else(|| b.ext_ids.get(p)).cloned().unwrap_or_default();
-        let mut id = if want.is_empty() { format!("{}_{}", ext_id.len() + 1, &crate::util::files::sha256_hex(p.as_bytes())[..5]) } else { want };
+        let mut id =
+            if want.is_empty() { format!("{}_{}", ext_id.len() + 1, &crate::util::files::sha256_hex(p.as_bytes())[..5]) } else { want };
         let base_id = id.clone();
         let mut n = 2;
         while taken.contains(&id) {
