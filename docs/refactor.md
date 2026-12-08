@@ -54,7 +54,7 @@ Kiln has three undo paths: tabs with their own history (`undo_step`, 25 tabs, ab
 ## Review the Tab trait
 Go through every method of the `Tab` trait (src/modules/mod.rs) one by one with the user and redo it where needed. Every method gets a doc comment saying exactly what it expects and returns, so no field is lost or misread. Methods are wired where the shell calls them even when no module fills them yet; modules fill them at their rework.
 
-Applied: `id` and `ui` (kept), `as_any_mut` (removed: the Library's file list moved into the shared library, and the dogfood test reads the selected stage tool from the screen), `on_show` (new), `on_hide` (was `hidden`), `while_hidden` (was `background`), `loaded` (was `ready`, test-only), `suggested_name` (was `doc_name`).
+Applied: `id`, `ui`, `save_entries` and `load_entries` (kept, documented; tabs move to `project::entries` at their rework), `as_any_mut` (removed: the Library's file list moved into the shared library, and the dogfood test reads the selected stage tool from the screen), `on_show` (new), `on_hide` (was `hidden`), `while_hidden` (was `background`), `loaded` (was `ready`, test-only), `suggested_name` (was `doc_name`).
 
 Decided, still to apply:
 - `help` becomes `shortcuts()`: shortcuts as data in `src/ui/shortcuts.rs`, used for key handling, tooltips and the generated F1 window; explanations go in button tooltips or the module's docs note.
@@ -63,4 +63,4 @@ Decided, still to apply:
 
 Undo: see "One undo" above; `undo_step` stays, the three snapshot methods are marked OLD in the trait.
 
-To review: saving (`save_entries`, `load_entries`, `after_save`, `exports_itself_on_save`, `revision`, `unsaved_work`, `save_work`, `reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`, `forge_files`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
+To review: saving (`after_save`, `exports_itself_on_save`, `revision`, `unsaved_work`, `save_work`, `reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`, `forge_files`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).

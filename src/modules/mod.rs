@@ -522,9 +522,15 @@ pub trait Tab {
     fn open_path(&mut self, _p: &Path, _cx: &mut TabCtx) -> bool {
         false
     }
+    /// The tab's document as named entries: one JSON document plus binary files
+    /// (build them with `project::entries::Entries`). The shell prefixes each name
+    /// with the tab id and writes them into the document or project file. A panic
+    /// here is caught and the tab reported as not saved.
     fn save_entries(&self, _cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         vec![]
     }
+    /// Gets back what `save_entries` returned, names without the tab id (read them
+    /// with `project::entries::Loaded`). A panic here is caught.
     fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
     fn after_save(&mut self, _cx: &mut TabCtx) {}
     fn exports_itself_on_save(&self) -> bool {
