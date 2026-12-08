@@ -1,9 +1,9 @@
 // Text layers of a rig: their settings (TextDef), fonts, speech bubbles and rasterising.
 use crate::gfx::rig2d::doc::*;
 use crate::gpu::{Gpu, GpuTex};
-use std::collections::HashMap;
 use ab_glyph::{Font, FontArc, PxScale, ScaleFont};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
 pub enum Bubble {

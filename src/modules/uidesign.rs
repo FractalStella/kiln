@@ -1568,15 +1568,15 @@ impl Tab for UiDesign {
         let res = crate::auto_export::res_dir(&project, &game, "ui");
         self.godot_files(&res).into_iter().map(|(name, bytes)| crate::auto_export::ForgeFile::new("ui", name, bytes)).collect()
     }
-    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         if self.doc.screens.is_empty() {
             return vec![];
         }
         let files = self.godot_files("{{RES}}");
         let n = self.doc.screens.len();
-        vec![crate::tabs::library::Provided {
+        vec![crate::project::assets::Provided {
             source: "ui".into(),
-            kind: crate::tabs::library::AssetKind::Other,
+            kind: crate::project::assets::Kind::Other,
             name: "UI screens".into(),
             detail: crate::pl(format!("{n} screen(s)")),
             files: std::sync::Arc::new(move || files.clone()),

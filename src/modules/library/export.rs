@@ -88,10 +88,6 @@ impl ExportOpts {
     }
 }
 
-pub fn slug(s: &str) -> String {
-    glb::slug(s)
-}
-
 pub enum Gen {
     Bytes(Arc<Vec<u8>>),
     Text(String),
@@ -130,49 +126,6 @@ pub struct Plan {
     shader_paths: HashMap<u32, String>,
     level_done: bool,
     o: ExportOpts,
-}
-
-pub fn png_bytes(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
-    crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default()
-}
-
-fn f3(c: [f32; 3]) -> String {
-    format!("Color({:.4}, {:.4}, {:.4}, 1)", c[0], c[1], c[2])
-}
-pub fn material_tres(m: &Material, res: &str, tex: Option<&str>, shader: Option<(&str, u32, u32)>) -> String {
-    if let (Some(tp), Some((sp, cols, rows))) = (tex, shader) {
-        return format!(
-            "[gd_resource type=\"ShaderMaterial\" load_steps=3 format=3]\n\n[ext_resource type=\"Shader\" path=\"{res}/{sp}\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"{res}/{tp}\" id=\"2\"]\n\n[resource]\nshader = ExtResource(\"1\")\nshader_parameter/albedo_tex = ExtResource(\"2\")\nshader_parameter/albedo = Color({:.4}, {:.4}, {:.4}, 1)\nshader_parameter/flip_cols = {:.1}\nshader_parameter/flip_rows = {:.1}\n",
-            m.color[0], m.color[1], m.color[2], cols as f32, rows as f32
-        );
-    }
-    let mut s = String::new();
-    s += &format!("[gd_resource type=\"StandardMaterial3D\" load_steps={} format=3]\n\n", if tex.is_some() { 2 } else { 1 });
-    if let Some(tp) = tex {
-        s += &format!("[ext_resource type=\"Texture2D\" path=\"{res}/{tp}\" id=\"1\"]\n\n");
-    }
-    s += "[resource]\n";
-    s += &format!("resource_name = \"{}\"\nalbedo_color = {}\n", m.name.replace('"', "'"), f3(m.color));
-    if tex.is_some() {
-        s += "albedo_texture = ExtResource(\"1\")\ntexture_filter = 0\n";
-    }
-    s += &format!("roughness = {:.3}\nmetallic = {:.3}\n", m.roughness, m.metallic);
-    match m.alpha {
-        AlphaMode::Opaque => {}
-        AlphaMode::Cutout => s += &format!("transparency = 2\nalpha_scissor_threshold = {:.3}\n", m.cutoff),
-        AlphaMode::Blend => s += "transparency = 4\n",
-    }
-    if m.double_sided {
-        s += "cull_mode = 2\n";
-    }
-    if m.unlit {
-        s += "shading_mode = 0\n";
-    }
-    s += "vertex_color_use_as_albedo = true\n";
-    if m.emissive.iter().any(|v| *v > 0.0) {
-        s += &format!("emission_enabled = true\nemission = {}\nemission_energy_multiplier = {:.3}\n", f3(m.emissive), m.emissive_strength);
-    }
-    s
 }
 
 impl Plan {
@@ -221,7 +174,7 @@ impl Plan {
             return Some(p.clone());
         }
         let t = self.tex(id)?.clone();
-        let p = self.push(format!("textures/{}.png", slug(&t.name)), Gen::Png { w: t.w, h: t.h, rgba: t.rgba.clone() });
+        let p = self.push(format!("textures/{}.png", glb::slug(&t.name)), Gen::Png { w: t.w, h: t.h, rgba: t.rgba.clone() });
         self.tex_paths.insert(id, p.clone());
         Some(p)
     }
@@ -233,7 +186,7 @@ impl Plan {
             None => {
                 let txt = g.godot_shader(&t.name)?;
                 let (ext, txt) = ("gdshader", txt);
-                let p = self.push(format!("shaders/{}_anim.{ext}", slug(&t.name)), Gen::Text(txt));
+                let p = self.push(format!("shaders/{}_anim.{ext}", glb::slug(&t.name)), Gen::Text(txt));
                 self.shader_paths.insert(id, p.clone());
                 p
             }
@@ -247,7 +200,7 @@ impl Plan {
         let m = self.scene.mat(mid)?.clone();
         let tex = m.tex.and_then(|t| self.ensure_tex(t));
         let (_, shaders) = crate::gfx::shaderdef::published_shaders();
-        let stem = self.uniq(format!("materials/{}.tres", slug(&m.name)));
+        let stem = self.uniq(format!("materials/{}.tres", glb::slug(&m.name)));
         let shared = Shared { textures: self.textures.to_vec(), next_id: 0 };
         let s = stem.trim_start_matches("materials/").trim_end_matches(".tres").to_string();
         let (txt, extra) = glb::material_godot(
@@ -283,7 +236,7 @@ impl Plan {
                     let fpx = o.frame_px.clamp(16, 1024);
                     if o.sheet {
                         paths.push(self.push(
-                            format!("textures/animated/{}_sheet_{g}x{g}.png", slug(&t.name), g = o.grid),
+                            format!("textures/animated/{}_sheet_{g}x{g}.png", glb::slug(&t.name), g = o.grid),
                             Gen::Sheet {
                                 w: t.w,
                                 h: t.h,
@@ -297,7 +250,7 @@ impl Plan {
                     }
                     if o.frames {
                         paths.push(self.push(
-                            format!("textures/animated/{}_frames", slug(&t.name)),
+                            format!("textures/animated/{}_frames", glb::slug(&t.name)),
                             Gen::Frames {
                                 w: t.w,
                                 h: t.h,
@@ -312,7 +265,7 @@ impl Plan {
                     for (on, fmt) in [(o.gif, Format::Gif), (o.apng, Format::Apng), (o.mp4, Format::Mp4), (o.webm, Format::Webm)] {
                         if on {
                             paths.push(self.push(
-                                format!("textures/animated/{}.{}", slug(&t.name), fmt.ext().replace("png", "apng")),
+                                format!("textures/animated/{}.{}", glb::slug(&t.name), fmt.ext().replace("png", "apng")),
                                 Gen::Anim {
                                     w: t.w,
                                     h: t.h,
@@ -360,7 +313,7 @@ impl Plan {
                 self.rows.push(Row { kind: "material", name: it.name.clone(), files: v });
             }
             Key::Model(root) => {
-                let p = self.push(format!("models/{}.glb", slug(&it.name)), Gen::Glb { root });
+                let p = self.push(format!("models/{}.glb", glb::slug(&it.name)), Gen::Glb { root });
                 paths.push(p);
                 if o.materials {
                     let keep = subtree(&self.scene, root);
@@ -384,14 +337,14 @@ impl Plan {
             }
             Key::File(fid) => {
                 if let Some(f) = files.iter().find(|f| f.id == fid) {
-                    let p = self.push(format!("{}/{}.{}", it.kind.folder(), slug(&f.name), f.ext), Gen::Bytes(f.bytes.clone()));
+                    let p = self.push(format!("{}/{}.{}", it.kind.folder(), glb::slug(&f.name), f.ext), Gen::Bytes(f.bytes.clone()));
                     self.rows.push(Row { kind: it.kind.tag(), name: it.name.clone(), files: vec![p] });
                 }
             }
             Key::Prov(_) => {
                 if let Some(pr) = &it.prov {
                     let f = pr.files.clone();
-                    let dir = format!("{}/{}", it.kind.folder(), slug(&it.name));
+                    let dir = format!("{}/{}", it.kind.folder(), glb::slug(&it.name));
                     let names: Vec<String> = f().into_iter().map(|(n, _)| n).collect();
                     let flat = names.len() == 1;
                     let d = self.push(
@@ -456,7 +409,9 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
     Ok(match g {
         Gen::Bytes(b) => vec![(String::new(), (**b).clone())],
         Gen::Text(t) => vec![(String::new(), t.clone().into_bytes())],
-        Gen::Png { w, h, rgba } => vec![(String::new(), png_bytes(*w, *h, rgba))],
+        Gen::Png { w, h, rgba } => {
+            vec![(String::new(), crate::imgfmt::png(*w, *h, rgba, image::ExtendedColorType::Rgba8).unwrap_or_default())]
+        }
         Gen::Glb { root } => {
             let keep = subtree(scene, *root);
             let mut s = scene.clone();
@@ -471,13 +426,24 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
         Gen::Sheet { w, h, rgba, graph, grid, fpx, secs } => {
             let gpu = gpu.context("no GPU")?;
             let (sw, sh, px) = bake_sheet(gpu, *w, *h, rgba, graph, *grid, *fpx, *secs);
-            vec![(String::new(), png_bytes(sw, sh, &px))]
+            vec![(String::new(), crate::imgfmt::png(sw, sh, &px, image::ExtendedColorType::Rgba8).unwrap_or_default())]
         }
         Gen::Frames { w, h, rgba, graph, grid, fpx, secs } => {
             let gpu = gpu.context("no GPU")?;
             let (sw, _, px) = bake_sheet(gpu, *w, *h, rgba, graph, *grid, *fpx, *secs);
             (0..grid * grid)
-                .map(|i| (format!("frame_{i:04}.png"), png_bytes(*fpx, *fpx, &crop(&px, sw, (i % grid) * fpx, (i / grid) * fpx, *fpx))))
+                .map(|i| {
+                    (
+                        format!("frame_{i:04}.png"),
+                        crate::imgfmt::png(
+                            *fpx,
+                            *fpx,
+                            &crop(&px, sw, (i % grid) * fpx, (i / grid) * fpx, *fpx),
+                            image::ExtendedColorType::Rgba8,
+                        )
+                        .unwrap_or_default(),
+                    )
+                })
                 .collect()
         }
         Gen::Anim { w, h, rgba, graph, fpx, fps, secs, fmt } => {

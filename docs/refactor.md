@@ -55,3 +55,6 @@ About 200 `std::fs::write` calls in src/ write files the user owns. Move them to
 
 ## No macOS branches
 Kiln runs on Windows and Linux only. Remove the leftover `cfg!(target_os = "macos")` branches (engine/project/export.rs, project_menu.rs, web.rs, projects/release.rs, app/shell.rs); where one opens a file or folder, call `platform::open_target`. Check first that a branch is not about exporting games to Mac.
+
+## One slug
+Nine functions turn a name into a file-safe name, each with its own rules: `formats/export.rs`, `scene3d/glb.rs`, `ui/files/place.rs`, `gfx/texgen/ui.rs`, `audio/sfx` (`slugify`), `music/export.rs`, `dialogue/addon.rs`, `projects/release.rs`, `formats/dialogue/model.rs` (`slug_s`). Keep one in `util::text` (with an option where a caller really needs different rules) and replace the others.

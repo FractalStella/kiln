@@ -303,7 +303,7 @@ pub fn layout_png(m: &emesh::EMesh, faces: &[usize], w: u32, h: u32) -> Vec<u8> 
             }
         }
     }
-    crate::tabs::library::export::png_bytes(w, h, &px)
+    crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).unwrap_or_default()
 }
 
 pub fn pick_corners(

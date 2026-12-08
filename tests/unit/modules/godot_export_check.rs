@@ -397,7 +397,7 @@ fn dump_godot_exports() {
         }
     }
     put("rig/m.tscn", crate::export::godot_scene("m.glb", "res://rig").as_bytes());
-    put("sheet/walk.png", &crate::tabs::library::export::png_bytes(4, 4, &px));
+    put("sheet/walk.png", &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());
     put("sheet/walk.tres", crate::export::sprite_frames_tres("walk", 2, 2, 2, 2, 12.0, true).as_bytes());
     put("sheet/walk_film.tres", crate::export::sprite_frames_tres("walk", 2, 2, 2, 2, 23.976, false).as_bytes());
     if let Some(g) = crate::gpu::blend_test::test_gpu() {
@@ -408,19 +408,18 @@ fn dump_godot_exports() {
         // No import script: Kiln's engine fixes Rig 2D imports itself (godot/patches/kiln/kiln_gltf.h), so this needs KILN_GODOT.
     }
     let md = s.mat(mp).unwrap().clone();
-    put("library/textures/b.png", &crate::tabs::library::export::png_bytes(4, 4, &px));
+    put("library/textures/b.png", &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());
     put(
         "library/shaders/b.gdshader",
         anim::build_quick(&anim::QuickOpts { kind: "scroll".into(), ..Default::default() }).unwrap().godot_shader("b").unwrap().as_bytes(),
     );
     put(
         "library/materials/plain.tres",
-        crate::tabs::library::export::material_tres(&md, "res://library", Some("textures/b.png"), None).as_bytes(),
+        crate::tabs::build::glb::material_tres(&md, "res://library", Some("textures/b.png"), None).as_bytes(),
     );
     put(
         "library/materials/anim.tres",
-        crate::tabs::library::export::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2)))
-            .as_bytes(),
+        crate::tabs::build::glb::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2))).as_bytes(),
     );
     let mut d = crate::formats::dialogue::model::Dialogue::default();
     let mut nid = 0;
@@ -505,7 +504,7 @@ fn dump_godot_exports() {
     let fx = crate::tabs::particles::sample_effect();
     put("kfire.tscn", crate::tabs::particles::godot_scene(&fx, "kfire").as_bytes());
     for i in 0..2 {
-        put(&format!("kfire_{i}.png"), &crate::tabs::library::export::png_bytes(4, 4, &px));
+        put(&format!("kfire_{i}.png"), &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());
     }
     for (n, f) in crate::tabs::tiles::godot_sample_files("kmap") {
         put(&n, &f);

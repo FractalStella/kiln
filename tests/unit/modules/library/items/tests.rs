@@ -1,4 +1,5 @@
 use super::*;
+use crate::project::assets::{provide, provided_snapshot};
 fn shared(n: usize) -> Shared {
     let mut s = Shared::default();
     for i in 0..n {

@@ -17,7 +17,7 @@ impl Shell {
             }
             if changed || self.asset_sig.get(id).map_or(!list.is_empty(), |s| *s != sig) {
                 self.asset_sig.insert(id, sig);
-                library::provide(id, list);
+                crate::project::assets::provide(id, list);
             }
         }
     }

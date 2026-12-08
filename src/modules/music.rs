@@ -134,7 +134,7 @@ impl Tab for MusicTab {
     fn revision(&self) -> Option<u64> {
         if self.flavor == Flavor::Tracker { self.core.borrow().revision() } else { Some(0) }
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         if self.flavor == Flavor::Tracker { self.core.borrow().assets() } else { vec![] }
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
@@ -2148,7 +2148,7 @@ impl Tab for Music {
     fn help(&self) -> &'static str {
         "Space - play / stop      Z S X D C V G B H N J M , - piano keys (lower row), Q 2 W 3 E R 5 T 6 Y 7 U I - upper row\n+/- octave via the octave box      Ctrl+Z / Ctrl+Y - undo / redo\nTracker: arrows move, Enter / Delete edit cells, hex digits type instrument / volume / effect\nPiano roll: drag to draw / move notes, right-drag to erase, scroll to zoom, Shift+scroll to pan\nSample instruments: drag the green loop markers on the waveform\nDrop .sf2 / .wav / .ogg / .mp3 / .flac to add instruments, .kmus.json to import songs (web files work)"
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         let bank_sounds: Vec<(u32, String, f32, String)> = {
             let mut b = crate::sfx::bank();
             let ids: Vec<(u32, String, String)> = b.sounds.iter().map(|s| (s.id, s.name.clone(), s.origin.clone())).collect();
@@ -2159,11 +2159,11 @@ impl Tab for Music {
                 })
                 .collect()
         };
-        let mut bank_out: Vec<library::Provided> = bank_sounds
+        let mut bank_out: Vec<crate::project::assets::Provided> = bank_sounds
             .into_iter()
-            .map(|(id, n, d, o)| library::Provided {
+            .map(|(id, n, d, o)| crate::project::assets::Provided {
                 source: if o.is_empty() { "sound bank".into() } else { o },
-                kind: library::AssetKind::Audio,
+                kind: crate::project::assets::Kind::Audio,
                 name: n.clone(),
                 detail: format!("sound, {d:.2} s (WAV)"),
                 files: Arc::new(move || {
@@ -2195,9 +2195,9 @@ impl Tab for Music {
         let mut out = vec![];
         for (i, s) in self.d.songs.iter().enumerate() {
             let sn = snap.clone();
-            out.push(library::Provided {
+            out.push(crate::project::assets::Provided {
                 source: if s.mode == Mode::Tracker { "tracker".into() } else { "daw".into() },
-                kind: library::AssetKind::Audio,
+                kind: crate::project::assets::Kind::Audio,
                 name: s.name.clone(),
                 detail: format!("{} song, {:.0} bpm (WAV + MIDI)", if s.mode == Mode::Tracker { "tracker" } else { "piano roll" }, s.bpm),
                 files: Arc::new(move || {
@@ -2218,11 +2218,11 @@ impl Tab for Music {
         }
         let fresh = model::starter_sfx();
         for (i, x) in self.d.sfx.iter().enumerate() {
-            library::mark_starter("sound fx", &x.name, fresh.iter().any(|f| f.name == x.name && f.params == x.params));
+            crate::project::assets::mark_starter("sound fx", &x.name, fresh.iter().any(|f| f.name == x.name && f.params == x.params));
             let sn = snap.clone();
-            out.push(library::Provided {
+            out.push(crate::project::assets::Provided {
                 source: "sound fx".into(),
-                kind: library::AssetKind::Audio,
+                kind: crate::project::assets::Kind::Audio,
                 name: x.name.clone(),
                 detail: "sound effect (WAV)".into(),
                 files: Arc::new(move || {

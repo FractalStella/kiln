@@ -1,4 +1,5 @@
 use super::*;
+use crate::project::assets::take_nav_request;
 #[test]
 fn nav_queue() {
     nav("paint");

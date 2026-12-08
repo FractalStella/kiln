@@ -2019,7 +2019,7 @@ impl Tab for FontTab {
     fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         self.build_font().ok().map(|b| vec![crate::auto_export::ForgeFile::new("fonts", format!("{stem}.ttf"), b)]).unwrap_or_default()
     }
-    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         if self.masks.is_empty() {
             return vec![];
         }
@@ -2037,9 +2037,9 @@ impl Tab for FontTab {
                 Err(_) => vec![],
             }
         });
-        vec![crate::tabs::library::Provided {
+        vec![crate::project::assets::Provided {
             source: "fonts".into(),
-            kind: crate::tabs::library::AssetKind::Other,
+            kind: crate::project::assets::Kind::Other,
             name: format!("Font {name}"),
             detail: crate::pl(format!("{n} drawn character(s)")),
             files,

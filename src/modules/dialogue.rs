@@ -1967,14 +1967,14 @@ impl Tab for DialogueTab {
         }
         files.into_iter().map(|(path, bytes)| crate::auto_export::ForgeFile::new("", path, bytes)).collect()
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         if self.d.graphs.is_empty() {
             return vec![];
         }
         let files = addon::build_files(&self.d, "story", &|id| self.images.png(id));
-        vec![library::Provided {
+        vec![crate::project::assets::Provided {
             source: "dialogue".into(),
-            kind: library::AssetKind::Dialogue,
+            kind: crate::project::assets::Kind::Dialogue,
             name: "Dialogue addon".into(),
             detail: crate::pl(format!("{} conversation(s)", self.d.graphs.len())),
             files: std::sync::Arc::new(move || files.clone()),

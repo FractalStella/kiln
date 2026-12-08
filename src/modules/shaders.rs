@@ -554,19 +554,19 @@ impl Tab for ShadersTab {
             })
             .collect()
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         for d in &self.shaders {
             let fresh = ShaderDef { id: d.id.clone(), ..ShaderDef::new("PSX Unlit", "psx") };
-            library::mark_starter("shaders", &d.name, *d == fresh);
+            crate::project::assets::mark_starter("shaders", &d.name, *d == fresh);
         }
         self.shaders
             .iter()
             .map(|d| {
                 let def = d.clone();
                 let name = d.name.clone();
-                library::Provided {
+                crate::project::assets::Provided {
                     source: "shaders".into(),
-                    kind: library::AssetKind::Shader,
+                    kind: crate::project::assets::Kind::Shader,
                     name: d.name.clone(),
                     detail: "Godot 4 shader".into(),
                     files: std::sync::Arc::new(move || {

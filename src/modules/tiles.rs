@@ -1699,7 +1699,7 @@ impl Tab for Tiles {
         }
         out
     }
-    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         self.map
             .sets
             .iter()
@@ -1710,10 +1710,10 @@ impl Tab for Tiles {
                 if png.is_empty() {
                     return None;
                 }
-                let file = format!("{}.png", crate::tabs::library::export::slug(&set.name));
-                Some(crate::tabs::library::Provided {
+                let file = format!("{}.png", crate::tabs::build::glb::slug(&set.name));
+                Some(crate::project::assets::Provided {
                     source: "tiles".into(),
-                    kind: crate::tabs::library::AssetKind::Tex,
+                    kind: crate::project::assets::Kind::Tex,
                     name: format!("Tileset {}", set.name),
                     detail: format!("{}x{} tiles of {} px", set.cols(), set.rows(), set.tile),
                     files: std::sync::Arc::new(move || vec![(file.clone(), png.to_vec())]),

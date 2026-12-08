@@ -362,7 +362,7 @@ impl BuildTab {
 
     fn save_picture(&mut self, scene: &BuildScene, w: u32, h: u32, px: &[u8], suffix: &str) {
         let name = format!("{}_{suffix}.png", super::glb::slug(&scene.name));
-        let png = crate::tabs::library::export::png_bytes(w, h, px);
+        let png = crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default();
         crate::ui::files::save_bytes(
             move || crate::ui::files::Dialog::new().set_title("Save the render").add_filter("PNG", &["png"]).set_file_name(name),
             png,
@@ -435,7 +435,7 @@ impl BuildTab {
             for (i, px) in film.made.iter().enumerate() {
                 if let Err(e) = std::fs::write(
                     folder.join(format!("{}_{:04}.png", film.stem, i + 1)),
-                    crate::tabs::library::export::png_bytes(w, h, px),
+                    crate::imgfmt::png(w, h, px, image::ExtendedColorType::Rgba8).unwrap_or_default(),
                 ) {
                     failed = Some(e.to_string());
                     break;

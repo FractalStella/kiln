@@ -796,18 +796,18 @@ impl Tab for Foley {
         self.cat_f = cat;
         self.stars_f = stars;
     }
-    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         self.doc
             .sounds
             .iter()
             .filter_map(|snd| {
                 let clip = self.clips.get(&snd.id)?;
                 let bytes = clip.bytes.clone();
-                let file = format!("{}.{}", crate::tabs::library::export::slug(&snd.name), snd.ext);
+                let file = format!("{}.{}", crate::tabs::build::glb::slug(&snd.name), snd.ext);
                 let detail = format!("{:.2} s, {}", snd.len, CATEGORIES.get(snd.cat as usize).copied().unwrap_or("Other"));
-                Some(crate::tabs::library::Provided {
+                Some(crate::project::assets::Provided {
                     source: "foley".into(),
-                    kind: crate::tabs::library::AssetKind::Audio,
+                    kind: crate::project::assets::Kind::Audio,
                     name: snd.name.clone(),
                     detail,
                     files: std::sync::Arc::new(move || vec![(file.clone(), bytes.to_vec())]),

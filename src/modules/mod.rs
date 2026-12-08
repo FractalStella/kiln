@@ -233,7 +233,7 @@ pub fn take_new_tab() -> Option<(String, std::path::PathBuf)> {
     NEW_TAB.lock().ok().and_then(|mut n| n.take())
 }
 pub fn take_tab_request() -> Option<String> {
-    TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(library::take_nav_request)
+    TAB_REQ.lock().ok().and_then(|mut n| n.take()).or_else(crate::project::assets::take_nav_request)
 }
 
 pub mod mailbox {
@@ -461,7 +461,7 @@ pub trait Tab: AsAnyMut {
     fn undo_step(&mut self, _redo: bool) -> bool {
         false
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         vec![]
     }
     fn ready(&self) -> bool {

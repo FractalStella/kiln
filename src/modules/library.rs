@@ -7,7 +7,6 @@ use egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, p
 use std::{
     collections::HashSet,
     sync::{
-        Mutex,
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
@@ -18,20 +17,10 @@ pub(crate) mod export;
 mod insight;
 pub(crate) mod items;
 mod thumbs;
+use crate::project::assets::{Kind, Provided, nav, provide, provided_gen, provided_snapshot};
 use export::*;
 use items::*;
-pub use items::{Kind as AssetKind, Provided, mark_starter, provide, provided_snapshot};
 use thumbs::*;
-
-static NAV: Mutex<Option<String>> = Mutex::new(None);
-pub fn take_nav_request() -> Option<String> {
-    NAV.lock().ok().and_then(|mut n| n.take())
-}
-fn nav(id: &str) {
-    if let Ok(mut n) = NAV.lock() {
-        *n = Some(id.to_string());
-    }
-}
 
 pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(Library::new(gpu, rs))

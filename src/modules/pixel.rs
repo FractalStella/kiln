@@ -858,7 +858,7 @@ impl Tab for Pixel {
         }
         out
     }
-    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         if self.meta == Meta::default() && self.cels.iter().flatten().all(|c| c.iter().all(|v| *v == 0)) {
             return vec![];
         }
@@ -908,7 +908,7 @@ impl Tab for Pixel {
             }
             out
         });
-        vec![crate::tabs::library::Provided { source: "pixel".into(), kind: crate::tabs::library::AssetKind::Tex, name, detail, files }]
+        vec![crate::project::assets::Provided { source: "pixel".into(), kind: crate::project::assets::Kind::Tex, name, detail, files }]
     }
     fn id(&self) -> &'static str {
         "pixel"

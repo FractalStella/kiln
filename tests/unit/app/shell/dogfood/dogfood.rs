@@ -751,7 +751,7 @@ fn dogfood_ember() {
 fn library_offers_the_latest_edit_not_a_stale_copy() {
     let mut r = rig();
     let sheet = || -> Vec<u8> {
-        let (_, list) = crate::tabs::library::provided_snapshot();
+        let (_, list) = crate::project::assets::provided_snapshot();
         list.iter()
             .filter(|p| p.source == "pixel")
             .flat_map(|p| (p.files)())

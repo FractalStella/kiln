@@ -797,7 +797,7 @@ pub fn material_godot(
         let lk = crate::godot_props::godot_links(&["BaseMaterial3D"], &m.links, shared, res, &mut files, &mut lext);
         let body = format!(
             "{}{}{lk}",
-            crate::tabs::library::export::material_tres(m, res, tex, None),
+            crate::tabs::build::glb::material_tres(m, res, tex, None),
             crate::godot_props::godot_lines(&["BaseMaterial3D"], &m.engine)
         );
         return (crate::godot_props::with_ext(body, &lext), files);
@@ -1178,3 +1178,43 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
 #[cfg(test)]
 #[path = "../../../tests/unit/modules/scene3d/glb/tests.rs"]
 mod tests;
+
+// A Godot material resource (.tres) for a Kiln material: StandardMaterial3D, or a ShaderMaterial for flipbooks.
+fn f3(c: [f32; 3]) -> String {
+    format!("Color({:.4}, {:.4}, {:.4}, 1)", c[0], c[1], c[2])
+}
+pub fn material_tres(m: &Material, res: &str, tex: Option<&str>, shader: Option<(&str, u32, u32)>) -> String {
+    if let (Some(tp), Some((sp, cols, rows))) = (tex, shader) {
+        return format!(
+            "[gd_resource type=\"ShaderMaterial\" load_steps=3 format=3]\n\n[ext_resource type=\"Shader\" path=\"{res}/{sp}\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"{res}/{tp}\" id=\"2\"]\n\n[resource]\nshader = ExtResource(\"1\")\nshader_parameter/albedo_tex = ExtResource(\"2\")\nshader_parameter/albedo = Color({:.4}, {:.4}, {:.4}, 1)\nshader_parameter/flip_cols = {:.1}\nshader_parameter/flip_rows = {:.1}\n",
+            m.color[0], m.color[1], m.color[2], cols as f32, rows as f32
+        );
+    }
+    let mut s = String::new();
+    s += &format!("[gd_resource type=\"StandardMaterial3D\" load_steps={} format=3]\n\n", if tex.is_some() { 2 } else { 1 });
+    if let Some(tp) = tex {
+        s += &format!("[ext_resource type=\"Texture2D\" path=\"{res}/{tp}\" id=\"1\"]\n\n");
+    }
+    s += "[resource]\n";
+    s += &format!("resource_name = \"{}\"\nalbedo_color = {}\n", m.name.replace('"', "'"), f3(m.color));
+    if tex.is_some() {
+        s += "albedo_texture = ExtResource(\"1\")\ntexture_filter = 0\n";
+    }
+    s += &format!("roughness = {:.3}\nmetallic = {:.3}\n", m.roughness, m.metallic);
+    match m.alpha {
+        AlphaMode::Opaque => {}
+        AlphaMode::Cutout => s += &format!("transparency = 2\nalpha_scissor_threshold = {:.3}\n", m.cutoff),
+        AlphaMode::Blend => s += "transparency = 4\n",
+    }
+    if m.double_sided {
+        s += "cull_mode = 2\n";
+    }
+    if m.unlit {
+        s += "shading_mode = 0\n";
+    }
+    s += "vertex_color_use_as_albedo = true\n";
+    if m.emissive.iter().any(|v| *v > 0.0) {
+        s += &format!("emission_enabled = true\nemission = {}\nemission_energy_multiplier = {:.3}\n", f3(m.emissive), m.emissive_strength);
+    }
+    s
+}

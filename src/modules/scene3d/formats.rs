@@ -45,7 +45,7 @@ pub fn obj_out(scene: &BuildScene, shared: &Shared, library: &str) -> ObjOut {
             file = format!("{}_{k}.png", clean(&t.name));
             k += 1;
         }
-        pictures.push((file.clone(), crate::tabs::library::export::png_bytes(t.w, t.h, &t.rgba)));
+        pictures.push((file.clone(), crate::imgfmt::png(t.w, t.h, &t.rgba, image::ExtendedColorType::Rgba8).unwrap_or_default()));
         named.insert(id, file.clone());
         Some(file)
     };

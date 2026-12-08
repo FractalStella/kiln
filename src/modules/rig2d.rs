@@ -1,4 +1,3 @@
-use super::library;
 use super::{Tab, TabCtx};
 use crate::theme;
 use crate::{export, gfx::rig2d::doc::*, gfx::rig2d::model::*, gfx::rig2d::rig::*, gpu::*, import, texgen::animenc::Format};
@@ -2212,7 +2211,7 @@ impl Tab for Rig2d {
     fn ready(&self) -> bool {
         self.doc.is_some() && self.loading.is_none()
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         let Some(doc) = &self.doc else { return vec![] };
         if self.undo.is_empty() {
             return vec![];
@@ -2230,9 +2229,9 @@ impl Tab for Rig2d {
         let mut v = vec![];
         let (ppu, cutout) = (self.ppu, self.cutout);
         let s = snap.clone();
-        v.push(library::Provided {
+        v.push(crate::project::assets::Provided {
             source: src.clone(),
-            kind: library::AssetKind::Model,
+            kind: crate::project::assets::Kind::Model,
             name: "Rig 2D character".into(),
             detail: format!("{} bones, glTF skeleton + meshes + clips {tag}", doc.bones.len()),
             files: Arc::new(move || s.with(|g, d, _| export::glb(g, d, ppu, cutout)).map(|(n, b, _)| vec![(n, b)]).unwrap_or_default()),
@@ -2243,9 +2242,9 @@ impl Tab for Rig2d {
             let find = move |d: &Doc| d.anims.iter().find(|x| x.id == aid).cloned();
             let s = snap.clone();
             let f2 = find.clone();
-            v.push(library::Provided {
+            v.push(crate::project::assets::Provided {
                 source: src.clone(),
-                kind: library::AssetKind::Other,
+                kind: crate::project::assets::Kind::Other,
                 name: format!("{nm} sprite sheet + .tres"),
                 detail: format!("{} frames at {} fps {tag}", a.frames(), a.fps),
                 files: Arc::new(move || {
@@ -2258,9 +2257,9 @@ impl Tab for Rig2d {
                 }),
             });
             let s = snap.clone();
-            v.push(library::Provided {
+            v.push(crate::project::assets::Provided {
                 source: src.clone(),
-                kind: library::AssetKind::Other,
+                kind: crate::project::assets::Kind::Other,
                 name: format!("{nm} animated GIF"),
                 detail: format!("transparent, {} fps {tag}", a.fps),
                 files: Arc::new(move || {

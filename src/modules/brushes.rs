@@ -8,7 +8,7 @@ pub mod settings;
 mod sut;
 pub mod tips;
 
-use crate::tabs::{Level, Tab, TabCtx, library, notify};
+use crate::tabs::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
@@ -1160,7 +1160,7 @@ impl Tab for Brushes {
             self.rev += 1;
             self.seen = (self.set.clone(), self.info.clone());
             let list = self.assets();
-            library::provide("brushes", list);
+            crate::project::assets::provide("brushes", list);
         }
     }
     fn help(&self) -> &'static str {
@@ -1222,10 +1222,10 @@ impl Tab for Brushes {
     fn run_command(&mut self, id: &str) {
         self.todo.push(id.to_string());
     }
-    fn assets(&self) -> Vec<library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         for b in &self.set {
             let fresh = model::preset("Inking pen");
-            library::mark_starter(
+            crate::project::assets::mark_starter(
                 "brushes",
                 &b.name,
                 b.name == fresh.name && b.author == fresh.author && b.vals == fresh.vals && b.pics == fresh.pics,
@@ -1235,9 +1235,9 @@ impl Tab for Brushes {
             .iter()
             .map(|b| {
                 let b = b.clone();
-                library::Provided {
+                crate::project::assets::Provided {
                     source: "brushes".into(),
-                    kind: library::AssetKind::Other,
+                    kind: crate::project::assets::Kind::Other,
                     name: b.name.clone(),
                     detail: "Brush for Clip Studio, Photoshop and Procreate".into(),
                     files: std::sync::Arc::new(move || {

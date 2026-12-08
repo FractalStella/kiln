@@ -802,7 +802,7 @@ impl Tab for Particles {
         }
         out
     }
-    fn assets(&self) -> Vec<crate::tabs::library::Provided> {
+    fn assets(&self) -> Vec<crate::project::assets::Provided> {
         if self.fx == Effect::default() && self.custom_png.is_empty() {
             return vec![];
         }
@@ -820,9 +820,9 @@ impl Tab for Particles {
                 },
             ));
         }
-        vec![crate::tabs::library::Provided {
+        vec![crate::project::assets::Provided {
             source: "particles".into(),
-            kind: crate::tabs::library::AssetKind::Other,
+            kind: crate::project::assets::Kind::Other,
             name: format!("Effect {}", self.fx.name),
             detail: crate::pl(format!("{} emitter(s)", self.fx.emitters.iter().filter(|e| e.on).count())),
             files: std::sync::Arc::new(move || files.clone()),
