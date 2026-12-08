@@ -455,12 +455,16 @@ pub trait Tab {
     /// Called every frame while the tab is not shown, for work that must keep
     /// running in the background (e.g. Board's live sync). Keep it cheap.
     fn while_hidden(&mut self, _ctx: &egui::Context) {}
+    /// OLD, to delete (docs/refactor.md, "One undo"): true makes the shell take
+    /// snapshots of this tab for undo. Tabs move to recorded steps at their rework.
     fn shell_undo(&self) -> bool {
         false
     }
+    /// OLD, to delete with `shell_undo`: the data a snapshot keeps (default: the saved data).
     fn undo_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         self.save_entries(cx)
     }
+    /// OLD, to delete with `shell_undo`: puts a snapshot back (default: loads it like a save).
     fn undo_restore(&mut self, entries: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         self.load_entries(entries, cx)
     }
@@ -495,6 +499,8 @@ pub trait Tab {
         vec![]
     }
     fn run_command(&mut self, _id: &str) {}
+    /// Undo (or redo) the tab's last step. Return true if the tab handled it; false lets
+    /// the shell try snapshots (old) and then pass Ctrl+Z on to the focused text field.
     fn undo_step(&mut self, _redo: bool) -> bool {
         false
     }

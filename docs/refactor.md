@@ -48,6 +48,9 @@ Kiln runs on Windows and Linux only. Remove the leftover `cfg!(target_os = "maco
 ## One slug
 Nine functions turn a name into a file-safe name, each with its own rules: `formats/export.rs`, `scene3d/glb.rs`, `ui/files/place.rs`, `gfx/texgen/ui.rs`, `audio/sfx` (`slugify`), `music/export.rs`, `dialogue/addon.rs`, `projects/release.rs`, `formats/dialogue/model.rs` (`slug_s`). Keep one in `util::text` (with an option where a caller really needs different rules) and replace the others.
 
+## One undo
+Kiln has three undo paths: tabs with their own history (`undo_step`, 25 tabs, about 16 with hand-made stacks instead of `ui/history.rs`), shell snapshots (`shell_undo` + `undo_entries` + `undo_restore`, 14 tabs: the shell copies the tab's saved data after each action, src/app/shell/undo.rs), and passing Ctrl+Z on to the focused text field. Replace the first two with recorded steps: every change a tab makes is a step that knows how to undo and redo itself, kept in a shared step stack (an upgrade of `ui/history.rs`, owned by each tab) with a ready-made snapshot step for small documents. Each tab moves to it at its rework; when the last snapshot tab has moved, delete `shell_undo`, `undo_entries`, `undo_restore` and the shell's snapshot code. The trait then keeps `undo_step`, maybe with `undo_name` for the menu label.
+
 ## Review the Tab trait
 Go through every method of the `Tab` trait (src/modules/mod.rs) one by one with the user and redo it where needed. Every method gets a doc comment saying exactly what it expects and returns, so no field is lost or misread. Methods are wired where the shell calls them even when no module fills them yet; modules fill them at their rework.
 
@@ -58,4 +61,6 @@ Decided, still to apply:
 - `placeholder` leaves the trait: the shell stores each slot as built or not built (an enum that derefs to the tab), and the `Unbuilt` stand-in with its fake `revision`/`reset` goes away. About 70 places index `tabs`, tests included.
 - At their rework: Dialogue, Shader and Brushes fill `suggested_name` with their name, and Rig 2D, Model, Paint and Pixel with the file they were imported from; slow GPU tabs fill `loaded` if their screenshots come out half-drawn; the Library uses `on_show` to refresh.
 
-To review: undo (`shell_undo`, `undo_entries`, `undo_restore`, `undo_step`); saving (`save_entries`, `load_entries`, `after_save`, `exports_itself_on_save`, `revision`, `unsaved_work`, `save_work`, `reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`, `forge_files`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
+Undo: see "One undo" above; `undo_step` stays, the three snapshot methods are marked OLD in the trait.
+
+To review: saving (`save_entries`, `load_entries`, `after_save`, `exports_itself_on_save`, `revision`, `unsaved_work`, `save_work`, `reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`, `forge_files`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
