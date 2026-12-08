@@ -1,5 +1,6 @@
 pub mod assets;
 pub mod auto_export;
+pub mod entries;
 pub mod team;
 pub mod workspace;
 
