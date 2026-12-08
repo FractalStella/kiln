@@ -244,7 +244,7 @@ impl Shell {
             }
             let Some(i) = s.tabs_of(m).first().copied() else { return false };
             let tab: &mut dyn crate::tabs::Tab = s.tabs[i].as_mut();
-            let Some(library) = tab.as_any_mut_().downcast_mut::<crate::tabs::library::Library>() else { return false };
+            let Some(library) = tab.as_any_mut_().downcast_mut::<crate::modules::assets::tabs::library::Library>() else { return false };
             for item in &items {
                 let id = library.keep_export(&item.name, &item.ext, item.bytes.clone(), item.replaces, &mut s.shared);
                 inbox::stored(&item.stage, &item.file, id);
@@ -652,11 +652,11 @@ impl Shell {
             }
         }
         let url = form.url.trim().to_string();
-        let name = crate::tabs::projects::net::repo_name(&url);
+        let name = crate::modules::git::tabs::projects::net::repo_name(&url);
         let target = parent.join(workspace::safe_name(&name));
         let problem = if url.is_empty() {
             None
-        } else if !crate::tabs::projects::net::clone_ok(&url) {
+        } else if !crate::modules::git::tabs::projects::net::clone_ok(&url) {
             Some("Use an address that starts with https://, ssh:// or git@".to_string())
         } else if name.is_empty() {
             Some("That address has no repository name".to_string())
@@ -736,7 +736,8 @@ impl Shell {
                     }
                     wake.request_repaint();
                 };
-                let done = crate::tabs::projects::net::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
+                let done =
+                    crate::modules::git::tabs::projects::net::clone_logged(&url, &target, &log).map_err(|e| anyhow::anyhow!("{e:#}"));
                 if let Err(e) = &done {
                     log(format!("fatal: {e}"));
                 }

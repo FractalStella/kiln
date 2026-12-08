@@ -32,7 +32,7 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
         make: |g, rs| crate::gfx::scene3d::new_level(g, rs),
     },
-    TabDef { id: "paint", title: "Paint", needs: Some("paint"), blurb: "Paint textures", make: paint::new },
+    TabDef { id: "paint", title: "Paint", needs: Some("paint"), blurb: "Paint textures", make: crate::modules::paint::tabs::paint::new },
     TabDef { id: "generate", title: "Generate", needs: Some("texture"), blurb: "Generate textures procedurally", make: generate::new },
     TabDef { id: "patterns", title: "Patterns", needs: Some("texture"), blurb: "Tileable patterns", make: patterns::new },
     TabDef { id: "shaders", title: "Shaders", needs: Some("texture"), blurb: "Shaders and screen effects", make: shaders::new },
@@ -47,7 +47,7 @@ pub(super) const TABS: &[TabDef] = &[
         title: "Library",
         needs: Some("assets"),
         blurb: "Every asset made in Kiln, ready to export",
-        make: library::new,
+        make: crate::modules::assets::tabs::library::new,
     },
     TabDef {
         id: "particles",
@@ -61,7 +61,7 @@ pub(super) const TABS: &[TabDef] = &[
         title: "Brushes",
         needs: None,
         blurb: "Brush maker for Clip Studio, Photoshop and Procreate",
-        make: |_, _| brushes::new(),
+        make: |_, _| crate::modules::brushes::tabs::brushes::new(),
     },
     TabDef {
         id: "ref",
@@ -93,14 +93,14 @@ pub(super) const TABS: &[TabDef] = &[
         title: "Git Tracker",
         needs: None,
         blurb: "Your projects: git status, commits, history, new projects",
-        make: |_, _| projects::new(),
+        make: |_, _| crate::modules::git::tabs::projects::new(),
     },
     TabDef {
         id: "code",
         title: "Code",
         needs: None,
         blurb: "Write, run and debug code in any folder",
-        make: |_, _| crate::tabs::code::new(),
+        make: |_, _| crate::modules::code::tabs::code::new(),
     },
     TabDef {
         id: "uidesign",
@@ -131,7 +131,7 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Build your own textures from layers",
         make: |_, _| crate::tabs::texmix::new(),
     },
-    TabDef { id: "vector", title: "Vector", needs: None, blurb: "SVG drawing", make: |_, _| crate::tabs::vector::new() },
+    TabDef { id: "vector", title: "Vector", needs: None, blurb: "SVG drawing", make: |_, _| crate::modules::vector::tabs::vector::new() },
     TabDef { id: "wavedit", title: "Edit", needs: None, blurb: "Edit sounds like in Audacity", make: |_, _| crate::tabs::wavedit::new() },
     #[cfg(feature = "m-engine")]
     TabDef {
@@ -146,7 +146,7 @@ pub(super) const TABS: &[TabDef] = &[
         title: "Font",
         needs: None,
         blurb: "Make a font: draw each character here, or print a template, fill it in and scan it. Exports .ttf",
-        make: font::new,
+        make: crate::modules::fonts::tabs::font::new,
     },
     TabDef {
         id: "scribe",
@@ -173,7 +173,13 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Pixel art and sprite animation",
         make: |_, _| crate::modules::pixel::tabs::pixel::new(),
     },
-    TabDef { id: "cut", title: "Cut", needs: None, blurb: "Video editor for trailers and cutscenes", make: |_, _| cut::new() },
+    TabDef {
+        id: "cut",
+        title: "Cut",
+        needs: None,
+        blurb: "Video editor for trailers and cutscenes",
+        make: |_, _| crate::modules::cut::tabs::cut::new(),
+    },
 ];
 
 pub(super) fn find(id: &str) -> Option<&'static TabDef> {

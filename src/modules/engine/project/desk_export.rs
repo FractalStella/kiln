@@ -111,7 +111,7 @@ fn run(project: &Path, targets: &[&str], tell: &(dyn Fn(Msg) + Sync)) -> anyhow:
         }
     }
     for platform in targets {
-        let find = || crate::tabs::projects::core::godot_presets(project).into_iter().find(|p| p.platform == *platform);
+        let find = || crate::modules::git::tabs::projects::core::godot_presets(project).into_iter().find(|p| p.platform == *platform);
         let preset = match find() {
             Some(p) => p,
             None => {

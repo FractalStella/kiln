@@ -484,7 +484,11 @@ impl Engine {
                                 p.rect_filled(tile, 5.0, theme::INK0);
                                 let ext: String = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
                                 let is_picture: bool = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
-                                let texture = if is_picture { super::library::thumb(ctx, &proj, relative, &mut budget) } else { None };
+                                let texture = if is_picture {
+                                    crate::modules::engine::library::thumb(ctx, &proj, relative, &mut budget)
+                                } else {
+                                    None
+                                };
                                 match texture {
                                     Some(id) => {
                                         p.image(

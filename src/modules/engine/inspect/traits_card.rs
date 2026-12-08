@@ -80,12 +80,13 @@ impl Engine {
         p.rect_filled(tile, 4.0, theme::INK0);
         let is_picture = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
         let texture = match (is_picture, self.project()) {
-            (true, Some(project)) => super::library::thumb(ui.ctx(), &project, rp, &mut 1),
+            (true, Some(project)) => crate::modules::engine::library::thumb(ui.ctx(), &project, rp, &mut 1),
             _ => None,
         };
         match texture {
             Some(id) => {
-                let shown = super::library::fitted(ui.ctx(), &self.project().unwrap_or_default(), rp, tile.shrink(1.0));
+                let shown =
+                    crate::modules::engine::library::fitted(ui.ctx(), &self.project().unwrap_or_default(), rp, tile.shrink(1.0));
                 p.image(id, shown, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
             }
             None => {

@@ -2069,7 +2069,7 @@ impl Engine {
                     if embedded {
                         self.budget_card(ui, &proj);
                     }
-                    let presets = crate::tabs::projects::core::godot_presets(&proj);
+                    let presets = crate::modules::git::tabs::projects::core::godot_presets(&proj);
                     let busy = hs.job.is_some();
                     let mut fire_idx: Option<usize> = None;
                     let tags_all: Vec<String> = {
@@ -2890,7 +2890,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
         &json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": profile["languages"], "tier": profile["tier"]}),
     )?;
     let preset_name = profile["preset"].as_str().unwrap_or("").to_string();
-    let presets = crate::tabs::projects::core::godot_presets(&stage);
+    let presets = crate::modules::git::tabs::projects::core::godot_presets(&stage);
     let pr = presets
         .iter()
         .find(|p| p.name == preset_name)
@@ -2967,7 +2967,7 @@ pub(super) fn base_profile(project: &Path, name: &str) -> anyhow::Result<Value> 
 }
 
 fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn(String) + Sync)) -> anyhow::Result<()> {
-    use crate::tabs::projects::release as rel;
+    use crate::modules::git::tabs::projects::release as rel;
     let name = profile["name"].as_str().unwrap_or("profile");
     let slug: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
     let version = profile["version"].as_str().filter(|v| !v.is_empty()).unwrap_or("1.0").to_string();
@@ -3024,7 +3024,7 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
         artifacts.push(sd.display().to_string());
     }
     if let Some(t) = profile["itch"].as_str().filter(|t| !t.trim().is_empty()) {
-        let key = crate::tabs::projects::net::load().itch_key;
+        let key = crate::modules::git::tabs::projects::net::load().itch_key;
         let ch = profile["itch_channel"].as_str().filter(|c| !c.is_empty()).map(String::from).unwrap_or_else(|| format!("{slug}{tag}"));
         rel::itch_push(out, t.trim(), &ch, &key, &version, &|s| log(s))?;
         artifacts.push(format!("itch {t}:{ch}"));

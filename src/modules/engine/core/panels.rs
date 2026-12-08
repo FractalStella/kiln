@@ -816,8 +816,10 @@ impl Engine {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("⋯", |ui| {
-                    theme::sub_menu(ui, "Add scene", "plus", |ui| super::library::new_scene_menu(ui, &scene_dir, acts))
-                        .on_hover_text("Make a new scene  Ctrl+N");
+                    theme::sub_menu(ui, "Add scene", "plus", |ui| {
+                        crate::modules::engine::library::new_scene_menu(ui, &scene_dir, acts)
+                    })
+                    .on_hover_text("Make a new scene  Ctrl+N");
                     if crate::theme::btn(ui, "Open every branch").clicked() {
                         if let Some(s) = &this.scene {
                             all_paths(&s.tree, &mut this.expanded);

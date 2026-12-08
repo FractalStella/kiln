@@ -15,7 +15,7 @@ type Fetched = std::sync::mpsc::Receiver<anyhow::Result<(Option<Member>, Vec<Mem
 fn project_slug() -> Option<String> {
     let folder = crate::workspace::current_folder()?;
     let url = crate::platform::git::remote_url(&folder, "origin")?;
-    crate::tabs::projects::net::github_slug(&url)
+    crate::modules::git::tabs::projects::net::github_slug(&url)
 }
 
 pub struct TeamTab {
@@ -167,7 +167,7 @@ impl Tab for TeamTab {
             }
         }
         if connect || from_github {
-            let token = crate::tabs::projects::net::load().token;
+            let token = crate::modules::git::tabs::projects::net::load().token;
             if token.is_empty() {
                 crate::github_login::ask("Sign in first, then press the button again");
             } else {
@@ -175,7 +175,7 @@ impl Tab for TeamTab {
                 self.fetching = Some(rx);
                 let (ctx, slug) = (ui.ctx().clone(), if from_github { slug.clone() } else { None });
                 std::thread::spawn(move || {
-                    use crate::tabs::projects::remote;
+                    use crate::modules::git::tabs::projects::remote;
                     let done = match slug {
                         Some(s) => remote::project_people(&token, &s).map(|p| (None, p)),
                         None => remote::my_profile(&token).map(|m| (Some(m), vec![])),

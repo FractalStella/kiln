@@ -1,12 +1,12 @@
 use super::*;
-use crate::tabs::projects::{core, net};
+use crate::modules::git::tabs::projects::{core, net};
 
 #[derive(Default)]
 pub struct GitView {
     pub new_branch: String,
     pub branches: Vec<(String, bool)>,
     pub branches_at: Option<Instant>,
-    pub page: crate::tabs::projects::commit::Commit,
+    pub page: crate::modules::git::tabs::projects::commit::Commit,
     pub blame: Option<(String, String)>,
     pub blame_on: bool,
 }
@@ -50,7 +50,7 @@ impl Engine {
             return;
         };
         if self.xf.x.gitv.branches_at.is_none_or(|at| at.elapsed() > Duration::from_secs(3)) {
-            self.xf.x.gitv.branches = crate::tabs::projects::vcs::branches(&root);
+            self.xf.x.gitv.branches = crate::modules::git::tabs::projects::vcs::branches(&root);
             self.xf.x.gitv.branches_at = Some(Instant::now());
         }
         let branches = self.xf.x.gitv.branches.clone();

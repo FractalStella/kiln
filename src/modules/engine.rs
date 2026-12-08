@@ -456,7 +456,7 @@ fn make() -> Engine {
     #[cfg(test)]
     let projects: Vec<PathBuf> = vec![];
     #[cfg(not(test))]
-    let projects = super::projects::godot_projects();
+    let projects = crate::modules::git::tabs::projects::godot_projects();
     let now = Instant::now();
     #[cfg(test)]
     let booting = shot.is_some();
@@ -966,7 +966,7 @@ impl Engine {
             }
         }
         if want_refresh {
-            self.projects = super::projects::godot_projects();
+            self.projects = crate::modules::git::tabs::projects::godot_projects();
             if self.proj.is_none() {
                 self.proj = self.projects.first().cloned();
             }

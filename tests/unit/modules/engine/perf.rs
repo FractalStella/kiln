@@ -72,7 +72,7 @@ fn perf_report() {
     let _e2: Engine = make();
     println!("Engine::new           {:8.1} ms", ms(t));
     let t = Clock::now();
-    let found = crate::tabs::projects::godot_projects();
+    let found = crate::modules::git::tabs::projects::godot_projects();
     println!("godot_projects scan   {:8.1} ms   ({} found, runs on the start screen)", ms(t), found.len());
     let t = Clock::now();
     let ctx0 = egui::Context::default();

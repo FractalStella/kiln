@@ -4946,7 +4946,7 @@ fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
     let built = crate::csharp::build(&setup, &root);
     assert!(built.ok, "{}", built.log);
     super::export::add_preset(&root, &platform).unwrap();
-    let preset = crate::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == platform).unwrap();
+    let preset = crate::modules::git::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == platform).unwrap();
     let lines = std::sync::Mutex::new(Vec::<String>::new());
     let out = super::export::build(&root, &preset, &serde_json::json!({}), &|l| lines.lock().unwrap().push(l))
         .unwrap_or_else(|e| panic!("{e}\n{}", lines.lock().unwrap().join("\n")));
@@ -4972,7 +4972,7 @@ fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
     let printed = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
     assert!(printed.contains("exported csharp runs"), "{printed}\n{}", lines.lock().unwrap().join("\n"));
     if setup.root.join("templates").join(crate::csharp::template_file(&platform, true).unwrap()).is_file() {
-        let again = crate::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == platform).unwrap();
+        let again = crate::modules::git::tabs::projects::core::godot_presets(&root).into_iter().find(|p| p.platform == platform).unwrap();
         let out = super::export::build(&root, &again, &serde_json::json!({"debug": true}), &|_| {})
             .unwrap_or_else(|e| panic!("debug export: {e}"));
         let game = std::fs::read_dir(&out)
@@ -6368,13 +6368,16 @@ fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {
     )
     .unwrap();
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://main.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\"]\nscript = ExtResource(\"1\")\n").unwrap();
-    let platform = crate::tabs::projects::core::godot_presets(&proj)
+    let platform = crate::modules::git::tabs::projects::core::godot_presets(&proj)
         .into_iter()
         .find(|p| p.platform.starts_with("Linux"))
         .map(|p| p.platform)
         .unwrap_or_else(|| "Linux".into());
     let _ = crate::modules::engine::export::add_preset(&proj, &platform);
-    let preset = crate::tabs::projects::core::godot_presets(&proj).into_iter().find(|p| p.platform == platform).expect("a Linux preset");
+    let preset = crate::modules::git::tabs::projects::core::godot_presets(&proj)
+        .into_iter()
+        .find(|p| p.platform == platform)
+        .expect("a Linux preset");
     let built = crate::modules::engine::export::build(&proj, &preset, &serde_json::json!({"debug": true}), &|_| {})
         .unwrap_or_else(|e| panic!("debug export: {e}"));
     let real = if built.is_dir() { built.join("BuiltDebug.x86_64") } else { built.clone() };

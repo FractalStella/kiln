@@ -514,7 +514,7 @@ fn dogfood_keeper() {
     addon::write_dir(&root, &files).unwrap();
 
     {
-        use crate::tabs::library::{
+        use crate::modules::assets::tabs::library::{
             export::{self, ExportOpts, Plan},
             items,
         };
@@ -774,7 +774,7 @@ fn library_offers_the_latest_edit_not_a_stale_copy() {
 #[test]
 #[ignore]
 fn dogfood_animated_texture_shader_compiles_in_the_engine() {
-    use crate::tabs::library::{
+    use crate::modules::assets::tabs::library::{
         export::{self, ExportOpts, Plan},
         items,
     };

@@ -1,5 +1,5 @@
-use super::library::CHIPS;
 use super::*;
+use crate::modules::engine::library::CHIPS;
 use eframe::egui::{Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 const CHIP_ORDER: [u8; 9] = [0, 2, 1, 3, 4, 5, 6, 7, 9];

@@ -1,0 +1,285 @@
+use super::{Bottom, Code, Row, tree};
+use crate::ui::theme;
+use eframe::egui::{self, Key, Modifiers, RichText};
+use std::path::{Path, PathBuf};
+
+#[allow(unused_imports)]
+pub use crate::ui::code::find::{FindBar, Query, find_all, pattern, replace_all};
+
+#[derive(Default)]
+pub struct FolderSearch {
+    pub q: Query,
+    pub open: bool,
+    pub rows: Vec<Row>,
+    pub note: String,
+}
+
+pub fn search_files(files: &[PathBuf], q: &Query, limit: usize) -> Vec<Row> {
+    let mut rows = Vec::new();
+    let Ok(re) = pattern(q) else { return rows };
+    if q.text.is_empty() {
+        return rows;
+    }
+    for f in files {
+        let Ok(bytes) = std::fs::read(f) else { continue };
+        if bytes.len() > 4_000_000 || bytes.iter().take(2048).any(|b| *b == 0) {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        for (i, line) in text.lines().enumerate() {
+            if let Some(m) = re.find(line) {
+                rows.push(Row {
+                    file: f.clone(),
+                    line: i,
+                    col: line[..m.start()].chars().count(),
+                    text: line.trim().chars().take(200).collect(),
+                    warn: false,
+                });
+                if rows.len() >= limit {
+                    return rows;
+                }
+            }
+        }
+    }
+    rows
+}
+
+pub fn template_for(root: &Path, file: &Path) -> String {
+    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    match file.extension().and_then(|e| e.to_str()).unwrap_or("") {
+        "cs" => {
+            let mut ns: Vec<String> = vec![crate::csharp::identifier(
+                &root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "App".into()),
+            )];
+            if let Some(dir) = file.parent().and_then(|p| p.strip_prefix(root).ok()) {
+                ns.extend(dir.components().map(|c| crate::csharp::identifier(&c.as_os_str().to_string_lossy())));
+            }
+            let name = crate::csharp::identifier(&stem);
+            let kind = if name.len() > 1 && name.starts_with('I') && name.chars().nth(1).is_some_and(|c| c.is_uppercase()) {
+                "interface"
+            } else {
+                "class"
+            };
+            format!("namespace {};\n\npublic {kind} {name}\n{{\n}}\n", ns.join("."))
+        }
+        _ => String::new(),
+    }
+}
+
+pub fn valid_name(name: &str) -> bool {
+    let n = name.trim();
+    !n.is_empty() && n != "." && n != ".." && !n.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FileAsk {
+    NewFile(PathBuf, String),
+    NewFolder(PathBuf, String),
+    Rename(PathBuf, String),
+    Delete(PathBuf),
+}
+
+impl Code {
+    pub(super) fn search_keys(&mut self, ctx: &egui::Context) {
+        let kc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
+        if kc(Modifiers::COMMAND | Modifiers::SHIFT, Key::F) {
+            self.folder.open = true;
+            self.bottom = Bottom::Search;
+        }
+        if kc(Modifiers::COMMAND, Key::H) {
+            let q = self.find.as_ref().map(|f| f.q.clone()).unwrap_or_default();
+            self.find = Some(FindBar { q, replacing: true, line_mode: false, focus: true });
+        }
+    }
+
+    pub(super) fn find_bar(&mut self, ui: &mut egui::Ui) {
+        let Some(d) = self.docs.get_mut(self.cur) else { return };
+        let mut t = crate::ui::code::find::Target { text: &mut d.text, cursor: &mut d.cursor, goto: &mut d.goto, select: &mut d.select };
+        if let Some(message) = crate::ui::code::find::bar_ui(ui, &mut self.find, &mut t, egui::Id::unique("code_find_bar")) {
+            self.output.push(message);
+        }
+    }
+
+    pub(super) fn folder_search_ui(&mut self, ui: &mut egui::Ui) {
+        let mut go = false;
+        let mut replace = false;
+        ui.horizontal(|ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut self.folder.q.text).desired_width(260.0).hint_text("Find in folder"));
+            if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                go = true;
+            }
+            ui.toggle_value(&mut self.folder.q.case, "Aa").on_hover_text("Match case");
+            ui.toggle_value(&mut self.folder.q.word, "W").on_hover_text("Whole word");
+            ui.toggle_value(&mut self.folder.q.regex, ".*").on_hover_text("Regular expression");
+            ui.add(egui::TextEdit::singleline(&mut self.folder.q.with).desired_width(200.0).hint_text("Replace with"));
+            if crate::theme::btn(ui, "Find").clicked() {
+                go = true;
+            }
+            if ui.add_enabled(!self.folder.rows.is_empty(), egui::Button::new("Replace in all files")).clicked() {
+                replace = true;
+            }
+            if !self.folder.note.is_empty() {
+                ui.label(RichText::new(&self.folder.note).color(theme::BONE3));
+            }
+        });
+        if go {
+            if let Err(e) = pattern(&self.folder.q) {
+                self.folder.note = format!("{e:#}").lines().last().unwrap_or("bad pattern").to_string();
+            } else {
+                let files = self.all_files();
+                self.folder.rows = search_files(&files, &self.folder.q, 2000);
+                self.folder.note = format!("{} lines", self.folder.rows.len());
+            }
+        }
+        if replace {
+            let mut files: Vec<PathBuf> = self.folder.rows.iter().map(|r| r.file.clone()).collect();
+            files.dedup();
+            let mut changed = 0;
+            for f in files {
+                if let Some(d) = self.docs.iter_mut().find(|d| d.path == f) {
+                    let (t, n) = replace_all(&d.text, &self.folder.q);
+                    if n > 0 {
+                        d.text = t;
+                        changed += n;
+                    }
+                } else if let Ok(text) = std::fs::read_to_string(&f) {
+                    let (t, n) = replace_all(&text, &self.folder.q);
+                    if n > 0 && crate::util::files::save_file(&f, t.as_bytes()).is_ok() {
+                        changed += n;
+                    }
+                }
+            }
+            self.folder.note = format!("Replaced {changed}");
+            self.folder.rows.clear();
+        }
+        let root = self.root.clone().unwrap_or_default();
+        let mut jump: Option<(PathBuf, usize, usize)> = None;
+        egui::ScrollArea::vertical().id_salt("code_folder_search").auto_shrink([false, false]).show(ui, |ui| {
+            for r in &self.folder.rows {
+                let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, r.text);
+                if ui
+                    .add(egui::Label::new(RichText::new(label).size(12.0).color(theme::BONE2)).sense(egui::Sense::click()).truncate())
+                    .clicked()
+                {
+                    jump = Some((r.file.clone(), r.line, r.col));
+                }
+            }
+        });
+        if let Some((f, l, c)) = jump {
+            self.open_file(&f, Some((l, c)));
+        }
+    }
+
+    pub(super) fn tree_action(&mut self, ctx: &egui::Context, path: &Path, dir: bool, id: &str) {
+        let folder = if dir { path.to_path_buf() } else { path.parent().map(Path::to_path_buf).unwrap_or_default() };
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.file_ask = match id {
+            "new_file" => Some(FileAsk::NewFile(folder, String::new())),
+            "new_folder" => Some(FileAsk::NewFolder(folder, String::new())),
+            "rename" => Some(FileAsk::Rename(path.to_path_buf(), name)),
+            "delete" => Some(FileAsk::Delete(path.to_path_buf())),
+            "copy_path" => {
+                ctx.copy_text(path.display().to_string());
+                None
+            }
+            "reveal" => {
+                let _ = crate::open_target::open_target(&folder.display().to_string());
+                None
+            }
+            "terminal_here" => {
+                self.term_dir = Some(folder);
+                self.bottom = Bottom::Terminal;
+                None
+            }
+            _ => None,
+        };
+    }
+
+    pub(super) fn file_window(&mut self, ctx: &egui::Context) {
+        let Some(mut ask) = self.file_ask.clone() else { return };
+        let mut ok = false;
+        let mut close = false;
+        let title = match &ask {
+            FileAsk::NewFile(..) => "New file",
+            FileAsk::NewFolder(..) => "New folder",
+            FileAsk::Rename(..) => "Rename",
+            FileAsk::Delete(..) => "Delete",
+        };
+        egui::Window::new(title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, [0.0, 80.0]).show(ctx, |ui| {
+            theme::dialog_look(ui);
+            match &mut ask {
+                FileAsk::NewFile(_, name) | FileAsk::NewFolder(_, name) | FileAsk::Rename(_, name) => {
+                    let r = ui.add(egui::TextEdit::singleline(name).desired_width(280.0));
+                    r.request_focus();
+                    if ui.input(|i| i.key_pressed(Key::Enter)) {
+                        ok = valid_name(name);
+                    }
+                }
+                FileAsk::Delete(p) => {
+                    ui.label(format!("Delete {} for good?", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+                }
+            }
+            ui.horizontal(|ui| {
+                let label = if matches!(ask, FileAsk::Delete(_)) { theme::danger("Delete") } else { RichText::new("OK") };
+                if crate::theme::btn_any(ui, label).clicked() {
+                    ok = match &ask {
+                        FileAsk::NewFile(_, n) | FileAsk::NewFolder(_, n) | FileAsk::Rename(_, n) => valid_name(n),
+                        FileAsk::Delete(_) => true,
+                    };
+                }
+                if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    close = true;
+                }
+            });
+        });
+        if ok {
+            let result: anyhow::Result<()> = match &ask {
+                FileAsk::NewFile(dir, name) => {
+                    let p = dir.join(name.trim());
+                    if p.exists() {
+                        Err(anyhow::anyhow!("That name is taken"))
+                    } else {
+                        let root = self.root.clone().unwrap_or_default();
+                        std::fs::write(&p, template_for(&root, &p))
+                            .map(|_| {
+                                self.open_file(&p, None);
+                            })
+                            .map_err(anyhow::Error::from)
+                    }
+                }
+                FileAsk::NewFolder(dir, name) => std::fs::create_dir_all(dir.join(name.trim())).map_err(anyhow::Error::from),
+                FileAsk::Rename(p, name) => {
+                    let to = p.with_file_name(name.trim());
+                    if to.exists() {
+                        Err(anyhow::anyhow!("That name is taken"))
+                    } else {
+                        std::fs::rename(p, &to)
+                            .map(|_| {
+                                for d in &mut self.docs {
+                                    if let Ok(rest) = d.path.strip_prefix(p) {
+                                        d.path = if rest.as_os_str().is_empty() { to.clone() } else { to.join(rest) };
+                                    }
+                                }
+                            })
+                            .map_err(anyhow::Error::from)
+                    }
+                }
+                FileAsk::Delete(p) => {
+                    let gone = if p.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+                    gone.map(|_| self.docs.retain(|d| !d.path.starts_with(p))).map_err(anyhow::Error::from)
+                }
+            };
+            match result {
+                Ok(()) => close = true,
+                Err(e) => self.output.push(format!("{e:#}")),
+            }
+            self.cur = self.cur.min(self.docs.len().saturating_sub(1));
+            self.refresh_tree();
+        }
+        self.file_ask = if close { None } else { Some(ask) };
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/search_tests.rs"]
+mod tests;

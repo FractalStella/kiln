@@ -22,7 +22,7 @@ fn shared_events_track_direct_mutation() {
 fn downcast_and_requests() {
     let mut tabs: Vec<Box<dyn Tab>> = vec![Box::new(Placeholder { id: "x", title: "X" })];
     assert!(tab_mut::<Placeholder>(&mut tabs).is_some());
-    assert!(tab_mut::<paint::Paint>(&mut tabs).is_none());
+    assert!(tab_mut::<paint::tabs::paint::Paint>(&mut tabs).is_none());
     request_tab("zzz");
     assert_eq!(take_tab_request().as_deref(), Some("zzz"));
     mailbox::post("t", "k", "p".into());

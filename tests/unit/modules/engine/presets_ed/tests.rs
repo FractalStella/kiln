@@ -66,11 +66,11 @@ fn safe_write_keeps_a_backup_and_leaves_no_temp_file() {
     assert_eq!(std::fs::read_to_string(&f).unwrap(), "a=2\n");
     assert_eq!(std::fs::read_to_string(d.join("export_presets.cfg.bak")).unwrap(), "a=1\n");
     assert!(!d.join("export_presets.cfg.tmp").exists());
-    let found = crate::tabs::projects::core::godot_presets(&d);
+    let found = crate::modules::git::tabs::projects::core::godot_presets(&d);
     assert!(found.is_empty());
     let l = vec![new_preset(&[], "Linux").unwrap()];
     write_safe(&f, &write("", &l)).unwrap();
-    assert_eq!(crate::tabs::projects::core::godot_presets(&d).len(), 1);
+    assert_eq!(crate::modules::git::tabs::projects::core::godot_presets(&d).len(), 1);
 }
 #[test]
 fn template_status_looks_for_the_platform_files() {

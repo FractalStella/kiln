@@ -1048,7 +1048,7 @@ fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &
     if !is_text(rel) || kind_of(rel) == "model" {
         let local = std::fs::read(project.join(&inst.root).join(rel)).ok()?;
         let base = base_bytes(store, part, inst, rel)?;
-        let (bytes, report) = crate::tabs::projects::kiln_merge::merge_file(rel, Some(&base), &local, incoming_bytes).ok()?;
+        let (bytes, report) = crate::modules::git::tabs::projects::kiln_merge::merge_file(rel, Some(&base), &local, incoming_bytes).ok()?;
         if report.both_changed.iter().any(|x| x == rel) {
             return None;
         }
@@ -1077,7 +1077,8 @@ fn try_merge(project: &Path, store: &Path, part: &Part, inst: &Installed, rel: &
     }
     super::merge::merge_text(&base, &local, &theirs).map(|t| (t.into_bytes(), "combined line by line".into())).or_else(|| {
         let (bytes, report) =
-            crate::tabs::projects::kiln_merge::merge_file(rel, Some(base.as_bytes()), local.as_bytes(), theirs.as_bytes()).ok()?;
+            crate::modules::git::tabs::projects::kiln_merge::merge_file(rel, Some(base.as_bytes()), local.as_bytes(), theirs.as_bytes())
+                .ok()?;
         (!report.both_changed.iter().any(|x| x == rel)).then(|| {
             let note = report.summary();
             (bytes, if note.is_empty() { "combined".to_string() } else { note })

@@ -7,6 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+pub mod assets;
 pub mod brushes;
 pub mod code;
 pub mod cut;
@@ -15,10 +16,10 @@ pub mod dialogue;
 #[cfg(feature = "m-engine")]
 pub mod engine;
 pub mod foley;
-pub mod font;
+pub mod fonts;
 pub mod generate;
+pub mod git;
 pub mod jams;
-pub mod library;
 pub mod music;
 pub mod nodes;
 pub mod office;
@@ -31,7 +32,6 @@ pub mod photo;
 pub mod pixel;
 pub mod playtest;
 pub mod pose;
-pub mod projects;
 pub mod refboard;
 pub mod rig2d;
 pub mod rooms;

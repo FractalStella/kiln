@@ -1,5 +1,5 @@
 use crate::{
-    tabs::projects::{net, remote},
+    modules::git::tabs::projects::{net, remote},
     tabs::{Level, notify},
     theme,
 };

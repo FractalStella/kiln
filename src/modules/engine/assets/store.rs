@@ -78,9 +78,9 @@ pub(super) fn steam_upload(project: &Path, app: &str, user: &str, log: &(dyn Fn(
     if !vdf.exists() {
         return Err(anyhow::anyhow!("Build the profile with the Steam app id filled in first (it writes the build files)"));
     }
-    let exe = crate::tabs::projects::remote::steamcmd(log)?;
+    let exe = crate::modules::git::tabs::projects::remote::steamcmd(log)?;
     log(format!("Uploading with steamcmd as {user}… (the first time Steam may ask for a Guard code in a terminal)"));
-    crate::tabs::projects::net::run(
+    crate::modules::git::tabs::projects::net::run(
         crate::quiet_command::quiet_command(exe).args(["+login", user.trim(), "+run_app_build"]).arg(&vdf).arg("+quit"),
         log,
     )?;

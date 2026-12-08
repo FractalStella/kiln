@@ -3,7 +3,7 @@ use crate::{
     gpu::Gpu,
     hearth, home, project,
     suite::{self, Module},
-    tabs::{self, library, *},
+    tabs::{self, *},
     theme,
 };
 use eframe::{egui, egui_wgpu};

@@ -1,8 +1,9 @@
 use crate::{
     suite,
     tabs::{
-        Level, notify,
-        projects::{core, net},
+        Level,
+        git::tabs::projects::{core, net},
+        notify,
     },
     team, theme, workspace,
 };

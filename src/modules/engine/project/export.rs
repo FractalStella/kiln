@@ -52,11 +52,11 @@ pub(super) fn export_args(debug: bool, pack: &str) -> &'static str {
 }
 pub(super) fn build(
     path: &Path,
-    p: &crate::tabs::projects::core::Preset,
+    p: &crate::modules::git::tabs::projects::core::Preset,
     profile: &Value,
     log: &(dyn Fn(String) + Sync),
 ) -> anyhow::Result<PathBuf> {
-    use crate::tabs::projects::release as rel;
+    use crate::modules::git::tabs::projects::release as rel;
     let _ = super::lean::apply(path);
     let is_web = p.platform == "Web";
     if is_web {
@@ -93,8 +93,8 @@ pub(super) fn build(
         if !pack.is_empty() { pack.to_uppercase() + " only" } else { "debug".into() },
         target.display()
     ));
-    crate::tabs::projects::net::run(
-        crate::quiet_command::quiet_command(crate::tabs::projects::core::godot_tool_for(path))
+    crate::modules::git::tabs::projects::net::run(
+        crate::quiet_command::quiet_command(crate::modules::git::tabs::projects::core::godot_tool_for(path))
             .args(["--headless", "--path"])
             .arg(path)
             .args([export_args(debug, pack), p.name.as_str()])
@@ -136,7 +136,7 @@ pub(super) fn templates_dir(version: &str) -> Option<PathBuf> {
 }
 pub(super) fn tool_version() -> Option<String> {
     static KNOWN: std::sync::Mutex<Option<(PathBuf, String)>> = std::sync::Mutex::new(None);
-    let tool = PathBuf::from(crate::tabs::projects::core::godot_tool());
+    let tool = PathBuf::from(crate::modules::git::tabs::projects::core::godot_tool());
     if let Some((_, v)) = KNOWN.lock().ok().and_then(|k| k.clone()).filter(|k| k.0 == tool) {
         return Some(v);
     }

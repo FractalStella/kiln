@@ -227,12 +227,12 @@ impl Engine {
             self.xf.x.git_rx = Some(rx);
             let c = ctx.clone();
             std::thread::spawn(move || {
-                let list: Vec<crate::tabs::projects::core::Project> = paths
+                let list: Vec<crate::modules::git::tabs::projects::core::Project> = paths
                     .into_iter()
                     .map(|path| {
-                        let mut project = crate::tabs::projects::core::Project {
+                        let mut project = crate::modules::git::tabs::projects::core::Project {
                             path,
-                            kind: crate::tabs::projects::core::Kind::Godot,
+                            kind: crate::modules::git::tabs::projects::core::Kind::Godot,
                             detail: String::new(),
                             branch: String::new(),
                             dirty: 0,
@@ -241,7 +241,7 @@ impl Engine {
                             remote: String::new(),
                             is_git: false,
                         };
-                        crate::tabs::projects::core::fill_git(&mut project);
+                        crate::modules::git::tabs::projects::core::fill_git(&mut project);
                         project
                     })
                     .collect();

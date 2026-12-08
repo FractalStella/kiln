@@ -279,7 +279,7 @@ pub fn games_in(folder: &Path) -> Vec<PathBuf> {
     if folder.join("project.godot").is_file() {
         return vec![folder.to_path_buf()];
     }
-    let mut found = crate::tabs::projects::core::godot_projects(folder);
+    let mut found = crate::modules::git::tabs::projects::core::godot_projects(folder);
     found.sort();
     found
 }
@@ -367,7 +367,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             .filter(|(at, _)| ui.input(|i| i.time) - at < 5.0)
             .map(|c| c.1)
             .unwrap_or_else(|| {
-                let list = crate::tabs::projects::godot_projects();
+                let list = crate::modules::git::tabs::projects::godot_projects();
                 let now = ui.input(|i| i.time);
                 ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
                 list
