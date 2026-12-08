@@ -1,5 +1,5 @@
 use super::*;
-use crate::tabs::build::{emesh::make_box, model::BuildScene};
+use crate::gfx::scene3d::{emesh::make_box, model::BuildScene};
 use crate::texgen::anim::{QuickOpts, build_quick};
 fn setup() -> (Shared, BuildScene, HashMap<u32, Arc<Graph>>, Vec<Item>) {
     let mut s = Shared::default();
@@ -88,14 +88,14 @@ fn tres_variants() {
     let mut m = Material::new(1, "m", Some(1));
     m.alpha = AlphaMode::Cutout;
     m.double_sided = true;
-    let t = crate::tabs::build::glb::material_tres(&m, "res://a", Some("textures/x.png"), None);
+    let t = crate::gfx::scene3d::glb::material_tres(&m, "res://a", Some("textures/x.png"), None);
     assert!(
         t.contains("StandardMaterial3D")
             && t.contains("alpha_scissor_threshold")
             && t.contains("cull_mode = 2")
             && t.contains("res://a/textures/x.png")
     );
-    let t = crate::tabs::build::glb::material_tres(&m, "res://a", None, None);
+    let t = crate::gfx::scene3d::glb::material_tres(&m, "res://a", None, None);
     assert!(!t.contains("albedo_texture"));
 }
 #[test]

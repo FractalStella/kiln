@@ -1,10 +1,8 @@
 use super::items::{FileAsset, Item, Key};
+use crate::gfx::scene3d::{glb, model::*};
 use crate::{
     gpu::Gpu,
-    tabs::{
-        Shared, SharedTex,
-        build::{glb, model::*},
-    },
+    tabs::{Shared, SharedTex},
     texgen::{
         Lab, LabTex,
         anim::Graph,

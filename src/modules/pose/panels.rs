@@ -123,7 +123,7 @@ impl Pose {
             }
         });
         if self.from_model {
-            if let Ok(sc) = crate::tabs::build::scene_handle().read() {
+            if let Ok(sc) = crate::gfx::scene3d::scene_handle().read() {
                 let roots: Vec<(u32, String)> = sc
                     .objects
                     .iter()

@@ -344,12 +344,12 @@ impl Mesh {
     }
 }
 pub(crate) fn mesh_from_scene(
-    sc: &crate::tabs::build::model::BuildScene,
+    sc: &crate::gfx::scene3d::model::BuildScene,
     shared: &crate::tabs::Shared,
     ids: Option<&[u32]>,
     name: &str,
 ) -> Mesh {
-    use crate::tabs::build::import::srgb_enc;
+    use crate::gfx::scene3d::import::srgb_enc;
     let avg = |t: u32| {
         shared
             .textures
@@ -466,9 +466,9 @@ pub(crate) fn mesh_from_file(p: &std::path::Path) -> anyhow::Result<Mesh> {
     if ext == "obj" {
         return mesh_from_obj(p);
     }
-    let mut sc = crate::tabs::build::model::BuildScene::default();
+    let mut sc = crate::gfx::scene3d::model::BuildScene::default();
     let mut sh = crate::tabs::Shared::default();
-    crate::tabs::build::import::import_file(&mut sc, &mut sh, p)?;
+    crate::gfx::scene3d::import::import_file(&mut sc, &mut sh, p)?;
     Ok(mesh_from_scene(&sc, &sh, None, &p.file_stem().map_or_else(|| "Mesh".into(), |s| s.to_string_lossy().to_string())))
 }
 fn placed(doc: &Doc, it: &Item) -> (Vec<([Vec3; 8], u8)>, f32) {
@@ -1267,7 +1267,7 @@ impl Rooms {
             }
         });
         if self.from_model {
-            let sc = crate::tabs::build::scene_handle();
+            let sc = crate::gfx::scene3d::scene_handle();
             let sc = sc.read().ok();
             if let Some(sc) = sc {
                 let roots: Vec<(u32, String)> = sc

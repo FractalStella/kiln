@@ -235,8 +235,8 @@ pub fn thumb_flat(c: [f32; 3]) -> Vec<u8> {
     let p = [(c[0].clamp(0.0, 1.0) * 255.0) as u8, (c[1].clamp(0.0, 1.0) * 255.0) as u8, (c[2].clamp(0.0, 1.0) * 255.0) as u8, 255];
     (0..CELL * CELL).flat_map(|_| p).collect()
 }
-pub fn thumb_model(parts: &[(Arc<crate::tabs::build::emesh::EMesh>, Mat4)]) -> Vec<u8> {
-    use crate::tabs::build::emesh::v3;
+pub fn thumb_model(parts: &[(Arc<crate::gfx::scene3d::emesh::EMesh>, Mat4)]) -> Vec<u8> {
+    use crate::gfx::scene3d::emesh::v3;
     let n = CELL as usize;
     let mut col = vec![[38u8, 32, 26]; n * n];
     let mut zb = vec![f32::NEG_INFINITY; n * n];

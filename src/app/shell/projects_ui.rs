@@ -111,7 +111,7 @@ impl Shell {
         self.shared.reset();
         crate::sfx::bank().reset();
         crate::texgen::anim::store_replace(vec![]);
-        crate::tabs::build::forget_scenes();
+        crate::gfx::scene3d::forget_scenes();
         crate::gfx::shaderdef::publish_shaders(&[]);
         crate::screenfx::publish_stacks(&[]);
         self.asset_sig.clear();

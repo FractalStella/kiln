@@ -421,7 +421,7 @@ impl Plan {
         for area in &self.areas {
             let flat: Vec<Vec2> = area.points.iter().map(|p| v(*p)).collect();
             let col = PURPOSES[area.purpose as usize % PURPOSES.len()].1;
-            for t in crate::tabs::build::shapes::triangulate(&flat) {
+            for t in crate::gfx::scene3d::shapes::triangulate(&flat) {
                 quad(at(flat[t[0]], 0.0), at(flat[t[1]], 0.0), at(flat[t[2]], 0.0), at(flat[t[2]], 0.0), col, area.texture);
             }
             for i in 0..flat.len() {
@@ -1462,7 +1462,7 @@ impl Rooms {
             for q in &flat {
                 mesh.colored_vertex(s(*q), colour.gamma_multiply(0.22));
             }
-            for t in crate::tabs::build::shapes::triangulate(&flat) {
+            for t in crate::gfx::scene3d::shapes::triangulate(&flat) {
                 mesh.add_triangle(t[0] as u32, t[1] as u32, t[2] as u32);
             }
             p.add(mesh);

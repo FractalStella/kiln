@@ -1,8 +1,8 @@
 #[test]
 #[ignore]
 fn dump_godot_exports() {
+    use crate::gfx::scene3d::{emesh::make_box, glb, model::*};
     use crate::gfx::shaderdef::{ShaderDef, generate_godot_shader, publish_shaders};
-    use crate::tabs::build::{emesh::make_box, glb, model::*};
     use crate::texgen::anim;
     use glam::Vec3;
     let Ok(dir) = crate::dev_env("KILN_GODOT_DUMP") else { return };
@@ -100,11 +100,11 @@ fn dump_godot_exports() {
     s.obj_mut(cut).unwrap().cutter = true;
     let snd = crate::sfx::bank().add_pcm("door", &crate::sfx::Pcm { data: vec![0.1; 44100], rate: 44100.0 });
     let wall = s.objects[0].id;
-    let mut a = crate::tabs::animate::clip::Anim::new(1, "Open");
-    let mut tr = crate::tabs::animate::clip::Track::default();
+    let mut a = crate::gfx::scene3d::animate::clip::Anim::new(1, "Open");
+    let mut tr = crate::gfx::scene3d::animate::clip::Track::default();
     tr.pos = vec![
-        crate::tabs::animate::clip::Key { t: 0.0, v: [0.0; 3], e: Default::default(), b: None },
-        crate::tabs::animate::clip::Key { t: 2.0, v: [1.0, 0.0, 0.0], e: Default::default(), b: None },
+        crate::gfx::scene3d::animate::clip::Key { t: 0.0, v: [0.0; 3], e: Default::default(), b: None },
+        crate::gfx::scene3d::animate::clip::Key { t: 2.0, v: [1.0, 0.0, 0.0], e: Default::default(), b: None },
     ];
     a.tracks.insert(wall, tr);
     a.sfx.push(crate::sfx::SfxEvent { id: 1, t: 0.5, sound: snd, vol: 1.0, pitch: 0.0, rand: 0.0 });
@@ -157,14 +157,14 @@ fn dump_godot_exports() {
         lobby_all.objects[0].engine = go;
     }
     {
-        let mut sel = crate::tabs::build::sel::Sel::default();
-        let pl = crate::tabs::build::ops::Place { x: 0.0, y: 2.0, z: 0.0, rot_y: 0.0, snap: false };
-        let l = crate::tabs::build::ops::add_entity(&mut lobby_all, &mut sel, "omni", &pl);
+        let mut sel = crate::gfx::scene3d::sel::Sel::default();
+        let pl = crate::gfx::scene3d::ops::Place { x: 0.0, y: 2.0, z: 0.0, rot_y: 0.0, snap: false };
+        let l = crate::gfx::scene3d::ops::add_entity(&mut lobby_all, &mut sel, "omni", &pl);
         let mut lo = crate::godot_props::Opts::new();
         fill(&["Light3D", "OmniLight3D"], &mut lo, &mut seen_names, "omni");
         lobby_all.obj_mut(l).unwrap().engine = lo;
         lobby_all.obj_mut(l).unwrap().name = "TheLamp".into();
-        let c = crate::tabs::build::ops::add_camera(&mut lobby_all, &mut sel, Vec3::new(1.0, 1.0, 1.0), Vec3::ZERO);
+        let c = crate::gfx::scene3d::ops::add_camera(&mut lobby_all, &mut sel, Vec3::new(1.0, 1.0, 1.0), Vec3::ZERO);
         let mut co = crate::godot_props::Opts::new();
         fill(&["Camera3D"], &mut co, &mut seen_names, "camera");
         lobby_all.obj_mut(c).unwrap().engine = co;
@@ -251,8 +251,8 @@ fn dump_godot_exports() {
         put(&format!("levels/lobby/{n}"), &f);
     }
     {
-        use crate::tabs::animate::clip::{Anim, set_key};
-        use crate::tabs::build::modifiers::{ModKind, Modifier};
+        use crate::gfx::scene3d::animate::clip::{Anim, set_key};
+        use crate::gfx::scene3d::modifiers::{ModKind, Modifier};
         let mut r = BuildScene::default();
         r.name = "extras".into();
         let eng = |m: &mut Material| {
@@ -415,11 +415,12 @@ fn dump_godot_exports() {
     );
     put(
         "library/materials/plain.tres",
-        crate::tabs::build::glb::material_tres(&md, "res://library", Some("textures/b.png"), None).as_bytes(),
+        crate::gfx::scene3d::glb::material_tres(&md, "res://library", Some("textures/b.png"), None).as_bytes(),
     );
     put(
         "library/materials/anim.tres",
-        crate::tabs::build::glb::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2))).as_bytes(),
+        crate::gfx::scene3d::glb::material_tres(&md, "res://library", Some("textures/b.png"), Some(("shaders/b.gdshader", 2, 2)))
+            .as_bytes(),
     );
     let mut d = crate::formats::dialogue::model::Dialogue::default();
     let mut nid = 0;

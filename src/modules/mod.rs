@@ -7,11 +7,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub mod animate;
 pub mod brushes;
 pub mod code;
-pub mod scene3d;
-pub use scene3d as build;
 pub mod customize;
 pub mod cut;
 pub mod desk;
@@ -48,7 +45,6 @@ pub mod tiles;
 pub mod uidesign;
 pub mod vector;
 pub mod wavedit;
-pub mod world;
 
 pub fn pen_force(held: Option<f32>, phase: egui::TouchPhase, force: Option<f32>) -> Option<f32> {
     match phase {

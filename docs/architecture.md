@@ -13,7 +13,7 @@ Two layers only.
 - Today's shared engines:
   - IDE: `src/lang/ide`, the one core for editing code (completion, hover, definition, references, rename, format, quick fixes, tokens, checks). Code (`src/modules/code`) and Forge's script editor (`src/modules/engine/script/ide_host.rs`) are two hosts of it; the editor widget is `src/ui/code/widget.rs`.
   - 2D art: `src/ui/canvas2d` (pan, zoom, fit, grids, rulers, guides, marquee, tool and undo traits).
-  - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/modules/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
+  - 3D: `src/gfx/gfx3d` (camera, gizmos, offscreen target), the shared base; the big renderer is `src/gfx/scene3d`. Forge's scene view is Godot on purpose. New behaviour goes in the shared engine, never in a per-module copy. Copies still to move: docs/status/tasks.md (Unify).
 - General rule: merge whatever does the same job into one shared piece; the merge list is below.
 - UI widgets live in `src/ui/theme/` and `src/ui/forge_ui.rs`: use them, never build a new one for the same thing.
 - Split the biggest source files while reworking each module, so a search or a read costs less.

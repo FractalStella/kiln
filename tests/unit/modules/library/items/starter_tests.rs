@@ -2,7 +2,7 @@ use super::*;
 #[test]
 fn untouched_samples_are_hidden_until_changed() {
     let mut shared = crate::tabs::Shared::default();
-    let id = shared.add_texture("checker", 64, 64, crate::tabs::build::starter_checker());
+    let id = shared.add_texture("checker", 64, 64, crate::gfx::scene3d::starter_checker());
     shared.add_texture("brick", 8, 8, vec![9; 256]);
     let items = build_items(&shared, &BuildScene::default(), &HashMap::new(), &[], &[]);
     assert_eq!(apply(&items, &Filter::default()).len(), 1);

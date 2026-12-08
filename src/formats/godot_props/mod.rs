@@ -177,7 +177,7 @@ pub fn link_key(l: &L) -> String {
 }
 fn tex_file(v: &str, shared: &crate::tabs::Shared, files: &mut Vec<(String, Vec<u8>)>) -> Option<String> {
     let t = shared.texture(v.parse().ok()?)?;
-    let p = format!("textures/{}.png", crate::tabs::build::glb::slug(&t.name));
+    let p = format!("textures/{}.png", crate::gfx::scene3d::glb::slug(&t.name));
     if !files.iter().any(|f| f.0 == p) {
         files.push((p.clone(), crate::imgfmt::png(t.w, t.h, &t.rgba, image::ExtendedColorType::Rgba8).unwrap_or_default()));
     }

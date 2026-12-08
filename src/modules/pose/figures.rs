@@ -154,8 +154,8 @@ pub(super) fn weld(m: &Mesh) -> (Vec<Vec3>, Vec<[u32; 3]>, Vec<[u8; 3]>) {
     (v, t, cols)
 }
 
-pub(super) fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared: &crate::tabs::Shared, name: &str) -> Option<Rig> {
-    use crate::tabs::build::import::srgb_enc;
+pub(super) fn rig_from_scene(sc: &crate::gfx::scene3d::model::BuildScene, shared: &crate::tabs::Shared, name: &str) -> Option<Rig> {
+    use crate::gfx::scene3d::import::srgb_enc;
     let skinned: Vec<usize> = (0..sc.objects.len()).filter(|i| sc.objects[*i].visible && sc.objects[*i].valid_skin().is_some()).collect();
     if skinned.is_empty() {
         return None;
@@ -220,7 +220,7 @@ pub(super) fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared:
             }
         }
     }
-    fn bind_of(sc: &crate::tabs::build::model::BuildScene, bind: &mut HashMap<u32, Mat4>, id: u32, depth: u32) -> Mat4 {
+    fn bind_of(sc: &crate::gfx::scene3d::model::BuildScene, bind: &mut HashMap<u32, Mat4>, id: u32, depth: u32) -> Mat4 {
         if let Some(m) = bind.get(&id) {
             return *m;
         }
@@ -248,8 +248,10 @@ pub(super) fn rig_from_scene(sc: &crate::tabs::build::model::BuildScene, shared:
         d
     };
     let mut best: HashMap<(u8, i8), (u32, f32, i32)> = HashMap::new();
-    for o in
-        sc.objects.iter().filter(|o| matches!(o.kind, crate::tabs::build::model::ObjKind::Bone | crate::tabs::build::model::ObjKind::Empty))
+    for o in sc
+        .objects
+        .iter()
+        .filter(|o| matches!(o.kind, crate::gfx::scene3d::model::ObjKind::Bone | crate::gfx::scene3d::model::ObjKind::Empty))
     {
         if let Some(rs) = bone_role(&o.name) {
             let ws = wsum.get(&o.id).copied().unwrap_or(0.0);
@@ -922,9 +924,9 @@ pub(super) fn import_figure(p: &std::path::Path) -> anyhow::Result<(Rig, u64)> {
         }
     }
     let rig = if matches!(src.extension().map(|e| e.to_string_lossy().to_lowercase()).as_deref(), Some("glb" | "gltf" | "vrm")) {
-        let mut sc = crate::tabs::build::model::BuildScene::default();
+        let mut sc = crate::gfx::scene3d::model::BuildScene::default();
         let mut sh = crate::tabs::Shared::default();
-        let r = crate::tabs::build::import::import_file(&mut sc, &mut sh, &src);
+        let r = crate::gfx::scene3d::import::import_file(&mut sc, &mut sh, &src);
         if let Some(t) = &tmp {
             let _ = std::fs::remove_file(t);
         }

@@ -1710,7 +1710,7 @@ impl Tab for Tiles {
                 if png.is_empty() {
                     return None;
                 }
-                let file = format!("{}.png", crate::tabs::build::glb::slug(&set.name));
+                let file = format!("{}.png", crate::gfx::scene3d::glb::slug(&set.name));
                 Some(crate::project::assets::Provided {
                     source: "tiles".into(),
                     kind: crate::project::assets::Kind::Tex,

@@ -193,7 +193,7 @@ impl Library {
         let ag = anim::store_all();
         let anim_ids: Vec<(u32, String)> = ag.iter().map(|(id, g)| (*id, Self::anim_desc(g))).collect();
         self.anims = ag.into_iter().map(|(id, g)| (id, Arc::new(g))).collect();
-        let scene_h = build::scene_handle();
+        let scene_h = crate::gfx::scene3d::scene_handle();
         let scene = scene_h.read();
         let Ok(scene) = scene else { return };
         let sig = signature(cx.shared, scene.sgen, &self.files, provided_gen(), &anim_ids);
@@ -559,7 +559,7 @@ impl Library {
             self.status = "Nothing to export.".into();
             return;
         }
-        let scene_h = build::scene_handle();
+        let scene_h = crate::gfx::scene3d::scene_handle();
         let Ok(scene) = scene_h.read() else { return };
         let mut plan = Plan::new(cx.shared, &scene, &self.anims, opts.clone());
         drop(scene);
@@ -1938,9 +1938,9 @@ impl Tab for Library {
             }
         }
         {
-            let h = build::scene_handle();
+            let h = crate::gfx::scene3d::scene_handle();
             if let Ok(mut sc) = h.write() {
-                use build::emesh::*;
+                use crate::gfx::scene3d::emesh::*;
                 let m = sc.new_material("crate_mat", Some(3));
                 let m2 = sc.new_material("flat_red", None);
                 sc.materials.last_mut().unwrap().color = [0.8, 0.2, 0.15];

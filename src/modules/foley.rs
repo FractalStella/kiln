@@ -803,7 +803,7 @@ impl Tab for Foley {
             .filter_map(|snd| {
                 let clip = self.clips.get(&snd.id)?;
                 let bytes = clip.bytes.clone();
-                let file = format!("{}.{}", crate::tabs::build::glb::slug(&snd.name), snd.ext);
+                let file = format!("{}.{}", crate::gfx::scene3d::glb::slug(&snd.name), snd.ext);
                 let detail = format!("{:.2} s, {}", snd.len, CATEGORIES.get(snd.cat as usize).copied().unwrap_or("Other"));
                 Some(crate::project::assets::Provided {
                     source: "foley".into(),

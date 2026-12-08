@@ -27,7 +27,7 @@ fn thumb_is_cell_sized_and_opaque() {
 }
 #[test]
 fn model_thumb_draws_something() {
-    let m = Arc::new(crate::tabs::build::emesh::make_box(1.0, 1.0, 1.0));
+    let m = Arc::new(crate::gfx::scene3d::emesh::make_box(1.0, 1.0, 1.0));
     let t = thumb_model(&[(m, Mat4::IDENTITY)]);
     let bg = [38u8, 32, 26];
     assert!(t.chunks(4).filter(|p| p[..3] != bg).count() > 500);

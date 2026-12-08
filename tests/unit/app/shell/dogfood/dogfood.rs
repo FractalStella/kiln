@@ -523,7 +523,7 @@ fn dogfood_keeper() {
             let i = r.idx(id);
             provided.extend(r.app.tabs[i].assets());
         }
-        let scene = crate::tabs::build::model::BuildScene::default();
+        let scene = crate::gfx::scene3d::model::BuildScene::default();
         let anims = HashMap::new();
         let list = items::build_items(&r.app.shared, &scene, &HashMap::new(), &[], &provided);
         let mut plan = Plan::new(&r.app.shared, &scene, &anims, ExportOpts::default());
@@ -581,7 +581,7 @@ fn walk_files(d: &Path) -> Vec<String> {
 #[test]
 #[ignore]
 fn dogfood_ember() {
-    use crate::tabs::build::{
+    use crate::gfx::scene3d::{
         glb,
         levelgen::{self, GenKind, GenOpts},
         model::BuildScene,
@@ -796,7 +796,7 @@ fn dogfood_animated_texture_shader_compiles_in_the_engine() {
             }
         }
     }
-    let scene = crate::tabs::build::model::BuildScene::default();
+    let scene = crate::gfx::scene3d::model::BuildScene::default();
     let list = items::build_items(&s, &scene, &ids, &[], &[]);
     let mut plan = Plan::new(&s, &scene, &anims, ExportOpts::shader_only());
     for it in &list {

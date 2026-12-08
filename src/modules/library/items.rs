@@ -1,5 +1,7 @@
+use crate::gfx::scene3d::emesh::EMesh;
+use crate::gfx::scene3d::model::*;
 use crate::project::assets::{Kind, Provided, is_marked_starter};
-use crate::tabs::{Shared, build::emesh::EMesh, build::model::*};
+use crate::tabs::Shared;
 use glam::Mat4;
 use std::{
     collections::{HashMap, HashSet},
@@ -312,9 +314,9 @@ pub fn build_items(
 
 fn is_starter_texture(t: &crate::tabs::SharedTex) -> bool {
     let named = t.name == "checker" || t.name.strip_prefix("checker_").is_some_and(|n| n.parse::<u32>().is_ok());
-    named && t.w == 64 && t.h == 64 && *t.rgba == crate::tabs::build::starter_checker()
+    named && t.w == 64 && t.h == 64 && *t.rgba == crate::gfx::scene3d::starter_checker()
 }
-fn is_starter_box(o: &crate::tabs::build::model::Object, name: &str, at: [f32; 3], half: [f32; 3]) -> bool {
+fn is_starter_box(o: &crate::gfx::scene3d::model::Object, name: &str, at: [f32; 3], half: [f32; 3]) -> bool {
     o.name == name
         && o.parent.is_none()
         && o.pos == at
