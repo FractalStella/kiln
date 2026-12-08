@@ -157,7 +157,7 @@ fn canonical(doc: &Doc) -> CDoc {
                 let id = s.unquoted("id").unwrap_or_default();
                 let ty = s.attr("type").unwrap_or("\"Resource\"").to_string();
                 let props: Props = group_body(&s.body).into_iter().map(|(k, v)| (k, canon_value(&v, &ext_by_id, &sub_by_id))).collect();
-                let hash = crate::util::files::sha256_hex(
+                let hash = crate::util::text::sha256_hex(
                     format!("{ty}\n{}", props.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("\n")).as_bytes(),
                 );
                 sub_by_id.insert(id.clone(), hash.clone());
@@ -413,7 +413,7 @@ pub(crate) fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Re
     for p in &ext_used {
         let want = l.ext_ids.get(p).or_else(|| i.ext_ids.get(p)).or_else(|| b.ext_ids.get(p)).cloned().unwrap_or_default();
         let mut id =
-            if want.is_empty() { format!("{}_{}", ext_id.len() + 1, &crate::util::files::sha256_hex(p.as_bytes())[..5]) } else { want };
+            if want.is_empty() { format!("{}_{}", ext_id.len() + 1, &crate::util::text::sha256_hex(p.as_bytes())[..5]) } else { want };
         let base_id = id.clone();
         let mut n = 2;
         while taken.contains(&id) {

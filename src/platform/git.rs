@@ -572,7 +572,7 @@ fn fetch_mingit(ctx: &egui::Context) -> Result<()> {
             ctx.request_repaint();
         }
     }
-    let got: String = crate::util::files::sha256_hex(&data);
+    let got: String = crate::util::text::sha256_hex(&data);
     if got != MINGIT_SHA256 {
         bail!("The download is damaged (its checksum does not match). Try again.");
     }

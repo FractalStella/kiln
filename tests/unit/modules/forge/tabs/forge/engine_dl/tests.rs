@@ -18,7 +18,7 @@ fn dir(name: &str) -> PathBuf {
     d
 }
 fn hex(data: &[u8]) -> String {
-    crate::util::files::sha256_hex(data)
+    crate::util::text::sha256_hex(data)
 }
 
 #[test]

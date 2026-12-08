@@ -111,7 +111,7 @@ fn safe_name(p: &Path) -> Option<String> {
 
 pub(super) fn install_from_bytes(data: &[u8], dest: &Path, digest: Option<&str>) -> anyhow::Result<()> {
     if let Some(want) = digest {
-        let got: String = crate::util::files::sha256_hex(data);
+        let got: String = crate::util::text::sha256_hex(data);
         if got != want {
             return Err(anyhow::anyhow!("The download is damaged (its checksum does not match). Try again."));
         }

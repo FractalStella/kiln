@@ -47,6 +47,12 @@ pub fn hex_bytes(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// SHA-256 of some bytes as lower-case hex: download checks, and the ids and change checks Forge keeps.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    hex_bytes(&Sha256::digest(bytes))
+}
+
 // The reverse of hex_bytes; None if the text is not hex pairs.
 pub fn unhex_bytes(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) || !text.is_ascii() {
