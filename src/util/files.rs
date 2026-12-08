@@ -57,3 +57,9 @@ pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut std::fs::File) -
     }
     Ok(())
 }
+
+/// SHA-256 of some bytes as lower-case hex: download checks, and the ids and change checks Forge keeps.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}

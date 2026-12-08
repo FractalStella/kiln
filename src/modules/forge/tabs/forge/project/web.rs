@@ -683,7 +683,7 @@ pub(super) fn cache_version(out: &Path) -> String {
             .unwrap_or(0);
         text.push_str(&format!("{n}:{}:{stamp};", meta.map(|m| m.len()).unwrap_or(0)));
     }
-    format!("{:x}", md5::compute(text.as_bytes()))[..10].to_string()
+    crate::util::files::sha256_hex(text.as_bytes())[..10].to_string()
 }
 
 pub(super) fn site_pwa(o: &WebOpts, out: &Path) -> (String, String) {

@@ -116,7 +116,7 @@ pub(super) fn simulate(b: &Value, n: u64, seed: u64) -> Sim {
 }
 
 pub(super) fn text_key(text: &str) -> String {
-    format!("t_{}", &format!("{:x}", md5::compute(text.as_bytes()))[..12])
+    format!("t_{}", &crate::util::files::sha256_hex(text.as_bytes())[..12])
 }
 
 pub(super) fn collect_texts_pub(v: &Value, out: &mut BTreeMap<String, String>) {

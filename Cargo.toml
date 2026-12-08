@@ -23,7 +23,7 @@ accesskit = ["eframe/accesskit"]
 full = ["m-engine", "kiln"]
 # Kiln: every creative module without the game engine (smaller; Kiln Studio is Kiln plus the engine)
 kiln = []
-m-engine = ["dep:gilrs", "dep:md5"]
+m-engine = ["dep:gilrs"]
 # Test and scripting hooks (KILN_* variables, --shot, --probe, --auto-shot). Off in shipped builds.
 dev = []
 
@@ -70,7 +70,6 @@ tiny_http = "0.12"
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
 argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
 getrandom = "0.3"
-md5 = { version = "0.7", optional = true }
 zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
 tempfile = "3"

@@ -7,10 +7,6 @@ The refactor ships as a breaking release. Kiln is in closed beta with no users y
 ## Delete the self-hosted server
 src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (godot/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
 
-## Replace md5 with sha2
-md5 only makes short ids and names in Forge (src/modules/forge/tabs/forge/project/merge.rs, forge/assets/parts.rs, forge/project/web.rs, engine/core/studio.rs). sha2 is already a dependency (download checks) and does the same job, so use it there and drop md5. Existing files keep their ids; only new ones look different.
-Lines to remove when done: Cargo.toml `md5` (and its place in the `m-engine` feature list); docs/dependencies.md the `md5` row.
-
 ## Pin and checksum every download
 Every program Kiln downloads must be one pinned version checked against its SHA256 before use. Not yet: Roslyn language server and the .NET SDK (version only), butler ("latest"), ffmpeg on Windows (BtbN "latest" GPL: switch to one pinned, dated LGPL build; src/platform/ffmpeg.rs WIN_ZIP). steamcmd cannot be pinned (Valve only publishes the latest; it updates itself): note that in the UI or docs.
 Lines to change when done: docs/dependencies.md, the "Checked" column of each row.

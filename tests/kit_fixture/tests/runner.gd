@@ -73,7 +73,7 @@ func _ready() -> void:
 	# --- i18n
 	var I = get_node("/root/KilnI18n")
 	ok("voice stays the same in the default language", I.voice_path("res://voice/hi.ogg") == "res://voice/hi.ogg")
-	ok("i18n key matches md5", I.key_of("hello") == "t_5d41402abc4b")
+	ok("i18n key matches sha256", I.key_of("hello") == "t_2cf24dba5fb0")
 	ok("i18n default passthrough", I.t("Hello there") == "Hello there")
 	I.set_language("es")
 	ok("i18n translates", I.t("Hello there") == "Hola" and I.t("Yes") == "Sí" and I.t("Unknown line") == "Unknown line")
