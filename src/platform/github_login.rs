@@ -184,7 +184,7 @@ pub fn window(ctx: &egui::Context) {
         let busy = state.checking.is_some() || state.starting.is_some();
         if let Some((d, _)) = &state.device {
             ui.label("Type this code on the GitHub page that opened (it is already copied):");
-            ui.label(RichText::new(&d.user_code).monospace().size(22.0).color(theme::EMBER_HI));
+            ui.label(RichText::new(&d.user_code).monospace().size(crate::theme::text::TITLE).color(theme::EMBER_HI));
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label("Waiting for GitHub…");

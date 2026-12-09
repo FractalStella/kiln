@@ -223,7 +223,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
             });
         }
         for line in st.log.iter().rev().take(6) {
-            ui.label(egui::RichText::new(line).size(11.0).color(theme::BONE3));
+            ui.label(egui::RichText::new(line).size(crate::theme::text::SMALL).color(theme::BONE3));
         }
     });
 }

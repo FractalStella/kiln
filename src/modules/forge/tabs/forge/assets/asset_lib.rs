@@ -307,7 +307,7 @@ impl Engine {
                         }
                         ui.label(
                             RichText::new(format!("{} · {} · {} · {}", item.author, item.category, item.license, item.version))
-                                .size(11.0)
+                                .size(crate::theme::text::SMALL)
                                 .color(theme::BONE3),
                         );
                         ui.add_space(4.0);

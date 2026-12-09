@@ -333,7 +333,7 @@ impl Board {
                         pos2(x + day * 0.5, head_y + 18.0),
                         egui::Align2::CENTER_TOP,
                         dd.to_string(),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         if d == today { theme::EMBER_HI } else { theme::BONE3 },
                     );
                 }

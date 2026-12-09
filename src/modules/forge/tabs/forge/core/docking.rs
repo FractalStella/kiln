@@ -769,7 +769,7 @@ impl Engine {
 pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::collections::BTreeMap<String, Layout>) -> Option<String> {
     let mut command: Option<String> = None;
     ui.menu_button("Layout", |ui| {
-        ui.label(egui::RichText::new("Panels").color(theme::BONE3).size(11.0));
+        ui.label(egui::RichText::new("Panels").color(theme::BONE3).size(crate::theme::text::SMALL));
         for dock in Dock::ALL {
             ui.horizontal(|ui| {
                 ui.add_sized([110.0, 18.0], egui::Label::new(dock.title()));
@@ -780,7 +780,10 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
                 }
             });
             ui.horizontal(|ui| {
-                ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new("   side").color(theme::BONE3).size(11.0)));
+                ui.add_sized(
+                    [110.0, 18.0],
+                    egui::Label::new(egui::RichText::new("   side").color(theme::BONE3).size(crate::theme::text::SMALL)),
+                );
                 for side in [Side::Left, Side::Right, Side::Bottom] {
                     if ui.selectable_label(layout.mode(dock) == Mode::Docked && layout.side(dock) == side, side.name()).clicked() {
                         command = Some(format!("{}:side-{}", dock.key(), side.name()));
@@ -789,7 +792,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
             });
         }
         ui.separator();
-        ui.label(egui::RichText::new("Workspaces").color(theme::BONE3).size(11.0));
+        ui.label(egui::RichText::new("Workspaces").color(theme::BONE3).size(crate::theme::text::SMALL));
         for (name, tip) in PRESETS {
             if crate::theme::btn_any(ui, name).on_hover_text(tip).clicked() {
                 command = Some(format!("preset:{name}"));

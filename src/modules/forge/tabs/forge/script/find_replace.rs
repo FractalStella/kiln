@@ -121,7 +121,7 @@ impl Engine {
                         if ui.link(format!("{name}:{}", line + 1)).clicked() {
                             goto = Some((path.clone(), *line));
                         }
-                        ui.label(RichText::new(text.trim()).monospace().size(11.0).color(Color32::from_gray(170)));
+                        ui.label(RichText::new(text.trim()).monospace().size(crate::theme::text::SMALL).color(Color32::from_gray(170)));
                     });
                 }
                 if state.hits.len() > 500 {

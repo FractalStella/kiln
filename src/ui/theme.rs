@@ -32,6 +32,17 @@ use textcheck::*;
 pub use textcheck::{elide, text_fit};
 #[cfg(test)]
 pub use textcheck::{long_text, run_headless, small_text, text_cropped, uncovered};
+/// Text sizes, one per role (docs/design.md). Use these, never a written number.
+pub mod text {
+    /// Secondary details: shortcut keys, hints, metadata.
+    pub const SMALL: f32 = 11.0;
+    /// Most text: buttons, labels, lists.
+    pub const BODY: f32 = 13.0;
+    /// Screen and section titles.
+    pub const TITLE: f32 = 22.0;
+    /// Large headings, rare (the home page).
+    pub const DISPLAY: f32 = 28.0;
+}
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
@@ -80,7 +91,7 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
             ui.painter().circle_stroke(hole.center(), 26.0, Stroke::new(1.2, a(EMBER, 120)));
             glyph(ui.painter(), badge, hole.center(), EMBER_HI);
             ui.add_space(8.0);
-            ui.label(egui::RichText::new(title).size(22.0).color(BONE));
+            ui.label(egui::RichText::new(title).size(text::TITLE).color(BONE));
             if !body.is_empty() {
                 ui.add_space(4.0);
                 ui.label(egui::RichText::new(body).color(BONE2));
@@ -204,9 +215,9 @@ pub fn apply(ctx: &egui::Context) {
 
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(13.0, semibold())),
-        (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(13.0, FontFamily::Name("medium".into()))),
+        (TextStyle::Heading, FontId::new(text::BODY, semibold())),
+        (TextStyle::Body, FontId::new(text::BODY, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(text::BODY, FontFamily::Name("medium".into()))),
         (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
         (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
     ]

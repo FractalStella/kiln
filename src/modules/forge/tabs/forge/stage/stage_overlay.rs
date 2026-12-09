@@ -192,7 +192,7 @@ impl Engine {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.preview, "Camera preview", "A small picture in the corner: the selected camera, or the scene's first camera");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.");
             ui.collapsing("Preview sun", |ui| {
-                ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(11.0).color(theme::BONE3));
+                ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(crate::theme::text::SMALL).color(theme::BONE3));
                 let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
                 let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
                 ui.add(egui::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
@@ -423,7 +423,7 @@ impl Engine {
                     .fixed_pos(at + vec2(8.0, 8.0))
                     .show(ctx, |ui| {
                         egui::Frame::popup(ui.style()).show(ui, |ui| {
-                            ui.label(RichText::new("Nodes under the pointer").size(11.0).color(theme::BONE3));
+                            ui.label(RichText::new("Nodes under the pointer").size(crate::theme::text::SMALL).color(theme::BONE3));
                             for path in &under {
                                 if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
                                     chosen = Some(path.clone());
@@ -459,7 +459,7 @@ impl Engine {
                 area.left_bottom() + vec2(14.0, -32.0),
                 egui::Align2::LEFT_BOTTOM,
                 text,
-                egui::FontId::monospace(11.0),
+                egui::FontId::monospace(crate::theme::text::SMALL),
                 theme::BONE2,
             );
             ctx.request_repaint_after(Duration::from_millis(500));
@@ -471,7 +471,7 @@ impl Engine {
                     area.center_bottom() + vec2(0.0, -44.0),
                     egui::Align2::CENTER_BOTTOM,
                     text,
-                    egui::FontId::proportional(13.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::EMBER_HI,
                 );
                 ctx.request_repaint_after(Duration::from_millis(100));
@@ -482,7 +482,7 @@ impl Engine {
                 area.center_top() + vec2(0.0, 58.0),
                 egui::Align2::CENTER_TOP,
                 format!("Looking through {}", self.xf.nav.look_through),
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::EMBER_HI,
             );
         }
@@ -491,7 +491,7 @@ impl Engine {
             let box_rect: Rect = Rect::from_min_size(area.right_top() + vec2(-128.0, 12.0), vec2(116.0, 26.0));
             let mut snap_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(box_rect));
             snap_ui.horizontal(|ui| {
-                ui.label(RichText::new("grid").size(11.0).color(theme::BONE3));
+                ui.label(RichText::new("grid").size(crate::theme::text::SMALL).color(theme::BONE3));
                 if ui.add(egui::DragValue::new(&mut step).range(0.01..=1000.0).speed(0.5)).changed() {
                     self.xf.step = step;
                 }
@@ -843,7 +843,7 @@ impl Engine {
                                 rect.center(),
                                 egui::Align2::CENTER_CENTER,
                                 label,
-                                egui::FontId::new(11.0, theme::semibold()),
+                                egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
                                 if on { theme::BONE } else { col },
                             );
                             if resp.on_hover_text(tip).clicked() && current >= 0 {

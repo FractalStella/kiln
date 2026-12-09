@@ -137,7 +137,13 @@ impl Rig2d {
             let up = if up.x.is_finite() { up } else { vec2(0.0, -1.0) };
             painter.text(c[0] + up * 4.0, egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(12.0), col);
             if cam.follow.target.is_some() {
-                painter.text(c[3] - up * 4.0, egui::Align2::LEFT_TOP, "follows target", egui::FontId::proportional(11.0), theme::BONE3);
+                painter.text(
+                    c[3] - up * 4.0,
+                    egui::Align2::LEFT_TOP,
+                    "follows target",
+                    egui::FontId::proportional(crate::theme::text::SMALL),
+                    theme::BONE3,
+                );
             }
             let sh = cam.shake_at(self.t, None);
             let _ = sh;
@@ -403,7 +409,7 @@ impl Rig2d {
             return;
         }
         ui.set_min_width(300.0);
-        ui.label(egui::RichText::new("Camera").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {

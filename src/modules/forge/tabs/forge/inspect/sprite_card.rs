@@ -187,7 +187,7 @@ impl Engine {
                 }
                 if let Some(t) = &shown {
                     let s = t.size();
-                    ui.label(RichText::new(format!("{} × {} px", s[0], s[1])).size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new(format!("{} × {} px", s[0], s[1])).size(crate::theme::text::SMALL).color(theme::BONE3));
                 }
             });
             if let (Some(mut h), Some(mut v)) = (across, down) {
@@ -202,7 +202,11 @@ impl Engine {
                     }
                 });
                 if h * v > 1 {
-                    ui.label(RichText::new(format!("Showing frame {} of {}", frame + 1, h * v)).size(11.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new(format!("Showing frame {} of {}", frame + 1, h * v))
+                            .size(crate::theme::text::SMALL)
+                            .color(theme::BONE3),
+                    );
                 }
             }
         });

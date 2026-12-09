@@ -560,7 +560,9 @@ impl Tab for Projects {
             "projects",
             |ui| {
                 if let Some(name) = &scoped {
-                    ui.label(egui::RichText::new(name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                    ui.label(
+                        egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE),
+                    );
                     if theme::quiet_button(ui, "See every project on this computer", "Leave this project's history and list all of them")
                         .clicked()
                     {
@@ -695,7 +697,7 @@ impl Tab for Projects {
                                 rect.min + vec2(12.0, 14.0),
                                 egui::Align2::LEFT_CENTER,
                                 p.name(),
-                                egui::FontId::proportional(13.0),
+                                egui::FontId::proportional(crate::theme::text::BODY),
                                 theme::BONE,
                             );
                             let st = if !p.is_git {
@@ -956,7 +958,7 @@ impl Tab for Projects {
                             pa.circle_filled(pos2(x(r.col), mid), 4.0, lane_col(r.col));
                             let mut tx = rect.left() + gw;
                             for n in &r.refs {
-                                let g = pa.layout_no_wrap(n.clone(), egui::FontId::proportional(11.0), theme::BONE);
+                                let g = pa.layout_no_wrap(n.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::BONE);
                                 let br = Rect::from_min_size(pos2(tx, mid - 9.0), g.size() + vec2(10.0, 4.0));
                                 pa.rect_filled(br, 3.0, theme::EMBER_DIM);
                                 pa.galley(br.min + vec2(5.0, 2.0), g, theme::BONE);
@@ -968,12 +970,21 @@ impl Tab for Projects {
                                 Some(m) => m.name.as_str(),
                                 None => r.author.as_str(),
                             };
-                            let who =
-                                pa.layout_no_wrap(format!("{name} · {} · {}", r.when, r.hash), egui::FontId::monospace(11.0), theme::BONE3);
+                            let who = pa.layout_no_wrap(
+                                format!("{name} · {} · {}", r.when, r.hash),
+                                egui::FontId::monospace(crate::theme::text::SMALL),
+                                theme::BONE3,
+                            );
                             let left = rect.right() - 6.0 - who.size().x;
                             let room = (left - 20.0 - tx).max(30.0);
-                            let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(13.0), room, false);
-                            pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, subject, egui::FontId::proportional(13.0), theme::BONE);
+                            let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(crate::theme::text::BODY), room, false);
+                            pa.text(
+                                pos2(tx, mid),
+                                egui::Align2::LEFT_CENTER,
+                                subject,
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                theme::BONE,
+                            );
                             pa.galley(pos2(left, mid - who.size().y / 2.0), who, theme::BONE3);
                             if let Some(m) = person {
                                 pa.circle_filled(pos2(left - 9.0, mid), 4.5, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
@@ -1119,7 +1130,7 @@ impl Tab for Projects {
                                     });
                                 });
                                 if let Some(b) = built {
-                                    ui.label(egui::RichText::new(b).color(theme::BONE3).size(11.0));
+                                    ui.label(egui::RichText::new(b).color(theme::BONE3).size(crate::theme::text::SMALL));
                                 }
                             });
                         }
@@ -1127,7 +1138,11 @@ impl Tab for Projects {
                         ui.horizontal(|ui| {
                             ui.label("itch.io target");
                             ui.add(egui::TextEdit::singleline(&mut pc.itch).hint_text("user/game").desired_width(200.0));
-                            ui.label(egui::RichText::new("butler downloads itself on first push").color(theme::BONE3).size(11.0));
+                            ui.label(
+                                egui::RichText::new("butler downloads itself on first push")
+                                    .color(theme::BONE3)
+                                    .size(crate::theme::text::SMALL),
+                            );
                         });
                         ui.add_space(10.0);
                         theme::section(ui, "Steam");

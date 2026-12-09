@@ -326,7 +326,7 @@ fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let painter = ui.painter();
     painter.rect_filled(rect, 3.0, if resp.hovered() { theme::INK2 } else { theme::INK3 });
-    let font = FontId::new(13.0, theme::semibold());
+    let font = FontId::new(crate::theme::text::BODY, theme::semibold());
     let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), theme::BONE).size().x;
     let start = rect.center().x - (text_w + 22.0) * 0.5;
     kind_glyphs::paint(painter, pos2(start + 8.0, rect.center().y), glyph, colour);
@@ -357,7 +357,7 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
         rect.left_center() + vec2(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
         if open { "▾" } else { "▸" },
-        FontId::proportional(11.0),
+        FontId::proportional(crate::theme::text::SMALL),
         theme::BONE3,
     );
     painter.rect_filled(
@@ -365,7 +365,13 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
         1.0,
         if open { theme::EMBER_DIM } else { theme::INK3 },
     );
-    painter.text(rect.left_center() + vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, name, FontId::new(13.0, theme::semibold()), theme::BONE);
+    painter.text(
+        rect.left_center() + vec2(22.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        name,
+        FontId::new(crate::theme::text::BODY, theme::semibold()),
+        theme::BONE,
+    );
     if resp.clicked() {
         ui.data_mut(|d| d.insert_temp(id, !open));
     }

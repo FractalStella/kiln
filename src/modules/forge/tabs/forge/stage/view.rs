@@ -586,7 +586,7 @@ impl Engine {
                 resp.rect.right_top() + vec2(-8.0, 6.0),
                 egui::Align2::RIGHT_TOP,
                 format!("{} fps", self.fps.2),
-                egui::FontId::monospace(11.0),
+                egui::FontId::monospace(crate::theme::text::SMALL),
                 theme::BONE3,
             );
         }
@@ -1405,7 +1405,7 @@ impl Engine {
                 resp.rect.center_bottom() + vec2(0.0, -62.0),
                 egui::Align2::CENTER_BOTTOM,
                 "Click where the pivot should be",
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::EMBER_HI,
             );
         }
@@ -1469,7 +1469,7 @@ const SIDE_NAMES: [&str; 4] = ["Perspective", "Top", "Front", "Right"];
 struct SceneTab(usize);
 
 fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> (bool, bool, egui::Response) {
-    let font: egui::FontId = egui::FontId::proportional(13.0);
+    let font: egui::FontId = egui::FontId::proportional(crate::theme::text::BODY);
     let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE);
     let (pad, close_w): (f32, f32) = (10.0, 22.0);
     let clean: &str = text.trim_start_matches("✎ ").trim_end_matches(" •");
@@ -1521,7 +1521,7 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
         close_rect.center(),
         egui::Align2::CENTER_CENTER,
         "×",
-        egui::FontId::proportional(13.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         if close_response.hovered() { theme::EMBER_HI } else { theme::BONE3 },
     );
     let closed: bool = close_response.clicked() || response.middle_clicked();

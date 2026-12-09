@@ -404,7 +404,13 @@ pub fn stamp(p: &Painter, at: Pos2, align: egui::Align2, text: &str, font: egui:
 
 pub fn wordmark(p: &Painter, left_mid: Pos2) {
     theme::kiln_mark(p, left_mid + vec2(14.0, 0.0), 0.95, 0.0);
-    p.text(left_mid + vec2(34.0, 0.0), egui::Align2::LEFT_CENTER, "KILN", egui::FontId::new(22.0, theme::logo_font()), theme::BONE);
+    p.text(
+        left_mid + vec2(34.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        "KILN",
+        egui::FontId::new(crate::theme::text::TITLE, theme::logo_font()),
+        theme::BONE,
+    );
 }
 pub fn tile(p: &Painter, r: Rect, m: &suite::Module, name: bool) {
     glazed_brick(p, r, glaze(m.id), 0.8);

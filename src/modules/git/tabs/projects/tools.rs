@@ -112,7 +112,7 @@ fn split_rows(ui: &mut egui::Ui, patch: &str) {
                 let colour = if changed { colour } else { crate::theme::BONE3 };
                 ui.allocate_ui_with_layout(egui::vec2(half, 14.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_width(half);
-                    let line = RichText::new(text.unwrap_or_default()).monospace().size(11.0).color(colour);
+                    let line = RichText::new(text.unwrap_or_default()).monospace().size(crate::theme::text::SMALL).color(colour);
                     ui.add(egui::Label::new(line).truncate());
                 });
             }
@@ -364,7 +364,7 @@ impl GitTools {
                                 ui.label(badge(f.staged));
                                 ui.label(badge(f.unstaged));
                                 if f.conflicted {
-                                    ui.label(RichText::new("conflict").color(crate::theme::DANGER).size(11.0));
+                                    ui.label(RichText::new("conflict").color(crate::theme::DANGER).size(crate::theme::text::SMALL));
                                 }
                                 if ui.selectable_label(self.diff.as_ref().is_some_and(|d| d.0 == f.path), &f.path).clicked() {
                                     let staged = f.staged.is_some() && f.unstaged.is_none();
@@ -398,7 +398,7 @@ impl GitTools {
                                 } else {
                                     theme::BONE3
                                 };
-                                ui.label(RichText::new(l).monospace().size(11.0).color(c));
+                                ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(c));
                             }
                         });
                     }
@@ -635,7 +635,7 @@ impl GitTools {
                                 {
                                     moved = Some((i, i + 1));
                                 }
-                                ui.label(RichText::new(&step.id[..7]).monospace().size(11.0).color(theme::BONE3));
+                                ui.label(RichText::new(&step.id[..7]).monospace().size(crate::theme::text::SMALL).color(theme::BONE3));
                                 if step.action == history::Action::Rename {
                                     ui.add(egui::TextEdit::singleline(&mut step.message).desired_width(f32::INFINITY));
                                 } else {

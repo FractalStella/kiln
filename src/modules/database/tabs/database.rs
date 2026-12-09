@@ -603,7 +603,7 @@ impl Database {
                         .add(
                             egui::Button::new(
                                 egui::RichText::new(&self.book.sheets[i].name)
-                                    .font(egui::FontId::new(13.0, theme::semibold()))
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                                     .color(if on { theme::BONE } else { theme::BONE2 }),
                             )
                             .selected(on)
@@ -846,7 +846,7 @@ impl Database {
                                 .lock_focus(true)
                                 .hint_text("Value, or a formula such as =SUM(A1:A9) or =B2*1.2")
                                 .desired_width(ui.available_width().max(120.0))
-                                .font(egui::FontId::monospace(13.0)),
+                                .font(egui::FontId::monospace(crate::theme::text::BODY)),
                         );
                         if (out.gained_focus() || out.changed()) && self.edit.is_none() {
                             self.begin(Some(text.clone()), true);
@@ -881,7 +881,7 @@ impl Database {
                     (0..nr).filter(|r| f.is_empty() || (0..nc).any(|c| book.shown(*r, c).to_lowercase().contains(&f))).collect();
                 let (cw, ch, nw) = (126.0, 24.0, 46.0);
                 ui.spacing_mut().item_spacing = vec2(1.0, 1.0);
-                let font = egui::FontId::proportional(13.0);
+                let font = egui::FontId::proportional(crate::theme::text::BODY);
                 let (pressed, down, shift, pointer) =
                     ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.modifiers.shift, i.pointer.interact_pos()));
                 let selection = self.selection();
@@ -994,7 +994,7 @@ impl Database {
                                     rect.left_center() + vec2(6.0, 0.0),
                                     egui::Align2::LEFT_CENTER,
                                     "+  New row",
-                                    egui::FontId::proportional(13.0),
+                                    egui::FontId::proportional(crate::theme::text::BODY),
                                     if resp.hovered() { theme::BONE } else { theme::BONE3 },
                                 );
                                 if resp.clicked() {
@@ -1237,16 +1237,20 @@ impl Database {
                             e.refocus -= 1;
                         }
                     }
-                    let wide = rect
-                        .width()
-                        .max(ui.painter().layout_no_wrap(e.text.clone(), egui::FontId::monospace(13.0), theme::BONE).size().x + 18.0);
+                    let wide = rect.width().max(
+                        ui.painter()
+                            .layout_no_wrap(e.text.clone(), egui::FontId::monospace(crate::theme::text::BODY), theme::BONE)
+                            .size()
+                            .x
+                            + 18.0,
+                    );
                     if ui
                         .put(
                             egui::Rect::from_min_size(rect.min, vec2(wide, rect.height())),
                             egui::TextEdit::singleline(&mut e.text)
                                 .id(id)
                                 .lock_focus(true)
-                                .font(egui::FontId::monospace(13.0))
+                                .font(egui::FontId::monospace(crate::theme::text::BODY))
                                 .background_color(theme::INK0)
                                 .margin(egui::Margin::symmetric(6, 3)),
                         )

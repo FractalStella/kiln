@@ -1319,7 +1319,7 @@ impl Rooms {
                 pos2(r.left() + 26.0, r.center().y),
                 egui::Align2::LEFT_CENTER,
                 &self.meshes[i].name,
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::BONE,
             );
             if resp.drag_started() {
@@ -1494,7 +1494,7 @@ impl Rooms {
             room.center_bottom() + vec2(0.0, 12.0),
             egui::Align2::CENTER_CENTER,
             "open side (the camera looks in from here)",
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             theme::BONE3,
         );
         let resp = ui.interact(rect, ui.scope_id().with("rooms_plan"), egui::Sense::click_and_drag());
@@ -1532,7 +1532,7 @@ impl Rooms {
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0);
             let box_w = (pts[0] - pts[1]).length().max((pts[1] - pts[2]).length());
             if box_w > 46.0 {
-                p.text(ctr, egui::Align2::CENTER_CENTER, &name, egui::FontId::proportional(11.0), crate::hearth::INK);
+                p.text(ctr, egui::Align2::CENTER_CENTER, &name, egui::FontId::proportional(crate::theme::text::SMALL), crate::hearth::INK);
             }
             if let Some(q) = ptr {
                 if inside(from(q), &fp) {
@@ -2017,7 +2017,7 @@ impl Tab for Rooms {
                     q + vec2(14.0, 4.0),
                     egui::Align2::LEFT_CENTER,
                     KINDS[kind as usize].0,
-                    egui::FontId::new(13.0, theme::semibold()),
+                    egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                     theme::EMBER_HI,
                 );
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -2028,7 +2028,7 @@ impl Tab for Rooms {
                         q + vec2(14.0, 4.0),
                         egui::Align2::LEFT_CENTER,
                         &mm.name,
-                        egui::FontId::new(13.0, theme::semibold()),
+                        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                         theme::EMBER_HI,
                     );
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);

@@ -69,7 +69,7 @@ pub fn ruler_h(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Co
             pos2(x + 2.0, strip.top() + 1.0),
             eframe::egui::Align2::LEFT_TOP,
             format!("{}", (i as f32 * step) as i32),
-            eframe::egui::FontId::monospace(11.0),
+            eframe::egui::FontId::monospace(crate::theme::text::SMALL),
             color,
         );
     }
@@ -90,7 +90,7 @@ pub fn ruler_v(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Co
             pos2(strip.left() + 1.0, y + 1.0),
             eframe::egui::Align2::LEFT_TOP,
             format!("{}", (i as f32 * step) as i32),
-            eframe::egui::FontId::monospace(11.0),
+            eframe::egui::FontId::monospace(crate::theme::text::SMALL),
             color,
         );
     }

@@ -99,7 +99,7 @@ impl Engine {
                     tile.center(),
                     egui::Align2::CENTER_CENTER,
                     ext.to_uppercase().chars().take(3).collect::<String>(),
-                    egui::FontId::new(11.0, theme::semibold()),
+                    egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
                     tint,
                 );
             }
@@ -230,7 +230,8 @@ impl Engine {
                 && ui
                     .add_sized(
                         [24.0, 24.0],
-                        egui::Button::new(RichText::new("◆").size(11.0).color(theme::EMBER_HI)).min_size(vec2(24.0, 24.0)),
+                        egui::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::EMBER_HI))
+                            .min_size(vec2(24.0, 24.0)),
                     )
                     .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
                     .clicked()
@@ -442,7 +443,7 @@ impl Engine {
         let mut deeper = self.sub.clone();
         deeper.push(item.n.clone());
         let Some(found) = self.xf.x.inline.get(&key) else {
-            ui.label(RichText::new("Loading…").color(theme::BONE3).size(11.0));
+            ui.label(RichText::new("Loading…").color(theme::BONE3).size(crate::theme::text::SMALL));
             let asked = egui::Id::unique(("inline_asked", &key));
             let now = ui.input(|i| i.time);
             if ui.data(|d| d.get_temp::<f64>(asked)).is_none_or(|at| now - at > 1.0) {
@@ -478,7 +479,7 @@ impl Engine {
             ui.painter().text(band.center(), egui::Align2::CENTER_CENTER, class, egui::FontId::new(12.0, theme::semibold()), theme::BONE2);
         }
         if rows.is_empty() {
-            ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(11.0));
+            ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(crate::theme::text::SMALL));
         }
         let outer_prefix: Option<String> = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::unique("insp_prefix")));
         let mut shown_group = String::new();

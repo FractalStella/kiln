@@ -336,7 +336,10 @@ pub(super) fn ui(
         egui::ScrollArea::vertical().id_salt("flag_hits").max_height(140.0).show(ui, |ui| {
             for (place, t) in hits.iter().take(80) {
                 theme::row(ui, |ui| {
-                    ui.add_sized([200.0, theme::ROW_H], egui::Label::new(RichText::new(place).size(11.0).color(theme::BONE3)).truncate());
+                    ui.add_sized(
+                        [200.0, theme::ROW_H],
+                        egui::Label::new(RichText::new(place).size(crate::theme::text::SMALL).color(theme::BONE3)).truncate(),
+                    );
                     ui.label(RichText::new(t.replace('\n', " ")).size(12.0).color(theme::BONE));
                 });
             }
@@ -347,7 +350,10 @@ pub(super) fn ui(
         for r in rows.iter().filter(|r| q.is_empty() || r.name.to_lowercase().contains(&q)) {
             theme::row(ui, |ui| {
                 ui.add_sized([170.0, theme::ROW_H], egui::Label::new(RichText::new(&r.name).size(12.0).color(theme::BONE)).truncate());
-                ui.add_sized([56.0, theme::ROW_H], egui::Label::new(RichText::new(r.kind).size(11.0).color(theme::BONE3)));
+                ui.add_sized(
+                    [56.0, theme::ROW_H],
+                    egui::Label::new(RichText::new(r.kind).size(crate::theme::text::SMALL).color(theme::BONE3)),
+                );
                 ui.label(RichText::new(format!("set in {}   read in {}", r.sets.len(), r.reads.len())).size(12.0).color(theme::BONE2))
                     .on_hover_text(format!("Set: {}\nRead: {}", r.sets.join(", "), r.reads.join(", ")));
             });

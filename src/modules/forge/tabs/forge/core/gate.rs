@@ -158,9 +158,9 @@ impl Engine {
                     ui.add_space((ui.available_height() * 0.14).clamp(20.0, 120.0));
                     ui.set_max_width(720.0);
                     let title = |ui: &mut egui::Ui, head: &str, about: &str| {
-                        ui.label(RichText::new(head).size(22.0).strong().color(theme::BONE));
+                        ui.label(RichText::new(head).size(crate::theme::text::TITLE).strong().color(theme::BONE));
                         ui.add_space(6.0);
-                        ui.add(egui::Label::new(RichText::new(about).size(13.0).color(theme::BONE2)).wrap());
+                        ui.add(egui::Label::new(RichText::new(about).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
                         ui.add_space(18.0);
                     };
                     if project.is_none() {

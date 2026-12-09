@@ -80,7 +80,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                     pos2(gx + 57.0, y + row.height() * 0.5),
                     egui::Align2::CENTER_CENTER,
                     mark,
-                    FontId::monospace(11.0),
+                    FontId::monospace(crate::theme::text::SMALL),
                     if g.folds.contains(&at) { theme::EMBER_HI } else { theme::BONE3 },
                 );
             }

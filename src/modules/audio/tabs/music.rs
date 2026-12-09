@@ -2114,7 +2114,13 @@ fn piano(ui: &mut egui::Ui, from: i32, to: i32) -> Option<i32> {
     for (m, r, blk) in keys.iter().filter(|k| !k.2).chain(keys.iter().filter(|k| k.2)) {
         p.rect_filled(*r, 1.0, if *blk { Color32::from_rgb(33, 26, 25) } else { Color32::from_rgb(232, 222, 196) });
         if !blk && m % 12 == 0 {
-            p.text(pos2(r.min.x + 3.0, r.max.y - 9.0), Align2::LEFT_CENTER, note_name(*m), FontId::monospace(11.0), Color32::BLACK);
+            p.text(
+                pos2(r.min.x + 3.0, r.max.y - 9.0),
+                Align2::LEFT_CENTER,
+                note_name(*m),
+                FontId::monospace(crate::theme::text::SMALL),
+                Color32::BLACK,
+            );
         }
     }
     hit

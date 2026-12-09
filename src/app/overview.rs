@@ -434,7 +434,9 @@ impl Overview {
             ui.add_space(10.0);
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("OVERVIEW").font(egui::FontId::new(13.0, theme::logo_font())).color(theme::EMBER_HI));
+            ui.label(
+                RichText::new("OVERVIEW").font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font())).color(theme::EMBER_HI),
+            );
             ui.menu_button(RichText::new("Widgets ▾").small(), |ui| {
                 for (id, title) in WIDGETS {
                     let mut on = !hidden.iter().any(|h| h == id);
@@ -626,7 +628,7 @@ impl Overview {
                         } else {
                             format!("{} hours left", left / 3600)
                         })
-                        .size(22.0)
+                        .size(crate::theme::text::TITLE)
                         .color(if left < 86_400 { theme::WARN } else { theme::BONE }),
                     );
                     quiet(ui, title);
@@ -651,7 +653,7 @@ impl Overview {
                             ui.set_min_height(120.0);
                             ui.label(
                                 RichText::new(WIDGETS.iter().find(|w| w.0 == id).map_or("", |w| w.1))
-                                    .font(egui::FontId::new(13.0, theme::semibold()))
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                                     .color(theme::BONE),
                             );
                             ui.add_space(2.0);
@@ -725,7 +727,7 @@ fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui:
         p.rect_filled(rect, 4.0, theme::INK3);
     }
     p.rect_filled(egui::Rect::from_min_size(rect.min + vec2(2.0, 5.0), vec2(3.0, 12.0)), 1.0, tint);
-    let side_font = egui::FontId::proportional(11.0);
+    let side_font = egui::FontId::proportional(crate::theme::text::SMALL);
     let side_text = theme::elide(p, side, &side_font, rect.width() * 0.4, false);
     let side_width = p.layout_no_wrap(side_text.clone(), side_font.clone(), theme::BONE3).size().x;
     theme::text_fit(

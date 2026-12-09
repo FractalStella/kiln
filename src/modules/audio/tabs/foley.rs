@@ -554,7 +554,7 @@ impl Foley {
                     pos2(tx, r.top() + 15.0),
                     egui::Align2::LEFT_CENTER,
                     &s.name,
-                    egui::FontId::new(13.0, theme::semibold()),
+                    egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                     theme::BONE,
                 );
                 clip.text(
@@ -574,7 +574,7 @@ impl Foley {
                         pos2(r.right() - 10.0, r.top() + 15.0),
                         egui::Align2::RIGHT_CENTER,
                         "★".repeat(s.rating as usize),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::GOLD,
                     );
                 }

@@ -108,7 +108,7 @@ impl Projects {
             rect.min + vec2(12.0, 14.0),
             egui::Align2::LEFT_CENTER,
             &repo.full,
-            egui::FontId::proportional(13.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE,
             text_width,
             true,

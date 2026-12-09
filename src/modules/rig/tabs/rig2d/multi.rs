@@ -53,7 +53,13 @@ impl Rig2d {
             p.circle_filled(c, 3.6, super::images::bone_color(*b));
         }
         if more > 0 {
-            p.text(pos2(r.max.x, r.center().y), egui::Align2::RIGHT_CENTER, format!("+{more}"), egui::FontId::proportional(11.0), tint);
+            p.text(
+                pos2(r.max.x, r.center().y),
+                egui::Align2::RIGHT_CENTER,
+                format!("+{more}"),
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                tint,
+            );
         }
         let names: Vec<String> = bones.iter().map(|b| self.bone_name(*b)).collect();
         resp.on_hover_text(format!(

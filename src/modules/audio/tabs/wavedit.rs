@@ -977,7 +977,7 @@ impl WaveEdit {
                     pos2(x + 3.0, rect.top() + 3.0),
                     egui::Align2::LEFT_TOP,
                     if step < 1.0 { format!("{t:.3}") } else { clock(t) },
-                    egui::FontId::proportional(11.0),
+                    egui::FontId::proportional(crate::theme::text::SMALL),
                     theme::BONE3,
                 );
             }

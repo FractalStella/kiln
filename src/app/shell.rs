@@ -1302,7 +1302,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
     theme::heat_lines(ui, ui.max_rect(), 0.8);
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.25);
-        ui.label(egui::RichText::new(format!("{title} hit a problem")).size(22.0).color(theme::BONE));
+        ui.label(egui::RichText::new(format!("{title} hit a problem")).size(crate::theme::text::TITLE).color(theme::BONE));
         ui.add_space(6.0);
         ui.label(egui::RichText::new("Your project was saved for recovery and the other workspaces keep working.").color(theme::BONE2));
         ui.add_space(14.0);
@@ -1355,7 +1355,7 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
         let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover());
         pop_glyph(ui.painter(), r.center(), theme::BONE2);
         ui.add_space(6.0);
-        ui.label(egui::RichText::new(format!("{title} is in its own window")).size(22.0).color(theme::BONE));
+        ui.label(egui::RichText::new(format!("{title} is in its own window")).size(crate::theme::text::TITLE).color(theme::BONE));
         ui.add_space(6.0);
         ui.label(egui::RichText::new("Keep working there; the other modules stay here.").color(theme::BONE2));
         ui.add_space(14.0);

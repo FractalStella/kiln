@@ -131,7 +131,7 @@ impl Engine {
             }
             egui::Grid::new("rpc_table").num_columns(5).striped(true).show(ui, |ui| {
                 for head in ["Node", "Calls in", "Size in", "Calls out", "Size out"] {
-                    ui.label(RichText::new(head).size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new(head).size(crate::theme::text::SMALL).color(theme::BONE3));
                 }
                 ui.end_row();
                 for (path, v) in &self.xf.x.netdbg.rpc {
@@ -170,7 +170,7 @@ impl Engine {
                 for (path, format, kind, size) in self.xf.x.netdbg.memory.iter().take(300) {
                     ui.label(bytes_text(*size));
                     ui.label(kind);
-                    ui.label(RichText::new(format).size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new(format).size(crate::theme::text::SMALL).color(theme::BONE3));
                     ui.label(if path.is_empty() { "(made while running)" } else { path.as_str() });
                     ui.end_row();
                 }
@@ -209,7 +209,7 @@ impl Engine {
                     }
                     ui.label(
                         RichText::new(if left.max(right) <= -100.0 { "silent".to_string() } else { format!("{:.1} dB", left.max(right)) })
-                            .size(11.0)
+                            .size(crate::theme::text::SMALL)
                             .color(theme::BONE3),
                     );
                 });

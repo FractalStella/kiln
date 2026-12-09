@@ -212,7 +212,7 @@ pub fn show(
         p.fit(t.chan.len());
     }
     st.clamp(t);
-    let font = FontId::monospace(13.0);
+    let font = FontId::monospace(crate::theme::text::BODY);
     let cw = ui.painter().layout_no_wrap("0".into(), font.clone(), TEXT).size().x;
     let chw = (cw * 13.0 + 22.0).ceil();
     if let Some((po, _)) = play {
@@ -372,7 +372,7 @@ pub fn show(
                         Color32::from_rgb(53, 42, 40)
                     },
                 );
-                hp.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(11.0), TEXT);
+                hp.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(crate::theme::text::SMALL), TEXT);
                 if rs.clicked() {
                     if is_m {
                         t.chan[c].mute = !t.chan[c].mute

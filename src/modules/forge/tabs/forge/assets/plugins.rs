@@ -145,7 +145,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                             Err(e) => format!("{e:#}"),
                         };
                     }
-                    ui.label(RichText::new(&p.name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                    ui.label(
+                        RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE),
+                    );
                     crate::forge_ui::tip(
                         crate::forge_ui::chip(
                             ui,
@@ -160,13 +162,16 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                         },
                     );
                 });
-                ui.label(RichText::new(format!("addons/{}  v{}", p.id, p.version)).size(11.0).color(theme::BONE3));
+                ui.label(RichText::new(format!("addons/{}  v{}", p.id, p.version)).size(crate::theme::text::SMALL).color(theme::BONE3));
                 if !p.description.is_empty() {
                     ui.add(egui::Label::new(RichText::new(&p.description).size(12.0).color(theme::BONE2)).wrap());
                 }
                 if !p.requires.is_empty() {
                     ui.add(
-                        egui::Label::new(RichText::new(format!("Needs: {}", p.requires.join(", "))).size(11.0).color(theme::BONE3)).wrap(),
+                        egui::Label::new(
+                            RichText::new(format!("Needs: {}", p.requires.join(", "))).size(crate::theme::text::SMALL).color(theme::BONE3),
+                        )
+                        .wrap(),
                     );
                 }
             });

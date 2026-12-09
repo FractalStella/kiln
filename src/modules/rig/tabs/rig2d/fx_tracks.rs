@@ -364,7 +364,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
             pos2(x + 2.0, plot.max.y + 7.0),
             egui::Align2::LEFT_CENTER,
             format!("{t:.1}"),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             theme::BONE3,
         );
         t += st;
@@ -390,7 +390,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
             pos2(rect.min.x + 6.0, plot.min.y + 6.0 + ci as f32 * 13.0),
             egui::Align2::LEFT_CENTER,
             format!("{label} [{lo:.2}..{hi:.2}]"),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             col,
         );
         let mut line = vec![];

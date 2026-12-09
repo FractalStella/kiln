@@ -199,7 +199,12 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
         for out in st.made.clone() {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new("✔ Ready").color(theme::MOSS));
-                ui.add(egui::Label::new(RichText::new(out.display().to_string()).monospace().size(11.0).color(theme::BONE2)).truncate());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(out.display().to_string()).monospace().size(crate::theme::text::SMALL).color(theme::BONE2),
+                    )
+                    .truncate(),
+                );
                 if crate::theme::btn(ui, "Open the folder").clicked() {
                     super::panels::open_path(&out);
                 }
@@ -209,7 +214,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             ui.collapsing("Details", |ui| {
                 egui::ScrollArea::vertical().id_salt("desk_export_log").max_height(150.0).stick_to_bottom(true).show(ui, |ui| {
                     for l in &st.log {
-                        ui.label(RichText::new(l).monospace().size(11.0).color(theme::BONE2));
+                        ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(theme::BONE2));
                     }
                 });
             });

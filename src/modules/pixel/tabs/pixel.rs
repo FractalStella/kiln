@@ -712,7 +712,7 @@ impl Pixel {
                             r.center(),
                             egui::Align2::CENTER_CENTER,
                             (f + 1).to_string(),
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
                             if on { theme::EMBER_HI } else { theme::BONE3 },
                         );
                         if resp.clicked() {
@@ -835,7 +835,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
     );
     resp.on_hover_ui(|ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+            ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE));
             ui.label(egui::RichText::new(key).monospace().color(theme::BONE3));
         });
         ui.label(egui::RichText::new("The right mouse button erases with any tool").small().color(theme::BONE2));

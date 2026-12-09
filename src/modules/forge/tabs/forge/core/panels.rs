@@ -159,7 +159,7 @@ pub(super) fn spin(
     p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::INK3 } else { theme::INK1 });
     let mut x = rect.left() + 6.0;
     if let Some((letter, colour)) = axis {
-        p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(11.0), colour);
+        p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
         x += 12.0;
     }
     let mut number = format!("{:.*}", decimals, value);
@@ -239,7 +239,13 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     p.rect_filled(r, 3.0, fill);
     p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
     let arrow = if open { "▾" } else { "▸" };
-    p.text(r.left_center() + vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, arrow, egui::FontId::proportional(11.0), theme::BONE3);
+    p.text(
+        r.left_center() + vec2(8.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        arrow,
+        egui::FontId::proportional(crate::theme::text::SMALL),
+        theme::BONE3,
+    );
     let text = if name.is_empty() { "<empty>".to_string() } else { name.to_string() };
     let shown = theme::elide(p, &text, &egui::FontId::proportional(12.0), (r.width() - 28.0).max(10.0), false);
     p.text(
@@ -1202,7 +1208,7 @@ impl Engine {
                 wr.center(),
                 egui::Align2::CENTER_CENTER,
                 "▲",
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 Color32::from_rgb(232, 180, 80),
             );
             ui.interact(wr, ui.scope_id().with(("warn", &path)), egui::Sense::hover())
@@ -1236,7 +1242,7 @@ impl Engine {
                 pos2(right, rect.center().y),
                 egui::Align2::RIGHT_CENTER,
                 if held { "◌" } else { "⧉" },
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 if hit.hovered() { theme::EMBER_HI } else { theme::BONE3 },
             );
             if hit.clicked() {
@@ -1274,7 +1280,7 @@ impl Engine {
                 pos2(right, rect.center().y),
                 egui::Align2::RIGHT_CENTER,
                 "▣",
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE2,
             );
             right -= 14.0;
@@ -1297,14 +1303,14 @@ impl Engine {
             }
         } else if path == "." {
             let title: String = format!("{} ({})", if name.trim().is_empty() { "Scene" } else { name.as_str() }, scene_kind(&class));
-            let font = egui::FontId::proportional(13.0);
+            let font = egui::FontId::proportional(crate::theme::text::BODY);
             let shown = theme::elide(ui.painter(), &title, &font, (right - 8.0 - (x + 35.0)).max(30.0), false);
             ui.painter().text(pos2(x + 35.0, rect.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
         } else {
             let shown: String = format!("{}{name}", if n["u"].as_bool() == Some(true) { "%" } else { "" });
             let label_x: f32 = x + 35.0;
             let limit: f32 = (right - 10.0 - label_x).max(30.0);
-            let name_font = egui::FontId::proportional(13.0);
+            let name_font = egui::FontId::proportional(crate::theme::text::BODY);
             let name_text: String = theme::elide(ui.painter(), &shown, &name_font, limit, false);
             let name_w: f32 = ui.painter().layout_no_wrap(name_text.clone(), name_font.clone(), theme::BONE).size().x;
             ui.painter().text(
@@ -1316,7 +1322,7 @@ impl Engine {
             );
             let room: f32 = limit - name_w - 10.0;
             if sel && room > 34.0 {
-                let kind_font = egui::FontId::proportional(11.0);
+                let kind_font = egui::FontId::proportional(crate::theme::text::SMALL);
                 let kind_text: String = theme::elide(ui.painter(), &super::kinds::label(&class), &kind_font, room, false);
                 ui.painter().text(
                     pos2(label_x + name_w + 8.0, rect.center().y),
@@ -1851,7 +1857,7 @@ impl Engine {
                                             edit_text = Some((n.clone(), typed));
                                         }
                                     } else {
-                                        let shown = ui.label(egui::RichText::new(v).monospace().size(11.0));
+                                        let shown = ui.label(egui::RichText::new(v).monospace().size(crate::theme::text::SMALL));
                                         if kind == 1 && shown.on_hover_text("Double-click to change it").double_clicked() {
                                             edit_text = Some((n.clone(), v.clone()));
                                         }
@@ -1922,7 +1928,7 @@ impl Engine {
                             this.remote_row(ui, &rt, 0);
                         } else {
                             for e in &errs {
-                                ui.label(egui::RichText::new(e).monospace().size(11.0).color(crate::theme::DANGER));
+                                ui.label(egui::RichText::new(e).monospace().size(crate::theme::text::SMALL).color(crate::theme::DANGER));
                             }
                         }
                     });
@@ -2025,7 +2031,7 @@ impl Engine {
                             "The game cannot run until the errors in your scripts are fixed.{}",
                             if *count > 0 { "" } else { "" }
                         ))
-                        .size(13.0)
+                        .size(crate::theme::text::BODY)
                         .color(theme::BONE),
                     );
                     ui.add_space(4.0);
@@ -2346,7 +2352,7 @@ impl Engine {
                                     ui.label(
                                         egui::RichText::new(format!("      becomes: {}", super::refs::replace_all_ci(t, q, &repl)))
                                             .monospace()
-                                            .size(11.0)
+                                            .size(crate::theme::text::SMALL)
                                             .color(theme::EMBER_HI),
                                     );
                                 }
@@ -2685,13 +2691,16 @@ fn value_children(
         },
         _ => return,
     };
-    egui::CollapsingHeader::new(egui::RichText::new(format!("{} inside", rows.len())).size(11.0).color(theme::BONE3))
+    egui::CollapsingHeader::new(egui::RichText::new(format!("{} inside", rows.len())).size(crate::theme::text::SMALL).color(theme::BONE3))
         .id_salt(("var_inside", salt, depth))
         .show(ui, |ui| {
             for (name, child) in rows {
                 theme::row(ui, |ui| {
-                    ui.add_sized([110.0, 16.0], egui::Label::new(egui::RichText::new(&name).size(11.0).color(theme::BONE2)).truncate());
-                    ui.label(egui::RichText::new(child.show()).monospace().size(11.0));
+                    ui.add_sized(
+                        [110.0, 16.0],
+                        egui::Label::new(egui::RichText::new(&name).size(crate::theme::text::SMALL).color(theme::BONE2)).truncate(),
+                    );
+                    ui.label(egui::RichText::new(child.show()).monospace().size(crate::theme::text::SMALL));
                     if let Var::Obj(id) = child {
                         if id != 0 && !inside.contains_key(&id) && theme::sbtn(ui, "look inside").clicked() {
                             *look = Some(id);

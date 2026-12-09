@@ -181,7 +181,7 @@ impl Engine {
                                 .color(theme::EMBER_HI),
                         );
                         if !file.is_empty() && !file.contains("::") {
-                            ui.label(RichText::new(file).size(11.0).color(theme::BONE3));
+                            ui.label(RichText::new(file).size(crate::theme::text::SMALL).color(theme::BONE3));
                         }
                         if crate::theme::small(ui, "Save to a file").on_hover_text("Writes res://<name>_library.res").clicked() {
                             let stem: &str = if title.is_empty() { "animation" } else { &title };
@@ -365,7 +365,7 @@ impl Engine {
                 at + vec2(0.0, -12.0),
                 Align2::CENTER_CENTER,
                 point["anim"].as_str().unwrap_or(""),
-                FontId::proportional(11.0),
+                FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE2,
                 90.0,
                 true,
@@ -509,7 +509,7 @@ impl Engine {
                     pos2(at.x + 9.0, y + 8.0),
                     Align2::LEFT_CENTER,
                     input.as_str().unwrap_or("in"),
-                    FontId::proportional(11.0),
+                    FontId::proportional(crate::theme::text::SMALL),
                     theme::BONE2,
                     WIDE - 18.0,
                     false,
@@ -528,7 +528,8 @@ impl Engine {
                 let area: Rect = Rect::from_min_size(pos2(at.x + 6.0, y), vec2(WIDE - 12.0, 16.0));
                 let mut child: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
                 child.menu_button(
-                    RichText::new(if current.is_empty() { "pick animation ▾".to_string() } else { format!("{current} ▾") }).size(11.0),
+                    RichText::new(if current.is_empty() { "pick animation ▾".to_string() } else { format!("{current} ▾") })
+                        .size(crate::theme::text::SMALL),
                     |ui| {
                         for clip in tree["anims"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
                             if crate::theme::btn_any(ui, clip).clicked() {

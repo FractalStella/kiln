@@ -164,8 +164,14 @@ pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
     if sub.is_empty() {
         p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(16.0), GOLD);
     } else {
-        p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(13.0), GOLD);
-        p.text(pos2(rect.center().x, rect.bottom() - 7.0), Align2::CENTER_CENTER, sub, FontId::proportional(11.0), BONE3);
+        p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::BODY), GOLD);
+        p.text(
+            pos2(rect.center().x, rect.bottom() - 7.0),
+            Align2::CENTER_CENTER,
+            sub,
+            FontId::proportional(crate::theme::text::SMALL),
+            BONE3,
+        );
     }
     resp
 }

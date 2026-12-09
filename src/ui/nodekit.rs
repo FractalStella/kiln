@@ -157,7 +157,7 @@ pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rec
             t.left_center() + vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
             &g.name,
-            FontId::proportional(13.0),
+            FontId::proportional(crate::theme::text::BODY),
             crate::theme::BONE,
         );
     }
@@ -362,10 +362,16 @@ pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::R
         p.rect_filled(r, 6.0, crate::theme::INK2);
     }
     p.rect_filled(Rect::from_min_size(r.min + vec2(6.0, 7.0), vec2(4.0, r.height() - 14.0)), 2.0, colour);
-    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(13.0), crate::theme::BONE);
+    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(crate::theme::text::BODY), crate::theme::BONE);
     if !tip.is_empty() {
         let first: String = tip.split(['.', '\n']).next().unwrap_or("").chars().take(48).collect();
-        p.with_clip_rect(r).text(r.min + vec2(18.0, 22.0), Align2::LEFT_TOP, first, FontId::proportional(11.0), crate::theme::BONE3);
+        p.with_clip_rect(r).text(
+            r.min + vec2(18.0, 22.0),
+            Align2::LEFT_TOP,
+            first,
+            FontId::proportional(crate::theme::text::SMALL),
+            crate::theme::BONE3,
+        );
     }
     resp
 }

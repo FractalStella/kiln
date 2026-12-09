@@ -252,7 +252,7 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
         rect.min + vec2(50.0, 22.0),
         egui::Align2::LEFT_CENTER,
         label,
-        egui::FontId::proportional(13.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         if selected { Color32::WHITE } else { vis.text_color() },
     );
     resp

@@ -59,7 +59,13 @@ pub fn lane(
     let snap = |t: f32| ((t * fps.max(1.0)).round() / fps.max(1.0)).clamp(0.0, len.max(0.0));
     p.rect_filled(rect, 0.0, theme::INK2);
     p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::LINE));
-    p.text(pos2(rect.min.x + 6.0, rect.center().y), egui::Align2::LEFT_CENTER, "SOUNDS", egui::FontId::proportional(11.0), theme::BONE3);
+    p.text(
+        pos2(rect.min.x + 6.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        "SOUNDS",
+        egui::FontId::proportional(crate::theme::text::SMALL),
+        theme::BONE3,
+    );
     let names = bank().names();
     let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or("(missing)".to_string(), |n| n.1.clone());
     let mut hits: Vec<(Rect, u32)> = vec![];
@@ -67,7 +73,7 @@ pub fn lane(
         let x = t2x(e.t);
         let nm = name_of(e.sound);
         let c = sound_color(e.sound);
-        let g = p.layout_no_wrap(nm, egui::FontId::proportional(11.0), Color32::from_rgb(22, 17, 16));
+        let g = p.layout_no_wrap(nm, egui::FontId::proportional(crate::theme::text::SMALL), Color32::from_rgb(22, 17, 16));
         let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(g.size().x + 10.0, rect.height() - 8.0));
         p.rect_filled(r, 4.0, c.gamma_multiply(if st.sel == Some(e.id) { 1.0 } else { 0.8 }));
         p.line_segment([pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)], Stroke::new(2.0, c));
@@ -82,7 +88,7 @@ pub fn lane(
             pos2(t2x(0.0) + 8.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             "right-click to add a sound (or drop an audio file on the window)",
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             theme::BONE3.gamma_multiply(0.7),
         );
     }
@@ -400,7 +406,7 @@ impl Editor {
                     r.left_top() + vec2(4.0, 4.0),
                     egui::Align2::LEFT_TOP,
                     format!("{}", k + 1),
-                    egui::FontId::proportional(11.0),
+                    egui::FontId::proportional(crate::theme::text::SMALL),
                     Color32::WHITE,
                 );
             }

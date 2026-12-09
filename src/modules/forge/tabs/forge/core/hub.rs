@@ -628,7 +628,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                         sel.remove(id);
                     }
                 }
-                ui.label(RichText::new(*name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                ui.label(RichText::new(*name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE));
                 tip(
                     chip(ui, st, tone),
                     st,
@@ -660,7 +660,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
             ui.add(egui::Label::new(RichText::new(*desc).color(theme::BONE2).size(12.0)).wrap());
             if !deps.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Needs").size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new("Needs").size(crate::theme::text::SMALL).color(theme::BONE3));
                     for d in deps.iter() {
                         chip(ui, d, Tone::Teal);
                     }
@@ -996,7 +996,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                             }
                         });
                         theme::row(ui, |ui| {
-                            ui.label(RichText::new("only if").color(theme::BONE3).size(11.0));
+                            ui.label(RichText::new("only if").color(theme::BONE3).size(crate::theme::text::SMALL));
                             cond_ui(ui, &mut o["cond"]);
                         });
                         sub_list(ui, o, "commands", files, depth + 1);
@@ -1420,7 +1420,7 @@ impl Engine {
                             };
                             let (name, tip) = super::forge::STATIONS.iter().find(|x| x.0 == other).map(|x| (x.1, x.2)).unwrap_or(("", ""));
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(name).size(22.0).strong().color(theme::BONE));
+                                ui.label(RichText::new(name).size(crate::theme::text::TITLE).strong().color(theme::BONE));
                                 ui.label(RichText::new(tip).size(12.0).color(theme::BONE3));
                             });
                         }
@@ -1830,12 +1830,14 @@ impl Engine {
                                     ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(t).size(12.0)));
                                     ui.add_sized(
                                         [150.0, theme::ROW_H],
-                                        egui::Label::new(RichText::new(tags.join(", ")).color(theme::BONE3).size(11.0)),
+                                        egui::Label::new(
+                                            RichText::new(tags.join(", ")).color(theme::BONE3).size(crate::theme::text::SMALL),
+                                        ),
                                     );
                                     ui.label(
                                         RichText::new(if src.is_empty() { "never unlocked".to_string() } else { src.join(", ") })
                                             .color(if src.is_empty() { crate::theme::WARN } else { theme::BONE2 })
-                                            .size(11.0),
+                                            .size(crate::theme::text::SMALL),
                                     );
                                 });
                             }
@@ -2102,7 +2104,11 @@ impl Engine {
                                             }
                                         }
                                         if tags_all.is_empty() {
-                                            ui.label(RichText::new("No tags yet: add them in Moments.").color(theme::BONE3).size(11.0));
+                                            ui.label(
+                                                RichText::new("No tags yet: add them in Moments.")
+                                                    .color(theme::BONE3)
+                                                    .size(crate::theme::text::SMALL),
+                                            );
                                         }
                                     });
                                     theme::row(ui, |ui| {
@@ -2211,7 +2217,7 @@ impl Engine {
                     }
                     egui::ScrollArea::vertical().id_salt("hub_fire_log").max_height(160.0).stick_to_bottom(true).show(ui, |ui| {
                         for l in &hs.log {
-                            ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") {
+                            ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(if l.starts_with("FAILED") {
                                 crate::theme::DANGER
                             } else {
                                 theme::BONE2

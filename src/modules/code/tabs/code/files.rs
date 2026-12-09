@@ -128,7 +128,7 @@ fn paint_badge(p: &egui::Painter, at: Pos2, label: &str, colour: Color32) {
     let r = Rect::from_min_size(at, vec2(28.0, 15.0));
     p.rect_filled(r, 3.0, colour.gamma_multiply(0.22));
     p.rect_stroke(r, 3.0, Stroke::new(1.0, colour.gamma_multiply(0.55)), egui::StrokeKind::Inside);
-    p.text(r.center(), egui::Align2::CENTER_CENTER, label, FontId::new(11.0, theme::semibold()), colour);
+    p.text(r.center(), egui::Align2::CENTER_CENTER, label, FontId::new(crate::theme::text::SMALL, theme::semibold()), colour);
 }
 
 impl Code {
@@ -254,7 +254,7 @@ impl Code {
                             pos2(x + 5.0, mid),
                             egui::Align2::CENTER_CENTER,
                             if is_open { "▾" } else { "▸" },
-                            FontId::proportional(11.0),
+                            FontId::proportional(crate::theme::text::SMALL),
                             theme::BONE3,
                         );
                         paint_folder(p, pos2(x + 13.0, mid - 7.0), folder_colour(&e.name), is_open);
@@ -277,7 +277,13 @@ impl Code {
                         if e.dir {
                             p.circle_filled(pos2(rect.right() - 8.0, mid), 3.0, col);
                         } else {
-                            p.text(pos2(rect.right() - 8.0, mid), egui::Align2::CENTER_CENTER, m.to_string(), FontId::monospace(11.0), col);
+                            p.text(
+                                pos2(rect.right() - 8.0, mid),
+                                egui::Align2::CENTER_CENTER,
+                                m.to_string(),
+                                FontId::monospace(crate::theme::text::SMALL),
+                                col,
+                            );
                         }
                     }
                     if here && c.reveal {

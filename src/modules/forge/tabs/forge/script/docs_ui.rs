@@ -156,7 +156,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
 
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.add_space(12.0);
-    ui.label(RichText::new(text.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI));
+    ui.label(RichText::new(text.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::EMBER_HI));
     let y = ui.cursor().top();
     ui.painter().line_segment(
         [egui::pos2(ui.max_rect().left(), y), egui::pos2(ui.max_rect().right(), y)],
@@ -176,7 +176,7 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
             *nav = Some(Target::Member(class.name.clone(), m.name.clone()));
         }
         if !m.q.is_empty() {
-            ui.label(RichText::new(&m.q).size(11.0).color(theme::BONE3));
+            ui.label(RichText::new(&m.q).size(crate::theme::text::SMALL).color(theme::BONE3));
         }
         if !brief.is_empty() {
             let first: String = brief.split('\n').next().unwrap_or("").chars().take(110).collect();
@@ -187,7 +187,7 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
 
 fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<&str>, filter: &mut String, nav: &mut Option<Target>) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(&c.name).font(egui::FontId::new(22.0, theme::display())).color(theme::BONE));
+        ui.label(RichText::new(&c.name).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::BONE));
         crate::forge_ui::tip(
             crate::forge_ui::chip(
                 ui,
@@ -332,7 +332,7 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
         if !m.default.is_empty() && m.kind == Kind::Property { ui.label(RichText::new(format!("Default: {}", m.default)).size(12.0).color(theme::BONE3)); }
         ui.add_space(4.0);
         if m.doc.trim().is_empty() { ui.label(RichText::new("No description yet.").size(12.0).color(theme::BONE3)); } else { render(ui, &blocks_for(&m.doc, &owner.name), nav); }
-        if owner.origin == Origin::Kiln && m.line > 0 { ui.label(RichText::new(format!("Defined in {} at line {}", owner.file, m.line + 1)).size(11.0).color(theme::BONE3)); }
+        if owner.origin == Origin::Kiln && m.line > 0 { ui.label(RichText::new(format!("Defined in {} at line {}", owner.file, m.line + 1)).size(crate::theme::text::SMALL).color(theme::BONE3)); }
     });
 }
 
@@ -386,8 +386,8 @@ fn signature_spans(m: &docs::Member) -> Vec<Span> {
 }
 
 fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
-    ui.label(RichText::new(e.group.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI));
-    ui.label(RichText::new(&e.title).font(egui::FontId::new(22.0, theme::display())).color(theme::BONE));
+    ui.label(RichText::new(e.group.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::EMBER_HI));
+    ui.label(RichText::new(&e.title).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::BONE));
     if !e.sig.is_empty() {
         ui.add_space(4.0);
         code_box(ui, &e.sig);
@@ -401,7 +401,7 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     use crate::forge_ui::{self as f, Tone};
-    ui.label(RichText::new("Reference").font(egui::FontId::new(28.0, theme::display())).color(theme::BONE));
+    ui.label(RichText::new("Reference").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::BONE));
     ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(12.0).color(theme::BONE2));
     ui.add_space(10.0);
     let icons: [(&str, &str); 6] = [
@@ -579,7 +579,7 @@ impl Engine {
                         Some(Target::Member(c, m)) => match d.member(&c, &m) { Some((owner, _)) => { let owner = owner.name.clone(); match d.class(&c) { Some(cl) => class_page(ui, d, cl, Some(&m), &mut st.filter, &mut nav), None => { if let Some(o) = d.class(&owner) { class_page(ui, d, o, Some(&m), &mut st.filter, &mut nav); } } } } None => { ui.label(RichText::new(format!("{c}.{m} is not in the reference")).color(theme::BONE3)); if let Some(cl) = d.class(&c) { class_page(ui, d, cl, None, &mut st.filter, &mut nav); } } },
                         Some(Target::Url(u)) => { ui.ctx().open_url(egui::OpenUrl::new_tab(u)); st.cur = None; }
                     }
-                    ui.add_space(14.0); ui.label(RichText::new("Godot class text: Godot Engine documentation, CC BY 3.0 (godotengine.org). Ember, event command and Kiln plugin text: Kiln.").size(11.0).color(theme::BONE3));
+                    ui.add_space(14.0); ui.label(RichText::new("Godot class text: Godot Engine documentation, CC BY 3.0 (godotengine.org). Ember, event command and Kiln plugin text: Kiln.").size(crate::theme::text::SMALL).color(theme::BONE3));
                 });
                 });
             });

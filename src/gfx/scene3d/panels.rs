@@ -2038,7 +2038,7 @@ impl BuildTab {
                 rect.center_bottom() - vec2(0.0, 3.0),
                 egui::Align2::CENTER_BOTTOM,
                 label,
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 crate::theme::BONE2,
             );
         }
@@ -2072,7 +2072,7 @@ impl BuildTab {
 
     fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
-        ui.label(egui::RichText::new("OUTLINER").size(11.0).extra_letter_spacing(1.4).color(crate::theme::BONE3));
+        ui.label(egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::BONE3));
         if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() {
             self.order = (scene.sgen, scene.ordered());
         }

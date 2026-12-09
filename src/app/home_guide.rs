@@ -222,7 +222,8 @@ impl Guide {
 fn path_row(ui: &mut egui::Ui, path: &Path) -> egui::Response {
     let wide = ui.available_width();
     let room = (wide - 28.0).max(60.0);
-    let title = ui.painter().layout(path.title.to_string(), egui::FontId::new(13.0, theme::semibold()), theme::BONE, room);
+    let title =
+        ui.painter().layout(path.title.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::BONE, room);
     let blurb = ui.painter().layout(path.blurb.to_string(), egui::FontId::proportional(12.0), theme::BONE2, room);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(wide, title.size().y + blurb.size().y + 20.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));

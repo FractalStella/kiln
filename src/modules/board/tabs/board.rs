@@ -502,7 +502,9 @@ fn paint_kind(p: &egui::Painter, r: Rect, kind: u8) {
 }
 fn kind_badge(ui: &mut egui::Ui, c: &Card) -> egui::Response {
     if !c.icon.is_empty() {
-        return ui.label(egui::RichText::new(&c.icon).size(13.0)).on_hover_text(KINDS[(c.kind as usize).min(KINDS.len() - 1)].0);
+        return ui
+            .label(egui::RichText::new(&c.icon).size(crate::theme::text::BODY))
+            .on_hover_text(KINDS[(c.kind as usize).min(KINDS.len() - 1)].0);
     }
     let (r, resp) = ui.allocate_exact_size(vec2(15.0, 15.0), egui::Sense::hover());
     paint_kind(ui.painter(), r, c.kind);
@@ -550,7 +552,13 @@ fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
     let ini: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
     let colour = crate::team::load().who(name).map_or(PALETTE[h as usize % PALETTE.len()], |m| m.colour);
     ui.painter().circle_filled(r.center(), 9.0, rgb(colour).gamma_multiply(0.85));
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, ini, egui::FontId::new(11.0, theme::semibold()), Color32::WHITE);
+    ui.painter().text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        ini,
+        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+        Color32::WHITE,
+    );
     resp.on_hover_text(name)
 }
 fn swatches(ui: &mut egui::Ui, cur: &mut [u8; 3]) -> bool {
@@ -671,12 +679,12 @@ fn card_ui(
             });
             ui.label(if done { title.strikethrough() } else { title });
             if blocked && let Some(waits) = roadmap::waits_for(bd, c.id) {
-                ui.label(egui::RichText::new(format!("Waits for {waits}")).size(11.0).color(theme::DANGER));
+                ui.label(egui::RichText::new(format!("Waits for {waits}")).size(crate::theme::text::SMALL).color(theme::DANGER));
             }
             if !done && !c.blocks.is_empty() {
                 ui.label(
                     egui::RichText::new(format!("Blocks {}", c.blocks.iter().map(|x| key(bd, *x)).collect::<Vec<_>>().join(", ")))
-                        .size(11.0)
+                        .size(crate::theme::text::SMALL)
                         .color(theme::BONE3),
                 );
             }
@@ -690,7 +698,7 @@ fn card_ui(
                                 .corner_radius(8.0)
                                 .inner_margin(egui::Margin::symmetric(6, 0))
                                 .show(ui, |ui| {
-                                    ui.label(egui::RichText::new(n).size(11.0).color(rgb(*col)));
+                                    ui.label(egui::RichText::new(n).size(crate::theme::text::SMALL).color(rgb(*col)));
                                 });
                         }
                     }
@@ -743,7 +751,7 @@ fn card_ui(
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     for (t, col, tip) in bits {
-                        ui.label(egui::RichText::new(t).size(11.0).color(col)).on_hover_text(tip);
+                        ui.label(egui::RichText::new(t).size(crate::theme::text::SMALL).color(col)).on_hover_text(tip);
                     }
                     if s.who && !c.who.is_empty() {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1727,7 +1735,7 @@ impl Board {
                                     egui::TextEdit::singleline(&mut col.name)
                                         .desired_width(w - 120.0)
                                         .frame(egui::Frame::NONE)
-                                        .font(egui::FontId::new(13.0, theme::semibold())),
+                                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
                                 );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     ui.menu_button("•••", |ui| {
@@ -1838,7 +1846,7 @@ impl Board {
                             ui.add(
                                 egui::Button::new(
                                     egui::RichText::new(format!("{} {}", if folded { "▸" } else { "▾" }, lane_name(bd, g, lv)))
-                                        .font(egui::FontId::new(13.0, theme::semibold()))
+                                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                                         .color(theme::BONE2),
                                 )
                                 .frame(false),
@@ -1877,7 +1885,7 @@ impl Board {
                                         let (r, _) = ui.allocate_exact_size(vec2(fw - 14.0, 120.0), egui::Sense::hover());
                                         let gal = ui.painter().layout_no_wrap(
                                             col.name.clone(),
-                                            egui::FontId::new(13.0, theme::semibold()),
+                                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                                             theme::BONE2,
                                         );
                                         ui.painter().add(
@@ -2206,7 +2214,7 @@ impl Board {
                                     rr.left_center() + vec2(4.0, 0.0),
                                     egui::Align2::LEFT_CENTER,
                                     format!("+{} more", list.len() - k),
-                                    egui::FontId::proportional(11.0),
+                                    egui::FontId::proportional(crate::theme::text::SMALL),
                                     theme::BONE3,
                                 );
                                 break;
@@ -2344,7 +2352,9 @@ impl Board {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let c = &mut self.doc.boards[b].columns[ci].cards[i];
                     let soft = |t: &str| egui::RichText::new(t).color(theme::BONE2);
-                    let head = |t: &str| egui::RichText::new(t).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
+                    let head = |t: &str| {
+                        egui::RichText::new(t).font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3)
+                    };
                     ui.horizontal(|ui| {
                         kind_badge(ui, c);
                         ui.menu_button(KINDS[(c.kind as usize).min(KINDS.len() - 1)].0, |ui| {
@@ -3056,7 +3066,9 @@ impl Board {
                 }
             });
             ui.separator();
-            ui.label(egui::RichText::new("LABELS").font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+            ui.label(
+                egui::RichText::new("LABELS").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3),
+            );
             for (n, (name, col)) in bd.labels.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
                     let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::click());
@@ -3079,7 +3091,9 @@ impl Board {
                 }
             });
             ui.separator();
-            ui.label(egui::RichText::new("COLUMNS").font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+            ui.label(
+                egui::RichText::new("COLUMNS").font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3),
+            );
             egui::Grid::new("board_cols").num_columns(3).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
                 for col in bd.columns.iter_mut() {
                     ui.add(egui::TextEdit::singleline(&mut col.name).desired_width(140.0));
@@ -3155,11 +3169,11 @@ impl Board {
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 6.0;
                                         if !bd.icon.is_empty() {
-                                            ui.label(egui::RichText::new(&bd.icon).size(13.0));
+                                            ui.label(egui::RichText::new(&bd.icon).size(crate::theme::text::BODY));
                                         }
                                         ui.label(
                                             egui::RichText::new(&bd.name)
-                                                .font(egui::FontId::new(13.0, theme::semibold()))
+                                                .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                                                 .color(if on || side { theme::BONE } else { theme::BONE2 }),
                                         );
                                         let n: usize = bd
@@ -3766,7 +3780,7 @@ impl Tab for Board {
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(format!("{} {}", bd.icon, bd.name))
-                                    .font(egui::FontId::new(13.0, theme::semibold()))
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                                     .color(rgb(bd.color)),
                             );
                             if k == 1 && crate::theme::icon_btn(ui, "close", "").on_hover_text("Close the right side").clicked() {
@@ -3796,7 +3810,7 @@ impl Tab for Board {
             if let Some(c) = self.doc.boards.get(fb).and_then(|bd| card(bd, id)) {
                 let t = if ids.len() > 1 { format!("{} cards", ids.len()) } else { c.title.clone() };
                 let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("board_drag")));
-                let g = p.layout_no_wrap(t, egui::FontId::proportional(13.0), theme::BONE);
+                let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::BONE);
                 let r = Rect::from_min_size(pos + vec2(12.0, 8.0), g.size() + vec2(18.0, 12.0));
                 p.rect_filled(r, 6.0, theme::CARD_SEL);
                 p.rect_stroke(r, 6.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside);

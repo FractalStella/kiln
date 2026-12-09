@@ -758,7 +758,13 @@ impl Animator {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0));
                 painter.rect_filled(r, 5.0, Color32::from_black_alpha(200));
-                painter.text(r.center(), egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE);
+                painter.text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    t,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    Color32::WHITE,
+                );
             }
         }
         let _ = down;
@@ -767,7 +773,7 @@ impl Animator {
     fn outliner(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("OUTLINER").size(11.0).extra_letter_spacing(1.4).color(crate::theme::BONE3));
+            ui.label(egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));
             });
@@ -1357,7 +1363,7 @@ impl Animator {
                         pos2(x + 3.0, rect.top() + 4.0),
                         egui::Align2::LEFT_TOP,
                         format!("{t:.2}s"),
-                        egui::FontId::monospace(11.0),
+                        egui::FontId::monospace(crate::theme::text::SMALL),
                         Color32::from_gray(170),
                     );
                 }
@@ -1383,7 +1389,7 @@ impl Animator {
                         pos2(rect.left() + 8.0, y + RH / 2.0),
                         egui::Align2::LEFT_CENTER,
                         &o.name,
-                        egui::FontId::monospace(11.0),
+                        egui::FontId::monospace(crate::theme::text::SMALL),
                         if sel_objs.contains(id) { Color32::from_rgb(255, 106, 26) } else { Color32::from_rgb(232, 222, 196) },
                     );
                 }
@@ -1392,7 +1398,7 @@ impl Animator {
                         pos2(rect.left() + 22.0, y + RH / 2.0),
                         egui::Align2::LEFT_CENTER,
                         c.label(),
-                        egui::FontId::monospace(11.0),
+                        egui::FontId::monospace(crate::theme::text::SMALL),
                         Color32::from_gray(140),
                     );
                 }
@@ -1432,7 +1438,13 @@ impl Animator {
             }
         }
         painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, Color32::from_rgb(29, 23, 21));
-        painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "TRACKS", egui::FontId::monospace(11.0), Color32::from_gray(120));
+        painter.text(
+            rect.min + vec2(8.0, 6.0),
+            egui::Align2::LEFT_TOP,
+            "TRACKS",
+            egui::FontId::monospace(crate::theme::text::SMALL),
+            Color32::from_gray(120),
+        );
         let px = t2x(self.time);
         if px >= rect.left() + LW - 1.0 && px <= rect.right() {
             painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75)));
@@ -1441,7 +1453,7 @@ impl Animator {
                 pos2(px, rect.top() + 8.0),
                 egui::Align2::CENTER_CENTER,
                 format!("{:.2}", self.time),
-                egui::FontId::monospace(11.0),
+                egui::FontId::monospace(crate::theme::text::SMALL),
                 Color32::BLACK,
             );
         }
@@ -1497,7 +1509,7 @@ impl Animator {
                     pos2(end_x - 8.0, rect.top() + TOP + 4.0),
                     egui::Align2::RIGHT_TOP,
                     format!("ends at {:.2} s", a.length),
-                    egui::FontId::monospace(11.0),
+                    egui::FontId::monospace(crate::theme::text::SMALL),
                     Color32::WHITE,
                 );
             }

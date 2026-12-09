@@ -312,7 +312,7 @@ impl Engine {
         if hidden > 0 {
             ui.horizontal(|ui| {
                 let words = format!("{hidden} known engine message{} hidden", if hidden == 1 { "" } else { "s" });
-                ui.label(egui::RichText::new(words).size(11.0).color(theme::BONE3));
+                ui.label(egui::RichText::new(words).size(crate::theme::text::SMALL).color(theme::BONE3));
                 if ui.small_button("Show").on_hover_text("Also in Settings > Editor").clicked() {
                     self.xf.x.ep.prefs.show_known_godot_messages = true;
                 }
@@ -363,7 +363,7 @@ impl Engine {
                             egui::pos2(rect.left() + 8.0, rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             time,
-                            egui::FontId::monospace(11.0),
+                            egui::FontId::monospace(crate::theme::text::SMALL),
                             theme::BONE3,
                         );
                         level_mark(painter, level, egui::pos2(rect.left() + 66.0, rect.center().y));

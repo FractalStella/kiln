@@ -804,7 +804,7 @@ fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Respon
             pos2(xx, rect.bottom()),
             if db == 0.0 { Align2::RIGHT_BOTTOM } else { Align2::CENTER_BOTTOM },
             format!("{db:.0}"),
-            FontId::monospace(11.0),
+            FontId::monospace(crate::theme::text::SMALL),
             BONE3,
         );
     }
@@ -1126,7 +1126,7 @@ impl Studio {
                         r.left_center() + vec2(14.0, 0.0),
                         Align2::CENTER_CENTER,
                         num,
-                        FontId::monospace(11.0),
+                        FontId::monospace(crate::theme::text::SMALL),
                         if l.takes.is_empty() { BONE3 } else { MOSS },
                     );
                     let clip = p.with_clip_rect(r.shrink2(vec2(6.0, 2.0)));
@@ -1134,7 +1134,7 @@ impl Studio {
                         r.left_top() + vec2(30.0, 12.0),
                         Align2::LEFT_CENTER,
                         if l.who.is_empty() { "—".to_string() } else { l.who.clone() },
-                        FontId::new(11.0, crate::theme::semibold()),
+                        FontId::new(crate::theme::text::SMALL, crate::theme::semibold()),
                         GOLD,
                     );
                     if l.takes.len() > 1 {
@@ -1142,11 +1142,11 @@ impl Studio {
                             r.right_top() + vec2(-8.0, 12.0),
                             Align2::RIGHT_CENTER,
                             format!("{} takes", l.takes.len()),
-                            FontId::proportional(11.0),
+                            FontId::proportional(crate::theme::text::SMALL),
                             BONE3,
                         );
                     }
-                    let mut job = egui::text::LayoutJob::simple_singleline(t, FontId::proportional(13.0), BONE);
+                    let mut job = egui::text::LayoutJob::simple_singleline(t, FontId::proportional(crate::theme::text::BODY), BONE);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 40.0);
                     let g = ui.painter().layout_job(job);
                     clip.galley(r.left_top() + vec2(30.0, 28.0 - g.size().y / 2.0), g, BONE);
@@ -1293,7 +1293,7 @@ impl Studio {
             {
                 self.play_toggle();
             }
-            ui.label(RichText::new("Takes").size(13.0).strong().color(BONE));
+            ui.label(RichText::new("Takes").size(crate::theme::text::BODY).strong().color(BONE));
             let mut star = None;
             for (k, t) in takes.iter().enumerate() {
                 let (st, name) = bank().get(*t).map_or((false, String::new()), |s| (s.star, s.name.clone()));
@@ -1355,7 +1355,7 @@ impl Studio {
                     Stroke::new(1.0, if hi > 0.99 || lo < -0.99 { DANGER } else { DANGER.gamma_multiply(0.7) }),
                 );
             }
-            p.text(rect.left_top() + vec2(8.0, 6.0), Align2::LEFT_TOP, "RECORDING", FontId::proportional(13.0), DANGER);
+            p.text(rect.left_top() + vec2(8.0, 6.0), Align2::LEFT_TOP, "RECORDING", FontId::proportional(crate::theme::text::BODY), DANGER);
             ui.ctx().request_repaint();
             return;
         }
@@ -1366,7 +1366,7 @@ impl Studio {
                 rect.center(),
                 Align2::CENTER_CENTER,
                 "Drag on the waveform to make a clip.",
-                FontId::proportional(13.0),
+                FontId::proportional(crate::theme::text::BODY),
                 BONE3,
             );
             return;

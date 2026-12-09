@@ -177,7 +177,11 @@ impl Brushes {
     fn draw_pad(&mut self, ui: &mut egui::Ui, b: &Brush, scale: f32) {
         let app = APPS[self.pad.app.min(APPS.len() - 1)].0;
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("Try it yourself").font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+            ui.label(
+                egui::RichText::new("Try it yourself")
+                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                    .color(theme::BONE),
+            );
             for (k, (_, name)) in APPS.iter().enumerate() {
                 if ui.selectable_label(self.pad.app == k, *name).on_hover_text("Paint the way this app would").clicked() {
                     self.pad.app = k;
@@ -263,7 +267,7 @@ impl Brushes {
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 "Draw here with the mouse or a pen",
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 Color32::from_rgb(140, 128, 120),
             );
         }
@@ -953,7 +957,7 @@ impl Tab for Brushes {
                                 pos2(r.left() + 8.0, r.center().y),
                                 egui::Align2::LEFT_CENTER,
                                 *sec,
-                                egui::FontId::proportional(13.0),
+                                egui::FontId::proportional(crate::theme::text::BODY),
                                 if n == 0 {
                                     theme::BONE3.gamma_multiply(0.6)
                                 } else if sel {
@@ -1106,11 +1110,11 @@ impl Tab for Brushes {
                         }
                         let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
                         badge(ui.painter(), app, r, self.show_apps[k]);
-                        ui.label(egui::RichText::new(name).font(egui::FontId::new(13.0, theme::semibold())).color(if self.show_apps[k] {
-                            theme::BONE
-                        } else {
-                            theme::BONE3
-                        }));
+                        ui.label(
+                            egui::RichText::new(name)
+                                .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                                .color(if self.show_apps[k] { theme::BONE } else { theme::BONE3 }),
+                        );
                         if ignored > 0 {
                             ui.label(
                                 egui::RichText::new(format!("· {ignored} of your changes don't exist here")).small().color(theme::WARN),
@@ -1143,7 +1147,7 @@ impl Tab for Brushes {
                             pos2(r.left() + 6.0, r.top() + r.height() * y),
                             egui::Align2::LEFT_TOP,
                             t,
-                            egui::FontId::new(11.0, theme::medium()),
+                            egui::FontId::new(crate::theme::text::SMALL, theme::medium()),
                             Color32::from_rgba_unmultiplied(120, 110, 104, 200),
                         );
                     };

@@ -55,12 +55,12 @@ fn chip(ui: &mut egui::Ui, text: &str, warn: bool) {
         .corner_radius(6.0)
         .inner_margin(egui::Margin::symmetric(8, 3))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).monospace().size(11.0).color(if warn { WARN } else { theme::BONE2 }));
+            ui.label(RichText::new(text).monospace().size(crate::theme::text::SMALL).color(if warn { WARN } else { theme::BONE2 }));
         });
 }
 
 fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text.to_uppercase()).size(11.0).color(theme::BONE3));
+    ui.label(RichText::new(text.to_uppercase()).size(crate::theme::text::SMALL).color(theme::BONE3));
 }
 
 fn card(ui: &mut egui::Ui, title: &str, value: &str, body: impl FnOnce(&mut egui::Ui)) {
@@ -72,7 +72,7 @@ fn card(ui: &mut egui::Ui, title: &str, value: &str, body: impl FnOnce(&mut egui
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new(title).size(13.0).color(theme::BONE));
+                ui.label(RichText::new(title).size(crate::theme::text::BODY).color(theme::BONE));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(RichText::new(value).monospace().size(12.0).color(theme::BONE3));
                 });
@@ -182,10 +182,14 @@ impl Engine {
                     let beside: f32 = (ui.available_width() - 380.0).max(220.0).min(ui.available_width());
                     ui.vertical(|ui| {
                         ui.set_max_width(beside);
-                        ui.add(egui::Label::new(RichText::new(&name).size(28.0).strong().color(theme::BONE)).truncate());
                         ui.add(
-                            egui::Label::new(RichText::new(project.to_string_lossy()).monospace().size(11.0).color(theme::BONE3))
-                                .truncate(),
+                            egui::Label::new(RichText::new(&name).size(crate::theme::text::DISPLAY).strong().color(theme::BONE)).truncate(),
+                        );
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(project.to_string_lossy()).monospace().size(crate::theme::text::SMALL).color(theme::BONE3),
+                            )
+                            .truncate(),
                         );
                         ui.add_space(4.0);
                         ui.horizontal_wrapped(|ui| {
@@ -210,7 +214,7 @@ impl Engine {
                         if ui
                             .add_enabled(
                                 engine_ready,
-                                egui::Button::new(RichText::new("▶  Play").size(13.0).strong().color(Color32::WHITE))
+                                egui::Button::new(RichText::new("▶  Play").size(crate::theme::text::BODY).strong().color(Color32::WHITE))
                                     .fill(theme::PLAY_FILL)
                                     .min_size(vec2(110.0, 36.0))
                                     .corner_radius(8.0),
@@ -224,7 +228,7 @@ impl Engine {
                         if ui
                             .add_sized(
                                 [90.0, 36.0],
-                                egui::Button::new(RichText::new("Export...").size(13.0))
+                                egui::Button::new(RichText::new("Export...").size(crate::theme::text::BODY))
                                     .wrap_mode(egui::TextWrapMode::Extend)
                                     .min_size(vec2(90.0, 36.0))
                                     .corner_radius(8.0),
@@ -237,7 +241,7 @@ impl Engine {
                         if ui
                             .add_sized(
                                 [120.0, 36.0],
-                                egui::Button::new(RichText::new("Games").size(13.0))
+                                egui::Button::new(RichText::new("Games").size(crate::theme::text::BODY))
                                     .wrap_mode(egui::TextWrapMode::Extend)
                                     .min_size(vec2(120.0, 36.0))
                                     .corner_radius(8.0),
@@ -318,7 +322,7 @@ impl Engine {
                                     let relative: String = res_path(&project, latest);
                                     let edited: u64 =
                                         std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
-                                    ui.label(RichText::new("CONTINUE").size(11.0).color(theme::EMBER_HI));
+                                    ui.label(RichText::new("CONTINUE").size(crate::theme::text::SMALL).color(theme::EMBER_HI));
                                     ui.label(RichText::new(relative.trim_start_matches("res://")).size(16.0).strong().color(theme::BONE));
                                     ui.label(RichText::new(format!("Edited {}", forge::ago(now, edited))).size(12.0).color(theme::BONE3));
                                     ui.add_space(8.0);
@@ -326,7 +330,7 @@ impl Engine {
                                         open_scene = Some(relative);
                                     }
                                 } else {
-                                    ui.label(RichText::new("START HERE").size(11.0).color(theme::EMBER_HI));
+                                    ui.label(RichText::new("START HERE").size(crate::theme::text::SMALL).color(theme::EMBER_HI));
                                     ui.label(RichText::new("Make your first scene").size(16.0).strong().color(theme::BONE));
                                     ui.add_space(8.0);
                                     if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() {
@@ -366,7 +370,7 @@ impl Engine {
                                 rect.left_center() + vec2(10.0, -8.0),
                                 Align2::LEFT_CENTER,
                                 &stem,
-                                FontId::proportional(13.0),
+                                FontId::proportional(crate::theme::text::BODY),
                                 theme::BONE,
                             );
                             if main.as_deref() == Some(relative.as_str()) {
@@ -374,7 +378,7 @@ impl Engine {
                                     rect.left_center() + vec2(14.0 + stem.chars().count() as f32 * 7.6, -8.0),
                                     Align2::LEFT_CENTER,
                                     "main",
-                                    FontId::proportional(11.0),
+                                    FontId::proportional(crate::theme::text::SMALL),
                                     theme::EMBER_HI,
                                 );
                             }
@@ -382,7 +386,7 @@ impl Engine {
                                 rect.left_center() + vec2(10.0, 11.0),
                                 Align2::LEFT_CENTER,
                                 relative.trim_start_matches("res://"),
-                                FontId::monospace(11.0),
+                                FontId::monospace(crate::theme::text::SMALL),
                                 theme::BONE3,
                             );
                             let edited: u64 = std::fs::metadata(scene).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
@@ -420,7 +424,7 @@ impl Engine {
                                 rect.left_center() + vec2(10.0, -8.0),
                                 Align2::LEFT_CENTER,
                                 &file,
-                                FontId::proportional(13.0),
+                                FontId::proportional(crate::theme::text::BODY),
                                 theme::BONE,
                             );
                             let bad: usize = self.project_diags.iter().filter(|(path, _)| path == script).count();
@@ -429,7 +433,7 @@ impl Engine {
                                     rect.left_center() + vec2(14.0 + file.chars().count() as f32 * 7.6, -8.0),
                                     Align2::LEFT_CENTER,
                                     format!("{bad} problem{}", if bad == 1 { "" } else { "s" }),
-                                    FontId::proportional(11.0),
+                                    FontId::proportional(crate::theme::text::SMALL),
                                     WARN,
                                 );
                             }
@@ -437,7 +441,7 @@ impl Engine {
                                 rect.left_center() + vec2(10.0, 11.0),
                                 Align2::LEFT_CENTER,
                                 relative.trim_start_matches("res://"),
-                                FontId::monospace(11.0),
+                                FontId::monospace(crate::theme::text::SMALL),
                                 theme::BONE3,
                             );
                             painter.text(
@@ -487,11 +491,11 @@ impl Engine {
                                     rows.sort_by_key(|(_, d)| d.warn);
                                     for (path, d) in rows.into_iter().take(6) {
                                         ui.horizontal(|ui| {
-                                            ui.label(RichText::new(if d.warn { "▲" } else { "●" }).size(11.0).color(if d.warn {
-                                                WARN
-                                            } else {
-                                                crate::theme::DANGER
-                                            }));
+                                            ui.label(
+                                                RichText::new(if d.warn { "▲" } else { "●" })
+                                                    .size(crate::theme::text::SMALL)
+                                                    .color(if d.warn { WARN } else { crate::theme::DANGER }),
+                                            );
                                             let name: String =
                                                 path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                                             let text: String = format!("{name}:{}  {}", d.line + 1, d.display());
@@ -515,7 +519,7 @@ impl Engine {
                                     if self.project_diags.len() > 6 {
                                         ui.label(
                                             RichText::new(format!("and {} more in the Problems panel", self.project_diags.len() - 6))
-                                                .size(11.0)
+                                                .size(crate::theme::text::SMALL)
                                                 .color(theme::BONE3),
                                         );
                                     }
@@ -546,7 +550,7 @@ impl Engine {
                                                 let target: Station =
                                                     if forge::is_content(*station) && !content_on { Station::Systems } else { *station };
                                                 ui.horizontal(|ui| {
-                                                    ui.label(RichText::new("●").color(theme::EMBER).size(11.0));
+                                                    ui.label(RichText::new("●").color(theme::EMBER).size(crate::theme::text::SMALL));
                                                     if ui
                                                         .add(
                                                             egui::Label::new(RichText::new(rel).size(12.0).color(theme::BONE))
@@ -556,13 +560,17 @@ impl Engine {
                                                     {
                                                         go = Some(target);
                                                     }
-                                                    ui.label(RichText::new(forge::ago(now, *changed)).size(11.0).color(theme::BONE3));
+                                                    ui.label(
+                                                        RichText::new(forge::ago(now, *changed))
+                                                            .size(crate::theme::text::SMALL)
+                                                            .color(theme::BONE3),
+                                                    );
                                                 });
                                             }
                                             if heat.hot.len() > 12 {
                                                 ui.label(
                                                     RichText::new(format!("and {} more", heat.hot.len() - 12))
-                                                        .size(11.0)
+                                                        .size(crate::theme::text::SMALL)
                                                         .color(theme::BONE3),
                                                 );
                                             }

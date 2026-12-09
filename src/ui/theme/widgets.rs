@@ -36,7 +36,7 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
     glyph(p, id, rect.center() - vec2(0.0, 0.5), col);
     resp.on_hover_ui(|ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(FontId::new(13.0, semibold())).color(BONE));
+            ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(BONE));
             if !shortcut.is_empty() {
                 ui.label(egui::RichText::new(shortcut).monospace().color(BONE3));
             }
@@ -48,7 +48,7 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
 }
 
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(13.0, semibold()), BONE);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), BONE);
     let w = 35.0 + gal.size().x;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
@@ -78,7 +78,7 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
         pos2(rect.min.x + 28.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         text,
-        FontId::new(13.0, semibold()),
+        FontId::new(crate::theme::text::BODY, semibold()),
         if selected { BONE } else { col },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
@@ -386,7 +386,7 @@ pub fn infer_glyph(text: &str) -> &'static str {
 pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
     let glyph_id = if glyph_id.is_empty() { infer_glyph(text) } else { glyph_id };
     let shown: &str = if glyph_id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
-    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(13.0, semibold()), Color32::WHITE);
+    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(crate::theme::text::BODY, semibold()), Color32::WHITE);
     let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
@@ -474,8 +474,8 @@ pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &st
 
 /// An entry of the editor's right-click menu: icon, label and the shortcut on the right. Greyed when it does not apply.
 pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, enabled: bool) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(13.0), BONE);
-    let keys_gal = ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(11.0), BONE3);
+    let gal = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(crate::theme::text::BODY), BONE);
+    let keys_gal = ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(crate::theme::text::SMALL), BONE3);
     let content = 30.0 + gal.size().x + if keys.is_empty() { 0.0 } else { 28.0 + keys_gal.size().x } + 10.0;
     let (rect, resp) =
         ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
@@ -524,7 +524,7 @@ pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response
 
 /// An on/off choice drawn as an outlined chip: off is quiet, on is tinted with a tick. Filled orange stays for the one main action of a screen.
 pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), if *on { BONE } else { BONE2 });
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), if *on { BONE } else { BONE2 });
     let pad = ui.spacing().button_padding;
     let size = vec2(gal.size().x + 30.0 + pad.x, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -564,7 +564,7 @@ pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Re
 pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     let ink = if destroys(text) { DANGER } else { BONE };
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), ink);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), ink);
     let content = gal.size().x + 40.0;
     // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
     let (rect, resp) = ui.allocate_exact_size(vec2(content, 24.0), egui::Sense::click());
@@ -613,7 +613,7 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
 
 /// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene.
 pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(13.0), BONE);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), BONE);
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     let p = ui.painter();
@@ -622,7 +622,7 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
     }
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, BONE);
-    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(13.0), BONE3);
+    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(crate::theme::text::BODY), BONE3);
     egui::containers::menu::SubMenu::new().show(ui, &resp, add);
     resp
 }
@@ -651,7 +651,7 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
         return if tip.is_empty() { r } else { r.on_hover_text(tip) };
     }
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
-    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::proportional(13.0), ink);
+    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::proportional(crate::theme::text::BODY), ink);
     let (rect, r) = ui.allocate_exact_size(vec2(gal.size().x + 34.0, 28.0), egui::Sense::click());
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let p = ui.painter();
@@ -875,12 +875,17 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
         ui.painter().rect_filled(notch, 1.5, accent());
-        ui.add(egui::Label::new(egui::RichText::new(title.to_uppercase()).size(11.0).extra_letter_spacing(1.4).color(BONE2)).truncate());
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(title.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(BONE2),
+            )
+            .truncate(),
+        );
         return;
     }
     ui.add_space(10.0);
     let w = ui.available_width();
-    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(11.0, semibold()), BONE2);
+    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(crate::theme::text::SMALL, semibold()), BONE2);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 7.0, INK2);
@@ -892,11 +897,17 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);
     let shown = if galley.size().x > max_w {
-        elide(p, &title.to_uppercase(), &FontId::new(11.0, semibold()), max_w, false)
+        elide(p, &title.to_uppercase(), &FontId::new(crate::theme::text::SMALL, semibold()), max_w, false)
     } else {
         title.to_uppercase()
     };
-    p.text(rect.left_center() + vec2(18.0, 0.0), egui::Align2::LEFT_CENTER, shown, FontId::new(11.0, semibold()), BONE2);
+    p.text(
+        rect.left_center() + vec2(18.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        shown,
+        FontId::new(crate::theme::text::SMALL, semibold()),
+        BONE2,
+    );
     ui.add_space(4.0);
 }
 

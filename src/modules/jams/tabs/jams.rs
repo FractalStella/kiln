@@ -302,7 +302,7 @@ fn elide(ui: &egui::Ui, t: &str, font: &egui::FontId, w: f32) -> String {
     cs[..lo].iter().collect::<String>().trim_end().to_string() + "…"
 }
 fn pill(ui: &mut egui::Ui, text: &str, c: Color32, tip: &str) {
-    let font = egui::FontId::proportional(11.0);
+    let font = egui::FontId::proportional(crate::theme::text::SMALL);
     let t = elide(ui, text, &font, ui.max_rect().width() - 16.0);
     let g = ui.painter().layout_no_wrap(t.clone(), font, c);
     let (r, resp) = ui.allocate_exact_size(g.size() + vec2(14.0, 6.0), egui::Sense::hover());
@@ -941,7 +941,7 @@ impl Jams {
                     pos2(xx + 3.0, r.min.y + 4.0),
                     egui::Align2::LEFT_TOP,
                     format!("{dd}/{m}"),
-                    egui::FontId::proportional(11.0),
+                    egui::FontId::proportional(crate::theme::text::SMALL),
                     theme::BONE3,
                 );
             }
@@ -1001,7 +1001,13 @@ impl Jams {
         }
         let nx = x(t);
         p.line_segment([pos2(nx, r.min.y + 14.0), pos2(nx, r.max.y)], Stroke::new(2.0, theme::EMBER));
-        p.text(pos2(nx, r.max.y - 1.0), egui::Align2::CENTER_BOTTOM, "now", egui::FontId::proportional(11.0), theme::EMBER_HI);
+        p.text(
+            pos2(nx, r.max.y - 1.0),
+            egui::Align2::CENTER_BOTTOM,
+            "now",
+            egui::FontId::proportional(crate::theme::text::SMALL),
+            theme::EMBER_HI,
+        );
         if let Some(id) = pick {
             self.sel = Some(id);
         }
@@ -1055,14 +1061,18 @@ impl Jams {
                             );
                         }
                         let st = STATUS[j.status as usize % 7];
-                        let g = p.layout_no_wrap(st.to_string(), egui::FontId::new(11.0, theme::semibold()), Color32::WHITE);
+                        let g = p.layout_no_wrap(
+                            st.to_string(),
+                            egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                            Color32::WHITE,
+                        );
                         let rr = Rect::from_min_size(br.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0));
                         p.rect_filled(rr, 5.0, rgb(STATUS_COL[j.status as usize % 7]));
                         p.galley(rr.min + vec2(6.0, 3.0), g, Color32::WHITE);
                         if j.priority >= 3 {
                             let g = p.layout_no_wrap(
                                 PRIORITY[j.priority as usize].to_uppercase(),
-                                egui::FontId::new(11.0, theme::semibold()),
+                                egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
                                 Color32::WHITE,
                             );
                             let rr = Rect::from_min_size(pos2(br.max.x - g.size().x - 20.0, br.min.y + 8.0), g.size() + vec2(12.0, 6.0));
@@ -1075,7 +1085,9 @@ impl Jams {
                             if !j.host.is_empty() {
                                 ui.label(egui::RichText::new(format!("by {}", j.host)).small().color(theme::BONE3));
                             }
-                            ui.label(egui::RichText::new(&ph).font(egui::FontId::new(13.0, theme::semibold())).color(pc));
+                            ui.label(
+                                egui::RichText::new(&ph).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(pc),
+                            );
                             if j.end > 0 {
                                 ui.label(egui::RichText::new(format!("Deadline {}", nice(j.end))).small().color(theme::BONE2));
                             }
@@ -1117,7 +1129,11 @@ impl Jams {
                                             .desired_height(4.0)
                                             .fill(theme::MOSS),
                                     );
-                                    ui.label(egui::RichText::new(format!("{dn}/{} done", j.checks.len())).size(11.0).color(theme::BONE3));
+                                    ui.label(
+                                        egui::RichText::new(format!("{dn}/{} done", j.checks.len()))
+                                            .size(crate::theme::text::SMALL)
+                                            .color(theme::BONE3),
+                                    );
                                 });
                             }
                         });
@@ -1143,7 +1159,7 @@ impl Jams {
         let loading = self.busy.iter().any(|b| b.0 == id);
         let mut act: Option<&'static str> = None;
         egui::Panel::right("jams_detail").default_size(420.0).size_range(380.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let j = &mut self.doc.jams[k]; let soft = |s: &str| egui::RichText::new(s).color(theme::BONE2); let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
+            let j = &mut self.doc.jams[k]; let soft = |s: &str| egui::RichText::new(s).color(theme::BONE2); let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3);
             if let Some(tex) = self.imgs.get(&j.banner).and_then(|m| m.tex.clone()) { let w = ui.available_width(); let sz = tex.size_vec2(); ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(w, (w * sz.y / sz.x.max(1.0)).min(170.0))).maintain_aspect_ratio(true).corner_radius(6.0)); }
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::unique("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
             ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if crate::theme::btn(ui, "Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
@@ -1421,7 +1437,9 @@ impl Tab for Jams {
                             ui.set_width(ui.available_width());
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    egui::RichText::new("FOCUS").font(egui::FontId::new(11.0, theme::semibold())).color(theme::EMBER_HI),
+                                    egui::RichText::new("FOCUS")
+                                        .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                                        .color(theme::EMBER_HI),
                                 );
                                 ui.label(egui::RichText::new(&title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                                 ui.label(

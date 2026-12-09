@@ -87,7 +87,7 @@ impl Engine {
                     }
                 });
             }
-            ui.label(RichText::new("Pictures").color(theme::BONE3).size(11.0));
+            ui.label(RichText::new("Pictures").color(theme::BONE3).size(crate::theme::text::SMALL));
             let pictures: Vec<String> = self
                 .project()
                 .map(|p| {
@@ -130,7 +130,7 @@ impl Engine {
                             }
                         });
                     });
-                    let drop = ui.label(RichText::new("drop here").size(11.0).color(theme::BONE3));
+                    let drop = ui.label(RichText::new("drop here").size(crate::theme::text::SMALL).color(theme::BONE3));
                     if let Some(path) = drop.dnd_release_payload::<String>() {
                         if path.starts_with("res://") {
                             self.set_material(acts, name, (*path).clone());
@@ -236,7 +236,10 @@ impl Engine {
                     if let Some(at) = bone["t"].as_array().filter(|t| t.len() == 3) {
                         let mut place: [f32; 3] = [0, 1, 2].map(|i| at[i].as_f64().unwrap_or(0.0) as f32);
                         theme::row(ui, |ui| {
-                            ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new("  place").color(theme::BONE3).size(11.0)));
+                            ui.add_sized(
+                                [84.0, theme::ROW_H],
+                                egui::Label::new(RichText::new("  place").color(theme::BONE3).size(crate::theme::text::SMALL)),
+                            );
                             let mut moved = false;
                             for v in place.iter_mut() {
                                 moved |= ui.add(egui::DragValue::new(v).speed(0.005).max_decimals(3)).changed();

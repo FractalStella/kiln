@@ -131,7 +131,7 @@ impl Rig2d {
                     painter.clip_rect().left_top() + vec2(12.0, 12.0),
                     egui::Align2::LEFT_TOP,
                     "Mesh: click a layer, then drag its vertex dots (soft radius in the inspector)",
-                    egui::FontId::proportional(13.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::EMBER_HI,
                 );
             }
@@ -190,7 +190,7 @@ impl Rig2d {
                         s[a] + vec2(soft * 0.72, -soft * 0.72),
                         egui::Align2::LEFT_BOTTOM,
                         format!("soft {:.0}px · {}", soft, CURVES[curve as usize % 3]),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::EMBER_HI,
                     );
                 }
@@ -259,7 +259,13 @@ impl Rig2d {
     pub(super) fn weights_overlay(&self, painter: &egui::Painter, origin: Pos2) {
         let clip = painter.clip_rect();
         let hint = |t: &str| {
-            painter.text(clip.left_top() + vec2(12.0, 12.0), egui::Align2::LEFT_TOP, t, egui::FontId::proportional(13.0), theme::EMBER_HI)
+            painter.text(
+                clip.left_top() + vec2(12.0, 12.0),
+                egui::Align2::LEFT_TOP,
+                t,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                theme::EMBER_HI,
+            )
         };
         let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else {
             hint("Weights: click a layer to paint its skin weights");

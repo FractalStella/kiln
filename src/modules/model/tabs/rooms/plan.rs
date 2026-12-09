@@ -1497,7 +1497,7 @@ impl Rooms {
                         at,
                         egui::Align2::CENTER_CENTER,
                         format!("{len:.2}"),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         if on { theme::EMBER_HI } else { theme::BONE3 },
                     );
                 }
@@ -1542,7 +1542,7 @@ impl Rooms {
                             s((a + b) * 0.5) + vec2(0.0, -12.0),
                             egui::Align2::CENTER_BOTTOM,
                             format!("needs {}", o.needs.trim()),
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
                             theme::DANGER,
                         );
                     }
@@ -1615,7 +1615,7 @@ impl Rooms {
                 at,
                 egui::Align2::CENTER_CENTER,
                 &format!("{step}{}", a.name),
-                egui::FontId::new(13.0, theme::semibold()),
+                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                 theme::BONE,
                 wide - 12.0,
                 false,

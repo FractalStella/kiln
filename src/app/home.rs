@@ -330,7 +330,9 @@ impl Home {
                     let (r, _) = ui.allocate_exact_size(vec2(26.0, 14.0), egui::Sense::hover());
                     theme::brick_motif(&q, Rect::from_center_size(r.center(), vec2(24.0, 12.0)), hearth::BRICK);
                     ui.label(
-                        egui::RichText::new("What are you making?").font(egui::FontId::new(28.0, theme::logo_font())).color(theme::BONE),
+                        egui::RichText::new("What are you making?")
+                            .font(egui::FontId::new(crate::theme::text::DISPLAY, theme::logo_font()))
+                            .color(theme::BONE),
                     );
                     if wide {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -454,7 +456,7 @@ impl Home {
                             pos2(zone.left() + 2.0, zone.center().y),
                             egui::Align2::LEFT_CENTER,
                             "No recent file matches",
-                            egui::FontId::proportional(13.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE3,
                         );
                     }
@@ -499,7 +501,7 @@ impl Home {
                             pos2(tx, r.center().y - 10.0),
                             egui::Align2::LEFT_CENTER,
                             &file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()),
-                            egui::FontId::new(13.0, theme::semibold()),
+                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                             theme::BONE,
                             room,
                             true,
@@ -593,7 +595,7 @@ impl Home {
                                 pos2(x + 2.0, y + 9.0),
                                 egui::Align2::LEFT_CENTER,
                                 label,
-                                egui::FontId::new(13.0, theme::logo_font()),
+                                egui::FontId::new(crate::theme::text::BODY, theme::logo_font()),
                                 tint,
                                 cw - if self.arranging { 52.0 } else { 4.0 },
                                 false,
@@ -716,7 +718,11 @@ impl Home {
                     );
                     inner.add_space(4.0);
                     if missing.is_empty() {
-                        inner.label(egui::RichText::new("Install a Kiln module and it shows up here.").size(13.0).color(theme::BONE2));
+                        inner.label(
+                            egui::RichText::new("Install a Kiln module and it shows up here.")
+                                .size(crate::theme::text::BODY)
+                                .color(theme::BONE2),
+                        );
                     }
                     inner.add_space(12.0);
                     if !missing.is_empty()
@@ -752,7 +758,7 @@ impl Home {
                     ui.add_space(20.0);
                     ui.label(
                         egui::RichText::new("No module matches that. Press Enter to look for a file with that name.")
-                            .size(13.0)
+                            .size(crate::theme::text::BODY)
                             .color(theme::BONE3),
                     );
                 }
@@ -885,7 +891,7 @@ impl Home {
                             pos2(tx, r.top() + 23.0),
                             egui::Align2::LEFT_CENTER,
                             file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()),
-                            egui::FontId::new(13.0, theme::semibold()),
+                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                             theme::BONE,
                         );
                         clip.text(
@@ -1021,7 +1027,9 @@ impl Home {
                             && let Some(forge) = missing.iter().find(|m| m.id == "engine")
                         {
                             ui.label(
-                                egui::RichText::new("START HERE").font(egui::FontId::new(13.0, theme::logo_font())).color(theme::EMBER_HI),
+                                egui::RichText::new("START HERE")
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
+                                    .color(theme::EMBER_HI),
                             );
                             ui.add_space(3.0);
                             self.add_card(ui, forge, wide - 14.0, acts);
@@ -1043,7 +1051,11 @@ impl Home {
                             }
                             shown += here.len();
                             ui.add_space(4.0);
-                            ui.label(egui::RichText::new(*label).font(egui::FontId::new(13.0, theme::logo_font())).color(group_colour(g)));
+                            ui.label(
+                                egui::RichText::new(*label)
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
+                                    .color(group_colour(g)),
+                            );
                             ui.add_space(3.0);
                             for row in here.chunks(cols) {
                                 ui.horizontal_top(|ui| {
@@ -1069,7 +1081,7 @@ impl Home {
 
     fn add_card(&mut self, ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec<Act>) {
         let (pw, ph) = (112.0f32.min(w * 0.3), 70.0f32.min(w * 0.19));
-        let font = egui::FontId::proportional(13.0);
+        let font = egui::FontId::proportional(crate::theme::text::BODY);
         let text_w = (w - pw - 34.0).max(80.0);
         let blurb = {
             let mut job = egui::text::LayoutJob::simple(m.blurb.to_string(), font, theme::BONE2, text_w);
@@ -1124,7 +1136,7 @@ impl Home {
                 pos2(r.right() - 12.0, r.top() + 19.0),
                 egui::Align2::RIGHT_CENTER,
                 "+ Add",
-                egui::FontId::new(13.0, theme::semibold()),
+                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                 if hot { Color32::WHITE } else { theme::EMBER_HI },
             );
         }
@@ -1217,7 +1229,7 @@ fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
         pos2(r.left() + 2.0, r.center().y),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::new(13.0, theme::logo_font()),
+        egui::FontId::new(crate::theme::text::BODY, theme::logo_font()),
         theme::EMBER_HI,
     );
     if !hint.is_empty() {
@@ -1274,7 +1286,7 @@ fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit
         pos2(well.right() + 10.0, r.center().y),
         egui::Align2::LEFT_CENTER,
         m.title,
-        egui::FontId::new(13.0, theme::medium()),
+        egui::FontId::new(crate::theme::text::BODY, theme::medium()),
         if hot || lit { Color32::WHITE } else { theme::BONE },
         r.right() - well.right() - 16.0,
         false,
@@ -1301,7 +1313,7 @@ fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: 
             r.right_top() + vec2(-9.0, 7.0),
             egui::Align2::RIGHT_TOP,
             (k + 1).to_string(),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             theme::BONE3,
         );
     }
@@ -1357,7 +1369,9 @@ fn module_menu(
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_ui(|ui| {
         ui.set_max_width(320.0);
         ui.label(
-            egui::RichText::new(format!("Kiln {}", m.title)).font(egui::FontId::new(13.0, theme::logo_font())).color(hearth::glaze(m.id)),
+            egui::RichText::new(format!("Kiln {}", m.title))
+                .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
+                .color(hearth::glaze(m.id)),
         );
         ui.label(m.blurb);
         let keys = at.map_or(String::new(), |k| format!("Ctrl+{} · ", k + 1));
@@ -1377,7 +1391,7 @@ fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
     p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, Color32::from_black_alpha(200)));
     p.rect_stroke(r, 8.0, Stroke::new(1.0, if hot { theme::a_ember(170) } else { theme::LINE }), egui::StrokeKind::Inside);
     let col = if hot { theme::EMBER_HI } else { theme::BONE2 };
-    let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(13.0, theme::medium()), col);
+    let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::medium()), col);
     let x = r.center().x - (g.size().x + 22.0) * 0.5;
     theme::glyph(p, "plus", pos2(x + 7.0, r.center().y), col);
     p.galley(pos2(x + 22.0, r.center().y - g.size().y * 0.5), g, col);

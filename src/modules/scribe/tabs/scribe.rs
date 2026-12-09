@@ -235,20 +235,21 @@ impl Scribe {
         if ib(ui, RichText::new("B").font(f(14.0)), ed.is_on(|s| s.bold), "Bold (Ctrl+B)") {
             ed.toggle(|s| s.bold, |s, v| s.bold = v);
         }
-        if ib(ui, RichText::new("I").italics().size(13.0), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
+        if ib(ui, RichText::new("I").italics().size(crate::theme::text::BODY), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
             ed.toggle(|s| s.italic, |s, v| s.italic = v);
         }
-        if ib(ui, RichText::new("U").underline().size(13.0), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") {
+        if ib(ui, RichText::new("U").underline().size(crate::theme::text::BODY), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") {
             ed.toggle(|s| s.underline, |s, v| s.underline = v);
         }
-        if ib(ui, RichText::new("S").strikethrough().size(13.0), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)") {
+        if ib(ui, RichText::new("S").strikethrough().size(crate::theme::text::BODY), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)")
+        {
             ed.toggle(|s| s.strike, |s, v| s.strike = v);
         }
-        if ib(ui, RichText::new("x²").size(13.0), st.script == 1, "Superscript") {
+        if ib(ui, RichText::new("x²").size(crate::theme::text::BODY), st.script == 1, "Superscript") {
             let on = st.script == 1;
             ed.style(move |s| s.script = if on { 0 } else { 1 });
         }
-        if ib(ui, RichText::new("x₂").size(13.0), st.script == -1, "Subscript") {
+        if ib(ui, RichText::new("x₂").size(crate::theme::text::BODY), st.script == -1, "Subscript") {
             let on = st.script == -1;
             ed.style(move |s| s.script = if on { 0 } else { -1 });
         }
@@ -321,7 +322,7 @@ impl Scribe {
                 }
             });
         });
-        if ib(ui, RichText::new("🔗").size(13.0), st.link.is_some(), "Link (Ctrl+K)") {
+        if ib(ui, RichText::new("🔗").size(crate::theme::text::BODY), st.link.is_some(), "Link (Ctrl+K)") {
             ed.want_link = true;
         }
         sep(ui);
@@ -331,14 +332,14 @@ impl Scribe {
             (Align::Right, "➡", "Align right (Ctrl+Shift+R)"),
             (Align::Justify, "☰", "Justify (Ctrl+Shift+J)"),
         ] {
-            if ib(ui, RichText::new(g).size(13.0), pa.align == a, tip) {
+            if ib(ui, RichText::new(g).size(crate::theme::text::BODY), pa.align == a, tip) {
                 ed.para(move |p| p.align = a);
             }
         }
         let r = ui
             .add_sized(
                 [28.0, 26.0],
-                egui::Button::new(RichText::new("↕").size(13.0))
+                egui::Button::new(RichText::new("↕").size(crate::theme::text::BODY))
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .min_size(vec2(28.0, 26.0))
                     .frame_when_inactive(false),
@@ -368,19 +369,20 @@ impl Scribe {
             }
         });
         sep(ui);
-        if ib(ui, RichText::new("•≡").size(13.0), pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)") {
+        if ib(ui, RichText::new("•≡").size(crate::theme::text::BODY), pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)")
+        {
             ed.toggle_list(ListKind::Bullet);
         }
-        if ib(ui, RichText::new("1≡").size(13.0), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") {
+        if ib(ui, RichText::new("1≡").size(crate::theme::text::BODY), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") {
             ed.toggle_list(ListKind::Number);
         }
-        if ib(ui, RichText::new("☑").size(13.0), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
+        if ib(ui, RichText::new("☑").size(crate::theme::text::BODY), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
             ed.toggle_list(ListKind::Check);
         }
-        if ib(ui, RichText::new("⇤").size(13.0), false, "Decrease indent (Shift+Tab)") {
+        if ib(ui, RichText::new("⇤").size(crate::theme::text::BODY), false, "Decrease indent (Shift+Tab)") {
             ed.indent(-1);
         }
-        if ib(ui, RichText::new("⇥").size(13.0), false, "Increase indent (Tab)") {
+        if ib(ui, RichText::new("⇥").size(crate::theme::text::BODY), false, "Increase indent (Tab)") {
             ed.indent(1);
         }
         sep(ui);
@@ -413,7 +415,7 @@ impl Scribe {
         })
         .response
         .on_hover_text("Pictures, tables, links, lines, page breaks");
-        if ib(ui, RichText::new("T̸").size(13.0), false, "Clear formatting (Ctrl+\\)") {
+        if ib(ui, RichText::new("T̸").size(crate::theme::text::BODY), false, "Clear formatting (Ctrl+\\)") {
             ed.clear_format();
         }
     }

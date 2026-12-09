@@ -270,7 +270,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                             img_rect.center(),
                             egui::Align2::CENTER_CENTER,
                             title.chars().next().unwrap_or('?').to_uppercase().to_string(),
-                            egui::FontId::proportional(28.0),
+                            egui::FontId::proportional(crate::theme::text::DISPLAY),
                             if lit { theme::BONE2 } else { theme::INK3 },
                         );
                     }
@@ -281,7 +281,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         img_rect.center() + vec2(0.0, 22.0),
                         egui::Align2::CENTER_CENTER,
                         if hidden { "left out of this build" } else { "never unlocked" },
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE3,
                     );
                 }
@@ -300,7 +300,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 );
                 let mut x = rect.left() + 8.0;
                 for t in tgs.iter().take(2) {
-                    let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(11.0), theme::BONE3);
+                    let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::BONE3);
                     let w = g.size().x;
                     pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::INK1);
                     pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::BONE3);
@@ -311,7 +311,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         rect.right_bottom() + vec2(-8.0, -9.0),
                         egui::Align2::RIGHT_CENTER,
                         tier,
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::EMBER_HI,
                     );
                 }
@@ -582,7 +582,7 @@ pub(super) fn coverage_ui(ui: &mut egui::Ui, project: &Path) {
             .id_salt(("cov", &c.file, &c.graph))
             .show(ui, |ui| {
                 for m in c.missed.iter().take(40) {
-                    ui.label(RichText::new(format!("not reached: {m}")).size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new(format!("not reached: {m}")).size(crate::theme::text::SMALL).color(theme::BONE3));
                 }
             });
     }
@@ -610,7 +610,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             pos2(x + 4.0, rect.top() + 12.0),
             egui::Align2::LEFT_CENTER,
             title.to_uppercase(),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             theme::BONE3,
         );
         for (ri, ni) in per[ci].iter().enumerate() {
@@ -773,12 +773,12 @@ impl Engine {
                 let mut start: bool = false;
                 ui.vertical_centered(|ui| {
                     ui.add_space((ui.available_height() * 0.42).max(40.0));
-                    ui.label(RichText::new("The game shows here while it runs.").size(13.0).color(theme::BONE3));
+                    ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::BONE3));
                     ui.add_space(10.0);
                     if ui
                         .add_sized(
                             [170.0, 34.0],
-                            egui::Button::new(RichText::new("Play the game").size(13.0).color(Color32::WHITE))
+                            egui::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(Color32::WHITE))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(theme::PLAY_FILL)
                                 .min_size(vec2(170.0, 34.0)),

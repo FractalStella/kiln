@@ -25,7 +25,11 @@ impl Engine {
         let anims: Vec<Value> = self.xf.finfo["anims"].as_array().cloned().unwrap_or_default();
         let mut budget: u32 = 3;
         egui::ScrollArea::vertical().id_salt("eng_frames").auto_shrink([false, false]).show(ui, |ui| {
-            ui.label(RichText::new("CUT FRAMES FROM A SPRITE SHEET").font(FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+            ui.label(
+                RichText::new("CUT FRAMES FROM A SPRITE SHEET")
+                    .font(FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                    .color(theme::BONE3),
+            );
             ui.horizontal_wrapped(|ui| {
                 self.img_combo(ui, "frames_img");
                 ui.add(egui::DragValue::new(&mut self.xf.fcols.0).range(1..=64).prefix("columns "));
@@ -161,7 +165,7 @@ impl Engine {
                             pos2(rect.center().x, rect.bottom() - 9.0),
                             Align2::CENTER_CENTER,
                             format!("{}", index + 1),
-                            FontId::proportional(11.0),
+                            FontId::proportional(crate::theme::text::SMALL),
                             theme::BONE3,
                         );
                         let response = response.on_hover_text("Right-click to move, copy or remove this frame");
@@ -202,7 +206,13 @@ impl Engine {
                             Stroke::new(1.0, if response.hovered() { theme::EMBER } else { theme::FRAME }),
                             StrokeKind::Inside,
                         );
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, "+", FontId::proportional(22.0), theme::BONE2);
+                        ui.painter().text(
+                            rect.center(),
+                            Align2::CENTER_CENTER,
+                            "+",
+                            FontId::proportional(crate::theme::text::TITLE),
+                            theme::BONE2,
+                        );
                         if response.on_hover_text("Add a copy of the picked frame, or of the last one").clicked() {
                             let at =
                                 if self.xf.x.frame_pick.0 == name { self.xf.x.frame_pick.1.min(cells.len() - 1) } else { cells.len() - 1 };

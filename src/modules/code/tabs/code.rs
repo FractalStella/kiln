@@ -590,13 +590,19 @@ impl Code {
             ui.spacing_mut().item_spacing.x = 4.0;
             for (k, part) in rel.split('/').enumerate() {
                 if k > 0 {
-                    ui.label(RichText::new("›").size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::BONE3));
                 }
-                ui.label(RichText::new(part).size(11.0).color(theme::BONE3));
+                ui.label(RichText::new(part).size(crate::theme::text::SMALL).color(theme::BONE3));
             }
             if let Some(name) = here {
-                ui.label(RichText::new("›").size(11.0).color(theme::BONE3));
-                if ui.add(egui::Label::new(RichText::new(name).size(11.0).color(theme::BONE2)).sense(egui::Sense::click())).clicked() {
+                ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::BONE3));
+                if ui
+                    .add(
+                        egui::Label::new(RichText::new(name).size(crate::theme::text::SMALL).color(theme::BONE2))
+                            .sense(egui::Sense::click()),
+                    )
+                    .clicked()
+                {
                     pick = true;
                 }
             }

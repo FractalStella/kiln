@@ -891,11 +891,11 @@ impl Tab for Playtest {
                                 theme::elide(
                                     &clip,
                                     if r.title.is_empty() { "Untitled" } else { &r.title },
-                                    &egui::FontId::new(13.0, theme::semibold()),
+                                    &egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                                     rect.width() - 24.0,
                                     false,
                                 ),
-                                egui::FontId::new(13.0, theme::semibold()),
+                                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                                 if r.status >= 2 { theme::BONE3 } else { theme::BONE },
                             );
                             clip.text(

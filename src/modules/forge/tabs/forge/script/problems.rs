@@ -181,7 +181,7 @@ impl Engine {
                 let title = theme::elide(painter, &problem.title, &font, room, false);
                 painter.text(egui::pos2(rect.left() + 32.0, rect.top() + 14.0), egui::Align2::LEFT_CENTER, title, font, theme::BONE);
                 let name = problem.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let small = FontId::proportional(11.0);
+                let small = FontId::proportional(crate::theme::text::SMALL);
                 let place = theme::elide(painter, &format!("{name}, line {}", problem.line + 1), &small, room, false);
                 painter.text(egui::pos2(rect.left() + 32.0, rect.top() + 30.0), egui::Align2::LEFT_CENTER, place, small, theme::BONE3);
                 if response.on_hover_text(&problem.said).clicked() {
@@ -194,12 +194,17 @@ impl Engine {
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(detail).id_salt("problem_detail"));
         right.set_clip_rect(detail.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical().id_salt("eng_problem_detail").auto_shrink([false, false]).show(&mut right, |ui| {
-            ui.label(RichText::new("What happened").font(FontId::new(13.0, theme::semibold())).color(theme::BONE));
+            ui.label(RichText::new("What happened").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE));
             let explained = explain(&problem.said).map(|(_, body)| body);
             let body = explained.clone().unwrap_or_else(|| problem.title.clone());
             ui.add(egui::Label::new(RichText::new(body).size(12.0).color(theme::BONE2)).wrap());
             if explained.is_some() || problem.title != problem.said {
-                ui.add(egui::Label::new(RichText::new(format!("The engine says: {}", problem.said)).size(11.0).color(theme::BONE3)).wrap());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("The engine says: {}", problem.said)).size(crate::theme::text::SMALL).color(theme::BONE3),
+                    )
+                    .wrap(),
+                );
             }
             if !lines.is_empty() {
                 ui.add_space(4.0);

@@ -336,7 +336,10 @@ impl Engine {
                 }
                 None => {}
             }
-            ui.add(egui::Label::new(RichText::new(&name).font(FontId::new(13.0, theme::semibold())).color(theme::BONE)).truncate());
+            ui.add(
+                egui::Label::new(RichText::new(&name).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE))
+                    .truncate(),
+            );
             let bytes = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
             let weight =
                 if bytes >= 1_048_576 { format!("{:.1} MB", bytes as f32 / 1_048_576.0) } else { format!("{} KB", bytes.div_ceil(1024)) };

@@ -1040,7 +1040,7 @@ impl Tiles {
         self.pen_input(ctx, resp, to_v);
         if side_w > 0.0 {
             let sr = Rect::from_min_max(pos2(area.right() + 8.0, rect.top() + 12.0), pos2(rect.right() - 12.0, rect.bottom() - 12.0));
-            p.text(sr.min, egui::Align2::LEFT_TOP, "MAP, LIVE", egui::FontId::proportional(11.0), theme::BONE3);
+            p.text(sr.min, egui::Align2::LEFT_TOP, "MAP, LIVE", egui::FontId::proportional(crate::theme::text::SMALL), theme::BONE3);
             let mt = self.map.tile() as f32;
             let (mw, mh) = (self.map.w as f32 * mt, self.map.h as f32 * mt);
             let z = (sr.width() / mw).min((sr.height() - 60.0) / mh).max(0.01);
@@ -1060,7 +1060,7 @@ impl Tiles {
     fn sheet_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let draw = self.mode == Mode::Draw;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("TILESET").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(egui::RichText::new("TILESET").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = theme::tool_button(ui, "plus", false, "Add a tileset", "", "Draw a new one, or import a PNG sheet");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
@@ -1233,7 +1233,7 @@ impl Tiles {
     }
     fn layers_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("LAYERS").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(egui::RichText::new("LAYERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::tool_button(ui, "plus", false, "Add a layer", "", "A new empty layer on top").clicked() {
                     self.todo.push("layer");

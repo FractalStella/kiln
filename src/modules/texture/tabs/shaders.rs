@@ -157,7 +157,7 @@ impl ShadersTab {
         let mut new: Option<(&str, &str)> = None;
         let mut act: Option<(usize, &str)> = None;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("SHADERS").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(RichText::new("SHADERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("+ New", |ui| {
                     ui.label(RichText::new("Start from").small().color(theme::BONE3));
@@ -278,7 +278,7 @@ impl ShadersTab {
         let code = self.code();
         let (mut copy, mut toggle, mut reset) = (false, false, false);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("GODOT 4 SHADER").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(RichText::new("GODOT 4 SHADER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new("Hide").small()).on_hover_text("Hide the code (the Code button brings it back)").clicked() {
                     self.show_code = false;
@@ -615,7 +615,7 @@ impl Tab for ShadersTab {
                 if !fx {
                     if let Some((n, custom)) = &cur {
                         ui.add_space(8.0);
-                        ui.label(RichText::new(n).size(13.0).family(theme::semibold()).color(theme::BONE));
+                        ui.label(RichText::new(n).size(crate::theme::text::BODY).family(theme::semibold()).color(theme::BONE));
                         if *custom {
                             ui.label(RichText::new("custom code").size(12.0).color(theme::EMBER_HI));
                         }

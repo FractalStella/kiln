@@ -275,16 +275,22 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         rect.right_top() + vec2(-10.0, 7.0),
         Align2::RIGHT_TOP,
         format!("{latest:.1} {unit}").trim_end().to_string(),
-        FontId::monospace(11.0),
+        FontId::monospace(crate::theme::text::SMALL),
         color,
     );
-    painter.text(plot.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, format!("{top}"), FontId::monospace(11.0), theme::BONE3);
+    painter.text(
+        plot.right_top() + vec2(-3.0, 2.0),
+        Align2::RIGHT_TOP,
+        format!("{top}"),
+        FontId::monospace(crate::theme::text::SMALL),
+        theme::BONE3,
+    );
     let (low, mean, high): (f32, f32, f32) = stats(values);
     painter.text(
         pos2(rect.left() + 10.0, rect.bottom() - 6.0),
         Align2::LEFT_BOTTOM,
         format!("min {low:.1}   avg {mean:.1}   max {high:.1}"),
-        FontId::monospace(11.0),
+        FontId::monospace(crate::theme::text::SMALL),
         theme::BONE3,
     );
     if let Some(pointer) = response.hover_pos().filter(|pos| plot.contains(*pos)) {
@@ -298,7 +304,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
                 pos2(pointer.x, plot.bottom() - 2.0),
                 Align2::CENTER_BOTTOM,
                 format!("{value:.1} {unit}"),
-                FontId::monospace(11.0),
+                FontId::monospace(crate::theme::text::SMALL),
                 Color32::WHITE,
             );
         }
@@ -402,7 +408,7 @@ impl Engine {
                         }
                         ui.label(
                             RichText::new("An estimate from the scene file; Play and watch the charts for the real cost.")
-                                .size(11.0)
+                                .size(crate::theme::text::SMALL)
                                 .color(theme::BONE3),
                         );
                     });
@@ -535,7 +541,10 @@ impl Engine {
                     "A compile while playing is a hitch players feel, usually the first time an effect shows. Godot precompiles what a scene uses while it loads (Forward+ and Mobile); load effects with the scene instead of later. On Compatibility, show new materials once during loading.",
                 );
                 for stall in prof.stalls.iter().rev().take(5) {
-                    ui.add(egui::Label::new(RichText::new(stall.describe()).monospace().size(11.0).color(theme::BONE2)).wrap());
+                    ui.add(
+                        egui::Label::new(RichText::new(stall.describe()).monospace().size(crate::theme::text::SMALL).color(theme::BONE2))
+                            .wrap(),
+                    );
                 }
             }
         };
@@ -569,7 +578,7 @@ impl Engine {
             notes(ui);
         }
         if let Some(last) = prof.samples.back() {
-            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(crate::theme::text::SMALL).color(theme::BONE2)).wrap());
         }
     }
 
@@ -610,11 +619,11 @@ impl Engine {
         }
         egui::Grid::new("function_times").num_columns(4).striped(true).spacing(egui::vec2(14.0, 3.0)).show(ui, |ui| {
             for title in ["Function", "Calls", "Own ms", "With children ms"] {
-                ui.label(RichText::new(title).color(theme::BONE3).size(11.0));
+                ui.label(RichText::new(title).color(theme::BONE3).size(crate::theme::text::SMALL));
             }
             ui.end_row();
             for (name, spent) in rows.into_iter().take(40) {
-                ui.add(egui::Label::new(RichText::new(name).monospace().size(11.0)).truncate());
+                ui.add(egui::Label::new(RichText::new(name).monospace().size(crate::theme::text::SMALL)).truncate());
                 ui.label(spent.calls.to_string());
                 ui.label(format!("{:.2}", spent.own * 1000.0));
                 ui.label(format!("{:.2}", spent.whole * 1000.0));
@@ -626,7 +635,7 @@ impl Engine {
     pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let _ = acts;
         ui.add_space(4.0);
-        ui.label(RichText::new("WATCHES").size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI));
+        ui.label(RichText::new("WATCHES").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::EMBER_HI));
         ui.add(
             egui::Label::new(
                 RichText::new(if self.remote_sel.is_empty() {
@@ -667,7 +676,7 @@ impl Engine {
                         crate::forge_ui::value(ui, value, false);
                     }
                     Some((false, error)) => {
-                        ui.add(egui::Label::new(RichText::new(error).size(11.0).color(crate::theme::DANGER)).wrap());
+                        ui.add(egui::Label::new(RichText::new(error).size(crate::theme::text::SMALL).color(crate::theme::DANGER)).wrap());
                     }
                     None => {
                         ui.label(RichText::new("...").color(theme::BONE3));

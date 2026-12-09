@@ -35,7 +35,7 @@ fn choice(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, title: &str, s
         egui::pos2(rect.left() + 50.0, rect.center().y - 9.0),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::new(13.0, theme::semibold()),
+        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
         theme::BONE,
     );
     p.text(

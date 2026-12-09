@@ -255,7 +255,7 @@ impl NodesTab {
                     head.min + vec2(10.0, HEAD / 2.0),
                     egui::Align2::LEFT_CENTER,
                     d.label,
-                    egui::FontId::proportional(11.0),
+                    egui::FontId::proportional(crate::theme::text::SMALL),
                     Color32::WHITE,
                 );
                 let hr = ui.interact(head, egui::Id::unique(("nhead", id)), egui::Sense::click_and_drag());
@@ -317,7 +317,7 @@ impl NodesTab {
                         row.min + vec2(0.0, ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         label,
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         Color32::from_gray(190),
                     );
                     if !linked {
@@ -336,7 +336,7 @@ impl NodesTab {
                                     pos2(row.right(), row_y + ROW / 2.0),
                                     egui::Align2::RIGHT_CENTER,
                                     "TIME",
-                                    egui::FontId::proportional(11.0),
+                                    egui::FontId::proportional(crate::theme::text::SMALL),
                                     Color32::from_gray(120),
                                 );
                             }
@@ -345,7 +345,7 @@ impl NodesTab {
                                     pos2(row.right(), row_y + ROW / 2.0),
                                     egui::Align2::RIGHT_CENTER,
                                     format!("{c}"),
-                                    egui::FontId::proportional(11.0),
+                                    egui::FontId::proportional(crate::theme::text::SMALL),
                                     Color32::from_gray(120),
                                 );
                             }
@@ -382,7 +382,7 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         pd.label,
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         Color32::from_gray(190),
                     );
                     let mut v = g.node(id).unwrap().p[j];
@@ -432,7 +432,7 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         "flipbook",
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         Color32::from_gray(190),
                     );
                     let (mut c, mut rw) = (g.cols, g.rows);
@@ -454,7 +454,7 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         "glow color",
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         Color32::from_gray(190),
                     );
                     let mut gc = g.glow;
@@ -472,7 +472,7 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         "cols x rows > 1 = flipbook",
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         Color32::from_gray(120),
                     );
                 }
@@ -774,7 +774,7 @@ impl Tab for NodesTab {
                         hint.left_bottom() + vec2(8.0, -6.0),
                         egui::Align2::LEFT_BOTTOM,
                         nodekit::HINT,
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE3,
                     );
                 }

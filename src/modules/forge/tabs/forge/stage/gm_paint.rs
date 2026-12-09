@@ -81,7 +81,7 @@ impl Engine {
                 let cells: i64 = state.info["used"].as_i64().unwrap_or(0);
                 ui.label(
                     RichText::new(format!("{cells} cell{} filled", if cells == 1 { "" } else { "s" }))
-                        .size(11.0)
+                        .size(crate::theme::text::SMALL)
                         .color(Color32::from_gray(150)),
                 );
             }

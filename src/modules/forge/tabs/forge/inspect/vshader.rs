@@ -221,7 +221,7 @@ impl Engine {
                 let errors: Vec<String> =
                     self.visible_log().into_iter().rev().filter(|line| line.contains("SHADER ERROR")).take(3).collect();
                 for line in errors {
-                    ui.add(egui::Label::new(RichText::new(line).size(11.0).color(crate::theme::DANGER)).wrap());
+                    ui.add(egui::Label::new(RichText::new(line).size(crate::theme::text::SMALL).color(crate::theme::DANGER)).wrap());
                 }
             });
         });
@@ -279,7 +279,7 @@ impl Engine {
                         RichText::new(
                             "Right-click the board to add a node. Drag from socket to socket. Right-click a wire's input to cut it. Shift+drag selects several, Ctrl+click adds one, double-click a wire adds a bend point.",
                         )
-                        .size(11.0)
+                        .size(crate::theme::text::SMALL)
                         .color(theme::BONE3),
                     );
                 });
@@ -360,7 +360,7 @@ impl Engine {
                 rect.min + vec2(10.0, 8.0),
                 egui::Align2::LEFT_TOP,
                 frame["frame"]["title"].as_str().unwrap_or("Group"),
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::BONE2,
             );
         }
@@ -458,7 +458,7 @@ impl Engine {
                         at + vec2(shift, 0.0),
                         anchor,
                         &name,
-                        FontId::proportional(11.0),
+                        FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE2,
                         NODE_WIDTH - 22.0,
                         false,
