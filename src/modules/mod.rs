@@ -544,6 +544,11 @@ pub trait Tab {
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         false
     }
+    /// A number that changes on every change to the document, used to tell unsaved
+    /// work, to skip unchanged undo snapshots and asset lists. It must change on
+    /// every change, or unsaved work can be lost when closing: with recorded undo
+    /// steps return `Some(steps.revision())`. None lets the shell compare whole
+    /// saves instead (correct, but slow for big documents).
     fn revision(&self) -> Option<u64> {
         None
     }

@@ -79,17 +79,20 @@ pub struct Steps<D> {
     /// Most steps kept, and most memory they may use; the oldest go first.
     max_steps: usize,
     max_bytes: usize,
+    /// Goes up on every record, undo and redo: the tab's `Tab::revision`.
+    changes: u64,
 }
 
 impl<D> Steps<D> {
     pub fn new(max_steps: usize, max_bytes: usize) -> Self {
-        Steps { undo: Vec::new(), redo: Vec::new(), max_steps, max_bytes }
+        Steps { undo: Vec::new(), redo: Vec::new(), max_steps, max_bytes, changes: 0 }
     }
 
     /// Records a change that was just made. Clears redo.
     pub fn record(&mut self, step: impl Step<D> + 'static) {
         self.undo.push(Box::new(step));
         self.redo.clear();
+        self.changes += 1;
         let mut bytes: usize = self.undo.iter().map(|s| s.bytes()).sum();
         while self.undo.len() > 1 && (self.undo.len() > self.max_steps || bytes > self.max_bytes) {
             bytes -= self.undo.remove(0).bytes();
@@ -101,6 +104,7 @@ impl<D> Steps<D> {
         let Some(mut s) = self.undo.pop() else { return false };
         s.undo(doc);
         self.redo.push(s);
+        self.changes += 1;
         true
     }
 
@@ -109,7 +113,14 @@ impl<D> Steps<D> {
         let Some(mut s) = self.redo.pop() else { return false };
         s.redo(doc);
         self.undo.push(s);
+        self.changes += 1;
         true
+    }
+
+    /// Changes so far; a tab that records every change as a step returns
+    /// `Some(steps.revision())` from `Tab::revision` and cannot miss one.
+    pub fn revision(&self) -> u64 {
+        self.changes
     }
 
     /// Name of the step Undo would undo, for the menu.

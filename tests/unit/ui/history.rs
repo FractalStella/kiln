@@ -54,4 +54,6 @@ fn steps_undo_redo_and_limits() {
     assert_eq!(s.undo_name(), Some("Paste"));
     assert!(s.undo(&mut doc));
     assert_eq!(doc, [1, 2]);
+    // 3 records, 2 undos, 1 redo, 1 record, 1 undo; a failed undo or redo is no change.
+    assert_eq!(s.revision(), 8);
 }

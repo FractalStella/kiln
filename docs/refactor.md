@@ -68,4 +68,6 @@ Undo: see "One undo" above; `undo_step` stays, the three snapshot methods are ma
 
 Export on save: see "One export on save" above; `export_files` is new, `forge_files`, `after_save` and `exports_itself_on_save` are marked OLD.
 
-To review: saving (`revision`, `unsaved_work`, `save_work`, `reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
+Applied: `revision` (kept, documented; `Steps::revision` gives it for free to tabs that record their changes).
+
+To review: saving (`unsaved_work`, `save_work`, `reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
