@@ -532,7 +532,7 @@ impl Engine {
                 crate::forge_ui::callout(
                     ui,
                     crate::forge_ui::Tone::Gold,
-                    "A compile while playing is a hitch players feel, usually the first time an effect shows. Show new materials during loading (the Graphics plugin's warm-up does it).",
+                    "A compile while playing is a hitch players feel, usually the first time an effect shows. Godot precompiles what a scene uses while it loads (Forward+ and Mobile); load effects with the scene instead of later. On Compatibility, show new materials once during loading.",
                 );
                 for stall in prof.stalls.iter().rev().take(5) {
                     ui.add(egui::Label::new(RichText::new(stall.describe()).monospace().size(11.0).color(theme::BONE2)).wrap());

@@ -136,9 +136,8 @@ func refresh() -> void:
 		b.disabled = not open
 		var thumb := str(m.get("thumb", ""))
 		if thumb != "" and ResourceLoader.exists(thumb) and (open or silhouettes):
-			var gfx := get_node_or_null("/root/KilnGraphics")
-			if gfx != null and not ResourceLoader.has_cached(thumb):
-				_icon_later(b, thumb, gfx)
+			if not ResourceLoader.has_cached(thumb) and ResourceLoader.load_threaded_request(thumb) == OK:
+				_icon_later(b, thumb)
 			else:
 				b.icon = load(thumb)
 			b.expand_icon = true
@@ -151,8 +150,11 @@ func refresh() -> void:
 	_count.text = "%d%% unlocked   " % int(round(hub.completion() * 100.0))
 
 
-func _icon_later(button: Button, path: String, gfx: Node) -> void:
-	var tex: Resource = await gfx.load_async(path)
+# The picture loads on a background thread (Godot's ResourceLoader) so a big gallery opens at once.
+func _icon_later(button: Button, path: String) -> void:
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+	var tex: Resource = ResourceLoader.load_threaded_get(path) if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED else null
 	if is_instance_valid(button) and tex is Texture2D:
 		button.icon = tex
 

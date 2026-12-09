@@ -12,7 +12,6 @@ Every package below is only written or reviewed, never played in a running game 
 - `kiln_entities` (Level entities)
 - `kiln_events` (Events)
 - `kiln_gacha` (Gacha)
-- `kiln_graphics` (Graphics quality)
 - `kiln_hub` (Cast, moments and ledger)
 - `kiln_items` (Items and shops)
 - `kiln_jiggle` (Secondary motion)
@@ -118,3 +117,5 @@ Every package below is only written or reviewed, never played in a running game 
 - One text box for Story (2026-12-09, branch addons): kiln_dialogue's example box removed; KilnDialogueBox (kiln_dialogue_box.gd) plays a .kdlg through KilnNarration, making its own when the autoload is missing; KilnEvents' dialogue command uses it; Story's export writes kiln_narration too and its sample scene is a KilnDialogueBox. Not checked: a Story export played in Godot, choices and variables shared with KilnSave, the godot_export check (tests/godot_export/check.gd).
 - Godot translations instead of KilnI18n (2026-12-09, branch addons): compiled only; nothing run. Check in Godot: Forge's saved kiln/i18n/<lang>.po imports and translates (tr), untranslated (empty msgstr) lines show the original, plural entries with tr_n, the project.godot translations and remaps lists Forge writes (voices per language, the main-font remap), the settings screen's language list and switch, and that exports include the .po files (they were editor-only before).
 - Translate module placeholder (2026-12-09, branch addons): compiled only. The shell audits that walk every module (examples, actions, screenshots in tests/unit/app/shell/audit.rs and shots.rs) have not run with it; it has no document, example or Home picture yet.
+- KilnQuality in the engine (2026-12-09, branch addons): written, never compiled: the C++ module (godot/patches/module) needs a Godot 4.7 checkout and tools/build_engine.sh, not available in the cloud. Check: it builds for the editor and every template (web and Android too), the singleton applies the saved preset at start (deferred call), presets.tres from Forge loads, a higher preset brings scene effects back, and the kit fixture's graphics checks. Shader warm-up was dropped: Compatibility games (web, low-end) may hitch the first time an effect shows.
+

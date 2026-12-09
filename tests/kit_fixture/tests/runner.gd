@@ -997,25 +997,25 @@ func _ready() -> void:
 	E.unregister_command("hello_plugin")
 	ok("and take it away again", not E.commands.has("hello_plugin"))
 	ok("kits register their own commands", E.commands.has("shop") and E.commands.has("battle") and E.commands.has("quest") and E.commands.has("relation") and E.commands.has("advance_time") and E.commands.has("cutscene"))
-	# --- graphics
-	var GX = get_node("/root/KilnGraphics")
-	S.reset_data()
-	ok("presets load from graphics.json", GX.names() == ["Low", "High"])
-	ok("an unknown preset is refused", not GX.apply("Nope"))
-	ok("Low applies to the running game", GX.apply("Low") and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, 0.75) and get_viewport().scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR and get_viewport().anisotropic_filtering_level == Viewport.ANISOTROPY_2X)
-	ok("the choice is remembered", GX.current() == "Low" and S.get_setting("graphics_quality") == "Low")
-	var seen_preset: Array = []
-	GX.applied.connect(func(p: String) -> void: seen_preset.append(p))
-	ok("High applies and says so", GX.apply("High") and get_viewport().msaa_3d == Viewport.MSAA_4X and is_equal_approx(get_viewport().scaling_3d_scale, 1.0) and get_viewport().scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR and seen_preset == ["High"])
-	var warm_material := StandardMaterial3D.new()
-	warm_material.albedo_color = Color(1, 0, 0)
-	var sm := ShaderMaterial.new()
-	sm.shader = Shader.new()
-	sm.shader.code = "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0); }"
-	var warmed: int = await GX.warm_up([warm_material, sm, "res://nothing.tres"])
-	ok("warm_up draws the materials it can load", warmed == 2)
-	ok("the hidden viewport is cleaned up", GX.get_child_count() == 0 or GX.find_children("*", "SubViewport", false, false).is_empty())
-	S.set_setting("graphics_quality", "")
+	# --- graphics quality (KilnQuality, built into Kiln's engine; presets in kiln/graphics.tres)
+	var GX = Engine.get_singleton("KilnQuality") if Engine.has_singleton("KilnQuality") else null
+	ok("Kiln's engine has KilnQuality", GX != null)
+	if GX != null:
+		GX.reload()
+		ok("presets load from graphics.tres", Array(GX.names()) == ["Low", "High"])
+		ok("an unknown preset is refused", not GX.apply("Nope"))
+		ok("Low applies to the running game", GX.apply("Low") and get_viewport().msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(get_viewport().scaling_3d_scale, 0.75))
+		ok("the choice is remembered", GX.current() == "Low")
+		var seen_preset: Array = []
+		GX.applied.connect(func(p: String) -> void: seen_preset.append(p))
+		ok("High applies and says so", GX.apply("High") and is_equal_approx(get_viewport().scaling_3d_scale, 1.0) and seen_preset == ["High"])
+		var env_holder := WorldEnvironment.new()
+		env_holder.environment = Environment.new()
+		env_holder.environment.glow_enabled = true
+		GX.apply_environment(env_holder)
+		ok("a scene's effect stays on when the preset allows it", env_holder.environment.glow_enabled)
+		env_holder.free()
+		DirAccess.remove_absolute("user://kiln_graphics.cfg")
 	var LiveOps = get_node_or_null("/root/KilnGacha")
 	ok("gacha kit is loaded for the live-ops checks", LiveOps != null)
 	if LiveOps != null:

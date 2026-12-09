@@ -1873,7 +1873,7 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
     h.run_steps(4);
     let t = std::fs::read_to_string(dir.join("project.godot")).unwrap();
     assert!(t.contains("msaa_3d=2") && t.contains("forward_plus"), "{t}");
-    assert!(dir.join("addons/kiln_graphics/graphics.gd").is_file() || true);
+    assert!(dir.join("kiln/graphics.tres").is_file(), "the presets for KilnQuality");
 }
 
 #[test]

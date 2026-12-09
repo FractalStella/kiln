@@ -44,10 +44,6 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.json.",
             "var shop := _plugin(\"KilnGacha\")\nshop.load_data()\nshop.add_currency(\"gems\", 100)\n_say(\"You now have \" + str(shop.balance(\"gems\")) + \" gems. Open banners: \" + str(shop.open_banners()))",
         ),
-        "graphics" => (
-            "KilnGraphics switches quality presets (shadows, effects, resolution).",
-            "var gfx := _plugin(\"KilnGraphics\")\ngfx.reload()\n_say(\"Presets: \" + str(gfx.names()) + \". Now using: \" + gfx.current())",
-        ),
         "mods" => (
             "KilnMods loads .zip packs from the mods folder.",
             "var mods := _plugin(\"KilnMods\")\n_say(\"Mods are read from: \" + str(mods.folders()) + \". Found: \" + str(mods.scan().keys()))",

@@ -15,6 +15,14 @@ When moving to a new Godot version, check each line below: drop a patch Godot no
 | `kiln_gltf.h` | `KilnRigImport`: fixes Rig 2D characters (.glb) on import: plain transparency, Kiln's layer order, blend modes (from material extras), opacity tracks under the skeleton and the camera zoom (two Godot importer bugs), show/hide keys, clips that play once. `KilnSounds`: sounds placed on Rig 2D and Model clips become Godot audio tracks. Editor-only. Replaced godot/export/kiln_rig_import.gd and the sound half of kiln_fx.gd. |
 | `kiln_tools.h` | `KilnTools`: engine internals the host script needs but GDScript cannot reach (scripting off, editor mode, uid cache, missing classes, configuration warnings, shader node info, light and occlusion baking). |
 
+## module/ (Kiln's game-side C++, a Godot module)
+
+Copied to `modules/kiln/` by tools/build_engine.sh and tools/build_templates.sh, so it is in the editor and in every export template (all platforms, web and Android included), unlike `kiln/`, which only the desktop editor build has.
+
+| File | What it is |
+|---|---|
+| `kiln_quality.*` | `KilnQuality` (singleton) and `KilnGraphicsPresets`: the graphics presets players pick in a game (res://kiln/graphics.tres, written by Forge's Project > Graphics), the choice kept in user://kiln_graphics.cfg. Was the graphics package. |
+
 ## Patches to Godot's files
 
 | Patch | What it changes | Why |
