@@ -50,3 +50,38 @@ Conditions and Set/Call values use Godot's `Expression` syntax with the variable
 
 ## Format
 `.kdlg` is JSON (`format: "kiln_dialogue"`, `version: 1`). Portraits are PNGs referenced relative to the file (`portraits/<character>_<expression>.png`).
+
+## Writing a .kdlg without Kiln
+A `.kdlg` file is JSON. Kiln's Story module writes it, but you can write or generate it yourself:
+
+```json
+{
+  "format": "kiln_dialogue", "version": 1, "name": "gate",
+  "characters": [{"id": "guard", "name": "Guard", "color": "#e0a040", "portraits": {"neutral": "portraits/guard_neutral.png"}}],
+  "variables": [{"name": "gold", "type": "int", "default": 0}],
+  "functions": [{"name": "give_item", "args": ["item"], "description": "Adds an item"}],
+  "graphs": [{"id": "g1", "name": "The Gatekeeper", "start": "s", "nodes": {
+    "s":  {"id": "s",  "type": "start", "next": "l1"},
+    "l1": {"id": "l1", "type": "line", "speaker": "guard", "expression": "neutral", "text": "Halt! {gold} gold to pass.", "side": "left", "tags": "", "next": "c1"},
+    "c1": {"id": "c1", "type": "choice", "options": [
+      {"text": "Pay", "cond": "gold >= 10", "next": "p", "once": false},
+      {"text": "Leave", "cond": "", "next": "e", "once": false}]},
+    "p":  {"id": "p",  "type": "set", "variable": "gold", "op": "-=", "value": "10", "next": "e"},
+    "e":  {"id": "e",  "type": "end"}
+  }}]
+}
+```
+
+Node types (`type`), each with its `id`:
+- `start`: `next`.
+- `line`: `speaker` (a character id), `expression` (a portrait name), `text`, `side`, `tags`, `next`. `{variable}` in the text shows a variable's value.
+- `choice`: `options`, each `{text, cond, next, once}`; `cond` empty means always shown, `once` hides it after it was picked.
+- `condition`: `expr` (a Godot expression over the variables, e.g. `gold >= 10 and met_guard`), `t` (next when true), `f` (next when false).
+- `set`: `variable`, `op` (`=`, `+=`, `-=`), `value`, `next`.
+- `call`: `fn` (a function registered with `register_function`), `args`, `next`.
+- `jump`: `graph` (a graph id), `node` (a node id, empty for its start).
+- `random`: `outs`, each `{weight, next}`.
+- `wait`: `seconds`, `next`.
+- `end`: ends the conversation (any unknown type ends it too).
+
+Variable `type` is `int`, `float`, `bool` or `string`. Portraits are paths relative to the `.kdlg` file.

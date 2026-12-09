@@ -2,14 +2,14 @@ use super::model::*;
 use std::{collections::HashMap, io::Write, path::Path};
 
 pub const ADDON_FILES: [(&str, &str); 8] = [
-    ("plugin.cfg", include_str!("addon/plugin.cfg")),
-    ("plugin.gd", include_str!("addon/plugin.gd")),
-    ("kiln_dialogue_importer.gd", include_str!("addon/kiln_dialogue_importer.gd")),
-    ("kiln_dialogue_resource.gd", include_str!("addon/kiln_dialogue_resource.gd")),
-    ("kiln_dialogue_runner.gd", include_str!("addon/kiln_dialogue_runner.gd")),
-    ("example/dialogue_box.gd", include_str!("addon/example__dialogue_box.gd")),
-    ("example/dialogue_box.tscn", include_str!("addon/example__dialogue_box.tscn")),
-    ("README.md", include_str!("addon/README.md")),
+    ("plugin.cfg", include_str!("../../../../../godot/addons/kiln_dialogue/plugin.cfg")),
+    ("plugin.gd", include_str!("../../../../../godot/addons/kiln_dialogue/plugin.gd")),
+    ("kiln_dialogue_importer.gd", include_str!("../../../../../godot/addons/kiln_dialogue/kiln_dialogue_importer.gd")),
+    ("kiln_dialogue_resource.gd", include_str!("../../../../../godot/addons/kiln_dialogue/kiln_dialogue_resource.gd")),
+    ("kiln_dialogue_runner.gd", include_str!("../../../../../godot/addons/kiln_dialogue/kiln_dialogue_runner.gd")),
+    ("example/dialogue_box.gd", include_str!("../../../../../godot/addons/kiln_dialogue/example/dialogue_box.gd")),
+    ("example/dialogue_box.tscn", include_str!("../../../../../godot/addons/kiln_dialogue/example/dialogue_box.tscn")),
+    ("README.md", include_str!("../../../../../godot/addons/kiln_dialogue/README.md")),
 ];
 
 pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<Vec<u8>>) -> Vec<(String, Vec<u8>)> {
