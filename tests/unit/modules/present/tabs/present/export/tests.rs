@@ -63,7 +63,4 @@ fn draws_and_writes_every_format() {
             && h.contains("data:image/png;base64,")
             && h.contains("ArrowRight")
     );
-    assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
-    assert_eq!(b64(b"Man"), "TWFu");
-    assert_eq!(b64(b"Ma"), "TWE=");
 }

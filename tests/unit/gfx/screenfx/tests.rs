@@ -106,17 +106,24 @@ fn stack_serde_defaults_and_resolve() {
     assert_eq!(r.items[1].param("threshold"), s.items[1].param("threshold"));
 }
 #[test]
-fn godot_export_files() {
+fn godot_export_scene_uses_its_own_shaders_in_order() {
     let mut s = FxStack::new("Night Rain");
     s.add("rain");
     s.add("vignette");
     let f = godot_files(&s, "fx");
-    let names: Vec<_> = f.iter().map(|x| x.0.as_str()).collect();
-    assert!(
-        names.contains(&"night_rain.tscn")
-            && names.contains(&"night_rain_01_rain.gdshader")
-            && names.contains(&"night_rain_02_vignette.tres")
-    );
+    let text = |n: &str| String::from_utf8(f.iter().find(|x| x.0 == n).unwrap_or_else(|| panic!("no {n}")).1.clone()).unwrap();
+    let scene = text("night_rain.tscn");
+    // Every resource path the scene and materials name is a file of the export.
+    for file in ["night_rain.tscn", "night_rain_01_rain.tres", "night_rain_02_vignette.tres"] {
+        for path in text(file).split("path=\"res://fx/").skip(1) {
+            let name = &path[..path.find('"').unwrap()];
+            assert!(f.iter().any(|x| x.0 == name), "{file} names res://fx/{name}, which is not exported");
+        }
+    }
+    let rain = scene.find("night_rain_01_rain.gdshader").expect("the scene loads the rain shader");
+    let vignette = scene.find("night_rain_02_vignette.gdshader").expect("the scene loads the vignette shader");
+    assert!(rain < vignette, "effects stay in stack order");
+    assert_eq!(scene.matches("type=\"ColorRect\"").count(), 2, "one full-screen rect per effect");
 }
 #[test]
 fn shader_def_converts_to_2d_stack() {

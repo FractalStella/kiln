@@ -142,6 +142,7 @@ fn custom_overrides() {
 }
 
 #[test]
+#[ignore = "dev tool: writes every preset shader to KILN_DUMP"]
 fn dump_for_godot() {
     let Ok(dir) = crate::dev_env("KILN_DUMP") else { return };
     std::fs::create_dir_all(&dir).unwrap();

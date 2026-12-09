@@ -52,6 +52,8 @@ fn brush_and_layers_work_through_the_real_tab() {
     assert_eq!(doc.buf.get(30, 20)[3], 0);
 }
 #[test]
-fn palette_parsing() {
-    assert_eq!(parse_palette("GIMP Palette\n255 0 0 red\n#00ff00\n0000ff\n").len(), 3);
+fn palette_files_give_their_colours_in_order() {
+    let gpl = "GIMP Palette\nName: Test\nColumns: 4\n255 0 0 red\n  12 34 56\tnamed\n#00ff00\n0000ff\nnot a colour\n";
+    assert_eq!(parse_palette(gpl), vec![[255, 0, 0], [12, 34, 56], [0, 255, 0], [0, 0, 255]], "header and junk lines are skipped");
+    assert_eq!(parse_palette("#FF8000 orange\n"), vec![[255, 128, 0]], "hex is read in either case, with a name after it");
 }

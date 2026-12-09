@@ -15,33 +15,44 @@ fn temp_project() -> PathBuf {
     d
 }
 #[test]
-fn hub_tabs_draw_without_panicking() {
+fn hub_pages_draw_and_show_what_they_are_for() {
     let proj = temp_project();
     let mut e = make();
     e.proj = Some(proj.clone());
     e.open_hub();
     let ctx = egui::Context::default();
-    for t in [
-        hub::HTab::Kits,
-        hub::HTab::Cast,
-        hub::HTab::Moments,
-        hub::HTab::Ledger,
-        hub::HTab::Fire,
-        hub::HTab::Events,
-        hub::HTab::Gacha,
-        hub::HTab::Text,
-        hub::HTab::Project,
-        hub::HTab::Goals,
-    ] {
+    let mut wrong = vec![];
+    // Each page draws, and shows the thing it is for.
+    for (i, (t, shows)) in [
+        (hub::HTab::Kits, "Install / update selected"),
+        (hub::HTab::Cast, "Pick a character on the left."),
+        (hub::HTab::Moments, "Pick a moment on the left. Events unlock it by its id."),
+        (hub::HTab::Ledger, "Write kiln/ledger.json"),
+        (hub::HTab::Fire, "Export to your computer"),
+        (hub::HTab::Events, "Pick an event on the left, or make one."),
+        (hub::HTab::Gacha, "A banner is one pool you can pull from. The id is used by scripts, the name is what players see."),
+        (hub::HTab::Text, "Language"),
+        (hub::HTab::Project, "Upgrade project files"),
+        (hub::HTab::Goals, "Count to"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         if let Some(h) = &mut e.hub {
             h.tab = t;
         }
+        let mut text = String::new();
         for _ in 0..3 {
-            let _ = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
+            let out = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
                 e.hub_ui(ui.ctx(), None);
             });
+            text = crate::test_support::drawn_text(&out);
+        }
+        if !text.lines().any(|l| l == shows) {
+            wrong.push(format!("page {i} should show {shows:?}, drew:\n{text}"));
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
     for st in [
         forge::Station::Forge,
         forge::Station::Cast,
