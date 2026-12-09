@@ -7,16 +7,7 @@ const KH: f32 = 14.0;
 const LOW: i32 = 12;
 const HIGH: i32 = 108;
 const VEL_H: f32 = 74.0;
-pub const TRACK_COLORS: [Color32; 8] = [
-    Color32::from_rgb(232, 64, 12),
-    Color32::from_rgb(47, 122, 217),
-    Color32::from_rgb(47, 158, 106),
-    Color32::from_rgb(200, 160, 32),
-    Color32::from_rgb(162, 79, 200),
-    Color32::from_rgb(217, 63, 124),
-    Color32::from_rgb(22, 154, 168),
-    Color32::from_rgb(122, 106, 74),
-];
+pub const TRACK_COLORS: [Color32; 8] = crate::theme::GROUPS;
 pub const SNAPS: [(f32, &str); 6] =
     [(1.0, "Beat (1/4)"), (0.5, "1/8"), (0.25, "1/16"), (0.125, "1/32"), (1.0 / 3.0, "Triplet 1/8"), (0.0, "Off")];
 fn is_black(p: i32) -> bool {
@@ -487,11 +478,11 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     }
 
     let painter = ui.painter_at(avail);
-    let c_bg = Color32::from_rgb(27, 22, 20);
-    let c_black = Color32::from_rgb(22, 17, 16);
-    let c_line = Color32::from_rgb(45, 36, 33);
-    let c_beat = Color32::from_rgb(60, 48, 45);
-    let c_bar = Color32::from_rgb(92, 73, 69);
+    let c_bg = crate::theme::SURFACE;
+    let c_black = crate::theme::SURFACE_SUNKEN;
+    let c_line = crate::theme::SURFACE;
+    let c_beat = crate::theme::SURFACE_SELECTED;
+    let c_bar = crate::theme::BORDER;
     painter.rect_filled(canvas, 0.0, c_bg);
     for p in LOW..=HIGH {
         let y = py(p);
@@ -541,7 +532,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         painter.rect_filled(
             Rect::from_min_max(pos2(x0, canvas.min.y + RULER), pos2(x1, canvas.max.y)),
             0.0,
-            Color32::from_rgba_unmultiplied(200, 255, 100, 26),
+            crate::theme::a(crate::theme::GROUP_3, 26),
         );
     }
     let body = Rect::from_min_max(pos2(canvas.min.x + KEYW, canvas.min.y + RULER), canvas.max);
@@ -561,10 +552,10 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 bp.rect_filled(
                     Rect::from_min_size(pos2(x, y + KH - 4.0), vec2((nw - 1.0) * (n.v / 127.0).clamp(0.0, 1.0), 2.0)),
                     0.0,
-                    Color32::from_black_alpha(90),
+                    crate::theme::a(crate::theme::BACKGROUND, 90),
                 );
                 if st.sel.contains(&i) {
-                    bp.rect_stroke(nr.shrink(0.5), 0.0, Stroke::new(2.0, Color32::from_rgb(255, 210, 63)), StrokeKind::Inside);
+                    bp.rect_stroke(nr.shrink(0.5), 0.0, Stroke::new(2.0, crate::theme::GROUP_2), StrokeKind::Inside);
                 }
             }
         }
@@ -573,15 +564,15 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         bp.rect_stroke(
             Rect::from_two_pos(pos2(*x0, *y0), pos2(*x1, *y1)),
             0.0,
-            Stroke::new(1.0, Color32::from_rgb(255, 210, 63)),
+            Stroke::new(1.0, crate::theme::GROUP_2),
             StrokeKind::Inside,
         );
     }
     if let Some(pb) = play_beat {
         let x = bx(pb);
-        bp.rect_filled(Rect::from_min_size(pos2(x - 1.0, body.min.y), vec2(2.0, body.height())), 0.0, Color32::from_rgb(185, 227, 75));
+        bp.rect_filled(Rect::from_min_size(pos2(x - 1.0, body.min.y), vec2(2.0, body.height())), 0.0, crate::theme::GROUP_3);
     }
-    painter.rect_filled(Rect::from_min_size(canvas.min, vec2(w, RULER)), 0.0, Color32::from_rgb(45, 36, 33));
+    painter.rect_filled(Rect::from_min_size(canvas.min, vec2(w, RULER)), 0.0, crate::theme::SURFACE);
     let rp = ui.painter_at(Rect::from_min_size(pos2(canvas.min.x + KEYW, canvas.min.y), vec2(w - KEYW, RULER)));
     let mut b = b0;
     while b <= b1 {
@@ -592,18 +583,18 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 Align2::LEFT_CENTER,
                 format!("{}", (b / bpbar) as i32 + 1),
                 FontId::monospace(crate::theme::text::SMALL),
-                Color32::from_rgb(207, 196, 166),
+                crate::theme::GROUP_8,
             );
             rp.rect_filled(
                 Rect::from_min_size(pos2(x.round(), canvas.min.y + 2.0), vec2(1.0, RULER - 2.0)),
                 0.0,
-                Color32::from_white_alpha(80),
+                crate::theme::a(crate::theme::TEXT, 80),
             );
         } else if ppb >= 36.0 {
             rp.rect_filled(
                 Rect::from_min_size(pos2(x.round(), canvas.min.y + RULER - 6.0), vec2(1.0, 6.0)),
                 0.0,
-                Color32::from_white_alpha(34),
+                crate::theme::a(crate::theme::TEXT, 34),
             );
         }
         b += 1.0;
@@ -612,7 +603,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         rp.rect_filled(
             Rect::from_min_max(pos2(bx(r.loop_.start), canvas.min.y + RULER - 5.0), pos2(bx(r.loop_.end), canvas.min.y + RULER - 1.0)),
             0.0,
-            Color32::from_rgb(185, 227, 75),
+            crate::theme::GROUP_3,
         );
     }
     let sxm = bx(st.start);
@@ -622,13 +613,13 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
             pos2(sxm + 5.0, canvas.min.y + RULER - 8.0),
             pos2(sxm, canvas.min.y + RULER - 1.0),
         ],
-        Color32::from_rgb(255, 210, 63),
+        crate::theme::GROUP_2,
         Stroke::NONE,
     ));
     painter.rect_filled(
         Rect::from_min_max(pos2(canvas.min.x, canvas.min.y + RULER), pos2(canvas.min.x + KEYW, canvas.max.y)),
         0.0,
-        Color32::from_rgb(217, 208, 182),
+        crate::theme::GROUP_8,
     );
     let kp = ui.painter_at(Rect::from_min_max(pos2(canvas.min.x, canvas.min.y + RULER), pos2(canvas.min.x + KEYW, canvas.max.y)));
     for p in LOW..=HIGH {
@@ -640,7 +631,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         kp.rect_filled(
             Rect::from_min_size(pos2(canvas.min.x, y), vec2(if blk { KEYW * 0.62 } else { KEYW }, KH - 1.0)),
             0.0,
-            if blk { Color32::from_rgb(45, 36, 33) } else { Color32::from_rgb(239, 231, 207) },
+            if blk { crate::theme::SURFACE } else { crate::theme::GROUP_8 },
         );
         if p % 12 == 0 {
             kp.text(
@@ -648,23 +639,23 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 Align2::LEFT_CENTER,
                 note_name(p),
                 FontId::monospace(crate::theme::text::SMALL),
-                Color32::from_rgb(32, 26, 24),
+                crate::theme::SURFACE,
             );
         }
     }
     painter.rect_filled(
         Rect::from_min_size(pos2(canvas.min.x + KEYW - 1.0, canvas.min.y), vec2(1.0, h)),
         0.0,
-        Color32::from_rgb(32, 26, 24),
+        crate::theme::SURFACE,
     );
-    painter.rect_filled(vel, 0.0, Color32::from_rgb(22, 17, 16));
-    painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, Color32::from_rgb(45, 36, 33));
+    painter.rect_filled(vel, 0.0, crate::theme::SURFACE_SUNKEN);
+    painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, crate::theme::SURFACE);
     painter.text(
         vel.min + vec2(4.0, 10.0),
         Align2::LEFT_CENTER,
         "VELOCITY",
         FontId::monospace(crate::theme::text::SMALL),
-        Color32::from_rgb(207, 196, 166),
+        crate::theme::GROUP_8,
     );
     let vp = ui.painter_at(Rect::from_min_max(pos2(vel.min.x + KEYW, vel.min.y), vel.max));
     let col = TRACK_COLORS[ti % 8];
@@ -677,7 +668,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         vp.rect_filled(
             Rect::from_min_size(pos2(x, vel.max.y - hh - 2.0), vec2(4.0, hh)),
             0.0,
-            if st.sel.contains(&i) { Color32::from_rgb(255, 210, 63) } else { col },
+            if st.sel.contains(&i) { crate::theme::GROUP_2 } else { col },
         );
     }
     ui.advance_cursor_after_rect(avail);

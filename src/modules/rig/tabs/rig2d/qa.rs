@@ -77,7 +77,7 @@ impl Rig2d {
     pub(super) fn mode_overlay(&mut self, ui: &egui::Ui, rect: Rect) {
         let painter = ui.painter_at(rect);
         let anim = self.mode == Mode::Animate;
-        let red = Color32::from_rgb(225, 64, 52);
+        let red = theme::DANGER;
         if anim {
             painter.rect_stroke(rect.shrink(1.0), 0.0, Stroke::new(3.0, red.gamma_multiply(0.85)), egui::StrokeKind::Inside);
         }

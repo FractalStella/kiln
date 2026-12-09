@@ -235,19 +235,19 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
     painter.rect_filled(rect, 8.0, theme::INK1);
-    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)), egui::StrokeKind::Inside);
+    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::GROUP_8, 16)), egui::StrokeKind::Inside);
     painter.line_segment(
         [rect.left_top() + vec2(8.0, 0.5), rect.right_top() + vec2(-8.0, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(20)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 20)),
     );
     painter.line_segment(
         [rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, Color32::from_black_alpha(140)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 140)),
     );
     let top: f32 = nice_top(values);
     let plot: Rect = Rect::from_min_max(rect.min + vec2(8.0, 26.0), rect.max - vec2(8.0, 22.0));
     painter.rect_filled(plot, 4.0, theme::INK0);
-    painter.rect_stroke(plot, 4.0, Stroke::new(1.0, Color32::from_black_alpha(150)), egui::StrokeKind::Inside);
+    painter.rect_stroke(plot, 4.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)), egui::StrokeKind::Inside);
     for fraction in [0.25_f32, 0.5, 0.75] {
         let y: f32 = plot.bottom() - plot.height() * fraction;
         painter.line_segment(
@@ -304,7 +304,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         if let Some(value) = value_at(values, fraction) {
             painter.line_segment(
                 [pos2(pointer.x, plot.top()), pos2(pointer.x, plot.bottom())],
-                Stroke::new(1.0, Color32::from_white_alpha(60)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 60)),
             );
             painter.text(
                 pos2(pointer.x, plot.bottom() - 2.0),
@@ -473,51 +473,51 @@ impl Engine {
                 "Milliseconds the graphics card spends drawing each frame. High values mean heavy shaders, shadows, effects or resolution.",
                 "ms",
                 prof.series(|s| s.render_gpu_ms),
-                Color32::from_rgb(230, 120, 160),
+                crate::theme::GROUP_1,
             ),
             (
                 "Frame time",
                 "Milliseconds the scripts and physics take each frame. Keep it under 16 ms for 60 frames a second.",
                 "ms",
                 prof.series(|s| s.process_ms + s.physics_ms),
-                Color32::from_rgb(232, 150, 80),
+                crate::theme::GROUP_2,
             ),
             (
                 "Draw calls",
                 "How many times the game asks the graphics card to draw something. Fewer is faster; merge meshes and share materials to lower it.",
                 "",
                 prof.series(|s| s.draws),
-                Color32::from_rgb(110, 196, 196),
+                crate::theme::GROUP_6,
             ),
             (
                 "Nodes running",
                 "How many nodes (nodes) exist in the running game.",
                 "",
                 prof.series(|s| s.nodes),
-                Color32::from_rgb(160, 196, 116),
+                crate::theme::GROUP_3,
             ),
             (
                 "Memory",
                 "Memory the game uses, in megabytes. A line that keeps climbing is a leak.",
                 "MB",
                 prof.series(|s| s.memory_mb),
-                Color32::from_rgb(200, 150, 220),
+                crate::theme::GROUP_8,
             ),
-            ("FPS", "Frames drawn each second.", "", prof.series(|s| s.fps), Color32::from_rgb(120, 200, 120)),
-            ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), Color32::from_rgb(230, 190, 90)),
+            ("FPS", "Frames drawn each second.", "", prof.series(|s| s.fps), crate::theme::GROUP_4),
+            ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), crate::theme::GROUP_2),
             (
                 "Video memory",
                 "Memory used on the graphics card by pictures, models and shaders.",
                 "MB",
                 prof.series(|s| s.video_mb),
-                Color32::from_rgb(130, 160, 230),
+                crate::theme::GROUP_7,
             ),
             (
                 "Orphan nodes",
                 "Nodes that exist but are not in the scene tree. Anything above zero that keeps growing is a leak: free them with queue_free().",
                 "",
                 prof.series(|s| s.orphans),
-                Color32::from_rgb(220, 110, 110),
+                crate::theme::GROUP_1,
             ),
         ];
         for row in series.chunks(cols) {
@@ -567,7 +567,7 @@ impl Engine {
                     "Shader programs the graphics card had to build this moment. Spikes after the first seconds are hitches players feel.",
                     "",
                     &pipes,
-                    Color32::from_rgb(240, 120, 150),
+                    crate::theme::GROUP_1,
                     size,
                 );
                 ui.vertical(|ui| {
@@ -582,7 +582,7 @@ impl Engine {
                 "Shader programs the graphics card had to build this moment. Spikes after the first seconds are hitches players feel.",
                 "",
                 &pipes,
-                Color32::from_rgb(240, 120, 150),
+                crate::theme::GROUP_1,
                 size,
             );
             notes(ui);

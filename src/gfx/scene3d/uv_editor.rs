@@ -1125,7 +1125,7 @@ impl BuildTab {
             for k in 0..p.len() {
                 painter.line_segment(
                     [p[k], p[(k + 1) % p.len()]],
-                    Stroke::new(1.0, if selected { crate::theme::EMBER_HI } else { Color32::from_rgba_unmultiplied(232, 222, 196, 170) }),
+                    Stroke::new(1.0, if selected { crate::theme::EMBER_HI } else { crate::theme::a(crate::theme::TEXT, 170) }),
                 );
             }
         }

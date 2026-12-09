@@ -291,7 +291,7 @@ impl BuildTab {
                     let (r, _) = ui.allocate_exact_size(vec2(side, side), egui::Sense::hover());
                     ui.painter().image(tid, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                     let pr = ui.painter_at(r);
-                    let stroke = egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 210, 63, 150));
+                    let stroke = egui::Stroke::new(1.0, crate::theme::a(crate::theme::WARNING, 150));
                     let mut budget = 6000usize;
                     for id in self.sel.objs.iter() {
                         if let Some(o) = scene.obj(*id).filter(|o| o.is_mesh()) {

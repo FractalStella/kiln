@@ -1082,7 +1082,7 @@ impl Tab for Particles {
                                 let (rect, r) = ui.allocate_exact_size(egui::vec2(cw, cw * 0.72 + 20.0), egui::Sense::click());
                                 let p = ui.painter();
                                 let img = Rect::from_min_size(rect.min, egui::vec2(cw, cw * 0.72));
-                                p.rect_filled(img, 4.0, Color32::from_rgb(16, 13, 12));
+                                p.rect_filled(img, 4.0, crate::theme::BACKGROUND);
                                 if let Some(t) = self.thumbs.get(i) {
                                     let s = img.height();
                                     p.image(
@@ -1340,15 +1340,15 @@ impl Tab for Particles {
         });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(match self.fx.bg {
-                1 => Color32::from_rgb(214, 208, 200),
-                _ => Color32::from_rgb(16, 13, 12),
+                1 => crate::theme::TEXT_SECONDARY,
+                _ => crate::theme::BACKGROUND,
             }))
             .show(ui, |ui| {
                 let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
                 crate::wallpaper::exclude(rect);
                 let p = ui.painter_at(rect);
                 if self.fx.bg == 2 {
-                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, Color32::from_gray(60), Color32::from_rgb(16, 13, 12));
+                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, Color32::from_gray(60), crate::theme::BACKGROUND);
                 }
                 let base = pos2(rect.center().x, rect.top() + rect.height() * 0.62);
                 self.view.input(ui, &resp, Rect::from_center_size(base, rect.size()));

@@ -120,7 +120,7 @@ pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
     pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
     let fill = Rect::from_min_size(rect.min, vec2((rect.width() * level).max(if level > 0.0 { 10.0 } else { 0.0 }), rect.height()));
     let col = |t: f32| {
-        let (a, b, c) = (Color32::from_rgb(110, 100, 96), theme::EMBER, Color32::from_rgb(255, 238, 200));
+        let (a, b, c) = (Color32::from_rgb(110, 100, 96), theme::EMBER, crate::theme::TEXT);
         if t < 0.5 { lerp(a, b, t * 2.0) } else { lerp(b, c, (t - 0.5) * 2.0) }
     };
     let steps = 24;
@@ -622,10 +622,10 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
     let ptr = resp.hover_pos();
     let colr = |k: u8| match k {
         0 => Color32::from_rgb(130, 150, 170),
-        1 => Color32::from_rgb(120, 170, 240),
+        1 => crate::theme::GROUP_6,
         2 => theme::EMBER,
         3 => Color32::from_rgb(170, 130, 220),
-        _ => Color32::from_rgb(120, 200, 160),
+        _ => crate::theme::GROUP_4,
     };
     for e in edges {
         let (Some(a), Some(b)) = (pos.get(&e.from), pos.get(&e.to)) else { continue };
@@ -637,7 +637,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             [p0, p1, p2, p3],
             false,
             Color32::TRANSPARENT,
-            Stroke::new(if lit { 2.2 } else { 1.2 }, if lit { theme::EMBER_HI } else { Color32::from_white_alpha(46) }),
+            Stroke::new(if lit { 2.2 } else { 1.2 }, if lit { theme::EMBER_HI } else { crate::theme::a(crate::theme::TEXT, 46) }),
         ));
     }
     for (i, n) in nodes.iter().enumerate() {
@@ -762,7 +762,7 @@ impl Engine {
                     self.output_panel(ui, acts);
                 });
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(14, 11, 10))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(crate::theme::BACKGROUND)).show(ui, |ui| {
             if !ready {
                 let rect: egui::Rect = ui.max_rect();
                 let status: String = self.status.lines().next().unwrap_or("").to_string();

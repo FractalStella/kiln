@@ -1142,7 +1142,7 @@ impl UiDesign {
                     p.circle_filled(pos2(x, y), 9.0 * z, Color32::WHITE);
                 }
                 K::Progress => {
-                    p.rect_filled(r, 4.0 * z, Color32::from_gray(50));
+                    p.rect_filled(r, 4.0 * z, crate::theme::SURFACE_SELECTED);
                     p.rect_filled(Rect::from_min_size(r.min, vec2(r.width() * n.value / 100.0, r.height())), 4.0 * z, c32(n.fg));
                 }
                 K::Image => match n.image.and_then(|im| self.tex(ctx, im)) {
@@ -1243,7 +1243,7 @@ impl UiDesign {
                 egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
-            p.rect_filled(cell, 0.0, Color32::from_rgb(24, 22, 26));
+            p.rect_filled(cell, 0.0, crate::theme::SURFACE);
             let rects = layout_at(s, design, sz[0], sz[1]);
             let cp = p.with_clip_rect(cell.intersect(area));
             self.paint(ui.ctx(), &cp, s, &rects, cell.min, k, None, false);
@@ -1303,7 +1303,7 @@ impl UiDesign {
         let origin = area.center() - vec2(w, h) * z / 2.0;
         let tr = |r: Rect| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z);
         let screen = Rect::from_min_size(origin, vec2(w, h) * z);
-        painter.rect_filled(screen, 0.0, Color32::from_rgb(24, 22, 26));
+        painter.rect_filled(screen, 0.0, crate::theme::SURFACE);
         painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
         let rects = layout(&s, w, h);
         let ptr = resp.hover_pos();
@@ -1412,7 +1412,7 @@ fn hit(s: &Screen, rects: &HashMap<u32, Rect>, origin: Pos2, z: f32, q: Pos2) ->
         .map(|n| n.id)
 }
 fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr: Rect, z: f32) {
-    let shadow = Color32::from_black_alpha(150);
+    let shadow = crate::theme::a(crate::theme::BACKGROUND, 150);
     p.rect_stroke(pr, 0.0, Stroke::new(3.0, shadow), egui::StrokeKind::Middle);
     p.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::BONE2), egui::StrokeKind::Middle);
     let (ax, ay) = anchor_pairs(anchor);

@@ -6,34 +6,35 @@ use eframe::egui::{
 };
 
 pub const CODE_THEMES: [&str; 3] = ["Kiln", "Calm", "High contrast"];
-pub const CODE_COLOURS: [[Color32; 7]; 3] = [
-    [
-        Color32::from_rgb(240, 140, 90),
-        Color32::from_rgb(110, 175, 240),
-        Color32::from_rgb(150, 205, 120),
-        Color32::from_rgb(220, 180, 110),
-        Color32::from_rgb(120, 108, 100),
-        Color32::from_rgb(235, 220, 170),
-        Color32::from_rgb(190, 150, 230),
-    ],
-    [
-        Color32::from_rgb(200, 160, 220),
-        Color32::from_rgb(130, 190, 200),
-        Color32::from_rgb(170, 200, 150),
-        Color32::from_rgb(210, 190, 150),
-        Color32::from_rgb(110, 115, 120),
-        Color32::from_rgb(210, 210, 200),
-        Color32::from_rgb(160, 170, 220),
-    ],
-    [
-        Color32::from_rgb(255, 170, 60),
-        Color32::from_rgb(90, 200, 255),
-        Color32::from_rgb(140, 240, 110),
-        Color32::from_rgb(255, 220, 90),
-        Color32::from_rgb(170, 160, 150),
-        Color32::from_rgb(255, 255, 255),
-        Color32::from_rgb(230, 140, 255),
-    ],
+pub const CODE_COLOURS: [[Color32; 7]; 3] = [KILN_CODE, CALM_CODE, HIGH_CONTRAST_CODE];
+const KILN_CODE: [Color32; 7] = [
+    theme::GROUP_2,
+    theme::GROUP_6,
+    theme::GROUP_4,
+    theme::GROUP_3,
+    theme::TEXT_MUTED,
+    theme::TEXT,
+    theme::GROUP_7,
+];
+// not a role: code theme (the user picks it in Settings)
+const CALM_CODE: [Color32; 7] = [
+    theme::GROUP_8,
+    Color32::from_rgb(130, 190, 200),
+    Color32::from_rgb(170, 200, 150),
+    theme::TEXT_SECONDARY,
+    Color32::from_rgb(110, 115, 120),
+    theme::TEXT_SECONDARY,
+    theme::GROUP_7,
+];
+// not a role: code theme (the user picks it in Settings)
+const HIGH_CONTRAST_CODE: [Color32; 7] = [
+    theme::WARNING,
+    theme::GROUP_6,
+    Color32::from_rgb(140, 240, 110),
+    Color32::from_rgb(255, 220, 90),
+    theme::TEXT_MUTED,
+    Color32::from_rgb(255, 255, 255),
+    Color32::from_rgb(230, 140, 255),
 ];
 pub static CODE_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs: bool) -> LayoutJob {
@@ -240,7 +241,7 @@ pub fn token_colour(kind: &str) -> Option<Color32> {
         "class" | "struct" | "enum" | "interface" | "type" | "typeParameter" | "delegate" | "recordClass" | "recordStruct" => c[1],
         "method" | "function" | "extensionMethod" | "macro" => c[5],
         "enumMember" | "constant" => c[3],
-        "parameter" => Color32::from_rgb(214, 190, 150),
+        "parameter" => theme::TEXT_SECONDARY,
         "property" | "field" | "event" => theme::BONE2,
         "namespace" => theme::BONE3,
         "keyword" | "controlKeyword" => c[0],

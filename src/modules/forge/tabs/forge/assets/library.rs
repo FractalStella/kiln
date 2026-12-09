@@ -239,11 +239,11 @@ fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color:
     painter.rect_filled(
         Rect::from_min_max(body.left_top(), pos2(body.right(), body.top() + side * 0.07)),
         2.0,
-        Color32::from_white_alpha(28),
+        crate::theme::a(crate::theme::TEXT, 28),
     );
     if emblem != "Folder" {
         let at: Rect = Rect::from_center_size(body.center() + vec2(0.0, side * 0.04), vec2(side * 0.42, side * 0.42));
-        painter.circle_filled(at.center(), at.width() * 0.62, Color32::from_black_alpha(110));
+        painter.circle_filled(at.center(), at.width() * 0.62, crate::theme::a(crate::theme::BACKGROUND, 110));
         super::icons::paint(ctx, painter, at, emblem, Color32::WHITE);
     }
 }

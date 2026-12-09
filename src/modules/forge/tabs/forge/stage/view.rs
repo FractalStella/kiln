@@ -469,7 +469,7 @@ impl Engine {
         }));
         let (resp, painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(resp.rect);
-        painter.rect_filled(resp.rect, 8.0, Color32::from_rgb(20, 18, 17));
+        painter.rect_filled(resp.rect, 8.0, crate::theme::SURFACE_SUNKEN);
         let Some(t) = self.tex.clone() else {
             crate::loader::paint(ui, resp.rect, "Drawing your scene…", "Waiting for the first picture");
             return;
@@ -690,7 +690,7 @@ impl Engine {
             if self.xf.nav.show_origin {
                 let (ox, oy) = mapper.to_screen(0.0, 0.0);
                 let cross = painter.with_clip_rect(resp.rect);
-                cross.line_segment([pos2(ox - 14.0, oy), pos2(ox + 14.0, oy)], Stroke::new(2.0, Color32::from_rgb(230, 80, 80)));
+                cross.line_segment([pos2(ox - 14.0, oy), pos2(ox + 14.0, oy)], Stroke::new(2.0, crate::theme::DANGER));
                 cross.line_segment([pos2(ox, oy - 14.0), pos2(ox, oy + 14.0)], Stroke::new(2.0, Color32::from_rgb(90, 200, 90)));
             }
         }
@@ -761,7 +761,7 @@ impl Engine {
                 }
             }
             let o = to_screen(gt[4], gt[5]);
-            let (red, green) = (Color32::from_rgb(230, 80, 80), Color32::from_rgb(90, 200, 90));
+            let (red, green) = (crate::theme::DANGER, Color32::from_rgb(90, 200, 90));
             match self.xf.tool {
                 1 => {
                     painter.arrow(o, vec2(46.0, 0.0), Stroke::new(2.0, red));
@@ -797,7 +797,7 @@ impl Engine {
             painter.circle_filled(o, 4.0, theme::EMBER);
         } else if k_info == "3d" && o3.len() == 2 && ax3.len() == 3 && units.len() == 3 {
             let o = to_screen(o3[0], o3[1]);
-            let cols = [Color32::from_rgb(230, 80, 80), Color32::from_rgb(90, 200, 90), Color32::from_rgb(90, 140, 240)];
+            let cols = [crate::theme::DANGER, Color32::from_rgb(90, 200, 90), Color32::from_rgb(90, 140, 240)];
             let rings: Vec<Vec<Option<Pos2>>> = info["rg"]
                 .as_array()
                 .map(|a| {
@@ -1474,9 +1474,9 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
     let (pad, close_w): (f32, f32) = (10.0, 22.0);
     let clean: &str = text.trim_start_matches("✎ ").trim_end_matches(" •");
     let kind: Option<(&str, egui::Color32)> = if clean.ends_with(".tscn") || clean.ends_with(".scn") {
-        Some(("play_scene", egui::Color32::from_rgb(236, 122, 62)))
+        Some(("play_scene", crate::theme::ACCENT))
     } else if clean.ends_with(".gd") || clean.ends_with(".kn") || clean.ends_with(".cs") || clean.ends_with(".gdshader") {
-        Some(("text", egui::Color32::from_rgb(72, 170, 180)))
+        Some(("text", crate::theme::INFO))
     } else {
         None
     };

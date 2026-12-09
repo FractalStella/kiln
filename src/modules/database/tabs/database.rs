@@ -1204,7 +1204,7 @@ impl Database {
                         theme::GOLD,
                         egui::Color32::from_rgb(168, 120, 220),
                         theme::MOSS,
-                        egui::Color32::from_rgb(92, 160, 232),
+                        crate::theme::GROUP_6,
                         egui::Color32::from_rgb(214, 96, 150),
                     ][k % 6];
                     if let Some(rect) = outline(&cells, a) {

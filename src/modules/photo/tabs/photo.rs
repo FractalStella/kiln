@@ -375,7 +375,7 @@ impl PhotoTab {
                     p.rect_filled(
                         Rect::from_min_max(pos2(x, y), pos2((x + s).min(seen.right()), (y + s).min(seen.bottom()))),
                         0.0,
-                        Color32::from_gray(54),
+                        crate::theme::SURFACE_SELECTED,
                     );
                     x += s * 2.0;
                 }
@@ -605,7 +605,7 @@ impl PhotoTab {
                 Rect::from_min_max(pos2(area.right(), area.top()), pos2(seen.right(), area.bottom())),
             ] {
                 if shade.is_positive() {
-                    p.rect_filled(shade, 0.0, Color32::from_black_alpha(150));
+                    p.rect_filled(shade, 0.0, crate::theme::a(crate::theme::BACKGROUND, 150));
                 }
             }
             p.rect_stroke(area, 0.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Middle);

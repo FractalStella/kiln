@@ -216,10 +216,10 @@ pub fn family(class: &str) -> Family {
 
 pub fn family_color(family: Family) -> Color32 {
     match family {
-        Family::ThreeD => Color32::from_rgb(240, 128, 128),
-        Family::TwoD => Color32::from_rgb(140, 168, 244),
+        Family::ThreeD => crate::theme::GROUP_1,
+        Family::TwoD => crate::theme::GROUP_7,
         Family::Screen => Color32::from_rgb(140, 224, 150),
-        Family::Other => Color32::from_rgb(190, 184, 178),
+        Family::Other => crate::theme::TEXT_SECONDARY,
     }
 }
 

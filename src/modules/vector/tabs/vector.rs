@@ -328,16 +328,16 @@ impl Vector {
         let snapping = self.snap;
         let snap = move |q: Vec2| if snapping { vec2((q.x / grid).round() * grid, (q.y / grid).round() * grid) } else { q };
         let page = Rect::from_min_size(origin, vec2(self.art.w, self.art.h) * zoom);
-        p.rect_filled(page, 0.0, self.art.background.map_or(Color32::from_gray(238), |b| Color32::from_rgb(b[0], b[1], b[2])));
+        p.rect_filled(page, 0.0, self.art.background.map_or(crate::theme::PAPER, |b| Color32::from_rgb(b[0], b[1], b[2])));
         if self.snap && grid * zoom >= 6.0 {
             let mut x = 0.0;
             while x <= self.art.w {
-                p.line_segment([to(vec2(x, 0.0)), to(vec2(x, self.art.h))], Stroke::new(1.0, Color32::from_black_alpha(18)));
+                p.line_segment([to(vec2(x, 0.0)), to(vec2(x, self.art.h))], Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 18)));
                 x += grid;
             }
             let mut y = 0.0;
             while y <= self.art.h {
-                p.line_segment([to(vec2(0.0, y)), to(vec2(self.art.w, y))], Stroke::new(1.0, Color32::from_black_alpha(18)));
+                p.line_segment([to(vec2(0.0, y)), to(vec2(self.art.w, y))], Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 18)));
                 y += grid;
             }
         }

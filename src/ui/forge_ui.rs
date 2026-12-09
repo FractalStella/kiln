@@ -173,7 +173,7 @@ fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
         r,
         radius,
         if down {
-            Color32::from_rgb(36, 28, 26)
+            crate::theme::SURFACE
         } else if hot {
             INK3
         } else {
@@ -186,16 +186,16 @@ fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
     );
     p.line_segment(
         [r.left_bottom() + vec2(radius, -0.5), r.right_bottom() + vec2(-radius, -0.5)],
-        Stroke::new(1.0, Color32::from_black_alpha(150)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)),
     );
 }
 
 fn well(p: &Painter, r: Rect, icon_id: &str, col: Color32) {
     p.rect_filled(r, 7.0, INK0);
-    p.rect_stroke(r, 7.0, Stroke::new(1.0, Color32::from_black_alpha(160)), StrokeKind::Inside);
+    p.rect_stroke(r, 7.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)), StrokeKind::Inside);
     p.line_segment(
         [r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(14)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
     icon(p, icon_id, r.center(), col);
 }
@@ -227,7 +227,7 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
         } else if hot {
             Stroke::new(1.5, a(EMBER, 150))
         } else {
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16))
+            Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16))
         },
         StrokeKind::Inside,
     );
@@ -289,7 +289,7 @@ pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, ad
     let frame = egui::Frame::NONE
         .fill(INK1)
         .corner_radius(10)
-        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
         .inner_margin(egui::Margin { left: 14, right: 14, top: 10, bottom: 12 })
         .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 8 });
     frame
@@ -309,11 +309,11 @@ pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, ad
             let y = ui.cursor().top() + 2.0;
             ui.painter().line_segment(
                 [pos2(ui.max_rect().left(), y), pos2(ui.max_rect().right(), y)],
-                Stroke::new(1.0, Color32::from_black_alpha(120)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)),
             );
             ui.painter().line_segment(
                 [pos2(ui.max_rect().left(), y + 1.0), pos2(ui.max_rect().right(), y + 1.0)],
-                Stroke::new(1.0, Color32::from_white_alpha(10)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 10)),
             );
             ui.add_space(8.0);
             add(ui)
@@ -357,7 +357,7 @@ pub fn slab_fold<R>(
         let r = egui::Frame::NONE
             .fill(INK1)
             .corner_radius(10)
-            .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)))
+            .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)))
             .inner_margin(egui::Margin::same(14))
             .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 8 })
             .show(ui, |ui| {
@@ -402,7 +402,7 @@ pub fn value(ui: &mut egui::Ui, text: &str, hot: bool) -> Response {
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 16.0, 20.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 5.0, INK0);
-    p.rect_stroke(r, 5.0, Stroke::new(1.0, if hot { a(EMBER, 90) } else { Color32::from_black_alpha(140) }), StrokeKind::Inside);
+    p.rect_stroke(r, 5.0, Stroke::new(1.0, if hot { a(EMBER, 90) } else { crate::theme::a(crate::theme::BACKGROUND, 140) }), StrokeKind::Inside);
     p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y * 0.5), g, Color32::WHITE);
     resp
 }
@@ -423,11 +423,11 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
             p.rect_filled(c, 2.0, col);
             p.line_segment(
                 [c.left_top() + vec2(2.0, 0.5), c.right_top() + vec2(-2.0, 0.5)],
-                Stroke::new(1.0, Color32::from_white_alpha(60)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 60)),
             );
         } else {
             p.rect_filled(c, 2.0, INK0);
-            p.rect_stroke(c, 2.0, Stroke::new(1.0, Color32::from_black_alpha(120)), StrokeKind::Inside);
+            p.rect_stroke(c, 2.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 120)), StrokeKind::Inside);
         }
     }
     tip(resp, title, body)
@@ -465,7 +465,7 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
     let frame = egui::Frame::NONE
         .fill(INK1)
         .corner_radius(10)
-        .stroke(Stroke::new(1.0, if lit { a(EMBER, 110) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) }))
+        .stroke(Stroke::new(1.0, if lit { a(EMBER, 110) } else { crate::theme::a(crate::theme::TEXT, 16) }))
         .inner_margin(egui::Margin { left: 10, right: 12, top: 9, bottom: 10 })
         .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 6 });
     let r = frame.show(ui, |ui| {
@@ -485,7 +485,7 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
     let rect = r.response.rect;
     ui.painter().line_segment(
         [rect.left_top() + vec2(10.0, 0.5), rect.right_top() + vec2(-10.0, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(14)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
     r.inner
 }
@@ -496,7 +496,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
     egui::Frame::NONE
         .fill(INK0)
         .corner_radius(10)
-        .stroke(Stroke::new(1.0, Color32::from_black_alpha(140)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 140)))
         .inner_margin(egui::Margin::symmetric(14, 12))
         .show(ui, |ui| {
             // A stroked Frame adds its border and margins to set_width: subtract them, or the box overflows narrow panels.
@@ -549,7 +549,7 @@ pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -
             } else if resp.hovered() {
                 a(EMBER, 90)
             } else {
-                Color32::from_rgba_unmultiplied(255, 236, 220, 16)
+                crate::theme::a(crate::theme::TEXT, 16)
             },
         ),
         StrokeKind::Inside,
@@ -589,7 +589,7 @@ pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Co
             } else if resp.hovered() {
                 a(tint, 90)
             } else {
-                Color32::from_rgba_unmultiplied(255, 236, 220, 16)
+                crate::theme::a(crate::theme::TEXT, 16)
             },
         ),
         StrokeKind::Inside,
@@ -615,7 +615,7 @@ pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let r = egui::Frame::NONE
         .fill(INK2)
         .corner_radius(9)
-        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 14)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)))
         .inner_margin(egui::Margin::symmetric(9, 8))
         .outer_margin(egui::Margin { left: 0, right: 0, top: 0, bottom: 5 })
         .show(ui, |ui| {
@@ -625,7 +625,7 @@ pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let rect = r.response.rect;
     ui.painter().line_segment(
         [rect.left_top() + vec2(9.0, 0.5), rect.right_top() + vec2(-9.0, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(16)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)),
     );
     r.inner
 }
@@ -635,7 +635,7 @@ pub fn code_box(ui: &mut egui::Ui, text: &str) {
     let r = egui::Frame::NONE
         .fill(INK0)
         .corner_radius(8)
-        .stroke(Stroke::new(1.0, Color32::from_black_alpha(160)))
+        .stroke(Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -644,7 +644,7 @@ pub fn code_box(ui: &mut egui::Ui, text: &str) {
     let rect = r.response.rect;
     ui.painter().line_segment(
         [rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(14)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
     ui.add_space(4.0);
 }

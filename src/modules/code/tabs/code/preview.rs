@@ -66,14 +66,14 @@ pub fn load(ctx: &egui::Context, path: &Path, kind: Kind) -> Shown {
 
 fn checker(painter: &egui::Painter, rect: Rect) {
     let cell = 12.0;
-    painter.rect_filled(rect, 0.0, Color32::from_gray(30));
+    painter.rect_filled(rect, 0.0, theme::SURFACE);
     let (cols, rows) = ((rect.width() / cell).ceil() as i32, (rect.height() / cell).ceil() as i32);
     for y in 0..rows {
         for x in 0..cols {
             if (x + y) % 2 == 0 {
                 let r = Rect::from_min_size(pos2(rect.left() + x as f32 * cell, rect.top() + y as f32 * cell), vec2(cell, cell))
                     .intersect(rect);
-                painter.rect_filled(r, 0.0, Color32::from_gray(40));
+                painter.rect_filled(r, 0.0, theme::SURFACE);
             }
         }
     }

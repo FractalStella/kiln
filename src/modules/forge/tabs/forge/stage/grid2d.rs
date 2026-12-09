@@ -36,8 +36,8 @@ pub fn draw_grid(painter: &Painter, area: Rect, mapper: &Mapper) {
     if last_x - first_x > MAX_LINES || last_y - first_y > MAX_LINES {
         return;
     }
-    let minor: Color32 = Color32::from_white_alpha(14);
-    let major: Color32 = Color32::from_white_alpha(34);
+    let minor: Color32 = theme::a(theme::TEXT, 14);
+    let major: Color32 = theme::a(theme::TEXT, 34);
     for index in first_x..=last_x {
         let (sx, _) = mapper.to_screen(index as f32 * step, 0.0);
         let color: Color32 = if index == 0 {
@@ -52,7 +52,7 @@ pub fn draw_grid(painter: &Painter, area: Rect, mapper: &Mapper) {
     for index in first_y..=last_y {
         let (_, sy) = mapper.to_screen(0.0, index as f32 * step);
         let color: Color32 = if index == 0 {
-            Color32::from_rgba_unmultiplied(230, 80, 80, 150)
+            theme::a(theme::DANGER, 150)
         } else if index % MAJOR_EVERY == 0 {
             major
         } else {
@@ -110,7 +110,7 @@ pub fn draw_rulers(painter: &Painter, area: Rect, mapper: &Mapper) {
 }
 
 pub fn draw_guides(painter: &Painter, area: Rect, mapper: &Mapper, guides: &[Guide]) {
-    let color: Color32 = Color32::from_rgba_unmultiplied(90, 200, 235, 210);
+    let color: Color32 = theme::a(theme::GROUP_6, 210);
     for guide in guides {
         if guide.vertical {
             let (sx, _) = mapper.to_screen(guide.at, 0.0);

@@ -68,12 +68,13 @@ fn parts(chan: &Chan) -> usize {
     if matches!(chan, Chan::Morph(_)) { 1 } else { 3 }
 }
 fn colour(chan: &Chan, part: usize) -> Color32 {
-    let base = [Color32::from_rgb(232, 90, 78), Color32::from_rgb(130, 205, 80), Color32::from_rgb(84, 150, 240)];
+    let axis = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z];
+    // Rotation is a lighter and scale a darker shade of the same axis colour.
     match chan {
-        Chan::Pos => base[part],
-        Chan::Rot => [Color32::from_rgb(255, 146, 120), Color32::from_rgb(185, 227, 120), Color32::from_rgb(140, 190, 255)][part],
-        Chan::Scl => [Color32::from_rgb(190, 90, 100), Color32::from_rgb(100, 165, 100), Color32::from_rgb(100, 120, 190)][part],
-        Chan::Morph(_) => Color32::from_rgb(235, 190, 80),
+        Chan::Pos => axis[part],
+        Chan::Rot => axis[part].lerp_to_gamma(crate::theme::TEXT, 0.35),
+        Chan::Scl => axis[part].lerp_to_gamma(crate::theme::BACKGROUND, 0.3),
+        Chan::Morph(_) => crate::theme::WARNING,
     }
 }
 
@@ -180,7 +181,7 @@ pub fn show(
     let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
     let ctx = ui.ctx().clone();
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, Color32::from_rgb(20, 16, 15));
+    painter.rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
     let curves = curves_of(anim, objs);
     let visible: Vec<Curve> =
         curves.iter().filter(|c| !g.muted.contains(*c) && g.only_selected_axis.map_or(true, |a| a == c.part)).cloned().collect();
@@ -227,14 +228,14 @@ pub fn show(
     let mut t = (g.from / tstep).floor() * tstep;
     while t <= g.to {
         let x = tx(t, g);
-        clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, Color32::from_rgb(41, 33, 31)));
+        clip.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], Stroke::new(1.0, crate::theme::SURFACE));
         if x > plot.left() + 4.0 && (x - tx(*time, g)).abs() > 34.0 {
             painter.text(
                 pos2(x + 3.0, rect.top() + 5.0),
                 egui::Align2::LEFT_TOP,
                 format!("{t:.2}s"),
                 egui::FontId::monospace(crate::theme::text::SMALL),
-                Color32::from_gray(130),
+                crate::theme::TEXT_MUTED,
             );
         }
         t += tstep;
@@ -245,7 +246,7 @@ pub fn show(
         let y = vy(v, g);
         clip.line_segment(
             [pos2(plot.left(), y), pos2(plot.right(), y)],
-            Stroke::new(1.0, if v.abs() < vstep * 0.01 { Color32::from_rgb(78, 62, 58) } else { Color32::from_rgb(36, 29, 27) }),
+            Stroke::new(1.0, if v.abs() < vstep * 0.01 { Color32::from_rgb(78, 62, 58) } else { crate::theme::SURFACE }),
         );
         clip.text(
             pos2(plot.left() + 4.0, y - 2.0),
@@ -258,7 +259,7 @@ pub fn show(
     }
     let end = tx(anim.length, g);
     if end < plot.right() {
-        clip.rect_filled(Rect::from_min_max(pos2(end, plot.top()), plot.max), 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 14));
+        clip.rect_filled(Rect::from_min_max(pos2(end, plot.top()), plot.max), 0.0, crate::theme::a(crate::theme::ACCENT, 14));
     }
     let mut dots: Vec<(Pos2, Curve, i32)> = vec![];
     let mut grips: Vec<(Pos2, Curve, i32, bool)> = vec![];
@@ -299,7 +300,7 @@ pub fn show(
     if px >= plot.left() && px <= plot.right() {
         painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75)));
     }
-    painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + LEFT, rect.bottom())), 0.0, Color32::from_rgb(29, 23, 21));
+    painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + LEFT, rect.bottom())), 0.0, crate::theme::SURFACE);
     painter.text(
         rect.min + vec2(8.0, 6.0),
         egui::Align2::LEFT_TOP,
@@ -320,7 +321,7 @@ pub fn show(
             egui::Align2::LEFT_CENTER,
             format!("{name}  {}{part}", c.chan.label()),
             egui::FontId::monospace(crate::theme::text::SMALL),
-            if on { Color32::from_rgb(232, 222, 196) } else { Color32::from_gray(105) },
+            if on { crate::theme::TEXT } else { Color32::from_gray(105) },
         );
         if resp.clicked() && ptr.is_some_and(|p| r.contains(p)) {
             toggle = Some(c.clone());
@@ -337,7 +338,7 @@ pub fn show(
             egui::Align2::CENTER_CENTER,
             "No keys yet. Key a pose and its curves appear here.",
             egui::FontId::proportional(crate::theme::text::BODY),
-            Color32::from_gray(150),
+            crate::theme::TEXT_MUTED,
         );
     }
 
@@ -397,8 +398,8 @@ pub fn show(
                     clip.rect(
                         Rect::from_two_pos(start, p),
                         0.0,
-                        Color32::from_rgba_unmultiplied(255, 106, 26, 28),
-                        Stroke::new(1.0, Color32::from_rgb(255, 106, 26)),
+                        crate::theme::a(crate::theme::ACCENT, 28),
+                        Stroke::new(1.0, crate::theme::ACCENT),
                         egui::StrokeKind::Inside,
                     );
                 }

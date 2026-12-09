@@ -323,7 +323,7 @@ pub fn interact(
             ui.painter().rect(
                 s,
                 2.0,
-                Color32::from_rgba_unmultiplied(255, 140, 50, 24),
+                crate::theme::a(crate::theme::ACCENT, 24),
                 Stroke::new(1.0, crate::theme::EMBER_HI),
                 egui::StrokeKind::Inside,
             );

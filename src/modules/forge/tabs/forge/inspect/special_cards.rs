@@ -200,9 +200,9 @@ impl Engine {
                 for (preset, label, tip) in ANCHOR_WIDE {
                     let colour: Color32 = match preset {
                         9 | 11 => Color32::from_rgb(100, 205, 200),
-                        10 | 12 => Color32::from_rgb(232, 120, 170),
-                        13 | 14 => Color32::from_rgb(175, 135, 240),
-                        _ => Color32::from_rgb(110, 205, 130),
+                        10 | 12 => crate::theme::GROUP_1,
+                        13 | 14 => crate::theme::GROUP_7,
+                        _ => crate::theme::GROUP_4,
                     };
                     let _ = label;
                     if theme::stretch_button(ui, preset, colour, tip).clicked() {

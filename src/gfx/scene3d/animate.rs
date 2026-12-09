@@ -757,7 +757,7 @@ impl Animator {
         if let Some((t, at)) = &self.toast {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, Color32::from_black_alpha(200));
+                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::BACKGROUND, 200));
                 painter.text(
                     r.center(),
                     egui::Align2::CENTER_CENTER,
@@ -1303,7 +1303,7 @@ impl Animator {
         let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let ctx = ui.ctx().clone();
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(20, 16, 15));
+        painter.rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
         let Some(a) = self.anim(real).cloned() else {
             if crate::theme::empty_state(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
                 let n = format!("clip{}", real.anims.len() + 1);
@@ -1343,11 +1343,11 @@ impl Animator {
         let t2x = |t: f32| x0 + (t - sc0) * pps;
         let x2t = |x: f32| (x - x0) / pps + sc0;
         let row_y = |i: usize| rect.top() + TOP + i as f32 * RH;
-        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, Color32::from_rgb(29, 23, 21));
+        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, crate::theme::SURFACE);
         painter.rect_filled(
             Rect::from_min_max(pos2(t2x(a.length).min(rect.right()), rect.top() + TOP), rect.max),
             0.0,
-            Color32::from_rgba_unmultiplied(255, 106, 26, 18),
+            crate::theme::a(crate::theme::ACCENT, 18),
         );
         let step = [0.05f32, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(60.0);
         let mut t = (self.tl_scroll / step).floor() * step;
@@ -1356,7 +1356,7 @@ impl Animator {
             if x > rect.left() + LW && x < rect.right() {
                 painter.line_segment(
                     [pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())],
-                    Stroke::new(1.0, Color32::from_rgb(41, 33, 31)),
+                    Stroke::new(1.0, crate::theme::SURFACE),
                 );
                 if x + 36.0 < rect.right() && (x + 3.0 > t2x(self.time) + 22.0 || x + 36.0 < t2x(self.time) - 22.0) {
                     painter.text(
@@ -1379,9 +1379,9 @@ impl Animator {
             let Some(o) = real.obj(*id) else { continue };
             let rr = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), RH));
             if ch.is_none() {
-                painter.rect_filled(rr, 0.0, Color32::from_rgb(39, 31, 29));
+                painter.rect_filled(rr, 0.0, crate::theme::SURFACE);
             }
-            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, Color32::from_rgb(44, 35, 33)));
+            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, crate::theme::SURFACE));
             let lab = painter.with_clip_rect(Rect::from_min_size(pos2(rect.left(), y), vec2(LW, RH)));
             match ch {
                 None => {
@@ -1390,7 +1390,7 @@ impl Animator {
                         egui::Align2::LEFT_CENTER,
                         &o.name,
                         egui::FontId::monospace(crate::theme::text::SMALL),
-                        if sel_objs.contains(id) { Color32::from_rgb(255, 106, 26) } else { Color32::from_rgb(232, 222, 196) },
+                        if sel_objs.contains(id) { crate::theme::ACCENT } else { crate::theme::TEXT },
                     );
                 }
                 Some(c) => {
@@ -1399,7 +1399,7 @@ impl Animator {
                         egui::Align2::LEFT_CENTER,
                         c.label(),
                         egui::FontId::monospace(crate::theme::text::SMALL),
-                        Color32::from_gray(140),
+                        crate::theme::TEXT_MUTED,
                     );
                 }
             }
@@ -1423,21 +1423,21 @@ impl Animator {
                 let col = if on {
                     Color32::from_rgb(185, 227, 75)
                 } else if ch.is_none() {
-                    Color32::from_rgb(168, 68, 15)
+                    crate::theme::ACCENT_FILL
                 } else if k.e == Ease::Step {
-                    Color32::from_rgb(110, 170, 240)
+                    crate::theme::GROUP_6
                 } else {
-                    Color32::from_rgb(255, 106, 26)
+                    crate::theme::ACCENT
                 };
                 painter.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.5), p + vec2(5.5, 0.0), p + vec2(0.0, 5.5), p + vec2(-5.5, 0.0)],
                     col,
-                    Stroke::new(1.0, Color32::from_black_alpha(160)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)),
                 ));
                 key_px.push((p, ri, kid));
             }
         }
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, Color32::from_rgb(29, 23, 21));
+        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, crate::theme::SURFACE);
         painter.text(
             rect.min + vec2(8.0, 6.0),
             egui::Align2::LEFT_TOP,
@@ -1483,7 +1483,7 @@ impl Animator {
             if x > rect.left() + LW && x < rect.right() {
                 painter.line_segment(
                     [pos2(x, rect.top() + TOP), pos2(x, rect.bottom() - lane_h)],
-                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(235, 190, 80, 60)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::DECORATION, 60)),
                 );
             }
         }
@@ -1496,12 +1496,12 @@ impl Animator {
             let hot = (over_end && resp.hovered()) || matches!(self.tl_drag, Some(TlDrag::Length { .. }));
             painter.line_segment(
                 [pos2(end_x, rect.top()), pos2(end_x, rect.bottom() - lane_h)],
-                Stroke::new(if hot { 3.0 } else { 2.0 }, Color32::from_rgb(255, 106, 26)),
+                Stroke::new(if hot { 3.0 } else { 2.0 }, crate::theme::ACCENT),
             );
             painter.rect_filled(
                 Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)),
                 2.0,
-                Color32::from_rgb(255, 106, 26),
+                crate::theme::ACCENT,
             );
             if hot {
                 ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
@@ -1611,8 +1611,8 @@ impl Animator {
                         painter.rect(
                             r,
                             0.0,
-                            Color32::from_rgba_unmultiplied(255, 106, 26, 30),
-                            Stroke::new(1.0, Color32::from_rgb(255, 106, 26)),
+                            crate::theme::a(crate::theme::ACCENT, 30),
+                            Stroke::new(1.0, crate::theme::ACCENT),
                             egui::StrokeKind::Inside,
                         );
                     }
@@ -1695,7 +1695,7 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
         p.rect_filled(rect, 6.0, crate::theme::a_ember(30));
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside);
     } else if resp.is_pointer_button_down_on() && en {
-        p.rect_filled(rect, 6.0, Color32::from_rgb(91, 72, 67));
+        p.rect_filled(rect, 6.0, crate::theme::BORDER);
     } else if hot {
         p.rect_filled(rect, 6.0, crate::theme::INK3);
     }

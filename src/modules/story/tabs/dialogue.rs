@@ -1505,7 +1505,7 @@ impl DialogueTab {
         let wide = ui.available_width();
         let box_h = if self.stage.active { (wide * 0.3).clamp(120.0, 190.0) } else { 52.0 };
         egui::Frame::new()
-            .fill(Color32::from_rgb(20, 15, 14))
+            .fill(crate::theme::SURFACE_SUNKEN)
             .stroke(egui::Stroke::new(1.0, FRAME))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::symmetric(16, 12))
@@ -1519,7 +1519,7 @@ impl DialogueTab {
                     }
                     if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) {
                         let (r, _) = ui.allocate_exact_size(vec2(88.0, 88.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r.expand(2.0), 8.0, Color32::from_rgb(34, 26, 24));
+                        ui.painter().rect_filled(r.expand(2.0), 8.0, crate::theme::SURFACE);
                         ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                     }
                     ui.vertical(|ui| {

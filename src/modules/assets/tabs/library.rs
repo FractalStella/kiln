@@ -871,7 +871,7 @@ impl Library {
         let tint = insight::colour_of(it.kind);
         p.rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 6.0), vec2(3.0, rect.height() - 12.0)), 1.5, tint);
         let badge = Rect::from_min_size(pos2(tr.left() + 2.0, tr.bottom() - 15.0), vec2(30.0, 13.0));
-        p.rect_filled(badge, 3.0, Color32::from_black_alpha(170));
+        p.rect_filled(badge, 3.0, crate::theme::a(crate::theme::BACKGROUND, 170));
         p.rect_filled(Rect::from_min_size(badge.min, vec2(3.0, badge.height())), 1.0, tint);
         let tag = it.kind.tag();
         p.text(
@@ -889,7 +889,7 @@ impl Library {
             Align2::LEFT_TOP,
             &it.name,
             FontId::proportional(crate::theme::text::BODY),
-            Color32::from_rgb(235, 225, 205),
+            crate::theme::TEXT,
         );
         p.text(
             pos2(rect.min.x + 6.0, tr.bottom() + 19.0),
@@ -918,8 +918,8 @@ impl Library {
         }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
         if sel || hov {
-            p.rect_filled(chk, 3.0, if sel { accent() } else { Color32::from_black_alpha(150) });
-            p.rect_stroke(chk, 3.0, Stroke::new(1.0, Color32::from_gray(200)), StrokeKind::Inside);
+            p.rect_filled(chk, 3.0, if sel { accent() } else { crate::theme::a(crate::theme::BACKGROUND, 150) });
+            p.rect_stroke(chk, 3.0, Stroke::new(1.0, crate::theme::TEXT_SECONDARY), StrokeKind::Inside);
             if sel {
                 p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(crate::theme::text::BODY), Color32::BLACK);
             }
@@ -1738,7 +1738,7 @@ impl Tab for Library {
             self.grid(ui, cx);
             if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
                 let r = ui.max_rect();
-                ui.painter().rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 40));
+                ui.painter().rect_filled(r, 0.0, crate::theme::a(crate::theme::ACCENT, 40));
                 ui.painter().text(
                     r.center(),
                     Align2::CENTER_CENTER,

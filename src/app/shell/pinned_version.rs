@@ -191,7 +191,7 @@ impl Shell {
                     });
                 });
                 ui.add_space(10.0);
-                let green = egui::Color32::from_rgb(110, 205, 130);
+                let green = crate::theme::GROUP_4;
                 let blue = egui::Color32::from_rgb(125, 170, 255);
                 theme::enabled_group(ui, !busy && !opening, if opening { "Getting the older Kiln" } else { "Making the backup" }, |ui| {
                     save_copy = choice(

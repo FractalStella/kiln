@@ -33,7 +33,7 @@ impl Engine {
                     .stroke(Stroke::new(1.0, theme::EMBER_DIM))
                     .corner_radius(12)
                     .inner_margin(Margin::same(12))
-                    .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 2, color: egui::Color32::from_black_alpha(160) })
+                    .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 2, color: crate::theme::a(crate::theme::BACKGROUND, 160) })
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.set_height(height);

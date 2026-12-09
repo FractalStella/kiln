@@ -302,7 +302,7 @@ impl Shell {
                         .fill(theme::INK2)
                         .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::LINE }))
                         .corner_radius(8.0)
-                        .shadow(egui::epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(90) })
+                        .shadow(egui::epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: crate::theme::a(crate::theme::BACKGROUND, 90) })
                         .inner_margin(egui::Margin { left: 14, right: 12, top: 9, bottom: 9 })
                         .show(ui, |ui| {
                             ui.set_width(width - 28.0);

@@ -23,13 +23,13 @@ const SUB_W: [f32; 8] = [3.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
 
 const BG: Color32 = crate::theme::PANEL_BG;
 const ALT: Color32 = crate::theme::CARD;
-const BEAT: Color32 = Color32::from_rgb(38, 30, 28);
-const BAR: Color32 = Color32::from_rgb(46, 37, 34);
+const BEAT: Color32 = crate::theme::SURFACE;
+const BAR: Color32 = crate::theme::SURFACE_RAISED;
 const TEXT: Color32 = crate::theme::BONE;
-const DIM: Color32 = Color32::from_rgb(99, 79, 74);
+const DIM: Color32 = crate::theme::BORDER;
 const INST: Color32 = Color32::from_rgb(127, 214, 200);
 const VOL: Color32 = Color32::from_rgb(200, 255, 122);
-const FX: Color32 = Color32::from_rgb(255, 154, 90);
+const FX: Color32 = crate::theme::GROUP_2;
 const NOTE: Color32 = crate::theme::GOLD;
 const CUR: Color32 = Color32::from_rgb(232, 64, 12);
 const LINE: Color32 = crate::theme::LINE;
@@ -329,7 +329,7 @@ pub fn show(
             let cx = rect.min.x + sub_x(cur_ch, cur_sub) - 1.0;
             let cy = rect.min.y + HEAD + cur_row as f32 * RH;
             let cr = Rect::from_min_size(pos2(cx, cy + 1.0), vec2(SUB_W[cur_sub] * cw + 2.0, RH - 2.0));
-            painter.rect_filled(cr, 0.0, if focused { CUR } else { Color32::from_rgb(120, 60, 30) });
+            painter.rect_filled(cr, 0.0, if focused { CUR } else { crate::theme::BORDER });
             if let Some(ce) = p.ch.get(cur_ch).and_then(|c| c.get(cur_row)) {
                 painter.text(pos2(cx + 1.0, cy + RH / 2.0), Align2::LEFT_CENTER, sub_text(ce, cur_sub), font.clone(), Color32::BLACK);
             }
@@ -342,7 +342,7 @@ pub fn show(
         }
         let hy = rect.min.y + vp.min.y;
         let hp = ui.painter_at(Rect::from_min_size(pos2(rect.min.x + vp.min.x, hy), vec2(vp.width(), HEAD)));
-        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, Color32::from_rgb(37, 29, 27));
+        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, crate::theme::SURFACE);
         for c in 0..n {
             let x = rect.min.x + ROWW + c as f32 * chw;
             let hr = Rect::from_min_size(pos2(x - 4.0, hy), vec2(chw, HEAD));
@@ -365,11 +365,11 @@ pub fn show(
                     r,
                     2.0,
                     if on {
-                        if is_m { Color32::from_rgb(200, 60, 40) } else { Color32::from_rgb(190, 160, 30) }
+                        if is_m { crate::theme::STOP } else { Color32::from_rgb(190, 160, 30) }
                     } else if rs.hovered() {
-                        Color32::from_rgb(74, 59, 55)
+                        crate::theme::SURFACE_SELECTED
                     } else {
-                        Color32::from_rgb(53, 42, 40)
+                        crate::theme::SURFACE_SELECTED
                     },
                 );
                 hp.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(crate::theme::text::SMALL), TEXT);

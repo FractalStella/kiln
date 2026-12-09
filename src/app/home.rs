@@ -470,7 +470,7 @@ impl Home {
                             9.0,
                             Stroke::new(
                                 1.0,
-                                if resp.hovered() { theme::a_ember(150) } else { Color32::from_rgba_unmultiplied(255, 236, 220, 16) },
+                                if resp.hovered() { theme::a_ember(150) } else { theme::a(theme::TEXT, 16) },
                             ),
                             egui::StrokeKind::Inside,
                         );
@@ -1173,18 +1173,18 @@ fn from_overview(d: crate::overview::Do) -> Act {
 include!(concat!(env!("OUT_DIR"), "/module_pictures.rs"));
 
 fn float_card(p: &Painter, r: Rect) {
-    p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(90) }.as_shape(r, 12));
+    p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: theme::a(theme::BACKGROUND, 90) }.as_shape(r, 12));
     p.rect_filled(r, 12.0, theme::INK1);
-    p.rect_stroke(r, 12.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)), egui::StrokeKind::Inside);
+    p.rect_stroke(r, 12.0, Stroke::new(1.0, theme::a(theme::TEXT, 16)), egui::StrokeKind::Inside);
 }
 fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     let g = hearth::glaze(m.id);
     p.rect_filled(r, 8.0, theme::INK0);
     p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 20));
-    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, Color32::from_black_alpha(160)));
+    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
     p.line_segment(
         [r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(12)),
+        Stroke::new(1.0, theme::a(theme::TEXT, 12)),
     );
     hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);
 }
@@ -1255,7 +1255,7 @@ fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
         r,
         8.0,
         if down {
-            Color32::from_rgb(36, 28, 26)
+            theme::SURFACE
         } else if hot || lit {
             theme::INK3
         } else {
@@ -1268,7 +1268,7 @@ fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
     );
     p.line_segment(
         [r.left_bottom() + vec2(8.0, -0.5), r.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, Color32::from_black_alpha(150)),
+        Stroke::new(1.0, theme::a(theme::BACKGROUND, 150)),
     );
     p.rect_stroke(
         r,
@@ -1276,7 +1276,7 @@ fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
         if hot || lit {
             Stroke::new(1.5, theme::a_ember(190))
         } else {
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 14))
+            Stroke::new(1.0, theme::a(theme::TEXT, 14))
         },
         egui::StrokeKind::Inside,
     );
@@ -1391,8 +1391,8 @@ fn module_menu(
     });
 }
 fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
-    p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(12, 9, 8, 210));
-    p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, Color32::from_black_alpha(200)));
+    p.rect_filled(r, 8.0, theme::a(theme::BACKGROUND, 210));
+    p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 200)));
     p.rect_stroke(r, 8.0, Stroke::new(1.0, if hot { theme::a_ember(170) } else { theme::LINE }), egui::StrokeKind::Inside);
     let col = if hot { theme::EMBER_HI } else { theme::BONE2 };
     let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::medium()), col);

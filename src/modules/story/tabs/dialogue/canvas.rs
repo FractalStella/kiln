@@ -6,13 +6,13 @@ use std::collections::HashMap;
 pub const HDR: f32 = 24.0;
 pub const ROW: f32 = 22.0;
 pub const PAD: f32 = 6.0;
-const BG: Color32 = Color32::from_rgb(22, 17, 16);
-const NODE_BG: Color32 = Color32::from_rgb(46, 37, 34);
-const NODE_LINE: Color32 = Color32::from_rgb(98, 78, 73);
-const BONE: Color32 = Color32::from_rgb(232, 222, 196);
-const DIM: Color32 = Color32::from_rgb(156, 147, 139);
+const BG: Color32 = crate::theme::SURFACE_SUNKEN;
+const NODE_BG: Color32 = crate::theme::SURFACE_RAISED;
+const NODE_LINE: Color32 = crate::theme::BORDER;
+const BONE: Color32 = crate::theme::TEXT;
+const DIM: Color32 = crate::theme::TEXT_MUTED;
 const MOSS: Color32 = Color32::from_rgb(88, 190, 98);
-const EMBER: Color32 = Color32::from_rgb(255, 138, 42);
+const EMBER: Color32 = crate::theme::ACCENT;
 
 pub fn node_w(ty: Ty) -> f32 {
     match ty {
@@ -118,13 +118,13 @@ pub fn hex_color(s: &str) -> Option<Color32> {
         return Some(Color32::from_rgb(p(0)?, p(2)?, p(4)?));
     }
     Some(match s.trim().to_lowercase().as_str() {
-        "red" => Color32::from_rgb(230, 70, 60),
+        "red" => crate::theme::DANGER,
         "green" => Color32::from_rgb(80, 200, 100),
         "blue" => Color32::from_rgb(80, 130, 240),
-        "yellow" => Color32::from_rgb(240, 210, 70),
+        "yellow" => crate::theme::WARNING,
         "white" => Color32::WHITE,
         "black" => Color32::BLACK,
-        "orange" => Color32::from_rgb(255, 150, 40),
+        "orange" => crate::theme::ACCENT,
         "purple" => Color32::from_rgb(170, 110, 230),
         "pink" => Color32::from_rgb(240, 120, 180),
         "cyan" => Color32::from_rgb(80, 220, 230),
@@ -830,7 +830,7 @@ impl DialogueTab {
                 step *= 2.0;
             }
             let (x0, y0) = (rect.min.x + (origin.x - rect.min.x).rem_euclid(step), rect.min.y + (origin.y - rect.min.y).rem_euclid(step));
-            let dot = Color32::from_rgb(60, 48, 45);
+            let dot = crate::theme::SURFACE_SELECTED;
             let mut y = y0;
             while y < rect.max.y {
                 let mut x = x0;
@@ -848,11 +848,11 @@ impl DialogueTab {
             if !r.intersects(view) {
                 continue;
             }
-            painter.rect_filled(r, 10.0 * z, Color32::from_rgba_unmultiplied(255, 138, 42, 14));
+            painter.rect_filled(r, 10.0 * z, crate::theme::a(crate::theme::ACCENT, 14));
             painter.rect_stroke(
                 r,
                 10.0 * z,
-                Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 138, 42, 120)),
+                Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 120)),
                 egui::StrokeKind::Inside,
             );
             painter.with_clip_rect(r.intersect(rect)).text(
@@ -921,7 +921,7 @@ impl DialogueTab {
         }
         if let (Drag::Marquee { from }, Some(p)) = (&self.cv.drag, ptr) {
             let area = Rect::from_two_pos(w2s(*from), p);
-            painter.rect_filled(area, 2.0, Color32::from_rgba_unmultiplied(255, 138, 42, 24));
+            painter.rect_filled(area, 2.0, crate::theme::a(crate::theme::ACCENT, 24));
             painter.rect_stroke(area, 2.0, Stroke::new(1.0, EMBER), egui::StrokeKind::Inside);
         }
         if let Some(p) = ptr {
@@ -930,7 +930,7 @@ impl DialogueTab {
                     painter.circle_filled(
                         w2s(port_pos(&g.nodes[i], k)),
                         9.0 * z.max(0.6),
-                        Color32::from_rgba_unmultiplied(255, 138, 42, 110),
+                        crate::theme::a(crate::theme::ACCENT, 110),
                     );
                 }
             }
@@ -1072,7 +1072,7 @@ impl DialogueTab {
                         Align2::CENTER_CENTER,
                         "–",
                         FontId::proportional(crate::theme::text::ICON),
-                        if shut.hovered() { Color32::WHITE } else { Color32::from_white_alpha(190) },
+                        if shut.hovered() { Color32::WHITE } else { crate::theme::a(crate::theme::TEXT, 190) },
                     );
                     if shut.clicked() {
                         close = true;
@@ -1212,7 +1212,7 @@ impl DialogueTab {
                 .font(FontId::proportional((size * z).max(9.0)))
                 .desired_width(area.width())
                 .desired_rows(1)
-                .background_color(Color32::from_rgb(24, 19, 18)),
+                .background_color(crate::theme::SURFACE_SUNKEN),
         );
         if fresh {
             out.request_focus();
@@ -1252,7 +1252,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         painter.circle(
             c,
             pr,
-            if n.targets().any(|(k, _)| k == i) { MOSS } else { Color32::from_rgb(70, 130, 76) },
+            if n.targets().any(|(k, _)| k == i) { MOSS } else { crate::theme::PLAY },
             Stroke::new(2.0, NODE_LINE),
         );
     }
@@ -1294,7 +1294,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         Ty::Line => {
             let ch = d.character(&n.speaker);
             let face = Rect::from_min_size(pos2(tx, body_y + 2.0 * z), vec2(40.0, 40.0) * z);
-            txt.rect_filled(face, 0.0, Color32::from_rgb(61, 49, 46));
+            txt.rect_filled(face, 0.0, crate::theme::SURFACE_SELECTED);
             if let Some(id) = ch
                 .and_then(|c| c.portraits.iter().find(|p| p.name == n.expression).or_else(|| c.portraits.iter().find(|p| p.tex.is_some())))
                 .and_then(|p| p.tex)
@@ -1350,7 +1350,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         if i > 0 || text_h(n) > 0.0 {
             txt.line_segment(
                 [pos2(r.min.x + 6.0 * z, y - ROW / 2.0 * z), pos2(r.max.x - 6.0 * z, y - ROW / 2.0 * z)],
-                Stroke::new(1.0, Color32::from_rgb(67, 53, 50)),
+                Stroke::new(1.0, crate::theme::SURFACE_SELECTED),
             );
         }
         let label = match n.ty {

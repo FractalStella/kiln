@@ -1519,7 +1519,7 @@ impl Rooms {
                     for k in [-0.05, 0.05] {
                         p.line_segment(
                             [s(a + side * k), s(b + side * k)],
-                            Stroke::new(2.0, if on { theme::EMBER_HI } else { Color32::from_rgb(111, 183, 232) }),
+                            Stroke::new(2.0, if on { theme::EMBER_HI } else { crate::theme::GROUP_6 }),
                         );
                     }
                 } else {

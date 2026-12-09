@@ -74,11 +74,11 @@ impl Engine {
                 let t: f32 = step as f32 / 4.0;
                 painter.line_segment(
                     [pos2(inner.left(), inner.top() + t * inner.height()), pos2(inner.right(), inner.top() + t * inner.height())],
-                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
                 );
                 painter.line_segment(
                     [pos2(inner.left() + t * inner.width(), inner.top()), pos2(inner.left() + t * inner.width(), inner.bottom())],
-                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
                 );
             }
             if line.len() > 1 {

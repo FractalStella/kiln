@@ -385,7 +385,7 @@ fn preview(ui: &mut egui::Ui, look: &Value) {
     let colour = |key: &str, usual: &str| parse_colour(look[key].as_str().unwrap_or(usual)).unwrap_or(Color32::GRAY);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width().min(480.0), 110.0), Sense::hover());
     let painter = ui.painter_at(area);
-    painter.rect_filled(area, 0.0, Color32::from_gray(40));
+    painter.rect_filled(area, 0.0, theme::SURFACE);
     let inner = Rect::from_min_max(area.min + vec2(12.0, 34.0), area.max - vec2(12.0, 10.0));
     let round = look["radius"].as_f64().unwrap_or(8.0) as f32;
     let width = look["border_width"].as_f64().unwrap_or(2.0) as f32;

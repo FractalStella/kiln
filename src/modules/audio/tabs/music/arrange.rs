@@ -464,7 +464,7 @@ impl Music {
         p.rect_filled(lanes, 0.0, crate::theme::INK0);
         let end_x = b2x(beats, &self.arr);
         if end_x < lanes.right() {
-            p.rect_filled(Rect::from_x_y_ranges(end_x..=lanes.right(), lanes.y_range()), 0.0, Color32::from_black_alpha(90));
+            p.rect_filled(Rect::from_x_y_ranges(end_x..=lanes.right(), lanes.y_range()), 0.0, crate::theme::a(crate::theme::BACKGROUND, 90));
         }
         let bstep = if self.arr.ppb >= 14.0 { 1.0 } else { bpb };
         let mut b = (self.arr.sx / bstep).floor() * bstep;
@@ -486,7 +486,7 @@ impl Music {
             let lane = Rect::from_min_size(pos2(lanes.left(), y0), vec2(lanes.width(), self.arr.lane_h));
             let col = roll::TRACK_COLORS[ti % 8];
             if ti == self.arr.track {
-                p.rect_filled(lane, 0.0, Color32::from_white_alpha(6));
+                p.rect_filled(lane, 0.0, crate::theme::a(crate::theme::TEXT, 6));
             }
             p.line_segment([lane.left_bottom(), lane.right_bottom()], egui::Stroke::new(1.0, crate::theme::LINE));
             if let Some((rt, a, bb)) = self.arr.region {
@@ -602,11 +602,11 @@ impl Music {
             child.painter().rect_filled(Rect::from_min_size(hr.min, vec2(4.0, hr.height())), 0.0, roll::TRACK_COLORS[ti % 8]);
             child.painter().line_segment(
                 [hr.left_top() + vec2(6.0, 0.5), hr.right_top() + vec2(-3.0, 0.5)],
-                egui::Stroke::new(1.0, Color32::from_white_alpha(18)),
+                egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 18)),
             );
             child.painter().line_segment(
                 [hr.left_bottom() + vec2(6.0, -0.5), hr.right_bottom() + vec2(-3.0, -0.5)],
-                egui::Stroke::new(1.0, Color32::from_black_alpha(150)),
+                egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)),
             );
             let insts: Vec<(String, String)> = self.d.instruments.iter().map(|i| (i.id.clone(), i.name.clone())).collect();
             let rec_on = self.arr.rec.as_ref().is_some_and(|r| r.1 == ti);

@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const PT: f32 = 96.0 / 72.0;
-const SEL: Color32 = Color32::from_rgba_premultiplied(66, 30, 8, 70);
+const SEL: Color32 = crate::theme::a(crate::theme::SURFACE_RAISED, 70);
 const FIND: Color32 = Color32::from_rgba_premultiplied(120, 104, 20, 90);
-const EMBER: Color32 = Color32::from_rgb(232, 112, 40);
+const EMBER: Color32 = crate::theme::ACCENT;
 
 #[derive(Default)]
 pub struct Find {
@@ -1086,7 +1086,7 @@ impl Editor {
                 if !pr.expand(20.0).intersects(clip) {
                     continue;
                 }
-                painter.rect_filled(pr.translate(vec2(0.0, 3.0)).expand(1.0), 2.0, Color32::from_black_alpha(90));
+                painter.rect_filled(pr.translate(vec2(0.0, 3.0)).expand(1.0), 2.0, crate::theme::a(crate::theme::BACKGROUND, 90));
                 painter.rect_filled(*pr, 1.0, layout::PAPER);
                 for (_, d) in flow.decos.iter().filter(|d| d.0 == pi) {
                     if let Deco::Fill(r, c) = d {
@@ -1189,7 +1189,7 @@ impl Editor {
                     egui::Align2::LEFT_TOP,
                     "Click here and start typing",
                     egui::FontId::proportional(11.0 * s),
-                    Color32::from_rgb(170, 160, 150),
+                    crate::theme::TEXT_MUTED,
                 );
             }
             if let Some(p) = ctx.input(|i| i.pointer.hover_pos())

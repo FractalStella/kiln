@@ -52,16 +52,16 @@ pub fn kiln(painter: &egui::Painter, centre: egui::Pos2, time: f64) {
             x += 25.0;
         }
     }
-    painter.rect_filled(mouth, egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 }, Color32::from_rgb(20, 8, 4));
+    painter.rect_filled(mouth, egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 }, theme::BACKGROUND);
     let inside = painter.with_clip_rect(mouth.shrink(2.0).intersect(painter.clip_rect()));
     let floor = pos2(mouth.center().x, mouth.bottom() - 1.0);
-    flame(&inside, floor, 34.0 + 3.0 * (t * 6.3).sin(), 36.0, t, Color32::from_rgb(226, 84, 40));
+    flame(&inside, floor, 34.0 + 3.0 * (t * 6.3).sin(), 36.0, t, theme::DANGER);
     flame(&inside, floor, 25.0 + 3.0 * (t * 7.9 + 1.0).sin(), 25.0, t + 1.3, theme::EMBER);
     flame(&inside, floor, 15.0 + 2.0 * (t * 9.1 + 2.0).sin(), 13.0, t + 2.6, Color32::from_rgb(255, 214, 130));
     painter.rect_stroke(
         mouth,
         egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 },
-        Stroke::new(1.5, Color32::from_rgb(96, 52, 36)),
+        Stroke::new(1.5, theme::SURFACE_SELECTED),
         egui::StrokeKind::Outside,
     );
     for k in 0..7 {

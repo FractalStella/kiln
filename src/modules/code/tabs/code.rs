@@ -728,9 +728,9 @@ impl Code {
                     Bottom::Output => ("menu", egui::Color32::from_rgb(125, 170, 255)),
                     Bottom::Problems => ("help", theme::WARN),
                     Bottom::Debug => ("step_over", egui::Color32::from_rgb(125, 170, 255)),
-                    Bottom::Terminal => ("text", egui::Color32::from_rgb(110, 205, 130)),
+                    Bottom::Terminal => ("text", theme::GROUP_4),
                     Bottom::Tests => ("check", theme::SUCCESS),
-                    Bottom::Search | Bottom::Found => ("search", egui::Color32::from_rgb(240, 190, 80)),
+                    Bottom::Search | Bottom::Found => ("search", theme::WARNING),
                 };
                 if crate::forge_ui::tab_chip_icon(ui, self.bottom == b, glyph, tint, &label, "").clicked() {
                     self.bottom = b;

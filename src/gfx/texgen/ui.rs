@@ -138,7 +138,7 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
             p.rect_filled(
                 egui::Rect::from_min_size(sq.min + vec2(i as f32 * h, j as f32 * h), vec2(h, h)),
                 0.0,
-                if (i + j) & 1 == 0 { Color32::from_gray(200) } else { Color32::from_gray(120) },
+                if (i + j) & 1 == 0 { crate::theme::TEXT_SECONDARY } else { Color32::from_gray(120) },
             );
         }
     }
@@ -245,7 +245,7 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
     if let Some(t) = tex {
         ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
     } else {
-        ui.painter().rect_filled(img, 2.0, Color32::from_gray(30));
+        ui.painter().rect_filled(img, 2.0, crate::theme::SURFACE);
     }
     ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Inside);
     ui.painter().text(
@@ -318,7 +318,7 @@ impl Preview {
         );
         ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         if o.guides && o.reps > 1 && o.rot == 0.0 && o.layout == 0 {
-            let st = egui::Stroke::new(1.0, Color32::from_white_alpha(46));
+            let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 46));
             for i in 1..o.reps {
                 let f = i as f32 / o.reps as f32;
                 ui.painter().line_segment([rect.min + vec2(rect.width() * f, 0.0), rect.min + vec2(rect.width() * f, rect.height())], st);

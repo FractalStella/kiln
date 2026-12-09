@@ -508,7 +508,7 @@ impl Tab for Pose {
                         if on {
                             theme::EMBER_HI
                         } else if ENDS.contains(j) {
-                            Color32::from_rgb(120, 190, 230)
+                            crate::theme::GROUP_6
                         } else {
                             theme::BONE
                         },
@@ -626,7 +626,7 @@ impl Tab for Pose {
                 Some(Drag::GMove(_, a)) | Some(Drag::GTurn(_, _, a, _)) => Some(a),
                 _ => None,
             };
-            let axis_colour = [Color32::from_rgb(235, 80, 70), Color32::from_rgb(90, 200, 120), Color32::from_rgb(80, 140, 240)];
+            let axis_colour = [crate::theme::DANGER, crate::theme::GROUP_4, Color32::from_rgb(80, 140, 240)];
             for (n, (kind, pts)) in pads.iter().enumerate() {
                 let on = hot_pad == Some(n);
                 match kind {
@@ -651,7 +651,7 @@ impl Tab for Pose {
                             pts.clone(),
                             egui::Stroke::new(
                                 if on { 3.0 } else { 1.5 },
-                                if on { theme::EMBER_HI } else { Color32::from_white_alpha(150) },
+                                if on { theme::EMBER_HI } else { crate::theme::a(crate::theme::TEXT, 150) },
                             ),
                         ));
                     }
@@ -668,11 +668,11 @@ impl Tab for Pose {
                 }
             }
             for (k, (a, pts)) in handles.iter().enumerate() {
-                let base = [Color32::from_rgb(235, 80, 70), Color32::from_rgb(90, 200, 120), Color32::from_rgb(80, 140, 240)][k.min(2)];
+                let base = [crate::theme::DANGER, crate::theme::GROUP_4, Color32::from_rgb(80, 140, 240)][k.min(2)];
                 let on = hot == Some(k) || active == Some(*a);
                 let c = if on { theme::EMBER_HI } else { base };
                 let st = egui::Stroke::new(if on { 3.5 } else { 2.5 }, c);
-                painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(st.width + 2.0, Color32::from_black_alpha(110))));
+                painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(st.width + 2.0, crate::theme::a(crate::theme::BACKGROUND, 110))));
                 painter.add(egui::Shape::line(pts.clone(), st));
                 if self.gizmo == 0 {
                     if let Some(tipq) = pts.last() {
@@ -715,7 +715,7 @@ impl Tab for Pose {
                         theme::BONE,
                     );
                     let at = pos2((q.x + 16.0).min(rect.right() - g.size().x - 8.0), (q.y + 18.0).min(rect.bottom() - g.size().y - 8.0));
-                    painter.rect_filled(Rect::from_min_size(at, g.size()).expand(5.0), 4.0, Color32::from_black_alpha(190));
+                    painter.rect_filled(Rect::from_min_size(at, g.size()).expand(5.0), 4.0, crate::theme::a(crate::theme::BACKGROUND, 190));
                     painter.galley(at, g, theme::BONE);
                 }
             }

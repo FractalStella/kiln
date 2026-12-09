@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -82,7 +82,7 @@ impl Engine {
                 ui.label(
                     RichText::new(format!("{cells} cell{} filled", if cells == 1 { "" } else { "s" }))
                         .size(crate::theme::text::SMALL)
-                        .color(Color32::from_gray(150)),
+                        .color(crate::theme::TEXT_MUTED),
                 );
             }
         });

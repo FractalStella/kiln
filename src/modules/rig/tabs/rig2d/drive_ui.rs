@@ -957,7 +957,7 @@ impl Rig2d {
             } else {
                 theme::BONE3
             };
-            painter.rect_filled(chip, 0.0, Color32::from_rgba_unmultiplied(21, 18, 14, 225));
+            painter.rect_filled(chip, 0.0, theme::a(theme::SURFACE_SUNKEN, 225));
             painter.rect_stroke(chip, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
             painter.text(
                 chip.left_center() + vec2(5.0, 0.0),
@@ -966,9 +966,9 @@ impl Rig2d {
                 egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE,
             );
-            painter.rect_filled(body, 0.0, Color32::from_rgba_unmultiplied(21, 18, 14, 200));
+            painter.rect_filled(body, 0.0, theme::a(theme::SURFACE_SUNKEN, 200));
             painter.rect_stroke(body, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
-            let lc = Stroke::new(1.0, Color32::from_rgba_unmultiplied(138, 127, 104, 140));
+            let lc = Stroke::new(1.0, theme::a(theme::TEXT_MUTED, 140));
             if d.two_d {
                 for k in &d.kx {
                     let x = body.min.x + d.norm(*k, 0) * body.width();
@@ -1008,7 +1008,7 @@ fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32;
     let p = ui.painter();
     p.rect_filled(rect, 0.0, theme::INK0);
     p.rect_stroke(rect, 0.0, Stroke::new(1.0, if resp.hovered() { theme::EMBER_DIM } else { theme::LINE }), egui::StrokeKind::Inside);
-    let lc = Stroke::new(1.0, Color32::from_rgba_unmultiplied(138, 127, 104, 90));
+    let lc = Stroke::new(1.0, theme::a(theme::TEXT_MUTED, 90));
     for k in &d.kx {
         let x = rect.min.x + d.norm(*k, 0) * size;
         p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], lc);

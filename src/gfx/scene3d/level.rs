@@ -236,7 +236,7 @@ impl BuildTab {
         for (axis, side, at) in &handles {
             let on = self.bdrag.as_ref().is_some_and(|d| d.axis == *axis && d.side == *side)
                 || hot.is_some_and(|h| h.0 == *axis && h.1 == *side);
-            let col = [egui::Color32::from_rgb(230, 90, 80), egui::Color32::from_rgb(110, 200, 110), egui::Color32::from_rgb(90, 140, 240)]
+            let col = [crate::theme::DANGER, crate::theme::GROUP_4, egui::Color32::from_rgb(90, 140, 240)]
                 [*axis];
             painter.rect_filled(
                 Rect::from_center_size(*at, egui::vec2(if on { 12.0 } else { 9.0 }, if on { 12.0 } else { 9.0 })),

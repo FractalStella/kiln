@@ -59,13 +59,13 @@ fn key_fields(kind: &str) -> &'static [Fl] {
 
 fn colour(kind: &str) -> Color32 {
     match kind {
-        "property" => Color32::from_rgb(110, 180, 255),
-        "animation" => Color32::from_rgb(120, 200, 160),
-        "line" => Color32::from_rgb(255, 196, 90),
+        "property" => theme::GROUP_6,
+        "animation" => theme::GROUP_4,
+        "line" => theme::DECORATION,
         "audio" => Color32::from_rgb(196, 140, 255),
-        "event" => Color32::from_rgb(255, 122, 46),
-        "call" => Color32::from_rgb(230, 110, 140),
-        "camera" => Color32::from_rgb(200, 200, 200),
+        "event" => theme::ACCENT,
+        "call" => theme::GROUP_1,
+        "camera" => theme::TEXT_SECONDARY,
         _ => Color32::from_rgb(150, 220, 230),
     }
 }
@@ -371,7 +371,7 @@ impl CutsceneEditor {
                 colour(kind),
             );
             painter
-                .line_segment([pos2(lane.left(), y + row), pos2(lane.right(), y + row)], Stroke::new(0.5, Color32::from_white_alpha(20)));
+                .line_segment([pos2(lane.left(), y + row), pos2(lane.right(), y + row)], Stroke::new(0.5, theme::a(theme::TEXT, 20)));
             for (ki, key) in track["keys"].as_array().into_iter().flatten().enumerate() {
                 let t = key["t"].as_f64().unwrap_or(0.0);
                 let centre = pos2(x_of(t), y + row / 2.0);

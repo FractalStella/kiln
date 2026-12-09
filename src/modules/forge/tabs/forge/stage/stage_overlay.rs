@@ -126,7 +126,7 @@ impl Engine {
         let mut remove: Option<usize> = None;
         let mut save_view: bool = false;
         let view_resp =
-            toolbar_menu_icon(ui, button, "eye", Color32::from_rgb(235, 190, 90), "View: grid, gizmos, statistics, saved views and more");
+            toolbar_menu_icon(ui, button, "eye", crate::theme::DECORATION, "View: grid, gizmos, statistics, saved views and more");
         egui::Popup::menu(&view_resp).show(|ui| {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
@@ -504,10 +504,10 @@ fn tint(name: &str) -> Color32 {
     match name {
         "select" | "list" | "local" => Color32::from_rgb(125, 170, 255),
         "move" => Color32::from_rgb(235, 105, 105),
-        "rotate" | "grid" | "smart" => Color32::from_rgb(110, 205, 130),
-        "scale" | "lock" | "ruler" => Color32::from_rgb(240, 190, 80),
+        "rotate" | "grid" | "smart" => crate::theme::GROUP_4,
+        "scale" | "lock" | "ruler" => crate::theme::WARNING,
         "unlock" => Color32::from_rgb(160, 190, 215),
-        "rect" | "bones" => Color32::from_rgb(175, 135, 240),
+        "rect" | "bones" => crate::theme::GROUP_7,
         "pan" | "group" | "ungroup" => Color32::from_rgb(100, 205, 200),
         _ => theme::BONE2,
     }
@@ -763,8 +763,8 @@ impl Engine {
         let mut later: Vec<Act> = vec![];
         let blue = Color32::from_rgb(125, 170, 255);
         let teal = Color32::from_rgb(100, 205, 200);
-        let pink = Color32::from_rgb(232, 120, 170);
-        let violet = Color32::from_rgb(175, 135, 240);
+        let pink = crate::theme::GROUP_1;
+        let violet = crate::theme::GROUP_7;
         if !is3d && super::kinds::is_a(&class, "Control") && x + 48.0 < right {
             sep(&mut x);
             let flags: Vec<(&str, i64)> = [("size_flags_horizontal", 0), ("size_flags_vertical", 1)]
@@ -805,7 +805,7 @@ impl Engine {
                         (12, "B", "Stretch along the bottom", pink),
                         (13, "V", "Stretch the middle row", violet),
                         (14, "H", "Stretch the middle column", violet),
-                        (15, "Fill", "Fill the whole parent", Color32::from_rgb(110, 205, 130)),
+                        (15, "Fill", "Fill the whole parent", crate::theme::GROUP_4),
                     ] {
                         let _ = label;
                         if theme::stretch_button(ui, value, col, tip).clicked() {
@@ -822,9 +822,9 @@ impl Engine {
                             egui::Label::new(RichText::new(axis).size(crate::theme::text::BODY).color(theme::BONE3)),
                         );
                         for (bit, label, tip, col) in [
-                            (1, "Fill", "Stretch to the room it is given", Color32::from_rgb(110, 205, 130)),
+                            (1, "Fill", "Stretch to the room it is given", crate::theme::GROUP_4),
                             (2, "Expand", "Take the spare room inside a container", blue),
-                            (4, "Centre", "Stay small, in the middle", Color32::from_rgb(240, 190, 80)),
+                            (4, "Centre", "Stay small, in the middle", crate::theme::WARNING),
                             (8, "End", "Stay small, at the far end", violet),
                         ] {
                             let on = current >= 0 && current & bit != 0;

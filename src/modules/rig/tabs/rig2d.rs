@@ -159,7 +159,7 @@ pub struct Rig2d {
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
 const UNDO_BUDGET: usize = 768 << 20;
 fn accent() -> Color32 {
-    Color32::from_rgb(255, 138, 42)
+    theme::ACCENT
 }
 
 impl Rig2d {
@@ -1341,7 +1341,7 @@ impl Rig2d {
         self.refresh_pose();
     }
     pub(super) fn mode_col(&self) -> egui::Color32 {
-        if self.mode == Mode::Animate { egui::Color32::from_rgb(225, 64, 52) } else { theme::EMBER_HI }
+        if self.mode == Mode::Animate { theme::DANGER } else { theme::EMBER_HI }
     }
     pub(super) fn playhead_locked(&mut self) -> bool {
         if self.mode == Mode::Setup {
@@ -1588,7 +1588,7 @@ impl Rig2d {
                 } else if quiet {
                     Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 }))
                 } else {
-                    Stroke::new(1.0, Color32::from_rgb(22, 17, 16))
+                    Stroke::new(1.0, theme::SURFACE_SUNKEN)
                 };
                 painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
                 if sel {

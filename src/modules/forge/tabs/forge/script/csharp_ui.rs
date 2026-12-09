@@ -349,7 +349,7 @@ impl Engine {
         } else {
             (
                 "GDScript",
-                egui::Color32::from_rgb(72, 170, 180),
+                crate::theme::INFO,
                 "This is a standard game (GDScript and Ember). It can export to every platform, the web included.\nAdding a C# script turns it into a .NET game.",
             )
         };

@@ -549,7 +549,7 @@ impl Rig2d {
     pub(super) fn ext_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let Some(doc) = &self.doc else { return };
         let s = |q: V2| self.w2s(origin, q);
-        let col = Color32::from_rgb(90, 200, 255);
+        let col = crate::theme::GROUP_6;
         let accent = accent();
         if let Some(id) = self.sel_node() {
             if self.tool == Tool::Liquid {
@@ -627,7 +627,7 @@ impl Rig2d {
                 let poly = masks::ellipse_poly(c, r, r * 0.35, rot.to_degrees(), 40);
                 painter.add(egui::Shape::convex_polygon(
                     poly.iter().map(|q| s(*q)).collect(),
-                    Color32::from_rgba_unmultiplied(20, 6, 16, 170),
+                    crate::theme::a(crate::theme::BACKGROUND, 170),
                     Stroke::new(2.0, Color32::from_rgb(255, 120, 200)),
                 ));
             }
@@ -662,7 +662,7 @@ impl Rig2d {
                     if !u.mask_draft.is_empty() {
                         painter.add(egui::Shape::line(
                             u.mask_draft.iter().map(|q| s(*q)).collect(),
-                            Stroke::new((u.brush_r * 2.0 * self.view.zoom).max(1.0), Color32::from_rgba_unmultiplied(255, 138, 42, 90)),
+                            Stroke::new((u.brush_r * 2.0 * self.view.zoom).max(1.0), crate::theme::a(crate::theme::ACCENT, 90)),
                         ));
                     }
                     if let Some(h) = hover {
@@ -1048,7 +1048,7 @@ impl Rig2d {
         for mut m in list {
             let before = m.clone();
             let sel = self.ext_ui.sel_mask == Some(m.id);
-            crate::theme::group().fill(if sel { Color32::from_rgb(39, 31, 29) } else { Color32::TRANSPARENT }).show(ui, |ui| {
+            crate::theme::group().fill(if sel { crate::theme::SURFACE } else { Color32::TRANSPARENT }).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if crate::forge_ui::toggle(ui, &mut m.enabled, "", "") {
                         commit = true;

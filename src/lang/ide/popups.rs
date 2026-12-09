@@ -216,9 +216,9 @@ pub fn kind_colour(kind: char) -> egui::Color32 {
     match kind {
         'f' | 'm' => egui::Color32::from_rgb(235, 220, 170),
         'p' | 'v' => theme::BONE,
-        's' => egui::Color32::from_rgb(190, 150, 230),
-        't' => egui::Color32::from_rgb(110, 175, 240),
-        'k' => egui::Color32::from_rgb(240, 140, 90),
+        's' => theme::GROUP_7,
+        't' => theme::GROUP_6,
+        'k' => theme::GROUP_2,
         _ => theme::BONE2,
     }
 }

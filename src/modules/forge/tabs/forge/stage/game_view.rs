@@ -345,12 +345,12 @@ impl Engine {
         let response: egui::Response = ui.interact(rect, game_pane_id(), sense);
         let painter: egui::Painter = ui.painter_at(rect);
         crate::modules::raw_key_owner(response.id);
-        painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
+        painter.rect_filled(response.rect, 0.0, crate::theme::BACKGROUND);
         let Some(texture) = self.xf.x.game.tex.clone() else {
             let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();
             let name: String = self.project().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
             if let Some(top) = self.paused.as_ref().and_then(|p| p.frames.first()) {
-                painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
+                painter.rect_filled(response.rect, 0.0, crate::theme::BACKGROUND);
                 let c = response.rect.center();
                 let place = format!("{}:{}", top.0.trim_start_matches("res://"), top.1);
                 painter.text(
@@ -838,7 +838,7 @@ pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
 mod native_size_tests;
 
 pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, project: &str, waited: u64) {
-    painter.rect_filled(rect, 0.0, Color32::from_rgb(14, 11, 10));
+    painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
     crate::wallpaper::draw_on(painter, &painter.ctx().clone(), rect, "loading");
     let c = rect.center();
     theme::kiln_mark(painter, c + vec2(0.0, -58.0), 1.5, ((time as f32 * 4.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0));

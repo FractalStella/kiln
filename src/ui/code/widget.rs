@@ -168,7 +168,7 @@ fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, 
                 .unwrap_or(7.0);
             for k in 1..levels {
                 let x = top.x + row.pos.x + unit * (k * tab) as f32;
-                painter.line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, egui::Color32::from_white_alpha(14)));
+                painter.line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)));
             }
         }
         if row.ends_with_newline {
@@ -182,7 +182,7 @@ fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, 
 
 fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, top: egui::Pos2) {
     let clip = painter.clip_rect();
-    let ink = egui::Color32::from_white_alpha(40);
+    let ink = crate::theme::a(crate::theme::TEXT, 40);
     for row in &galley.rows {
         let y0 = top.y + row.pos.y;
         if y0 + row.height() < clip.top() || y0 > clip.bottom() {
@@ -203,7 +203,7 @@ fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galle
 fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, offset: f32, content: f32, view: f32) -> Option<f32> {
     let (rect, resp) = ui.allocate_exact_size(vec2(MAP_W, height), egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(40));
+    painter.rect_filled(rect, 0.0, crate::theme::a(crate::theme::BACKGROUND, 40));
     let lines: Vec<&str> = doc.text.split('\n').collect();
     let n = lines.len().max(1);
     let line_h = (rect.height() / n as f32).min(2.0);
@@ -218,7 +218,7 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
             } else if doc.diags.iter().any(|d| d.line as usize == i) {
                 crate::theme::WARN
             } else {
-                egui::Color32::from_white_alpha(46)
+                crate::theme::a(crate::theme::TEXT, 46)
             };
             let x0 = rect.left() + 4.0 + lead * 0.6;
             let x1 = (rect.left() + 4.0 + len * 0.6).min(rect.right() - 2.0);
@@ -244,7 +244,7 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
     if content > 0.0 {
         let a = rect.top() + offset / content * total;
         let h = (view / content * total).max(6.0);
-        painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left(), a), vec2(MAP_W, h)), 2.0, egui::Color32::from_white_alpha(18));
+        painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left(), a), vec2(MAP_W, h)), 2.0, crate::theme::a(crate::theme::TEXT, 18));
     }
     let _ = id;
     if (resp.clicked() || resp.dragged()) && content > 0.0 {

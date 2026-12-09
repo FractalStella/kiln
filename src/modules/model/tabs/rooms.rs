@@ -1477,12 +1477,12 @@ impl Rooms {
         );
         let mut g = 0.5;
         while g < w {
-            p.line_segment([to(Vec2::new(g, 0.0)), to(Vec2::new(g, d))], egui::Stroke::new(1.0, Color32::from_white_alpha(10)));
+            p.line_segment([to(Vec2::new(g, 0.0)), to(Vec2::new(g, d))], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 10)));
             g += 0.5;
         }
         let mut g = 0.5;
         while g < d {
-            p.line_segment([to(Vec2::new(0.0, g)), to(Vec2::new(w, g))], egui::Stroke::new(1.0, Color32::from_white_alpha(10)));
+            p.line_segment([to(Vec2::new(0.0, g)), to(Vec2::new(w, g))], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 10)));
             g += 0.5;
         }
         let wall = egui::Stroke::new(5.0, theme::BONE2);
@@ -1527,7 +1527,7 @@ impl Rooms {
             p.add(egui::Shape::convex_polygon(
                 pts.clone(),
                 if it.kind == 18 { c.gamma_multiply(0.35) } else { c },
-                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(140) }),
+                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { crate::theme::a(crate::theme::BACKGROUND, 140) }),
             ));
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0);
             let box_w = (pts[0] - pts[1]).length().max((pts[1] - pts[2]).length());

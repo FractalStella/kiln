@@ -15,7 +15,7 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
         p.rect_filled(rect, 6.0, a(EMBER, 30));
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside);
     } else if down {
-        p.rect_filled(rect, 6.0, Color32::from_rgb(74, 57, 51));
+        p.rect_filled(rect, 6.0, SURFACE_SELECTED);
     } else if hot {
         p.rect_filled(rect, 6.0, INK3);
     }
@@ -59,7 +59,7 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
         p.rect_filled(rect, 6.0, a(EMBER, 30));
         p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside);
     } else if down {
-        p.rect_filled(rect, 6.0, Color32::from_rgb(74, 57, 51));
+        p.rect_filled(rect, 6.0, SURFACE_SELECTED);
     } else if hot {
         p.rect_filled(rect, 6.0, INK3);
     }
@@ -418,11 +418,11 @@ pub fn glyph_tint(id: &str) -> Color32 {
         "loop" => WARN,
         "delete" | "stop" => DANGER,
         "play" => SUCCESS,
-        "pen" => Color32::from_rgb(232, 120, 170),
+        "pen" => GROUP_1,
         "sparkle" => GOLD,
         "linked" | "layers" => Color32::from_rgb(100, 205, 200),
         "text" | "step_over" | "step_into" | "step_out" => Color32::from_rgb(125, 170, 255),
-        "git" => Color32::from_rgb(235, 140, 90),
+        "git" => GROUP_2,
         "user" | "team" => GOLD,
         _ => BONE2,
     }
@@ -606,12 +606,12 @@ pub fn label_tint(text: &str) -> Option<Color32> {
     let t = text.trim().to_lowercase();
     Some(match t.as_str() {
         "pictures" | "images" | "sprites" | "paint" => Color32::from_rgb(214, 96, 150),
-        "scenes" | "scene" | "stage" => Color32::from_rgb(236, 122, 62),
-        "models" | "3d" | "meshes" => Color32::from_rgb(92, 160, 232),
-        "sounds" | "audio" | "music" => Color32::from_rgb(130, 196, 100),
-        "scripts" | "code" => Color32::from_rgb(72, 170, 180),
+        "scenes" | "scene" | "stage" => ACCENT,
+        "models" | "3d" | "meshes" => GROUP_6,
+        "sounds" | "audio" | "music" => SUCCESS,
+        "scripts" | "code" => INFO,
         "shaders" | "materials" => Color32::from_rgb(220, 100, 190),
-        "saved" | "favourites" | "favorites" => Color32::from_rgb(240, 190, 80),
+        "saved" | "favourites" | "favorites" => WARNING,
         "2d" => Color32::from_rgb(125, 170, 255),
         _ => return None,
     })
@@ -863,10 +863,10 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 7.0, INK2);
-    p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, Color32::from_white_alpha(18)));
+    p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, a(TEXT, 18)));
     p.line_segment(
         [rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)],
-        Stroke::new(1.0, Color32::from_black_alpha(140)),
+        Stroke::new(1.0, a(BACKGROUND, 140)),
     );
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);

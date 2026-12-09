@@ -268,7 +268,7 @@ impl Brushes {
                 egui::Align2::CENTER_CENTER,
                 "Draw here with the mouse or a pen",
                 egui::FontId::proportional(crate::theme::text::BODY),
-                Color32::from_rgb(140, 128, 120),
+                theme::TEXT_MUTED,
             );
         }
         ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);

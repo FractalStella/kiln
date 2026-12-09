@@ -553,7 +553,7 @@ impl Code {
         ui.horizontal(|ui| {
             let paused = state == Some(State::Paused);
             let running = state == Some(State::Running);
-            let green = egui::Color32::from_rgb(110, 205, 130);
+            let green = theme::GROUP_4;
             let blue = egui::Color32::from_rgb(125, 170, 255);
             if state.is_none() || state == Some(State::Ended) {
                 if self.dbg.building.is_some() || self.dbg.want {
@@ -585,7 +585,7 @@ impl Code {
                     }
                 });
                 ui.separator();
-                if theme::tinted_icon_button(ui, "loop", egui::Color32::from_rgb(235, 140, 90), "Restart", "Ctrl+Shift+F5").clicked() {
+                if theme::tinted_icon_button(ui, "loop", theme::GROUP_2, "Restart", "Ctrl+Shift+F5").clicked() {
                     act = Some("restart");
                 }
                 if theme::tinted_icon_button(ui, "stop", theme::DANGER, "Stop", "Shift+F5").clicked() {
@@ -681,7 +681,7 @@ impl Code {
                 col.set_clip_rect(area);
             }
             cols[2].horizontal(|ui| {
-                theme::glyph(ui.painter(), "eye", ui.cursor().left_center() + vec2(7.0, 0.0), egui::Color32::from_rgb(235, 190, 90));
+                theme::glyph(ui.painter(), "eye", ui.cursor().left_center() + vec2(7.0, 0.0), theme::DECORATION);
                 ui.add_space(16.0);
                 ui.label(RichText::new("Watch").size(crate::theme::text::BODY).color(theme::BONE3));
             });

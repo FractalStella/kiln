@@ -217,7 +217,7 @@ impl Animator {
             over |= r.hovered() || r.dragged();
             painter.add(egui::Shape::convex_polygon(
                 vec![pos2(x - 5.0, header.bottom() - 10.0), pos2(x + 5.0, header.bottom() - 10.0), pos2(x, header.bottom())],
-                if r.hovered() { Color32::WHITE } else { Color32::from_rgb(235, 190, 80) },
+                if r.hovered() { Color32::WHITE } else { crate::theme::DECORATION },
                 Stroke::NONE,
             ));
             let room = a.markers.get(i + 1).map_or(120.0, |n| (t2x(n.t) - x - 10.0).max(0.0));
@@ -227,7 +227,7 @@ impl Animator {
                     egui::Align2::LEFT_TOP,
                     &m.name,
                     egui::FontId::proportional(crate::theme::text::SMALL),
-                    Color32::from_rgb(235, 190, 80),
+                    crate::theme::DECORATION,
                 );
             }
             if r.clicked() {
@@ -425,13 +425,13 @@ impl Animator {
             for (i, p) in line.iter().enumerate() {
                 if i % 4 == 0 {
                     if let Some(p) = on_screen(*p) {
-                        painter.circle_filled(p, 1.6, Color32::from_rgb(232, 222, 196));
+                        painter.circle_filled(p, 1.6, crate::theme::TEXT);
                     }
                 }
             }
             for p in dots {
                 if let Some(p) = on_screen(*p) {
-                    painter.rect_filled(Rect::from_center_size(p, vec2(6.0, 6.0)), 1.0, Color32::from_rgb(255, 106, 26));
+                    painter.rect_filled(Rect::from_center_size(p, vec2(6.0, 6.0)), 1.0, crate::theme::ACCENT);
                 }
             }
         }

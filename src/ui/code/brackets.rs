@@ -97,9 +97,9 @@ pub fn matching(text: &str, style: Style, cursor: usize) -> Option<(usize, usize
 mod tests;
 
 pub const PAIR_COLOURS: [eframe::egui::Color32; 3] = [
-    eframe::egui::Color32::from_rgb(232, 182, 94),
-    eframe::egui::Color32::from_rgb(190, 150, 230),
-    eframe::egui::Color32::from_rgb(110, 175, 240),
+    crate::theme::DECORATION,
+    crate::theme::GROUP_7,
+    crate::theme::GROUP_6,
 ];
 
 pub fn pair_colours(text: &str, style: Style) -> Vec<(usize, usize, eframe::egui::Color32)> {

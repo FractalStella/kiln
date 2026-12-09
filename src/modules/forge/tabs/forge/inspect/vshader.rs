@@ -359,9 +359,9 @@ impl Engine {
                 .as_str()
                 .and_then(super::special_cards::parse_color)
                 .map(|c| Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, 50))
-                .unwrap_or(Color32::from_white_alpha(14));
+                .unwrap_or(crate::theme::a(crate::theme::TEXT, 14));
             painter.rect_filled(rect, 8.0, tint);
-            painter.rect_stroke(rect, 8.0, Stroke::new(1.0, Color32::from_white_alpha(40)), egui::StrokeKind::Inside);
+            painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 40)), egui::StrokeKind::Inside);
             painter.text(
                 rect.min + vec2(10.0, 8.0),
                 egui::Align2::LEFT_TOP,
@@ -529,7 +529,7 @@ impl Engine {
         }
         if let (Some(from), Some(p)) = (self.xf.x.vs.marquee, pointer) {
             let r = Rect::from_two_pos(from, p);
-            painter.rect(r, 2.0, Color32::from_rgba_unmultiplied(255, 140, 50, 24), Stroke::new(1.0, theme::EMBER_HI), StrokeKind::Inside);
+            painter.rect(r, 2.0, crate::theme::a(crate::theme::ACCENT, 24), Stroke::new(1.0, theme::EMBER_HI), StrokeKind::Inside);
             if !ui.input(|i| i.pointer.primary_down()) {
                 if !ui.input(|i| i.modifiers.command) {
                     self.xf.x.vs.picks.clear();

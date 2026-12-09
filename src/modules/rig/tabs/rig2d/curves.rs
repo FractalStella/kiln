@@ -312,7 +312,7 @@ impl Rig2d {
             );
             v += vs;
         }
-        pa.rect_filled(Rect::from_min_max(pos2(t2x(a.length), plot.min.y), plot.max), 0.0, Color32::from_black_alpha(80));
+        pa.rect_filled(Rect::from_min_max(pos2(t2x(a.length), plot.min.y), plot.max), 0.0, theme::a(theme::BACKGROUND, 80));
         let tr = track_of(&a, tg);
         let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
         let mut pts: Vec<(Pos2, KSel)> = vec![];
@@ -461,7 +461,7 @@ impl Rig2d {
                         pa.rect(
                             Rect::from_two_pos(from, p),
                             0.0,
-                            Color32::from_rgba_unmultiplied(255, 138, 42, 28),
+                            theme::a(theme::ACCENT, 28),
                             Stroke::new(1.0, theme::EMBER_HI),
                             egui::StrokeKind::Inside,
                         );

@@ -23,10 +23,10 @@ fn c32(c: [f32; 3], k: f32, a: u8) -> Color32 {
     )
 }
 pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
-    p.rect_filled(r, 3.0, Color32::from_gray(44));
+    p.rect_filled(r, 3.0, crate::theme::SURFACE_SELECTED);
     for i in 0..4 {
         let x = r.left() + 8.0 + i as f32 * 20.0;
-        p.rect_filled(egui::Rect::from_min_max(pos2(x, r.top()), pos2(x + 8.0, r.bottom())), 0.0, Color32::from_white_alpha(10));
+        p.rect_filled(egui::Rect::from_min_max(pos2(x, r.top()), pos2(x + 8.0, r.bottom())), 0.0, crate::theme::a(crate::theme::TEXT, 10));
     }
     let body = egui::Rect::from_center_size(r.center(), vec2(r.width() - 12.0, r.height() * 0.58));
     let rad = body.height() / 2.0;
@@ -51,12 +51,12 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
         }
         Style::Water => {
             p.rect_filled(body, rad, c32(c, 1.0, 60));
-            p.rect_stroke(body, rad, Stroke::new(1.6, Color32::from_white_alpha(170)), egui::StrokeKind::Inside);
+            p.rect_stroke(body, rad, Stroke::new(1.6, crate::theme::a(crate::theme::TEXT, 170)), egui::StrokeKind::Inside);
             hl(p, 200);
             p.rect_filled(
                 egui::Rect::from_min_size(pos2(body.center().x - 3.0, body.bottom() - 6.0), vec2(body.width() * 0.35, 1.8)),
                 1.0,
-                Color32::from_white_alpha(110),
+                crate::theme::a(crate::theme::TEXT, 110),
             );
         }
         Style::Milky => {
@@ -69,7 +69,7 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
             p.rect_filled(
                 egui::Rect::from_min_size(body.min + vec2(rad, 2.5), vec2(body.width() * 0.4, 3.5)),
                 2.0,
-                Color32::from_white_alpha(120),
+                crate::theme::a(crate::theme::TEXT, 120),
             );
         }
         Style::Cartoon => {
@@ -111,7 +111,7 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
                 p.rect_filled(body.expand(k), rad + k, c32(mix_w(c, 0.1), 1.0, a));
             }
             p.rect_filled(body, rad, c32(mix_w(c, 0.35), 1.0, 240));
-            p.rect_filled(body.shrink2(vec2(rad, rad * 0.55)), rad * 0.4, Color32::from_white_alpha(200));
+            p.rect_filled(body.shrink2(vec2(rad, rad * 0.55)), rad * 0.4, crate::theme::a(crate::theme::TEXT, 200));
         }
     }
 }
@@ -183,9 +183,9 @@ impl Rig2d {
                     if ui.is_rect_visible(rect) {
                         let p = ui.painter_at(rect);
                         if st == cur {
-                            p.rect_filled(rect, 3.0, Color32::from_rgba_unmultiplied(255, 140, 40, 40));
+                            p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
                         } else if resp.hovered() {
-                            p.rect_filled(rect, 3.0, Color32::from_white_alpha(18));
+                            p.rect_filled(rect, 3.0, crate::theme::a(crate::theme::TEXT, 18));
                         }
                         style_swatch(&p, egui::Rect::from_min_size(rect.min + vec2(3.0, 3.0), vec2(76.0, 32.0)), st, col);
                         p.text(
@@ -193,7 +193,7 @@ impl Rig2d {
                             egui::Align2::LEFT_CENTER,
                             st.label(),
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            Color32::from_gray(225),
+                            crate::theme::TEXT,
                         );
                     }
                     if resp.on_hover_text(st.hint()).clicked() {
@@ -478,7 +478,7 @@ impl Rig2d {
         {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width().min(300.0), 110.0), egui::Sense::hover());
             let p = ui.painter_at(rect);
-            p.rect_filled(rect, 3.0, Color32::from_rgb(26, 21, 20));
+            p.rect_filled(rect, 3.0, crate::theme::SURFACE);
             let g = liquid2::gdir(&lq);
             let gu = [g[0], -g[1]];
             let gs = 900.0 * liquid2::gfac(&lq);
@@ -509,7 +509,7 @@ impl Rig2d {
                 }
             }
             let c = rect.left_top() + vec2(18.0, 18.0);
-            p.arrow(c, vec2(gu[0], -gu[1]) * 14.0, Stroke::new(1.5, Color32::from_rgb(90, 200, 255)));
+            p.arrow(c, vec2(gu[0], -gu[1]) * 14.0, Stroke::new(1.5, crate::theme::GROUP_6));
             p.text(
                 rect.left_bottom() + vec2(6.0, -4.0),
                 egui::Align2::LEFT_BOTTOM,
@@ -519,7 +519,7 @@ impl Rig2d {
                     "drip fall (dots every 0.25 s) · blue arrow = gravity"
                 },
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                Color32::from_gray(150),
+                crate::theme::TEXT_MUTED,
             );
         }
         if lq != before {

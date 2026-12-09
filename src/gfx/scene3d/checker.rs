@@ -341,8 +341,8 @@ impl BuildTab {
                 for pr in &self.lv.check.items {
                     ui.horizontal_wrapped(|ui| {
                         let c = match pr.level {
-                            2 => Color32::from_rgb(232, 84, 64),
-                            1 => Color32::from_rgb(240, 180, 70),
+                            2 => crate::theme::DANGER,
+                            1 => crate::theme::WARNING,
                             _ => crate::theme::BONE3,
                         };
                         let (r, _) = ui.allocate_exact_size(vec2(10.0, 14.0), egui::Sense::hover());

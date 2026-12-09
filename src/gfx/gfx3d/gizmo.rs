@@ -272,7 +272,7 @@ pub fn draw(
                 }
             }
             if mode == GizmoMode::Scale {
-                let c = if lit(Handle::Uniform) { yellow } else { Color32::from_gray(220) };
+                let c = if lit(Handle::Uniform) { yellow } else { crate::theme::TEXT };
                 painter.rect_filled(egui::Rect::from_center_size(o, egui::vec2(12.0, 12.0)), 1.0, c);
             }
         }

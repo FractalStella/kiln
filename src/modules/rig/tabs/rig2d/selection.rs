@@ -686,7 +686,7 @@ impl Rig2d {
                     painter.line_segment([self.w2s(origin, h), self.w2s(origin, t)], Stroke::new(3.0, theme::EMBER_HI));
                 }
             }
-            painter.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 106, 26, 30));
+            painter.rect_filled(r, 0.0, theme::a(theme::ACCENT, 30));
             painter.rect_stroke(r, 0.0, Stroke::new(1.2, theme::EMBER), egui::StrokeKind::Inside);
             painter.text(
                 r.right_bottom() + vec2(6.0, 4.0),

@@ -476,24 +476,24 @@ impl Projects {
 
 fn kind_col(k: Kind) -> Color32 {
     match k {
-        Kind::Godot => Color32::from_rgb(92, 160, 232),
+        Kind::Godot => crate::theme::GROUP_6,
         Kind::Web => crate::theme::SUCCESS,
         Kind::Software => crate::theme::WARN,
-        Kind::Blender => Color32::from_rgb(232, 140, 60),
+        Kind::Blender => crate::theme::GROUP_2,
         Kind::Other => theme::BONE3,
     }
 }
 fn lane_col(i: usize) -> Color32 {
     [
         theme::EMBER,
-        Color32::from_rgb(92, 160, 232),
+        crate::theme::GROUP_6,
         crate::theme::SUCCESS,
         Color32::from_rgb(168, 120, 220),
         crate::theme::WARN,
         Color32::from_rgb(110, 190, 190),
     ][i % 6]
 }
-const RED: Color32 = Color32::from_rgb(220, 90, 80);
+const RED: Color32 = crate::theme::DANGER;
 
 impl Tab for Projects {
     fn id(&self) -> &'static str {

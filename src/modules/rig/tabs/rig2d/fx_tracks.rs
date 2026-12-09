@@ -377,7 +377,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
         theme::BONE,
         Color32::from_rgb(229, 140, 255),
         Color32::from_rgb(255, 214, 90),
-        Color32::from_rgb(120, 190, 255),
+        theme::GROUP_6,
     ];
     let sel = FSEL.with(|s| s.borrow().clone());
     let mut pts: Vec<(Pos2, String, i64)> = vec![];

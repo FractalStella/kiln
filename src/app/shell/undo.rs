@@ -208,7 +208,7 @@ impl Shell {
                     theme::heat_lines(ui, full, 0.5);
                     ui.painter().line_segment(
                         [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
-                        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)),
+                        egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
                     );
                     ui.horizontal_centered(|ui| {
                         let (br, _) = ui.allocate_exact_size(vec2(18.0, 12.0), egui::Sense::hover());

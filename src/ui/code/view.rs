@@ -69,7 +69,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                 painter.rect_filled(
                     Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))),
                     1.0,
-                    Color32::from_rgb(96, 170, 240),
+                    theme::GROUP_6,
                 );
             }
             if g.foldable
@@ -88,7 +88,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
         let numbered: bool = line_start && g.line_numbers;
         line_start = row.ends_with_newline;
         if line as usize == g.cur_line && g.focused {
-            painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, Color32::from_white_alpha(8));
+            painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, theme::a(theme::TEXT, 8));
         }
         if g.exec == Some(line) {
             painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22));
@@ -96,7 +96,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
         let mid = pos2(gx + 9.0, y + row.height() * 0.5);
         let bp: Option<bool> = (g.breakpoint)(line);
         if let Some(conditional) = bp {
-            let ink = if conditional { Color32::from_rgb(235, 165, 50) } else { Color32::from_rgb(225, 70, 60) };
+            let ink = if conditional { theme::WARNING } else { theme::DANGER };
             painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2400.0, row.height())), 0.0, ink.gamma_multiply(0.13));
             painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2.0, row.height())), 0.0, ink);
             painter.circle_filled(mid, 5.0, ink);

@@ -196,7 +196,7 @@ impl BuildTab {
             if ok {
                 let at = rect.min + vec2(s.x, s.y) + vec2(10.0, -10.0);
                 let gal = painter.layout(txt, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE, 300.0);
-                painter.rect_filled(Rect::from_min_size(at, gal.size()).expand(5.0), 4.0, Color32::from_black_alpha(190));
+                painter.rect_filled(Rect::from_min_size(at, gal.size()).expand(5.0), 4.0, crate::theme::a(crate::theme::BACKGROUND, 190));
                 painter.galley(at, gal, Color32::WHITE);
             }
         } else if let Some(h) = hp {

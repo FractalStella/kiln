@@ -216,7 +216,7 @@ impl NodesTab {
                             key: nodekit::link_key(s, 0, n.id, port),
                             a: out_pos(g, s),
                             b: in_pos(g, n.id, port),
-                            stroke: Stroke::new(3.0, Color32::from_rgb(189, 178, 168)),
+                            stroke: Stroke::new(3.0, crate::theme::TEXT_SECONDARY),
                         });
                     }
                 }
@@ -240,15 +240,15 @@ impl NodesTab {
                 };
                 let d = anim::ndef(ty);
                 let r = Rect::from_min_size(pos2(x, y), vec2(NODE_W, h));
-                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, Color32::from_black_alpha(90));
-                ui.painter().rect_filled(r, 3.0, Color32::from_rgb(38, 30, 28));
+                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, crate::theme::a(crate::theme::BACKGROUND, 90));
+                ui.painter().rect_filled(r, 3.0, crate::theme::SURFACE);
                 let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
                 ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
                 let lit = sel == Some(id) || self.picks.set.contains(&id);
                 ui.painter().rect_stroke(
                     r,
                     3.0,
-                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) }),
+                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { crate::theme::SUCCESS } else { crate::theme::SURFACE_SUNKEN }),
                     egui::StrokeKind::Outside,
                 );
                 ui.painter().text(
@@ -293,7 +293,7 @@ impl NodesTab {
                     ui.painter().circle(
                         ip,
                         6.0,
-                        if linked { Color32::from_rgb(140, 200, 80) } else { Color32::from_rgb(90, 130, 60) },
+                        if linked { crate::theme::SUCCESS } else { crate::theme::PLAY },
                         Stroke::new(2.0, Color32::BLACK),
                     );
                     let pr = ui.interact(
@@ -318,7 +318,7 @@ impl NodesTab {
                         egui::Align2::LEFT_CENTER,
                         label,
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        Color32::from_gray(190),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     if !linked {
                         match idef.d {
@@ -383,7 +383,7 @@ impl NodesTab {
                         egui::Align2::LEFT_CENTER,
                         pd.label,
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        Color32::from_gray(190),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     let mut v = g.node(id).unwrap().p[j];
                     let rr = Rect::from_min_size(pos2(x + NODE_W - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0));
@@ -395,7 +395,7 @@ impl NodesTab {
                 }
                 if plot {
                     let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0));
-                    ui.painter().rect_filled(pr, 2.0, Color32::from_rgb(22, 17, 16));
+                    ui.painter().rect_filled(pr, 2.0, crate::theme::SURFACE_SUNKEN);
                     let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect();
                     let (mut mn, mut mx) =
                         pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
@@ -408,7 +408,7 @@ impl NodesTab {
                         mx += 1.0;
                     }
                     let mut line: Vec<Pos2> = vec![];
-                    let st = Stroke::new(1.5, Color32::from_rgb(255, 106, 26));
+                    let st = Stroke::new(1.5, crate::theme::ACCENT);
                     for (i, v) in pts.iter().enumerate() {
                         if v.is_finite() {
                             line.push(pos2(
@@ -424,7 +424,7 @@ impl NodesTab {
                     }
                     let ph = pr.left() + ((t % 4.0) / 4.0) * pr.width();
                     ui.painter()
-                        .line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, Color32::from_rgb(255, 210, 63)));
+                        .line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, crate::theme::WARNING));
                     row_y += 48.0;
                 }
                 if ty == Ty::Out {
@@ -433,7 +433,7 @@ impl NodesTab {
                         egui::Align2::LEFT_CENTER,
                         "flipbook",
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        Color32::from_gray(190),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     let (mut c, mut rw) = (g.cols, g.rows);
                     ui.put(
@@ -455,7 +455,7 @@ impl NodesTab {
                         egui::Align2::LEFT_CENTER,
                         "glow color",
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        Color32::from_gray(190),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     let mut gc = g.glow;
                     if ui

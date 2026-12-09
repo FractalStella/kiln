@@ -479,7 +479,7 @@ impl BuildTab {
             (vec2(0.0, -7.0), vec2(0.0, -3.0)),
             (vec2(0.0, 3.0), vec2(0.0, 7.0)),
         ] {
-            painter.line_segment([c + a, c + b], egui::Stroke::new(2.0, Color32::from_white_alpha(200)));
+            painter.line_segment([c + a, c + b], egui::Stroke::new(2.0, crate::theme::a(crate::theme::TEXT, 200)));
         }
         let grabbed = self.lv.play.as_ref().is_some_and(|p| p.grabbed);
         let help = format!(
@@ -489,14 +489,14 @@ impl BuildTab {
         );
         let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
         let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
-        painter.rect_filled(Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)), 6.0, Color32::from_black_alpha(150));
+        painter.rect_filled(Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)), 6.0, crate::theme::a(crate::theme::BACKGROUND, 150));
         painter.galley(at, gal, Color32::WHITE);
         painter.text(
             rect.left_bottom() + vec2(10.0, -10.0),
             Align2::LEFT_BOTTOM,
             format!("{:.1}, {:.1}, {:.1}{}", pos.x, pos.y, pos.z, if ground || fly { "" } else { "  (in the air)" }),
             egui::FontId::proportional(crate::theme::text::SMALL),
-            Color32::from_white_alpha(170),
+            crate::theme::a(crate::theme::TEXT, 170),
         );
         ctx.request_repaint();
     }

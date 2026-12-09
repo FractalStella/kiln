@@ -1572,10 +1572,10 @@ impl BuildTab {
     }
     fn anim_badge(ui: &egui::Ui, rect: Rect) {
         let c = rect.right_top() + vec2(-9.0, 9.0);
-        ui.painter().circle_filled(c, 7.0, Color32::from_black_alpha(190));
+        ui.painter().circle_filled(c, 7.0, crate::theme::a(crate::theme::BACKGROUND, 190));
         ui.painter().add(egui::Shape::convex_polygon(
             vec![c + vec2(-2.5, -3.5), c + vec2(3.5, 0.0), c + vec2(-2.5, 3.5)],
-            Color32::from_rgb(255, 170, 70),
+            crate::theme::WARNING,
             egui::Stroke::NONE,
         ));
     }
@@ -1995,7 +1995,7 @@ impl BuildTab {
                     let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect();
                     let (fill, st) = (
                         Color32::from_rgb((140.0 + 100.0 * l) as u8, (120.0 + 90.0 * l) as u8, (84.0 + 70.0 * l) as u8),
-                        egui::Stroke::new(0.8, Color32::from_rgb(32, 26, 24)),
+                        egui::Stroke::new(0.8, crate::theme::SURFACE),
                     );
                     if thumb_convex(&pts) {
                         p.add(egui::Shape::convex_polygon(pts, fill, st));
@@ -2018,7 +2018,7 @@ impl BuildTab {
                     icon,
                     c,
                     if icon == "trigger" {
-                        Color32::from_rgb(255, 150, 50)
+                        crate::theme::ACCENT
                     } else if icon == "entity" {
                         Color32::from_rgb(120, 200, 255)
                     } else {
@@ -2028,8 +2028,8 @@ impl BuildTab {
             } else {
                 let col = match ent {
                     Some("spawn") => Color32::from_rgb(126, 224, 75),
-                    Some("empty") => Color32::from_rgb(111, 168, 255),
-                    _ => Color32::from_rgb(255, 210, 63),
+                    Some("empty") => crate::theme::GROUP_6,
+                    _ => crate::theme::WARNING,
                 };
                 p.circle_filled(c, 9.0, col);
                 p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, Color32::BLACK));

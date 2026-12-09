@@ -1812,7 +1812,7 @@ impl FontTab {
         let page = Rect::from_center_size(r.center(), vec2(w, h));
         let p = ui.painter();
         let k = w / g.w as f32;
-        p.rect_filled(page, 2.0, Color32::from_rgb(244, 238, 228));
+        p.rect_filled(page, 2.0, theme::TEXT);
         for i in 0..per.min(list.len().max(1)) {
             let (x, y) = g.at(i);
             let b = Rect::from_min_size(page.min + vec2(x as f32 * k, y as f32 * k), vec2(g.cell as f32 * k, g.cell as f32 * k));
@@ -1823,7 +1823,7 @@ impl FontTab {
                     egui::Align2::CENTER_BOTTOM,
                     self.label(*c),
                     egui::FontId::proportional((b.height() * 0.22).clamp(5.0, 9.0)),
-                    Color32::from_rgb(90, 80, 72),
+                    theme::BORDER,
                 );
             }
         }
@@ -2022,8 +2022,8 @@ impl FontTab {
                         _ => {
                             ctx.set_cursor_icon(egui::CursorIcon::None);
                             let r = (self.size * 0.5 * k).max(1.5);
-                            p.circle_stroke(q, r, Stroke::new(1.0, Color32::from_black_alpha(160)));
-                            p.circle_stroke(q, r + 1.0, Stroke::new(1.0, Color32::from_white_alpha(170)));
+                            p.circle_stroke(q, r, Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
+                            p.circle_stroke(q, r + 1.0, Stroke::new(1.0, theme::a(theme::TEXT, 170)));
                         }
                     }
                 }

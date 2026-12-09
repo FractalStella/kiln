@@ -175,7 +175,7 @@ impl BuildTab {
             }
             let galley = painter.layout_no_wrap(text, egui::FontId::proportional(crate::theme::text::SMALL), colour);
             let area = Align2::CENTER_CENTER.anchor_size(at, galley.size());
-            painter.rect_filled(area.expand(2.0), 3.0, Color32::from_black_alpha(170));
+            painter.rect_filled(area.expand(2.0), 3.0, crate::theme::a(crate::theme::BACKGROUND, 170));
             painter.galley(area.min, galley, colour);
         };
         if (o.edge_len || o.face_area) && self.sel.mode != Mode::Object {
@@ -225,7 +225,7 @@ impl BuildTab {
                 painter.rect_filled(
                     Rect::from_min_size(at, galley.size()).expand2(egui::vec2(4.0, 1.0)),
                     3.0,
-                    Color32::from_black_alpha(140),
+                    crate::theme::a(crate::theme::BACKGROUND, 140),
                 );
                 painter.galley(at, galley, crate::theme::BONE);
             }

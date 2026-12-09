@@ -224,7 +224,7 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
                 if hot {
                     BONE2
                 } else {
-                    Color32::from_rgb(102, 81, 76)
+                    BORDER
                 }
             }
             _ => green,
@@ -322,7 +322,7 @@ pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
         } else if hot {
             BONE2
         } else {
-            Color32::from_rgb(102, 81, 76)
+            BORDER
         };
         let st = Stroke::new(1.3, col);
         p.rect_stroke(Rect::from_min_size(pos2(c.x - 4.5, c.y - 1.0), vec2(9.0, 6.5)), 1.0, st, StrokeKind::Inside);
@@ -588,8 +588,8 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         "vcolor" => {
             p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(6.5, 5.5), pt(-6.5, 5.5)], thin));
-            p.circle_filled(pt(0.0, -6.5), 2.3, Color32::from_rgb(240, 96, 74));
-            p.circle_filled(pt(6.5, 5.5), 2.3, Color32::from_rgb(110, 200, 120));
+            p.circle_filled(pt(0.0, -6.5), 2.3, DANGER);
+            p.circle_filled(pt(6.5, 5.5), 2.3, GROUP_4);
             p.circle_filled(pt(-6.5, 5.5), 2.3, Color32::from_rgb(90, 140, 240));
         }
         "face" => {

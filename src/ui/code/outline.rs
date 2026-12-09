@@ -27,8 +27,8 @@ pub fn marks_from(found: &crate::ember::ide::Syms) -> Vec<Mark> {
         .filter_map(|member| {
             let color: Color32 = match member.kind {
                 SymKind::Func => Color32::from_rgb(235, 220, 170),
-                SymKind::Class | SymKind::Enum => Color32::from_rgb(110, 175, 240),
-                SymKind::Signal => Color32::from_rgb(190, 150, 230),
+                SymKind::Class | SymKind::Enum => crate::theme::GROUP_6,
+                SymKind::Signal => crate::theme::GROUP_7,
                 _ => return None,
             };
             Some(Mark { line: member.line as usize, name: member.name.clone(), color })

@@ -140,8 +140,8 @@ impl widget::Surround for ForgeAround<'_> {
                     for m in &s.members {
                         let (g, c) = match m.kind {
                             ide::SymKind::Func => ("ƒ", Color32::from_rgb(235, 220, 170)),
-                            ide::SymKind::Signal => ("⚡", Color32::from_rgb(190, 150, 230)),
-                            ide::SymKind::Class | ide::SymKind::Enum => ("◇", Color32::from_rgb(110, 175, 240)),
+                            ide::SymKind::Signal => ("⚡", crate::theme::GROUP_7),
+                            ide::SymKind::Class | ide::SymKind::Enum => ("◇", crate::theme::GROUP_6),
                             ide::SymKind::Const | ide::SymKind::EnumVal => ("c", theme::BONE2),
                             _ => ("v", theme::BONE),
                         };

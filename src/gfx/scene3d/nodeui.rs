@@ -22,8 +22,8 @@ pub fn socket_colour(t: Ty) -> Color32 {
     match t {
         Ty::Number => Color32::from_rgb(160, 160, 170),
         Ty::Vector => Color32::from_rgb(120, 120, 230),
-        Ty::Colour => Color32::from_rgb(230, 200, 70),
-        Ty::Shape => Color32::from_rgb(60, 200, 150),
+        Ty::Colour => crate::theme::WARNING,
+        Ty::Shape => crate::theme::INFO,
     }
 }
 
@@ -91,12 +91,12 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
     let step = 32.0;
     let mut x = area.left() + view.pan.x.rem_euclid(step);
     while x < area.right() {
-        painter.line_segment([pos2(x, area.top()), pos2(x, area.bottom())], Stroke::new(1.0, Color32::from_white_alpha(8)));
+        painter.line_segment([pos2(x, area.top()), pos2(x, area.bottom())], Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 8)));
         x += step;
     }
     let mut y = area.top() + view.pan.y.rem_euclid(step);
     while y < area.bottom() {
-        painter.line_segment([pos2(area.left(), y), pos2(area.right(), y)], Stroke::new(1.0, Color32::from_white_alpha(8)));
+        painter.line_segment([pos2(area.left(), y), pos2(area.right(), y)], Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 8)));
         y += step;
     }
     let to_screen = |p: Pos2| p + origin;

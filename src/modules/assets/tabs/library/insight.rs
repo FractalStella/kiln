@@ -51,13 +51,13 @@ pub(super) fn made_in(origin: &str, kind: Kind) -> Option<(&'static str, &'stati
 
 pub(super) fn colour_of(kind: Kind) -> Color32 {
     match kind {
-        Kind::Tex => Color32::from_rgb(232, 140, 70),
+        Kind::Tex => crate::theme::GROUP_2,
         Kind::Material => Color32::from_rgb(214, 96, 150),
-        Kind::Model => Color32::from_rgb(92, 160, 232),
+        Kind::Model => crate::theme::GROUP_6,
         Kind::Shader => Color32::from_rgb(168, 120, 220),
-        Kind::Audio => Color32::from_rgb(86, 190, 150),
-        Kind::Dialogue => Color32::from_rgb(236, 186, 72),
-        Kind::Other => Color32::from_rgb(158, 148, 140),
+        Kind::Audio => crate::theme::GROUP_4,
+        Kind::Dialogue => crate::theme::WARNING,
+        Kind::Other => crate::theme::TEXT_MUTED,
     }
 }
 

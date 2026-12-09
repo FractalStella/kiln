@@ -59,8 +59,9 @@ pub use spacing::{
 };
 
 
-pub fn a(c: Color32, alpha: u8) -> Color32 {
-    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)
+/// A role with transparency: `a(ACCENT, 70)`.
+pub const fn a(c: Color32, alpha: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied_const(c.r(), c.g(), c.b(), alpha)
 }
 static DEV: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn dev() -> bool {
@@ -126,8 +127,8 @@ pub fn card() -> egui::Frame {
         .inner_margin(egui::Margin::same(10))
         .outer_margin(egui::Margin::same(4))
         .corner_radius(CornerRadius::same(4))
-        .stroke(Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 34)))
-        .shadow(Shadow { offset: [0, 4], blur: 16, spread: 0, color: Color32::from_black_alpha(100) })
+        .stroke(Stroke::new(1.0, a(TEXT, 34)))
+        .shadow(Shadow { offset: [0, 4], blur: 16, spread: 0, color: a(BACKGROUND, 100) })
 }
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))
@@ -249,10 +250,10 @@ pub fn apply(ctx: &egui::Context) {
     v.error_fg_color = DANGER;
     v.window_corner_radius = CornerRadius::same(4);
     v.menu_corner_radius = CornerRadius::same(3);
-    v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: Color32::from_black_alpha(120) };
-    v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) };
+    v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: a(BACKGROUND, 120) };
+    v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: a(BACKGROUND, 110) };
     v.selection.bg_fill = Color32::from_rgb(214, 86, 24);
-    v.selection.stroke = Stroke::new(1.0, Color32::from_rgb(255, 240, 230));
+    v.selection.stroke = Stroke::new(1.0, TEXT);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
     v.weak_text_color = Some(BONE3);
@@ -271,14 +272,14 @@ pub fn apply(ctx: &egui::Context) {
     w.inactive.bg_stroke = edge(14);
     w.inactive.fg_stroke = Stroke::new(1.0, BONE);
     w.inactive.corner_radius = r;
-    w.hovered.bg_fill = Color32::from_rgb(58, 45, 41);
-    w.hovered.weak_bg_fill = Color32::from_rgb(58, 45, 41);
+    w.hovered.bg_fill = SURFACE_SELECTED;
+    w.hovered.weak_bg_fill = SURFACE_SELECTED;
     w.hovered.bg_stroke = Stroke::new(1.0, a(EMBER, 110));
     w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE);
     w.hovered.corner_radius = r;
     w.hovered.expansion = 0.0;
-    w.active.bg_fill = Color32::from_rgb(74, 57, 51);
-    w.active.weak_bg_fill = Color32::from_rgb(74, 57, 51);
+    w.active.bg_fill = SURFACE_SELECTED;
+    w.active.weak_bg_fill = SURFACE_SELECTED;
     w.active.bg_stroke = Stroke::new(1.0, a(EMBER_HI, 170));
     w.active.fg_stroke = Stroke::new(1.5, Color32::WHITE);
     w.active.corner_radius = r;

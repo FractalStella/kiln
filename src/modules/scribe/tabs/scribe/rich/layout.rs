@@ -3,12 +3,13 @@ use eframe::egui::{self, Color32, FontFamily, FontId, Galley, Pos2, Rect, Stroke
 use egui::text::{CCursor, LayoutJob, TextFormat};
 use std::sync::Arc;
 
-pub const INK: Color32 = Color32::from_rgb(28, 24, 22);
-pub const SOFT: Color32 = Color32::from_rgb(112, 104, 98);
-pub const LINK: Color32 = Color32::from_rgb(28, 92, 190);
-pub const RULE: Color32 = Color32::from_rgb(196, 188, 180);
-pub const CODE_BG: Color32 = Color32::from_rgb(242, 238, 232);
-pub const PAPER: Color32 = Color32::from_rgb(253, 251, 247);
+pub const INK: Color32 = crate::theme::PAPER_TEXT;
+pub const SOFT: Color32 = crate::theme::a(crate::theme::PAPER_TEXT, 150);
+// Links on the page use the dark accent: the light ACCENT is too faint on paper.
+pub const LINK: Color32 = crate::theme::ACCENT_FILL;
+pub const RULE: Color32 = crate::theme::a(crate::theme::PAPER_TEXT, 50);
+pub const CODE_BG: Color32 = crate::theme::a(crate::theme::PAPER_TEXT, 13);
+pub const PAPER: Color32 = crate::theme::PAPER;
 pub use crate::ui::egui_util::rgb;
 
 pub struct Base {
@@ -28,9 +29,9 @@ pub fn base(k: Kind) -> Base {
         Kind::Subtitle => Base { color: SOFT, ..b(15.0, false, 0.0, 14.0) },
         Kind::H1 => Base { spacing: 1.0, ..b(20.0, true, 18.0, 6.0) },
         Kind::H2 => Base { spacing: 1.0, ..b(16.0, true, 16.0, 4.0) },
-        Kind::H3 => Base { spacing: 1.0, color: Color32::from_rgb(60, 52, 48), ..b(13.0, true, 14.0, 4.0) },
+        Kind::H3 => Base { spacing: 1.0, color: crate::theme::a(crate::theme::PAPER_TEXT, 220), ..b(13.0, true, 14.0, 4.0) },
         Kind::Body => b(11.0, false, 0.0, 8.0),
-        Kind::Quote => Base { italic: true, color: Color32::from_rgb(84, 76, 70), ..b(11.0, false, 4.0, 10.0) },
+        Kind::Quote => Base { italic: true, color: crate::theme::a(crate::theme::PAPER_TEXT, 190), ..b(11.0, false, 4.0, 10.0) },
         Kind::Code => Base { font: Font::Mono, spacing: 1.0, ..b(10.0, false, 0.0, 0.0) },
     }
 }
@@ -407,7 +408,7 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
                         let bx = cr.min.x + (p.indent + 4.0) * s;
                         f.decos.push((
                             pg,
-                            Deco::Line([pos2(bx, top + 1.0), pos2(bx, bot - 1.0)], Stroke::new(3.0 * s, Color32::from_rgb(214, 160, 120))),
+                            Deco::Line([pos2(bx, top + 1.0), pos2(bx, bot - 1.0)], Stroke::new(3.0 * s, crate::theme::a(crate::theme::ACCENT_FILL, 140))),
                         ));
                     }
                 }

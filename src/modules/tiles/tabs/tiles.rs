@@ -995,7 +995,7 @@ impl Tiles {
         }
         let mid = Rect::from_min_size(o + vec2(t, t) * k, vec2(t, t) * k);
         if self.grid && k >= 6.0 {
-            let g = egui::Stroke::new(1.0, Color32::from_black_alpha(50));
+            let g = egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 50));
             for n in 1..(3 * ts.tile) {
                 let d = n as f32 * k;
                 p.line_segment([pos2(o.x + d, block.top()), pos2(o.x + d, block.bottom())], g);
@@ -1996,14 +1996,14 @@ impl Tab for Tiles {
                     self.map.w as u32,
                     self.map.h as u32,
                     t * z,
-                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
                 );
             }
             p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
             let note = |p: &egui::Painter, t: String| {
                 let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::BONE2);
                 let r = Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - g.size().y - 6.0), g.size() + vec2(12.0, 6.0));
-                p.rect_filled(r, 4.0, Color32::from_black_alpha(170));
+                p.rect_filled(r, 4.0, crate::theme::a(crate::theme::BACKGROUND, 170));
                 p.galley(r.min + vec2(6.0, 3.0), g, theme::BONE2);
             };
             let info = |cell: Option<(i32, i32)>| {

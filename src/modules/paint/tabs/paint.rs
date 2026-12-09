@@ -2012,7 +2012,7 @@ impl Paint {
         crate::wallpaper::exclude(rect);
         let resp = ui.allocate_rect(rect, Sense::click_and_drag());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(13, 11, 10));
+        painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
         let Some(d) = doc.as_mut() else {
             return crate::theme::empty_state(ui, rect, "Start a texture", "", &["New texture…", "Import image…"]);
         };
@@ -2158,7 +2158,7 @@ impl Paint {
         let tp = |x: f32, y: f32| pos2(o.x + x * z, o.y + y * z);
         let (w, h) = (d.buf.w as f32, d.buf.h as f32);
         if self.opts.sym_x || self.opts.sym_y {
-            let st = EStroke::new(1.0, Color32::from_rgb(79, 209, 192));
+            let st = EStroke::new(1.0, crate::theme::INFO);
             if self.opts.sym_x {
                 painter.extend(egui::Shape::dashed_line(
                     &[tp(w / 2.0, 0.0) - vec2(0.0, 6.0), tp(w / 2.0, h) + vec2(0.0, 6.0)],

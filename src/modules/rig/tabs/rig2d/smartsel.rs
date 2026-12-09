@@ -62,7 +62,7 @@ impl Rig2d {
     fn tag(painter: &egui::Painter, at: Pos2, text: &str, col: Color32) {
         let g = painter.layout_no_wrap(text.to_string(), egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
         let r = Rect::from_min_size(at, g.size()).expand2(vec2(6.0, 3.0));
-        painter.rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(14, 12, 10, 225));
+        painter.rect_filled(r, 3.0, crate::theme::a(crate::theme::BACKGROUND, 225));
         painter.rect_stroke(r, 3.0, Stroke::new(1.0, col), egui::StrokeKind::Inside);
         painter.galley(at, g, Color32::WHITE);
     }
@@ -108,7 +108,7 @@ impl Rig2d {
                     .iter()
                     .find(|x| x.id == b)
                     .map_or("bone".to_string(), |x| crate::gfx::rig2d::rig::display_name(&x.name).to_string());
-                Self::tag(painter, p + vec2(18.0, 14.0), &format!("bone: {n}"), Color32::from_rgb(63, 184, 168));
+                Self::tag(painter, p + vec2(18.0, 14.0), &format!("bone: {n}"), crate::theme::INFO);
                 return;
             }
         }
@@ -129,6 +129,6 @@ impl Rig2d {
             (false, 0) => name(next),
             (false, n) => format!("{}  (+{n} below: click again to dig)", name(next)),
         };
-        Self::tag(painter, p + vec2(18.0, 14.0), &txt, if selected { ember } else { Color32::from_gray(150) });
+        Self::tag(painter, p + vec2(18.0, 14.0), &txt, if selected { ember } else { crate::theme::TEXT_MUTED });
     }
 }

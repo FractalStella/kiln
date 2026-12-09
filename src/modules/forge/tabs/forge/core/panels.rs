@@ -567,8 +567,8 @@ pub(super) fn prop_edit(
                     let cell: f32 = ((room - 2.0 - (count - 1.0) * 4.0) / count).clamp(30.0, 400.0);
                     for (k, x) in v.iter_mut().enumerate() {
                         let axis_color = [
-                            Color32::from_rgb(232, 92, 100),
-                            Color32::from_rgb(130, 200, 96),
+                            crate::theme::DANGER,
+                            crate::theme::SUCCESS,
                             Color32::from_rgb(92, 150, 235),
                             theme::BONE3,
                         ][k.min(3)];
@@ -657,8 +657,8 @@ pub(super) fn prop_edit(
                                 let cell: f32 = ((room - 2.0 - (count - 1.0) * 4.0) / count).clamp(30.0, 400.0);
                                 for (c, letter) in row.iter().enumerate() {
                                     let colour = [
-                                        Color32::from_rgb(232, 92, 100),
-                                        Color32::from_rgb(130, 200, 96),
+                                        crate::theme::DANGER,
+                                        crate::theme::SUCCESS,
                                         Color32::from_rgb(92, 150, 235),
                                         theme::BONE3,
                                     ][c.min(3)];
@@ -817,7 +817,7 @@ impl Engine {
                     kind: super::scene_ops::Pk::Instance(add_parent.clone()),
                 })));
             }
-            if theme::tinted_icon_button(ui, "create", Color32::from_rgb(232, 120, 170), "Write a new script for the selected node", "")
+            if theme::tinted_icon_button(ui, "create", crate::theme::GROUP_1, "Write a new script for the selected node", "")
                 .clicked()
             {
                 acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() {
@@ -1004,13 +1004,13 @@ impl Engine {
             for x in 0..=grid.0 {
                 ui.painter().line_segment(
                     [pos2(rect.left() + x as f32 * cw, rect.top()), pos2(rect.left() + x as f32 * cw, rect.bottom())],
-                    Stroke::new(0.5, Color32::from_white_alpha(50)),
+                    Stroke::new(0.5, crate::theme::a(crate::theme::TEXT, 50)),
                 );
             }
             for y in 0..=grid.1 {
                 ui.painter().line_segment(
                     [pos2(rect.left(), rect.top() + y as f32 * ch), pos2(rect.right(), rect.top() + y as f32 * ch)],
-                    Stroke::new(0.5, Color32::from_white_alpha(50)),
+                    Stroke::new(0.5, crate::theme::a(crate::theme::TEXT, 50)),
                 );
             }
             let sr =
@@ -1215,7 +1215,7 @@ impl Engine {
                 egui::Align2::CENTER_CENTER,
                 "▲",
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                Color32::from_rgb(232, 180, 80),
+                crate::theme::DECORATION,
             );
             ui.interact(wr, ui.scope_id().with(("warn", &path)), egui::Sense::hover())
                 .on_hover_text(w.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("\n"));

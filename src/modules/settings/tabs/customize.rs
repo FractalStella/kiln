@@ -108,13 +108,13 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                 ui.painter().rect_filled(
                     egui::Rect::from_min_size(at, text.size()).expand2(vec2(5.0, 2.0)),
                     3.0,
-                    Color32::from_black_alpha(205),
+                    theme::a(theme::BACKGROUND, 205),
                 );
                 ui.painter().galley(at, text, Color32::WHITE);
                 ui.painter().rect_stroke(
                     rect,
                     4.0,
-                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }),
+                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { theme::a(theme::BACKGROUND, 160) }),
                     egui::StrokeKind::Inside,
                 );
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
@@ -288,7 +288,7 @@ impl Tab for Customize {
                             ui.painter().rect_filled(rect, 4.0, theme::INK0);
                             if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(crate::theme::text::BODY), theme::BONE3); }
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), Color32::WHITE); }
-                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { theme::a(theme::BACKGROUND, 160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
                             if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
@@ -335,7 +335,7 @@ impl Tab for Customize {
                             ui.spacing_mut().item_spacing.x = 14.0;
                             let (rect, _) = ui.allocate_exact_size(vec2(200.0, 112.0), egui::Sense::hover());
                             ui.painter().rect_filled(rect, 4.0, theme::INK0);
-                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0, Color32::from_black_alpha(160)), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)), egui::StrokeKind::Inside);
                             if let Some(tex) = wallpaper::texture(ui.ctx(), key) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), Color32::WHITE); }
                             else { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "No picture", egui::FontId::proportional(crate::theme::text::BODY), theme::BONE3); }
                             ui.vertical(|ui| {

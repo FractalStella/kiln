@@ -5,7 +5,7 @@ use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke,
 
 const LOOPS: [&str; 3] = ["Once", "Loop", "Ping-pong"];
 const PARTS: [Color32; 4] =
-    [Color32::from_rgb(230, 96, 72), Color32::from_rgb(143, 206, 98), Color32::from_rgb(98, 160, 236), Color32::from_rgb(210, 200, 190)];
+    [crate::theme::DANGER, crate::theme::SUCCESS, crate::theme::GROUP_6, crate::theme::TEXT_SECONDARY];
 const ROW: f32 = 25.0;
 const PAD: f32 = 14.0;
 

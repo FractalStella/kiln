@@ -1018,7 +1018,7 @@ impl Scenes {
         let click = resp.clicked();
         let mut button = |p: &egui::Painter, r: Rect, label: &str, id: &'static str| {
             let hot = ptr.is_some_and(|q| r.contains(q));
-            p.rect_filled(r, 10.0 * z, if hot { accent } else { Color32::from_black_alpha(150) });
+            p.rect_filled(r, 10.0 * z, if hot { accent } else { crate::theme::a(crate::theme::BACKGROUND, 150) });
             p.text(r.center(), egui::Align2::CENTER_CENTER, label, fnt(26.0), txt);
             if hot && click {
                 clicked = Some(id);
@@ -1046,7 +1046,7 @@ impl Scenes {
                         );
                     }
                     let hot = ptr.is_some_and(|q| r.contains(q));
-                    p.rect_filled(r, 10.0 * z, if hot { accent } else { Color32::from_black_alpha(150) });
+                    p.rect_filled(r, 10.0 * z, if hot { accent } else { crate::theme::a(crate::theme::BACKGROUND, 150) });
                     p.text(r.center(), egui::Align2::CENTER_CENTER, &s.name, fnt(30.0), txt);
                     if hot && click {
                         self.goto_step(k, 0, now);
@@ -1054,7 +1054,7 @@ impl Scenes {
                     }
                 }
                 let r = Rect::from_min_size(pos2(scr.center().x - 260.0 * z, top + (n - 1) as f32 * (bh + gap) * z), vec2(520.0, bh) * z);
-                p.rect_filled(r, 10.0 * z, Color32::from_black_alpha(110));
+                p.rect_filled(r, 10.0 * z, crate::theme::a(crate::theme::BACKGROUND, 110));
                 p.text(r.center(), egui::Align2::CENTER_CENTER, "Quit", fnt(30.0), txt);
             }
             Sel::Scene(i) | Sel::Step(i, _) => {

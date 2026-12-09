@@ -1,9 +1,9 @@
 use super::*;
 use egui::{Pos2, Stroke};
 
-const VID: Color32 = Color32::from_rgb(64, 96, 150);
-const AUD: Color32 = Color32::from_rgb(64, 128, 96);
-const TTL: Color32 = Color32::from_rgb(150, 110, 56);
+const VID: Color32 = crate::theme::GROUP_4;
+const AUD: Color32 = crate::theme::GROUP_4;
+const TTL: Color32 = crate::theme::GROUP_3;
 
 fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) {
     ui.horizontal(|ui| {
@@ -214,7 +214,7 @@ impl Cut {
                         if let Some(tr) = &c.trans {
                             let w = (tr.dur * pps).max(6.0);
                             let tr_r = Rect::from_min_size(r.min, vec2(w, r.height()));
-                            p.rect_filled(tr_r, 4.0, Color32::from_white_alpha(40));
+                            p.rect_filled(tr_r, 4.0, crate::theme::a(crate::theme::TEXT, 40));
                             p.text(
                                 tr_r.center_top() + vec2(0.0, 2.0),
                                 egui::Align2::CENTER_TOP,
@@ -226,13 +226,13 @@ impl Cut {
                         if c.fin > 0.0 {
                             p.line_segment(
                                 [r.left_bottom(), pos2(r.left() + c.fin * pps, r.top())],
-                                Stroke::new(1.0, Color32::from_white_alpha(90)),
+                                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 90)),
                             );
                         }
                         if c.fout > 0.0 {
                             p.line_segment(
                                 [pos2(r.right() - c.fout * pps, r.top()), r.right_bottom()],
-                                Stroke::new(1.0, Color32::from_white_alpha(90)),
+                                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 90)),
                             );
                         }
                         if let Some(it) = resp.dnd_release_payload::<Item>() {
@@ -301,7 +301,7 @@ impl Cut {
                     for (i, a) in self.doc.adjust.iter().enumerate() {
                         let r = Rect::from_min_size(pos2(x0 + a.start * pps, row_y(0)), vec2((a.len * pps).max(8.0), row - 3.0));
                         let resp = ui.interact(r, ui.scope_id().with(("cut_adjust", i)), egui::Sense::click_and_drag());
-                        p.rect_filled(r, 4.0, Color32::from_rgb(118, 82, 150).gamma_multiply(if a.fx.on { 1.0 } else { 0.4 }));
+                        p.rect_filled(r, 4.0, crate::theme::GROUP_8.gamma_multiply(if a.fx.on { 1.0 } else { 0.4 }));
                         if self.sel == Sel::Adjust(i) {
                             p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
                         }
@@ -516,7 +516,7 @@ impl Cut {
                                 g = d.group;
                                 theme::section(ui, g);
                             }
-                            row(ui, format!("fx:{}", d.id), d.name, d.tip, Color32::from_rgb(170, 120, 200));
+                            row(ui, format!("fx:{}", d.id), d.name, d.tip, crate::theme::GROUP_8);
                         }
                         theme::section(ui, "Keying");
                         row(
@@ -524,9 +524,9 @@ impl Cut {
                             "key:chroma".into(),
                             "Green / blue screen",
                             "Chroma key: one colour turns see-through (pick it on the viewer)",
-                            Color32::from_rgb(80, 190, 90),
+                            crate::theme::GROUP_4,
                         );
-                        row(ui, "key:luma".into(), "Luma key", "Dark (or bright) parts turn see-through", Color32::from_gray(200));
+                        row(ui, "key:luma".into(), "Luma key", "Dark (or bright) parts turn see-through", crate::theme::TEXT_SECONDARY);
                         theme::section(ui, "Masks");
                         for s in ["rectangle", "ellipse", "freehand"] {
                             row(
@@ -534,7 +534,7 @@ impl Cut {
                                 format!("mask:{s}"),
                                 &format!("{} mask", s[..1].to_uppercase() + &s[1..]),
                                 "Show only part of the clip; edit its shape on the viewer",
-                                Color32::from_rgb(220, 160, 60),
+                                crate::theme::GROUP_2,
                             );
                         }
                     }
@@ -545,7 +545,7 @@ impl Cut {
                                 format!("tr:{id}"),
                                 n,
                                 "Blends in from the clip before it on the same track",
-                                Color32::from_rgb(90, 150, 210),
+                                crate::theme::GROUP_6,
                             );
                         }
                     }

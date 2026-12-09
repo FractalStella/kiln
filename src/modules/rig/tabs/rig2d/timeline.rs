@@ -717,7 +717,7 @@ impl Rig2d {
                 kp.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3));
             }
         }
-        painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, Color32::from_black_alpha(90));
+        painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, theme::a(theme::BACKGROUND, 90));
         let mut fx_px: Vec<(Pos2, String, i64)> = vec![];
         let mut fx_header: Option<Rect> = None;
         let mut keys_px: Vec<(Pos2, KSel)> = vec![];
@@ -964,7 +964,7 @@ impl Rig2d {
                         painter.rect(
                             Rect::from_two_pos(from, p),
                             0.0,
-                            Color32::from_rgba_unmultiplied(255, 138, 42, 28),
+                            theme::a(theme::ACCENT, 28),
                             Stroke::new(1.0, theme::EMBER_HI),
                             egui::StrokeKind::Inside,
                         );

@@ -109,7 +109,7 @@ impl Rig2d {
                 let mid = pos2((c[0].x + c[2].x) / 2.0, (c[0].y + c[2].y) / 2.0);
                 let o: Vec<Pos2> = c.iter().map(|q| mid + (*q - mid) * 60.0).collect();
                 let mut m = egui::Mesh::default();
-                let col = Color32::from_black_alpha(120);
+                let col = theme::a(theme::BACKGROUND, 120);
                 for q in o.iter().chain(c.iter()) {
                     m.colored_vertex(*q, col);
                 }
@@ -151,7 +151,7 @@ impl Rig2d {
     }
     pub(super) fn camera_view_canvas(&mut self, ui: &mut egui::Ui, resp: &egui::Response, painter: &Painter) {
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(11, 9, 8));
+        painter.rect_filled(rect, 0.0, theme::BACKGROUND);
         let (tw, th) = self.comp.size;
         if tw == 0 || th == 0 {
             return;

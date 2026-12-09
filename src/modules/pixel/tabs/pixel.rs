@@ -1136,7 +1136,7 @@ impl Tab for Pixel {
                     self.meta.w as u32,
                     self.meta.h as u32,
                     8.0,
-                    egui::Stroke::new(1.0, Color32::from_black_alpha(46)),
+                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 46)),
                 );
             }
             p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);

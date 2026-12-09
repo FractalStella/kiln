@@ -15,7 +15,7 @@ impl Shell {
                 let p = ui.painter().clone();
                 p.line_segment(
                     [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
-                    egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)),
+                    egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
                 );
                 let (top, bot) = (full.top() + 7.0, full.bottom() - 7.0);
                 let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
@@ -444,7 +444,7 @@ impl Shell {
                             "Pop out to its own window (Ctrl+Shift+P)"
                         });
                     if pb.hovered() {
-                        clip.rect_filled(pr, 5.0, egui::Color32::from_white_alpha(22));
+                        clip.rect_filled(pr, 5.0, crate::theme::a(crate::theme::TEXT, 22));
                     }
                     if popped.is_some() || (on && (pb.hovered() || resp.hovered())) {
                         pop_glyph(
@@ -465,7 +465,7 @@ impl Shell {
                     let xr = egui::Rect::from_center_size(egui::pos2(r.right() - 14.0, r.center().y), vec2(18.0, 18.0));
                     let xb = ui.interact(xr, ui.scope_id().with(("tab_x", m.id)), egui::Sense::click()).on_hover_text("Close (Ctrl+W)");
                     if xb.hovered() {
-                        clip.rect_filled(xr, 5.0, egui::Color32::from_white_alpha(22));
+                        clip.rect_filled(xr, 5.0, crate::theme::a(crate::theme::TEXT, 22));
                     }
                     if unsaved && !xb.hovered() {
                         clip.circle_filled(xr.center(), 3.5, theme::EMBER_HI);

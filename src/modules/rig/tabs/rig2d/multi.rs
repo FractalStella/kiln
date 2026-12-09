@@ -49,7 +49,7 @@ impl Rig2d {
         let p = ui.painter();
         for (k, b) in bones.iter().take(n).enumerate() {
             let c = pos2(r.min.x + 6.0 + k as f32 * 7.0, r.center().y);
-            p.circle_filled(c, 4.6, Color32::from_rgb(17, 13, 12));
+            p.circle_filled(c, 4.6, crate::theme::SURFACE_SUNKEN);
             p.circle_filled(c, 3.6, super::images::bone_color(*b));
         }
         if more > 0 {

@@ -51,7 +51,7 @@ fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime,
 
 fn chip(ui: &mut egui::Ui, text: &str, warn: bool) {
     egui::Frame::NONE
-        .stroke(Stroke::new(1.0, if warn { Color32::from_rgb(91, 74, 34) } else { theme::INK3 }))
+        .stroke(Stroke::new(1.0, if warn { crate::theme::BORDER } else { theme::INK3 }))
         .corner_radius(6.0)
         .inner_margin(egui::Margin::symmetric(8, 3))
         .show(ui, |ui| {

@@ -1724,7 +1724,7 @@ impl PatternsTab {
         let origin = d.view.origin(rect, vec2(nf, nf));
         let ts = nf * z;
         let cs = 24.0;
-        let (c0, c1) = (Color32::from_rgb(46, 37, 34), Color32::from_rgb(56, 44, 41));
+        let (c0, c1) = (crate::theme::SURFACE_RAISED, crate::theme::SURFACE_SELECTED);
         let (gx0, gy0) = (((rect.min.x - origin.x) / cs).floor() as i32, ((rect.min.y - origin.y) / cs).floor() as i32);
         for j in gy0..=gy0 + (rect.height() / cs) as i32 + 1 {
             for i in gx0..=gx0 + (rect.width() / cs) as i32 + 1 {
@@ -1770,7 +1770,7 @@ impl PatternsTab {
         }
         if d.grid {
             if z >= 6.0 {
-                let st = egui::Stroke::new(1.0, Color32::from_white_alpha(18));
+                let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 18));
                 let (x0, x1) = (((rect.min.x - origin.x) / z).floor() as i32, ((rect.max.x - origin.x) / z).ceil() as i32);
                 for x in x0..=x1 {
                     let sx = origin.x + x as f32 * z;
@@ -1783,7 +1783,7 @@ impl PatternsTab {
                 }
             }
             if ts >= 24.0 {
-                let st = egui::Stroke::new(1.0, Color32::from_white_alpha(40));
+                let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 40));
                 for j in j0..=j1 {
                     for i in i0..=i1 {
                         painter.rect_stroke(tile(i, j), 0.0, st, egui::StrokeKind::Inside);
@@ -1792,7 +1792,7 @@ impl PatternsTab {
             }
         }
         let home = tile(0, 0);
-        let g = egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 210, 63, 150));
+        let g = egui::Stroke::new(1.0, crate::theme::a(crate::theme::WARNING, 150));
         let s = SYMS[d.sym].0;
         let (mx, my) = (home.center().x, home.center().y);
         if ["mx", "pmm", "p4m"].contains(&s) {
@@ -1838,7 +1838,7 @@ impl PatternsTab {
                     sp.1 += dy * k;
                 }
                 let (a, b) = (pos2(origin.x + sp.0 * z, origin.y + sp.1 * z), pos2(origin.x + f.0 * z, origin.y + f.1 * z));
-                painter.line_segment([a, b], egui::Stroke::new(1.0, Color32::from_white_alpha(120)));
+                painter.line_segment([a, b], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 120)));
                 painter.circle_filled(a, 3.0, ui::ACCENT);
                 Some((sp.0.floor() as i32, sp.1.floor() as i32))
             } else {

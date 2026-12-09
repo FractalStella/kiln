@@ -675,7 +675,7 @@ impl Rig2d {
                         ui.label(egui::RichText::new(&cur).color(if an.is_some() || ab.is_some() {
                             accent()
                         } else {
-                            Color32::from_gray(150)
+                            crate::theme::TEXT_MUTED
                         }));
                         if let (None, Some(i)) = (ab, an) {
                             if crate::theme::small(ui, "select").on_hover_text("Select the layer the hole is on").clicked() {
@@ -1153,7 +1153,7 @@ impl Rig2d {
                 let rot = u[1].atan2(u[0]).to_degrees();
                 let poly = super::masks::ellipse_poly(lv.c, p.rx, p.ry, rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), Color32::from_rgba_unmultiplied(20, 6, 16, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let into = s([lv.c[0] + lv.n[0] * p.rx.max(18.0), lv.c[1] + lv.n[1] * p.rx.max(18.0)]);
                 painter.arrow(s(lv.c), into - s(lv.c), Stroke::new(1.5, pc));
@@ -1222,7 +1222,7 @@ impl Rig2d {
             if let Some(p) = &b.portal {
                 let poly = super::masks::ellipse_poly(p.c, p.rx, p.ry, p.rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), Color32::from_rgba_unmultiplied(20, 6, 16, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let (sn, c) = p.rot.to_radians().sin_cos();
                 for q in [p.c, [p.c[0] + p.rx * c, p.c[1] + p.rx * sn], [p.c[0] - p.ry * sn, p.c[1] + p.ry * c]] {
@@ -1234,7 +1234,7 @@ impl Rig2d {
             let tip = s(tp);
             let dir = (s([tp[0] + tg[0], tp[1] + tg[1]]) - tip).normalized();
             let glow = Color32::from_rgb(255, 214, 120);
-            painter.circle_filled(tip, 9.0, Color32::from_rgba_unmultiplied(255, 200, 90, 70));
+            painter.circle_filled(tip, 9.0, crate::theme::a(crate::theme::DECORATION, 70));
             painter.circle_stroke(tip, 7.0, Stroke::new(2.0, glow));
             let ah = tip + dir * 22.0;
             painter.line_segment([tip + dir * 8.0, ah], Stroke::new(2.0, glow));
@@ -1244,9 +1244,9 @@ impl Rig2d {
         if let Some((id, lq)) = self.jet_here().filter(|(_, l)| !l.path.is_empty()) {
             if let Some(pw) = self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|n| n.world) {
                 let arc: Vec<Pos2> = super::liquid2::arc_points(&lq, 40).iter().map(|q| s(apply(&pw, q[0], q[1]))).collect();
-                painter.add(egui::Shape::line(arc, Stroke::new(1.5, Color32::from_rgb(90, 200, 255))));
+                painter.add(egui::Shape::line(arc, Stroke::new(1.5, crate::theme::GROUP_6)));
                 for (i, name, c) in
-                    [(0, "SOURCE", Color32::from_rgb(110, 230, 120)), (lq.path.len() - 1, "Target", Color32::from_rgb(255, 100, 90))]
+                    [(0, "SOURCE", Color32::from_rgb(110, 230, 120)), (lq.path.len() - 1, "Target", crate::theme::DANGER)]
                 {
                     let q = s(apply(&pw, lq.path[i][0], lq.path[i][1]));
                     painter.circle_filled(q, 7.0, c);

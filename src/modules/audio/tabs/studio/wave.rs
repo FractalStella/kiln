@@ -96,7 +96,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
     let mut t = (st.v0 / step).ceil() * step;
     while t < st.v0 + st.span {
         let x = t2x(t);
-        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.0, Color32::from_white_alpha(14)));
+        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)));
         p.text(
             pos2(x + 3.0, rect.bottom() - 2.0),
             Align2::LEFT_BOTTOM,
@@ -138,7 +138,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
         let c = if hi >= 0.999 || lo <= -0.999 { crate::theme::DANGER } else { col };
         p.line_segment([pos2(x, mid - hi * half), pos2(x, mid - lo * half + 0.5)], Stroke::new(1.0, c));
     }
-    p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, Color32::from_white_alpha(25)));
+    p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 25)));
     if let Some((a, b)) = st.sel_sorted() {
         let rr = Rect::from_x_y_ranges(t2x(a).max(rect.left())..=t2x(b).min(rect.right()), rect.top()..=rect.bottom());
         p.rect_filled(rr, 0.0, EMBER_HI.gamma_multiply(0.18));

@@ -76,12 +76,12 @@ pub(super) fn open(family: Family, current: Bottom, last: &[Bottom; 2]) -> Botto
 
 fn family_tint(family: Family) -> Color32 {
     match family {
-        Family::Files => Color32::from_rgb(240, 190, 80),
-        Family::Animate => Color32::from_rgb(110, 205, 130),
-        Family::Tiles => Color32::from_rgb(175, 135, 240),
+        Family::Files => crate::theme::WARNING,
+        Family::Animate => crate::theme::GROUP_4,
+        Family::Tiles => crate::theme::GROUP_7,
         Family::Audio => Color32::from_rgb(100, 205, 200),
         Family::Output => Color32::from_rgb(125, 170, 255),
-        Family::Changes => Color32::from_rgb(235, 140, 90),
+        Family::Changes => crate::theme::GROUP_2,
     }
 }
 

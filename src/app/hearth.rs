@@ -2,8 +2,8 @@ use crate::{suite, theme};
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
 const FIRE: [f32; 3] = [255.0, 128.0, 48.0];
-pub const BRICK: Color32 = Color32::from_rgb(146, 60, 45);
-pub const INK: Color32 = Color32::from_rgb(28, 18, 16);
+pub const BRICK: Color32 = theme::STOP;
+pub const INK: Color32 = theme::SURFACE_SUNKEN;
 
 pub fn glaze(id: &str) -> Color32 {
     let c = match id {
@@ -398,7 +398,7 @@ pub fn glazed_brick(p: &Painter, r: Rect, col: Color32, l: f32) {
     p.rect_filled(i, 0.0, rgb(sh(c, f[4].0, f[4].1)));
 }
 pub fn stamp(p: &Painter, at: Pos2, align: egui::Align2, text: &str, font: egui::FontId) {
-    p.text(at - vec2(0.0, 1.0), align, text, font.clone(), Color32::from_white_alpha(46));
+    p.text(at - vec2(0.0, 1.0), align, text, font.clone(), theme::a(theme::TEXT, 46));
     p.text(at, align, text, font, INK);
 }
 

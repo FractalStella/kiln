@@ -896,7 +896,7 @@ impl Present {
         let to_slide = |q: Pos2| -> P { [(q.x - r.left()) / k, (q.y - r.top()) / k] };
         let sp = |q: P| pos2(r.left() + q[0] * k, r.top() + q[1] * k);
         let p = ui.painter().clone();
-        p.rect_filled(r.translate(vec2(0.0, 6.0)).expand(2.0), 4.0, Color32::from_black_alpha(90));
+        p.rect_filled(r.translate(vec2(0.0, 6.0)).expand(2.0), 4.0, crate::theme::a(crate::theme::BACKGROUND, 90));
         crate::wallpaper::exclude(r);
         let v = View { r, th, tex: &self.tex, hide: self.edit, hints: true, build: None, alpha: 1.0 };
         paint_slide(&p, &ctx, &self.deck, self.cur, &v);
@@ -1464,7 +1464,7 @@ impl Present {
                 egui::Align2::RIGHT_BOTTOM,
                 format!("{} / {}", self.cur + 1, self.deck.slides.len()),
                 egui::FontId::proportional(crate::theme::text::BODY),
-                Color32::from_white_alpha(70),
+                crate::theme::a(crate::theme::TEXT, 70),
             );
         });
         if t < 0.6 {

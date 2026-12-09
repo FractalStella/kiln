@@ -15,15 +15,7 @@ pub struct Chart {
     pub at: [f32; 4],
 }
 
-const COLOURS: [Color32; 7] = [
-    Color32::from_rgb(232, 132, 72),
-    Color32::from_rgb(92, 160, 232),
-    Color32::from_rgb(130, 196, 100),
-    Color32::from_rgb(214, 96, 150),
-    Color32::from_rgb(236, 186, 72),
-    Color32::from_rgb(72, 170, 180),
-    Color32::from_rgb(168, 120, 220),
-];
+const COLOURS: [Color32; 8] = theme::GROUPS;
 
 pub struct Data {
     pub labels: Vec<String>,
@@ -90,7 +82,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
         if x + g.size().x + 20.0 > rect.right() {
             break;
         }
-        p.rect_filled(Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(8.0, 8.0)), 2.0, COLOURS[k % 7]);
+        p.rect_filled(Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(8.0, 8.0)), 2.0, COLOURS[k % COLOURS.len()]);
         let w = g.size().x;
         p.galley(pos2(x + 12.0, rect.top()), g, theme::BONE2);
         x += w + 24.0;
@@ -120,7 +112,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
                 let b = start + sweep * (step + 1) as f32 / steps as f32;
                 p.add(egui::Shape::convex_polygon(
                     vec![centre, centre + vec2(a.cos(), a.sin()) * radius, centre + vec2(b.cos(), b.sin()) * radius],
-                    COLOURS[k % 7],
+                    COLOURS[k % COLOURS.len()],
                     Stroke::NONE,
                 ));
             }
@@ -178,16 +170,16 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
                     let w = (slot * 0.8 / data.series.len() as f32).max(1.0);
                     let x = middle - slot * 0.4 + w * k as f32;
                     let bar = Rect::from_two_pos(pos2(x, y(0.0)), pos2(x + w - 1.0, y(*v)));
-                    p.rect_filled(bar, 2.0, COLOURS[k % 7]);
+                    p.rect_filled(bar, 2.0, COLOURS[k % COLOURS.len()]);
                     if hover.is_some_and(|q| bar.expand(1.0).contains(q)) {
                         tip = Some(format!("{} · {name}: {}", data.labels[i], formula::plain(*v)));
                     }
                 } else {
                     let point = pos2(middle, y(*v));
                     if let Some(before) = last {
-                        p.line_segment([before, point], Stroke::new(2.0, COLOURS[k % 7]));
+                        p.line_segment([before, point], Stroke::new(2.0, COLOURS[k % COLOURS.len()]));
                     }
-                    p.circle_filled(point, 3.0, COLOURS[k % 7]);
+                    p.circle_filled(point, 3.0, COLOURS[k % COLOURS.len()]);
                     if hover.is_some_and(|q| q.distance(point) < 8.0) {
                         tip = Some(format!("{} · {name}: {}", data.labels[i], formula::plain(*v)));
                     }
@@ -246,7 +238,7 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         let p = ui.painter().with_clip_rect(clip);
-        p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, Color32::from_black_alpha(90));
+        p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, theme::a(theme::BACKGROUND, 90));
         p.rect_filled(rect, 8.0, theme::INK0);
         p.rect_stroke(
             rect,
