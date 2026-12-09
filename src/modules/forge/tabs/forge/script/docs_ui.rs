@@ -219,7 +219,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
                 "Script: {}  ·  install it in Engine > Plugins",
                 crate::project::packages::file_res(&c.file).map_or_else(|| c.file.to_string(), |(_, res)| res)
             ))
-            .size(12.0)
+            .size(crate::theme::text::BODY)
             .color(theme::TEXT_MUTED),
         );
     }
