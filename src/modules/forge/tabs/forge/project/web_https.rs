@@ -1,3 +1,4 @@
+// An HTTPS front for testing web exports on phones: installable apps, threads and the camera need HTTPS.
 use rustls::{
     ServerConfig, ServerConnection,
     pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject},
@@ -10,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) fn config(certificate: &Path, key: &Path) -> Result<Arc<ServerConfig>, String> {
+fn config(certificate: &Path, key: &Path) -> Result<Arc<ServerConfig>, String> {
     let chain: Vec<CertificateDer<'static>> = CertificateDer::pem_file_iter(certificate)
         .map_err(|e| format!("Could not read {}: {e}", certificate.display()))?
         .collect::<Result<_, _>>()
@@ -109,7 +110,7 @@ fn carry(config: Arc<ServerConfig>, mut outside: TcpStream, to: u16) -> io::Resu
     }
 }
 
-pub(super) fn front(config: Arc<ServerConfig>, address: &str, to: u16) -> Result<u16, String> {
+fn front(config: Arc<ServerConfig>, address: &str, to: u16) -> Result<u16, String> {
     let listener = TcpListener::bind(address).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     std::thread::spawn(move || {
@@ -121,4 +122,26 @@ pub(super) fn front(config: Arc<ServerConfig>, address: &str, to: u16) -> Result
         }
     });
     Ok(port)
+}
+
+/// An HTTPS front on `address` that forwards to a plain local port.
+pub(super) fn https_front(certificate: &Path, key: &Path, address: &str, to: u16) -> Result<u16, String> {
+    front(config(certificate, key)?, address, to)
+}
+
+/// A self-signed certificate for this machine (made with the openssl command once, kept in Kiln's data folder).
+pub(super) fn self_signed(dir: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    let (cert, key) = (dir.join("test-cert.pem"), dir.join("test-key.pem"));
+    if cert.is_file() && key.is_file() {
+        return Ok((cert, key));
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let status = crate::quiet_command::quiet_command("openssl")
+        .args(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825", "-subj", "/CN=Kiln test server", "-keyout"])
+        .arg(&key)
+        .arg("-out")
+        .arg(&cert)
+        .output()
+        .map_err(|_| "HTTPS testing needs the openssl command (or put test-cert.pem and test-key.pem in Kiln's data folder)".to_string())?;
+    if status.status.success() && cert.is_file() { Ok((cert, key)) } else { Err("openssl could not make a certificate".into()) }
 }

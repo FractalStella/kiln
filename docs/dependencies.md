@@ -9,7 +9,6 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | ab_glyph | 0.2 | Apache-2.0 | font rasteriser | draws text into pictures (font sheets, previews) |
 | anyhow | 1.0 | MIT/Apache-2.0 | simple error type | error handling |
 | arboard | 3.7 | MIT/Apache-2.0 | clipboard access | system clipboard (text and pictures) |
-| argon2 | 0.5 | MIT/Apache-2.0 | password hashing | password hashing in the self-hosted server (to be deleted, see docs/refactor.md) |
 | base64 | 0.22 | MIT/Apache-2.0 | base64 encoding | base64 in Story, Forge's clipboard, Model's glTF import, Mind, Music, Present |
 | brotli | 8.0 | BSD-3-Clause and MIT | Brotli compression | compresses web exports |
 | bytemuck | 1.25 | Zlib/Apache-2.0/MIT | safe casting of plain data | turns data into GPU buffers |
@@ -35,8 +34,8 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | rfd | 0.17 | MIT | native file dialogs | native file dialogs |
 | roxmltree | 0.20 | MIT/Apache-2.0 | XML reader | reading Word files (Scribe) and XLIFF translations (Forge) |
 | rtrb | 0.4 | MIT/Apache-2.0 | lock-free ring buffer | real-time audio buffer |
-| rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), brush files (.sut), the self-hosted server |
-| rustls | 0.23 | Apache-2.0/ISC/MIT | TLS (encrypted connections) | TLS for the self-hosted server (to be deleted, see docs/refactor.md) |
+| rusqlite | 0.41 | MIT | SQLite database | SQLite: PureRef boards (.pur), brush files (.sut) |
+| rustls | 0.23 | Apache-2.0/ISC/MIT | TLS (encrypted connections) | HTTPS for testing web exports on phones (Forge web export: Also over HTTPS) |
 | serde | 1.0 | MIT/Apache-2.0 | serialisation framework | saving and loading |
 | serde_json | 1.0 | MIT/Apache-2.0 | JSON reader and writer | JSON files (also the build script) |
 | sha2 | 0.10 | MIT/Apache-2.0 | SHA-256 hashing | checks downloads against their SHA256 |
@@ -44,7 +43,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | tar | 0.4 | MIT/Apache-2.0 | tar archives | unpacks downloads (engine, C# pack) |
 | tempfile | 3 | MIT/Apache-2.0 | temporary files with unique names, deleted on failure | safe saves: the temporary file a save writes before swapping it in (util/files.rs) |
 | time | 0.3 | MIT/Apache-2.0 | calendar dates | dates in Board, Jams, Database formulas, Playtest, Scribe (util::time) |
-| tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview, self-hosted server) |
+| tiny_http | 0.12 | MIT/Apache-2.0 | small HTTP server | small web server (web export preview) |
 | ttf-parser | 0.25 | MIT/Apache-2.0 | font file reader | reads fonts (3D text, Vector letters) |
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
@@ -103,7 +102,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | ffmpeg, ffprobe (Linux) | LGPL/GPL | audio and video converter | video in Cut, MP4/WebM/MOV export, Rig export |
 | tar (Linux) | GPL | archive tool | unpacking Blender (.tar.xz) |
 | Java, keytool | GPLv2 with Classpath exception (OpenJDK) | Java runtime and key tool | Android export, signing keys |
-| openssl | Apache-2.0 | crypto toolkit | a certificate for the self-hosted server (to be deleted: docs/refactor.md) |
+| openssl | Apache-2.0 | crypto toolkit | a self-signed certificate for testing web exports on phones over HTTPS (optional) |
 | pyright, typescript-language-server, gopls | MIT, MIT, BSD-3-Clause | language servers | Python, TypeScript and Go editing help |
 
 ### Used only to build a release (tools/release.sh on the maintainer's computer, never shipped with Kiln)

@@ -43,7 +43,6 @@ pub(super) const KIT_FILES: &[KitFile] = &[
     KitFile { kit: "censor", name: "censor.gd", text: include_str!("../../../../../../godot/kit/censor.gd") },
     KitFile { kit: "scene_player", name: "scene_player.gd", text: include_str!("../../../../../../godot/kit/scene_player.gd") },
     KitFile { kit: "gacha", name: "gacha.gd", text: include_str!("../../../../../../godot/kit/gacha.gd") },
-    KitFile { kit: "online", name: "online.gd", text: include_str!("../../../../../../godot/kit/online.gd") },
     KitFile { kit: "puzzle", name: "puzzle.gd", text: include_str!("../../../../../../godot/kit/puzzle.gd") },
     KitFile { kit: "puzzle", name: "puzzle_board.gd", text: include_str!("../../../../../../godot/kit/puzzle_board.gd") },
 ];
@@ -217,7 +216,6 @@ pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
         &["ui"],
         None,
     ),
-    ("online", "Online", "Accounts, cloud saves and rooms through the Kiln server.", &["save"], Some(("KilnOnline", "online.gd"))),
     (
         "puzzle",
         "Puzzle board",
@@ -1279,7 +1277,6 @@ pub(super) enum HTab {
     Regions,
     Staging,
     Gacha,
-    Online,
     Text,
     Project,
     Goals,
@@ -1561,7 +1558,6 @@ impl Engine {
                                 (HTab::Regions, "Areas", "Paint censor and touch areas on a picture"),
                                 (HTab::Staging, "Animated", "Scene player files: stages, voices, sounds"),
                                 (HTab::Gacha, "Gacha", "Banners, pity and odds"),
-                                (HTab::Online, "Online", "Server, accounts, cloud saves"),
                                 (HTab::Text, "Text", "Translations"),
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Goals, "Goals", "Achievements"),
@@ -1592,9 +1588,6 @@ impl Engine {
                             }
                             if has("gacha") {
                                 tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds"));
-                            }
-                            if has("online") {
-                                tabs.push((HTab::Online, "Online", "Server, accounts, cloud saves"));
                             }
                             if has("i18n") {
                                 tabs.push((HTab::Text, "Translations", "Every line of text, per language"));
@@ -2431,12 +2424,6 @@ impl Engine {
                         hs.st.load(&proj);
                     }
                     super::studio::gacha_ui(ui, &mut hs.st, &proj);
-                }
-                HTab::Online => {
-                    if !hs.st.loaded {
-                        hs.st.load(&proj);
-                    }
-                    super::studio::online_ui(ui, &mut hs.st, &proj, ctx);
                 }
                 HTab::Skins => hs.kit.skins_ui(ui, &proj),
                 HTab::Templates => hs.templates.ui(ui, &proj),
