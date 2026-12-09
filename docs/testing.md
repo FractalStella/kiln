@@ -2,6 +2,16 @@
 
 CI runs every test on each pull request to release or master; locally, run only the tests for what you changed.
 
+## By part: tools/test.sh
+tests/unit mirrors src, and a test's name is its path (src/gfx/rig2d → `gfx::rig2d::`), so a part is a name prefix.
+- `tools/test.sh` (same as `--changed`): the parts changed since origin/release. Docs and tools only: nothing. A module: that module. godot/ or an engine script: `engine`. Anything else (shared code, Cargo.*, build/, tests/unit/support): `all`.
+- `tools/test.sh <module>` (rig, paint, ...): src/modules/<module> plus the shared engines it imports (`crate::gfx::*`, `audio`, `formats`, `lang`, `services`).
+- `tools/test.sh engine`: Forge, every `e2e_*` test and tools/*_test.sh. Needs the patched engine (`KILN_GODOT`).
+- `tools/test.sh shared`: everything outside src/modules. `window`: the slow whole-app checks. `all`: everything.
+- `tools/test.sh src/gfx/rig2d` (or a tests/unit path): that folder or file.
+- Window checks and `e2e_*` tests of the chosen part run too; engine tests are skipped with a note when there is no engine.
+- Ignored tests say why: `needs ...` (an engine, a variable, a program), `slow` (run by `window`), `screenshots`, or `dev tool` (run by hand).
+
 ## One test
 - Engine tests need the patched Godot binary: `KILN_GODOT=<path>`.
 - A test file in tests/unit/ is hooked into its module with `#[cfg(test)] #[path = "..."] mod name;`.
