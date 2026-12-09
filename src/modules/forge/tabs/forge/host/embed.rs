@@ -182,8 +182,8 @@ impl Engine {
         }
     }
 
-    pub(super) fn embedded_unsaved(&self) -> bool {
-        self.emb.iter().any(Embedded::unsaved)
+    pub(super) fn embedded_unsaved(&self) -> Vec<PathBuf> {
+        self.emb.iter().filter(|e| e.unsaved()).map(|e| e.path.clone()).collect()
     }
 
     pub(super) fn flush_embedded(&mut self) {

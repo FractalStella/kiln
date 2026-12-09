@@ -140,6 +140,22 @@ impl Shell {
                 } else {
                     ui.label(format!("{here} has changes that are not saved. Save them {what}?"));
                 }
+                // Tabs that edit files in place (Code, Forge) name the files.
+                let shown = match act {
+                    Act::CloseTab(id) => suite::module(id),
+                    _ => self.module,
+                };
+                let files: Vec<String> = shown
+                    .map(|m| self.tabs_of(m))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .flat_map(|i| self.tabs[i].unsaved_files())
+                    .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .collect();
+                if !files.is_empty() {
+                    let more = if files.len() > 5 { format!(" and {} more", files.len() - 5) } else { String::new() };
+                    ui.label(format!("Unsaved files: {}{more}", files[..files.len().min(5)].join(", ")));
+                }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui.add(crate::theme::main_button("Save")).clicked() {
@@ -177,7 +193,7 @@ impl Shell {
                         }
                         if self.tab_work(m) {
                             for i in self.tabs_of(m) {
-                                self.tabs[i].save_work();
+                                self.tabs[i].save_files();
                             }
                             working = true;
                             continue;

@@ -1769,7 +1769,7 @@ impl Tab for Library {
                 serde_json::to_vec(&serde_json::json!({"meta": used, "folders": self.folders})).unwrap_or_default(),
             ));
         }
-        // The shared files are saved by the shell (Shared::save_files).
+        // The shared files are saved by the shell (Shared::file_entries).
         pre
     }
     fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
@@ -1780,7 +1780,7 @@ impl Tab for Library {
             self.meta = serde_json::from_value(m["meta"].clone()).unwrap_or_default();
             self.folders = serde_json::from_value(m["folders"].clone()).unwrap_or_default();
         }
-        // The shared files were loaded by the shell (Shared::load_files).
+        // The shared files were loaded by the shell (Shared::load_file_entries).
         self.files_hash = files_hash(cx.shared);
         self.atlas.forget_all();
         self.src.clear();

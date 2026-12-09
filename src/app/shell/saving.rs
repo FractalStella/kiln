@@ -52,7 +52,7 @@ impl Shell {
         // Shared files (sounds, meshes...) go only where the Library is saved, so
         // that a single Paint or Pixel document does not carry every sound.
         if scope.iter().any(|&i| self.tabs[i].id() == "library") {
-            entries.extend(self.shared.save_files());
+            entries.extend(self.shared.file_entries());
         }
         entries.extend(crate::sfx::bank().save_entries());
         (entries, self.shared.textures.iter().map(|t| (t.id, t.w, t.h, t.rgba.clone())).collect())
@@ -79,7 +79,7 @@ impl Shell {
     }
 
     pub(super) fn tab_work(&self, m: &'static Module) -> bool {
-        self.tabs_of(m).iter().any(|i| self.tabs[*i].unsaved_work())
+        self.tabs_of(m).iter().any(|i| !self.tabs[*i].unsaved_files().is_empty())
     }
 
     pub(super) fn finish_saving_work(&mut self, ctx: &egui::Context) {

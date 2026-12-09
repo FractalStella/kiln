@@ -175,7 +175,7 @@ impl Shared {
     }
     /// The shared files as save entries: `shared/files.json` lists them and
     /// `shared/file/<id>` holds each one's bytes.
-    pub fn save_files(&self) -> Vec<(String, Vec<u8>)> {
+    pub fn file_entries(&self) -> Vec<(String, Vec<u8>)> {
         if self.files.is_empty() {
             return vec![];
         }
@@ -185,11 +185,11 @@ impl Shared {
         out.extend(self.files.iter().map(|f| (format!("shared/file/{}", f.id), (*f.bytes).clone())));
         out
     }
-    /// Adds the files saved by `save_files`. Projects saved before the files moved
+    /// Adds the files saved by `file_entries`. Projects saved before the files moved
     /// here kept them in the Library tab's entries (`library/library.json`,
     /// `library/file/<id>`), so those are read too. A file whose id is already here
     /// is left as it is, like textures.
-    pub fn load_files(&mut self, all: &HashMap<String, Vec<u8>>) {
+    pub fn load_file_entries(&mut self, all: &HashMap<String, Vec<u8>>) {
         let Some((key, dir)) =
             [("shared/files.json", "shared/file"), ("library/library.json", "library/file")].into_iter().find(|(k, _)| all.contains_key(*k))
         else {
@@ -552,10 +552,15 @@ pub trait Tab {
     fn revision(&self) -> Option<u64> {
         None
     }
-    fn unsaved_work(&self) -> bool {
-        false
+    /// For tabs that edit files on disk in place (Code, Forge) instead of a Kiln
+    /// document: the files with changes not yet written. The shell shows them as
+    /// unsaved work and names them when asking to save before closing.
+    fn unsaved_files(&self) -> Vec<std::path::PathBuf> {
+        vec![]
     }
-    fn save_work(&mut self) {}
+    /// Writes every file `unsaved_files` lists. Called when the user chooses Save
+    /// before closing.
+    fn save_files(&mut self) {}
     fn commands(&self) -> Vec<(String, String)> {
         vec![]
     }
