@@ -10,7 +10,7 @@ Plays branching dialogue written in Kiln's Story module.
 ## Play it: KilnDialogueBox
 Add a **KilnDialogueBox** node (Add Node), set *Dialogue File* (and optionally *Graph Name*) in the inspector, run the scene.
 It shows the lines through **KilnNarration** (package `kiln_narration`): the same text box, choices, backlog, Auto/Skip and player settings as the rest of the game. When KilnNarration is not an autoload, the box makes its own.
-Inspector: *Autostart*, *Hide When Finished*, *Share Variables* (keeps the dialogue's variables in KilnSave when the game has it).
+Inspector: *Autostart*, *Hide When Finished*, *Share Variables* (off by default: when on, the dialogue's variables are read from and written to KilnSave's variables).
 
 ```gdscript
 await $KilnDialogueBox.play("res://dialogue/story.kdlg", "Intro")   # returns when the conversation ends

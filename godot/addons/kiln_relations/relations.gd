@@ -145,10 +145,7 @@ func talk(id: String) -> int:
 func gift(id: String, item_id: String) -> Dictionary:
 	var data: Dictionary = people.get(id, {})
 	var items := get_node_or_null("/root/KilnInventory")
-	if items != null:
-		if not items.take(item_id, 1):
-			return {"ok": false, "reason": "missing"}
-	elif _save() == null or not _save().take_item(item_id, 1):
+	if items == null or not items.take(item_id, 1):
 		return {"ok": false, "reason": "missing"}
 	var base := int(data.get("gift", 3))
 	var delta := base

@@ -1,11 +1,9 @@
 {
   "id": "quests",
   "name": "Quests and journal",
-  "description": "Quests with steps and rewards, a journal window, and the quest event command. State shows in variables for conditions.",
+  "description": "Quests with steps and rewards, a journal window, and the quest event command. Rewards go through a replaceable KilnQuestRewards; state saves with KilnSave when it is there.",
   "version": "1",
-  "requires": [
-    "save"
-  ],
+  "requires": [],
   "autoload": {
     "KilnQuests": "quests.gd"
   }

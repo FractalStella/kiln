@@ -11,14 +11,19 @@ func _ready() -> void:
 	var U = get_node("/root/KilnNarration")
 	var H = get_node("/root/KilnHub")
 	var M = get_node("/root/KilnMaps")
+	var INV = get_node("/root/KilnInventory")
 	U.test_mode = true
 	# --- save
 	S.reset_data()
-	S.set_switch("a", true); S.set_var("gold", 7); S.add_item("key", 2); S.mark_seen("x")
+	var part := {"n": 3}
+	S.register("t_part", func() -> Dictionary: return part.duplicate(), func(state: Dictionary) -> void: part = state.duplicate())
+	S.set_switch("a", true); S.set_var("gold", 7); INV.give("key", 2); U.seen["x"] = true
 	ok("save writes", S.save_game(3, {"chapter": 1}))
-	S.set_var("gold", 99); S.set_switch("a", false)
+	S.set_var("gold", 99); S.set_switch("a", false); part = {"n": 0}; INV.take("key", 2); U.seen.clear()
 	ok("load reads", S.load_game(3))
-	ok("load restores vars", S.get_var("gold") == 7 and S.get_switch("a") and S.item_count("key") == 2 and S.was_seen("x"))
+	ok("load restores vars and registered packages", S.get_var("gold") == 7 and S.get_switch("a") and part.get("n") == 3 and INV.count("key") == 2 and U.seen.has("x"))
+	S.reset_data()
+	ok("a new game empties registered packages", part.is_empty() and INV.count("key") == 0 and U.seen.is_empty())
 	var slots: Array = S.list_slots()
 	ok("list slots", slots.size() >= 1 and slots[0]["meta"].get("chapter") == 1)
 	S.game_version = 2
@@ -36,7 +41,7 @@ func _ready() -> void:
 	# --- events
 	E.run_file  # exists
 	await E.run([{"c": "set_switch", "name": "door", "value": true}, {"c": "set_var", "name": "n", "op": "=", "value": 2}, {"c": "set_var", "name": "n", "op": "*=", "value": 5}, {"c": "give_item", "item": "key", "count": 3}, {"c": "take_item", "item": "key", "count": 1}], "t1")
-	ok("switch var items", S.get_switch("door") and S.get_var("n") == 10 and S.item_count("key") == 2)
+	ok("switch var items", S.get_switch("door") and S.get_var("n") == 10 and INV.count("key") == 2)
 	await E.run([{"c": "if", "cond": {"var": ["n", ">=", 10]}, "then": [{"c": "set_var", "name": "r", "value": "big"}], "else": [{"c": "set_var", "name": "r", "value": "small"}]}], "t2")
 	ok("if/else", S.get_var("r") == "big")
 	await E.run([{"c": "set_var", "name": "i", "value": 0}, {"c": "loop", "commands": [{"c": "set_var", "name": "i", "op": "+=", "value": 1}, {"c": "if", "cond": {"var": ["i", ">=", 5]}, "then": [{"c": "break_loop"}]}]}], "t3")
@@ -351,28 +356,27 @@ func _ready() -> void:
 	var CR = get_node("/root/KilnCrafting")
 	S.reset_data()
 	ok("items load", I2.info("potion").get("name") == "Potion" and I2.items.size() == 3)
-	S.set_var("gold", 25)
+	I2.money = 25
 	var bought = SH.buy("potion", 2)
 	ok("buy takes gold and gives items", bought["ok"] and I2.gold() == 5 and I2.count("potion") == 2)
 	ok("buy refuses without gold", SH.buy("sword")["reason"] == "gold")
-	S.set_var("gold", 500)
+	I2.money = 500
 	ok("buy refuses past the stack limit", SH.buy("potion", 4)["reason"] == "full" and I2.gold() == 500)
 	ok("give stops at the limit", I2.give("potion", 99) == 3 and I2.count("potion") == 5)
 	var sold = SH.sell("potion", 2)
 	ok("sell pays half", sold["ok"] and sold["earned"] == 10 and I2.gold() == 510 and I2.count("potion") == 3)
-	S.add_item("key")
+	I2.give("key")
 	ok("keys cannot be sold", SH.sell("key")["reason"] == "unsellable")
 	ok("equip needs the item", I2.equip("sword")["reason"] == "missing")
-	S.add_item("sword")
+	I2.give("sword")
 	ok("equip works", I2.equip("sword")["ok"] and I2.equipped()["hand"] == "sword" and I2.stat("attack") == 3.0)
-	S.set_var("player.attack", 2)
-	ok("stats add to the base", I2.stat("attack") == 5.0)
-	ok("unequip", I2.unequip("hand") and I2.stat("attack") == 2.0)
+	ok("stats add to the base", I2.stat("attack", "player", 2.0) == 5.0)
+	ok("unequip", I2.unequip("hand") and I2.stat("attack", "player", 2.0) == 2.0)
 	I2.equip("sword")
 	ok("one copy cannot be worn by two", I2.equip("sword", "ally")["reason"] == "worn")
 	I2.take("sword", 1)
-	ok("the last copy leaving the bag takes it off", not I2.equipped().has("hand") and I2.stat("attack") == 2.0)
-	S.add_item("sword")
+	ok("the last copy leaving the bag takes it off", not I2.equipped().has("hand") and I2.stat("attack") == 0.0)
+	I2.give("sword")
 	S.set_var("hp", 5)
 	ok("use runs the item commands", await I2.use("potion") and S.get_var("hp") == 15 and I2.count("potion") == 2)
 	ok("items without a use command cannot be used", not await I2.use("sword"))
@@ -390,7 +394,7 @@ func _ready() -> void:
 	I2.take("bread", 2)
 	I2.take("flour", 1)
 	I2.reload()
-	S.set_var("gold", 100)
+	I2.money = 100
 	(func() -> void: await SH.open_shop({"title": "Smithy", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}]})).call()
 	await get_tree().process_frame
 	ok("shop window opens", I2.window_open and I2.find_child("Title", true, false).text == "Smithy")
@@ -398,7 +402,7 @@ func _ready() -> void:
 	ok("shop lists stock", buy_sword != null and not buy_sword.disabled)
 	buy_sword.pressed.emit()
 	await get_tree().process_frame
-	ok("buying from a shop spends gold", S.get_var("gold") == 60 and I2.count("sword") == 2)
+	ok("buying from a shop spends gold", I2.money == 60 and I2.count("sword") == 2)
 	var again = I2.find_child("Buy_sword", true, false)
 	ok("limited stock runs out", again != null and again.disabled)
 	I2.find_child("Tab_sell", true, false).pressed.emit()
@@ -520,13 +524,13 @@ func _ready() -> void:
 			goo_seen = true
 	ok("conditional actions unlock when hurt", goo_seen)
 	S.reset_data()
-	S.set_var("gold", 0)
+	INV.money = 0
 	B.auto = true
 	B.show_ui = false
 	B.rng.seed = 3
 	var won: String = await B.run("slimes", ["hero", "mira"])
 	ok("auto battle is won", won == "win" and B.last_rewards["exp"] == 12 and B.last_rewards["gold"] == 8)
-	ok("rewards reach the save", S.get_var("gold") == 8 and B.actor_record("hero").get("exp", 0) == 2)
+	ok("rewards reach the inventory", INV.money == 8 and B.actor_record("hero").get("exp", 0) == 2)
 	ok("hp is kept after the battle", B.actor_record("hero")["hp"] > 0 and B.actor_record("hero")["hp"] <= 60)
 	B.heal_party(["hero", "mira"])
 	ok("heal_party resets stored hp", not B.actor_record("hero").has("hp"))
@@ -539,7 +543,7 @@ func _ready() -> void:
 	ok("a stronger enemy wins", lost == "lose" and B.actor_record("hero")["hp"] == 0)
 	S.reset_data()
 	await E.run([{"c": "battle", "troop": "bat", "party": ["hero", "mira"]}], "bt")
-	ok("battle command sets the result and runs the win list", S.get_var("battle_result") == "win" and S.get_var("won_bat") == 1 and S.item_count("potion") == 1)
+	ok("battle command sets the result and runs the win list", S.get_var("battle_result") == "win" and S.get_var("won_bat") == 1 and INV.count("potion") == 1)
 	S.reset_data()
 	B.rng.seed = 5
 	await E.run([{"c": "battle", "troop": "wall", "party": ["mira"]}], "bt2")
@@ -579,10 +583,10 @@ func _ready() -> void:
 	# battle with an item that casts a skill
 	var I3 = get_node("/root/KilnInventory")
 	I3.items["tonic"] = {"id": "tonic", "name": "Tonic", "skill": "mend", "price": 5}
-	S.add_item("tonic")
+	INV.give("tonic")
 	var user: Dictionary = B.make_actor("hero")
 	user["hp"] = 5
-	ok("battle items cast their skill and are used up", B.use_item(user, "tonic", user) and user["hp"] > 5 and S.item_count("tonic") == 0)
+	ok("battle items cast their skill and are used up", B.use_item(user, "tonic", user) and user["hp"] > 5 and INV.count("tonic") == 0)
 	# --- time
 	var K = get_node("/root/KilnTime")
 	S.reset_data()
@@ -648,10 +652,10 @@ func _ready() -> void:
 	var Q = get_node("/root/KilnQuests")
 	S.reset_data()
 	ok("quests load", Q.quests.size() == 2 and Q.state_of("cat") == "")
-	ok("start makes it active", Q.start("cat") and Q.is_active("cat") and S.get_var("quest.cat") == "active")
+	ok("start makes it active", Q.start("cat") and Q.is_active("cat") and Q.state_of("cat") == "active")
 	ok("cannot start twice", not Q.start("cat"))
 	ok("first step is current", Q.current_step("cat")["id"] == "ask")
-	ok("finishing a step moves on", Q.finish_step("cat") and Q.current_step("cat")["id"] == "find" and S.get_var("quest.cat.step") == 1)
+	ok("finishing a step moves on", Q.finish_step("cat") and Q.current_step("cat")["id"] == "find" and Q.finished_steps("cat").size() == 1)
 	ok("unknown step is refused", not Q.finish_step("cat", "nope"))
 	Q.quests["cat"]["steps"][1]["map"] = "town"
 	Q.quests["cat"]["steps"][1]["marker"] = "well"
@@ -661,10 +665,10 @@ func _ready() -> void:
 	var done_ids: Array = []
 	Q.completed.connect(func(i: String) -> void: done_ids.append(i))
 	Q.finish_step("cat", "find")
-	ok("last step completes the quest and pays", Q.is_done("cat") and done_ids == ["cat"] and S.get_var("gold") == 50 and S.item_count("potion") == 2)
+	ok("last step completes the quest and pays", Q.is_done("cat") and done_ids == ["cat"] and INV.money == 50 and INV.count("potion") == 2)
 	ok("done quests cannot change", not Q.finish_step("cat") and not Q.fail("cat"))
 	await E.run([{"c": "quest", "id": "pest", "op": "start"}, {"c": "quest", "id": "pest", "op": "fail"}], "q1")
-	ok("quest command starts and fails", Q.state_of("pest") == "failed" and E.check({"var": ["quest.pest", "==", "failed"]}))
+	ok("quest command starts and fails", Q.state_of("pest") == "failed")
 	ok("list filters by state", Q.list("done") == ["cat"] and Q.list("failed") == ["pest"] and Q.list().size() == 2)
 	S.save_game(6)
 	S.reset_data()
@@ -704,9 +708,9 @@ func _ready() -> void:
 	ok("talking gives points once a day", R.talk("mira") == 2 and R.talk("mira") == 0 and R.points("mira") == 12)
 	K.set_time(K.day() + 1, 480)
 	ok("talking works again the next day", R.talk("mira") == 2)
-	S.add_item("flower")
-	S.add_item("junk")
-	S.add_item("bread")
+	INV.give("flower")
+	INV.give("junk")
+	INV.give("bread")
 	ok("liked gifts count double", R.gift("mira", "flower")["points"] == 10 and R.gift("mira", "flower")["reason"] == "missing")
 	ok("disliked gifts cost points", R.gift("mira", "junk")["taste"] == "dislikes" and R.gift("mira", "bread")["points"] == 5)
 	await E.run([{"c": "relation", "who": "mira", "set": 60}], "r1")

@@ -5,13 +5,13 @@ Game systems made by Kiln, written in plain GDScript. Every one is an optional p
 ## Writing your own plugin
 In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` with a `kiln_plugin.json` (`id`, `name`, `description`, `version`, `requires` (built-in plugin ids), `autoload` {Name: file}) and a starter script. Switch it on to register the autoload; a plugin that is off is left out of exports.
 - Add an event command: `KilnEvents.register_command("my_command", func(c: Dictionary) -> void: ...)` (the handler may `await`). Built-in plugins add their commands this way too (shop, battle, quest, cutscene, ...), so the events core carries none of their code.
-- Keep state in KilnSave (variables, switches, flags) so it saves and conditions can read it; read data from `res://kiln/*.json`.
+- Keep your plugin's state yourself, give it `get_state()` / `set_state(data)` and, when KilnSave is in the game, `KilnSave.register("my_plugin", get_state, set_state)` so it saves with every slot (docs/architecture.md). Read data from `res://kiln/*.json`.
 - Mods (KilnMods) merge data on top of a plugin's data when the plugin calls `KilnMods.merged("kind", base)`.
 - Exports leave out editor-only files (`kiln/stage.json`, notes, `.kn` sources, translator files, `*_optimised/` copies) and the folders of switched-off plugins; the Export presets window shows what goes in.
 
 | Autoload | What it does |
 |---|---|
-| KilnSave | save slots with thumbnails, autosave, migrations, settings, and the shared game state (switches, variables, items) |
+| KilnSave | save slots with thumbnails, autosave, migrations, settings, the game's switches, variables and flags, and `register()` for packages that save their own state |
 | KilnNarration | text box with typewriter, name and portrait, choices, backlog, auto/skip, fades, shake, toasts |
 | KilnEvents | runs command lists (text, choices, switches, variables, conditions, loops, warps, sounds...) |
 | KilnMaps | map changes with fade, spawn points, camera limits |
@@ -21,7 +21,7 @@ Nodes: `KilnEvent` (Area2D), `KilnPlayer`, `KilnWarp`, `KilnSpawn`, `KilnGallery
 Edit cast, moments, events and build profiles in Kiln (Engine > Kits & Hub). Data is stored as JSON in `res://kiln/` and `res://events/`.
 
 ## KilnInventory (items, money, equipment) · KilnShops · KilnCrafting
-Items live in `res://kiln/items.json`, a list of `{"id", "name", "desc", "price", "max", "kind", "sell", "slot", "stats", "use", "consume"}`. Counts are KilnSave items, so item conditions keep working. Money is the KilnSave variable named by `currency_var` (default `gold`).
+Items live in `res://kiln/items.json`, a list of `{"id", "name", "desc", "price", "max", "kind", "sell", "slot", "stats", "use", "consume"}`. Inventory keeps what is carried (`carried`), the money (`money`, shown as `currency_name`) and what is worn (`worn`) itself; `get_state()` / `set_state()`, saved with KilnSave slots when KilnSave is there.
 - `give(id, n)` stops at the item's `max` (default 99) and returns how many fit. `take`, `count`, `gold`, `add_gold`, `spend`.
 - Equipment: an item with a `slot` can be `equip`ped for an owner (default `player`); `stat("attack", owner)` adds the owner's base variable `<owner>.<stat>` to the `stats` of everything worn. Equipping keeps the item in the bag; one copy is worn by one owner at a time, and a worn item comes off when its last copy leaves the bag.
 - `use(id)` runs the item's `use` event commands and consumes it unless `"consume": false`.
@@ -46,7 +46,7 @@ Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `stat
 - Event commands: `{"c": "advance_time", "minutes": 30}` / `{"to": "18:00"}` / `{"days": 1, "at": "07:00"}` and `{"c": "set_time", "day": 3, "time": "07:00"}`.
 
 ## KilnQuests (quests and journal)
-`res://kiln/quests.json`: `{"find_cat": {"title", "desc", "steps": [{"id", "text"}], "reward": {"gold", "items": {"potion": 2}, "commands": []}}}`. State is saved and mirrored into `quest.<id>` (`active`, `done`, `failed`, empty before it starts) and `quest.<id>.step`.
+`res://kiln/quests.json`: `{"find_cat": {"title", "desc", "steps": [{"id", "text"}], "reward": {"gold", "items": {"potion": 2}, "commands": []}}}`. KilnQuests keeps every started quest itself (`records`, `get_state()` / `set_state()`, saved with KilnSave slots when it is there). Rewards are paid by a `KilnQuestRewards`: the default gives gold and items through Inventory when it is installed (and warns when items do not fit) and runs the reward commands through KilnEvents; extend it and point Project Settings > `kiln/quests/rewards` at your script to pay with your own systems.
 - `start`, `finish_step(id, step_id)` (the next step when none is given; the last step completes the quest and pays), `complete`, `fail`, `state_of`, `current_step`, `list(state)`; signals `started`, `updated`, `completed`, `failed`.
 - `await KilnQuests.open_journal()` shows Active / Done / Failed tabs with each quest's steps ticked.
 - Event command: `{"c": "quest", "id": "find_cat", "op": "start" | "step" | "advance" | "complete" | "fail", "step": "ask"}`.
@@ -73,7 +73,7 @@ Players drop `.zip` packs (or a `.pck` with a same-named `.json` manifest beside
 - Your own tools: `KilnMods.merged("items", base)` and `extra(kind)` give a kit of your own the same merge.
 
 ## Story variables are shared
-A Story (.kdlg) dialogue played by the `dialogue` event command reads the KilnSave variables that have the same name as its own variables at the start, and writes every change back, so the same `gold` or `mood` works in events, conditions and Story. Add `"share_vars": false` to the command to keep a dialogue's variables to itself.
+A Story (.kdlg) dialogue played by `KilnDialogueBox` (or the `dialogue` event command) keeps its variables to itself unless Share Variables is on (`"share_vars": true` in the command): then it reads the KilnSave variables with the same names at the start and writes every change back.
 
 ## KilnJiggle (secondary motion)
 - Add a `KilnJiggle` node as a child of a Node2D or Node3D part (hair tuft, ear, tail, charm). When whatever it hangs from moves, the part lags, overshoots and settles. `preset` is `hair`, `tail`, `ear`, `chest`, `skirt`, `cloth` or `jelly`; `wobble`, `damping`, `strength`, `limit` and `squash` (2D stretch) override it. `impulse(direction, amount)` kicks it, `push(drive, delta)` drives it yourself, `is_settled()` says it has stopped.

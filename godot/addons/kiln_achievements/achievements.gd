@@ -150,7 +150,8 @@ func _eval(cond: Variant) -> bool:
 		return _cmp(s.get_var(str(v[0]), 0), str(v[1]), v[2])
 	if cond.has("switch") and s != null:
 		return s.get_switch(str(cond["switch"]))
-	if cond.has("item") and s != null:
+	var inventory := get_node_or_null("/root/KilnInventory")
+	if cond.has("item") and inventory != null:
 		var it = cond["item"]
-		return _cmp(s.item_count(str(it[0])), str(it[1]), int(it[2]))
+		return _cmp(inventory.count(str(it[0])), str(it[1]), int(it[2]))
 	return false

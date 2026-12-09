@@ -6,7 +6,7 @@ How the story plays on screen: the text box (typewriter, name, portrait, BBCode,
 Copy this folder to `res://addons/kiln_narration/` (Kiln's exports and Forge's Packages panel do it) and add `narration.gd` as an autoload named **KilnNarration** (*Project > Project Settings > Globals*). `KilnDialogueBox` (package kiln_dialogue) makes its own when the autoload is missing.
 
 Optional packages it uses when they are there:
-- **Saves and settings** (`KilnSave`): player settings (text speed, auto wait, volumes, skip unread text, autosave, look), which lines were read (Skip stops at unread lines), and the save/load screen. Without it the defaults are used, every line counts as unread and the slot buttons are off.
+- **Saves and settings** (`KilnSave`): player settings (text speed, auto wait, volumes, skip unread text, autosave, look) and the save/load screen; the read lines (`seen`, which Skip stops at) are saved with each slot. Without it the defaults are used and the slot buttons are off; a game with its own save system keeps `get_state()` / `set_state()`.
 - Translations are Godot's own (`tr()`, the `.po` files Kiln's Forge writes in `res://kiln/i18n/`): the screens' fixed labels follow a language switch, and the settings screen lists the loaded languages.
 - **Visual novel** (`KilnVN`): Auto waits for the voice line; the backlog replays voices.
 

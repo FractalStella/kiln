@@ -1,5 +1,5 @@
 extends Node
-## Kiln Kit: saves, settings and the shared game state (switches, variables, items).
+## Kiln Kit: saves, settings and the game's shared state (switches, variables, flags). Packages save their own state through [method register].
 ## Autoload name: KilnSave
 
 ## Emitted after a slot was written. [param slot] is the slot number.
@@ -10,6 +10,8 @@ signal loaded(slot: int)
 signal settings_changed(key: String)
 ## Emitted when a slot could not be read (damaged or wrong key).
 signal corrupt(slot: int)
+## Emitted by [method reset_data]: a new game starts, every registered package was emptied.
+signal new_game
 
 const FORMAT := 1
 const HEADER := "KSAVE2 "
@@ -39,6 +41,8 @@ var _since_autosave := 0.0
 var _last_scene := ""
 var _next_picture: Image = null
 
+# Packages that keep their own state: key -> [get_state, set_state] (see [method register]).
+var _parts := {}
 var _collectors: Array[Callable] = []
 var _restorers: Array[Callable] = []
 var _migrations := {}
@@ -112,10 +116,20 @@ func _default_settings() -> Dictionary:
 	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "", "filters": [], "skip_unseen": false, "autosave": true}
 
 
-## Clears every switch, variable, item, flag and unlock: a new game.
+## Clears every switch, variable, flag and unlock, and empties every registered package: a new game.
 func reset_data() -> void:
-	data = {"switches": {}, "vars": {}, "items": {}, "seen": {}, "unlocked": {}, "flags": {}}
+	data = {"switches": {}, "vars": {}, "unlocked": {}, "flags": {}}
 	play_time = 0.0
+	for key in _parts:
+		_parts[key][1].call({})
+	new_game.emit()
+
+
+## Saves a package's own state with every slot. Packages keep their state themselves and call this when KilnSave is in
+## the game; a game with its own save system calls their get_state() / set_state() instead. [param set_state] gets {}
+## on a new game.
+func register(key: String, get_state: Callable, set_state: Callable) -> void:
+	_parts[key] = [get_state, set_state]
 
 
 # ---- shared state ----------------------------------------------------------
@@ -139,37 +153,7 @@ func set_var(key: String, value: Variant) -> void:
 	data["vars"][key] = value
 
 
-## Adds [param count] of the item [param id] to the inventory. Counts at or below zero remove the entry.
-func add_item(id: String, count: int = 1) -> void:
-	data["items"][id] = int(data["items"].get(id, 0)) + count
-	if data["items"][id] <= 0:
-		data["items"].erase(id)
-
-
-## Removes [param count] of [param id]. Returns false (and takes nothing) when there are not enough.
-func take_item(id: String, count: int = 1) -> bool:
-	if item_count(id) < count:
-		return false
-	add_item(id, -count)
-	return true
-
-
-## How many of the item [param id] the player holds.
-func item_count(id: String) -> int:
-	return int(data["items"].get(id, 0))
-
-
-## Remembers that the player has seen [param key], such as a line of dialogue. Used for skip-read.
-func mark_seen(key: String) -> void:
-	data["seen"][key] = true
-
-
-## True when [method mark_seen] was called for [param key].
-func was_seen(key: String) -> bool:
-	return data["seen"].has(key)
-
-
-## Stores any value under [param name] that is saved with the game. Plugins keep their own state here.
+## Stores any value under [param name] that is saved with the game. For the game's own state; packages use [method register].
 func set_flag(key: String, value: Variant = true) -> void:
 	data["flags"][key] = value
 
@@ -240,6 +224,9 @@ func delete_slot(slot: int) -> void:
 
 ## Writes the game state to [param slot]. [param meta] is shown in the slot list (chapter name, play time). Returns false on failure.
 func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> bool:
+	var parts := {}
+	for key in _parts:
+		parts[key] = _parts[key][0].call()
 	var extra := {}
 	for c in _collectors:
 		var part = c.call()
@@ -248,7 +235,7 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	var scene_path := ""
 	if get_tree() != null and get_tree().current_scene != null:
 		scene_path = get_tree().current_scene.scene_file_path
-	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "extra": extra, "meta": meta}
+	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "parts": parts, "extra": extra, "meta": meta}
 	DirAccess.make_dir_recursive_absolute(_root())
 	var body := var_to_str(payload)
 	# Written next to the slot, then renamed over it, so a crash mid-write leaves the old save whole.
@@ -349,10 +336,13 @@ func load_game(slot: int) -> bool:
 	if payload.is_empty():
 		return false
 	data = payload["data"]
-	for k in ["switches", "vars", "items", "seen", "unlocked", "flags"]:
+	for k in ["switches", "vars", "unlocked", "flags"]:
 		if not data.has(k):
 			data[k] = {}
 	play_time = float(payload.get("play_time", 0.0))
+	var parts: Dictionary = payload.get("parts", {})
+	for key in _parts:
+		_parts[key][1].call(parts.get(key, {}))
 	call_deferred("_finish_load", payload, slot)
 	return true
 

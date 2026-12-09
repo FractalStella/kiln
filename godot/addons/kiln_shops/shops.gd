@@ -5,6 +5,8 @@ extends Node
 ## What a shop pays for an item, as a share of its price.
 var sell_ratio := 0.5
 
+## Limited stock left per shop: shop id -> {item id: count}. Saved with KilnSave slots when it is there.
+var stock_left := {}
 var _shop := {}
 var _mode := "buy"
 
@@ -13,7 +15,20 @@ func _ready() -> void:
 	_register_commands.call_deferred()
 
 
+## What Shops keeps between sessions: the stock left in shops with an id. For a game's own save system.
+func get_state() -> Dictionary:
+	return {"stock_left": stock_left.duplicate(true)}
+
+
+## Puts back what [method get_state] returned ({} empties it, as for a new game).
+func set_state(state: Dictionary) -> void:
+	stock_left = state.get("stock_left", {}).duplicate(true)
+
+
 func _register_commands() -> void:
+	var save := _save()
+	if save != null:
+		save.register("shops", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		events.register_command("shop", func(c: Dictionary) -> void: await open_shop(c))
@@ -71,21 +86,18 @@ func _stock_left(entry: Variant) -> int:
 	if not (entry is Dictionary) or not entry.has("stock"):
 		return -1
 	var key := str(_shop.get("id", ""))
-	var s := _save()
-	if key != "" and s != null:
-		var left: Dictionary = s.get_flag("shopstock:" + key, {})
-		return int(left.get(str(entry["item"]), entry["stock"]))
+	if key != "":
+		return int(stock_left.get(key, {}).get(str(entry["item"]), entry["stock"]))
 	return int(entry.get("_left", entry["stock"]))
 
 
 func _use_stock(entry: Dictionary) -> void:
 	var key := str(_shop.get("id", ""))
-	var s := _save()
 	var left := _stock_left(entry) - 1
-	if key != "" and s != null:
-		var all: Dictionary = s.get_flag("shopstock:" + key, {})
-		all[str(entry["item"])] = left
-		s.set_flag("shopstock:" + key, all)
+	if key != "":
+		if not stock_left.has(key):
+			stock_left[key] = {}
+		stock_left[key][str(entry["item"])] = left
 	else:
 		entry["_left"] = left
 
@@ -111,7 +123,7 @@ func _tabs(column: VBoxContainer) -> void:
 
 func _fill() -> void:
 	var inv := _inventory()
-	var currency: String = inv.currency_var
+	var currency: String = inv.currency_name
 	if _mode == "buy":
 		for raw in _shop.get("stock", []):
 			var entry: Dictionary = raw if raw is Dictionary else {"item": str(raw)}

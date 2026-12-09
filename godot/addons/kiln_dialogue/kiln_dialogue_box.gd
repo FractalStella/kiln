@@ -29,7 +29,7 @@ const NARRATION_SCRIPT := "res://addons/kiln_narration/narration.gd"
 ## Hide the text box when the conversation ends. Turn off to leave the last line on screen.
 @export var hide_when_finished: bool = true
 ## Keep the dialogue's variables in KilnSave (when the game has it), so they are saved and other systems can read them.
-@export var share_variables: bool = true
+@export var share_variables: bool = false
 
 var dialogue: Runner
 var is_running := false

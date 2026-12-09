@@ -28,6 +28,9 @@ func _ready() -> void:
 
 
 func _register_commands() -> void:
+	var save := _save()
+	if save != null:
+		save.register("gacha", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		events.register_command("gacha_shop", func(_c: Dictionary) -> void: await open_store())
@@ -39,6 +42,30 @@ func load_data() -> void:
 		var p = JSON.parse_string(FileAccess.get_file_as_string(FILE))
 		if p is Dictionary:
 			data.merge(p, true)
+
+
+## Currencies ("cur:<id>") and owned items ("own:<id>"): name -> count. Saved with KilnSave slots when it is there.
+var counts := {}
+
+
+func _count(key: String) -> int:
+	return int(counts.get(key, 0))
+
+
+func _add(key: String, amount: int) -> void:
+	counts[key] = _count(key) + amount
+	if int(counts[key]) <= 0:
+		counts.erase(key)
+
+
+## What Gacha keeps between sessions: wallets and owned items. For a game's own save system.
+func get_state() -> Dictionary:
+	return {"counts": counts.duplicate()}
+
+
+## Puts back what [method get_state] returned ({} empties it, as for a new game).
+func set_state(state: Dictionary) -> void:
+	counts = state.get("counts", {}).duplicate()
 
 
 func _save() -> Node:
@@ -56,12 +83,12 @@ func banner(id: String) -> Dictionary:
 # ---- wallet ---------------------------------------------------------------------
 ## How much of a currency the player has.
 func balance(currency: String) -> int:
-	return _save().item_count("cur:" + currency)
+	return _count("cur:" + currency)
 
 
 ## Gives (or with a negative amount takes) some of a currency.
 func add_currency(currency: String, amount: int) -> void:
-	_save().add_item("cur:" + currency, amount)
+	_add("cur:" + currency, amount)
 
 
 ## Gives each currency its starting amount on a new game, once.
@@ -74,7 +101,7 @@ func new_game_wallet() -> void:
 
 ## How many copies of an item the player owns.
 func owned(item_id: String) -> int:
-	return _save().item_count("own:" + item_id)
+	return _count("own:" + item_id)
 
 
 ## The current time in seconds (Unix time).
@@ -239,7 +266,7 @@ func pull(banner_id: String, count: int = 1) -> Array:
 			own["spark"] = int(own["spark"]) + 1
 		var it: Dictionary = data["items"].get(res["item"], {})
 		res["new"] = owned(res["item"]) == 0
-		s.add_item("own:" + res["item"], 1)
+		_add("own:" + res["item"], 1)
 		if not res["new"]:
 			var shards := int(it.get("shards", 0))
 			if shards > 0:
@@ -262,7 +289,7 @@ func claim_spark(banner_id: String, item_id: String) -> bool:
 		return false
 	var st := banner_state(banner_id)
 	st["spark"] = int(st["spark"]) - int(banner(banner_id).get("spark", 0))
-	_save().add_item("own:" + item_id, 1)
+	_add("own:" + item_id, 1)
 	return true
 
 
@@ -343,7 +370,7 @@ func daily_login(day_override: int = -1) -> Dictionary:
 	if reward.has("currency"):
 		add_currency(str(reward["currency"]), int(reward.get("amount", 0)))
 	if reward.has("item"):
-		s.add_item("own:" + str(reward["item"]), int(reward.get("count", 1)))
+		_add("own:" + str(reward["item"]), int(reward.get("count", 1)))
 	return {"streak": streak, "reward": reward}
 
 
@@ -479,7 +506,7 @@ func grant(gives: Dictionary) -> void:
 		add_currency(str(key), int(money[key]))
 	var things: Dictionary = gives.get("items", {})
 	for key in things:
-		_save().add_item("own:" + str(key), int(things[key]))
+		_add("own:" + str(key), int(things[key]))
 
 
 ## A short text for a time span, such as 2d 4h.

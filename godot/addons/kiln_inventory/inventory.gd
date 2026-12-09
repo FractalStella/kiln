@@ -7,8 +7,9 @@ extends CanvasLayer
 #    "icon": "res://icons/potion.png", "category": "Medicine", "rarity": "rare", "tags": ["healing"],
 #    "craft": {"ingredients": {"herb": 2}, "yields": 1, "station": "camp"}}
 # Rarity (common, uncommon, rare, epic, legendary) colours the name. Category sorts and filters the bag.
-# Counts live in KilnSave. Money is the KilnSave variable named by `currency_var`. Equipping does not remove
-# the item from the bag; a worn item comes off when its last copy leaves the bag.
+# Inventory keeps its own state (carried, money, worn) and saves it with KilnSave slots when KilnSave is there
+# (get_state / set_state for a game's own save system). Equipping does not remove the item from the bag; a worn item
+# comes off when its last copy leaves the bag.
 # Shops (package kiln_shops, KilnShops) and crafting (kiln_crafting, KilnCrafting) build on this and use its window.
 # Event command added: {"c": "inventory", "owner": "player"}
 
@@ -20,7 +21,14 @@ signal window_closed
 const ITEMS_PATH := "res://kiln/items.json"
 
 var items := {}
-var currency_var := "gold"
+## The money's name, shown in the windows.
+var currency_name := "gold"
+## The items carried: id -> count.
+var carried := {}
+## The money.
+var money := 0
+## What each owner wears: owner -> {slot: item id}.
+var worn := {}
 var window_open := false
 var _root: Control = null
 var _list: VBoxContainer = null
@@ -44,6 +52,9 @@ func _ready() -> void:
 
 
 func _register_commands() -> void:
+	var save := _save()
+	if save != null:
+		save.register("inventory", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
@@ -139,8 +150,7 @@ func item_desc(id: String) -> String:
 
 ## How many of [param id] the player holds.
 func count(id: String) -> int:
-	var s := _save()
-	return s.item_count(id) if s != null else 0
+	return int(carried.get(id, 0))
 
 
 ## The most of one item that can be carried (default 99).
@@ -153,17 +163,14 @@ func price_of(id: String) -> int:
 	return int(info(id).get("price", 0))
 
 
-## The player's money (the variable named by [member currency_var]).
+## The player's money.
 func gold() -> int:
-	var s := _save()
-	return int(s.get_var(currency_var, 0)) if s != null else 0
+	return money
 
 
 ## Adds (or with a negative amount, removes) money.
 func add_gold(amount: int) -> void:
-	var s := _save()
-	if s != null:
-		s.set_var(currency_var, gold() + amount)
+	money += amount
 	changed.emit()
 
 
@@ -175,62 +182,52 @@ func spend(amount: int) -> bool:
 	return true
 
 
-# Adds as many as fit under the item's stack limit and returns how many were taken.
 ## Adds items up to the stack limit and returns how many were taken.
 func give(id: String, amount: int = 1) -> int:
-	var s := _save()
-	if s == null or amount <= 0:
+	if amount <= 0:
 		return 0
 	var accepted := mini(amount, maxi(max_stack(id) - count(id), 0))
 	if accepted > 0:
-		s.add_item(id, accepted)
+		carried[id] = count(id) + accepted
 		changed.emit()
 	return accepted
 
 
-## Removes items. Returns false when the player does not have that many.
+## Removes items. Returns false (and takes nothing) when the player does not have that many.
 func take(id: String, amount: int = 1) -> bool:
-	var s := _save()
-	var ok: bool = s != null and s.take_item(id, amount)
-	if ok:
-		_drop_worn(id)
-		changed.emit()
-	return ok
+	if amount <= 0 or count(id) < amount:
+		return false
+	carried[id] = count(id) - amount
+	if int(carried[id]) <= 0:
+		carried.erase(id)
+	_drop_worn(id)
+	changed.emit()
+	return true
 
 
 # A worn item comes off once fewer copies are left than characters wearing it.
 func _drop_worn(id: String) -> void:
-	var s := _save()
 	for who in _wearers(id):
 		if _wearers(id).size() <= count(id):
 			break
-		var now := equipped(who)
+		var now: Dictionary = worn.get(who, {})
 		for slot in now.keys():
 			if str(now[slot]) == id:
 				now.erase(slot)
-		s.set_flag("equip:" + who, now)
 
 
-# Everyone wearing [param id] (owners stored in KilnSave flags "equip:<owner>").
 func _wearers(id: String) -> Array:
 	var out := []
-	var s := _save()
-	if s == null:
-		return out
-	for key in s.data["flags"]:
-		if str(key).begins_with("equip:") and s.data["flags"][key] is Dictionary and id in s.data["flags"][key].values():
-			out.append(str(key).trim_prefix("equip:"))
+	for who in worn:
+		if id in (worn[who] as Dictionary).values():
+			out.append(str(who))
 	return out
 
 
 # ---- equipment ---------------------------------------------------------------------
 ## A Dictionary of slot to item id that [param owner_id] is wearing.
 func equipped(owner_id: String = "player") -> Dictionary:
-	var s := _save()
-	if s == null:
-		return {}
-	var stored = s.get_flag("equip:" + owner_id, {})
-	return stored.duplicate() if stored is Dictionary else {}
+	return (worn.get(owner_id, {}) as Dictionary).duplicate()
 
 
 ## Wears an item in its slot. Returns [code]{ok, replaced}[/code]. The item stays in the bag.
@@ -243,32 +240,42 @@ func equip(id: String, owner_id: String = "player") -> Dictionary:
 	var others := _wearers(id).filter(func(who: String) -> bool: return who != owner_id)
 	if not (str(owner_id) in _wearers(id)) and others.size() >= count(id):
 		return {"ok": false, "reason": "worn"}
-	var now := equipped(owner_id)
-	var replaced := str(now.get(slot, ""))
-	now[slot] = id
-	_save().set_flag("equip:" + owner_id, now)
+	if not worn.has(owner_id):
+		worn[owner_id] = {}
+	var replaced := str(worn[owner_id].get(slot, ""))
+	worn[owner_id][slot] = id
 	changed.emit()
 	return {"ok": true, "replaced": replaced}
 
 
 ## Takes off whatever is in [param slot].
 func unequip(slot: String, owner_id: String = "player") -> bool:
-	var now := equipped(owner_id)
-	if not now.has(slot):
+	if not (worn.get(owner_id, {}) as Dictionary).has(slot):
 		return false
-	now.erase(slot)
-	_save().set_flag("equip:" + owner_id, now)
+	worn[owner_id].erase(slot)
 	changed.emit()
 	return true
 
 
-# Base value (the KilnSave variable "<owner>.<name>") plus the stats of everything the owner wears.
-## A stat of [param owner_id]: the variable [code]owner.stat[/code] (or [param base]) plus the stats of everything worn.
+## What Inventory keeps between sessions: carried items, money and what is worn. For a game's own save system.
+func get_state() -> Dictionary:
+	return {"carried": carried.duplicate(), "money": money, "worn": worn.duplicate(true)}
+
+
+## Puts back what [method get_state] returned ({} empties it, as for a new game).
+func set_state(state: Dictionary) -> void:
+	carried = state.get("carried", {}).duplicate()
+	money = int(state.get("money", 0))
+	worn = state.get("worn", {}).duplicate(true)
+	changed.emit()
+
+
+## A stat of [param owner_id]: [param base] plus the stats of everything the owner wears.
 func stat(stat_name: String, owner_id: String = "player", base: float = 0.0) -> float:
-	var s := _save()
-	var total: float = float(s.get_var(owner_id + "." + stat_name, base)) if s != null else base
-	for slot in equipped(owner_id):
-		total += float(info(str(equipped(owner_id)[slot])).get("stats", {}).get(stat_name, 0))
+	var total := base
+	var now := equipped(owner_id)
+	for slot in now:
+		total += float(info(str(now[slot])).get("stats", {}).get(stat_name, 0))
 	return total
 
 
@@ -449,7 +456,7 @@ func refresh_window() -> void:
 		child.queue_free()
 		_list.remove_child(child)
 	if _gold_label != null:
-		_gold_label.text = "%s: %d" % [currency_var.capitalize(), gold()]
+		_gold_label.text = "%s: %d" % [tr(currency_name.capitalize()), gold()]
 	if _bag:
 		_refresh_inventory()
 	elif _fill.is_valid():

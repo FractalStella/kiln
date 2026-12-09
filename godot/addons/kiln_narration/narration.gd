@@ -56,6 +56,18 @@ var _skip_t := 0.0
 var _shake := 0.0
 var _shake_left := 0.0
 var _line_seen := false
+## Lines the player has read (by line id): Skip stops at the others. Saved with KilnSave slots when it is there; get_state() / set_state() otherwise.
+var seen := {}
+
+
+## What Narration keeps between sessions: the read lines. For a game's own save system.
+func get_state() -> Dictionary:
+	return {"seen": seen.duplicate()}
+
+
+## Puts back what [method get_state] returned ({} empties it, as for a new game).
+func set_state(state: Dictionary) -> void:
+	seen = state.get("seen", {}).duplicate()
 
 
 func _ready() -> void:
@@ -67,6 +79,9 @@ func _ready() -> void:
 
 
 func _connect_kits() -> void:
+	var save := _save()
+	if save != null:
+		save.register("narration", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
@@ -513,14 +528,13 @@ func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	_speed = float(_setting("text_speed", 40.0)) * float(opts.get("speed", 1.0))
 	# A caller's line id keeps the read state across languages; the text is the fallback.
 	var key := "line:" + (str(opts["id"]) if opts.has("id") else str(hash(who + "|" + text)))
-	_line_seen = _save() != null and _save().was_seen(key)
+	_line_seen = seen.has(key)
 	if (skip_mode or _held_skip()) and not _may_skip():
 		skip_mode = false
 	if _speed <= 0.0 or ((skip_mode or _held_skip()) and _may_skip()):
 		_finish_typing()
 	await _wait_advance()
-	if _save() != null:
-		_save().mark_seen(key)
+	seen[key] = true
 
 
 func _wait_advance() -> void:

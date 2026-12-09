@@ -15,7 +15,7 @@ pub(crate) struct FlagRow {
 
 const WORDS: [&str; 6] = ["true", "false", "and", "or", "not", "null"];
 const PROVIDED: [&str; 3] = ["gold", "battle_result", "game_over"];
-const PREFIXES: [&str; 3] = ["time.", "quest.", "rel."];
+const PREFIXES: [&str; 2] = ["time.", "rel."];
 
 fn provided(name: &str) -> bool {
     PROVIDED.contains(&name) || PREFIXES.iter().any(|p| name.starts_with(p))
@@ -234,20 +234,6 @@ fn files_in(project: &Path, dir: &Path, exts: &[&str]) -> Vec<PathBuf> {
     f
 }
 
-fn quests_provided(project: &Path, book: &mut Book) {
-    let Some(v) =
-        std::fs::read_to_string(project.join("kiln").join("quests.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
-    else {
-        return;
-    };
-    if let Some(o) = v.as_object() {
-        for k in o.keys() {
-            book.note(&format!("quest.{k}"), "var", "kiln/quests.json", true);
-            book.note(&format!("quest.{k}.step"), "var", "kiln/quests.json", true);
-        }
-    }
-}
-
 pub(super) fn scan(project: &Path) -> Vec<FlagRow> {
     let mut book = Book { rows: BTreeMap::new() };
     for f in files_in(project, &project.join("events"), &["json"]) {
@@ -278,7 +264,6 @@ pub(super) fn scan(project: &Path) -> Vec<FlagRow> {
             }
         }
     }
-    quests_provided(project, &mut book);
     book.rows.into_values().collect()
 }
 

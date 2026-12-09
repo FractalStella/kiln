@@ -33,6 +33,11 @@ var _depth := 0
 var _jump_name := ""
 
 
+func _inventory_count(id: String) -> int:
+	var inventory := get_node_or_null("/root/KilnInventory")
+	return inventory.count(id) if inventory != null else 0
+
+
 func _save() -> Node:
 	return get_node_or_null("/root/KilnSave")
 
@@ -67,7 +72,7 @@ func value_of(v: Variant) -> Variant:
 		if v.has("switch"):
 			return _save().get_switch(str(v["switch"]))
 		if v.has("item"):
-			return _save().item_count(str(v["item"]))
+			return _inventory_count(str(v["item"]))
 		if v.has("rand"):
 			var r: Array = v["rand"]
 			if r[0] is int and r[1] is int:
@@ -125,8 +130,8 @@ func check(cond: Variant) -> bool:
 	if cond.has("item"):
 		var it = cond["item"]
 		if it is Array:
-			return s.item_count(str(it[0])) >= int(it[1])
-		return s.item_count(str(it)) >= 1
+			return _inventory_count(str(it[0])) >= int(it[1])
+		return _inventory_count(str(it)) >= 1
 	if cond.has("moment"):
 		var h := _hub()
 		return h != null and h.is_unlocked(str(cond["moment"]))
@@ -304,9 +309,13 @@ func _exec(cmds: Array) -> int:
 				if mp != null:
 					mp.queue_free()
 			"give_item":
-				s.add_item(str(c.get("item", "")), int(c.get("count", 1)))
+				var inv_give := get_node_or_null("/root/KilnInventory")
+				if inv_give != null:
+					inv_give.give(str(c.get("item", "")), int(c.get("count", 1)))
 			"take_item":
-				s.take_item(str(c.get("item", "")), int(c.get("count", 1)))
+				var inv_take := get_node_or_null("/root/KilnInventory")
+				if inv_take != null:
+					inv_take.take(str(c.get("item", "")), int(c.get("count", 1)))
 			"set_property":
 				var node := _find(str(c.get("node", "")))
 				if node != null:
@@ -588,7 +597,8 @@ func evaluate(code: String) -> Variant:
 	if e.parse(code, PackedStringArray(["vars", "switches", "items"])) != OK:
 		push_warning("KilnEvents: bad expression '%s': %s" % [code, e.get_error_text()])
 		return null
-	var answer: Variant = e.execute([s.data["vars"], s.data["switches"], s.data["items"]], self)
+	var inventory := get_node_or_null("/root/KilnInventory")
+	var answer: Variant = e.execute([s.data["vars"], s.data["switches"], inventory.carried if inventory != null else {}], self)
 	if e.has_execute_failed():
 		push_warning("KilnEvents: expression failed '%s': %s" % [code, e.get_error_text()])
 		return null
@@ -666,7 +676,7 @@ func _dialogue(c: Dictionary) -> void:
 	# KilnDialogueBox plays the conversation through KilnNarration, the same text box as the say command.
 	var box: Node = load(path).new()
 	box.autostart = false
-	box.share_variables = bool(c.get("share_vars", true))
+	box.share_variables = bool(c.get("share_vars", false))
 	add_child(box)
 	var story_file := str(c.get("file", ""))
 	if box.dialogue.has_signal("node_entered"):

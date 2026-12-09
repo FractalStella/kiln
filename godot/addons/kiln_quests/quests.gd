@@ -4,8 +4,9 @@ extends CanvasLayer
 # Quest markers: "map" and "marker" (a KilnSpawn name) on a quest or a step put a "!" there while it is the current step.
 # Data in res://kiln/quests.json: {"find_cat": {"title": "Lost cat", "desc": "...", "steps": [{"id": "ask", "text": "Ask around"}, {"id": "find", "text": "Find the cat"}],
 #   "reward": {"gold": 50, "items": {"potion": 2}, "commands": [event commands]}}}
-# State is stored in the save and mirrored in the variable quest.<id> ("active", "done", "failed", or "" before it starts) and
-# quest.<id>.step (the number of finished steps), so event conditions on variables work.
+# State stays in KilnQuests (records) and is saved with KilnSave slots when KilnSave is there (get_state / set_state for
+# a game's own save system). Rewards are paid by a KilnQuestRewards (quest_rewards.gd): the default pays through the
+# Inventory package; set Project Settings > kiln/quests/rewards to your own script to use your own systems.
 # Event command: {"c": "quest", "id": "find_cat", "op": "start" | "step" | "advance" | "complete" | "fail", "step": "ask"}
 #   "step" finishes the named step (or the next one), "advance" finishes the next step; finishing the last step completes the quest.
 
@@ -23,6 +24,10 @@ signal journal_closed
 const DATA_PATH := "res://kiln/quests.json"
 
 var quests := {}
+## Every started quest: id -> {"state": "active" | "done" | "failed", "steps": [finished step ids]}.
+var records := {}
+## Pays rewards (see KilnQuestRewards). Loaded from Project Settings > kiln/quests/rewards, or the default.
+var rewards: KilnQuestRewards = null
 var journal_open := false
 var _root: Control = null
 var _list: VBoxContainer = null
@@ -36,7 +41,34 @@ func _ready() -> void:
 	_register_commands.call_deferred()
 
 
+## What KilnQuests keeps between sessions: every started quest. For a game's own save system.
+func get_state() -> Dictionary:
+	return {"records": records.duplicate(true)}
+
+
+## Puts back what [method get_state] returned ({} empties it, as for a new game).
+func set_state(state: Dictionary) -> void:
+	records = state.get("records", {}).duplicate(true)
+	_refresh()
+
+
+func _load_rewards() -> void:
+	var path := str(ProjectSettings.get_setting("kiln/quests/rewards", ""))
+	if path != "" and ResourceLoader.exists(path):
+		var loaded: Variant = load(path)
+		if loaded is Script:
+			loaded = loaded.new()
+		if loaded is KilnQuestRewards:
+			rewards = loaded
+	if rewards == null:
+		rewards = KilnQuestRewards.new()
+
+
 func _register_commands() -> void:
+	_load_rewards()
+	var save := _save()
+	if save != null:
+		save.register("quests", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
@@ -66,9 +98,7 @@ func _t(text: String) -> String:
 
 
 func _all() -> Dictionary:
-	var s := _save()
-	var stored: Variant = s.get_flag("quests", {}) if s != null else {}
-	return stored if stored is Dictionary else {}
+	return records
 
 
 ## The saved record of a quest ([code]state[/code], finished [code]steps[/code]).
@@ -125,14 +155,7 @@ func markers_for(map: String) -> Array:
 
 
 func _write(id: String, rec: Dictionary) -> void:
-	var s := _save()
-	if s == null:
-		return
-	var all := _all().duplicate(true)
-	all[id] = rec
-	s.set_flag("quests", all)
-	s.set_var("quest." + id, str(rec.get("state", "")))
-	s.set_var("quest." + id + ".step", (rec.get("steps", []) as Array).size())
+	records[id] = rec
 
 
 ## Quest ids in a state ("active", "done", "failed"), or every started quest when [param state] is empty.
@@ -216,21 +239,9 @@ func _pay(id: String) -> void:
 	var reward: Dictionary = quests.get(id, {}).get("reward", {})
 	if reward.is_empty():
 		return
-	var items := get_node_or_null("/root/KilnInventory")
-	var s := _save()
-	if reward.has("gold"):
-		if items != null:
-			items.add_gold(int(reward["gold"]))
-		elif s != null:
-			s.set_var("gold", int(s.get_var("gold", 0)) + int(reward["gold"]))
-	for item_id in reward.get("items", {}):
-		if items != null:
-			items.give(str(item_id), int(reward["items"][item_id]))
-		elif s != null:
-			s.add_item(str(item_id), int(reward["items"][item_id]))
-	var events := get_node_or_null("/root/KilnEvents")
-	if events != null and reward.has("commands"):
-		events.run(reward["commands"], "quest:" + id)
+	if rewards == null:
+		_load_rewards()
+	rewards.pay(id, reward, self)
 
 
 ## Runs the [code]quest[/code] event command.
@@ -286,7 +297,7 @@ func open_journal() -> void:
 	column.add_theme_constant_override("separation", 8)
 	panel.add_child(column)
 	var heading := Label.new()
-	heading.text = "Journal"
+	heading.text = _t("Journal")
 	heading.add_theme_font_size_override("font_size", 22)
 	column.add_child(heading)
 	var tabs := HBoxContainer.new()
@@ -294,7 +305,7 @@ func open_journal() -> void:
 	for mode in ["active", "done", "failed"]:
 		var tab := Button.new()
 		tab.name = "Tab_" + mode
-		tab.text = {"active": "Active", "done": "Done", "failed": "Failed"}[mode]
+		tab.text = _t({"active": "Active", "done": "Done", "failed": "Failed"}[mode])
 		tab.toggle_mode = true
 		tab.button_pressed = _filter == mode
 		tab.pressed.connect(func() -> void:
@@ -314,7 +325,7 @@ func open_journal() -> void:
 	scroll.add_child(_list)
 	var close := Button.new()
 	close.name = "Close"
-	close.text = "Close"
+	close.text = _t("Close")
 	close.pressed.connect(close_journal)
 	column.add_child(close)
 	add_child(_root)
@@ -369,5 +380,5 @@ func _refresh() -> void:
 		_list.add_child(card)
 	if shown == 0:
 		var none := Label.new()
-		none.text = "Nothing here yet."
+		none.text = _t("Nothing here yet.")
 		_list.add_child(none)
