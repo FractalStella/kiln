@@ -176,5 +176,5 @@ fn diff_body(ui: &mut egui::Ui, old: &str, new: &str) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/code/tabs/code/history_tests.rs"]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/history/tests.rs"]
 mod tests;

@@ -72,5 +72,5 @@ pub fn ago(when: i64, now: i64) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/git_tests.rs"]
+#[path = "../../../tests/unit/ui/code/git/tests.rs"]
 mod tests;

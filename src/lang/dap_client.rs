@@ -148,5 +148,5 @@ impl Drop for DapClient {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/dap_client_tests.rs"]
+#[path = "../../tests/unit/lang/dap_client/tests.rs"]
 mod tests;

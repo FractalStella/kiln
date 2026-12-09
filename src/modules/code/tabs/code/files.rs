@@ -354,5 +354,5 @@ impl Code {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/code/tabs/code/files_tests.rs"]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/files/tests.rs"]
 mod tests;

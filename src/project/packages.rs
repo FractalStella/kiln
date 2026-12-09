@@ -51,5 +51,5 @@ pub fn forge_files(id: &str) -> Vec<crate::auto_export::ForgeFile> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/project/packages.rs"]
+#[path = "../../tests/unit/project/packages/tests.rs"]
 mod tests;

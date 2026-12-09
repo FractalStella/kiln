@@ -389,5 +389,5 @@ mod colour_tests;
 #[path = "../../tests/unit/ui/theme/spacing_tests.rs"]
 mod spacing_tests;
 #[cfg(test)]
-#[path = "../../tests/unit/ui/type_scale.rs"]
+#[path = "../../tests/unit/ui/theme/type_scale.rs"]
 mod type_scale_tests;
