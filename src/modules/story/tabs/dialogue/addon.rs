@@ -1,20 +1,8 @@
 use super::model::*;
 use std::{collections::HashMap, io::Write, path::Path};
 
-pub const ADDON_FILES: [(&str, &str); 8] = [
-    ("plugin.cfg", include_str!("../../../../../godot/addons/kiln_dialogue/plugin.cfg")),
-    ("plugin.gd", include_str!("../../../../../godot/addons/kiln_dialogue/plugin.gd")),
-    ("kiln_dialogue_importer.gd", include_str!("../../../../../godot/addons/kiln_dialogue/kiln_dialogue_importer.gd")),
-    ("kiln_dialogue_resource.gd", include_str!("../../../../../godot/addons/kiln_dialogue/kiln_dialogue_resource.gd")),
-    ("kiln_dialogue_runner.gd", include_str!("../../../../../godot/addons/kiln_dialogue/kiln_dialogue_runner.gd")),
-    ("example/dialogue_box.gd", include_str!("../../../../../godot/addons/kiln_dialogue/example/dialogue_box.gd")),
-    ("example/dialogue_box.tscn", include_str!("../../../../../godot/addons/kiln_dialogue/example/dialogue_box.tscn")),
-    ("README.md", include_str!("../../../../../godot/addons/kiln_dialogue/README.md")),
-];
-
 pub fn build_files(d: &Dialogue, name: &str, image_png: &dyn Fn(u32) -> Option<Vec<u8>>) -> Vec<(String, Vec<u8>)> {
-    let mut files: Vec<(String, Vec<u8>)> =
-        ADDON_FILES.iter().map(|(p, s)| (format!("addons/kiln_dialogue/{p}"), s.as_bytes().to_vec())).collect();
+    let mut files: Vec<(String, Vec<u8>)> = crate::project::packages::package("dialogue").map_or_else(Vec::new, |p| p.game_files(""));
     let png: HashMap<u32, Vec<u8>> =
         d.characters.iter().flat_map(|c| c.portraits.iter()).filter_map(|p| p.tex).filter_map(|t| image_png(t).map(|b| (t, b))).collect();
     files.push((format!("dialogue/{name}.kdlg"), json_pretty1(&to_kdlg(d, name, &|t| png.contains_key(&t))).into_bytes()));

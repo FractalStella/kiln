@@ -1873,7 +1873,7 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
     h.run_steps(4);
     let t = std::fs::read_to_string(dir.join("project.godot")).unwrap();
     assert!(t.contains("msaa_3d=2") && t.contains("forward_plus"), "{t}");
-    assert!(dir.join("addons/kiln_kit/graphics.gd").is_file() || true);
+    assert!(dir.join("addons/kiln_graphics/graphics.gd").is_file() || true);
 }
 
 #[test]
@@ -6438,10 +6438,10 @@ fn e2e_game_tests_run_in_the_engine_and_report_failures() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "GameTests");
-    std::fs::create_dir_all(proj.join("addons/kiln_kit")).unwrap();
-    std::fs::write(proj.join("addons/kiln_kit/test.gd"), include_str!("../../../../../../../godot/kit/test.gd")).unwrap();
+    std::fs::create_dir_all(proj.join("addons/kiln_tests")).unwrap();
+    std::fs::write(proj.join("addons/kiln_tests/test.gd"), include_str!("../../../../../../../godot/addons/kiln_tests/test.gd")).unwrap();
     std::fs::create_dir_all(proj.join("tests")).unwrap();
-    std::fs::write(proj.join("tests/test_rules.gd"), "extends \"res://addons/kiln_kit/test.gd\"\nfunc test_adds():\n\tcheck(1 + 1 == 2)\nfunc test_wrong():\n\tcheck_equal(2 * 2, 5, \"doubling\")\n").unwrap();
+    std::fs::write(proj.join("tests/test_rules.gd"), "extends \"res://addons/kiln_tests/test.gd\"\nfunc test_adds():\n\tcheck(1 + 1 == 2)\nfunc test_wrong():\n\tcheck_equal(2 * 2, 5, \"doubling\")\n").unwrap();
     station(&mut h, STAGE);
     wait_frames(&mut h, 4);
     until(&mut h, 40, "engine ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));

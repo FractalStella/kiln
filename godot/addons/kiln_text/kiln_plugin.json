@@ -1,0 +1,12 @@
+{
+  "id": "text",
+  "name": "Text templates",
+  "description": "Lines that adapt to the game: {variables}, pronouns and verbs that agree, {if}/{else} blocks, plurals and random picks. Dialogue and choices fill them in by themselves.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnText": "text.gd"
+  }
+}

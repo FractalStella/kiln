@@ -1,0 +1,10 @@
+{
+  "id": "report",
+  "name": "Crash reports",
+  "description": "Saves error reports from your shipped game. Nothing is sent unless you call it.",
+  "version": "1",
+  "requires": [],
+  "autoload": {
+    "KilnReport": "report.gd"
+  }
+}

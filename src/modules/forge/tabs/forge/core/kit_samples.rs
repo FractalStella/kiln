@@ -153,10 +153,10 @@ fn setup(kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
     let mut steps = vec![];
     match autoload {
         Some((name, file)) => {
-            steps.push(format!("1. The plugin is the script res://addons/kiln_kit/{file}."));
+            steps.push(format!("1. The plugin is the script {}.", super::hub::kit_res(kit, file)));
             steps.push(format!("2. Kiln added it as the autoload “{name}” (Project settings, Autoload), so every scene can use {name}."));
         }
-        None => steps.push("1. The plugin's scripts are in res://addons/kiln_kit/. Add its nodes to your own scene.".to_string()),
+        None => steps.push(format!("1. The plugin's scripts are in {}. Add its nodes to your own scene.", super::hub::kit_res(kit, ""))),
     }
     if let Some((file, _)) = data(kit) {
         steps.push(format!("{}. Its data is the file res://{file}, shown below. Edit it to make it yours.", steps.len() + 1));
@@ -175,7 +175,7 @@ fn setup(kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
 pub(super) fn script(title: &str, about: &str, kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
     let (how, body) = match demo(kit) {
         Some((how, body)) => (how.to_string(), Some(body)),
-        None => (format!("{about}\n\nThe full guide is in res://addons/kiln_kit/README.md."), None),
+        None => (format!("{about}\n\nEach package's folder in res://addons/ has its own notes."), None),
     };
     let mut blocks = format!("\t_heading(box, \"How it is set up\")\n\t_add(box, \"{}\")\n", quoted(&setup(kit, autoload, readme)));
     if let Some((file, _)) = data(kit) {

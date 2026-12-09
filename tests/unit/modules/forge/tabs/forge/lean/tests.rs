@@ -20,7 +20,7 @@ fn editor_files_are_left_out_and_game_files_stay() {
     for f in ["kiln/stage.json", "notes.md", "scripts/a.kn", "scripts/a.gd.bak", "kiln/i18n/es.csv"] {
         assert!(left_out(&p, f), "{f}");
     }
-    for f in ["scenes/main.tscn", "scripts/a.gd", "kiln/i18n/es.json", "kiln/items.json", "addons/kiln_kit/save.gd"] {
+    for f in ["scenes/main.tscn", "scripts/a.gd", "kiln/i18n/es.json", "kiln/items.json", "addons/kiln_save/save.gd"] {
         assert!(!left_out(&p, f), "{f}");
     }
 }

@@ -498,32 +498,12 @@ pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, 
     }
     out
 }
-/// The Kiln entities package (godot/addons/kiln_entities), as files under `addons/kiln_entities/`.
-/// Exported levels use its node types; it is installed with them (docs/status/tasks.md, task 7).
-pub const PACKAGE: &[(&str, &str)] = &[
-    ("kiln_entities.gd", include_str!("../../../godot/addons/kiln_entities/kiln_entities.gd")),
-    ("kiln_zone.gd", include_str!("../../../godot/addons/kiln_entities/kiln_zone.gd")),
-    ("kiln_trigger.gd", include_str!("../../../godot/addons/kiln_entities/kiln_trigger.gd")),
-    ("kiln_kill_zone.gd", include_str!("../../../godot/addons/kiln_entities/kiln_kill_zone.gd")),
-    ("kiln_teleport.gd", include_str!("../../../godot/addons/kiln_entities/kiln_teleport.gd")),
-    ("kiln_ladder.gd", include_str!("../../../godot/addons/kiln_entities/kiln_ladder.gd")),
-    ("kiln_checkpoint.gd", include_str!("../../../godot/addons/kiln_entities/kiln_checkpoint.gd")),
-    ("kiln_pickup.gd", include_str!("../../../godot/addons/kiln_entities/kiln_pickup.gd")),
-    ("kiln_mover.gd", include_str!("../../../godot/addons/kiln_entities/kiln_mover.gd")),
-    ("kiln_door.gd", include_str!("../../../godot/addons/kiln_entities/kiln_door.gd")),
-    ("kiln_platform.gd", include_str!("../../../godot/addons/kiln_entities/kiln_platform.gd")),
-    ("kiln_button.gd", include_str!("../../../godot/addons/kiln_entities/kiln_button.gd")),
-    ("kiln_sound.gd", include_str!("../../../godot/addons/kiln_entities/kiln_sound.gd")),
-    ("kiln_relay.gd", include_str!("../../../godot/addons/kiln_entities/kiln_relay.gd")),
-    ("kiln_enemy_spawn.gd", include_str!("../../../godot/addons/kiln_entities/kiln_enemy_spawn.gd")),
-    ("kiln_teleport_target.gd", include_str!("../../../godot/addons/kiln_entities/kiln_teleport_target.gd")),
-    ("README.md", include_str!("../../../godot/addons/kiln_entities/README.md")),
-];
 const PACKAGE_RES: &str = "res://addons/kiln_entities";
 
-/// The package files, each at `prefix` + `addons/kiln_entities/<file>` (prefix "" is the game root).
+/// The entities package's files (godot/addons/kiln_entities), each at `prefix` +
+/// `addons/kiln_entities/<file>` (prefix "" is the game root).
 pub fn package_files(prefix: &str) -> Vec<(String, Vec<u8>)> {
-    PACKAGE.iter().map(|(n, t)| (format!("{prefix}addons/kiln_entities/{n}"), t.as_bytes().to_vec())).collect()
+    crate::project::packages::package("entities").map_or_else(Vec::new, |p| p.game_files(prefix))
 }
 
 pub fn has_entities(scene: &BuildScene) -> bool {

@@ -24,7 +24,7 @@ var _pending_voice := ""
 var _rollback_req := false
 var _snaps: Array = []
 var _test_once := true
-const _Lip := preload("res://addons/kiln_kit/lipsync.gd")
+const _Lip := preload("res://addons/kiln_vn/lipsync.gd")
 var speaker := ""
 var lip_sync := true
 var _lip_level := 0.0
@@ -166,7 +166,7 @@ func set_background(path: String, fade_time: float = 0.4) -> void:
 
 
 func _censor(node: Control, key: String) -> void:
-	var script_path := "res://addons/kiln_kit/censor.gd"
+	var script_path := "res://addons/kiln_censor/censor.gd"
 	if ResourceLoader.exists(script_path):
 		load(script_path).apply_regions(node, key)
 

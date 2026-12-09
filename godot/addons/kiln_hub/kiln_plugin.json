@@ -1,0 +1,12 @@
+{
+  "id": "hub",
+  "name": "Cast, moments and ledger",
+  "description": "Characters, CGs and scenes as data, the unlock ledger, a gallery with silhouettes, picture pages, scene options and unlock-all, a music room, content filters and censor variants.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnHub": "hub.gd"
+  }
+}

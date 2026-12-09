@@ -1,0 +1,8 @@
+{
+  "id": "scenes",
+  "name": "Click-through scenes",
+  "description": "Visual-novel style scenes as Godot resources, played by a menu and a scene player. Made in Kiln's Scenes module, usable by hand.",
+  "version": "1",
+  "requires": [],
+  "autoload": {}
+}

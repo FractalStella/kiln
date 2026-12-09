@@ -19,7 +19,7 @@ func register_command(command_name: String, handler: Callable) -> void:
 func unregister_command(command_name: String) -> void:
 	commands.erase(command_name)
 
-const SCREEN_SCRIPT := "res://addons/kiln_kit/screen.gd"
+const SCREEN_SCRIPT := "res://addons/kiln_events/screen.gd"
 const TIMERS := "kiln_timers"
 const BACKGROUND := "kiln_background"
 

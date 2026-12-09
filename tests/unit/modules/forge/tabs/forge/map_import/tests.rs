@@ -24,7 +24,7 @@ fn a_tiled_map_becomes_tile_layers_and_kiln_nodes() {
     let scene = std::fs::read_to_string(&target).unwrap();
     assert!(scene.contains("type=\"TileMapLayer\"") && scene.contains("res://art/tiles.png"));
     assert!(scene.contains("spawn_name = \"start\"") && scene.contains("target_scene = \"res://maps/b.tscn\""));
-    assert!(scene.contains("res://addons/kiln_kit/warp.gd"));
+    assert!(scene.contains("res://addons/kiln_maps/warp.gd"));
     assert_eq!(cell_bytes(&[(1, 0, 0, 1, 0)]).len(), 14);
     let _ = std::fs::remove_dir_all(&d);
 }

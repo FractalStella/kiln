@@ -1,0 +1,8 @@
+{
+  "id": "dialogue",
+  "name": "Dialogue",
+  "description": "Plays branching .kdlg conversations: lines, choices, conditions, variables, functions. Made in Kiln's Story module.",
+  "version": "1",
+  "requires": [],
+  "autoload": {}
+}

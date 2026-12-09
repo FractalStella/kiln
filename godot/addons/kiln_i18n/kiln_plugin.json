@@ -1,0 +1,12 @@
+{
+  "id": "i18n",
+  "name": "Localisation",
+  "description": "Language tables in kiln/i18n, picked up by dialogue, choices and the UI. Switch language at run time.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnI18n": "i18n.gd"
+  }
+}

@@ -208,7 +208,7 @@ func hide_picture(id: String, time: float = 0.3) -> void:
 
 
 func _censor(node: Control, path: String) -> void:
-	var script_path := "res://addons/kiln_kit/censor.gd"
+	var script_path := "res://addons/kiln_censor/censor.gd"
 	if ResourceLoader.exists(script_path):
 		load(script_path).apply_regions(node, path)
 

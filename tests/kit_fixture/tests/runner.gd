@@ -1207,6 +1207,6 @@ func _goals_saves_and_safe_area() -> void:
 	S.delete_slot(7)
 	var box := Control.new()
 	add_child(box)
-	load("res://addons/kiln_kit/touch.gd").apply_safe_area(box, {"left": 40, "top": 20, "right": 0, "bottom": 10})
+	load("res://addons/kiln_touch/touch.gd").apply_safe_area(box, {"left": 40, "top": 20, "right": 0, "bottom": 10})
 	ok("safe area applied to a control", box.offset_left > 0.0 and box.offset_top > 0.0 and box.offset_right == 0.0 and box.offset_bottom < 0.0)
 	box.free()

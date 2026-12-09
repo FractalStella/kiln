@@ -84,7 +84,7 @@ static func apply_regions(parent: Control, key: String, list: Array = []) -> int
 			parent.remove_child(child)
 			child.queue_free()
 	var entries: Array = list if not list.is_empty() else regions_for(key)
-	var script: Script = load("res://addons/kiln_kit/censor.gd")
+	var script: Script = load("res://addons/kiln_censor/censor.gd")
 	for entry in entries:
 		var node: ColorRect = script.new()
 		node.set("mode", str(entry.get("mode", "build")))

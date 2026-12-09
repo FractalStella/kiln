@@ -1,12 +1,11 @@
 #!/bin/sh
-# Parse-checks the game packages (godot/kit/*.gd and every package in godot/addons/) with Kiln's engine. Compile check only, not a test run.
+# Parse-checks every game package in godot/addons/ with Kiln's engine. Compile check only, not a test run.
 # Errors about Kiln* class names are not reported: they only mean the class cache of a throwaway project is empty.
 cd "$(dirname "$0")/.." || exit 1
 engine="${KILN_GODOT:-../godot-src/bin/godot.linuxbsd.editor.x86_64}"
 dir=$(mktemp -d)
 printf 'config_version=5\n\n[application]\n\nconfig/name="check"\n' > "$dir/project.godot"
-mkdir -p "$dir/addons/kiln_kit"
-cp godot/kit/*.gd "$dir/addons/kiln_kit/"
+mkdir -p "$dir/addons"
 for p in godot/addons/*/; do cp -r "$p" "$dir/addons/"; done
 bad=0
 for f in $(find "$dir/addons" -name "*.gd"); do

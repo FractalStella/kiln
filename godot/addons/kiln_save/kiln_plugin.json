@@ -1,0 +1,10 @@
+{
+  "id": "save",
+  "name": "Saves and settings",
+  "description": "Save slots with thumbnails, autosave, version migrations, settings, and the shared state (switches, variables, items).",
+  "version": "1",
+  "requires": [],
+  "autoload": {
+    "KilnSave": "save.gd"
+  }
+}

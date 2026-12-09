@@ -1,0 +1,12 @@
+{
+  "id": "gacha",
+  "name": "Gacha",
+  "description": "Banners, soft and hard pity, 50/50 featured items, sparks, daily login and stamina.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnGacha": "gacha.gd"
+  }
+}

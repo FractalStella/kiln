@@ -1,9 +1,9 @@
 # Kiln Kit (R5): game systems for the Engine
-- Source: godot/kit/*.gd (runtime, plain GDScript), src/modules/engine/core/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs the 362 `ok` checks of tests/kit_fixture/tests/runner.gd inside the real engine, no window).
+- Source: godot/addons/kiln_<id>/ (one package per folder, with kiln_plugin.json; plain GDScript), src/modules/engine/core/hub.rs (the "Kits & Hub" window), tests: tools/kit_test.sh + tests/kit_fixture (runs the 362 `ok` checks of tests/kit_fixture/tests/runner.gd inside the real engine, no window).
 - See [[Modules/Engine]] · [[Ember]]
 
 ## What gets installed (Forge > Kits & Hub > Packages)
-Files go to `res://addons/kiln_kit/`, autoloads are written into project.godot (restart the engine afterwards). Projects stay normal Godot projects.
+Each package goes to `res://addons/kiln_<id>/`, autoloads (from its kiln_plugin.json) are written into project.godot (restart the engine afterwards). Projects stay normal Godot projects.
 - **KilnSave** (save.gd): slots + thumbnails, autosave (slot 0), versioned payload + migrations, collectors/restorers for extra data, settings (user://kiln_settings.json: text speed, auto delay, volumes, fullscreen, content filters...), shared state: switches, variables, items, seen lines, unlocked moments, flags.
 - **KilnUI** (ui.gd): text box (typewriter, name, portrait, bbcode), choices (keyboard/gamepad focus), backlog, Auto/Skip (skip-read-only unless the setting says otherwise), fade, shake, toast, `test_mode` for automated tests.
 - **KilnEvents** (events.gd) + **KilnEvent** node (event_node.gd): RPG-Maker-style command lists in JSON: text, choice, if/else with conditions (switch/var/item/moment/flag, all/any/not), loop/break, label/jump, set/toggle switch, set var (= += -= *= /=, rand), items, wait, warp, fade, shake, sounds/music, set property, call, Story dialogue (.kdlg via the Story add-on), unlock/play moment, save, common event, emit, end. Event pages with triggers action/touch/auto/parallel and `once`.

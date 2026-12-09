@@ -1,0 +1,12 @@
+{
+  "id": "items",
+  "name": "Items and shops",
+  "description": "An item list, money, buying and selling, equipment with stats, usable items, a shop window and a bag window. Adds the shop and inventory event commands.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnItems": "items.gd"
+  }
+}

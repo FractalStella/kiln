@@ -1,0 +1,12 @@
+{
+  "id": "quests",
+  "name": "Quests and journal",
+  "description": "Quests with steps and rewards, a journal window, and the quest event command. State shows in variables for conditions.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnQuests": "quests.gd"
+  }
+}

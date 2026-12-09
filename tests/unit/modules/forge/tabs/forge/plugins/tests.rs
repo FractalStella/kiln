@@ -8,7 +8,15 @@ fn project(name: &str) -> PathBuf {
 }
 #[test]
 fn ids_are_checked() {
-    assert!(valid_id("my_plugin2") && !valid_id("My") && !valid_id("2x") && !valid_id("") && !valid_id("a-b") && !valid_id("kiln_kit"));
+    assert!(
+        valid_id("my_plugin2")
+            && !valid_id("My")
+            && !valid_id("2x")
+            && !valid_id("")
+            && !valid_id("a-b")
+            && !valid_id("kiln_save")
+            && !valid_id("save")
+    );
     assert_eq!(class_of("my_plugin"), "MyPlugin");
 }
 #[test]
@@ -38,6 +46,6 @@ fn a_plugin_that_needs_a_kit_brings_it() {
         .unwrap();
     std::fs::write(d.join("addons/shopper/s.gd"), "extends Node\n").unwrap();
     set_enabled(&d, "shopper", true).unwrap();
-    assert!(d.join("addons/kiln_kit/items.gd").is_file() && d.join("addons/kiln_kit/save.gd").is_file());
+    assert!(d.join("addons/kiln_items/items.gd").is_file() && d.join("addons/kiln_save/save.gd").is_file());
     let _ = std::fs::remove_dir_all(&d);
 }

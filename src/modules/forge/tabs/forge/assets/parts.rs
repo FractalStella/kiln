@@ -547,10 +547,8 @@ pub(super) fn dependencies_with(
         if seen.contains_key(&r) || excluded.contains(&r) {
             continue;
         }
-        if r.starts_with("res://addons/kiln_kit/") {
-            if let Some(k) = super::hub::KIT_FILES.iter().find(|f| r.ends_with(&format!("/{}", f.name))) {
-                kits.insert(k.kit.to_string());
-            }
+        if let Some(k) = super::hub::KIT_FILES.iter().find(|f| r == super::hub::kit_res(f.kit, f.name)) {
+            kits.insert(k.kit.to_string());
             continue;
         }
         if r.starts_with("res://.godot") || r.starts_with("res://addons/") {

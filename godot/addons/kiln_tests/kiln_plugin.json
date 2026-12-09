@@ -1,0 +1,8 @@
+{
+  "id": "tests",
+  "name": "Game tests",
+  "description": "Test scripts for your game: files named test_*.gd whose test_ functions use check(). Run them from Project > Code tools > Tests.",
+  "version": "1",
+  "requires": [],
+  "autoload": {}
+}

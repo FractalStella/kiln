@@ -1,0 +1,14 @@
+{
+  "id": "achievements",
+  "name": "Achievements",
+  "description": "Goals defined as data (variables, switches, items, gallery completion) that unlock by themselves and toast.",
+  "version": "1",
+  "requires": [
+    "save",
+    "ui",
+    "hub"
+  ],
+  "autoload": {
+    "KilnAchievements": "achievements.gd"
+  }
+}

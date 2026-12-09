@@ -1,0 +1,12 @@
+{
+  "id": "ui",
+  "name": "Dialogue UI",
+  "description": "Text box with typewriter, names, portraits, choices, backlog, auto and skip, fades, shake.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnUI": "ui.gd"
+  }
+}

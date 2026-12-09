@@ -1,0 +1,12 @@
+{
+  "id": "graphics",
+  "name": "Graphics quality",
+  "description": "Lets players pick Low, Medium, High or Ultra in the game (the presets from Project > Graphics), remembers the choice, and warms up materials during a loading screen so the first fight does not hitch.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnGraphics": "graphics.gd"
+  }
+}

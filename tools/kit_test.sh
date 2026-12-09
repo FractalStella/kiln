@@ -2,8 +2,8 @@
 # Runs the Kiln Kit runtime tests inside the real engine (no window). Needs the engine binary: KILN_GODOT=/path/to/godot.linuxbsd.editor.x86_64
 set -euo pipefail
 cd "$(dirname "$0")/.."
-W="$(mktemp -d)"; mkdir -p "$W/project/addons/kiln_kit"
-cp -r tests/kit_fixture/. "$W/project/"; cp godot/kit/*.gd "$W/project/addons/kiln_kit/"
+W="$(mktemp -d)"; mkdir -p "$W/project/addons"
+cp -r tests/kit_fixture/. "$W/project/"; cp -r godot/addons/*/ "$W/project/addons/"
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path "$W/project" --import >/dev/null 2>&1 || true
 cat > "$W/t.py" <<'PY'
 print("play", call("play", ["res://tests/start.tscn"])["ok"])

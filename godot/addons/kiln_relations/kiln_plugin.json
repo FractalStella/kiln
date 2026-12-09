@@ -1,0 +1,12 @@
+{
+  "id": "relations",
+  "name": "Relationships",
+  "description": "Points per character with named levels, gifts that depend on tastes, once-a-day talking and the relation event command.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnRelations": "relations.gd"
+  }
+}

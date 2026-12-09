@@ -458,7 +458,7 @@ impl Scenes {
             )
             .into_bytes(),
         ));
-        files.extend(SCENES_PACKAGE.iter().map(|(n, t)| (format!("addons/kiln_scenes/{n}"), t.as_bytes().to_vec())));
+        files.extend(crate::project::packages::package("scenes").map_or_else(Vec::new, |p| p.game_files("")));
         if sub.is_empty() {
             files.push(("project.godot".into(), format!("; Made with Kiln Scenes\nconfig_version=5\n\n[application]\n\nconfig/name=\"{}\"\nrun/main_scene=\"res://menu.tscn\"\nconfig/features=PackedStringArray(\"4.3\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"keep\"\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n", g.title.replace('"', "'"), g.w, g.h).into_bytes()));
         }
@@ -1394,18 +1394,6 @@ impl Tab for Scenes {
 }
 
 const SCENES_RES: &str = "res://addons/kiln_scenes";
-
-/// The scenes package (godot/addons/kiln_scenes), written at the game's root with every export.
-pub const SCENES_PACKAGE: &[(&str, &str)] = &[
-    ("kiln_scene_book.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_book.gd")),
-    ("kiln_scene.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene.gd")),
-    ("kiln_scene_step.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_step.gd")),
-    ("kiln_scene_sound.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_sound.gd")),
-    ("kiln_scenes_ui.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scenes_ui.gd")),
-    ("kiln_scene_menu.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_menu.gd")),
-    ("kiln_scene_player.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_player.gd")),
-    ("README.md", include_str!("../../../../godot/addons/kiln_scenes/README.md")),
-];
 
 /// Builds a Godot text resource (.tres) whose sub-resources use the scenes package's scripts.
 #[derive(Default)]

@@ -96,5 +96,5 @@ fn entities_export_as_package_nodes() {
     assert!(nodes.contains("count = 1\n") && !nodes.contains("data = "));
     let files = package_files("");
     assert!(files.iter().any(|f| f.0 == "addons/kiln_entities/kiln_door.gd"));
-    assert_eq!(files.len(), PACKAGE.len());
+    assert!(files.iter().any(|f| f.0 == "addons/kiln_entities/kiln_plugin.json"));
 }

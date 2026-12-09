@@ -551,8 +551,7 @@ impl BuildTab {
         );
         let files = vec![(format!("{base}_play.tscn"), play.into_bytes())];
         // The player comes from the 3D player package, at the game's root.
-        let package: Vec<(String, Vec<u8>)> =
-            PLAYER_PACKAGE.iter().map(|(n, t)| (format!("addons/kiln_player_3d/{n}"), t.as_bytes().to_vec())).collect();
+        let package: Vec<(String, Vec<u8>)> = crate::project::packages::package("player_3d").map_or_else(Vec::new, |p| p.game_files(""));
         if let Err(e) = glb::write_files(&dir, &files).and_then(|_| glb::write_files(&root, &package)) {
             self.toast(format!("Could not write the player scene: {e}"));
             return;
@@ -610,9 +609,3 @@ pub fn remember_godot(p: &std::path::Path) {
         let _ = std::fs::write(d.join("godot_path.txt"), p.display().to_string());
     }
 }
-
-/// The 3D player package (godot/addons/kiln_player_3d), used by Run in Godot.
-pub const PLAYER_PACKAGE: &[(&str, &str)] = &[
-    ("kiln_player_3d.gd", include_str!("../../../godot/addons/kiln_player_3d/kiln_player_3d.gd")),
-    ("README.md", include_str!("../../../godot/addons/kiln_player_3d/README.md")),
-];

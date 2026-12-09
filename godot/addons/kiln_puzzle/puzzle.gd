@@ -5,7 +5,7 @@ signal moved(result: Dictionary)
 signal finished(id: String, result: String)
 
 const DATA_PATH := "res://kiln/puzzles.json"
-const BOARD := preload("res://addons/kiln_kit/puzzle_board.gd")
+const BOARD := preload("res://addons/kiln_puzzle/puzzle_board.gd")
 const MARKS := ["●", "▲", "■", "◆", "★", "✚", "♥", "♣"]
 const TINTS := ["#e8553d", "#4fa3e3", "#6fbf5a", "#f2c14e", "#b57edc", "#f08a3c", "#e86fa0", "#59c7bd"]
 
