@@ -81,7 +81,7 @@ impl BuildTab {
                     Align2::LEFT_TOP,
                     self.panes[i].view.label(),
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    crate::theme::BONE3,
+                    crate::theme::TEXT_MUTED,
                 );
             }
             self.r.select_slot(self.pane);
@@ -93,22 +93,22 @@ impl BuildTab {
                 Align2::LEFT_TOP,
                 self.cam.view.label(),
                 egui::FontId::proportional(crate::theme::text::BODY),
-                crate::theme::BONE,
+                crate::theme::TEXT,
             );
-            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::INK1));
-            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::INK1));
-            p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Inside);
+            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::SURFACE_SUNKEN));
+            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::SURFACE_SUNKEN));
+            p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
         }
         let p = ui.painter_at(bar);
-        p.rect_filled(bar, 0.0, crate::theme::INK1);
-        p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::LINE));
+        p.rect_filled(bar, 0.0, crate::theme::SURFACE_SUNKEN);
+        p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::BORDER));
         let (step, msg) = self.coach(scene);
         let g = p.text(
             bar.left_center() + vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
             step,
             egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-            crate::theme::BONE,
+            crate::theme::TEXT,
         );
         let stats = match self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
             Some(o) => format!("{}  ·  {} verts  {} faces  {} tris", o.name, o.mesh.verts.len(), o.mesh.faces.len(), o.mesh.tri_count()),
@@ -119,7 +119,7 @@ impl BuildTab {
             Align2::RIGHT_CENTER,
             stats,
             egui::FontId::proportional(crate::theme::text::BODY),
-            crate::theme::BONE3,
+            crate::theme::TEXT_MUTED,
         );
         let right = if self.iso.is_some() {
             p.text(
@@ -127,7 +127,7 @@ impl BuildTab {
                 Align2::RIGHT_CENTER,
                 "Isolated (/ to exit)",
                 egui::FontId::proportional(crate::theme::text::BODY),
-                crate::theme::EMBER_HI,
+                crate::theme::ACCENT,
             )
         } else {
             right
@@ -136,12 +136,12 @@ impl BuildTab {
         let mut job = egui::text::LayoutJob::simple_singleline(
             msg.clone(),
             egui::FontId::proportional(crate::theme::text::BODY),
-            crate::theme::BONE2,
+            crate::theme::TEXT_SECONDARY,
         );
         job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: false, overflow_character: Some('…') };
         let galley = ui.fonts_mut(|f| f.layout_job(job));
         let cut = galley.elided;
-        p.galley(egui::pos2(g.right() + 10.0, bar.center().y - galley.size().y / 2.0), galley, crate::theme::BONE2);
+        p.galley(egui::pos2(g.right() + 10.0, bar.center().y - galley.size().y / 2.0), galley, crate::theme::TEXT_SECONDARY);
         if cut {
             ui.interact(bar, ui.scope_id().with("coach_bar"), egui::Sense::hover()).on_hover_text(msg);
         }
@@ -817,7 +817,7 @@ impl BuildTab {
                     ui.set_min_width(170.0);
                     ui.label(egui::RichText::new("Add").strong());
                     ui.separator();
-                    ui.label(egui::RichText::new("Mesh").small().color(crate::theme::BONE3));
+                    ui.label(egui::RichText::new("Mesh").small().color(crate::theme::TEXT_MUTED));
                     for (l, k) in [
                         ("Cube", "box"),
                         ("Plane", "plane"),

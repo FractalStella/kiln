@@ -8,11 +8,11 @@ fn the_widgets_lay_out_without_overlapping_text() {
             title: "Low",
             tagline: "Old laptops and integrated graphics",
             icon: "chip",
-            glaze: TEAL,
+            glaze: INFO,
             tip_title: "Low",
             tip_body: "Light on the card",
         },
-        Brick { title: "Ultra", tagline: "Strong graphics cards", icon: "crown", glaze: EMBER, tip_title: "", tip_body: "" },
+        Brick { title: "Ultra", tagline: "Strong graphics cards", icon: "crown", glaze: ACCENT, tip_title: "", tip_body: "" },
     ];
     let mut on = true;
     let mut open = true;
@@ -49,7 +49,7 @@ fn the_custom_icons_do_not_panic() {
             "chip", "bolt", "flame", "crown", "phone", "globe", "pixels", "frame", "gauge", "book", "plug", "link", "layers2", "check",
             "grid",
         ] {
-            icon(&p, n, pos2(10.0, 10.0), BONE);
+            icon(&p, n, pos2(10.0, 10.0), TEXT);
         }
     });
 }

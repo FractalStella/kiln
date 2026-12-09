@@ -126,24 +126,24 @@ fn icon_button(ui: &mut egui::Ui, icon: Icon, lit: bool, name: &str, tip: &str) 
     let primary = matches!(icon, Icon::Play | Icon::Pause);
     let painter = ui.painter();
     let fill = if primary {
-        theme::EMBER
+        theme::ACCENT
     } else if lit {
-        theme::CARD_SEL
+        theme::SURFACE_SELECTED
     } else if response.hovered() {
-        theme::INK3
+        theme::SURFACE_RAISED
     } else {
-        theme::INK2
+        theme::SURFACE
     };
     painter.rect_filled(rect, 5.0, fill);
     if lit && !primary {
-        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
+        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::ACCENT_FILL), StrokeKind::Inside);
     }
     let colour = if primary {
-        theme::INK0
+        theme::BACKGROUND
     } else if lit {
-        theme::EMBER_HI
+        theme::ACCENT
     } else {
-        theme::BONE2
+        theme::TEXT_SECONDARY
     };
     let stroke = Stroke::new(1.5, colour);
     let c = rect.center();
@@ -187,7 +187,7 @@ fn icon_button(ui: &mut egui::Ui, icon: Icon, lit: bool, name: &str, tip: &str) 
 fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color32>, tip: &str) {
     let font = FontId::new(crate::theme::text::BODY, theme::semibold());
     let lead = if dot.is_some() { 16.0 } else { 0.0 };
-    let width = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE).size().x + 20.0 + lead;
+    let width = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::TEXT).size().x + 20.0 + lead;
     let (rect, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
     let lit = *on;
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, text));
@@ -196,15 +196,15 @@ fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color
         rect,
         5.0,
         if lit {
-            theme::CARD_SEL
+            theme::SURFACE_SELECTED
         } else if response.hovered() {
-            theme::INK3
+            theme::SURFACE_RAISED
         } else {
-            theme::INK2
+            theme::SURFACE
         },
     );
     if lit {
-        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
+        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::ACCENT_FILL), StrokeKind::Inside);
     }
     if let Some(colour) = dot {
         painter.circle_filled(pos2(rect.left() + 15.0, rect.center().y), if lit { 5.0 } else { 4.0 }, colour);
@@ -214,7 +214,7 @@ fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color
         Align2::LEFT_CENTER,
         text,
         font,
-        if lit { theme::BONE } else { theme::BONE2 },
+        if lit { theme::TEXT } else { theme::TEXT_SECONDARY },
     );
     if response.on_hover_text(tip).clicked() {
         *on = !lit;
@@ -225,8 +225,8 @@ fn diamond(painter: &egui::Painter, at: Pos2, colour: Color32, picked: bool) {
     let size = if picked { 7.0 } else { 5.5 };
     painter.add(egui::Shape::convex_polygon(
         vec![at + vec2(0.0, -size), at + vec2(size, 0.0), at + vec2(0.0, size), at + vec2(-size, 0.0)],
-        if picked { theme::BONE } else { colour },
-        Stroke::new(if picked { 1.8 } else { 1.0 }, if picked { theme::EMBER } else { theme::INK0 }),
+        if picked { theme::TEXT } else { colour },
+        Stroke::new(if picked { 1.8 } else { 1.0 }, if picked { theme::ACCENT } else { theme::BACKGROUND }),
     ));
 }
 
@@ -402,16 +402,16 @@ impl Engine {
                 let heading = if player.is_some() { "No animations here yet".to_string() } else { format!("{name} has no animations yet") };
                 ui.add(
                     egui::Label::new(
-                        RichText::new(heading).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE),
+                        RichText::new(heading).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
                     )
                     .wrap(),
                 );
             });
             ui.add_space(12.0);
             let cards: [(u8, &str, &str, Color32); 3] = [
-                (2, "pixels", "From a sprite sheet", theme::TEAL),
-                (1, "move", "Record movement", theme::EMBER),
-                (0, "dope", "Empty animation", theme::GOLD),
+                (2, "pixels", "From a sprite sheet", theme::INFO),
+                (1, "move", "Record movement", theme::ACCENT),
+                (0, "dope", "Empty animation", theme::DECORATION),
             ];
             let columns = if ui.available_width() >= 540.0 { 3.0 } else { 1.0 };
             let width = if columns > 1.0 { 190.0 } else { ui.available_width().min(260.0) };
@@ -434,8 +434,8 @@ impl Engine {
                 painter.rect(
                     rect,
                     8.0,
-                    if response.hovered() { theme::CARD_HOVER } else { theme::CARD },
-                    Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::LINE }),
+                    if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE },
+                    Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::BORDER }),
                     StrokeKind::Inside,
                 );
                 let top = if columns > 1.0 {
@@ -450,7 +450,7 @@ impl Engine {
                     Align2::CENTER_CENTER,
                     title,
                     FontId::new(crate::theme::text::BODY, theme::semibold()),
-                    theme::BONE,
+                    theme::TEXT,
                     rect.width() - 16.0,
                     false,
                 );
@@ -509,7 +509,7 @@ impl Engine {
         if player.as_deref() == Some(self.anim_for.as_str()) && self.anims.is_null() {
             ui.horizontal_wrapped(|ui| {
                 ui.spinner();
-                ui.label(RichText::new("Reading animations…").color(theme::BONE2));
+                ui.label(RichText::new("Reading animations…").color(theme::TEXT_SECONDARY));
             });
             return;
         }
@@ -537,7 +537,7 @@ impl Engine {
         let mut edits = Edits::default();
         if list_width > 0.0 {
             let rect = Rect::from_min_size(area.min, vec2(list_width, area.height()));
-            ui.painter().rect_filled(rect, 5.0, theme::INK0);
+            ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt("anim_list"));
             child.set_clip_rect(rect.intersect(ui.clip_rect()));
             self.anim_list(&mut child, acts, &player, &list);
@@ -551,7 +551,7 @@ impl Engine {
         self.anim_tracks(&mut middle, acts, &player, &name, &tracks, length, &mut edits);
         if key_width > 0.0 {
             let rect = Rect::from_min_max(pos2(area.right() - key_width, area.top()), area.max);
-            ui.painter().rect_filled(rect, 5.0, theme::INK0);
+            ui.painter().rect_filled(rect, 5.0, theme::BACKGROUND);
             let inner = rect.shrink2(vec2(10.0, 6.0));
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).id_salt("anim_key_side"));
             child.set_clip_rect(rect.intersect(ui.clip_rect()));
@@ -674,7 +674,7 @@ impl Engine {
                 });
             ui.menu_button("+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
             ui.menu_button("⋯", |ui| {
-                ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::BONE3));
+                ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 for (index, label) in LOOPS.iter().enumerate() {
                     if ui.radio(loop_mode == index, *label).clicked() {
                         acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
@@ -752,7 +752,7 @@ impl Engine {
                 acts.push(Act::Call("anims", json!([player]), Rk::Anims));
             }
             ui.add_space(4.0);
-            ui.label(RichText::new(format!("{:.2} /", self.anim_time)).monospace().size(crate::theme::text::BODY).color(theme::BONE));
+            ui.label(RichText::new(format!("{:.2} /", self.anim_time)).monospace().size(crate::theme::text::BODY).color(theme::TEXT));
             let mut wanted = length;
             let drag = ui
                 .add(egui::DragValue::new(&mut wanted).speed(0.05).range(0.05..=600.0).max_decimals(2).suffix(" s"))
@@ -766,7 +766,7 @@ impl Engine {
                 ui,
                 &mut self.xf.x.dope.record,
                 if tight { "Rec" } else { "Record keys" },
-                Some(theme::RUST),
+                Some(theme::DANGER),
                 "While on, moving, turning or scaling a node in the view keys it at the playhead",
             );
             toggle_button(
@@ -797,7 +797,9 @@ impl Engine {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(10.0);
-                ui.label(RichText::new("ANIMATIONS").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3));
+                ui.label(
+                    RichText::new("ANIMATIONS").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
+                );
             });
             for item in list {
                 let full = item["n"].as_str().unwrap_or("").to_string();
@@ -808,28 +810,28 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, format!("Animation {full}")));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, 0.0, theme::CARD_SEL);
-                    painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::EMBER);
+                    painter.rect_filled(rect, 0.0, theme::SURFACE_SELECTED);
+                    painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 0.0, theme::INK2);
+                    painter.rect_filled(rect, 0.0, theme::SURFACE);
                 }
                 let used = painter.text(
                     pos2(rect.right() - 8.0, rect.center().y),
                     Align2::RIGHT_CENTER,
                     format!("{} s", text_of("", &[length as f32])),
                     FontId::proportional(crate::theme::text::SMALL),
-                    theme::BONE3,
+                    theme::TEXT_MUTED,
                 );
                 let mut right = used.left() - 6.0;
                 if auto {
                     let tag = Rect::from_min_max(pos2(right - 34.0, rect.center().y - 7.5), pos2(right, rect.center().y + 7.5));
-                    painter.rect_stroke(tag, 7.5, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
+                    painter.rect_stroke(tag, 7.5, Stroke::new(1.0, theme::ACCENT_FILL), StrokeKind::Inside);
                     painter.text(
                         tag.center(),
                         Align2::CENTER_CENTER,
                         "auto",
                         FontId::proportional(crate::theme::text::SMALL),
-                        theme::EMBER_HI,
+                        theme::ACCENT,
                     );
                     right = tag.left() - 6.0;
                 }
@@ -839,7 +841,7 @@ impl Engine {
                     Align2::LEFT_CENTER,
                     &full,
                     FontId::proportional(crate::theme::text::BODY),
-                    if on { theme::BONE } else { theme::BONE2 },
+                    if on { theme::TEXT } else { theme::TEXT_SECONDARY },
                     (right - rect.left() - 12.0).max(16.0),
                     true,
                 );
@@ -926,25 +928,25 @@ impl Engine {
             }
         }
         let clip = ui.painter().with_clip_rect(ruler.intersect(ui.clip_rect()));
-        clip.rect_filled(ruler, 3.0, theme::INK0);
+        clip.rect_filled(ruler, 3.0, theme::BACKGROUND);
         let step = nice_step(per_second);
         let mut index = (start / step).floor() as i64;
         while index as f32 * step <= start + span + step * 0.5 {
             let tick = index as f32 * step;
             let x = x_of(tick);
-            clip.vline(x, ruler.bottom() - 9.0..=ruler.bottom(), Stroke::new(1.0, theme::BONE3));
+            clip.vline(x, ruler.bottom() - 9.0..=ruler.bottom(), Stroke::new(1.0, theme::TEXT_MUTED));
             clip.text(
                 pos2(x, ruler.top() + 8.0),
                 Align2::CENTER_CENTER,
                 format!("{}s", text_of("", &[tick])),
                 FontId::monospace(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
             for minor in 1..5 {
                 clip.vline(
                     x + step * per_second * minor as f32 / 5.0,
                     ruler.bottom() - 4.0..=ruler.bottom(),
-                    Stroke::new(1.0, theme::LINE),
+                    Stroke::new(1.0, theme::BORDER),
                 );
             }
             index += 1;
@@ -958,7 +960,7 @@ impl Engine {
                 pos2(head_x, ruler.bottom()),
                 pos2(head_x - 6.0, ruler.bottom() - 6.0),
             ],
-            theme::EMBER,
+            theme::ACCENT,
             Stroke::NONE,
         ));
         let needle = self.xf.x.dope.find.trim().to_lowercase();
@@ -986,7 +988,7 @@ impl Engine {
                 let colour = super::kinds::family_color(super::kinds::family(&class));
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tracks of {shown}")));
-                ui.painter().rect_filled(rect, 0.0, theme::INK2);
+                ui.painter().rect_filled(rect, 0.0, theme::SURFACE);
                 super::kind_glyphs::paint(ui.painter(), pos2(rect.left() + 13.0, rect.center().y), super::kinds::glyph_of(&class), colour);
                 theme::text_fit(
                     ui.painter(),
@@ -994,7 +996,7 @@ impl Engine {
                     Align2::LEFT_CENTER,
                     &shown,
                     FontId::new(crate::theme::text::BODY, theme::semibold()),
-                    theme::BONE,
+                    theme::TEXT,
                     label_width - 36.0,
                     true,
                 );
@@ -1028,7 +1030,7 @@ impl Engine {
                     egui::Label::new(
                         RichText::new("No tracks yet. Add one below, or turn on Record keys and move something in the scene.")
                             .size(crate::theme::text::BODY)
-                            .color(theme::BONE2),
+                            .color(theme::TEXT_SECONDARY),
                     )
                     .wrap(),
                 );
@@ -1038,7 +1040,7 @@ impl Engine {
             let bottom = ui.min_rect().bottom();
             let x = x_of(self.anim_time);
             if x >= full.left() + label_width && x <= full.right() {
-                ui.painter().vline(x, body_top..=bottom - 30.0, Stroke::new(1.4, theme::EMBER));
+                ui.painter().vline(x, body_top..=bottom - 30.0, Stroke::new(1.4, theme::ACCENT));
             }
         });
     }
@@ -1140,12 +1142,12 @@ impl Engine {
         let key_spot = Rect::from_center_size(pos2(lane.left() - 38.0, rect.center().y), vec2(20.0, 20.0));
         let eye_spot = Rect::from_center_size(pos2(lane.left() - 15.0, rect.center().y), vec2(20.0, 20.0));
         let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, if picked { theme::a(theme::EMBER, 24) } else { theme::INK1 });
-        painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::LINE, 130)));
+        painter.rect_filled(rect, 0.0, if picked { theme::a(theme::ACCENT, 24) } else { theme::SURFACE_SUNKEN });
+        painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::BORDER, 130)));
         painter.rect_filled(
             Rect::from_center_size(pos2(rect.left() + 28.0, rect.center().y), vec2(8.0, 8.0)),
             2.0,
-            if on { colour } else { theme::BONE3 },
+            if on { colour } else { theme::TEXT_MUTED },
         );
         theme::text_fit(
             &painter,
@@ -1153,7 +1155,7 @@ impl Engine {
             Align2::LEFT_CENTER,
             &shown,
             FontId::proportional(crate::theme::text::BODY),
-            if on { theme::BONE2 } else { theme::BONE3 },
+            if on { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED },
             (label.right() - rect.left() - 40.0).max(16.0),
             true,
         );
@@ -1169,9 +1171,11 @@ impl Engine {
         let insert =
             ui.interact(key_spot, ui.scope_id().with(("anim_insert", at)), Sense::click()).on_hover_text("Add a key at the playhead");
         insert.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add a key to {shown}")));
-        diamond(&painter, key_spot.center(), if insert.hovered() { theme::EMBER_HI } else { theme::BONE3 }, false);
-        painter.line_segment([key_spot.center() + vec2(-2.5, 0.0), key_spot.center() + vec2(2.5, 0.0)], Stroke::new(1.2, theme::INK0));
-        painter.line_segment([key_spot.center() + vec2(0.0, -2.5), key_spot.center() + vec2(0.0, 2.5)], Stroke::new(1.2, theme::INK0));
+        diamond(&painter, key_spot.center(), if insert.hovered() { theme::ACCENT } else { theme::TEXT_MUTED }, false);
+        painter
+            .line_segment([key_spot.center() + vec2(-2.5, 0.0), key_spot.center() + vec2(2.5, 0.0)], Stroke::new(1.2, theme::BACKGROUND));
+        painter
+            .line_segment([key_spot.center() + vec2(0.0, -2.5), key_spot.center() + vec2(0.0, 2.5)], Stroke::new(1.2, theme::BACKGROUND));
         if insert.clicked() {
             let value = self.xf.x.anim.insert_text.clone();
             acts.push(Act::Call("anim_insert", json!([player, name, at, self.anim_time, value]), Rk::Toast));
@@ -1183,7 +1187,7 @@ impl Engine {
             "Switch this track on"
         });
         eye.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, format!("Track {shown} on")));
-        super::kind_glyphs::eye(&painter, eye_spot.center(), on, if eye.hovered() { theme::EMBER_HI } else { theme::BONE3 });
+        super::kind_glyphs::eye(&painter, eye_spot.center(), on, if eye.hovered() { theme::ACCENT } else { theme::TEXT_MUTED });
         if eye.clicked() {
             acts.push(Act::Call("anim_track", json!([player, name, at, "enabled", !on]), Rk::Quiet));
             acts.push(Act::Call("anims", json!([player]), Rk::Anims));
@@ -1206,7 +1210,7 @@ impl Engine {
             diamond(
                 &clip,
                 pos2(x_of(time), rect.center().y),
-                if on { colour } else { theme::BONE3 },
+                if on { colour } else { theme::TEXT_MUTED },
                 self.xf.x.dope.sel == Some((at, index)),
             );
         }
@@ -1253,7 +1257,7 @@ impl Engine {
         response.context_menu(|ui| {
             if let Some((t, k)) = self.xf.x.dope.sel {
                 if t == at {
-                    ui.label(RichText::new("Easing of this key").color(theme::BONE3).size(crate::theme::text::SMALL));
+                    ui.label(RichText::new("Easing of this key").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
                     for (label, value) in EASES {
                         if crate::theme::btn_any(ui, label).clicked() {
                             edits.eased = Some((t, k, value));
@@ -1290,7 +1294,7 @@ impl Engine {
         let tall = (ui.clip_rect().height() - 3.0 * ROW).clamp(92.0, 170.0);
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), tall), Sense::click_and_drag());
         let painter = ui.painter().clone();
-        painter.rect_filled(rect, 0.0, theme::INK0);
+        painter.rect_filled(rect, 0.0, theme::BACKGROUND);
         let lane = Rect::from_min_max(pos2(rect.left() + label_width, rect.top()), rect.max);
         let Some(parsed) = parsed.filter(|p| !p.is_empty() && p.iter().all(|entry| entry.1.len() == p[0].1.len() && entry.0 == p[0].0))
         else {
@@ -1302,7 +1306,7 @@ impl Engine {
                 Align2::CENTER_CENTER,
                 text,
                 FontId::proportional(crate::theme::text::BODY),
-                theme::BONE3,
+                theme::TEXT_MUTED,
                 lane.width() - 16.0,
                 false,
             );
@@ -1324,13 +1328,13 @@ impl Engine {
         let clip = painter.with_clip_rect(lane.intersect(ui.clip_rect()));
         for line in 0..3 {
             let value = low + (high - low) * (0.15 + 0.35 * line as f32);
-            clip.hline(lane.x_range(), y_of(value), Stroke::new(1.0, theme::a(theme::LINE, 150)));
+            clip.hline(lane.x_range(), y_of(value), Stroke::new(1.0, theme::a(theme::BORDER, 150)));
             painter.text(
                 pos2(lane.left() - 6.0, y_of(value)),
                 Align2::RIGHT_CENTER,
                 format!("{value:.0}"),
                 FontId::monospace(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
         }
         for part in 0..count {
@@ -1341,7 +1345,7 @@ impl Engine {
                 Align2::LEFT_CENTER,
                 part_name(&head, part),
                 FontId::proportional(crate::theme::text::BODY),
-                theme::BONE2,
+                theme::TEXT_SECONDARY,
             );
         }
         theme::text_fit(
@@ -1350,7 +1354,7 @@ impl Engine {
             Align2::LEFT_CENTER,
             "Drag a dot",
             FontId::proportional(crate::theme::text::SMALL),
-            theme::BONE3,
+            theme::TEXT_MUTED,
             label_width - 44.0,
             false,
         );
@@ -1380,7 +1384,7 @@ impl Engine {
             clip.circle(
                 *point,
                 if self.xf.x.dope.sel == Some((at, *key)) { 5.5 } else { 4.2 },
-                theme::INK0,
+                theme::BACKGROUND,
                 Stroke::new(1.8, PARTS[*part]),
             );
         }
@@ -1450,10 +1454,13 @@ impl Engine {
         }
         let Some((_, mut time, mut numbers)) = self.xf.x.dope.edit.clone() else { return };
         egui::ScrollArea::vertical().id_salt("anim_key_scroll").auto_shrink([false, true]).show(ui, |ui| {
-            ui.label(RichText::new("PICKED KEY").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3));
+            ui.label(RichText::new("PICKED KEY").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
             let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
-                    ui.add_sized([46.0, 22.0], egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::BONE2)));
+                    ui.add_sized(
+                        [46.0, 22.0],
+                        egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)),
+                    );
                     add(ui);
                 });
             };
@@ -1503,7 +1510,7 @@ impl Engine {
                 );
             });
             let (preview, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
-            ui.painter().rect_filled(preview, 6.0, theme::INK2);
+            ui.painter().rect_filled(preview, 6.0, theme::SURFACE);
             let inner = preview.shrink(7.0);
             let points: Vec<Pos2> = (0..=30)
                 .map(|step| {
@@ -1511,16 +1518,16 @@ impl Engine {
                     pos2(inner.left() + t * inner.width(), inner.bottom() - ease_curve(t, key.ease) * inner.height())
                 })
                 .collect();
-            ui.painter().add(egui::Shape::line(points, Stroke::new(1.8, theme::EMBER)));
+            ui.painter().add(egui::Shape::line(points, Stroke::new(1.8, theme::ACCENT)));
             for dot in [inner.left_bottom(), if key.ease == 0.0 { inner.right_bottom() } else { inner.right_top() }] {
-                ui.painter().circle_filled(dot, 3.0, theme::BONE);
+                ui.painter().circle_filled(dot, 3.0, theme::TEXT);
             }
             ui.horizontal(|ui| {
                 if theme::quiet_button(ui, "Duplicate", "A copy of this key one step later").clicked() {
                     let next = if key.time + 0.1 <= length { key.time + 0.1 } else { (key.time - 0.1).max(0.0) };
                     edits.duplicated = Some((track_at, next, key.text.clone()));
                 }
-                if crate::theme::btn_any(ui, RichText::new("Delete").color(theme::RUST)).on_hover_text("Remove this key  Del").clicked() {
+                if crate::theme::btn_any(ui, RichText::new("Delete").color(theme::DANGER)).on_hover_text("Remove this key  Del").clicked() {
                     edits.deleted = Some((track_at, key_at));
                 }
             });

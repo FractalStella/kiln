@@ -7,7 +7,6 @@ use std::sync::Arc;
 pub const PT: f32 = 96.0 / 72.0;
 const SEL: Color32 = crate::theme::a(crate::theme::SURFACE_RAISED, 70);
 const FIND: Color32 = crate::theme::a(crate::theme::BORDER, 90);
-const EMBER: Color32 = crate::theme::ACCENT;
 
 #[derive(Default)]
 pub struct Find {
@@ -1124,7 +1123,7 @@ impl Editor {
                         Deco::Check(r, on, _) => {
                             painter.rect_stroke(*r, 2.0, Stroke::new(1.2, layout::SOFT), egui::StrokeKind::Inside);
                             if *on {
-                                painter.rect_filled(r.shrink(1.0), 2.0, EMBER);
+                                painter.rect_filled(r.shrink(1.0), 2.0, crate::theme::ACCENT);
                                 let c = r.center();
                                 let k = r.width() * 0.25;
                                 painter.line(
@@ -1167,10 +1166,10 @@ impl Editor {
             if let Some(b) = self.atom
                 && let Some((_, r, _)) = flow.atoms.iter().find(|a| a.0 == b)
             {
-                painter.rect_stroke(r.expand(2.0), 2.0, Stroke::new(2.0, EMBER), egui::StrokeKind::Outside);
+                painter.rect_stroke(r.expand(2.0), 2.0, Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
                 if matches!(self.doc.blocks.get(b), Some(Block::Image(_))) {
                     let h = Rect::from_center_size(r.max, egui::Vec2::splat(10.0));
-                    painter.rect_filled(h, 2.0, EMBER);
+                    painter.rect_filled(h, 2.0, crate::theme::ACCENT);
                     painter.rect_stroke(h, 2.0, Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                     if let Some(p) = pointer
                         && h.expand(4.0).contains(p)

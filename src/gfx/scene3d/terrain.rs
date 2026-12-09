@@ -277,7 +277,7 @@ impl BuildTab {
         ui.label(
             egui::RichText::new(format!("{} m, {} x {} cells. Sculpt with the Terrain tool (Shift+T)", t.size, t.n, t.n))
                 .small()
-                .color(crate::theme::BONE3),
+                .color(crate::theme::TEXT_MUTED),
         );
         ui.horizontal_wrapped(|ui| {
             ui.label("hills");

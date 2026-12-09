@@ -2,8 +2,10 @@ use crate::{suite, theme};
 use eframe::egui::{self, Color32, Painter, Pos2, Rect, Stroke, pos2, vec2};
 
 const FIRE: [f32; 3] = [255.0, 128.0, 48.0];
-pub const BRICK: Color32 = theme::STOP;
-pub const INK: Color32 = theme::SURFACE_SUNKEN;
+// not a role: picture (the Hearth's brick wall)
+pub const BRICK: Color32 = Color32::from_rgb(146, 60, 45);
+// not a role: picture (the soot-dark marks on the bricks)
+pub const INK: Color32 = Color32::from_rgb(28, 18, 16);
 
 pub fn glaze(id: &str) -> Color32 {
     let c = match id {
@@ -48,7 +50,7 @@ pub fn glaze(id: &str) -> Color32 {
 }
 
 fn theme_ember() -> Color32 {
-    crate::theme::EMBER_HI
+    crate::theme::ACCENT
 }
 pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
     let st = Stroke::new((2.0 * s).max(1.2), col);
@@ -409,7 +411,7 @@ pub fn wordmark(p: &Painter, left_mid: Pos2) {
         egui::Align2::LEFT_CENTER,
         "KILN",
         egui::FontId::new(crate::theme::text::TITLE, theme::logo_font()),
-        theme::BONE,
+        theme::TEXT,
     );
 }
 pub fn tile(p: &Painter, r: Rect, m: &suite::Module, name: bool) {

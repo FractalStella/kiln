@@ -230,7 +230,7 @@ impl Engine {
                 self.xf.x.game.maximized = false;
                 self.xf.x.game.focused_once = false;
             }
-            ui.label(egui::RichText::new("Esc stops the game").size(crate::theme::text::SMALL).color(theme::BONE3));
+            ui.label(egui::RichText::new("Esc stops the game").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         });
     }
 
@@ -358,14 +358,14 @@ impl Engine {
                     egui::Align2::CENTER_CENTER,
                     "Stopped at a breakpoint",
                     egui::FontId::new(crate::theme::text::TITLE, theme::semibold()),
-                    theme::BONE,
+                    theme::TEXT,
                 );
                 painter.text(
                     c + vec2(0.0, 14.0),
                     egui::Align2::CENTER_CENTER,
                     format!("{place} - the game starts when you continue"),
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::BONE2,
+                    theme::TEXT_SECONDARY,
                 );
                 return;
             }
@@ -433,7 +433,7 @@ impl Engine {
                 }
             ),
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::EMBER_HI,
+            theme::ACCENT,
         );
         if response.clicked() && self.game_host.is_none() {
             if let Some(point) = response.interact_pointer_pos() {
@@ -847,7 +847,7 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
         egui::Align2::CENTER_CENTER,
         "KILN",
         egui::FontId::new(crate::theme::text::DISPLAY, theme::logo_font()),
-        theme::BONE,
+        theme::TEXT,
     );
     let text: String = if waited >= 45 {
         "The game is taking very long to start. Look at the Output panel for a script or asset error.".to_string()
@@ -861,14 +861,14 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
         egui::Align2::CENTER_CENTER,
         text,
         egui::FontId::proportional(crate::theme::text::BODY),
-        theme::BONE2,
+        theme::TEXT_SECONDARY,
     );
     let bar = Rect::from_center_size(c + vec2(0.0, 56.0), vec2(260.0, 6.0));
-    painter.rect_filled(bar, 3.0, theme::INK2);
+    painter.rect_filled(bar, 3.0, theme::SURFACE);
     let t: f32 = ((time * 0.8).fract()) as f32;
     let w: f32 = 90.0;
     let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);
-    painter.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), 3.0, theme::EMBER);
+    painter.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), 3.0, theme::ACCENT);
 }
 
 impl Engine {

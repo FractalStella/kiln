@@ -608,7 +608,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     }
     if st.sub != Sub::General && !st.msg.is_empty() {
-        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(crate::theme::MOSS));
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(crate::theme::SUCCESS));
     }
     if st.sub != Sub::General && st.g.restart_needed {
         if theme::primary_button(ui, "restart", "Restart the engine now", "Reload every script and setting so the change takes effect")
@@ -750,7 +750,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     egui::ScrollArea::vertical().id_salt("ps_input").max_height((ui.available_height() - 80.0).max(120.0)).show(ui, |ui| {
         theme::grid("ps_input_grid").show(ui, |ui| {
             for h in ["Action", "Keys and buttons", "Add", "Deadzone", ""] {
-                ui.label(RichText::new(h).size(crate::theme::text::SMALL).color(theme::BONE3));
+                ui.label(RichText::new(h).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             }
             ui.end_row();
             for i in 0..st.actions.len() {
@@ -758,7 +758,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     continue;
                 }
                 let is_b = BUILTINS.iter().any(|b| b.0 == st.actions[i].name);
-                name_cell(ui, &st.actions[i].name.clone(), theme::EMBER_HI);
+                name_cell(ui, &st.actions[i].name.clone(), theme::ACCENT);
                 ui.horizontal(|ui| {
                     let keys = st.actions[i].keys.clone();
                     let mut rm: Option<usize> = None;
@@ -783,12 +783,12 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         changed = true;
                     }
                     if keys.is_empty() && evs.is_empty() {
-                        ui.label(RichText::new("nothing yet").size(crate::theme::text::BODY).color(theme::BONE3));
+                        ui.label(RichText::new("nothing yet").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                     }
                 });
                 ui.horizontal(|ui| {
                     if st.listen == Some(i) {
-                        ui.label(RichText::new("press a key…").color(theme::EMBER_HI));
+                        ui.label(RichText::new("press a key…").color(theme::ACCENT));
                     } else if theme::sbtn(ui, "+ key").clicked() {
                         st.listen = Some(i);
                     }
@@ -848,8 +848,8 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     if st.actions.iter().any(|a| a.name == *n) || (!f.is_empty() && !n.contains(&f)) {
                         continue;
                     }
-                    name_cell(ui, n, theme::BONE2);
-                    ui.label(RichText::new(format!("built in: {d}")).size(crate::theme::text::BODY).color(theme::BONE3));
+                    name_cell(ui, n, theme::TEXT_SECONDARY);
+                    ui.label(RichText::new(format!("built in: {d}")).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                     ui.label("");
                     ui.label("");
                     if theme::sbtn(ui, "Override").on_hover_text("Copy the default keys into the project so you can change them").clicked()
@@ -1004,14 +1004,14 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let mut pick: Option<PickFor> = None;
     theme::grid("ps_auto_grid").show(ui, |ui| {
         for h in ["Name", "Path", "Singleton", "", "", "", ""] {
-            ui.label(RichText::new(h).size(crate::theme::text::SMALL).color(theme::BONE3));
+            ui.label(RichText::new(h).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         }
         ui.end_row();
         for (i, (n, p, s)) in list.iter().enumerate() {
-            name_cell(ui, n, theme::EMBER_HI);
+            name_cell(ui, n, theme::ACCENT);
             ui.add_sized(
                 [300.0, theme::ROW_H],
-                egui::Label::new(RichText::new(p).size(crate::theme::text::BODY).color(theme::BONE2)).truncate(),
+                egui::Label::new(RichText::new(p).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).truncate(),
             );
             let mut sg = *s;
             if crate::forge_ui::toggle(ui, &mut sg, "", "") {
@@ -1112,7 +1112,7 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
             for i in 0..32 {
                 ui.add_sized(
                     [28.0, theme::ROW_H],
-                    egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(crate::theme::text::SMALL)),
+                    egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL)),
                 );
                 let field = egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::unique(("ps_layer", i))).desired_width(250.0);
                 let r = ui.add_sized([260.0, theme::ROW_H], field);
@@ -1138,7 +1138,7 @@ fn groups_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let mut dirty = false;
     theme::grid("ps_group_grid").show(ui, |ui| {
         for i in 0..new.len() {
-            name_cell(ui, &new[i].0.clone(), theme::EMBER_HI);
+            name_cell(ui, &new[i].0.clone(), theme::ACCENT);
             let r = ui.add(egui::TextEdit::singleline(&mut new[i].1).hint_text("description").desired_width(300.0));
             if r.lost_focus() && new[i].1 != st.groups[i].1 {
                 dirty = true;
@@ -1187,7 +1187,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         for i in 0..l.len() {
             ui.add_sized(
                 [380.0, theme::ROW_H],
-                egui::Label::new(RichText::new(&l[i]).size(crate::theme::text::BODY).color(theme::BONE2)).truncate(),
+                egui::Label::new(RichText::new(&l[i]).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).truncate(),
             );
             if theme::sbtn(ui, "Remove").clicked() {
                 l.remove(i);
@@ -1261,13 +1261,13 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     }
     let mut flip: Option<usize> = None;
     for (i, p) in st.plugins.iter().enumerate() {
-        crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
+        crate::forge_ui::card(ui, "plug", if p.enabled { theme::SUCCESS } else { theme::TEXT_MUTED }, p.enabled, |ui| {
             theme::row(ui, |ui| {
                 let mut on = p.enabled;
                 if crate::forge_ui::toggle(ui, &mut on, "", "") {
                     flip = Some(i);
                 }
-                ui.label(RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE));
+                ui.label(RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
                 if !p.version.is_empty() {
                     crate::forge_ui::chip(ui, &p.version, crate::forge_ui::Tone::Plain);
                 }
@@ -1282,10 +1282,10 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 );
             });
             if !p.desc.is_empty() {
-                ui.add(egui::Label::new(RichText::new(&p.desc).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
+                ui.add(egui::Label::new(RichText::new(&p.desc).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());
             }
             if !p.author.is_empty() {
-                ui.label(RichText::new(format!("by {}", p.author)).size(crate::theme::text::SMALL).color(theme::BONE3));
+                ui.label(RichText::new(format!("by {}", p.author)).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             }
             let report: super::addons::Report = super::addons::report_for(proj, &p.dir);
             let works: Vec<String> = report
@@ -1299,7 +1299,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                     egui::Label::new(
                         RichText::new(format!("Works here: {}. Its game scripts run too.", works.join(", ")))
                             .size(crate::theme::text::BODY)
-                            .color(crate::theme::MOSS),
+                            .color(crate::theme::SUCCESS),
                     )
                     .wrap(),
                 );
@@ -1312,7 +1312,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                             report.missing.join(", ")
                         ))
                         .size(crate::theme::text::BODY)
-                        .color(theme::EMBER_HI),
+                        .color(theme::ACCENT),
                     )
                     .wrap(),
                 );

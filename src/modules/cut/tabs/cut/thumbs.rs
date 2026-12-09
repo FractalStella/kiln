@@ -194,13 +194,13 @@ impl Thumbs {
     pub(super) fn paint(&self, ui: &egui::Ui, rect: Rect, id: &str, moving: bool) {
         let p = ui.painter();
         let Some(Some(t)) = self.done.get(id) else {
-            p.rect_filled(rect, 3.0, theme::INK0);
+            p.rect_filled(rect, 3.0, theme::BACKGROUND);
             p.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 if self.done.contains_key(id) { "no preview" } else { "…" },
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
             return;
         };

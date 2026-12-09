@@ -335,7 +335,7 @@ impl BuildTab {
             });
             ui.separator();
             if self.lv.check.items.is_empty() {
-                ui.label(egui::RichText::new("No problems found.").color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("No problems found.").color(crate::theme::TEXT_SECONDARY));
             }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 for pr in &self.lv.check.items {
@@ -343,7 +343,7 @@ impl BuildTab {
                         let c = match pr.level {
                             2 => crate::theme::DANGER,
                             1 => crate::theme::WARNING,
-                            _ => crate::theme::BONE3,
+                            _ => crate::theme::TEXT_MUTED,
                         };
                         let (r, _) = ui.allocate_exact_size(vec2(10.0, 14.0), egui::Sense::hover());
                         ui.painter().circle_filled(r.center(), 4.0, c);

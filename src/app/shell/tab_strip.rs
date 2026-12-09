@@ -63,7 +63,7 @@ impl Shell {
                                 None => (
                                     "Who are you?".to_string(),
                                     "Pick who you are so your commits, cards and work show your name".to_string(),
-                                    theme::WARN,
+                                    theme::WARNING,
                                 ),
                             };
                             let gal = ui.painter().layout_no_wrap(
@@ -73,7 +73,7 @@ impl Shell {
                             );
                             let (rect, chip) = ui.allocate_exact_size(vec2(36.0 + gal.size().x, 28.0), egui::Sense::click());
                             if chip.hovered() {
-                                ui.painter().rect_filled(rect, 6.0, theme::INK3);
+                                ui.painter().rect_filled(rect, 6.0, theme::SURFACE_RAISED);
                             }
                             let badge = rect.left_center() + vec2(14.0, 0.0);
                             ui.painter().circle_filled(badge, 10.0, ink.gamma_multiply(0.28));
@@ -115,9 +115,9 @@ impl Shell {
                             if ui
                                 .add(
                                     egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 {
-                                        theme::WARN
+                                        theme::WARNING
                                     } else {
-                                        theme::BONE2
+                                        theme::TEXT_SECONDARY
                                     }))
                                     .frame_when_inactive(false)
                                     .min_size(vec2(0.0, 28.0)),
@@ -161,7 +161,7 @@ impl Shell {
                             }
                             ui.add_space(8.0);
                             if !has_file {
-                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3))
+                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::TEXT_MUTED))
                                     .on_hover_text("This module keeps its data in Kiln's data folder; there is no file to save");
                             } else {
                                 let name = self
@@ -180,7 +180,7 @@ impl Shell {
                                 };
                                 if dirty {
                                     let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(d.center(), 3.5, theme::WARN);
+                                    ui.painter().circle_filled(d.center(), 3.5, theme::WARNING);
                                 }
                                 let shown = theme::elide(
                                     ui.painter(),
@@ -191,9 +191,13 @@ impl Shell {
                                 );
                                 let r = ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new(shown).color(if dirty { theme::BONE } else { theme::BONE2 }))
-                                            .frame(false)
-                                            .min_size(vec2(0.0, 28.0)),
+                                        egui::Button::new(egui::RichText::new(shown).color(if dirty {
+                                            theme::TEXT
+                                        } else {
+                                            theme::TEXT_SECONDARY
+                                        }))
+                                        .frame(false)
+                                        .min_size(vec2(0.0, 28.0)),
                                     )
                                     .on_hover_text(tip);
                                 if r.clicked() && !busy {
@@ -232,10 +236,10 @@ impl Shell {
                 let seg_font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
                 let titles: Vec<String> = idx.iter().map(|i| tab_title(self.tabs[*i].id()).to_string()).collect();
                 let width_of = |ts: &[String]| {
-                    ts.iter().map(|t| p.layout_no_wrap(t.clone(), seg_font.clone(), theme::BONE).size().x + 22.0).sum::<f32>() + 4.0
+                    ts.iter().map(|t| p.layout_no_wrap(t.clone(), seg_font.clone(), theme::TEXT).size().x + 22.0).sum::<f32>() + 4.0
                 };
                 let own_tab =
-                    module.map_or(0.0, |m| p.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE).size().x + TAB_ACTIVE_EXTRA);
+                    module.map_or(0.0, |m| p.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x + TAB_ACTIVE_EXTRA);
                 let least = 100.0 + own_tab + if self.open.len() > 1 { 62.0 } else { 0.0 };
                 let wanted: f32 = 100.0 + 78.0 * self.open.len().clamp(1, 3) as f32;
                 let reserve: f32 =
@@ -244,7 +248,7 @@ impl Shell {
                 let folded = idx.len() > 1 && width_of(&titles) > room;
                 let picked = idx.iter().position(|i| *i == self.cur).unwrap_or(0);
                 let seg_w: f32 = if folded {
-                    (p.layout_no_wrap(titles.get(picked).cloned().unwrap_or_default(), seg_font.clone(), theme::BONE).size().x + 46.0)
+                    (p.layout_no_wrap(titles.get(picked).cloned().unwrap_or_default(), seg_font.clone(), theme::TEXT).size().x + 46.0)
                         .min(room)
                 } else {
                     width_of(&titles)
@@ -260,14 +264,14 @@ impl Shell {
                 x = wall.right() + 4.0;
                 let r = ui.interact(wall, ui.scope_id().with("tab_wall"), egui::Sense::click());
                 let on = module.is_none();
-                tab_shape(&p, wall, on, r.hovered(), theme::EMBER);
+                tab_shape(&p, wall, on, r.hovered(), theme::ACCENT);
                 theme::kiln_mark(&p, egui::pos2(wall.left() + 20.0, wall.center().y), 0.5, 0.0);
                 p.text(
                     egui::pos2(wall.left() + 36.0, wall.center().y),
                     egui::Align2::LEFT_CENTER,
                     "Kiln",
                     font.clone(),
-                    if on { theme::BONE } else { theme::BONE2 },
+                    if on { theme::TEXT } else { theme::TEXT_SECONDARY },
                 );
                 if r.on_hover_text("Home: your modules and recent files (Alt+Left)").clicked() && !busy {
                     go = Some(None);
@@ -284,7 +288,7 @@ impl Shell {
                     let n = if g.name.is_empty() { String::new() } else { g.name.clone() };
                     if g.collapsed { format!("{n} {}", g.members.len()).trim().to_string() } else { n }
                 };
-                let chip_w = |k: usize| (p.layout_no_wrap(chip_text(k), seg_font.clone(), theme::BONE).size().x + 16.0).max(16.0);
+                let chip_w = |k: usize| (p.layout_no_wrap(chip_text(k), seg_font.clone(), theme::TEXT).size().x + 16.0).max(16.0);
                 let listed: Vec<&'static Module> = self.open.iter().copied().filter(|m| !hidden(m)).collect();
                 let chips_room: f32 = (0..groups.len())
                     .filter(|k| self.open.iter().any(|m| groups[*k].members.iter().any(|x| x == m.id)))
@@ -293,7 +297,7 @@ impl Shell {
                 let widths: Vec<f32> = listed
                     .iter()
                     .map(|m| {
-                        let text = p.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE).size().x;
+                        let text = p.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x;
                         let extra = if module.is_some_and(|c| c.id == m.id) || self.popped.iter().any(|o| o.m.id == m.id) {
                             TAB_ACTIVE_EXTRA
                         } else {
@@ -337,7 +341,7 @@ impl Shell {
                             );
                             clip.rect_filled(cr, 5.0, tint.gamma_multiply(if chip.hovered() { 0.55 } else { 0.38 }));
                             clip.rect_stroke(cr, 5.0, egui::Stroke::new(1.0, tint), egui::StrokeKind::Inside);
-                            clip.text(cr.center(), egui::Align2::CENTER_CENTER, chip_text(k), seg_font.clone(), theme::BONE);
+                            clip.text(cr.center(), egui::Align2::CENTER_CENTER, chip_text(k), seg_font.clone(), theme::TEXT);
                             chip.widget_info(|| {
                                 egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tab group {}", groups[k].name))
                             });
@@ -363,7 +367,7 @@ impl Shell {
                                         let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
                                         ui.painter().circle_filled(r.center(), 7.0, crate::workspace::rgb(*col));
                                         if groups[k].colour as usize == c {
-                                            ui.painter().circle_stroke(r.center(), 8.5, egui::Stroke::new(1.5, theme::BONE));
+                                            ui.painter().circle_stroke(r.center(), 8.5, egui::Stroke::new(1.5, theme::TEXT));
                                         }
                                         if resp.clicked() {
                                             ops.push(tab_groups::TabOp::Colour(k, c as u8));
@@ -389,11 +393,11 @@ impl Shell {
                     }
                     let on = module.is_some_and(|c| c.id == m.id);
                     let extra = if on || self.popped.iter().any(|o| o.m.id == m.id) { TAB_ACTIVE_EXTRA } else { TAB_IDLE_EXTRA };
-                    let natural = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::BONE).size().x;
+                    let natural = clip.layout_no_wrap(m.title.to_string(), font.clone(), theme::TEXT).size().x;
                     let w = (natural + extra).min((end - x).max(extra + 24.0));
                     let name =
                         if w + 0.5 < natural + extra { theme::elide(&clip, m.title, &font, w - extra, false) } else { m.title.to_string() };
-                    let g = clip.layout_no_wrap(name, font.clone(), theme::BONE);
+                    let g = clip.layout_no_wrap(name, font.clone(), theme::TEXT);
                     let r = egui::Rect::from_min_max(egui::pos2(x, top), egui::pos2(x + w, bot));
                     x += w + 4.0;
                     if r.left() > tabs_end {
@@ -422,7 +426,7 @@ impl Shell {
                     clip.galley(
                         egui::pos2(r.left() + 33.0, r.center().y - g.size().y * 0.5),
                         g,
-                        if on { theme::BONE } else { theme::BONE2 },
+                        if on { theme::TEXT } else { theme::TEXT_SECONDARY },
                     );
                     let popped = self.popped.iter().find(|p| p.m.id == m.id).map(|p| p.dirty_shown);
                     let unsaved = if let Some(d) = popped {
@@ -453,9 +457,9 @@ impl Shell {
                             if popped.is_some() {
                                 glaze
                             } else if pb.hovered() {
-                                theme::BONE
+                                theme::TEXT
                             } else {
-                                theme::BONE3
+                                theme::TEXT_MUTED
                             },
                         );
                     }
@@ -468,10 +472,10 @@ impl Shell {
                         clip.rect_filled(xr, 5.0, crate::theme::a(crate::theme::TEXT, 22));
                     }
                     if unsaved && !xb.hovered() {
-                        clip.circle_filled(xr.center(), 3.5, theme::EMBER_HI);
+                        clip.circle_filled(xr.center(), 3.5, theme::ACCENT);
                     } else if on || resp.hovered() || xb.hovered() {
                         let c = xr.center();
-                        let col = if xb.hovered() { theme::BONE } else { theme::BONE3 };
+                        let col = if xb.hovered() { theme::TEXT } else { theme::TEXT_MUTED };
                         for d in [vec2(4.0, 4.0), vec2(4.0, -4.0)] {
                             clip.line_segment([c - d, c + d], egui::Stroke::new(1.4, col));
                         }
@@ -573,10 +577,10 @@ impl Shell {
                             (None, None) => spots.last().map(|s| s.1.right() + 2.0),
                         };
                         if let Some(mx) = mark {
-                            p.line_segment([egui::pos2(mx, top), egui::pos2(mx, bot)], egui::Stroke::new(2.5, theme::EMBER_HI));
+                            p.line_segment([egui::pos2(mx, top), egui::pos2(mx, bot)], egui::Stroke::new(2.5, theme::ACCENT));
                         }
                         if let Some((_, cr)) = onto.and_then(|k| chips.iter().find(|c| c.0 == k)) {
-                            p.rect_stroke(cr.expand(2.0), 6.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside);
+                            p.rect_stroke(cr.expand(2.0), 6.0, egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside);
                         }
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
                         if ui.input(|i| i.pointer.any_released()) {
@@ -604,7 +608,7 @@ impl Shell {
                     let dirty = spilled.iter().any(|m| self.docs.get(m.id).is_some_and(|d| d.unsaved));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(more), |ui| {
                         let more = egui::RichText::new(format!("+{}{}", spilled.len(), if dirty { " •" } else { "" }));
-                        ui.menu_button(if dirty { more.color(theme::WARN) } else { more }, |ui| {
+                        ui.menu_button(if dirty { more.color(theme::WARNING) } else { more }, |ui| {
                             ui.set_min_width(190.0);
                             for m in &spilled {
                                 let mark = if self.docs.get(m.id).is_some_and(|d| d.unsaved) { "  •" } else { "" };

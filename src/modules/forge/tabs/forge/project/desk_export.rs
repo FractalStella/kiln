@@ -146,7 +146,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
                     title: &titles[i],
                     tagline: t.2,
                     icon: "export",
-                    glaze: if st.picked.contains(&t.0) { theme::EMBER } else { theme::TEAL },
+                    glaze: if st.picked.contains(&t.0) { theme::ACCENT } else { theme::INFO },
                     tip_title: t.1,
                     tip_body: "Click to include it in the build, or leave it out",
                 })
@@ -180,17 +180,17 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.add(egui::Label::new(RichText::new(&st.stage).color(theme::BONE)).wrap());
+                ui.add(egui::Label::new(RichText::new(&st.stage).color(theme::TEXT)).wrap());
             });
             match st.progress {
                 Some(p) => {
                     ui.add(egui::ProgressBar::new(p).desired_width(ui.available_width()).text(format!("{:.0}%", p * 100.0)));
                 }
                 None => {
-                    ui.add(egui::ProgressBar::new(1.0).desired_width(ui.available_width()).animate(true).fill(theme::EMBER_DIM));
+                    ui.add(egui::ProgressBar::new(1.0).desired_width(ui.available_width()).animate(true).fill(theme::ACCENT_FILL));
                 }
             }
-            ui.label(RichText::new("You can keep working while this runs.").small().color(theme::BONE3));
+            ui.label(RichText::new("You can keep working while this runs.").small().color(theme::TEXT_MUTED));
             ctx.request_repaint_after(Duration::from_millis(100));
         }
         if let Some(e) = &st.error {
@@ -198,10 +198,10 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
         }
         for out in st.made.clone() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("✔ Ready").color(theme::MOSS));
+                ui.label(RichText::new("✔ Ready").color(theme::SUCCESS));
                 ui.add(
                     egui::Label::new(
-                        RichText::new(out.display().to_string()).monospace().size(crate::theme::text::SMALL).color(theme::BONE2),
+                        RichText::new(out.display().to_string()).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY),
                     )
                     .truncate(),
                 );
@@ -214,7 +214,7 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
             ui.collapsing("Details", |ui| {
                 egui::ScrollArea::vertical().id_salt("desk_export_log").max_height(150.0).stick_to_bottom(true).show(ui, |ui| {
                     for l in &st.log {
-                        ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(theme::BONE2));
+                        ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY));
                     }
                 });
             });

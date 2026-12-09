@@ -92,10 +92,10 @@ impl Code {
         let mut open_system = false;
         let mut reload = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&name).strong().color(theme::BONE));
-            ui.label(RichText::new(size_text(shown.bytes)).color(theme::BONE3));
+            ui.label(RichText::new(&name).strong().color(theme::TEXT));
+            ui.label(RichText::new(size_text(shown.bytes)).color(theme::TEXT_MUTED));
             if let Some([w, h]) = shown.size {
-                ui.label(RichText::new(format!("{w} x {h}")).color(theme::BONE3));
+                ui.label(RichText::new(format!("{w} x {h}")).color(theme::TEXT_MUTED));
             }
             if kind == Kind::Image {
                 if theme::quiet_button(ui, "Fit", "Fit the picture to the window").clicked() {
@@ -143,7 +143,7 @@ impl Code {
                         _ => "This file is not text.".to_string(),
                     }
                 };
-                ui.label(RichText::new(text).color(theme::BONE2));
+                ui.label(RichText::new(text).color(theme::TEXT_SECONDARY));
             }
         }
         if reload {

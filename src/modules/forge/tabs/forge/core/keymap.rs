@@ -280,7 +280,7 @@ impl Engine {
                         self.xf.x.settings.keys.remove(&tag);
                     }
                     if clash {
-                        ui.label(egui::RichText::new("used twice").size(crate::theme::text::SMALL).color(theme::EMBER_HI));
+                        ui.label(egui::RichText::new("used twice").size(crate::theme::text::SMALL).color(theme::ACCENT));
                     }
                 });
                 ui.end_row();

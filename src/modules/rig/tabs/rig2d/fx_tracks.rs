@@ -98,18 +98,18 @@ pub fn draw_row(app: &Rig2d, painter: &egui::Painter, y: f32, name: &str, t2x: &
         let p = pos2(t2x(k.t), y);
         let on = sel.iter().any(|(n, t)| n == name && *t == tq(k.t));
         let col = if on {
-            theme::EMBER_HI
+            theme::ACCENT
         } else if k.e == Ease::Step {
             theme::GROUP_8
         } else if k.e == Ease::Bezier {
-            theme::MOSS
+            theme::SUCCESS
         } else {
-            theme::EMBER_HI
+            theme::ACCENT
         };
         painter.add(egui::Shape::convex_polygon(
             vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
             col,
-            Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND }),
+            Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND }),
         ));
         out.push((p, name.to_string(), tq(k.t)));
     }
@@ -285,7 +285,7 @@ pub fn toolbar(app: &mut Rig2d, ui: &mut egui::Ui) {
     }
     let sel = FSEL.with(|s| s.borrow().clone());
     if !sel.is_empty() {
-        ui.label(egui::RichText::new(format!("{} effect keys", sel.len())).color(theme::EMBER_HI));
+        ui.label(egui::RichText::new(format!("{} effect keys", sel.len())).color(theme::ACCENT));
         let first = app
             .cur_anim()
             .and_then(|a| a.params.get(&sel[0].0).and_then(|ks| ks.iter().find(|k| tq(k.t) == sel[0].1)).map(|k| k.e))
@@ -334,14 +334,14 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let names = keyed(app, id);
     let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
     let rect = resp.rect;
-    painter.rect_filled(rect, 0.0, theme::INK1);
+    painter.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
     if names.is_empty() {
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             "No keyed effect parameters: in Animate mode press 'key' next to a slider (or right-click it).",
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
         return;
     }
@@ -353,23 +353,23 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
     let v2y = |n: f32| plot.max.y - n * plot.height();
     let y2n = |y: f32| ((plot.max.y - y) / plot.height()).clamp(0.0, 1.0);
     for g in [0.0, 0.25, 0.5, 0.75, 1.0] {
-        painter.line_segment([pos2(plot.min.x, v2y(g)), pos2(plot.max.x, v2y(g))], Stroke::new(1.0, theme::INK3));
+        painter.line_segment([pos2(plot.min.x, v2y(g)), pos2(plot.max.x, v2y(g))], Stroke::new(1.0, theme::SURFACE_RAISED));
     }
     let mut t = 0.0;
     let st = if len > 8.0 { 1.0 } else { 0.5 };
     while t <= len + 1e-3 {
         let x = t2x(t);
-        painter.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::INK3));
+        painter.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::SURFACE_RAISED));
         painter.text(
             pos2(x + 2.0, plot.max.y + 7.0),
             egui::Align2::LEFT_CENTER,
             format!("{t:.1}"),
             egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
         t += st;
     }
-    let pal = [theme::EMBER_HI, theme::EMBER_HI, theme::MOSS, theme::RUST, theme::BONE, theme::GROUP_8, theme::WARNING, theme::GROUP_6];
+    let pal = [theme::ACCENT, theme::ACCENT, theme::SUCCESS, theme::DANGER, theme::TEXT, theme::GROUP_8, theme::WARNING, theme::GROUP_6];
     let sel = FSEL.with(|s| s.borrow().clone());
     let mut pts: Vec<(Pos2, String, i64)> = vec![];
     for (ci, n) in names.iter().enumerate() {
@@ -397,13 +397,13 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
             painter.circle(
                 p,
                 if on { 5.0 } else { 3.5 },
-                if on { theme::EMBER_HI } else { col },
-                Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND }),
+                if on { theme::ACCENT } else { col },
+                Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND }),
             );
             pts.push((p, n.clone(), tq(k.t)));
         }
     }
-    painter.line_segment([pos2(t2x(app.t), plot.min.y), pos2(t2x(app.t), plot.max.y)], Stroke::new(1.5, theme::EMBER));
+    painter.line_segment([pos2(t2x(app.t), plot.min.y), pos2(t2x(app.t), plot.max.y)], Stroke::new(1.5, theme::ACCENT));
     let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
     let hit = |p: Pos2| {
         pts.iter()

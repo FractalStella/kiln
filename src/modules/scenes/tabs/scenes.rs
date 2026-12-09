@@ -537,10 +537,10 @@ impl Scenes {
         theme::section(ui, "Rig assets");
         let list = rigasset::list();
         if list.is_empty() {
-            ui.label(egui::RichText::new("None yet").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
         }
         for a in list {
-            ui.label(egui::RichText::new(format!("{}  ·  {} clips", a.name, a.clips.len())).small().color(theme::BONE2));
+            ui.label(egui::RichText::new(format!("{}  ·  {} clips", a.name, a.clips.len())).small().color(theme::TEXT_SECONDARY));
         }
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
@@ -549,7 +549,7 @@ impl Scenes {
                 ui.label(
                     egui::RichText::new("Main menu")
                         .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
-                        .color(theme::BONE),
+                        .color(theme::TEXT),
                 );
                 egui::Grid::new("sc_menu").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Game title");
@@ -629,7 +629,7 @@ impl Scenes {
                 let mut picks: Vec<&str> = vec![];
                 let s = &mut self.g.scenes[i];
                 ui.label(
-                    egui::RichText::new("Scene").font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE),
+                    egui::RichText::new("Scene").font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
                 );
                 egui::Grid::new("sc_scene").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Name");
@@ -749,7 +749,7 @@ impl Scenes {
         ui.label(
             egui::RichText::new(format!("Step {}", k + 1))
                 .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
-                .color(theme::BONE),
+                .color(theme::TEXT),
         );
         egui::Grid::new("sc_step").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Clip");
@@ -785,7 +785,7 @@ impl Scenes {
         ui.label(
             egui::RichText::new("Add one to change what is on screen from this step on. You can also drop a picture on the stage.")
                 .small()
-                .color(theme::BONE3),
+                .color(theme::TEXT_MUTED),
         );
         for (what, label, tip, path) in [
             ("step_bg", "Background", "Replaces the scene's background from this step on", &mut st.bg),
@@ -856,15 +856,15 @@ impl Scenes {
                         r,
                         8.0,
                         if on {
-                            theme::EMBER_DIM
+                            theme::ACCENT_FILL
                         } else if resp.hovered() {
-                            theme::INK3
+                            theme::SURFACE_RAISED
                         } else {
-                            theme::INK2
+                            theme::SURFACE
                         },
                     );
                     if on {
-                        p.rect_stroke(r, 8.0, Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
+                        p.rect_stroke(r, 8.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
                     }
                     theme::text_fit(
                         &p,
@@ -872,7 +872,7 @@ impl Scenes {
                         egui::Align2::LEFT_TOP,
                         &format!("{}  {}", k + 1, if st.clip.is_empty() { "—" } else { &st.clip }),
                         egui::FontId::proportional(crate::theme::text::BODY),
-                        theme::BONE,
+                        theme::TEXT,
                         room,
                         false,
                     );
@@ -888,7 +888,7 @@ impl Scenes {
                         egui::Align2::LEFT_TOP,
                         &line,
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::BONE3,
+                        theme::TEXT_MUTED,
                         room,
                         false,
                     );
@@ -903,7 +903,7 @@ impl Scenes {
                             if st.sounds.is_empty() { String::new() } else { format!(" · {} sound", st.sounds.len()) }
                         ),
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::TEAL,
+                        theme::INFO,
                         room,
                         false,
                     );
@@ -991,7 +991,7 @@ impl Scenes {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         crate::wallpaper::exclude(resp.rect);
         let area = resp.rect;
-        painter.rect_filled(area, 0.0, theme::INK0);
+        painter.rect_filled(area, 0.0, theme::BACKGROUND);
         if self.g.scenes.is_empty() && self.sel == Sel::Menu {
             if let Some(b) = theme::empty_state(
                 ui,
@@ -1109,7 +1109,7 @@ impl Scenes {
                             egui::Align2::CENTER_CENTER,
                             format!("Rig asset '{}' not found", s.rig),
                             fnt(28.0),
-                            theme::WARN,
+                            theme::WARNING,
                         );
                     }
                 }
@@ -1328,7 +1328,7 @@ impl Tab for Scenes {
                 ui.label(
                     egui::RichText::new(&self.g.title)
                         .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
-                        .color(theme::BONE),
+                        .color(theme::TEXT),
                 );
                 ui.add_space(8.0);
                 if theme::segmented(
@@ -1382,7 +1382,7 @@ impl Tab for Scenes {
             .frame(theme::card().inner_margin(egui::Margin::same(8)))
             .show(ui, |ui| self.steps_strip(ui, now));
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5)))
+            .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.stage(ui, now));
         if self.hist.changed(&self.g) && !ui.input(|i| i.pointer.any_down()) {
             self.hist.record(&self.g);

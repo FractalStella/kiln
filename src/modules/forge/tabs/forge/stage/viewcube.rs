@@ -50,8 +50,8 @@ fn balls(cam: &Cam3, center: Pos2, radius: f32) -> Vec<Ball> {
 pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Click> {
     let painter: egui::Painter = ui.painter().clone();
     let center: Pos2 = pos2(area.center().x, area.top() + 50.0);
-    painter.circle_filled(center, 46.0, theme::INK0.gamma_multiply(0.72));
-    painter.circle_stroke(center, 46.0, Stroke::new(1.0, theme::INK3));
+    painter.circle_filled(center, 46.0, theme::BACKGROUND.gamma_multiply(0.72));
+    painter.circle_stroke(center, 46.0, Stroke::new(1.0, theme::SURFACE_RAISED));
     let list: Vec<Ball> = balls(cam, center, 32.0);
     for ball in list.iter().filter(|b| b.positive) {
         painter.line_segment([center, ball.at], Stroke::new(1.6, ball.color.gamma_multiply(0.7)));
@@ -62,7 +62,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
         let hit: Rect = Rect::from_center_size(ball.at, vec2(radius * 2.0 + 4.0, radius * 2.0 + 4.0));
         let response: egui::Response = ui.interact(hit, egui::Id::unique(("viewcube", index)), egui::Sense::click());
         let base: Color32 = if ball.positive { ball.color } else { ball.color.gamma_multiply(0.45) };
-        let color: Color32 = if response.hovered() { theme::BONE } else { base };
+        let color: Color32 = if response.hovered() { theme::TEXT } else { base };
         painter.circle_filled(ball.at, radius, color);
         if ball.positive {
             painter.text(
@@ -70,7 +70,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
                 egui::Align2::CENTER_CENTER,
                 ball.letter.to_string(),
                 FontId::proportional(crate::theme::text::SMALL),
-                theme::INK0,
+                theme::BACKGROUND,
             );
         }
         if response.on_hover_text(format!("{} view", axis_name(ball.axis))).clicked() {
@@ -79,15 +79,15 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
     }
     let pill: Rect = Rect::from_center_size(pos2(center.x, center.y + 62.0), vec2(64.0, 20.0));
     let pill_response: egui::Response = ui.interact(pill, egui::Id::unique("viewcube_projection"), egui::Sense::click());
-    let fill: Color32 = if pill_response.hovered() { theme::INK2 } else { theme::INK0.gamma_multiply(0.72) };
+    let fill: Color32 = if pill_response.hovered() { theme::SURFACE } else { theme::BACKGROUND.gamma_multiply(0.72) };
     painter.rect_filled(pill, 10.0, fill);
-    painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+    painter.rect_stroke(pill, 10.0, Stroke::new(1.0, theme::SURFACE_RAISED), egui::StrokeKind::Inside);
     painter.text(
         pill.center(),
         egui::Align2::CENTER_CENTER,
         if ortho { "Ortho" } else { "Persp" },
         FontId::proportional(crate::theme::text::SMALL),
-        theme::BONE2,
+        theme::TEXT_SECONDARY,
     );
     if pill_response.on_hover_text("Switch between perspective and orthographic  5").clicked() {
         clicked = Some(Click::ToggleOrtho);

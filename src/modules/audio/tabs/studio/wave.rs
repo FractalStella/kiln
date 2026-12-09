@@ -1,5 +1,5 @@
 use crate::sfx::Pcm;
-use crate::theme::{BONE, BONE3, EMBER_HI, GOLD, WELL};
+use crate::theme::{ACCENT, DECORATION, SURFACE_SUNKEN, TEXT, TEXT_MUTED};
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Sense, Stroke, pos2, vec2};
 use std::sync::Arc;
 
@@ -88,7 +88,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
     }
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click_and_drag());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 4.0, WELL);
+    p.rect_filled(rect, 4.0, SURFACE_SUNKEN);
     let (v0, span) = (st.v0, st.span);
     let t2x = |t: f32| rect.left() + (t - v0) / span * rect.width();
     let x2t = |x: f32| (v0 + (x - rect.left()) / rect.width() * span).clamp(0.0, total);
@@ -102,7 +102,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
             Align2::LEFT_BOTTOM,
             if step < 1.0 { format!("{t:.2}s") } else { format!("{}:{:02}", (t / 60.0) as u32, t as u32 % 60) },
             FontId::monospace(crate::theme::text::SMALL),
-            BONE3,
+            TEXT_MUTED,
         );
         t += step;
     }
@@ -120,7 +120,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
             Align2::LEFT_TOP,
             &r.name,
             FontId::proportional(crate::theme::text::BODY),
-            if r.sel { BONE } else { r.color },
+            if r.sel { TEXT } else { r.color },
         );
     }
     let (mid, half) = (rect.center().y, rect.height() * 0.45);
@@ -141,21 +141,21 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
     p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 25)));
     if let Some((a, b)) = st.sel_sorted() {
         let rr = Rect::from_x_y_ranges(t2x(a).max(rect.left())..=t2x(b).min(rect.right()), rect.top()..=rect.bottom());
-        p.rect_filled(rr, 0.0, EMBER_HI.gamma_multiply(0.18));
+        p.rect_filled(rr, 0.0, ACCENT.gamma_multiply(0.18));
         for x in [t2x(a), t2x(b)] {
-            p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, EMBER_HI));
+            p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, ACCENT));
         }
         p.text(
             pos2(rr.center().x, rect.top() + 16.0),
             Align2::CENTER_TOP,
             format!("{:.2} s", b - a),
             FontId::monospace(crate::theme::text::SMALL),
-            GOLD,
+            DECORATION,
         );
     }
     let cx = t2x(st.cursor);
     if cx >= rect.left() && cx <= rect.right() {
-        p.line_segment([pos2(cx, rect.top()), pos2(cx, rect.bottom())], Stroke::new(1.0, BONE3));
+        p.line_segment([pos2(cx, rect.top()), pos2(cx, rect.bottom())], Stroke::new(1.0, TEXT_MUTED));
     }
     if let Some(ph) = playhead {
         let x = t2x(ph);

@@ -122,11 +122,11 @@ impl Rig2d {
                 painter.add(Shape::mesh(m));
             }
             let col = if sel {
-                theme::EMBER_HI
+                theme::ACCENT
             } else if is_active {
                 theme::WARNING
             } else {
-                theme::BONE3
+                theme::TEXT_MUTED
             };
             painter.add(Shape::closed_line(c.to_vec(), Stroke::new(if sel || is_active { 2.0 } else { 1.2 }, col)));
             if cam.safe && (is_active || sel) {
@@ -142,7 +142,7 @@ impl Rig2d {
                     egui::Align2::LEFT_TOP,
                     "follows target",
                     egui::FontId::proportional(crate::theme::text::SMALL),
-                    theme::BONE3,
+                    theme::TEXT_MUTED,
                 );
             }
             let sh = cam.shake_at(self.t, None);
@@ -161,7 +161,7 @@ impl Rig2d {
         if let Some(id) = self.tex_id {
             painter.image(id, fr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         }
-        painter.rect_stroke(fr, 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside);
+        painter.rect_stroke(fr, 0.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
         let Some(doc) = &self.doc else { return };
         let Some(cid) = doc.active_camera() else { return };
         let Some(cam) = doc.ext.scene.cameras.get(&cid) else { return };
@@ -173,7 +173,7 @@ impl Rig2d {
             egui::Align2::LEFT_TOP,
             format!("Camera view  {}  {}x{}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h),
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::EMBER_HI,
+            theme::ACCENT,
         );
         let _ = ui;
     }
@@ -409,7 +409,7 @@ impl Rig2d {
             return;
         }
         ui.set_min_width(300.0);
-        ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {

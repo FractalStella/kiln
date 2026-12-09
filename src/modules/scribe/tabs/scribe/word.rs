@@ -155,24 +155,26 @@ impl Proofing {
             }
         }
         if self.loading.is_some() {
-            ui.label(RichText::new("Loading the dictionary…").color(theme::BONE3));
+            ui.label(RichText::new("Loading the dictionary…").color(theme::TEXT_MUTED));
         } else if self.dictionary.is_empty() {
             ui.add(
-                egui::Label::new(RichText::new("For spelling, add a dictionary or install hunspell-en_us.").small().color(theme::BONE2))
-                    .wrap(),
+                egui::Label::new(
+                    RichText::new("For spelling, add a dictionary or install hunspell-en_us.").small().color(theme::TEXT_SECONDARY),
+                )
+                .wrap(),
             );
         } else {
-            ui.label(RichText::new(format!("Spelling and grammar · {} words", self.dictionary.len())).small().color(theme::BONE3));
+            ui.label(RichText::new(format!("Spelling and grammar · {} words", self.dictionary.len())).small().color(theme::TEXT_MUTED));
         }
         if !self.problem.is_empty() {
             ui.colored_label(theme::DANGER, &self.problem);
         }
         ui.separator();
         if self.issues.is_empty() {
-            ui.label(RichText::new("Nothing to fix").color(theme::MOSS));
+            ui.label(RichText::new("Nothing to fix").color(theme::SUCCESS));
             return;
         }
-        ui.label(RichText::new(format!("{} to look at", self.issues.len())).color(theme::BONE));
+        ui.label(RichText::new(format!("{} to look at", self.issues.len())).color(theme::TEXT));
         let mut fix: Option<(proof::Issue, String)> = None;
         let mut skip = None;
         let mut learn = None;
@@ -189,7 +191,7 @@ impl Proofing {
                 ui.push_id(k, |ui| {
                     theme::card().show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(egui::Label::new(RichText::new(&i.message).small().color(theme::BONE2)).wrap());
+                        ui.add(egui::Label::new(RichText::new(&i.message).small().color(theme::TEXT_SECONDARY)).wrap());
                         if ui
                             .add(egui::Button::new(format!("…{before}[{bad}]{after}…")).wrap().frame_when_inactive(false))
                             .on_hover_text("Show it on the page")
@@ -200,7 +202,7 @@ impl Proofing {
                         ui.horizontal_wrapped(|ui| {
                             for f in &i.fixes {
                                 let shown = if f.trim().is_empty() { "one space".to_string() } else { f.clone() };
-                                if crate::theme::btn_any(ui, RichText::new(shown).color(theme::EMBER_HI))
+                                if crate::theme::btn_any(ui, RichText::new(shown).color(theme::ACCENT))
                                     .on_hover_text("Change it to this")
                                     .clicked()
                                 {
@@ -265,14 +267,14 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
             theme::section(ui, "On this computer");
             match faces::all(ui.ctx()) {
                 None => {
-                    ui.label(RichText::new("Looking for fonts…").color(theme::BONE3));
+                    ui.label(RichText::new("Looking for fonts…").color(theme::TEXT_MUTED));
                 }
                 Some(list) => {
                     ui.add(egui::TextEdit::singleline(filter).hint_text("Search fonts").desired_width(f32::INFINITY));
                     let want = filter.to_lowercase();
                     let names: Vec<&String> = list.keys().filter(|n| n.to_lowercase().contains(&want)).collect();
                     if names.is_empty() {
-                        ui.label(RichText::new("No font with that name").color(theme::BONE3));
+                        ui.label(RichText::new("No font with that name").color(theme::TEXT_MUTED));
                     }
                     egui::ScrollArea::vertical().id_salt("scribe_faces").max_height(260.0).min_scrolled_height(260.0).show_rows(
                         ui,
@@ -307,7 +309,7 @@ pub(super) fn font_menu(ui: &mut egui::Ui, ed: &mut Editor, st: &Style, filter: 
 pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 0.0, theme::INK1);
+    p.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
     let Some(page) = ed.flow.as_ref().and_then(|f| f.pages.first().copied()) else { return };
     let (width_pt, _) = ed.doc.page.size();
     if width_pt <= 0.0 {
@@ -317,8 +319,8 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
     let cm = 28.3465 * k;
     let margins = ed.doc.page.margins;
     let (left, right) = (page.left() + margins[3] * k, page.right() - margins[1] * k);
-    p.rect_filled(Rect::from_min_max(pos2(page.left(), rect.top() + 3.0), pos2(page.right(), rect.bottom() - 3.0)), 2.0, theme::INK0);
-    p.rect_filled(Rect::from_min_max(pos2(left, rect.top() + 3.0), pos2(right, rect.bottom() - 3.0)), 0.0, theme::INK2);
+    p.rect_filled(Rect::from_min_max(pos2(page.left(), rect.top() + 3.0), pos2(page.right(), rect.bottom() - 3.0)), 2.0, theme::BACKGROUND);
+    p.rect_filled(Rect::from_min_max(pos2(left, rect.top() + 3.0), pos2(right, rect.bottom() - 3.0)), 0.0, theme::SURFACE);
     let halves = (page.width() / cm * 2.0) as i32;
     for h in 0..=halves {
         let x = left + (h as f32 - ((left - page.left()) / cm * 2.0).floor()) * cm * 0.5;
@@ -332,10 +334,10 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
                 egui::Align2::CENTER_CENTER,
                 format!("{:.0}", from_margin.round().abs()),
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
         } else {
-            p.line_segment([pos2(x, rect.center().y - 2.0), pos2(x, rect.center().y + 2.0)], Stroke::new(1.0, theme::BONE3));
+            p.line_segment([pos2(x, rect.center().y - 2.0), pos2(x, rect.center().y + 2.0)], Stroke::new(1.0, theme::TEXT_MUTED));
         }
     }
     for (side, x) in [(3usize, left), (1, right)] {
@@ -351,7 +353,7 @@ pub(super) fn ruler(ui: &mut egui::Ui, ed: &mut Editor) {
         }
         p.add(egui::Shape::convex_polygon(
             vec![pos2(x - 5.0, rect.top() + 2.0), pos2(x + 5.0, rect.top() + 2.0), pos2(x, rect.top() + 10.0)],
-            if resp.hovered() || resp.dragged() { theme::EMBER_HI } else { theme::BONE2 },
+            if resp.hovered() || resp.dragged() { theme::ACCENT } else { theme::TEXT_SECONDARY },
             Stroke::NONE,
         ));
         if resp.dragged() {
@@ -556,7 +558,7 @@ impl Scribe {
             ui,
             "scribe_status",
             |ui| {
-                ui.label(RichText::new(format!("Page {here} of {pages}")).color(theme::BONE2));
+                ui.label(RichText::new(format!("Page {here} of {pages}")).color(theme::TEXT_SECONDARY));
                 let selected = if self.ed.has_sel() {
                     let (a, b) = self.ed.sel();
                     Some(self.ed.doc.plain(a, b).split_whitespace().count())
@@ -568,7 +570,7 @@ impl Scribe {
                         Some(n) => format!("{n} of {words} words selected"),
                         None => format!("{words} words"),
                     })
-                    .color(theme::BONE2),
+                    .color(theme::TEXT_SECONDARY),
                 )
                 .on_hover_text(format!("{chars} characters"));
                 if ui

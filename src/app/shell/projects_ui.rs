@@ -338,7 +338,7 @@ impl Shell {
             let field = ui.add(egui::TextEdit::singleline(&mut name).id(egui::Id::unique("rename_file_name")).desired_width(f32::INFINITY));
             theme::autofocus(&field);
             if !error.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARN)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(&error).color(theme::WARNING)).wrap());
             }
             ui.horizontal(|ui| {
                 if ui.add(crate::theme::main_button("Rename")).clicked() || theme::enter_ctx(ui.ctx()) {
@@ -432,8 +432,8 @@ impl Shell {
                 ("A scene that plays it", format!("res://{sample}")),
             ] {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(egui::RichText::new(what).color(theme::BONE2));
-                    ui.label(egui::RichText::new(at).monospace().color(theme::EMBER_HI));
+                    ui.label(egui::RichText::new(what).color(theme::TEXT_SECONDARY));
+                    ui.label(egui::RichText::new(at).monospace().color(theme::ACCENT));
                 });
             }
             ui.add_space(6.0);
@@ -730,15 +730,15 @@ impl Shell {
             theme::autofocus(&field);
             if !url.is_empty() && problem.is_none() {
                 ui.add(
-                    egui::Label::new(egui::RichText::new(format!("Downloads into {}", target.display())).small().color(theme::BONE3))
+                    egui::Label::new(egui::RichText::new(format!("Downloads into {}", target.display())).small().color(theme::TEXT_MUTED))
                         .wrap(),
                 );
             }
             if let Some(p) = &problem {
-                ui.add(egui::Label::new(egui::RichText::new(p).color(theme::WARN)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(p).color(theme::WARNING)).wrap());
             }
             if !form.error.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(&form.error).color(theme::WARN)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(&form.error).color(theme::WARNING)).wrap());
             }
             if busy {
                 ui.horizontal(|ui| {
@@ -899,7 +899,7 @@ impl Shell {
                 theme::window_heat(ui);
                 ui.set_width(440.0);
                 ui.heading("New project");
-                ui.label(egui::RichText::new("One folder for a game and all its files.").color(theme::BONE2));
+                ui.label(egui::RichText::new("One folder for a game and all its files.").color(theme::TEXT_SECONDARY));
                 ui.add_space(6.0);
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut name)
@@ -917,7 +917,9 @@ impl Shell {
                     }
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(parent.join(workspace::safe_name(&name)).display().to_string()).small().color(theme::BONE3),
+                            egui::RichText::new(parent.join(workspace::safe_name(&name)).display().to_string())
+                                .small()
+                                .color(theme::TEXT_MUTED),
                         )
                         .truncate(),
                     );
@@ -965,21 +967,21 @@ impl Shell {
                 ui.set_width(460.0); ui.heading("Project settings");
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
-                    ui.label("Colour"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if about.colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::BONE)); } if resp.clicked() { about.colour = c; } } }); ui.end_row();
+                    ui.label("Colour"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if about.colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT)); } if resp.clicked() { about.colour = c; } } }); ui.end_row();
                     ui.label("Jam"); ui.add(egui::TextEdit::singleline(&mut about.jam).hint_text("itch.io jam link, if this is a jam game").desired_width(320.0)); ui.end_row();
                     ui.label("Notes"); ui.add(egui::TextEdit::multiline(&mut about.notes).desired_rows(3).desired_width(320.0)); ui.end_row();
                     ui.label("Pinned"); ui.checkbox(&mut pinned, ""); ui.end_row();
                     ui.label("Game files"); ui.vertical(|ui| {
                         let mut auto = !about.no_auto_export; if ui.checkbox(&mut auto, "Update the game's assets when I save in Kiln").on_hover_text("Needs a Forge game in the project").changed() { about.no_auto_export = !auto; }
                         crate::theme::enabled_group(ui, auto, "Turn on updating the game's assets first", |ui| {
-                            ui.add_space(4.0); ui.label(egui::RichText::new("Git").small().color(theme::BONE3));
+                            ui.add_space(4.0); ui.label(egui::RichText::new("Git").small().color(theme::TEXT_MUTED));
                             ui.radio_value(&mut about.commit_exports, false, "Make them again on each computer").on_hover_text("Git skips the files Kiln makes. Their Godot IDs and import settings are saved in kiln/godot_ids.json, which stays in Git. Kiln rebuilds the files after a pull");
                             ui.radio_value(&mut about.commit_exports, true, "Put them in Git too").on_hover_text("Safest when someone builds or edits the game without Kiln");
                         });
                     }); ui.end_row();
                 });
                 egui::CollapsingHeader::new("Folders: where each kind of file is saved").id_salt("project_folders").show(ui, |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::BONE3)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new("Empty uses the folder shown. Saved files are not moved.").small().color(theme::TEXT_MUTED)).wrap());
                     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 460.0).clamp(140.0, 360.0)).show(ui, |ui| {
                         egui::Grid::new("project_folder_grid").num_columns(2).spacing(egui::vec2(10.0, 4.0)).show(ui, |ui| {
                             for k in &crate::ui::files::layout::KINDS {
@@ -987,7 +989,7 @@ impl Shell {
                                 let mut value = about.folders.get(k.key).cloned().unwrap_or_default();
                                 let usable = value.trim().is_empty() || crate::ui::files::place::inside(&folder, value.trim().trim_matches('/')).is_ok();
                                 let field = egui::TextEdit::singleline(&mut value).id(egui::Id::unique(("project_folder", k.key))).hint_text(crate::ui::files::layout::default_folder(&folder, k.key)).desired_width(250.0);
-                                let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
+                                let field = ui.add(if usable { field } else { field.text_color(theme::WARNING) });
                                 if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                                 if value.trim().is_empty() { about.folders.remove(k.key); } else { about.folders.insert(k.key.to_string(), value); }
                                 ui.end_row();
@@ -996,14 +998,14 @@ impl Shell {
                     });
                     if !about.folders.is_empty() && crate::theme::btn(ui, "Use the usual folders again").clicked() { about.folders.clear(); }
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new("Your own kinds").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("Your own kinds").small().color(theme::TEXT_MUTED));
                     let mut drop_kind = None;
                     for (i, (name, at)) in about.own_kinds.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
                             ui.add(egui::TextEdit::singleline(name).id(egui::Id::unique(("own_kind_name", i))).hint_text("Name").desired_width(120.0));
                             let usable = at.trim().is_empty() || crate::ui::files::place::inside(&folder, at.trim().trim_matches('/')).is_ok();
                             let field = egui::TextEdit::singleline(at).id(egui::Id::unique(("own_kind_folder", i))).hint_text("folder in the project").desired_width(220.0);
-                            let field = ui.add(if usable { field } else { field.text_color(theme::WARN) });
+                            let field = ui.add(if usable { field } else { field.text_color(theme::WARNING) });
                             if !usable { field.on_hover_text("This has to be a folder inside the project. It is ignored until then"); }
                             if crate::theme::btn(ui, "×").on_hover_text("Remove this kind. Its files are not touched").clicked() { drop_kind = Some(i); }
                         });
@@ -1011,13 +1013,13 @@ impl Shell {
                     if let Some(i) = drop_kind { about.own_kinds.remove(i); }
                     if crate::theme::btn(ui, "Add a kind").on_hover_text("It shows as a choice when you save into the project").clicked() { about.own_kinds.push(Default::default()); }
                 });
-                ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::BONE3)).truncate());
+                ui.add(egui::Label::new(egui::RichText::new(folder.display().to_string()).small().color(theme::TEXT_MUTED)).truncate());
                 ui.add_space(8.0);
                 ui.horizontal(|ui| { if ui.add(crate::theme::main_button("Done")).clicked() { close = true; }
                     if !self.projects_ui.confirm_off && crate::theme::btn_any(ui, egui::RichText::new("Take off the list…").color(theme::DANGER)).on_hover_text("You are asked first. The folder and its files are not touched").clicked() { self.projects_ui.confirm_off = true; } });
                 if self.projects_ui.confirm_off {
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new("Take this project off the list? Its folder and files stay on your computer.").color(theme::WARN));
+                    ui.label(egui::RichText::new("Take this project off the list? Its folder and files stay on your computer.").color(theme::WARNING));
                     ui.horizontal(|ui| {
                         if crate::theme::btn_any(ui, egui::RichText::new("Yes, take it off").color(theme::DANGER)).clicked() { forget = true; }
                         if crate::theme::btn(ui, "Keep it").clicked() { self.projects_ui.confirm_off = false; }

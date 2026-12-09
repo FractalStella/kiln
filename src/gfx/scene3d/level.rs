@@ -240,7 +240,7 @@ impl BuildTab {
             painter.rect_filled(
                 Rect::from_center_size(*at, egui::vec2(if on { 12.0 } else { 9.0 }, if on { 12.0 } else { 9.0 })),
                 2.0,
-                if on { crate::theme::EMBER_HI } else { col },
+                if on { crate::theme::ACCENT } else { col },
             );
         }
         if let Some(d) = self.bdrag.clone() {

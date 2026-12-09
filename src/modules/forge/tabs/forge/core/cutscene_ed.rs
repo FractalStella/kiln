@@ -323,7 +323,7 @@ impl CutsceneEditor {
         let width = ui.available_width().max(300.0);
         let (rect, response) = ui.allocate_exact_size(vec2(width, head + row * tracks.len().max(1) as f32 + 6.0), Sense::click_and_drag());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6.0, theme::INK2);
+        painter.rect_filled(rect, 6.0, theme::SURFACE);
         let lane = Rect::from_min_max(pos2(rect.left() + label_w, rect.top()), rect.right_bottom());
         let length = self.length();
         let x_of = |t: f64| lane.left() + 8.0 + ((t / length) as f32).clamp(0.0, 1.0) * (lane.width() - 16.0);
@@ -338,13 +338,13 @@ impl CutsceneEditor {
         let mut s = 0.0;
         while s <= length + 1e-6 {
             let x = x_of(s);
-            painter.line_segment([pos2(x, rect.top() + 2.0), pos2(x, rect.top() + 8.0)], Stroke::new(1.0, theme::BONE3));
+            painter.line_segment([pos2(x, rect.top() + 2.0), pos2(x, rect.top() + 8.0)], Stroke::new(1.0, theme::TEXT_MUTED));
             painter.text(
                 pos2(x + 2.0, rect.top() + 12.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{s:.0}"),
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
             s += step;
         }
@@ -356,7 +356,7 @@ impl CutsceneEditor {
             let lit = self.track_sel == Some(ti);
             let label_rect = Rect::from_min_size(pos2(rect.left(), y), vec2(label_w, row));
             if lit {
-                painter.rect_filled(Rect::from_min_max(pos2(rect.left(), y), pos2(rect.right(), y + row)), 0.0, theme::INK3);
+                painter.rect_filled(Rect::from_min_max(pos2(rect.left(), y), pos2(rect.right(), y + row)), 0.0, theme::SURFACE_RAISED);
             }
             let name = match kind {
                 "property" => format!("{} · {}", track["node"].as_str().unwrap_or("?"), track["prop"].as_str().unwrap_or("?")),
@@ -398,7 +398,7 @@ impl CutsceneEditor {
             }
         }
         let ph = x_of(self.playhead);
-        painter.line_segment([pos2(ph, rect.top()), pos2(ph, rect.bottom())], Stroke::new(1.6, theme::EMBER));
+        painter.line_segment([pos2(ph, rect.top()), pos2(ph, rect.bottom())], Stroke::new(1.6, theme::ACCENT));
         if response.drag_started() {
             self.drag = hit_key;
             if let Some(k) = hit_key {
@@ -457,7 +457,7 @@ impl CutsceneEditor {
                 }
             }
             if let Some(line) = line_at(&self.data, self.playhead) {
-                ui.label(RichText::new(line).italics().color(theme::BONE));
+                ui.label(RichText::new(line).italics().color(theme::TEXT));
             }
         });
     }

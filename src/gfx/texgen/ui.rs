@@ -10,7 +10,6 @@ use egui::{Color32, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
-pub const ACCENT: Color32 = crate::theme::ACCENT;
 pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
 pub fn size_fits(dev: &wgpu::Device, s: u32) -> bool {
     let l = dev.limits();
@@ -237,7 +236,7 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
     let vis = ui.style().visuals.clone();
     if selected {
-        ui.painter().rect_filled(rect, 3.0, crate::theme::INK3);
+        ui.painter().rect_filled(rect, 3.0, crate::theme::SURFACE_RAISED);
     } else if resp.hovered() {
         ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill);
     }
@@ -332,7 +331,7 @@ impl Preview {
             let c = o.reps as f32 / 2.0 - 0.5;
             let _ = c;
         }
-        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
         resp
     }
     #[cfg(test)]

@@ -885,7 +885,7 @@ impl Tab for Particles {
                         if self.fx.emitters.len() == 1 { "" } else { "s" }
                     ))
                     .size(crate::theme::text::BODY)
-                    .color(theme::BONE3),
+                    .color(theme::TEXT_MUTED),
                 );
             },
             |ui| {
@@ -920,7 +920,7 @@ impl Tab for Particles {
                 ui.horizontal(|ui| {
                     ui.label("Frames");
                     ui.add(theme::drag_value(&mut self.frames).range(4..=64));
-                    ui.label(egui::RichText::new(format!("over {:.2} s", self.fx.duration)).color(theme::BONE3));
+                    ui.label(egui::RichText::new(format!("over {:.2} s", self.fx.duration)).color(theme::TEXT_MUTED));
                 });
                 if crate::theme::btn(ui, "Sprite sheet PNG…").on_hover_text("Every frame of one loop in a grid, 256 px each").clicked() {
                     self.todo.push("sheet");
@@ -939,7 +939,10 @@ impl Tab for Particles {
                 theme::fixed_panel(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new("EMITTERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3),
+                            egui::RichText::new("EMITTERS")
+                                .size(crate::theme::text::SMALL)
+                                .extra_letter_spacing(1.4)
+                                .color(theme::TEXT_MUTED),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if theme::tool_button(
@@ -966,9 +969,9 @@ impl Tab for Particles {
                                 .add_sized(
                                     [22.0, 26.0],
                                     egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
-                                        theme::EMBER_HI
+                                        theme::ACCENT
                                     } else {
-                                        theme::BONE3
+                                        theme::TEXT_MUTED
                                     }))
                                     .wrap_mode(egui::TextWrapMode::Extend)
                                     .frame(false)
@@ -982,13 +985,17 @@ impl Tab for Particles {
                             let e = &self.fx.emitters[i];
                             let mut label = egui::text::LayoutJob::default();
                             let f = egui::FontId::proportional(crate::theme::text::BODY);
-                            label.append(&e.name, 0.0, egui::TextFormat::simple(f.clone(), if on { theme::BONE } else { theme::BONE3 }));
+                            label.append(
+                                &e.name,
+                                0.0,
+                                egui::TextFormat::simple(f.clone(), if on { theme::TEXT } else { theme::TEXT_MUTED }),
+                            );
                             label.append(
                                 LOOKS[(e.look as usize).min(5)],
                                 8.0,
                                 egui::TextFormat::simple(
                                     egui::FontId::proportional(crate::theme::text::BODY),
-                                    if i == self.cur { theme::BONE2 } else { theme::BONE3 },
+                                    if i == self.cur { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED },
                                 ),
                             );
                             let r = ui
@@ -1095,7 +1102,7 @@ impl Tab for Particles {
                                 p.rect_stroke(
                                     img,
                                     4.0,
-                                    egui::Stroke::new(1.0, if r.hovered() { theme::EMBER } else { theme::LINE }),
+                                    egui::Stroke::new(1.0, if r.hovered() { theme::ACCENT } else { theme::BORDER }),
                                     egui::StrokeKind::Inside,
                                 );
                                 p.text(
@@ -1103,7 +1110,7 @@ impl Tab for Particles {
                                     egui::Align2::LEFT_CENTER,
                                     *name,
                                     egui::FontId::proportional(crate::theme::text::BODY),
-                                    if r.hovered() { theme::BONE } else { theme::BONE2 },
+                                    if r.hovered() { theme::TEXT } else { theme::TEXT_SECONDARY },
                                 );
                                 if r.clicked() {
                                     pick = Some((i, false));
@@ -1150,7 +1157,7 @@ impl Tab for Particles {
                         let mut marks: Vec<Rect> = vec![];
                         fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) {
                             ui.horizontal(|ui| {
-                                ui.add_sized([74.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2)));
+                                ui.add_sized([74.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
                                 f(ui);
                             });
                         }
@@ -1258,7 +1265,9 @@ impl Tab for Particles {
                             }
                         });
                         ui.label(
-                            egui::RichText::new("Start, middle and end of life; alpha fades it in and out").small().color(theme::BONE3),
+                            egui::RichText::new("Start, middle and end of life; alpha fades it in and out")
+                                .small()
+                                .color(theme::TEXT_MUTED),
                         );
                         if pick {
                             self.todo.push("picture");
@@ -1277,7 +1286,7 @@ impl Tab for Particles {
                             ui.painter().rect_stroke(
                                 r.expand2(vec2(4.0, 2.0)),
                                 4.0,
-                                egui::Stroke::new(2.0, theme::EMBER_HI),
+                                egui::Stroke::new(2.0, theme::ACCENT),
                                 egui::StrokeKind::Outside,
                             );
                         }
@@ -1309,9 +1318,9 @@ impl Tab for Particles {
                     {
                         self.todo.push("restart");
                     }
-                    ui.label(egui::RichText::new("Speed").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Speed").color(theme::TEXT_MUTED));
                     ui.add(theme::slider(&mut self.speed, 0.1..=2.0).show_value(false)).on_hover_text("Preview speed only");
-                    ui.label(egui::RichText::new("Loop").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Loop").color(theme::TEXT_MUTED));
                     ui.add(theme::drag_value(&mut self.fx.duration).range(0.1..=20.0).speed(0.02).suffix(" s"))
                         .on_hover_text("Length of one cycle: bursts fire each loop, exports render one loop");
                     ui.add_space(8.0);
@@ -1334,7 +1343,7 @@ impl Tab for Particles {
                         self.view.zoom = 1.0;
                         self.view.pan = egui::Vec2::ZERO;
                     }
-                    ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::BONE3));
+                    ui.label(egui::RichText::new(format!("{} particles", self.sim.ps.len())).color(theme::TEXT_MUTED));
                 },
             );
         });
@@ -1359,8 +1368,8 @@ impl Tab for Particles {
                 }
                 let org = base + self.view.pan;
                 let z = self.view.zoom;
-                p.line_segment([org - vec2(8.0, 0.0), org + vec2(8.0, 0.0)], egui::Stroke::new(1.0, theme::LINE));
-                p.line_segment([org - vec2(0.0, 8.0), org + vec2(0.0, 8.0)], egui::Stroke::new(1.0, theme::LINE));
+                p.line_segment([org - vec2(8.0, 0.0), org + vec2(8.0, 0.0)], egui::Stroke::new(1.0, theme::BORDER));
+                p.line_segment([org - vec2(0.0, 8.0), org + vec2(0.0, 8.0)], egui::Stroke::new(1.0, theme::BORDER));
                 let mut meshes: HashMap<u8, egui::Mesh> = HashMap::new();
                 let tids: Vec<egui::TextureId> =
                     (0..6u8).map(|l| self.tex(&ctx, if l == 5 && self.custom.is_none() { 1 } else { l })).collect();
@@ -1417,12 +1426,12 @@ impl Tab for Particles {
                     ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
                         theme::card().show(ui, |ui| {
                             ui.set_width(card.width() - 24.0);
-                            ui.label(egui::RichText::new(format!("Step {} of 5 · {title}", step + 1)).strong().color(theme::EMBER_HI));
-                            ui.add(egui::Label::new(egui::RichText::new(text).color(theme::BONE2)).wrap());
+                            ui.label(egui::RichText::new(format!("Step {} of 5 · {title}", step + 1)).strong().color(theme::ACCENT));
+                            ui.add(egui::Label::new(egui::RichText::new(text).color(theme::TEXT_SECONDARY)).wrap());
                             ui.label(
                                 egui::RichText::new("Change the settings outlined on the right and watch the preview")
                                     .small()
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             );
                             ui.horizontal(|ui| {
                                 if ui

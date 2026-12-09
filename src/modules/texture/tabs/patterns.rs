@@ -1807,7 +1807,7 @@ impl PatternsTab {
         if s.starts_with("kal") || s.starts_with("p4") {
             painter.circle_stroke(home.center(), 3.0, g);
         }
-        painter.rect_stroke(home, 0.0, egui::Stroke::new(1.5, ui::ACCENT.gamma_multiply(0.8)), egui::StrokeKind::Outside);
+        painter.rect_stroke(home, 0.0, egui::Stroke::new(1.5, crate::theme::ACCENT.gamma_multiply(0.8)), egui::StrokeKind::Outside);
         if d.show_out {
             let k = d.bake_k();
             let out = Rect::from_min_size(origin, vec2((k * n) as f32 * z, (k * n) as f32 * z));
@@ -1839,7 +1839,7 @@ impl PatternsTab {
                 }
                 let (a, b) = (pos2(origin.x + sp.0 * z, origin.y + sp.1 * z), pos2(origin.x + f.0 * z, origin.y + f.1 * z));
                 painter.line_segment([a, b], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 120)));
-                painter.circle_filled(a, 3.0, ui::ACCENT);
+                painter.circle_filled(a, 3.0, crate::theme::ACCENT);
                 Some((sp.0.floor() as i32, sp.1.floor() as i32))
             } else {
                 hover
@@ -2208,7 +2208,7 @@ impl PatternsTab {
             view_bar(
                 ui,
                 |ui| {
-                    ui.label(egui::RichText::new("Repeat").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Repeat").color(theme::TEXT_MUTED));
                     egui::ComboBox::from_id_salt("pg_tiles").width(56.0).selected_text(format!("{0}×{0}", self.g.tiles)).show_ui(
                         ui,
                         |ui| {
@@ -2227,7 +2227,7 @@ impl PatternsTab {
                         })
                         .response
                         .on_hover_text("How the tiles sit next to each other in the preview");
-                    ui.label(egui::RichText::new("Turn").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Turn").color(theme::TEXT_MUTED));
                     ui.add(theme::drag_value(&mut self.g.rot).range(0.0..=359.0).max_decimals(0).suffix("°"))
                         .on_hover_text("Turn the preview");
                     toggle(ui, &mut self.cube_on, "3D cube", "Show it on a cube (drag to turn)");

@@ -600,7 +600,7 @@ pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
         return None;
     }
     let mut run = None;
-    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(crate::theme::WARN));
+    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(crate::theme::WARNING));
     ui.horizontal(|ui| {
         if crate::theme::small(ui, "Bake to sprite sheet").clicked() {
             run = Some(1);

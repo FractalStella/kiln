@@ -31,7 +31,7 @@ pub(super) struct Stop {
 pub(super) type Section<'a> = (String, String, Vec<(String, Vec<&'a PropItem>)>);
 
 pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
-    let mut out = vec![Stop { which: Which::Main, key: "main".into(), glyph: Glyph::Scene, colour: theme::BONE }];
+    let mut out = vec![Stop { which: Which::Main, key: "main".into(), glyph: Glyph::Scene, colour: theme::TEXT }];
     for (index, section) in sections.iter().enumerate() {
         if section.2.iter().all(|g| g.1.is_empty()) {
             continue;
@@ -48,7 +48,7 @@ pub(super) fn stops(sections: &[Section]) -> Vec<Stop> {
             colour: kinds::family_color(kinds::family(&section.1)),
         });
     }
-    out.push(Stop { which: Which::Script, key: "script".into(), glyph: Glyph::Script, colour: theme::GOLD });
+    out.push(Stop { which: Which::Script, key: "script".into(), glyph: Glyph::Script, colour: theme::DECORATION });
     out
 }
 
@@ -235,7 +235,7 @@ impl Engine {
         let go: Option<String> = None;
         let _ = page;
         let full = ui.available_rect_before_wrap();
-        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::LINE));
+        ui.painter().hline(full.x_range(), full.top() + 0.5, Stroke::new(1.0, theme::BORDER));
         let rest = full;
         ui.allocate_rect(full, Sense::hover());
         ui.scope_builder(egui::UiBuilder::new().max_rect(rest).id_salt("insp_page"), |ui| {
@@ -256,20 +256,20 @@ impl Engine {
                                 egui::Id::unique(("band_filter", salt, title)),
                                 title,
                                 stop.map_or(Glyph::Generic, |s| s.glyph),
-                                stop.map_or(theme::BONE2, |s| s.colour),
+                                stop.map_or(theme::TEXT_SECONDARY, |s| s.colour),
                             );
                             self.class_page(ui, section, salt, want, pk, acts, true);
                         }
                         if !any {
                             ui.add_space(10.0);
-                            ui.label(RichText::new("No property has that name").color(theme::BONE3));
+                            ui.label(RichText::new("No property has that name").color(theme::TEXT_MUTED));
                         }
                         return;
                     }
                     for stop in stops {
                         match stop.which {
                             Which::Main => {
-                                if !class_band(ui, egui::Id::unique(("band", salt, "main")), "General", stop.glyph, theme::EMBER_HI) {
+                                if !class_band(ui, egui::Id::unique(("band", salt, "main")), "General", stop.glyph, theme::ACCENT) {
                                     continue;
                                 }
                                 self.special_cards(ui, acts);
@@ -325,12 +325,12 @@ fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour
     ui.add_space(6.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, if resp.hovered() { theme::INK2 } else { theme::INK3 });
+    painter.rect_filled(rect, 3.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_RAISED });
     let font = FontId::new(crate::theme::text::BODY, theme::semibold());
-    let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), theme::BONE).size().x;
+    let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), theme::TEXT).size().x;
     let start = rect.center().x - (text_w + 22.0) * 0.5;
     kind_glyphs::paint(painter, pos2(start + 8.0, rect.center().y), glyph, colour);
-    painter.text(pos2(start + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font, theme::BONE);
+    painter.text(pos2(start + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font, theme::TEXT);
     let c = pos2(rect.left() + 12.0, rect.center().y);
     let caret = if open {
         vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
@@ -352,25 +352,25 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
     let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(open_by_default);
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::INK2 } else { theme::INK1 });
+    painter.rect_filled(rect, 2.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_SUNKEN });
     painter.text(
         rect.left_center() + vec2(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
         if open { "▾" } else { "▸" },
         FontId::proportional(crate::theme::text::SMALL),
-        theme::BONE3,
+        theme::TEXT_MUTED,
     );
     painter.rect_filled(
         egui::Rect::from_min_size(rect.left_top(), vec2(2.0, rect.height())),
         1.0,
-        if open { theme::EMBER_DIM } else { theme::INK3 },
+        if open { theme::ACCENT_FILL } else { theme::SURFACE_RAISED },
     );
     painter.text(
         rect.left_center() + vec2(22.0, 0.0),
         egui::Align2::LEFT_CENTER,
         name,
         FontId::new(crate::theme::text::BODY, theme::semibold()),
-        theme::BONE,
+        theme::TEXT,
     );
     if resp.clicked() {
         ui.data_mut(|d| d.insert_temp(id, !open));

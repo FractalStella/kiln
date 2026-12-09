@@ -407,7 +407,7 @@ impl GenerateTab {
 }
 
 pub(super) fn stage_frame() -> egui::Frame {
-    egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6))
+    egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(12, 6))
 }
 pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
     ui.add(
@@ -421,9 +421,9 @@ pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
 pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
     let Some(l) = linked else { return };
     ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(crate::theme::text::BODY).color(if live {
-        theme::MOSS
+        theme::SUCCESS
     } else {
-        theme::BONE3
+        theme::TEXT_MUTED
     }))
     .on_hover_text(if live {
         "Changes update this project texture when you let go of a slider"
@@ -433,7 +433,7 @@ pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
 }
 pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) {
     ui.add_space(2.0);
-    ui.label(egui::RichText::new(t).size(crate::theme::text::HEADING).color(theme::BONE).family(theme::semibold()));
+    ui.label(egui::RichText::new(t).size(crate::theme::text::HEADING).color(theme::TEXT).family(theme::semibold()));
 }
 pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
     let r = ui.add(egui::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip);
@@ -452,7 +452,7 @@ pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info
             left(ui);
         },
         |ui| {
-            ui.label(egui::RichText::new(info).size(crate::theme::text::BODY).color(theme::BONE3));
+            ui.label(egui::RichText::new(info).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
         },
     );
     ui.add_space(4.0);
@@ -581,7 +581,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
             if crate::theme::btn(ui, "Restart").clicked() {
                 a.t = 0.0;
             }
-            ui.label(egui::RichText::new(format!("{:.1} s", a.t)).color(theme::BONE3));
+            ui.label(egui::RichText::new(format!("{:.1} s", a.t)).color(theme::TEXT_MUTED));
         });
         if a.target.is_none() {
             ui::hint(ui, "Attached to the texture when you add it to the project (Export).");

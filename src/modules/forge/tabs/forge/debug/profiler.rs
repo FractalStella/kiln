@@ -234,7 +234,7 @@ impl Prof {
 fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
-    painter.rect_filled(rect, 8.0, theme::INK1);
+    painter.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
     painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::GROUP_8, 16)), egui::StrokeKind::Inside);
     painter.line_segment(
         [rect.left_top() + vec2(8.0, 0.5), rect.right_top() + vec2(-8.0, 0.5)],
@@ -246,7 +246,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
     );
     let top: f32 = nice_top(values);
     let plot: Rect = Rect::from_min_max(rect.min + vec2(8.0, 26.0), rect.max - vec2(8.0, 22.0));
-    painter.rect_filled(plot, 4.0, theme::INK0);
+    painter.rect_filled(plot, 4.0, theme::BACKGROUND);
     painter.rect_stroke(plot, 4.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)), egui::StrokeKind::Inside);
     for fraction in [0.25_f32, 0.5, 0.75] {
         let y: f32 = plot.bottom() - plot.height() * fraction;
@@ -275,7 +275,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         Align2::LEFT_TOP,
         title,
         FontId::new(crate::theme::text::BODY, theme::medium()),
-        theme::BONE,
+        theme::TEXT,
     );
     painter.text(
         rect.right_top() + vec2(-10.0, 7.0),
@@ -289,7 +289,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         Align2::RIGHT_TOP,
         format!("{top}"),
         FontId::monospace(crate::theme::text::SMALL),
-        theme::BONE3,
+        theme::TEXT_MUTED,
     );
     let (low, mean, high): (f32, f32, f32) = stats(values);
     painter.text(
@@ -297,7 +297,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         Align2::LEFT_BOTTOM,
         format!("min {low:.1}   avg {mean:.1}   max {high:.1}"),
         FontId::monospace(crate::theme::text::SMALL),
-        theme::BONE3,
+        theme::TEXT_MUTED,
     );
     if let Some(pointer) = response.hover_pos().filter(|pos| plot.contains(*pos)) {
         let fraction: f32 = (pointer.x - plot.left()) / plot.width();
@@ -407,7 +407,7 @@ impl Engine {
                                 cost.nodes, cost.meshes, cost.lights, cost.shadow_lights, cost.particles, cost.textures, cost.sub_scenes
                             ))
                             .size(crate::theme::text::BODY)
-                            .color(theme::BONE2),
+                            .color(theme::TEXT_SECONDARY),
                         );
                         for n in &cost.notes {
                             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, n);
@@ -415,7 +415,7 @@ impl Engine {
                         ui.label(
                             RichText::new("An estimate from the scene file; Play and watch the charts for the real cost.")
                                 .size(crate::theme::text::SMALL)
-                                .color(theme::BONE3),
+                                .color(theme::TEXT_MUTED),
                         );
                     });
             }
@@ -433,11 +433,15 @@ impl Engine {
             tip(chip(ui, word, tone), word, why);
             if self.playing {
                 ui.label(
-                    RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(crate::theme::text::BODY),
+                    RichText::new(format!("{} samples", self.xf.x.prof.samples.len()))
+                        .color(theme::TEXT_MUTED)
+                        .size(crate::theme::text::BODY),
                 );
             } else {
                 ui.label(
-                    RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3).size(crate::theme::text::BODY),
+                    RichText::new("Play the game to record. Charts fill while it runs.")
+                        .color(theme::TEXT_MUTED)
+                        .size(crate::theme::text::BODY),
                 );
             }
             if tip(
@@ -466,7 +470,7 @@ impl Engine {
                 "Milliseconds the CPU spends preparing and sending the picture each frame (the Visual Profiler's CPU line). High values mean too many objects, lights or draw calls.",
                 "ms",
                 prof.series(|s| s.render_cpu_ms),
-                crate::theme::WARN,
+                crate::theme::WARNING,
             ),
             (
                 "Render GPU",
@@ -530,7 +534,7 @@ impl Engine {
             ui.label(
                 RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s"))
                     .size(crate::theme::text::BODY)
-                    .color(if late > 0 { crate::theme::WARN } else { theme::BONE2 }),
+                    .color(if late > 0 { crate::theme::WARNING } else { theme::TEXT_SECONDARY }),
             );
             if late == 0 {
                 crate::forge_ui::callout(
@@ -546,8 +550,10 @@ impl Engine {
                 );
                 for stall in prof.stalls.iter().rev().take(5) {
                     ui.add(
-                        egui::Label::new(RichText::new(stall.describe()).monospace().size(crate::theme::text::SMALL).color(theme::BONE2))
-                            .wrap(),
+                        egui::Label::new(
+                            RichText::new(stall.describe()).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY),
+                        )
+                        .wrap(),
                     );
                 }
             }
@@ -582,7 +588,7 @@ impl Engine {
             notes(ui);
         }
         if let Some(last) = prof.samples.back() {
-            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(crate::theme::text::SMALL).color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY)).wrap());
         }
     }
 
@@ -623,7 +629,7 @@ impl Engine {
         }
         egui::Grid::new("function_times").num_columns(4).striped(true).spacing(egui::vec2(14.0, 3.0)).show(ui, |ui| {
             for title in ["Function", "Calls", "Own ms", "With children ms"] {
-                ui.label(RichText::new(title).color(theme::BONE3).size(crate::theme::text::SMALL));
+                ui.label(RichText::new(title).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             }
             ui.end_row();
             for (name, spent) in rows.into_iter().take(40) {
@@ -639,7 +645,7 @@ impl Engine {
     pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let _ = acts;
         ui.add_space(4.0);
-        ui.label(RichText::new("WATCHES").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::EMBER_HI));
+        ui.label(RichText::new("WATCHES").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::ACCENT));
         ui.add(
             egui::Label::new(
                 RichText::new(if self.remote_sel.is_empty() {
@@ -648,7 +654,7 @@ impl Engine {
                 } else {
                     format!("Watching on {}", self.remote_sel)
                 })
-                .color(theme::BONE3)
+                .color(theme::TEXT_MUTED)
                 .size(crate::theme::text::BODY),
             )
             .wrap(),
@@ -674,7 +680,7 @@ impl Engine {
         let mut toggled: Option<(String, bool)> = None;
         for (index, expression) in self.xf.x.prof.watches.iter().enumerate() {
             ui.horizontal(|ui| {
-                crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::BONE2);
+                crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::TEXT_SECONDARY);
                 match self.xf.x.prof.results.get(expression) {
                     Some((true, value)) => {
                         crate::forge_ui::value(ui, value, false);
@@ -683,7 +689,7 @@ impl Engine {
                         ui.add(egui::Label::new(RichText::new(error).size(crate::theme::text::SMALL).color(crate::theme::DANGER)).wrap());
                     }
                     None => {
-                        ui.label(RichText::new("...").color(theme::BONE3));
+                        ui.label(RichText::new("...").color(theme::TEXT_MUTED));
                     }
                 };
                 let mut stop = self.xf.x.prof.stop_on_change.contains(expression);

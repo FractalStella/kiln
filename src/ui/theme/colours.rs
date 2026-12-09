@@ -64,31 +64,3 @@ pub const PAPER_TEXT: Color32 = hex(0x1c1816);
 
 /// Draws an image with its own colours (an image tint, not a colour).
 pub const NO_TINT: Color32 = Color32::WHITE;
-
-// Old names, kept while the code moves to the roles; deleted at the end of the named-colours task.
-pub const DEEP: Color32 = BACKGROUND;
-pub const INK0: Color32 = BACKGROUND;
-pub const INK1: Color32 = SURFACE_SUNKEN;
-pub const INK2: Color32 = SURFACE;
-pub const INK3: Color32 = SURFACE_RAISED;
-pub const LINE: Color32 = BORDER;
-pub const BONE: Color32 = TEXT;
-pub const BONE2: Color32 = TEXT_SECONDARY;
-pub const BONE3: Color32 = TEXT_MUTED;
-pub const EMBER: Color32 = ACCENT;
-pub const EMBER_HI: Color32 = ACCENT;
-pub const EMBER_DIM: Color32 = ACCENT_FILL;
-pub const TEAL: Color32 = INFO;
-pub const MOSS: Color32 = SUCCESS;
-pub const RUST: Color32 = DANGER;
-pub const PANEL_BG: Color32 = SURFACE;
-pub const CARD: Color32 = SURFACE;
-pub const CARD_HOVER: Color32 = SURFACE_RAISED;
-pub const CARD_SEL: Color32 = SURFACE_SELECTED;
-pub const WELL: Color32 = SURFACE_SUNKEN;
-pub const FRAME: Color32 = BORDER;
-pub const GOLD: Color32 = DECORATION;
-pub const WARN: Color32 = WARNING;
-pub const PLAY_FILL: Color32 = PLAY;
-pub const STOP_FILL: Color32 = STOP;
-pub const ACTION_FILL: Color32 = ACCENT_FILL;

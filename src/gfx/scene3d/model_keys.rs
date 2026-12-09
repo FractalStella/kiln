@@ -2642,9 +2642,9 @@ impl BuildTab {
                                             .add_sized(
                                                 [22.0, 22.0],
                                                 egui::Button::new(egui::RichText::new(if on { "★" } else { "☆" }).color(if on {
-                                                    crate::theme::EMBER_HI
+                                                    crate::theme::ACCENT
                                                 } else {
-                                                    crate::theme::BONE3
+                                                    crate::theme::TEXT_MUTED
                                                 }))
                                                 .frame_when_inactive(false),
                                             )

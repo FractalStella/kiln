@@ -25,7 +25,7 @@ impl Shell {
         egui::Area::new(egui::Id::unique("kiln_switching")).order(egui::Order::Foreground).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
             let screen = ctx.content_rect();
             ui.allocate_rect(screen, egui::Sense::click_and_drag());
-            ui.painter().rect_filled(screen, 0.0, theme::INK0);
+            ui.painter().rect_filled(screen, 0.0, theme::BACKGROUND);
             crate::loader::paint(ui, screen, &title, "Putting its tools back where you left them");
         });
         if shown < 2 {
@@ -182,7 +182,8 @@ impl Shell {
             ui.heading("Open it where?");
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string())).color(theme::BONE2),
+                    egui::RichText::new(path.file_name().map_or_else(String::new, |n| n.to_string_lossy().to_string()))
+                        .color(theme::TEXT_SECONDARY),
                 )
                 .truncate(),
             );

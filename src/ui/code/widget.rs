@@ -136,9 +136,9 @@ fn rich_tip(ui: &mut egui::Ui, text: &str) {
     }
     for (i, extra) in parts.enumerate() {
         ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 {
-            crate::theme::BONE
+            crate::theme::TEXT
         } else {
-            crate::theme::BONE3
+            crate::theme::TEXT_MUTED
         }));
     }
 }
@@ -217,7 +217,7 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
             let ink = if doc.diags.iter().any(|d| d.line as usize == i && !d.warn) {
                 crate::theme::DANGER
             } else if doc.diags.iter().any(|d| d.line as usize == i) {
-                crate::theme::WARN
+                crate::theme::WARNING
             } else {
                 crate::theme::a(crate::theme::TEXT, 46)
             };
@@ -545,10 +545,10 @@ pub fn code_view(
             if let Some(mark) = marks.iter().filter(|m| m.line < top_line).max_by_key(|m| m.line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);
-                p.rect_filled(band, 0.0, crate::theme::INK1.gamma_multiply(0.96));
+                p.rect_filled(band, 0.0, crate::theme::SURFACE_SUNKEN.gamma_multiply(0.96));
                 p.rect_filled(Rect::from_min_size(band.min, vec2(3.0, band.height())), 0.0, mark.color);
                 p.text(band.left_center() + vec2(view::GUTTER_W + 4.0, 0.0), egui::Align2::LEFT_CENTER, &mark.name, FontId::monospace(prefs.font_size), mark.color);
-                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::LINE));
+                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::BORDER));
             }
         }
         if map {

@@ -392,7 +392,7 @@ impl Overview {
         let Some(git) = &self.data.git else { return };
         if self.pulling.is_some() {
             ui.spinner();
-            ui.label(RichText::new("Updating…").color(theme::BONE2));
+            ui.label(RichText::new("Updating…").color(theme::TEXT_SECONDARY));
         } else if self.needs_sign_in.is_some() {
             if crate::theme::btn(ui, "Sign in to check for changes").on_hover_text("The server asked who you are").clicked() {
                 acts.push(Do::SignIn);
@@ -400,9 +400,11 @@ impl Overview {
         } else if git.behind > 0 {
             if ui
                 .add(
-                    egui::Button::new(RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::INK0))
-                        .fill(theme::WARN)
-                        .min_size(egui::vec2(0.0, 28.0)),
+                    egui::Button::new(
+                        RichText::new(format!("↓  Get the team's work ({} new)", git.behind)).strong().color(theme::BACKGROUND),
+                    )
+                    .fill(theme::WARNING)
+                    .min_size(egui::vec2(0.0, 28.0)),
                 )
                 .on_hover_text("Your teammates pushed commits you don't have yet. This pulls them")
                 .clicked()
@@ -411,10 +413,10 @@ impl Overview {
             }
         } else if self.fetching.is_some() {
             ui.spinner();
-            ui.label(RichText::new("Checking for changes…").small().color(theme::BONE3));
+            ui.label(RichText::new("Checking for changes…").small().color(theme::TEXT_MUTED));
         } else if !git.remote.is_empty() {
             if ui
-                .add(egui::Button::new(RichText::new("✔ Up to date").small().color(theme::MOSS)).frame(false))
+                .add(egui::Button::new(RichText::new("✔ Up to date").small().color(theme::SUCCESS)).frame(false))
                 .on_hover_text("Click to check again")
                 .clicked()
             {
@@ -434,9 +436,7 @@ impl Overview {
             ui.add_space(10.0);
         }
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("OVERVIEW").font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font())).color(theme::EMBER_HI),
-            );
+            ui.label(RichText::new("OVERVIEW").font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font())).color(theme::ACCENT));
             ui.menu_button(RichText::new("Widgets ▾").small(), |ui| {
                 for (id, title) in WIDGETS {
                     let mut on = !hidden.iter().any(|h| h == id);
@@ -483,7 +483,7 @@ impl Overview {
                         ),
                     );
                     for c in git.commits.iter().take(4) {
-                        let (who, tint) = name_of(&people, &c.who, &c.email).unwrap_or((c.who.clone(), theme::TEAL));
+                        let (who, tint) = name_of(&people, &c.who, &c.email).unwrap_or((c.who.clone(), theme::INFO));
                         let side = format!("{who} · {}", since(c.at));
                         if row(ui, tint, &c.summary, &side).on_hover_text(format!("{}\nby {}", c.summary, c.who)).clicked() {
                             open(acts, "projects");
@@ -513,7 +513,7 @@ impl Overview {
                         None if !t.who.trim().is_empty() => format!("{} · {place}", t.who.trim()),
                         None => place,
                     };
-                    let tint = owner.map_or(if t.state >= 2 { theme::EMBER } else { theme::GOLD }, |o| o.1);
+                    let tint = owner.map_or(if t.state >= 2 { theme::ACCENT } else { theme::DECORATION }, |o| o.1);
                     if row(ui, tint, &t.title, &side).clicked() {
                         if t.line > 0 {
                             acts.push(Do::OpenCode(t.file.clone(), t.line));
@@ -578,7 +578,7 @@ impl Overview {
                 quiet(ui, &format!("You are {}", me.name));
                 let cards: Vec<&Task> = data.tasks.iter().filter(|t| mine(&who, &t.who, "")).collect();
                 for t in cards.iter().take(4) {
-                    if row(ui, theme::EMBER, &t.title, &t.column).clicked() {
+                    if row(ui, theme::ACCENT, &t.title, &t.column).clicked() {
                         if t.line > 0 {
                             acts.push(Do::OpenCode(t.file.clone(), t.line));
                         } else if let Some(m) = suite::module("board") {
@@ -602,8 +602,8 @@ impl Overview {
                     for (title, severity, file) in data.bugs.iter().take(5) {
                         let tint = match severity {
                             3 => theme::DANGER,
-                            2 => theme::WARN,
-                            _ => theme::BONE3,
+                            2 => theme::WARNING,
+                            _ => theme::TEXT_MUTED,
                         };
                         if row(ui, tint, title, ["Low", "Normal", "High", "Blocker"][(*severity).min(3) as usize]).clicked()
                             && let Some(m) = suite::module("playtest")
@@ -629,7 +629,7 @@ impl Overview {
                             format!("{} hours left", left / 3600)
                         })
                         .size(crate::theme::text::TITLE)
-                        .color(if left < 86_400 { theme::WARN } else { theme::BONE }),
+                        .color(if left < 86_400 { theme::WARNING } else { theme::TEXT }),
                     );
                     quiet(ui, title);
                     if crate::theme::btn(ui, "Open Jams").clicked() {
@@ -654,7 +654,7 @@ impl Overview {
                             ui.label(
                                 RichText::new(WIDGETS.iter().find(|w| w.0 == id).map_or("", |w| w.1))
                                     .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                    .color(theme::BONE),
+                                    .color(theme::TEXT),
                             );
                             ui.add_space(2.0);
                             body(ui, acts);
@@ -669,14 +669,14 @@ impl Overview {
     fn welcome_card(&self, ui: &mut egui::Ui, width: f32, name: &str, acts: &mut Vec<Do>) {
         let data = &self.data;
         egui::Frame::new()
-            .fill(theme::INK2)
-            .stroke(egui::Stroke::new(1.5, theme::EMBER))
+            .fill(theme::SURFACE)
+            .stroke(egui::Stroke::new(1.5, theme::ACCENT))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
                 ui.set_width(width - 30.0);
                 ui.label(
-                    RichText::new(format!("✔ {name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::BONE),
+                    RichText::new(format!("✔ {name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::TEXT),
                 );
                 let found = match &data.game {
                     Some((_, scenes, scripts)) => {
@@ -684,7 +684,7 @@ impl Overview {
                     }
                     None => format!("It has {} files Kiln can open.", data.files.values().map(|f| f.0).sum::<usize>()),
                 };
-                ui.add(egui::Label::new(RichText::new(found).color(theme::BONE2)).wrap());
+                ui.add(egui::Label::new(RichText::new(found).color(theme::TEXT_SECONDARY)).wrap());
                 ui.add_space(6.0);
                 ui.horizontal_wrapped(|ui| {
                     if data.game.is_some()
@@ -713,7 +713,7 @@ impl Overview {
 }
 
 fn quiet(ui: &mut egui::Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).small().color(theme::BONE3)).wrap());
+    ui.add(egui::Label::new(RichText::new(text).small().color(theme::TEXT_MUTED)).wrap());
 }
 fn name_of(team: &team::Team, text: &str, email: &str) -> Option<(String, egui::Color32)> {
     let m = team.who(email).or_else(|| team.who(text))?;
@@ -726,23 +726,23 @@ fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui:
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{title} {side}")));
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(rect, 4.0, theme::INK3);
+        p.rect_filled(rect, 4.0, theme::SURFACE_RAISED);
     }
     p.rect_filled(egui::Rect::from_min_size(rect.min + vec2(2.0, 5.0), vec2(3.0, 12.0)), 1.0, tint);
     let side_font = egui::FontId::proportional(crate::theme::text::SMALL);
     let side_text = theme::elide(p, side, &side_font, rect.width() * 0.4, false);
-    let side_width = p.layout_no_wrap(side_text.clone(), side_font.clone(), theme::BONE3).size().x;
+    let side_width = p.layout_no_wrap(side_text.clone(), side_font.clone(), theme::TEXT_MUTED).size().x;
     theme::text_fit(
         p,
         rect.left_center() + vec2(11.0, 0.0),
         egui::Align2::LEFT_CENTER,
         title,
         egui::FontId::proportional(crate::theme::text::BODY),
-        theme::BONE,
+        theme::TEXT,
         (rect.width() - side_width - 26.0).max(20.0),
         false,
     );
-    p.text(rect.right_center() - vec2(5.0, 0.0), egui::Align2::RIGHT_CENTER, side_text, side_font, theme::BONE3);
+    p.text(rect.right_center() - vec2(5.0, 0.0), egui::Align2::RIGHT_CENTER, side_text, side_font, theme::TEXT_MUTED);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

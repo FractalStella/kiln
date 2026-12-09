@@ -92,7 +92,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
             for (id, name, moves) in crate::backdrop::PATTERNS {
                 let on = cfg.pattern == id;
                 let (rect, response) = ui.allocate_exact_size(vec2(176.0, 104.0), egui::Sense::click());
-                ui.painter().rect_filled(rect, 4.0, theme::INK0);
+                ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
                 if ui.is_rect_visible(rect) {
                     crate::backdrop::paint(
                         &ui.painter().with_clip_rect(rect.shrink(1.0).intersect(ui.clip_rect())),
@@ -114,7 +114,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                 ui.painter().rect_stroke(
                     rect,
                     4.0,
-                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { theme::a(theme::BACKGROUND, 160) }),
+                    egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::a(theme::BACKGROUND, 160) }),
                     egui::StrokeKind::Inside,
                 );
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
@@ -129,29 +129,31 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
         f::field(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
             ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
         });
-        egui::CollapsingHeader::new(RichText::new("A different pattern for one module").size(crate::theme::text::BODY).color(theme::BONE3))
-            .id_salt("pattern_by_module")
-            .show(ui, |ui| {
-                for m in crate::suite::MODULES.iter().filter(|m| m.id != "home" && crate::suite::built(m.id)) {
-                    ui.horizontal(|ui| {
-                        ui.label(m.title);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let mine = cfg.pattern_by.get(m.id).cloned();
-                            let shown = mine.as_deref().map_or_else(|| "Same as above".to_string(), |id| pattern_name(id).to_string());
-                            egui::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
-                                if ui.selectable_label(mine.is_none(), "Same as above").clicked() {
-                                    cfg.pattern_by.remove(m.id);
+        egui::CollapsingHeader::new(
+            RichText::new("A different pattern for one module").size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
+        )
+        .id_salt("pattern_by_module")
+        .show(ui, |ui| {
+            for m in crate::suite::MODULES.iter().filter(|m| m.id != "home" && crate::suite::built(m.id)) {
+                ui.horizontal(|ui| {
+                    ui.label(m.title);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let mine = cfg.pattern_by.get(m.id).cloned();
+                        let shown = mine.as_deref().map_or_else(|| "Same as above".to_string(), |id| pattern_name(id).to_string());
+                        egui::ComboBox::from_id_salt(("module_pattern", m.id)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
+                            if ui.selectable_label(mine.is_none(), "Same as above").clicked() {
+                                cfg.pattern_by.remove(m.id);
+                            }
+                            for (id, name, _) in crate::backdrop::PATTERNS {
+                                if ui.selectable_label(mine.as_deref() == Some(id), name).clicked() {
+                                    cfg.pattern_by.insert(m.id.to_string(), id.to_string());
                                 }
-                                for (id, name, _) in crate::backdrop::PATTERNS {
-                                    if ui.selectable_label(mine.as_deref() == Some(id), name).clicked() {
-                                        cfg.pattern_by.insert(m.id.to_string(), id.to_string());
-                                    }
-                                }
-                            });
+                            }
                         });
                     });
-                }
-            });
+                });
+            }
+        });
     });
 }
 
@@ -225,7 +227,7 @@ impl Tab for Customize {
         self.page = page;
         if self.page == Page::Storage {
             egui::CentralPanel::default()
-                .frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16)))
+                .frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16)))
                 .show(ui, |ui| self.storage.ui(ui));
             return;
         }
@@ -235,7 +237,9 @@ impl Tab for Customize {
             theme::fixed_panel(ui, |ui| {
                 f::slab(ui, "Speed", "", "gauge", |ui| {
                     ui.label(
-                        RichText::new("Scene view").font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::BONE2),
+                        RichText::new("Scene view")
+                            .font(egui::FontId::new(crate::theme::text::BODY, theme::medium()))
+                            .color(theme::TEXT_SECONDARY),
                     );
                     theme::segmented(
                         ui,
@@ -259,7 +263,7 @@ impl Tab for Customize {
                 }
             })
         });
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "", "layers", |ui| {
@@ -270,8 +274,8 @@ impl Tab for Customize {
                     if cfg.builtin_random {
                         ui.horizontal_wrapped(|ui| {
                             let pool = wallpaper::usable_pool(&cfg.builtin_pool);
-                            if pool.is_empty() { ui.label(RichText::new("Click pictures below to choose them").color(theme::WARN)); return; }
-                            ui.label(RichText::new(format!("{} chosen. Showing now: {}", pool.len(), builtin_name(&wallpaper::current_builtin(&cfg, "customize")))).color(theme::BONE2));
+                            if pool.is_empty() { ui.label(RichText::new("Click pictures below to choose them").color(theme::WARNING)); return; }
+                            ui.label(RichText::new(format!("{} chosen. Showing now: {}", pool.len(), builtin_name(&wallpaper::current_builtin(&cfg, "customize")))).color(theme::TEXT_SECONDARY));
                             if ui.add_enabled(pool.len() > 1, egui::Button::new("Pick new ones now")).on_disabled_hover_text("There is nothing else to pick").clicked() { wallpaper::draw_another(&cfg, "customize"); }
                         });
                     }
@@ -285,10 +289,10 @@ impl Tab for Customize {
                         for (id, name) in choices {
                             let on: bool = if cfg.builtin_random { cfg.builtin_pool.contains(&id) } else { cfg.builtin == id };
                             let (rect, response) = ui.allocate_exact_size(vec2(240.0, 135.0), egui::Sense::click());
-                            ui.painter().rect_filled(rect, 4.0, theme::INK0);
-                            if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(crate::theme::text::BODY), theme::BONE3); }
+                            ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
+                            if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), theme::NO_TINT); }
-                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { theme::a(theme::BACKGROUND, 160) }), egui::StrokeKind::Inside);
+                            ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { theme::a(theme::BACKGROUND, 160) }), egui::StrokeKind::Inside);
                             ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
                             if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
@@ -310,7 +314,7 @@ impl Tab for Customize {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pick_builtin(ui, &mut cfg, key, all));
                         });
                         if ids.len() > 1 {
-                            egui::CollapsingHeader::new(RichText::new(format!("One by one ({})", ids.len())).size(crate::theme::text::BODY).color(theme::BONE3)).id_salt(("where_modules", key)).show(ui, |ui| {
+                            egui::CollapsingHeader::new(RichText::new(format!("One by one ({})", ids.len())).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)).id_salt(("where_modules", key)).show(ui, |ui| {
                                 for (id, title) in &modules {
                                     let mut on = shown(&cfg.builtin_off, key, id);
                                     ui.horizontal(|ui| {
@@ -330,18 +334,18 @@ impl Tab for Customize {
                     f::field(ui, "Strength", "How strongly your own pictures show.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); });
                     for (key, note) in wallpaper::SLOTS {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(note).font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::BONE2));
+                        ui.label(RichText::new(note).font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::TEXT_SECONDARY));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 14.0;
                             let (rect, _) = ui.allocate_exact_size(vec2(200.0, 112.0), egui::Sense::hover());
-                            ui.painter().rect_filled(rect, 4.0, theme::INK0);
+                            ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)), egui::StrokeKind::Inside);
                             if let Some(tex) = wallpaper::texture(ui.ctx(), key) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), theme::NO_TINT); }
-                            else { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "No picture", egui::FontId::proportional(crate::theme::text::BODY), theme::BONE3); }
+                            else { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "No picture", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
                             ui.vertical(|ui| {
                                 let mut shown = !cfg.hidden.iter().any(|h| h == key);
                                 if f::toggle(ui, &mut shown, "Show here", "Shows pictures on this screen. Off leaves the plain background, including the built-in one.") { cfg.hidden.retain(|h| h != key); if !shown { cfg.hidden.push(key.to_string()); } }
-                                if key.starts_with("engine_") { ui.horizontal(|ui| { ui.label(RichText::new("Built-in background here").size(crate::theme::text::BODY).color(theme::BONE3)); pick_builtin(ui, &mut cfg, key, true); }); }
+                                if key.starts_with("engine_") { ui.horizontal(|ui| { ui.label(RichText::new("Built-in background here").size(crate::theme::text::BODY).color(theme::TEXT_MUTED)); pick_builtin(ui, &mut cfg, key, true); }); }
                                 ui.add_space(4.0);
                                 if theme::primary_button(ui, "", "Choose a picture…", "PNG, JPG or WebP").clicked() { self.target = Some(key.to_string()); crate::ui::files::pick("customize_pick", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
                                 if wallpaper::has(key) && theme::quiet_button(ui, "Remove", "Go back to no picture here").clicked() { wallpaper::remove(key); self.msg = "Picture removed".to_string(); }

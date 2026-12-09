@@ -651,7 +651,7 @@ impl Pixel {
             {
                 self.play_at = if playing { None } else { Some(ui.input(|i| i.time)) };
             }
-            ui.label(egui::RichText::new(format!("Frame {} of {n}", self.frame + 1)).color(theme::BONE2));
+            ui.label(egui::RichText::new(format!("Frame {} of {n}", self.frame + 1)).color(theme::TEXT_SECONDARY));
             let before = self.meta.ms[self.frame];
             ui.add(theme::drag_value(&mut self.meta.ms[self.frame]).range(10..=5000).suffix(" ms"))
                 .on_hover_text("How long this frame shows");
@@ -713,7 +713,7 @@ impl Pixel {
                             egui::Align2::CENTER_CENTER,
                             (f + 1).to_string(),
                             egui::FontId::proportional(crate::theme::text::SMALL),
-                            if on { theme::EMBER_HI } else { theme::BONE3 },
+                            if on { theme::ACCENT } else { theme::TEXT_MUTED },
                         );
                         if resp.clicked() {
                             self.frame = f;
@@ -763,20 +763,20 @@ impl Pixel {
                                 r,
                                 3.0,
                                 if f == self.frame {
-                                    theme::INK3
+                                    theme::SURFACE_RAISED
                                 } else if resp.hovered() {
-                                    theme::INK2
+                                    theme::SURFACE
                                 } else {
-                                    theme::INK1
+                                    theme::SURFACE_SUNKEN
                                 },
                             );
                             if cur {
-                                p.rect_stroke(r, 3.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+                                p.rect_stroke(r, 3.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                             }
                             if self.filled.1.get(f).and_then(|x| x.get(l)).copied().unwrap_or(false) {
-                                p.circle_filled(r.center(), 4.0, theme::BONE2);
+                                p.circle_filled(r.center(), 4.0, theme::TEXT_SECONDARY);
                             } else {
-                                p.circle_stroke(r.center(), 3.5, egui::Stroke::new(1.0, theme::BONE3.gamma_multiply(0.6)));
+                                p.circle_stroke(r.center(), 3.5, egui::Stroke::new(1.0, theme::TEXT_MUTED.gamma_multiply(0.6)));
                             }
                             if resp.clicked() {
                                 self.frame = f;
@@ -819,26 +819,26 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
         p.rect_filled(rect, 6.0, theme::a_ember(30));
         p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::a_ember(110)), egui::StrokeKind::Inside);
     } else if hot {
-        p.rect_filled(rect, 6.0, theme::INK3);
+        p.rect_filled(rect, 6.0, theme::SURFACE_RAISED);
     }
     tool_icon(
         p,
         t,
         rect.center() - vec2(0.0, 0.5),
         if selected {
-            theme::EMBER_HI
+            theme::ACCENT
         } else if hot {
             crate::theme::TEXT
         } else {
-            theme::BONE2
+            theme::TEXT_SECONDARY
         },
     );
     resp.on_hover_ui(|ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE));
-            ui.label(egui::RichText::new(key).monospace().color(theme::BONE3));
+            ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
+            ui.label(egui::RichText::new(key).monospace().color(theme::TEXT_MUTED));
         });
-        ui.label(egui::RichText::new("The right mouse button erases with any tool").small().color(theme::BONE2));
+        ui.label(egui::RichText::new("The right mouse button erases with any tool").small().color(theme::TEXT_SECONDARY));
     })
 }
 impl Tab for Pixel {
@@ -965,10 +965,10 @@ impl Tab for Pixel {
                 ui.label(
                     egui::RichText::new(format!("{} × {}", self.meta.w, self.meta.h))
                         .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
-                        .color(theme::BONE),
+                        .color(theme::TEXT),
                 )
                 .on_hover_text("Sprite size in pixels. ⋯ > New sprite changes it");
-                ui.label(egui::RichText::new(format!("{:.0}x", self.view.zoom)).color(theme::BONE3))
+                ui.label(egui::RichText::new(format!("{:.0}x", self.view.zoom)).color(theme::TEXT_MUTED))
                     .on_hover_text("Zoom. Scroll on the canvas to change it");
                 ui.separator();
                 ui.separator();
@@ -991,7 +991,9 @@ impl Tab for Pixel {
                         theme::segmented(ui, &mut self.scale, &[(1, "1x", "Actual pixels"), (2, "2x", ""), (4, "4x", ""), (8, "8x", "")]);
                         let s = self.scale.max(1);
                         ui.label(
-                            egui::RichText::new(format!("Each frame {} × {}, pixels stay crisp", w * s, h * s)).small().color(theme::BONE3),
+                            egui::RichText::new(format!("Each frame {} × {}, pixels stay crisp", w * s, h * s))
+                                .small()
+                                .color(theme::TEXT_MUTED),
                         );
                         theme::section(ui, "Save as");
                         let big = |ui: &mut egui::Ui, t: &str| ui.add_sized([ui.available_width(), 28.0], egui::Button::new(t));
@@ -1022,7 +1024,7 @@ impl Tab for Pixel {
                             ui.close();
                         }
                         ui.separator();
-                        ui.label(egui::RichText::new("New sprite (starts over)").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("New sprite (starts over)").small().color(theme::TEXT_MUTED));
                         ui.horizontal(|ui| {
                             ui.add(theme::drag_value(&mut size.0).range(1..=1024));
                             ui.label("×");
@@ -1058,10 +1060,10 @@ impl Tab for Pixel {
             theme::section(ui, "Colour");
             ui.horizontal(|ui| { let c = self.color;
                 ui.spacing_mut().interact_size = vec2(46.0, 30.0); ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour. Click to change it");
-                ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::BONE3));
+                ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             });
             theme::section(ui, "Palette");
-            let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
+            let mut drop = None; ui.horizontal_wrapped(|ui| { ui.spacing_mut().item_spacing = vec2(3.0, 3.0); for (k, c) in self.meta.palette.iter().enumerate() { let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), egui::Sense::click()); ui.painter().rect_filled(r, 3.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])); if *c == self.color { ui.painter().rect_stroke(r, 3.0, egui::Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside); } if resp.clicked() { self.color = *c; } if resp.secondary_clicked() { drop = Some(k); } }
                 if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the drawing colour. Right-click a colour to remove it").clicked() && !self.meta.palette.contains(&self.color) { self.meta.palette.push(self.color); self.rev += 1; } });
             if let Some(k) = drop { if self.meta.indexed { self.keep_whole(); } self.meta.palette.remove(k); self.touch(); if self.meta.indexed { self.set_indexed(true); } }
             ui.add_space(4.0);
@@ -1069,7 +1071,7 @@ impl Tab for Pixel {
             if ui.checkbox(&mut indexed, "Indexed colour").on_hover_text("Pixels can only be palette colours. Changing a palette colour recolours every pixel that uses it. Turning it on moves each pixel to the closest palette colour").changed() { if indexed { self.keep_whole(); } self.set_indexed(indexed); }
             if self.meta.indexed && let Some(k) = self.meta.palette.iter().position(|c| *c == self.color) {
                 let mut to = self.meta.palette[k];
-                ui.horizontal(|ui| { let picker = ui.color_edit_button_srgba_unmultiplied(&mut to); ui.label(egui::RichText::new(format!("Change colour {} everywhere", k + 1)).small().color(theme::BONE2)); picker.on_hover_text("Every pixel using this palette entry changes with it"); });
+                ui.horizontal(|ui| { let picker = ui.color_edit_button_srgba_unmultiplied(&mut to); ui.label(egui::RichText::new(format!("Change colour {} everywhere", k + 1)).small().color(theme::TEXT_SECONDARY)); picker.on_hover_text("Every pixel using this palette entry changes with it"); });
                 if to != self.meta.palette[k] { self.recolour(k, to); }
             }
             ui.add_space(4.0);
@@ -1081,10 +1083,10 @@ impl Tab for Pixel {
                 for m in &retro::MACHINES { if ui.selectable_label(self.meta.machine.as_deref() == Some(m.name), m.name).on_hover_text(m.note).clicked() { self.meta.machine = Some(m.name.to_string()); self.touch(); } }
             });
             if let Some(m) = self.machine() {
-                ui.label(egui::RichText::new(m.note).small().color(theme::BONE3));
+                ui.label(egui::RichText::new(m.note).small().color(theme::TEXT_MUTED));
                 if self.checked.0 != self.rev || self.checked.1 != m.name { self.checked = (self.rev, m.name, retro::problems(m, (self.meta.w, self.meta.h), &retro::used(self.cels.iter().flatten()))); }
-                if self.checked.2.is_empty() { ui.label(egui::RichText::new("✔ Fits this machine").color(theme::MOSS)); }
-                for problem in &self.checked.2 { ui.label(egui::RichText::new(format!("• {problem}")).small().color(theme::EMBER_HI)); }
+                if self.checked.2.is_empty() { ui.label(egui::RichText::new("✔ Fits this machine").color(theme::SUCCESS)); }
+                for problem in &self.checked.2 { ui.label(egui::RichText::new(format!("• {problem}")).small().color(theme::ACCENT)); }
                 if !self.checked.2.is_empty() && crate::theme::btn(ui, "Fit the colours").on_hover_text("Moves every pixel to a colour the machine can show and merges colours down to its palette size. Undo puts the old colours back").clicked() { self.fit_machine(); }
                 if crate::theme::btn_any(ui, format!("Screen size {} × {}", m.screen.0, m.screen.1)).on_hover_text("Starts a new empty sprite the size of the screen").clicked() { self.new_size = m.screen; self.todo.push("new"); }
             }
@@ -1096,7 +1098,7 @@ impl Tab for Pixel {
             .resizable(true)
             .frame(theme::card().inner_margin(egui::Margin::symmetric(8, 6)))
             .show(ui, |ui| self.timeline(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             crate::wallpaper::exclude(rect);
             let p = ui.painter_at(rect);
@@ -1139,7 +1141,7 @@ impl Tab for Pixel {
                     egui::Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 46)),
                 );
             }
-            p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+            p.rect_stroke(area, 0.0, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
             if panning {
                 return;
             }

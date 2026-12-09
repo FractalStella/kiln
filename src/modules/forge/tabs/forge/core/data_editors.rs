@@ -312,7 +312,7 @@ fn scalar(text: &str) -> Value {
 }
 
 fn caption(ui: &mut egui::Ui, text: &str) {
-    crate::forge_ui::left_label(ui, text, 150.0, theme::ROW_H, theme::BONE2);
+    crate::forge_ui::left_label(ui, text, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
 }
 
 pub(super) fn edit_fields(ui: &mut egui::Ui, obj: &mut Value, fields: &[Fl], files: &[String]) {
@@ -407,7 +407,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
         T::Stats => stats_field(ui, obj, fd, id, false),
         T::Vars => stats_field(ui, obj, fd, id, true),
         T::Cmds => {
-            ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::BONE2));
+            ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let mut list: Vec<Value> = obj[fd.key].as_array().cloned().unwrap_or_default();
             let before = list.clone();
             super::hub::cmd_list(ui, &mut list, files, 0);
@@ -428,7 +428,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
             });
         }
         T::ObjMap(hint, fields) => {
-            ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::BONE2));
+            ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let mut map: serde_json::Map<String, Value> = obj[fd.key].as_object().cloned().unwrap_or_default();
             let before = map.clone();
             let mut remove: Option<String> = None;
@@ -463,14 +463,14 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
 }
 
 fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: bool) {
-    ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::BONE2));
+    ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
     let mut map: serde_json::Map<String, Value> = obj[fd.key].as_object().cloned().unwrap_or_default();
     let before = map.clone();
     let mut remove: Option<String> = None;
     for key in map.keys().cloned().collect::<Vec<_>>() {
         theme::row(ui, |ui| {
             ui.add_space(24.0);
-            crate::forge_ui::left_label(ui, &key, 126.0, theme::ROW_H, theme::BONE2);
+            crate::forge_ui::left_label(ui, &key, 126.0, theme::ROW_H, theme::TEXT_SECONDARY);
             if let Some(text) = buffered(ui, id.with(&key), show(&map[&key]), 80.0, "", false) {
                 if any {
                     map.insert(key.clone(), scalar(&text));
@@ -764,7 +764,7 @@ impl DataEditors {
             });
             ui.vertical(|ui| {
                 if self.selected.is_empty() {
-                    ui.label(RichText::new("Nothing here yet. Type an id and press + New.").color(theme::BONE3));
+                    ui.label(RichText::new("Nothing here yet. Type an id and press + New.").color(theme::TEXT_MUTED));
                     return;
                 }
                 theme::row(ui, |ui| {

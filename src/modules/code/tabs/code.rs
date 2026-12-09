@@ -519,7 +519,7 @@ impl Code {
             ui,
             "code_top",
             |ui| {
-                ui.label(RichText::new(title.clone().unwrap_or_else(|| "Code".into())).strong().color(theme::BONE));
+                ui.label(RichText::new(title.clone().unwrap_or_else(|| "Code".into())).strong().color(theme::TEXT));
                 if theme::quiet_button(ui, "Open folder", "Open a folder to work in").clicked() {
                     open = true;
                 }
@@ -530,7 +530,7 @@ impl Code {
                     settings = true;
                 }
                 if let Some(status) = &cs_status {
-                    ui.label(RichText::new(status).size(crate::theme::text::BODY).color(theme::BONE3));
+                    ui.label(RichText::new(status).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 }
             },
             |ui| {
@@ -590,15 +590,15 @@ impl Code {
             ui.spacing_mut().item_spacing.x = 4.0;
             for (k, part) in rel.split('/').enumerate() {
                 if k > 0 {
-                    ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::BONE3));
+                    ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 }
-                ui.label(RichText::new(part).size(crate::theme::text::SMALL).color(theme::BONE3));
+                ui.label(RichText::new(part).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             }
             if let Some(name) = here {
-                ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::BONE3));
+                ui.label(RichText::new("›").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 if ui
                     .add(
-                        egui::Label::new(RichText::new(name).size(crate::theme::text::SMALL).color(theme::BONE2))
+                        egui::Label::new(RichText::new(name).size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY))
                             .sense(egui::Sense::click()),
                     )
                     .clicked()
@@ -726,7 +726,7 @@ impl Code {
             for (b, label) in chips {
                 let (glyph, tint) = match b {
                     Bottom::Output => ("menu", theme::GROUP_6),
-                    Bottom::Problems => ("help", theme::WARN),
+                    Bottom::Problems => ("help", theme::WARNING),
                     Bottom::Debug => ("step_over", theme::GROUP_6),
                     Bottom::Terminal => ("text", theme::GROUP_4),
                     Bottom::Tests => ("check", theme::SUCCESS),
@@ -774,7 +774,7 @@ impl Code {
         let mut jump: Option<(PathBuf, usize, usize)> = None;
         if self.bottom == Bottom::Output && self.runner.as_ref().is_some_and(|r| r.accepts_input()) {
             ui.horizontal(|ui| {
-                theme::glyph(ui.painter(), "play", ui.cursor().left_center() + vec2(8.0, 12.0), theme::MOSS);
+                theme::glyph(ui.painter(), "play", ui.cursor().left_center() + vec2(8.0, 12.0), theme::SUCCESS);
                 ui.add_space(18.0);
                 let field = ui.add(
                     egui::TextEdit::singleline(&mut self.run_input)
@@ -817,9 +817,9 @@ impl Code {
                         let ink = if line.contains("error") {
                             theme::DANGER
                         } else if line.contains("warning") {
-                            theme::WARN
+                            theme::WARNING
                         } else {
-                            theme::BONE2
+                            theme::TEXT_SECONDARY
                         };
                         let (rect, resp) = ui.allocate_exact_size(
                             vec2(ui.available_width(), row_h),
@@ -842,7 +842,7 @@ impl Code {
                     }
                     ui.add_space(total.saturating_sub(last) as f32 * row_h);
                     if !waiting_text.is_empty() {
-                        ui.label(RichText::new(waiting_text.as_str()).monospace().size(crate::theme::text::BODY).color(theme::MOSS));
+                        ui.label(RichText::new(waiting_text.as_str()).monospace().size(crate::theme::text::BODY).color(theme::SUCCESS));
                     }
                 }
                 Bottom::Problems | Bottom::Found => {
@@ -850,9 +850,9 @@ impl Code {
                     let root = self.root.clone().unwrap_or_default();
                     for r in rows {
                         let ink = if self.bottom == Bottom::Found {
-                            theme::BONE2
+                            theme::TEXT_SECONDARY
                         } else if r.warn {
-                            theme::WARN
+                            theme::WARNING
                         } else {
                             theme::DANGER
                         };
@@ -963,7 +963,7 @@ impl Code {
                 let prefs = self.prefs.clone();
                 let name = self.docs[j].path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(name).color(theme::BONE2));
+                    ui.label(RichText::new(name).color(theme::TEXT_SECONDARY));
                     if theme::quiet_button(ui, "x", "Close the side view").clicked() {
                         self.views.split = None;
                     }

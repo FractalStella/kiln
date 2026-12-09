@@ -50,7 +50,7 @@ impl Engine {
                         "This GridMap has no tiles yet. Give it a MeshLibrary (File > Export as MeshLibrary makes one from a scene).",
                     )
                     .size(crate::theme::text::BODY)
-                    .color(super::theme::BONE3),
+                    .color(super::theme::TEXT_MUTED),
                 );
             } else {
                 ui.checkbox(&mut state.on, "Paint with the mouse in the 3D view");

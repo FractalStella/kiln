@@ -604,7 +604,7 @@ impl Database {
                             egui::Button::new(
                                 egui::RichText::new(&self.book.sheets[i].name)
                                     .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                    .color(if on { theme::BONE } else { theme::BONE2 }),
+                                    .color(if on { theme::TEXT } else { theme::TEXT_SECONDARY }),
                             )
                             .selected(on)
                             .frame_when_inactive(false)
@@ -743,7 +743,7 @@ impl Database {
         self.anchor = (self.anchor.0.min(nr - 1), self.anchor.1.min(nc - 1));
         let (r, c) = self.sel;
         let bar_rect = egui::Panel::top("db_formula")
-            .frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 }))
+            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 6, bottom: 4 }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let picked = self.selection();
@@ -752,8 +752,8 @@ impl Database {
                     } else {
                         format!("{}:{}", formula::name_of(picked.0.0, picked.0.1), formula::name_of(picked.1.0, picked.1.1))
                     };
-                    egui::Frame::new().fill(theme::INK2).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
-                        ui.label(egui::RichText::new(label).monospace().color(theme::BONE));
+                    egui::Frame::new().fill(theme::SURFACE).corner_radius(5.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+                        ui.label(egui::RichText::new(label).monospace().color(theme::TEXT));
                     });
                     let i = self.sheet;
                     ui.add(
@@ -820,7 +820,7 @@ impl Database {
                                         numbers.len()
                                     ))
                                     .small()
-                                    .color(theme::BONE2),
+                                    .color(theme::TEXT_SECONDARY),
                                 );
                             }
                         }
@@ -870,7 +870,7 @@ impl Database {
             })
             .inner;
         let grid_rect = egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(6)))
+            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(6)))
             .show(ui, |ui| {
                 let s = self.sh().clone();
                 let book = formula::Book::new(&s.rows);
@@ -954,13 +954,13 @@ impl Database {
                                 for c in 0..nc {
                                     let (rect, resp) = ui.allocate_exact_size(vec2(cw, ch), egui::Sense::click());
                                     let on = c >= selection.0.1 && c <= selection.1.1;
-                                    ui.painter().rect_filled(rect, 0.0, theme::INK2);
+                                    ui.painter().rect_filled(rect, 0.0, theme::SURFACE);
                                     ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).text(
                                         rect.left_center() + vec2(6.0, 0.0),
                                         egui::Align2::LEFT_CENTER,
                                         if s.cols[c].is_empty() { col_name(c) } else { format!("{}  {}", col_name(c), s.cols[c]) },
                                         egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                                        if on { theme::EMBER_HI } else { theme::BONE2 },
+                                        if on { theme::ACCENT } else { theme::TEXT_SECONDARY },
                                     );
                                     if resp.clicked() {
                                         head_pick = Some(((0, if shift { sel.1 } else { c }), (nr - 1, c)));
@@ -971,13 +971,17 @@ impl Database {
                                     resp.context_menu(|ui| col_menu(ui, todo));
                                 }
                                 let (rect, resp) = ui.allocate_exact_size(vec2(ch + 6.0, ch), egui::Sense::click());
-                                ui.painter().rect_filled(rect, 0.0, if resp.hovered() { theme::INK3 } else { theme::INK1 });
+                                ui.painter().rect_filled(
+                                    rect,
+                                    0.0,
+                                    if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN },
+                                );
                                 ui.painter().text(
                                     rect.center(),
                                     egui::Align2::CENTER_CENTER,
                                     "+",
                                     egui::FontId::proportional(crate::theme::text::ICON),
-                                    theme::BONE2,
+                                    theme::TEXT_SECONDARY,
                                 );
                                 if resp.on_hover_text("Add a column at the end").clicked() {
                                     add = Some(("col", (sel.0, nc - 1)));
@@ -988,14 +992,14 @@ impl Database {
                                 let w = nc as f32 * (cw + 1.0) - 1.0;
                                 let (rect, resp) = ui.allocate_exact_size(vec2(w, ch), egui::Sense::click());
                                 if resp.hovered() {
-                                    ui.painter().rect_filled(rect, 0.0, theme::INK1);
+                                    ui.painter().rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
                                 }
                                 ui.painter().text(
                                     rect.left_center() + vec2(6.0, 0.0),
                                     egui::Align2::LEFT_CENTER,
                                     "+  New row",
                                     egui::FontId::proportional(crate::theme::text::BODY),
-                                    if resp.hovered() { theme::BONE } else { theme::BONE3 },
+                                    if resp.hovered() { theme::TEXT } else { theme::TEXT_MUTED },
                                 );
                                 if resp.clicked() {
                                     add = Some(("row", (nr - 1, sel.1)));
@@ -1008,7 +1012,7 @@ impl Database {
                                 egui::Align2::RIGHT_CENTER,
                                 r + 1,
                                 egui::FontId::proportional(crate::theme::text::BODY),
-                                if r >= selection.0.0 && r <= selection.1.0 { theme::EMBER_HI } else { theme::BONE3 },
+                                if r >= selection.0.0 && r <= selection.1.0 { theme::ACCENT } else { theme::TEXT_MUTED },
                             );
                             if nresp.clicked() {
                                 head_pick = Some(((if shift { sel.0 } else { r }, 0), (r, nc - 1)));
@@ -1028,16 +1032,15 @@ impl Database {
                                     rect,
                                     0.0,
                                     if inside(selection, r, c) {
-                                        theme::CARD_SEL
+                                        theme::SURFACE_SELECTED
                                     } else if resp.hovered() {
-                                        theme::CARD_HOVER
+                                        theme::SURFACE_RAISED
                                     } else {
-                                        theme::INK1
+                                        theme::SURFACE_SUNKEN
                                     },
                                 );
                                 let number = matches!(book.value(r, c), Ok(formula::Val::Num(..)));
-                                let col =
-                                    if text.starts_with('#') && s.cell(r, c).starts_with('=') { theme::EMBER_HI } else { theme::BONE };
+                                let col = if text.starts_with('#') && s.cell(r, c).starts_with('=') { theme::ACCENT } else { theme::TEXT };
                                 let p = ui.painter().with_clip_rect(rect.shrink2(vec2(4.0, 0.0)).intersect(ui.clip_rect()));
                                 if number {
                                     p.text(rect.right_center() - vec2(6.0, 0.0), egui::Align2::RIGHT_CENTER, text, font.clone(), col);
@@ -1045,7 +1048,7 @@ impl Database {
                                     p.text(rect.left_center() + vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, text, font.clone(), col);
                                 }
                                 if (r, c) == sel {
-                                    ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+                                    ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                                 }
                                 if pressed && resp.is_pointer_button_down_on() {
                                     press = Some((r, c));
@@ -1175,7 +1178,12 @@ impl Database {
                     && let Some(at) = hover
                     && let Some(rect) = outline(&cells, (from.0, (at.0.max(from.1.0), at.1.max(from.1.1))))
                 {
-                    ui.painter().with_clip_rect(clip).rect_stroke(rect, 0.0, egui::Stroke::new(1.5, theme::GOLD), egui::StrokeKind::Inside);
+                    ui.painter().with_clip_rect(clip).rect_stroke(
+                        rect,
+                        0.0,
+                        egui::Stroke::new(1.5, theme::DECORATION),
+                        egui::StrokeKind::Inside,
+                    );
                 }
                 if !down {
                     if let Some(Drag::Fill(from)) = self.drag
@@ -1199,8 +1207,14 @@ impl Database {
                     None => self.book.sheets[self.sheet].cell(self.sel.0, self.sel.1).to_string(),
                 };
                 for (k, a) in formula::references(&source).into_iter().enumerate().take(24) {
-                    let colour =
-                        [theme::TEAL, theme::GOLD, crate::theme::GROUP_7, theme::MOSS, crate::theme::GROUP_6, crate::theme::GROUP_1][k % 6];
+                    let colour = [
+                        theme::INFO,
+                        theme::DECORATION,
+                        crate::theme::GROUP_7,
+                        theme::SUCCESS,
+                        crate::theme::GROUP_6,
+                        crate::theme::GROUP_1,
+                    ][k % 6];
                     if let Some(rect) = outline(&cells, a) {
                         painter.rect_filled(rect, 0.0, colour.gamma_multiply(0.12));
                         painter.rect_stroke(rect, 0.0, egui::Stroke::new(1.5, colour), egui::StrokeKind::Inside);
@@ -1209,10 +1223,10 @@ impl Database {
                 if let Some(rect) = selected_rect
                     && self.selection().0 != self.selection().1
                 {
-                    painter.rect_stroke(rect, 0.0, egui::Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Inside);
+                    painter.rect_stroke(rect, 0.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
                 }
                 if let Some(k) = knob {
-                    painter.rect_filled(k, 1.0, theme::EMBER_HI);
+                    painter.rect_filled(k, 1.0, theme::ACCENT);
                 }
                 if let Some(e) = &mut self.edit
                     && !e.bar
@@ -1233,7 +1247,7 @@ impl Database {
                     }
                     let wide = rect.width().max(
                         ui.painter()
-                            .layout_no_wrap(e.text.clone(), egui::FontId::monospace(crate::theme::text::BODY), theme::BONE)
+                            .layout_no_wrap(e.text.clone(), egui::FontId::monospace(crate::theme::text::BODY), theme::TEXT)
                             .size()
                             .x
                             + 18.0,
@@ -1245,7 +1259,7 @@ impl Database {
                                 .id(id)
                                 .lock_focus(true)
                                 .font(egui::FontId::monospace(crate::theme::text::BODY))
-                                .background_color(theme::INK0)
+                                .background_color(theme::BACKGROUND)
                                 .margin(egui::Margin::symmetric(6, 3)),
                         )
                         .changed()

@@ -151,7 +151,7 @@ impl Engine {
         let widths: Vec<f32> = FAMILIES
             .iter()
             .map(|(family, text, _)| {
-                ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE).size().x
+                ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::TEXT).size().x
                     + 40.0
                     + if *family == Family::Output && errors > 0 { 24.0 } else { 0.0 }
             })
@@ -166,17 +166,17 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *text));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::INK2);
+                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::SURFACE);
                     painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, family_tint(*family)));
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 6.0, theme::INK1);
+                    painter.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
                 }
                 let colour = if on {
-                    theme::BONE
+                    theme::TEXT
                 } else if response.hovered() {
                     crate::theme::TEXT
                 } else {
-                    theme::BONE2
+                    theme::TEXT_SECONDARY
                 };
                 let mut x = rect.left() + 10.0;
                 if with_icons {
@@ -191,13 +191,13 @@ impl Engine {
                 let used = painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, *text, font.clone(), colour);
                 if *family == Family::Output && errors > 0 {
                     let badge = Rect::from_center_size(egui::pos2(used.right() + 14.0, rect.center().y), Vec2::new(18.0, 15.0));
-                    painter.rect_filled(badge, 7.5, theme::RUST);
+                    painter.rect_filled(badge, 7.5, theme::DANGER);
                     painter.text(
                         badge.center(),
                         egui::Align2::CENTER_CENTER,
                         if errors > 99 { "99".to_string() } else { errors.to_string() },
                         FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                        theme::INK0,
+                        theme::BACKGROUND,
                     );
                 }
                 if response.on_hover_text(*tip).clicked() {
@@ -215,7 +215,7 @@ impl Engine {
             }
         });
         let line = ui.cursor().top() - 1.0;
-        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::LINE));
+        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::BORDER));
         ui.add_space(4.0);
         if let Some(family) = picked {
             self.bottom = open(family, self.bottom, &self.xf.x.dock_last);

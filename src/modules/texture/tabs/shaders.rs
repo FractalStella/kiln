@@ -157,10 +157,10 @@ impl ShadersTab {
         let mut new: Option<(&str, &str)> = None;
         let mut act: Option<(usize, &str)> = None;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("SHADERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(RichText::new("SHADERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button("+ New", |ui| {
-                    ui.label(RichText::new("Start from").small().color(theme::BONE3));
+                    ui.label(RichText::new("Start from").small().color(theme::TEXT_MUTED));
                     for (k, l) in PRESETS {
                         if crate::theme::btn_any(ui, *l).clicked() {
                             new = Some((k, l));
@@ -218,7 +218,7 @@ impl ShadersTab {
                 });
             }
             if self.shaders.is_empty() {
-                ui.label(RichText::new("No shaders yet: + New starts one from a preset.").small().color(theme::BONE3));
+                ui.label(RichText::new("No shaders yet: + New starts one from a preset.").small().color(theme::TEXT_MUTED));
             }
             if let Some(name) = self.cur.and_then(|i| self.shaders.get(i)).map(|s| s.name.clone()) {
                 if theme::delete_twice(ui, "shader", &name) {
@@ -278,7 +278,7 @@ impl ShadersTab {
         let code = self.code();
         let (mut copy, mut toggle, mut reset) = (false, false, false);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("GODOT 4 SHADER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(RichText::new("GODOT 4 SHADER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(egui::Button::new("Hide").small()).on_hover_text("Hide the code (the Code button brings it back)").clicked() {
                     self.show_code = false;
@@ -357,7 +357,7 @@ impl ShadersTab {
             ui.spacing_mut().item_spacing.x = 4.0;
             theme::segmented(ui, &mut self.shape, &[(0, "Sphere", ""), (1, "Cube", ""), (2, "Plane", ""), (3, "Torus", "")]);
             ui.add_space(8.0);
-            ui.label(RichText::new("Texture").color(theme::BONE3));
+            ui.label(RichText::new("Texture").color(theme::TEXT_MUTED));
             let cur = self.tex.and_then(|id| cx.shared.texture(id)).map_or("checker".to_string(), |t| t.name.clone());
             egui::ComboBox::from_id_salt("sl_tex")
                 .selected_text(cur)
@@ -390,7 +390,7 @@ impl ShadersTab {
         crate::wallpaper::exclude(rect);
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
         let Some(ci) = self.cur else {
-            ui.painter().rect_filled(rect, 0.0, theme::INK0);
+            ui.painter().rect_filled(rect, 0.0, theme::BACKGROUND);
             if theme::empty_state(ui, rect, "No shader yet", "", &["New shader"]).is_some() {
                 self.create("psx", "PSX Unlit");
             }
@@ -457,7 +457,7 @@ impl ShadersTab {
                 ui.close();
             }
         });
-        ui.label(RichText::new("The engine is set by \"Export for\" above").small().color(theme::BONE3));
+        ui.label(RichText::new("The engine is set by \"Export for\" above").small().color(theme::TEXT_MUTED));
     }
 }
 
@@ -615,9 +615,9 @@ impl Tab for ShadersTab {
                 if !fx {
                     if let Some((n, custom)) = &cur {
                         ui.add_space(8.0);
-                        ui.label(RichText::new(n).size(crate::theme::text::BODY).family(theme::semibold()).color(theme::BONE));
+                        ui.label(RichText::new(n).size(crate::theme::text::BODY).family(theme::semibold()).color(theme::TEXT));
                         if *custom {
-                            ui.label(RichText::new("custom code").size(crate::theme::text::BODY).color(theme::EMBER_HI));
+                            ui.label(RichText::new("custom code").size(crate::theme::text::BODY).color(theme::ACCENT));
                         }
                     }
                 }
@@ -720,7 +720,7 @@ impl Tab for ShadersTab {
                 .show(ui, |ui| self.code_panel(ui));
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6)))
+            .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(12, 6)))
             .show(ui, |ui| self.preview_panel(ui, cx));
         crate::modules::flush_status(&mut self.status);
     }

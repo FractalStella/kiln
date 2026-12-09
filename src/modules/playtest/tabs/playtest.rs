@@ -126,7 +126,7 @@ fn today() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 fn sev_col(s: u8) -> Color32 {
-    [theme::BONE3, theme::BONE2, theme::WARN, theme::DANGER][(s as usize).min(3)]
+    [theme::TEXT_MUTED, theme::TEXT_SECONDARY, theme::WARNING, theme::DANGER][(s as usize).min(3)]
 }
 
 impl Playtest {
@@ -387,7 +387,7 @@ impl Playtest {
                 theme::empty_state(ui, r, "No reports yet", "Type in \"Report a bug…\" and press Enter.", &[]);
             } else {
                 ui.centered_and_justified(|ui| {
-                    ui.label(egui::RichText::new("Pick a report").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Pick a report").color(theme::TEXT_MUTED));
                 });
             }
             return;
@@ -398,7 +398,7 @@ impl Playtest {
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let Some(r) = self.cur() else { return };
             let lab = |ui: &mut egui::Ui, t: &str| {
-                ui.label(egui::RichText::new(t).color(theme::BONE2));
+                ui.label(egui::RichText::new(t).color(theme::TEXT_SECONDARY));
             };
             ui.add(
                 egui::TextEdit::singleline(&mut r.title)
@@ -436,7 +436,7 @@ impl Playtest {
                         .selected_text(egui::RichText::new(SEVERITY[r.severity as usize % 4]).color(if r.severity >= 2 {
                             sev_col(r.severity)
                         } else {
-                            theme::BONE
+                            theme::TEXT
                         }))
                         .show_ui(ui, |ui| {
                             for (i, k) in SEVERITY.iter().enumerate() {
@@ -580,10 +580,13 @@ impl Playtest {
                     ui.add_space(20.0);
                     ui.vertical(|ui| {
                         ui.set_width(side);
-                        egui::Frame::new().fill(theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-                            ui.set_width(side - 24.0);
-                            props(ui, r, &mut act);
-                        });
+                        egui::Frame::new().fill(theme::SURFACE_SUNKEN).corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(
+                            ui,
+                            |ui| {
+                                ui.set_width(side - 24.0);
+                                props(ui, r, &mut act);
+                            },
+                        );
                     });
                 }
             });
@@ -844,7 +847,7 @@ impl Tab for Playtest {
                                 } else {
                                     "No report matches the filters."
                                 })
-                                .color(theme::BONE3),
+                                .color(theme::TEXT_MUTED),
                             );
                         }
                         for k in shown {
@@ -864,18 +867,18 @@ impl Tab for Playtest {
                                 rect,
                                 6.0,
                                 if on {
-                                    theme::CARD_SEL
+                                    theme::SURFACE_SELECTED
                                 } else if resp.hovered() {
-                                    theme::INK2
+                                    theme::SURFACE
                                 } else {
-                                    theme::INK1
+                                    theme::SURFACE_SUNKEN
                                 },
                             );
                             if glow > 0.0 {
                                 p.rect_stroke(
                                     rect,
                                     6.0,
-                                    egui::Stroke::new(1.5, theme::EMBER.gamma_multiply(glow)),
+                                    egui::Stroke::new(1.5, theme::ACCENT.gamma_multiply(glow)),
                                     egui::StrokeKind::Inside,
                                 );
                             }
@@ -896,7 +899,7 @@ impl Tab for Playtest {
                                     false,
                                 ),
                                 egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                                if r.status >= 2 { theme::BONE3 } else { theme::BONE },
+                                if r.status >= 2 { theme::TEXT_MUTED } else { theme::TEXT },
                             );
                             clip.text(
                                 rect.min + vec2(14.0, 36.0),
@@ -920,7 +923,7 @@ impl Tab for Playtest {
                                     false,
                                 ),
                                 egui::FontId::proportional(crate::theme::text::BODY),
-                                theme::BONE3,
+                                theme::TEXT_MUTED,
                             );
                             if resp.clicked() {
                                 self.sel = Some(r.id);
@@ -931,7 +934,7 @@ impl Tab for Playtest {
                 })
             });
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(16)))
+                .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(16)))
                 .show(ui, |ui| self.detail(ui));
         }
         if let Some(s) = self.view {

@@ -637,18 +637,18 @@ impl Rig2d {
             let prim = self.sel == Sel::Node(*id);
             let locked = self.node_locked(*id);
             let col = if locked {
-                theme::BONE3
+                theme::TEXT_MUTED
             } else if prim {
-                theme::EMBER_HI
+                theme::ACCENT
             } else {
-                theme::EMBER
+                theme::ACCENT
             };
             painter.rect_stroke(bb, 0.0, Stroke::new(if prim { 1.6 } else { 1.0 }, col), egui::StrokeKind::Outside);
             for c in [bb.left_top(), bb.right_top(), bb.left_bottom(), bb.right_bottom()] {
                 painter.rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, col);
             }
             if locked {
-                theme::glyph(painter, "lock", bb.right_top() + vec2(-11.0, 13.0), theme::BONE2);
+                theme::glyph(painter, "lock", bb.right_top() + vec2(-11.0, 13.0), theme::TEXT_SECONDARY);
             }
         }
         if multi {
@@ -668,7 +668,7 @@ impl Rig2d {
                         egui::Align2::LEFT_TOP,
                         format!("{} selected", nodes.len() + bones.len()),
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::BONE,
+                        theme::TEXT,
                     );
                 }
             }
@@ -678,22 +678,22 @@ impl Rig2d {
             let (pn, pb) = self.band_pick(b.origin, r, b.inside);
             for id in pn {
                 if let Some(bb) = self.node_screen_bounds(origin, id) {
-                    painter.rect_stroke(bb, 0.0, Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Outside);
+                    painter.rect_stroke(bb, 0.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Outside);
                 }
             }
             for id in pb {
                 if let Some((h, t, _)) = self.bone_ends(id) {
-                    painter.line_segment([self.w2s(origin, h), self.w2s(origin, t)], Stroke::new(3.0, theme::EMBER_HI));
+                    painter.line_segment([self.w2s(origin, h), self.w2s(origin, t)], Stroke::new(3.0, theme::ACCENT));
                 }
             }
             painter.rect_filled(r, 0.0, theme::a(theme::ACCENT, 30));
-            painter.rect_stroke(r, 0.0, Stroke::new(1.2, theme::EMBER), egui::StrokeKind::Inside);
+            painter.rect_stroke(r, 0.0, Stroke::new(1.2, theme::ACCENT), egui::StrokeKind::Inside);
             painter.text(
                 r.right_bottom() + vec2(6.0, 4.0),
                 egui::Align2::LEFT_TOP,
                 if b.inside { "fully inside" } else { "touching (Alt: inside)" },
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::EMBER_HI,
+                theme::ACCENT,
             );
         }
     }

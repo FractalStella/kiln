@@ -630,7 +630,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
             st.load(proj);
         }
         if st.restart_needed {
-            ui.label(RichText::new("Saved. Restart the engine to apply").size(crate::theme::text::BODY).color(crate::theme::MOSS));
+            ui.label(RichText::new("Saved. Restart the engine to apply").size(crate::theme::text::BODY).color(crate::theme::SUCCESS));
             if theme::primary_button(ui, "", "Restart the engine", "Reload every script and setting").clicked() {
                 st.restart = true;
                 st.restart_needed = false;
@@ -645,11 +645,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                 "Start the engine to see every setting. Showing the common ones."
             })
             .size(crate::theme::text::BODY)
-            .color(theme::BONE3),
+            .color(theme::TEXT_MUTED),
         );
     }
     if !st.msg.is_empty() {
-        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::EMBER_HI));
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::ACCENT));
     }
     let q = st.search.trim().to_lowercase();
     let adv = st.adv;
@@ -741,7 +741,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                                     ui.horizontal(|ui| {
                                         let (spot, mark) = ui.allocate_exact_size(egui::vec2(8.0, 14.0), egui::Sense::hover());
                                         if r.changed() {
-                                            ui.painter().circle_filled(spot.center(), 3.5, theme::EMBER);
+                                            ui.painter().circle_filled(spot.center(), 3.5, theme::ACCENT);
                                             mark.on_hover_text("Changed from the default");
                                         }
                                         let name = if adv && !r.basic {
@@ -749,10 +749,10 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                                         } else {
                                             r.label.clone()
                                         };
-                                        ui.label(RichText::new(name).color(theme::BONE)).on_hover_text(&r.name);
+                                        ui.label(RichText::new(name).color(theme::TEXT)).on_hover_text(&r.name);
                                     });
                                     if !r.desc.is_empty() {
-                                        ui.label(RichText::new(&r.desc).size(crate::theme::text::SMALL).color(theme::BONE3));
+                                        ui.label(RichText::new(&r.desc).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                                     }
                                 });
                                 ui.vertical(|ui| {
@@ -785,7 +785,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                     });
                 }
                 if !any {
-                    ui.label(RichText::new("No settings match").color(theme::BONE3));
+                    ui.label(RichText::new("No settings match").color(theme::TEXT_MUTED));
                 }
             });
         });

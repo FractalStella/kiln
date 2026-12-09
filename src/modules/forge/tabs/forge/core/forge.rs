@@ -116,11 +116,11 @@ pub(super) fn is_content(station: Station) -> bool {
 pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 16.0), egui::Sense::hover());
     let pa = ui.painter();
-    pa.rect_filled(rect, 8.0, theme::INK1);
-    pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+    pa.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
+    pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::SURFACE_RAISED), egui::StrokeKind::Inside);
     let fill = Rect::from_min_size(rect.min, vec2((rect.width() * level).max(if level > 0.0 { 10.0 } else { 0.0 }), rect.height()));
     let col = |t: f32| {
-        let (a, b, c) = (crate::theme::BORDER, theme::EMBER, crate::theme::TEXT);
+        let (a, b, c) = (crate::theme::BORDER, theme::ACCENT, crate::theme::TEXT);
         if t < 0.5 { lerp(a, b, t * 2.0) } else { lerp(b, c, (t - 0.5) * 2.0) }
     };
     let steps = 24;
@@ -135,7 +135,7 @@ pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
     }
     for i in 1..10 {
         let x = rect.left() + rect.width() * i as f32 / 10.0;
-        pa.line_segment([pos2(x, rect.bottom() - 4.0), pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, theme::INK3));
+        pa.line_segment([pos2(x, rect.bottom() - 4.0), pos2(x, rect.bottom() - 1.0)], Stroke::new(1.0, theme::SURFACE_RAISED));
     }
 }
 fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -197,7 +197,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
         }
         if !hs.fire.is_empty() {
             ui.separator();
-            ui.label(RichText::new("as a player of").color(theme::BONE3).size(crate::theme::text::BODY));
+            ui.label(RichText::new("as a player of").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
             egui::ComboBox::from_id_salt("wall_profile")
                 .selected_text(if profile == 0 {
                     "everything".to_string()
@@ -232,7 +232,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
     let lit_n = hs.ledger.iter().filter(|r| !r.3.is_empty()).count();
     ui.label(
         RichText::new(format!("{} of {} lit: the rest have no event that unlocks them", lit_n, hs.ledger.len()))
-            .color(theme::BONE3)
+            .color(theme::TEXT_MUTED)
             .size(crate::theme::text::BODY),
     );
     ui.add_space(4.0);
@@ -251,7 +251,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                 let lit = !src.is_empty() && !hidden;
                 let (rect, resp) = ui.allocate_exact_size(vec2(tw, th), egui::Sense::click());
                 let pa = ui.painter();
-                pa.rect_filled(rect, 8.0, theme::INK2);
+                pa.rect_filled(rect, 8.0, theme::SURFACE);
                 let img_rect = Rect::from_min_size(rect.min + vec2(4.0, 4.0), vec2(tw - 8.0, th - 36.0));
                 let rel =
                     m["thumb"].as_str().filter(|s| !s.is_empty()).or_else(|| m["path"].as_str().filter(|s| !s.is_empty())).unwrap_or("");
@@ -265,13 +265,13 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         );
                     }
                     None => {
-                        pa.rect_filled(img_rect, 6.0, if lit { theme::EMBER_DIM.gamma_multiply(0.6) } else { theme::INK1 });
+                        pa.rect_filled(img_rect, 6.0, if lit { theme::ACCENT_FILL.gamma_multiply(0.6) } else { theme::SURFACE_SUNKEN });
                         pa.text(
                             img_rect.center(),
                             egui::Align2::CENTER_CENTER,
                             title.chars().next().unwrap_or('?').to_uppercase().to_string(),
                             egui::FontId::proportional(crate::theme::text::DISPLAY),
-                            if lit { theme::BONE2 } else { theme::INK3 },
+                            if lit { theme::TEXT_SECONDARY } else { theme::SURFACE_RAISED },
                         );
                     }
                 }
@@ -282,13 +282,13 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         egui::Align2::CENTER_CENTER,
                         if hidden { "left out of this build" } else { "never unlocked" },
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::BONE3,
+                        theme::TEXT_MUTED,
                     );
                 }
                 pa.rect_stroke(
                     rect,
                     8.0,
-                    Stroke::new(if lit { 1.6 } else { 1.0 }, if lit { theme::EMBER } else { theme::INK3 }),
+                    Stroke::new(if lit { 1.6 } else { 1.0 }, if lit { theme::ACCENT } else { theme::SURFACE_RAISED }),
                     egui::StrokeKind::Inside,
                 );
                 pa.text(
@@ -296,14 +296,14 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     egui::Align2::LEFT_CENTER,
                     title,
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    if lit { theme::BONE } else { theme::BONE3 },
+                    if lit { theme::TEXT } else { theme::TEXT_MUTED },
                 );
                 let mut x = rect.left() + 8.0;
                 for t in tgs.iter().take(2) {
-                    let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::BONE3);
+                    let g = pa.layout_no_wrap(t.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT_MUTED);
                     let w = g.size().x;
-                    pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::INK1);
-                    pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::BONE3);
+                    pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::SURFACE_SUNKEN);
+                    pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::TEXT_MUTED);
                     x += w + 12.0;
                 }
                 if let Some(tier) = m["tier"].as_str().filter(|t| !t.is_empty()) {
@@ -312,7 +312,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                         egui::Align2::RIGHT_CENTER,
                         tier,
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::EMBER_HI,
+                        theme::ACCENT,
                     );
                 }
                 let is_hot = [m["path"].as_str(), m["thumb"].as_str()]
@@ -320,7 +320,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     .flatten()
                     .any(|p| heat.hot.iter().any(|h| h.0 == p.trim_start_matches("res://")));
                 if is_hot {
-                    pa.circle_filled(rect.right_top() + vec2(-10.0, 10.0), 4.0, theme::EMBER);
+                    pa.circle_filled(rect.right_top() + vec2(-10.0, 10.0), 4.0, theme::ACCENT);
                 }
                 if resp
                     .on_hover_text(format!(
@@ -573,7 +573,7 @@ pub(super) fn coverage_ui(ui: &mut egui::Ui, project: &Path) {
     let seen: Value =
         file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
     if seen.is_null() {
-        ui.label(RichText::new("Play the game (debug build) to record which Story lines are reached.").color(theme::BONE3));
+        ui.label(RichText::new("Play the game (debug build) to record which Story lines are reached.").color(theme::TEXT_MUTED));
         return;
     }
     for c in story_coverage(project, &seen) {
@@ -582,7 +582,7 @@ pub(super) fn coverage_ui(ui: &mut egui::Ui, project: &Path) {
             .id_salt(("cov", &c.file, &c.graph))
             .show(ui, |ui| {
                 for m in c.missed.iter().take(40) {
-                    ui.label(RichText::new(format!("not reached: {m}")).size(crate::theme::text::SMALL).color(theme::BONE3));
+                    ui.label(RichText::new(format!("not reached: {m}")).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 }
             });
     }
@@ -611,7 +611,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             egui::Align2::LEFT_CENTER,
             title.to_uppercase(),
             egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
         for (ri, ni) in per[ci].iter().enumerate() {
             pos.insert(*ni, Rect::from_min_size(pos2(x, rect.top() + 30.0 + ri as f32 * (h + gap)), vec2(colw - 40.0, h)));
@@ -623,7 +623,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
     let colr = |k: u8| match k {
         0 => crate::theme::TEXT_MUTED,
         1 => crate::theme::GROUP_6,
-        2 => theme::EMBER,
+        2 => theme::ACCENT,
         3 => crate::theme::GROUP_7,
         _ => crate::theme::GROUP_4,
     };
@@ -637,7 +637,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             [p0, p1, p2, p3],
             false,
             Color32::TRANSPARENT,
-            Stroke::new(if lit { 2.2 } else { 1.2 }, if lit { theme::EMBER_HI } else { crate::theme::a(crate::theme::TEXT, 46) }),
+            Stroke::new(if lit { 2.2 } else { 1.2 }, if lit { theme::ACCENT } else { crate::theme::a(crate::theme::TEXT, 46) }),
         ));
     }
     for (i, n) in nodes.iter().enumerate() {
@@ -647,7 +647,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             now_hover = Some(i);
         }
         let lit = hover == Some(i) || over;
-        pa.rect_filled(*r, 6.0, if lit { theme::INK3 } else { theme::INK2 });
+        pa.rect_filled(*r, 6.0, if lit { theme::SURFACE_RAISED } else { theme::SURFACE });
         pa.rect_stroke(
             *r,
             6.0,
@@ -660,7 +660,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             egui::Align2::LEFT_CENTER,
             &n.name,
             egui::FontId::proportional(crate::theme::text::BODY),
-            if n.file.is_some() || n.kind != 1 { theme::BONE } else { theme::BONE3 },
+            if n.file.is_some() || n.kind != 1 { theme::TEXT } else { theme::TEXT_MUTED },
         );
         if over && resp.clicked() {
             if let Some(f) = &n.file {
@@ -754,10 +754,10 @@ impl Engine {
                 .resizable(true)
                 .default_size(170.0)
                 .size_range(60.0..=520.0)
-                .frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::symmetric(8, 4)))
+                .frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(8, 4)))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::BONE2));
+                        ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                     });
                     self.output_panel(ui, acts);
                 });
@@ -773,14 +773,14 @@ impl Engine {
                 let mut start: bool = false;
                 ui.vertical_centered(|ui| {
                     ui.add_space((ui.available_height() * 0.42).max(40.0));
-                    ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::BONE3));
+                    ui.label(RichText::new("The game shows here while it runs.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                     ui.add_space(10.0);
                     if ui
                         .add_sized(
                             [170.0, 34.0],
                             egui::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
                                 .wrap_mode(egui::TextWrapMode::Extend)
-                                .fill(theme::PLAY_FILL)
+                                .fill(theme::PLAY)
                                 .min_size(vec2(170.0, 34.0)),
                         )
                         .on_hover_text("Run the game (F5)")

@@ -83,7 +83,7 @@ impl Rig2d {
         }
         let mut badge = None;
         egui::Area::new(egui::Id::unique("rig2d_mode_badge")).fixed_pos(rect.left_bottom() + vec2(10.0, -36.0)).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).fill(if anim { red.gamma_multiply(0.9) } else { theme::EMBER_HI.gamma_multiply(0.55) }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
+            egui::Frame::popup(ui.style()).fill(if anim { red.gamma_multiply(0.9) } else { theme::ACCENT.gamma_multiply(0.55) }).inner_margin(egui::Margin::symmetric(8, 3)).show(ui, |ui| { ui.horizontal(|ui| {
                 let (t, tip) = if anim { (format!("ANIMATE  ·  {:.2} s", self.t), "Animate: moving, rotating or scaling records keys at the playhead.\nClick (or Tab) to go back to Setup and edit the rest pose: bones, binding, meshes.") }
                     else { ("SETUP  ·  rest pose".to_string(), "Setup: edits change the rest pose (draw bones, bind layers, shape meshes).\nClick (or Tab) to switch to Animate and record keys.") };
                 if ui.add(egui::Label::new(egui::RichText::new(t).strong().color(theme::TEXT)).sense(egui::Sense::click())).on_hover_text(tip).clicked() { badge = Some(if anim { Mode::Setup } else { Mode::Animate }); }
@@ -108,9 +108,9 @@ impl Rig2d {
             .pivot(egui::Align2::CENTER_TOP)
             .order(egui::Order::Foreground)
             .show(ui.ctx(), |ui| {
-                egui::Frame::popup(ui.style()).stroke(Stroke::new(1.0, theme::EMBER)).show(ui, |ui| {
+                egui::Frame::popup(ui.style()).stroke(Stroke::new(1.0, theme::ACCENT)).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(msg).color(theme::BONE));
+                        ui.label(egui::RichText::new(msg).color(theme::TEXT));
                         if let Some(m) = switch {
                             if crate::theme::btn_any(ui, if m == Mode::Setup { "Switch to Setup" } else { "Switch to Animate" }).clicked() {
                                 go = Some(m);

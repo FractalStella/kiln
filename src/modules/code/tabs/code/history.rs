@@ -120,7 +120,7 @@ impl Code {
         let mut restore: Option<String> = None;
         egui::Window::new("Earlier versions").open(&mut open).default_size(vec2(820.0, 520.0)).show(ctx, |ui| {
             if versions.is_empty() {
-                ui.label(RichText::new("No earlier versions yet. Each save keeps one.").color(theme::BONE3));
+                ui.label(RichText::new("No earlier versions yet. Each save keeps one.").color(theme::TEXT_MUTED));
                 return;
             }
             ui.horizontal_top(|ui| {
@@ -160,14 +160,14 @@ fn diff_body(ui: &mut egui::Ui, old: &str, new: &str) {
     let lines = unified(old, new);
     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
         if lines.is_empty() {
-            ui.label(RichText::new("No differences").color(theme::BONE3));
+            ui.label(RichText::new("No differences").color(theme::TEXT_MUTED));
         }
         for (k, text) in lines {
             let (mark, ink, bg) = match k {
-                '+' => ("+", theme::MOSS, theme::MOSS.gamma_multiply(0.10)),
-                '-' => ("-", theme::RUST, theme::RUST.gamma_multiply(0.10)),
-                '@' => ("", theme::BONE3, egui::Color32::TRANSPARENT),
-                _ => (" ", theme::BONE2, egui::Color32::TRANSPARENT),
+                '+' => ("+", theme::SUCCESS, theme::SUCCESS.gamma_multiply(0.10)),
+                '-' => ("-", theme::DANGER, theme::DANGER.gamma_multiply(0.10)),
+                '@' => ("", theme::TEXT_MUTED, egui::Color32::TRANSPARENT),
+                _ => (" ", theme::TEXT_SECONDARY, egui::Color32::TRANSPARENT),
             };
             let label = RichText::new(format!("{mark} {text}")).monospace().size(crate::theme::text::BODY).color(ink).background_color(bg);
             ui.label(label);

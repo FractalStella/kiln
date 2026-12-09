@@ -36,14 +36,14 @@ fn choice(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, title: &str, s
         egui::Align2::LEFT_CENTER,
         title,
         egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-        theme::BONE,
+        theme::TEXT,
     );
     p.text(
         egui::pos2(rect.left() + 50.0, rect.center().y + 9.0),
         egui::Align2::LEFT_CENTER,
         sub,
         egui::FontId::proportional(crate::theme::text::BODY),
-        theme::BONE3,
+        theme::TEXT_MUTED,
     );
     resp
 }
@@ -174,19 +174,19 @@ impl Shell {
                 ui.set_width(520.0f32.min(ui.ctx().content_rect().width() - 60.0));
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                    ui.painter().circle_filled(r.center(), 17.0, theme::a(theme::WARN, 36));
-                    theme::glyph(ui.painter(), "help", r.center(), theme::WARN);
+                    ui.painter().circle_filled(r.center(), 17.0, theme::a(theme::WARNING, 36));
+                    theme::glyph(ui.painter(), "help", r.center(), theme::WARNING);
                     ui.vertical(|ui| {
                         ui.label(
                             egui::RichText::new(format!("This project was made with Kiln {pinned}"))
                                 .size(crate::theme::text::HEADING)
                                 .strong()
-                                .color(theme::BONE),
+                                .color(theme::TEXT),
                         );
                         ui.label(
                             egui::RichText::new(format!("You have Kiln {now}. Mixing versions can break things."))
                                 .size(crate::theme::text::BODY)
-                                .color(theme::WARN),
+                                .color(theme::WARNING),
                         );
                     });
                 });
@@ -210,8 +210,8 @@ impl Shell {
                         "Gets that version once and opens the project there, apart from this one",
                     )
                     .clicked();
-                    keep |=
-                        choice(ui, "play", theme::WARN, &format!("Use {now} without a backup"), "Fast, but there is no way back").clicked();
+                    keep |= choice(ui, "play", theme::WARNING, &format!("Use {now} without a backup"), "Fast, but there is no way back")
+                        .clicked();
                     leave |= choice(ui, "close", theme::DANGER, "Close the project", "Leave it as it is").clicked();
                 });
                 ui.horizontal(|ui| {

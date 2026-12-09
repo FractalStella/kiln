@@ -270,7 +270,7 @@ impl Engine {
         painter.rect_stroke(
             Rect::from_min_max(pos2(left, top), pos2(right, bottom)),
             0.0,
-            Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)),
+            Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.7)),
             egui::StrokeKind::Middle,
         );
     }
@@ -325,14 +325,14 @@ impl Engine {
             format!("{:.1} px  ({:.1} × {:.1})", (across * across + down * down).sqrt(), across.abs(), down.abs())
         };
         let (a, b): (Pos2, Pos2) = (to_screen(from.0, from.1), to_screen(to.0, to.1));
-        painter.line_segment([a, b], Stroke::new(2.0, theme::EMBER_HI));
+        painter.line_segment([a, b], Stroke::new(2.0, theme::ACCENT));
         for end in [a, b] {
-            painter.circle_filled(end, 3.5, theme::EMBER_HI);
+            painter.circle_filled(end, 3.5, theme::ACCENT);
         }
-        let galley = painter.layout_no_wrap(length, egui::FontId::monospace(crate::theme::text::BODY), theme::BONE);
+        let galley = painter.layout_no_wrap(length, egui::FontId::monospace(crate::theme::text::BODY), theme::TEXT);
         let middle: Pos2 = a + (b - a) * 0.5 + vec2(0.0, -16.0);
         let backing: Rect = Rect::from_center_size(middle, galley.size() + vec2(10.0, 6.0));
-        painter.rect_filled(backing, 3.0, theme::INK0);
-        painter.galley(backing.min + vec2(5.0, 3.0), galley, theme::BONE);
+        painter.rect_filled(backing, 3.0, theme::BACKGROUND);
+        painter.galley(backing.min + vec2(5.0, 3.0), galley, theme::TEXT);
     }
 }

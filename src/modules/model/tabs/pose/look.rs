@@ -430,7 +430,7 @@ pub fn randomize(l: &mut Look, seed: u64) {
 pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     fn pick(ui: &mut egui::Ui, id: &str, label: &str, names: &[&str], v: &mut u8, col: Option<&mut [u8; 3]>) {
         ui.horizontal(|ui| {
-            ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::BONE2)));
+            ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::TEXT_SECONDARY)));
             egui::ComboBox::from_id_salt(id).width(110.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
                     ui.selectable_value(v, i as u8, *n);
@@ -443,7 +443,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     }
     theme::section(ui, "Skin");
     ui.horizontal(|ui| {
-        ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Skin tone").color(theme::BONE2)));
+        ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Skin tone").color(theme::TEXT_SECONDARY)));
         ui.color_edit_button_srgb(&mut p.color);
         for (n, c) in [("Fair", [240u8, 212, 190]), ("Tan", [214, 168, 130]), ("Brown", [160, 110, 80]), ("Deep", [98, 64, 48])] {
             if crate::theme::small(ui, n).clicked() {
@@ -457,7 +457,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     pick(ui, "look_hair", "Hair", &HAIR, &mut l.hair_style, Some(&mut hc));
     l.hair = hc;
     ui.horizontal(|ui| {
-        ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Eyes").color(theme::BONE2)));
+        ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new("Eyes").color(theme::TEXT_SECONDARY)));
         crate::forge_ui::toggle(ui, &mut l.eyes_on, "draw eyes", "Adds eyeballs: leave off if the body already has eyes");
         ui.color_edit_button_srgb(&mut l.eyes);
     });
@@ -503,7 +503,7 @@ pub fn ui(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             todo.push("char_vrm");
         }
     });
-    ui.label(egui::RichText::new("Exports use a T-pose.").small().color(theme::BONE3));
+    ui.label(egui::RichText::new("Exports use a T-pose.").small().color(theme::TEXT_MUTED));
 }
 
 #[cfg(test)]

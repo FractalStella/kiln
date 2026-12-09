@@ -253,7 +253,7 @@ impl Scribe {
             let on = st.script == -1;
             ed.style(move |s| s.script = if on { 0 } else { -1 });
         }
-        let col = st.color.map_or(theme::BONE, rich::layout::rgb);
+        let col = st.color.map_or(theme::TEXT, rich::layout::rgb);
         let r = ui
             .add_sized(
                 [28.0, 26.0],
@@ -423,7 +423,7 @@ impl Scribe {
     fn find_bar(&mut self, ui: &mut egui::Ui) {
         let ed = &mut self.ed;
         let n = ed.matches().len();
-        egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+        egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let r = ui.add(egui::TextEdit::singleline(&mut ed.find.needle).hint_text("Find in document").desired_width(200.0));
                 if ed.find.focus {
@@ -435,7 +435,9 @@ impl Scribe {
                     ed.find_next(back);
                     r.request_focus();
                 }
-                ui.label(RichText::new(if ed.find.needle.is_empty() { String::new() } else { format!("{n} found") }).color(theme::BONE3));
+                ui.label(
+                    RichText::new(if ed.find.needle.is_empty() { String::new() } else { format!("{n} found") }).color(theme::TEXT_MUTED),
+                );
                 if crate::theme::icon_btn(ui, "up", "").on_hover_text("Previous (Shift+Enter)").clicked() {
                     ed.find_next(true);
                 }
@@ -616,10 +618,10 @@ impl Tab for Scribe {
             self.ed.rev += 1;
         }
         egui::Panel::top("scribe_menu")
-            .frame(egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 2)))
+            .frame(egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(10, 2)))
             .show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("scribe_format")
-            .frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
+            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| self.format_bar(ui));
             });
@@ -648,14 +650,14 @@ impl Tab for Scribe {
                             ui.label(
                                 RichText::new("Headings show up here. Pick Heading 1 in the style box to make one.")
                                     .small()
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             );
                         }
                         for (l, t, at) in heads {
                             ui.horizontal(|ui| {
                                 ui.add_space(l.saturating_sub(1) as f32 * 12.0);
                                 let txt = RichText::new(if t.trim().is_empty() { "(empty heading)".to_string() } else { t })
-                                    .color(if l <= 1 { theme::BONE } else { theme::BONE2 });
+                                    .color(if l <= 1 { theme::TEXT } else { theme::TEXT_SECONDARY });
                                 if ui
                                     .add(egui::Button::new(txt).frame_when_inactive(false).truncate())
                                     .on_hover_text("Go to this heading")
@@ -717,7 +719,7 @@ impl Tab for Scribe {
                 self.ed.want_focus = true;
             }
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             if self.ruler {
                 word::ruler(ui, &mut self.ed);
             }

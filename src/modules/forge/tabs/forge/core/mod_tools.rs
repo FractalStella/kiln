@@ -160,7 +160,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
         ui.label(
             egui::RichText::new("Set require_signed on KilnMods to refuse unsigned packs.")
                 .size(crate::theme::text::SMALL)
-                .color(theme::BONE3),
+                .color(theme::TEXT_MUTED),
         );
     });
     ui.data_mut(|d| d.insert_temp(key, text));

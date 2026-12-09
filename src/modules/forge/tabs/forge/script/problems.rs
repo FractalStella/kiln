@@ -128,7 +128,7 @@ impl Engine {
                 }
                 let (status, tip) = self.lint_status();
                 if ui.available_width() > 70.0 {
-                    ui.add(egui::Label::new(RichText::new(status).color(theme::BONE3).size(crate::theme::text::BODY)).truncate())
+                    ui.add(egui::Label::new(RichText::new(status).color(theme::TEXT_MUTED).size(crate::theme::text::BODY)).truncate())
                         .on_hover_text(format!("{tip}\nOpen scripts update as they are edited."));
                 }
             });
@@ -144,7 +144,7 @@ impl Engine {
         let side = if area.width() < 520.0 { area.width() * 0.46 } else { (area.width() * 0.32).clamp(250.0, 420.0) };
         let list = Rect::from_min_max(area.min, egui::pos2(area.left() + side, area.bottom()));
         let detail = Rect::from_min_max(egui::pos2(list.right() + 10.0, area.top()), area.max);
-        ui.painter().rect_filled(list, 6.0, theme::INK0);
+        ui.painter().rect_filled(list, 6.0, theme::BACKGROUND);
         let mut left = ui.new_child(egui::UiBuilder::new().max_rect(list).id_salt("problem_list"));
         left.set_clip_rect(list.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical().id_salt("eng_problems").auto_shrink([false, false]).show(&mut left, |ui| {
@@ -155,35 +155,35 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, &problem.title));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, 0.0, theme::CARD_SEL);
-                    painter.rect_filled(Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())), 0.0, theme::EMBER);
+                    painter.rect_filled(rect, 0.0, theme::SURFACE_SELECTED);
+                    painter.rect_filled(Rect::from_min_size(rect.min, egui::vec2(3.0, rect.height())), 0.0, theme::ACCENT);
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 0.0, theme::INK2);
+                    painter.rect_filled(rect, 0.0, theme::SURFACE);
                 }
-                painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::LINE, 140)));
+                painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, theme::a(theme::BORDER, 140)));
                 let c = egui::pos2(rect.left() + 17.0, rect.top() + 14.0);
                 if problem.warn {
                     painter.add(egui::Shape::closed_line(
                         vec![c + egui::vec2(0.0, -6.0), c + egui::vec2(6.5, 5.0), c + egui::vec2(-6.5, 5.0)],
-                        Stroke::new(1.4, theme::GOLD),
+                        Stroke::new(1.4, theme::DECORATION),
                     ));
                 } else {
-                    painter.circle_stroke(c, 5.8, Stroke::new(1.4, theme::RUST));
+                    painter.circle_stroke(c, 5.8, Stroke::new(1.4, theme::DANGER));
                     for flip in [1.0_f32, -1.0] {
                         painter.line_segment(
                             [c + egui::vec2(-2.4, -2.4 * flip), c + egui::vec2(2.4, 2.4 * flip)],
-                            Stroke::new(1.4, theme::RUST),
+                            Stroke::new(1.4, theme::DANGER),
                         );
                     }
                 }
                 let room = (rect.width() - 40.0).max(20.0);
                 let font = FontId::new(crate::theme::text::BODY, theme::semibold());
                 let title = theme::elide(painter, &problem.title, &font, room, false);
-                painter.text(egui::pos2(rect.left() + 32.0, rect.top() + 14.0), egui::Align2::LEFT_CENTER, title, font, theme::BONE);
+                painter.text(egui::pos2(rect.left() + 32.0, rect.top() + 14.0), egui::Align2::LEFT_CENTER, title, font, theme::TEXT);
                 let name = problem.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let small = FontId::proportional(crate::theme::text::SMALL);
                 let place = theme::elide(painter, &format!("{name}, line {}", problem.line + 1), &small, room, false);
-                painter.text(egui::pos2(rect.left() + 32.0, rect.top() + 30.0), egui::Align2::LEFT_CENTER, place, small, theme::BONE3);
+                painter.text(egui::pos2(rect.left() + 32.0, rect.top() + 30.0), egui::Align2::LEFT_CENTER, place, small, theme::TEXT_MUTED);
                 if response.on_hover_text(&problem.said).clicked() {
                     self.xf.x.problem_pick = index;
                 }
@@ -194,21 +194,23 @@ impl Engine {
         let mut right = ui.new_child(egui::UiBuilder::new().max_rect(detail).id_salt("problem_detail"));
         right.set_clip_rect(detail.intersect(ui.clip_rect()));
         egui::ScrollArea::vertical().id_salt("eng_problem_detail").auto_shrink([false, false]).show(&mut right, |ui| {
-            ui.label(RichText::new("What happened").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE));
+            ui.label(RichText::new("What happened").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
             let explained = explain(&problem.said).map(|(_, body)| body);
             let body = explained.clone().unwrap_or_else(|| problem.title.clone());
-            ui.add(egui::Label::new(RichText::new(body).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(RichText::new(body).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());
             if explained.is_some() || problem.title != problem.said {
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!("The engine says: {}", problem.said)).size(crate::theme::text::SMALL).color(theme::BONE3),
+                        RichText::new(format!("The engine says: {}", problem.said))
+                            .size(crate::theme::text::SMALL)
+                            .color(theme::TEXT_MUTED),
                     )
                     .wrap(),
                 );
             }
             if !lines.is_empty() {
                 ui.add_space(4.0);
-                egui::Frame::NONE.fill(theme::INK2).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
+                egui::Frame::NONE.fill(theme::SURFACE).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 1.0;
                     for (number, code) in &lines {
@@ -218,19 +220,19 @@ impl Engine {
                                 [30.0, 16.0],
                                 egui::Label::new(
                                     RichText::new(format!("{}", number + 1)).monospace().size(crate::theme::text::BODY).color(if bad {
-                                        theme::RUST
+                                        theme::DANGER
                                     } else {
-                                        theme::BONE3
+                                        theme::TEXT_MUTED
                                     }),
                                 ),
                             );
                             let mut text = RichText::new(code).monospace().size(crate::theme::text::BODY).color(if bad {
-                                theme::BONE
+                                theme::TEXT
                             } else {
-                                theme::BONE2
+                                theme::TEXT_SECONDARY
                             });
                             if bad {
-                                text = text.background_color(theme::a(theme::RUST, 45));
+                                text = text.background_color(theme::a(theme::DANGER, 45));
                             }
                             ui.add(egui::Label::new(text).truncate());
                         });

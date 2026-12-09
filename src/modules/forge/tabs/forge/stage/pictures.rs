@@ -490,7 +490,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
                     }
                 });
             }
-            ui.label(RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(crate::theme::text::BODY).color(theme::BONE3));
+            ui.label(
+                RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
+            );
         });
     });
     f::slab(ui, "2. Thumbnails for the gallery", "Gives every gallery picture that has no thumbnail a small one", "grid", |ui| {
@@ -498,7 +500,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             egui::Label::new(
                 RichText::new("Makes a 320×200 thumbnail for each moment without one. Ignores the folder above.")
                     .size(crate::theme::text::BODY)
-                    .color(theme::BONE2),
+                    .color(theme::TEXT_SECONDARY),
             )
             .wrap(),
         );
@@ -554,7 +556,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
         );
         ui.add(
             egui::Label::new(
-                RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.").size(crate::theme::text::SMALL).color(theme::BONE3),
+                RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.")
+                    .size(crate::theme::text::SMALL)
+                    .color(theme::TEXT_MUTED),
             )
             .wrap(),
         );

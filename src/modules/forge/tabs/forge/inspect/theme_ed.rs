@@ -53,7 +53,7 @@ impl Engine {
         let err: String = self.xf.x.theme_ed.err.clone();
         let mut calls: Vec<(&'static str, Value)> = Vec::new();
         egui::Window::new("Theme editor").open(&mut open).default_size(vec2(680.0, 480.0)).show(ctx, |ui| { theme::dialog_look(ui);
-            ui.label(RichText::new(&path).size(crate::theme::text::BODY).color(theme::BONE3));
+            ui.label(RichText::new(&path).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             if !err.is_empty() {
                 ui.label(RichText::new(&err).color(crate::theme::DANGER));
             }
@@ -64,7 +64,7 @@ impl Engine {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(150.0);
-                    ui.label(RichText::new("Kinds of control").size(crate::theme::text::SMALL).color(theme::BONE3));
+                    ui.label(RichText::new("Kinds of control").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                     egui::ScrollArea::vertical().id_salt("theme_types").max_height(340.0).show(ui, |ui| {
                         for name in &names {
                             if ui.selectable_label(*name == ty, name).clicked() {
@@ -84,7 +84,7 @@ impl Engine {
                                 let items: Vec<(String, Value)> = entry[key].as_object().map(|map| map.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
                                 for (name, value) in items {
                                     ui.horizontal(|ui| {
-                                        crate::forge_ui::left_label(ui, &name, 150.0, theme::ROW_H, theme::BONE2);
+                                        crate::forge_ui::left_label(ui, &name, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         match kind {
                                             "color" => {
                                                 let mut rgba: [f32; 4] = colour(&value);
@@ -110,7 +110,7 @@ impl Engine {
                                                     changed |= ui.color_edit_button_rgba_unmultiplied(&mut border_color).on_hover_text("Border colour").changed();
                                                     ui.menu_button("Edges", |ui| {
                                                         for (label, values) in [("Border widths (left, top, right, bottom)", &mut border), ("Corner radius (top-left, top-right, bottom-right, bottom-left)", &mut radius), ("Inner space (left, top, right, bottom; -1 = default)", &mut margin)] {
-                                                            ui.label(RichText::new(label).size(crate::theme::text::SMALL).color(theme::BONE3));
+                                                            ui.label(RichText::new(label).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                                                             ui.horizontal(|ui| {
                                                                 for number in values.iter_mut() {
                                                                     changed |= ui.add(egui::DragValue::new(number).speed(0.5)).changed();
@@ -119,7 +119,7 @@ impl Engine {
                                                         }
                                                     });
                                                 } else {
-                                                    ui.label(RichText::new(value["class"].as_str().unwrap_or("")).color(theme::BONE3));
+                                                    ui.label(RichText::new(value["class"].as_str().unwrap_or("")).color(theme::TEXT_MUTED));
                                                 }
                                                 if changed {
                                                     calls.push(("theme_set", json!([path, ty, kind, name, {"bg": background, "border_color": border_color, "border": border.map(|n| n as i64), "radius": radius.map(|n| n as i64), "margin": margin}])));

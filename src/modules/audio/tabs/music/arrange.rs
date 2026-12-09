@@ -433,7 +433,7 @@ impl Music {
         let b2x = |b: f32, s: &ArrUi| lanes.left() + (b - s.sx) * s.ppb;
         let x2b = |x: f32, s: &ArrUi| s.sx + (x - lanes.left()) / s.ppb;
         let p = ui.painter_at(rect);
-        p.rect_filled(ruler, 0.0, WELL);
+        p.rect_filled(ruler, 0.0, SURFACE_SUNKEN);
         let bars_vis = ((lanes.width() / self.arr.ppb) / bpb).ceil() as i32 + 1;
         let step = if self.arr.ppb * bpb < 30.0 { 4 } else { 1 };
         if loop_.on {
@@ -443,7 +443,7 @@ impl Music {
                     ruler.y_range(),
                 ),
                 0.0,
-                TEAL.gamma_multiply(0.35),
+                INFO.gamma_multiply(0.35),
             );
         }
         let b0 = (self.arr.sx / bpb).floor() as i32;
@@ -452,16 +452,16 @@ impl Music {
                 continue;
             }
             let x = b2x(bar as f32 * bpb, &self.arr);
-            p.line_segment([pos2(x, ruler.top()), pos2(x, ruler.bottom())], egui::Stroke::new(1.0, crate::theme::BONE3));
+            p.line_segment([pos2(x, ruler.top()), pos2(x, ruler.bottom())], egui::Stroke::new(1.0, crate::theme::TEXT_MUTED));
             p.text(
                 pos2(x + 3.0, ruler.center().y),
                 Align2::LEFT_CENTER,
                 format!("{}", bar + 1),
                 FontId::monospace(crate::theme::text::SMALL),
-                crate::theme::BONE2,
+                crate::theme::TEXT_SECONDARY,
             );
         }
-        p.rect_filled(lanes, 0.0, crate::theme::INK0);
+        p.rect_filled(lanes, 0.0, crate::theme::BACKGROUND);
         let end_x = b2x(beats, &self.arr);
         if end_x < lanes.right() {
             p.rect_filled(
@@ -492,13 +492,13 @@ impl Music {
             if ti == self.arr.track {
                 p.rect_filled(lane, 0.0, crate::theme::a(crate::theme::TEXT, 6));
             }
-            p.line_segment([lane.left_bottom(), lane.right_bottom()], egui::Stroke::new(1.0, crate::theme::LINE));
+            p.line_segment([lane.left_bottom(), lane.right_bottom()], egui::Stroke::new(1.0, crate::theme::BORDER));
             if let Some((rt, a, bb)) = self.arr.region {
                 if rt == ti {
                     p.rect_filled(
                         Rect::from_x_y_ranges(b2x(a.min(bb), &self.arr)..=b2x(a.max(bb), &self.arr), lane.y_range()),
                         0.0,
-                        EMBER_HI.gamma_multiply(0.2),
+                        ACCENT.gamma_multiply(0.2),
                     );
                 }
             }
@@ -519,7 +519,7 @@ impl Music {
                         Align2::LEFT_CENTER,
                         "instrument track - double-click to write notes",
                         FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::BONE3,
+                        crate::theme::TEXT_MUTED,
                     );
                 }
             } else {
@@ -536,7 +536,7 @@ impl Music {
                     p.rect_stroke(
                         cr,
                         3.0,
-                        egui::Stroke::new(if sel { 2.0 } else { 1.0 }, if sel { EMBER_HI } else { cc }),
+                        egui::Stroke::new(if sel { 2.0 } else { 1.0 }, if sel { ACCENT } else { cc }),
                         egui::StrokeKind::Inside,
                     );
                     if let Some((pk, rate, _)) = self.arr.peaks(c.sound) {
@@ -565,7 +565,7 @@ impl Music {
                         Align2::LEFT_TOP,
                         &c.name,
                         FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::BONE,
+                        crate::theme::TEXT,
                     );
                 }
                 if t.clips.is_empty() {
@@ -574,14 +574,14 @@ impl Music {
                         Align2::LEFT_CENTER,
                         "audio track - drag sounds here, or press ● to record",
                         FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::BONE3,
+                        crate::theme::TEXT_MUTED,
                     );
                 }
             }
         }
         let cx = b2x(self.roll.start, &self.arr);
         if cx >= lanes.left() {
-            p.line_segment([pos2(cx, ruler.top()), pos2(cx, lanes.bottom())], egui::Stroke::new(1.0, GOLD));
+            p.line_segment([pos2(cx, ruler.top()), pos2(cx, lanes.bottom())], egui::Stroke::new(1.0, DECORATION));
         }
         if self.playing() {
             let x = b2x((self.position() as f32) / spb, &self.arr);
@@ -602,7 +602,7 @@ impl Music {
             child.spacing_mut().item_spacing = vec2(4.0, 3.0);
             child.spacing_mut().interact_size.y = 24.0;
             child.set_clip_rect(Rect::from_min_max(pos2(rect.left(), lanes.top()), pos2(lanes.left(), lanes.bottom())));
-            child.painter().rect_filled(hr, 3.0, if ti == self.arr.track { crate::theme::CARD_SEL } else { crate::theme::CARD });
+            child.painter().rect_filled(hr, 3.0, if ti == self.arr.track { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE });
             child.painter().rect_filled(Rect::from_min_size(hr.min, vec2(4.0, hr.height())), 0.0, roll::TRACK_COLORS[ti % 8]);
             child.painter().line_segment(
                 [hr.left_top() + vec2(6.0, 0.5), hr.right_top() + vec2(-3.0, 0.5)],
@@ -641,7 +641,7 @@ impl Music {
                             } else {
                                 DANGER
                             }))
-                            .fill(if rec_on { DANGER } else { WELL })
+                            .fill(if rec_on { DANGER } else { SURFACE_SUNKEN })
                             .small(),
                         )
                         .on_hover_text(
@@ -852,7 +852,7 @@ impl Music {
             }
         }
         if resp.dnd_hover_payload::<u32>().is_some() {
-            p.rect_stroke(lanes, 0.0, egui::Stroke::new(2.0, EMBER_HI), egui::StrokeKind::Inside);
+            p.rect_stroke(lanes, 0.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
         }
         if !ui.ctx().egui_wants_keyboard_input() {
             if ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace)) {
@@ -1007,7 +1007,7 @@ impl Music {
         };
         let mut commit = false;
         fn strip(ui: &mut egui::Ui, i: usize, name: &str, kind: &str, mix: &mut Mix, commit: &mut bool) {
-            egui::Frame::new().fill(crate::theme::CARD).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+            egui::Frame::new().fill(crate::theme::SURFACE).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                 ui.set_width(196.0);
                 ui.set_max_width(196.0);
                 ui.vertical(|ui| {
@@ -1041,7 +1041,7 @@ impl Music {
                         strip(ui, i, &t.name.clone(), if t.audio { "audio track" } else { "instrument track" }, &mut t.mix, &mut commit);
                     }
                 }
-                egui::Frame::new().fill(crate::theme::CARD_SEL).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
+                egui::Frame::new().fill(crate::theme::SURFACE_SELECTED).corner_radius(6.0).inner_margin(8.0).show(ui, |ui| {
                     ui.set_width(210.0);
                     ui.set_max_width(210.0);
                     ui.vertical(|ui| {

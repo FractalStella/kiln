@@ -70,36 +70,36 @@ impl Engine {
         let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(width, 88.0), egui::Sense::click());
         response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, template.title));
         let painter: egui::Painter = ui.painter().clone();
-        painter.rect_filled(rect, 10.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
+        painter.rect_filled(rect, 10.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
         painter.rect_stroke(
             rect,
             10.0,
             Stroke::new(
                 if selected { 2.0 } else { 1.0 },
                 if selected {
-                    theme::EMBER
+                    theme::ACCENT
                 } else if response.hovered() {
-                    theme::EMBER_DIM
+                    theme::ACCENT_FILL
                 } else {
-                    theme::INK3
+                    theme::SURFACE_RAISED
                 },
             ),
             StrokeKind::Inside,
         );
-        kind_glyphs::paint(&painter, rect.left_top() + vec2(28.0, 28.0), template.glyph, theme::EMBER_HI);
+        kind_glyphs::paint(&painter, rect.left_top() + vec2(28.0, 28.0), template.glyph, theme::ACCENT);
         painter.text(
             rect.left_top() + vec2(16.0, 54.0),
             Align2::LEFT_CENTER,
             template.title,
             FontId::proportional(crate::theme::text::HEADING),
-            theme::BONE,
+            theme::TEXT,
         );
         painter.text(
             rect.left_top() + vec2(16.0, 73.0),
             Align2::LEFT_CENTER,
             template.short,
             FontId::proportional(crate::theme::text::SMALL),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
         response.clicked()
     }
@@ -144,11 +144,11 @@ impl Engine {
                 if self.xf.x.wizard.chosen {
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new(TEMPLATES[self.xf.x.wizard.template.min(TEMPLATES.len() - 1)].title).strong().color(theme::BONE),
+                            RichText::new(TEMPLATES[self.xf.x.wizard.template.min(TEMPLATES.len() - 1)].title).strong().color(theme::TEXT),
                         );
                         if ui
                             .add(
-                                egui::Label::new(RichText::new("Pick a different one").color(theme::EMBER_HI).underline())
+                                egui::Label::new(RichText::new("Pick a different one").color(theme::ACCENT).underline())
                                     .sense(egui::Sense::click()),
                             )
                             .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -172,15 +172,15 @@ impl Engine {
                 let template: &newgame::Template = &TEMPLATES[index];
                 ui.add_space(8.0);
                 egui::Frame::NONE
-                    .fill(theme::INK0)
-                    .stroke(Stroke::new(1.0, theme::INK3))
+                    .fill(theme::BACKGROUND)
+                    .stroke(Stroke::new(1.0, theme::SURFACE_RAISED))
                     .corner_radius(8.0)
                     .inner_margin(egui::Margin::symmetric(12, 8))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.label(RichText::new(template.blurb).color(theme::BONE2));
+                        ui.label(RichText::new(template.blurb).color(theme::TEXT_SECONDARY));
                         for line in template.gets {
-                            ui.label(RichText::new(format!("+  {line}")).size(crate::theme::text::BODY).color(theme::BONE3));
+                            ui.label(RichText::new(format!("+  {line}")).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                         }
                     });
                 ui.add_space(6.0);
@@ -190,7 +190,7 @@ impl Engine {
                         Path::new(&self.xf.x.wizard.folder).join(newgame::clean_name(&self.xf.x.wizard.name)).display()
                     ))
                     .size(crate::theme::text::BODY)
-                    .color(theme::BONE3),
+                    .color(theme::TEXT_MUTED),
                 );
                 if !self.xf.x.wizard.error.is_empty() {
                     ui.label(RichText::new(&self.xf.x.wizard.error).color(crate::theme::DANGER));

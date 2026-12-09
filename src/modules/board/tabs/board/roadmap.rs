@@ -74,7 +74,7 @@ impl Board {
                 }
                 ui.spacing_mut().slider_width = 110.0;
                 ui.add(egui::Slider::new(&mut self.roadmap.day, DAY_MIN..=DAY_MAX).show_value(false)).on_hover_text("Zoom");
-                ui.label(egui::RichText::new("Zoom").small().color(theme::BONE3));
+                ui.label(egui::RichText::new("Zoom").small().color(theme::TEXT_MUTED));
             });
         });
         let day = self.roadmap.day;
@@ -106,11 +106,11 @@ impl Board {
                     p.rect_filled(
                         Rect::from_min_size(pos2(x, all.min.y + HEAD), vec2(day, all.height() - HEAD)),
                         0.0,
-                        theme::INK1.gamma_multiply(0.7),
+                        theme::SURFACE_SUNKEN.gamma_multiply(0.7),
                     );
                 }
                 if (d + 3).rem_euclid(7) == 0 {
-                    p.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::LINE.gamma_multiply(0.6)));
+                    p.line_segment([pos2(x, all.min.y + HEAD), pos2(x, all.max.y)], Stroke::new(1.0, theme::BORDER.gamma_multiply(0.6)));
                 }
             }
             let mut bars: HashMap<u32, Rect> = HashMap::new();
@@ -126,7 +126,7 @@ impl Board {
                     for waiting in &c.blocks {
                         let (Some(from), Some(to)) = (bars.get(&c.id), bars.get(waiting)) else { continue };
                         let late = to.left() < from.right() && col.state < 3;
-                        let colour = if late { theme::DANGER } else { theme::BONE3 };
+                        let colour = if late { theme::DANGER } else { theme::TEXT_MUTED };
                         let (s, e) = (from.right_center(), to.left_center());
                         let mid = pos2((s.x + 8.0).max(e.x - 12.0).min(s.x + 8.0), s.y);
                         p.add(egui::Shape::line(
@@ -198,7 +198,7 @@ impl Board {
                     p.rect_filled(
                         Rect::from_min_size(pos2(bar.left(), bar.bottom() - 3.0), vec2(bar.width() * share, 3.0)),
                         1.0,
-                        theme::MOSS,
+                        theme::SUCCESS,
                     );
                 }
                 if picked || late || blocked.contains(id) {
@@ -208,9 +208,9 @@ impl Board {
                         Stroke::new(
                             if picked { 2.0 } else { 1.5 },
                             if picked {
-                                theme::EMBER_HI
+                                theme::ACCENT
                             } else if late {
-                                theme::EMBER_HI
+                                theme::ACCENT
                             } else {
                                 theme::DANGER
                             },
@@ -240,9 +240,9 @@ impl Board {
                     }
                 );
                 resp.on_hover_text(&tip);
-                p.rect_filled(label, 0.0, theme::INK0);
+                p.rect_filled(label, 0.0, theme::BACKGROUND);
                 if picked || title.hovered() {
-                    p.rect_filled(label, 4.0, if picked { theme::CARD_SEL } else { theme::INK2 });
+                    p.rect_filled(label, 4.0, if picked { theme::SURFACE_SELECTED } else { theme::SURFACE });
                 }
                 theme::text_fit(
                     &p,
@@ -250,7 +250,7 @@ impl Board {
                     egui::Align2::LEFT_CENTER,
                     &text,
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    if done { theme::BONE3 } else { theme::BONE },
+                    if done { theme::TEXT_MUTED } else { theme::TEXT },
                     LABEL - 20.0,
                     false,
                 );
@@ -264,7 +264,7 @@ impl Board {
                     egui::Align2::LEFT_CENTER,
                     "No dates yet: click a day on its row to schedule it",
                     egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                    theme::BONE3,
+                    theme::TEXT_MUTED,
                 );
                 for (k, id) in undated.iter().enumerate() {
                     let Some(c) = card(bd, *id) else { continue };
@@ -279,7 +279,7 @@ impl Board {
                         p.rect_filled(
                             Rect::from_min_size(pos2(x_of(d), y + 5.0), vec2(day - 1.0, ROW - 10.0)),
                             4.0,
-                            theme::EMBER.gamma_multiply(0.4),
+                            theme::ACCENT.gamma_multiply(0.4),
                         );
                         if lane.clicked() {
                             change = Some((*id, d, d));
@@ -291,26 +291,26 @@ impl Board {
                     if title.clicked() {
                         acts.push(Act::Pick(b, *id, ui.input(|i| i.modifiers), vec![]));
                     }
-                    p.rect_filled(label, 0.0, theme::INK0);
+                    p.rect_filled(label, 0.0, theme::BACKGROUND);
                     theme::text_fit(
                         &p,
                         pos2(label.left() + 8.0, label.center().y),
                         egui::Align2::LEFT_CENTER,
                         &format!("{}  {}", key(bd, *id), c.title),
                         egui::FontId::proportional(crate::theme::text::BODY),
-                        theme::BONE2,
+                        theme::TEXT_SECONDARY,
                         LABEL - 20.0,
                         false,
                     );
                 }
             }
             let tx = x_of(today) + day * 0.5;
-            p.line_segment([pos2(tx, all.min.y + HEAD), pos2(tx, all.max.y)], Stroke::new(2.0, theme::EMBER));
+            p.line_segment([pos2(tx, all.min.y + HEAD), pos2(tx, all.max.y)], Stroke::new(2.0, theme::ACCENT));
             let head_y = all.min.y + seen.min.y.max(0.0);
             p.rect_filled(
                 Rect::from_min_size(pos2(ui.clip_rect().left(), head_y), vec2(ui.clip_rect().width(), HEAD - 2.0)),
                 0.0,
-                theme::INK0,
+                theme::BACKGROUND,
             );
             let every = if day >= 22.0 { 1 } else { 7 };
             for d in first..=last {
@@ -325,7 +325,7 @@ impl Board {
                         egui::Align2::LEFT_TOP,
                         MONTHS[(m as usize).clamp(1, 12) - 1],
                         egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                        theme::BONE2,
+                        theme::TEXT_SECONDARY,
                     );
                 }
                 if every == 1 || (d + 3).rem_euclid(7) == 0 {
@@ -334,7 +334,7 @@ impl Board {
                         egui::Align2::CENTER_TOP,
                         dd.to_string(),
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        if d == today { theme::EMBER_HI } else { theme::BONE3 },
+                        if d == today { theme::ACCENT } else { theme::TEXT_MUTED },
                     );
                 }
             }

@@ -180,7 +180,7 @@ impl Brushes {
             ui.label(
                 egui::RichText::new("Try it yourself")
                     .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                    .color(theme::BONE),
+                    .color(theme::TEXT),
             );
             for (k, (_, name)) in APPS.iter().enumerate() {
                 if ui.selectable_label(self.pad.app == k, *name).on_hover_text("Paint the way this app would").clicked() {
@@ -271,7 +271,7 @@ impl Brushes {
                 theme::TEXT_MUTED,
             );
         }
-        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(r, 4.0, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
         ui.add_space(10.0);
     }
     fn cur(&mut self) -> &mut Brush {
@@ -608,7 +608,7 @@ impl Brushes {
             let changed = self.set[self.info.cur].vals.changed(s);
             ui.add_sized(
                 [150.0, 18.0],
-                egui::Label::new(egui::RichText::new(s.label).color(if changed { theme::BONE } else { theme::BONE2 })).truncate(),
+                egui::Label::new(egui::RichText::new(s.label).color(if changed { theme::TEXT } else { theme::TEXT_SECONDARY })).truncate(),
             )
             .on_hover_text(s.help);
             ui.allocate_ui_with_layout(vec2(56.0, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -666,7 +666,7 @@ impl Brushes {
                     });
                     let id = img_id.unwrap_or_default();
                     let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), egui::Sense::hover());
-                    ui.painter().rect_filled(r, 3.0, theme::INK0);
+                    ui.painter().rect_filled(r, 3.0, theme::BACKGROUND);
                     ui.painter().image(id, r.shrink(2.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
                 }
             }
@@ -703,19 +703,19 @@ impl Brushes {
         if d.src != 0 {
             ui.horizontal(|ui| {
                 ui.add_space(16.0);
-                ui.label(egui::RichText::new("Min").color(theme::BONE3));
+                ui.label(egui::RichText::new("Min").color(theme::TEXT_MUTED));
                 let mut m = d.min * 100.0;
                 if ui.add(theme::slider(&mut m, 0.0..=100.0).suffix("%")).changed() {
                     d.min = m / 100.0;
                 }
                 if d.src & settings::RAND != 0 {
-                    ui.label(egui::RichText::new("Jitter").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Jitter").color(theme::TEXT_MUTED));
                     let mut j = d.jitter * 100.0;
                     if ui.add(theme::drag_value(&mut j).range(0.0..=100.0).suffix("%")).changed() {
                         d.jitter = j / 100.0;
                     }
                 }
-                ui.label(egui::RichText::new("Curve").color(theme::BONE3))
+                ui.label(egui::RichText::new("Curve").color(theme::TEXT_MUTED))
                     .on_hover_text("1 is even. Below 1 reacts to light pressure, above 1 only to strong pressure");
                 ui.add(theme::drag_value(&mut d.curve).range(0.2..=5.0).speed(0.02));
             });
@@ -880,7 +880,7 @@ impl Tab for Brushes {
                             ui.close();
                         }
                         ui.separator();
-                        ui.label(egui::RichText::new("Start from").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
                         for p in PRESETS {
                             if crate::theme::btn_any(ui, *p).clicked() {
                                 self.todo.push(format!("preset:{p}"));
@@ -893,7 +893,7 @@ impl Tab for Brushes {
                     let mut del = None;
                     let list: Vec<(std::path::PathBuf, String)> = self.saved().iter().map(|(p, b)| (p.clone(), b.name.clone())).collect();
                     if list.is_empty() {
-                        ui.label(egui::RichText::new("None yet").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("None yet").small().color(theme::TEXT_MUTED));
                     }
                     for (k, (p, n)) in list.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -935,7 +935,7 @@ impl Tab for Brushes {
                 })
                 .collect()
         };
-        egui::Panel::left("br_cats").default_size(168.0).size_range(150.0..=230.0).frame(theme::card().fill(theme::PANEL_BG)).show(
+        egui::Panel::left("br_cats").default_size(168.0).size_range(150.0..=230.0).frame(theme::card().fill(theme::SURFACE)).show(
             ui,
             |ui| {
                 theme::fixed_panel(ui, |ui| {
@@ -949,9 +949,9 @@ impl Tab for Brushes {
                             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), egui::Sense::click());
                             let p = ui.painter();
                             if sel {
-                                p.rect_filled(r, 5.0, theme::CARD_SEL);
+                                p.rect_filled(r, 5.0, theme::SURFACE_SELECTED);
                             } else if resp.hovered() && n > 0 {
-                                p.rect_filled(r, 5.0, theme::CARD_HOVER);
+                                p.rect_filled(r, 5.0, theme::SURFACE_RAISED);
                             }
                             p.text(
                                 pos2(r.left() + 8.0, r.center().y),
@@ -959,15 +959,15 @@ impl Tab for Brushes {
                                 *sec,
                                 egui::FontId::proportional(crate::theme::text::BODY),
                                 if n == 0 {
-                                    theme::BONE3.gamma_multiply(0.6)
+                                    theme::TEXT_MUTED.gamma_multiply(0.6)
                                 } else if sel {
-                                    theme::BONE
+                                    theme::TEXT
                                 } else {
-                                    theme::BONE2
+                                    theme::TEXT_SECONDARY
                                 },
                             );
                             if changed > 0 {
-                                p.circle_filled(pos2(r.right() - 10.0, r.center().y), 3.0, theme::EMBER);
+                                p.circle_filled(pos2(r.right() - 10.0, r.center().y), 3.0, theme::ACCENT);
                             }
                             let resp = if changed > 0 { resp.on_hover_text(format!("{changed} changed")) } else { resp };
                             if resp.clicked() && n > 0 {
@@ -988,7 +988,7 @@ impl Tab for Brushes {
                     ui.label(
                         egui::RichText::new(if searching { "Search results" } else { SECTIONS[self.section] })
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
-                            .color(theme::BONE),
+                            .color(theme::TEXT),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         crate::forge_ui::toggle(ui, &mut self.only_changed, "Changed", "Only the settings you changed");
@@ -996,14 +996,14 @@ impl Tab for Brushes {
                         for (app, name) in APPS.iter().rev() {
                             let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
                             if self.filter == *app {
-                                ui.painter().rect_stroke(r.expand(2.0), 4.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside);
+                                ui.painter().rect_stroke(r.expand(2.0), 4.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
                             }
                             badge(ui.painter(), *app, r, self.filter == ALL || self.filter == *app);
                             if resp.on_hover_text(format!("Only the settings {name} has")).clicked() {
                                 self.filter = if self.filter == *app { ALL } else { *app };
                             }
                         }
-                        ui.label(egui::RichText::new("Apps").color(theme::BONE3));
+                        ui.label(egui::RichText::new("Apps").color(theme::TEXT_MUTED));
                     });
                 });
                 ui.separator();
@@ -1023,14 +1023,14 @@ impl Tab for Brushes {
                         }
                         if !any {
                             ui.add_space(12.0);
-                            ui.label(egui::RichText::new("No setting matches").color(theme::BONE3));
+                            ui.label(egui::RichText::new("No setting matches").color(theme::TEXT_MUTED));
                         }
                     } else {
                         let rows = rows_of(self, SECTIONS[self.section], false);
                         let apps = rows.iter().fold(0, |m, s| m | s.apps);
                         if apps != ALL && apps != 0 {
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new("Only in").small().color(theme::BONE3));
+                                ui.label(egui::RichText::new("Only in").small().color(theme::TEXT_MUTED));
                                 badges(ui, apps);
                             });
                         }
@@ -1042,7 +1042,7 @@ impl Tab for Brushes {
                                 } else {
                                     "None of these exist in the chosen app"
                                 })
-                                .color(theme::BONE3),
+                                .color(theme::TEXT_MUTED),
                             );
                         }
                         for s in rows {
@@ -1053,110 +1053,115 @@ impl Tab for Brushes {
             })
         });
 
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(10))).show(ui, |ui| {
-            self.step_previews(&ctx);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                if theme::tool_button(
-                    ui,
-                    if self.playing { "stop" } else { "play" },
-                    false,
-                    if self.playing { "Show finished strokes" } else { "Draw slowly" },
-                    "",
-                    "Draw the strokes slowly after every change, or show them finished at once",
-                )
-                .clicked()
-                {
-                    self.playing = !self.playing;
-                }
-                if theme::tool_button(ui, "loop", false, "Redraw", "", "Draw the strokes again").clicked() {
-                    self.todo.push("replay".into());
-                }
-                ui.separator();
-                ui.color_edit_button_srgb(&mut self.info.main).on_hover_text("Main colour");
-                ui.color_edit_button_srgb(&mut self.info.second).on_hover_text("Second colour (sub / background colour)");
-                theme::segmented(
-                    ui,
-                    &mut self.info.bg,
-                    &[
-                        (0, "Paper", "Light paper"),
-                        (1, "Dark", "Dark background"),
-                        (2, "Colours", "Colourful background, to see transparency"),
-                    ],
-                );
-            });
-            ui.add_space(6.0);
-            let b = self.set[self.info.cur].clone();
-            let n_shown = self.show_apps.iter().filter(|x| **x).count().max(1);
-            let scale = (CH as f32 * 0.16 / b.num(PS, "size").max(1.0)).min(1.0);
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                self.draw_pad(ui, &b, scale);
-                let w = ui.available_width();
-                let h_img = (w * CH as f32 / CW as f32)
-                    .min(((ui.available_height() - 36.0 * (3 - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0));
-                let w_img = h_img * CW as f32 / CH as f32;
-                for (k, (app, name)) in APPS.iter().copied().enumerate() {
-                    let ignored = TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).count();
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::eye_toggle(ui, self.show_apps[k])
-                            .on_hover_text(if self.show_apps[k] {
-                                format!("Hide the {name} preview")
-                            } else {
-                                format!("Show the {name} preview")
-                            })
-                            .clicked()
-                        {
-                            self.show_apps[k] = !self.show_apps[k];
-                        }
-                        let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
-                        badge(ui.painter(), app, r, self.show_apps[k]);
-                        ui.label(
-                            egui::RichText::new(name)
-                                .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
-                                .color(if self.show_apps[k] { theme::BONE } else { theme::BONE3 }),
-                        );
-                        if ignored > 0 {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(10))).show(
+            ui,
+            |ui| {
+                self.step_previews(&ctx);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    if theme::tool_button(
+                        ui,
+                        if self.playing { "stop" } else { "play" },
+                        false,
+                        if self.playing { "Show finished strokes" } else { "Draw slowly" },
+                        "",
+                        "Draw the strokes slowly after every change, or show them finished at once",
+                    )
+                    .clicked()
+                    {
+                        self.playing = !self.playing;
+                    }
+                    if theme::tool_button(ui, "loop", false, "Redraw", "", "Draw the strokes again").clicked() {
+                        self.todo.push("replay".into());
+                    }
+                    ui.separator();
+                    ui.color_edit_button_srgb(&mut self.info.main).on_hover_text("Main colour");
+                    ui.color_edit_button_srgb(&mut self.info.second).on_hover_text("Second colour (sub / background colour)");
+                    theme::segmented(
+                        ui,
+                        &mut self.info.bg,
+                        &[
+                            (0, "Paper", "Light paper"),
+                            (1, "Dark", "Dark background"),
+                            (2, "Colours", "Colourful background, to see transparency"),
+                        ],
+                    );
+                });
+                ui.add_space(6.0);
+                let b = self.set[self.info.cur].clone();
+                let n_shown = self.show_apps.iter().filter(|x| **x).count().max(1);
+                let scale = (CH as f32 * 0.16 / b.num(PS, "size").max(1.0)).min(1.0);
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    self.draw_pad(ui, &b, scale);
+                    let w = ui.available_width();
+                    let h_img = (w * CH as f32 / CW as f32)
+                        .min(((ui.available_height() - 36.0 * (3 - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0));
+                    let w_img = h_img * CW as f32 / CH as f32;
+                    for (k, (app, name)) in APPS.iter().copied().enumerate() {
+                        let ignored = TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).count();
+                        ui.horizontal_wrapped(|ui| {
+                            if theme::eye_toggle(ui, self.show_apps[k])
+                                .on_hover_text(if self.show_apps[k] {
+                                    format!("Hide the {name} preview")
+                                } else {
+                                    format!("Show the {name} preview")
+                                })
+                                .clicked()
+                            {
+                                self.show_apps[k] = !self.show_apps[k];
+                            }
+                            let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
+                            badge(ui.painter(), app, r, self.show_apps[k]);
                             ui.label(
-                                egui::RichText::new(format!("· {ignored} of your changes don't exist here")).small().color(theme::WARN),
-                            )
-                            .on_hover_text(
-                                TABLE
-                                    .iter()
-                                    .filter(|s| s.apps & app == 0 && b.vals.changed(s))
-                                    .map(|s| s.label)
-                                    .collect::<Vec<_>>()
-                                    .join("\n"),
+                                egui::RichText::new(name)
+                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                                    .color(if self.show_apps[k] { theme::TEXT } else { theme::TEXT_MUTED }),
                             );
+                            if ignored > 0 {
+                                ui.label(
+                                    egui::RichText::new(format!("· {ignored} of your changes don't exist here"))
+                                        .small()
+                                        .color(theme::WARNING),
+                                )
+                                .on_hover_text(
+                                    TABLE
+                                        .iter()
+                                        .filter(|s| s.apps & app == 0 && b.vals.changed(s))
+                                        .map(|s| s.label)
+                                        .collect::<Vec<_>>()
+                                        .join("\n"),
+                                );
+                            }
+                            if scale < 0.999 {
+                                ui.label(egui::RichText::new(format!("· shown at {:.0}%", scale * 100.0)).small().color(theme::TEXT_MUTED));
+                            }
+                        });
+                        if !self.show_apps[k] {
+                            ui.add_space(8.0);
+                            continue;
                         }
-                        if scale < 0.999 {
-                            ui.label(egui::RichText::new(format!("· shown at {:.0}%", scale * 100.0)).small().color(theme::BONE3));
+                        let (row, _) = ui.allocate_exact_size(vec2(w, h_img), egui::Sense::hover());
+                        let r = Rect::from_center_size(row.center(), vec2(w_img.min(w), h_img));
+                        crate::wallpaper::exclude(r);
+                        if let Some(t) = self.prev.get(&app).and_then(|p| p.tex.as_ref()) {
+                            ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
                         }
-                    });
-                    if !self.show_apps[k] {
+                        let lab = |y: f32, t: &str| {
+                            ui.painter().text(
+                                pos2(r.left() + 6.0, r.top() + r.height() * y),
+                                egui::Align2::LEFT_TOP,
+                                t,
+                                egui::FontId::new(crate::theme::text::SMALL, theme::medium()),
+                                theme::a(theme::TEXT_MUTED, 200),
+                            );
+                        };
+                        lab(0.02, "PRESSURE");
+                        lab(0.52, "TILT");
                         ui.add_space(8.0);
-                        continue;
                     }
-                    let (row, _) = ui.allocate_exact_size(vec2(w, h_img), egui::Sense::hover());
-                    let r = Rect::from_center_size(row.center(), vec2(w_img.min(w), h_img));
-                    crate::wallpaper::exclude(r);
-                    if let Some(t) = self.prev.get(&app).and_then(|p| p.tex.as_ref()) {
-                        ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
-                    }
-                    let lab = |y: f32, t: &str| {
-                        ui.painter().text(
-                            pos2(r.left() + 6.0, r.top() + r.height() * y),
-                            egui::Align2::LEFT_TOP,
-                            t,
-                            egui::FontId::new(crate::theme::text::SMALL, theme::medium()),
-                            theme::a(theme::TEXT_MUTED, 200),
-                        );
-                    };
-                    lab(0.02, "PRESSURE");
-                    lab(0.52, "TILT");
-                    ui.add_space(8.0);
-                }
-            });
-        });
+                });
+            },
+        );
         for t in std::mem::take(&mut self.todo) {
             self.run(&t);
         }

@@ -106,7 +106,7 @@ pub(super) fn history_ui(ui: &mut egui::Ui, project: &Path) {
         for e in h.iter().take(60) {
             theme::row(ui, |ui| {
                 let t = e["time"].as_u64().unwrap_or(0);
-                ui.label(RichText::new(format!("{}", fmt_time(t))).monospace().size(crate::theme::text::SMALL).color(theme::BONE3));
+                ui.label(RichText::new(format!("{}", fmt_time(t))).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 ui.label(
                     RichText::new(format!(
                         "{} {}{}",
@@ -149,11 +149,11 @@ pub(super) fn fmt_time(secs: u64) -> String {
 }
 
 pub(super) fn checks_ui(ui: &mut egui::Ui, project: &Path, title: &str, specs: &[Spec]) {
-    ui.label(RichText::new(title).color(theme::BONE2).size(crate::theme::text::BODY));
+    ui.label(RichText::new(title).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
     for (what, ok, note) in check(project, specs) {
         theme::row(ui, |ui| {
             ui.label(RichText::new(if ok { "✓" } else { "✗" }).color(if ok { crate::theme::SUCCESS } else { crate::theme::DANGER }));
-            ui.label(RichText::new(format!("{what}   {note}")).size(crate::theme::text::BODY).color(theme::BONE3));
+            ui.label(RichText::new(format!("{what}   {note}")).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
         });
     }
 }

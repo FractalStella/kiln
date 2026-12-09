@@ -585,7 +585,7 @@ impl Present {
 
     fn col_menu(ui: &mut egui::Ui, th: &Theme, cur: Col, none: bool) -> Option<Col> {
         let mut out = None;
-        ui.label(egui::RichText::new("Theme").small().color(theme::BONE3));
+        ui.label(egui::RichText::new("Theme").small().color(theme::TEXT_MUTED));
         ui.horizontal(|ui| {
             for i in 0..5u8 {
                 let c = Col::T(i);
@@ -605,7 +605,7 @@ impl Present {
                 }
             }
         });
-        ui.label(egui::RichText::new("Colours").small().color(theme::BONE3));
+        ui.label(egui::RichText::new("Colours").small().color(theme::TEXT_MUTED));
         ui.horizontal_wrapped(|ui| {
             ui.set_max_width(170.0);
             for c in [
@@ -651,7 +651,7 @@ impl Present {
         let th = theme(self.deck.theme);
         ui.spacing_mut().item_spacing.x = 4.0;
         if self.sel.is_empty() {
-            ui.label(egui::RichText::new("Slide").color(theme::BONE3));
+            ui.label(egui::RichText::new("Slide").color(theme::TEXT_MUTED));
             ui.menu_button("Layout ▾", |ui| {
                 for (i, (n, tip)) in LAYOUTS.iter().enumerate() {
                     if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
@@ -686,7 +686,7 @@ impl Present {
             .response
             .on_hover_text("How this slide comes in when you play");
             ui.separator();
-            ui.label(egui::RichText::new("Deck").color(theme::BONE3));
+            ui.label(egui::RichText::new("Deck").color(theme::TEXT_MUTED));
             ui.menu_button(format!("Theme: {} ▾", th.name), |ui| {
                 for (i, t) in THEMES.iter().enumerate() {
                     ui.horizontal(|ui| {
@@ -722,7 +722,7 @@ impl Present {
         let Some(o) = self.objs().iter().find(|o| self.sel.contains(&o.id)).cloned() else { return };
         ui.label(
             egui::RichText::new(if self.sel.len() > 1 { format!("{} objects", self.sel.len()) } else { o.kind.name().to_string() })
-                .color(theme::BONE3),
+                .color(theme::TEXT_MUTED),
         );
         if !o.kind.is_line() && o.kind != Kind::Image {
             let r = ui.add(egui::Button::new("Fill").fill(c32(o.fill.rgba(th)).gamma_multiply(0.6))).on_hover_text("Fill colour");
@@ -1072,7 +1072,7 @@ impl Present {
             }
             self.guides.clear();
         }
-        let ember = theme::EMBER_HI;
+        let ember = theme::ACCENT;
         for o in self.objs().iter().filter(|o| self.sel.contains(&o.id)) {
             if o.kind.is_line() {
                 let (a, b) = o.ends();
@@ -1116,7 +1116,7 @@ impl Present {
                 egui::Align2::CENTER_TOP,
                 "Drag on the slide to place it (Esc cancels)",
                 egui::FontId::proportional(crate::theme::text::BODY),
-                theme::BONE2,
+                theme::TEXT_SECONDARY,
             );
         }
         if let Some(id) = self.edit
@@ -1178,7 +1178,7 @@ impl Present {
                             egui::Align2::CENTER_TOP,
                             format!("{}", i + 1),
                             egui::FontId::proportional(crate::theme::text::SMALL),
-                            if i == self.cur { theme::EMBER_HI } else { theme::BONE3 },
+                            if i == self.cur { theme::ACCENT } else { theme::TEXT_MUTED },
                         );
                         if ui.is_rect_visible(row) {
                             let v = View { r: tr, th, tex: &self.tex, hide: None, hints: false, build: None, alpha: 1.0 };
@@ -1187,7 +1187,7 @@ impl Present {
                         ui.painter().rect_stroke(
                             tr,
                             3.0,
-                            Stroke::new(if i == self.cur { 2.0 } else { 1.0 }, if i == self.cur { theme::EMBER } else { theme::LINE }),
+                            Stroke::new(if i == self.cur { 2.0 } else { 1.0 }, if i == self.cur { theme::ACCENT } else { theme::BORDER }),
                             egui::StrokeKind::Outside,
                         );
                         if resp.clicked() {
@@ -1204,7 +1204,7 @@ impl Present {
                             ui.painter().hline(
                                 row.x_range(),
                                 if to > i { row.bottom() + (to - i - 1) as f32 * h + h } else { row.top() - (i - to) as f32 * h },
-                                Stroke::new(2.0, theme::EMBER),
+                                Stroke::new(2.0, theme::ACCENT),
                             );
                             if resp.drag_stopped() || ctx.input(|i| i.pointer.any_released()) {
                                 from_to = Some((i, to));
@@ -1491,69 +1491,75 @@ impl Present {
             });
             shut = vctx.input(|i| i.viewport().close_requested());
             let th = theme(self.deck.theme);
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(14))).show(ui, |ui| {
-                let secs = (now - self.started).max(0.0) as u64;
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(format!("{:02}:{:02}", secs / 60, secs % 60))
-                            .font(egui::FontId::monospace(crate::theme::text::DISPLAY))
-                            .color(theme::GOLD),
-                    );
-                    ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::BONE2));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::theme::btn(ui, "Next ▶").clicked() {
-                            keys.0 = true;
-                        }
-                        if crate::theme::btn(ui, "◀ Back").clicked() {
-                            keys.1 = true;
-                        }
-                        if crate::theme::btn(ui, "End show").clicked() {
-                            keys.2 = true;
-                        }
-                    });
-                });
-                ui.add_space(8.0);
-                let w = ui.available_width();
-                let main = (w * 0.64 - 6.0).max(80.0);
-                let side = (w - main - 12.0).max(60.0);
-                ui.horizontal_top(|ui| {
-                    let (a, _) = ui.allocate_exact_size(vec2(main, main * SH / SW), egui::Sense::hover());
-                    paint_slide(
-                        &ui.painter().with_clip_rect(a),
-                        &vctx,
-                        &self.deck,
-                        self.cur,
-                        &View { r: a, th, tex: &self.tex, hide: None, hints: false, build: Some((self.step, 10.0)), alpha: 1.0 },
-                    );
-                    ui.add_space(12.0);
-                    ui.vertical(|ui| {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(14))).show(
+                ui,
+                |ui| {
+                    let secs = (now - self.started).max(0.0) as u64;
+                    ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(if self.cur + 1 < self.deck.slides.len() { "Next" } else { "Last slide" })
-                                .color(theme::BONE3),
+                            egui::RichText::new(format!("{:02}:{:02}", secs / 60, secs % 60))
+                                .font(egui::FontId::monospace(crate::theme::text::DISPLAY))
+                                .color(theme::DECORATION),
                         );
-                        let (n, _) = ui.allocate_exact_size(vec2(side, side * SH / SW), egui::Sense::hover());
-                        if self.cur + 1 < self.deck.slides.len() {
-                            paint_slide(
-                                &ui.painter().with_clip_rect(n),
-                                &vctx,
-                                &self.deck,
-                                self.cur + 1,
-                                &View { r: n, th, tex: &self.tex, hide: None, hints: false, build: Some((u32::MAX, 10.0)), alpha: 1.0 },
-                            );
-                        }
+                        ui.label(
+                            egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len()))
+                                .color(theme::TEXT_SECONDARY),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if crate::theme::btn(ui, "Next ▶").clicked() {
+                                keys.0 = true;
+                            }
+                            if crate::theme::btn(ui, "◀ Back").clicked() {
+                                keys.1 = true;
+                            }
+                            if crate::theme::btn(ui, "End show").clicked() {
+                                keys.2 = true;
+                            }
+                        });
                     });
-                });
-                ui.add_space(10.0);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    let notes = self.deck.slides.get(self.cur).map_or("", |s| s.notes.as_str());
-                    ui.label(
-                        egui::RichText::new(if notes.is_empty() { "No notes for this slide" } else { notes })
-                            // Speaker notes are read at a glance while presenting, so they stay at the heading size.
-                            .size(crate::theme::text::HEADING)
-                            .color(theme::BONE),
-                    );
-                });
-            });
+                    ui.add_space(8.0);
+                    let w = ui.available_width();
+                    let main = (w * 0.64 - 6.0).max(80.0);
+                    let side = (w - main - 12.0).max(60.0);
+                    ui.horizontal_top(|ui| {
+                        let (a, _) = ui.allocate_exact_size(vec2(main, main * SH / SW), egui::Sense::hover());
+                        paint_slide(
+                            &ui.painter().with_clip_rect(a),
+                            &vctx,
+                            &self.deck,
+                            self.cur,
+                            &View { r: a, th, tex: &self.tex, hide: None, hints: false, build: Some((self.step, 10.0)), alpha: 1.0 },
+                        );
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            ui.label(
+                                egui::RichText::new(if self.cur + 1 < self.deck.slides.len() { "Next" } else { "Last slide" })
+                                    .color(theme::TEXT_MUTED),
+                            );
+                            let (n, _) = ui.allocate_exact_size(vec2(side, side * SH / SW), egui::Sense::hover());
+                            if self.cur + 1 < self.deck.slides.len() {
+                                paint_slide(
+                                    &ui.painter().with_clip_rect(n),
+                                    &vctx,
+                                    &self.deck,
+                                    self.cur + 1,
+                                    &View { r: n, th, tex: &self.tex, hide: None, hints: false, build: Some((u32::MAX, 10.0)), alpha: 1.0 },
+                                );
+                            }
+                        });
+                    });
+                    ui.add_space(10.0);
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        let notes = self.deck.slides.get(self.cur).map_or("", |s| s.notes.as_str());
+                        ui.label(
+                            egui::RichText::new(if notes.is_empty() { "No notes for this slide" } else { notes })
+                                // Speaker notes are read at a glance while presenting, so they stay at the heading size.
+                                .size(crate::theme::text::HEADING)
+                                .color(theme::TEXT),
+                        );
+                    });
+                },
+            );
             vctx.request_repaint_after(std::time::Duration::from_millis(500));
         });
         if shut {
@@ -1660,7 +1666,7 @@ impl Tab for Present {
                 if tb(ui, false, "▣  Picture…", "Or drop a picture file on the slide") {
                     self.todo.push("image");
                 }
-                ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::BONE3));
+                ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::TEXT_MUTED));
             },
             |ui| {
                 if theme::primary_button(
@@ -1727,7 +1733,7 @@ impl Tab for Present {
         self.todo.extend(rt);
         self.notes = notes;
         egui::Panel::top("present_format")
-            .frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
+            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
             .show(ui, |ui| egui::ScrollArea::horizontal().id_salt("present_fmt").show(ui, |ui| ui.horizontal(|ui| self.format_bar(ui))));
         self.strip(ui);
         if self.notes {
@@ -1742,7 +1748,7 @@ impl Tab for Present {
                 },
             );
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| self.canvas(ui));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.canvas(ui));
         self.keys(&ctx);
         for t in std::mem::take(&mut self.todo) {
             self.run(t, &ctx);

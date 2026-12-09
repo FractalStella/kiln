@@ -29,8 +29,8 @@ impl Engine {
             .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -14.0))
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(theme::INK1)
-                    .stroke(Stroke::new(1.0, theme::EMBER_DIM))
+                    .fill(theme::SURFACE_SUNKEN)
+                    .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
                     .corner_radius(12)
                     .inner_margin(Margin::same(12))
                     .shadow(egui::epaint::Shadow {
@@ -43,7 +43,7 @@ impl Engine {
                         ui.set_width(width);
                         ui.set_height(height);
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Content drawer").size(crate::theme::text::BODY).strong().color(theme::BONE));
+                            ui.label(egui::RichText::new("Content drawer").size(crate::theme::text::BODY).strong().color(theme::TEXT));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if theme::quiet_button(ui, "Close drawer", "Esc").clicked() {
                                     close = true;

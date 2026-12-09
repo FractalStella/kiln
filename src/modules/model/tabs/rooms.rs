@@ -1224,20 +1224,20 @@ impl Rooms {
                     let (r, resp) = ui.allocate_exact_size(vec2(tw, th + 20.0), egui::Sense::click_and_drag());
                     let hot = resp.hovered() || self.carry == Some(k as u8);
                     let p = ui.painter();
-                    p.rect_filled(r, 6.0, if hot { theme::INK3 } else { theme::INK1 });
+                    p.rect_filled(r, 6.0, if hot { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
                     let pic = Rect::from_min_size(r.min + vec2(3.0, 3.0), vec2(tw - 6.0, th - 6.0));
                     if let Some(t) = self.thumbs.get(k) {
                         p.image(t.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
                     if hot {
-                        p.rect_stroke(r, 6.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
+                        p.rect_stroke(r, 6.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
                     }
                     p.text(
                         pos2(r.center().x, r.bottom() - 10.0),
                         egui::Align2::CENTER_CENTER,
                         name,
                         egui::FontId::proportional(crate::theme::text::BODY),
-                        if hot { crate::theme::TEXT } else { theme::BONE },
+                        if hot { crate::theme::TEXT } else { theme::TEXT },
                     );
                     if resp.drag_started() {
                         self.carry = Some(k as u8);
@@ -1277,7 +1277,7 @@ impl Rooms {
                     .map(|o| (o.id, o.name.clone()))
                     .collect();
                 if roots.is_empty() {
-                    ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::TEXT_MUTED));
                 } else {
                     let mut pick = None;
                     if crate::theme::small(ui, "Everything as one").clicked() {
@@ -1307,7 +1307,7 @@ impl Rooms {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
             let hot = resp.hovered() || self.carry_mesh == Some(i);
             if hot {
-                ui.painter().rect_filled(r, 5.0, theme::INK2);
+                ui.painter().rect_filled(r, 5.0, theme::SURFACE);
             }
             let c = self.meshes[i].cols.first().copied().unwrap_or([200, 200, 200]);
             ui.painter().rect_filled(
@@ -1320,7 +1320,7 @@ impl Rooms {
                 egui::Align2::LEFT_CENTER,
                 &self.meshes[i].name,
                 egui::FontId::proportional(crate::theme::text::BODY),
-                theme::BONE,
+                theme::TEXT,
             );
             if resp.drag_started() {
                 self.carry_mesh = Some(i);
@@ -1335,7 +1335,7 @@ impl Rooms {
     fn inspector(&mut self, ui: &mut egui::Ui) {
         fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) {
             ui.horizontal(|ui| {
-                ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2)));
+                ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
                 f(ui);
             });
         }
@@ -1345,7 +1345,7 @@ impl Rooms {
                 let name = self.label(&self.doc.items[k]);
                 let mut todo = vec![];
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&name).size(crate::theme::text::HEADING).strong().color(theme::BONE));
+                    ui.label(egui::RichText::new(&name).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         if theme::tool_button(ui, "delete", false, "Delete", "Del", "Take this piece out of the room").clicked() {
@@ -1422,13 +1422,13 @@ impl Rooms {
                 self.todo.extend(todo);
             }
             None => {
-                ui.label(egui::RichText::new("Room").size(crate::theme::text::HEADING).strong().color(theme::BONE));
+                ui.label(egui::RichText::new("Room").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
                 crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a piece on the plan or in the 3D view to edit it.");
                 let d = &mut self.doc;
                 theme::section(ui, "Size");
                 row(ui, "Floor", |ui| {
                     ui.add(theme::drag_value(&mut d.w).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Width");
-                    ui.label(egui::RichText::new("x").color(theme::BONE3));
+                    ui.label(egui::RichText::new("x").color(theme::TEXT_MUTED));
                     ui.add(theme::drag_value(&mut d.d).range(2.0..=12.0).speed(0.02).suffix(" m")).on_hover_text("Depth");
                 });
                 row(ui, "Height", |ui| {
@@ -1459,7 +1459,7 @@ impl Rooms {
     fn plan(&mut self, ui: &mut egui::Ui, rect: Rect) {
         crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 6.0, theme::INK1);
+        p.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
         let (w, d) = (self.doc.w, self.doc.d);
         let k = ((rect.width() - 40.0) / w).min((rect.height() - 40.0) / d);
         let org = pos2(rect.center().x - w * k * 0.5, rect.center().y - d * k * 0.5);
@@ -1485,17 +1485,17 @@ impl Rooms {
             p.line_segment([to(Vec2::new(0.0, g)), to(Vec2::new(w, g))], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 10)));
             g += 0.5;
         }
-        let wall = egui::Stroke::new(5.0, theme::BONE2);
+        let wall = egui::Stroke::new(5.0, theme::TEXT_SECONDARY);
         p.line_segment([room.left_bottom(), room.left_top()], wall);
         p.line_segment([room.left_top(), room.right_top()], wall);
         p.line_segment([room.right_top(), room.right_bottom()], wall);
-        p.extend(egui::Shape::dashed_line(&[room.left_bottom(), room.right_bottom()], egui::Stroke::new(1.5, theme::BONE3), 6.0, 5.0));
+        p.extend(egui::Shape::dashed_line(&[room.left_bottom(), room.right_bottom()], egui::Stroke::new(1.5, theme::TEXT_MUTED), 6.0, 5.0));
         p.text(
             room.center_bottom() + vec2(0.0, 12.0),
             egui::Align2::CENTER_CENTER,
             "open side (the camera looks in from here)",
             egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
         let resp = ui.interact(rect, ui.scope_id().with("rooms_plan"), egui::Sense::click_and_drag());
         let ptr = resp.interact_pointer_pos().or(resp.hover_pos());
@@ -1529,7 +1529,7 @@ impl Rooms {
                 if it.kind == 18 { c.gamma_multiply(0.35) } else { c },
                 egui::Stroke::new(
                     if on { 2.5 } else { 1.0 },
-                    if on { theme::EMBER_HI } else { crate::theme::a(crate::theme::BACKGROUND, 140) },
+                    if on { theme::ACCENT } else { crate::theme::a(crate::theme::BACKGROUND, 140) },
                 ),
             ));
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0);
@@ -1550,9 +1550,9 @@ impl Rooms {
                     None => parts(it.kind).iter().map(|p| p.lo.z).fold(f32::MAX, f32::min) * it.scale,
                 } - 0.35;
                 let hp = to(Vec2::new(it.x - lo_z * s, it.z + lo_z * c2));
-                p.line_segment([ctr, hp], egui::Stroke::new(1.5, theme::EMBER_HI));
-                p.circle_filled(hp, 6.0, theme::EMBER_HI);
-                p.circle_stroke(hp, 6.0, egui::Stroke::new(1.5, theme::INK0));
+                p.line_segment([ctr, hp], egui::Stroke::new(1.5, theme::ACCENT));
+                p.circle_filled(hp, 6.0, theme::ACCENT);
+                p.circle_stroke(hp, 6.0, egui::Stroke::new(1.5, theme::BACKGROUND));
                 if let Some(q) = ptr {
                     if q.distance(hp) < 10.0 {
                         handle = Some(i);
@@ -1627,7 +1627,7 @@ impl Rooms {
             egui::Align2::LEFT_TOP,
             format!("Floor plan  ·  {:.1} x {:.1} m", w, d),
             egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-            theme::BONE2,
+            theme::TEXT_SECONDARY,
         );
     }
     fn finish(&mut self, ctx: &egui::Context) {
@@ -1661,7 +1661,7 @@ impl Rooms {
                     ],
                 );
                 ui.separator();
-                ui.label(egui::RichText::new("Snap").color(theme::BONE2));
+                ui.label(egui::RichText::new("Snap").color(theme::TEXT_SECONDARY));
                 theme::segmented(
                     ui,
                     &mut self.pu.snap,
@@ -1789,7 +1789,7 @@ impl Tab for Rooms {
                 let r = theme::primary_button(ui, "export", "Export", "Save the background as a PNG: pick the size here");
                 crate::theme::export_window(&r, |ui| {
                     theme::section(ui, "Render the background");
-                    ui.label(egui::RichText::new("Size").color(theme::BONE2));
+                    ui.label(egui::RichText::new("Size").color(theme::TEXT_SECONDARY));
                     theme::segmented(ui, &mut size, &[(0u8, "1280 x 720", "HD"), (1, "1920 x 1080", "Full HD"), (2, "2560 x 1440", "QHD")]);
                     ui.add_space(6.0);
                     crate::forge_ui::toggle(
@@ -1798,7 +1798,7 @@ impl Tab for Rooms {
                         "Also save the perspective guides",
                         "Writes NAME_guides.png next to it, a see-through layer for your painting program",
                     );
-                    ui.label(egui::RichText::new(&look).small().color(theme::BONE3));
+                    ui.label(egui::RichText::new(&look).small().color(theme::TEXT_MUTED));
                     ui.add_space(8.0);
                     if theme::primary_button(ui, "export", "Save PNG…", "Choose where to save it").clicked() {
                         todo.push("render");
@@ -1837,211 +1837,224 @@ impl Tab for Rooms {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
-            let full = ui.max_rect();
-            let (plan_r, view_r) = match self.view {
-                0 => (Some(full), None),
-                2 => (None, Some(full)),
-                _ => {
-                    let tall = full.height() > full.width() * 0.75;
-                    let (a, b) = if tall { (full.top(), full.height()) } else { (full.left(), full.width()) };
-                    let at = a + b * self.split.clamp(0.15, 0.85);
-                    let bar = if tall {
-                        Rect::from_min_max(pos2(full.left(), at - 5.0), pos2(full.right(), at + 5.0))
-                    } else {
-                        Rect::from_min_max(pos2(at - 5.0, full.top()), pos2(at + 5.0, full.bottom()))
-                    };
-                    let r = ui.interact(bar, egui::Id::unique("rooms_split"), egui::Sense::drag());
-                    if r.hovered() || r.dragged() {
-                        ui.ctx().set_cursor_icon(if tall { egui::CursorIcon::ResizeVertical } else { egui::CursorIcon::ResizeHorizontal });
-                    }
-                    if r.dragged()
-                        && let Some(q) = r.interact_pointer_pos()
-                    {
-                        self.split = (((if tall { q.y } else { q.x }) - a) / b).clamp(0.15, 0.85);
-                    }
-                    ui.painter().rect_filled(bar.shrink(3.5), 2.0, if r.hovered() || r.dragged() { theme::EMBER } else { theme::LINE });
-                    if tall {
-                        (
-                            Some(Rect::from_min_max(full.min, pos2(full.max.x, at - 6.0))),
-                            Some(Rect::from_min_max(pos2(full.min.x, at + 6.0), full.max)),
-                        )
-                    } else {
-                        (
-                            Some(Rect::from_min_max(full.min, pos2(at - 6.0, full.max.y))),
-                            Some(Rect::from_min_max(pos2(at + 6.0, full.min.y), full.max)),
-                        )
-                    }
-                }
-            };
-            if let Some(r) = plan_r {
-                self.plan(ui, r);
-            }
-            if let Some(area) = view_r {
-                let (sw, sh) = SIZES[self.doc.size as usize % 3];
-                let aspect = sw as f32 / sh as f32;
-                let vw = area.width().min(area.height() * aspect);
-                let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
-                let busy = self.drag.is_some() || ctx.input(|i| i.pointer.any_down());
-                let ppp = ctx.pixels_per_point();
-                let pw = (((vw * ppp) as usize) / if busy { 2 } else { 1 }).clamp(64, 1400);
-                let ph = (pw as f32 / aspect) as usize;
-                let key = (self.rev, pw, self.sel);
-                if self.tex.as_ref().is_none_or(|t| t.1 != key) {
-                    let (px, ids) = render_sel(&self.doc, &self.meshes, pw, ph, self.sel.map_or(0, |k| k as u32 + 1));
-                    self.ids = ids;
-                    let img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &px);
-                    match &mut self.tex {
-                        Some(t) => {
-                            t.0.set(img, egui::TextureOptions::LINEAR);
-                            t.1 = key;
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
+            ui,
+            |ui| {
+                let full = ui.max_rect();
+                let (plan_r, view_r) = match self.view {
+                    0 => (Some(full), None),
+                    2 => (None, Some(full)),
+                    _ => {
+                        let tall = full.height() > full.width() * 0.75;
+                        let (a, b) = if tall { (full.top(), full.height()) } else { (full.left(), full.width()) };
+                        let at = a + b * self.split.clamp(0.15, 0.85);
+                        let bar = if tall {
+                            Rect::from_min_max(pos2(full.left(), at - 5.0), pos2(full.right(), at + 5.0))
+                        } else {
+                            Rect::from_min_max(pos2(at - 5.0, full.top()), pos2(at + 5.0, full.bottom()))
+                        };
+                        let r = ui.interact(bar, egui::Id::unique("rooms_split"), egui::Sense::drag());
+                        if r.hovered() || r.dragged() {
+                            ui.ctx().set_cursor_icon(if tall {
+                                egui::CursorIcon::ResizeVertical
+                            } else {
+                                egui::CursorIcon::ResizeHorizontal
+                            });
                         }
-                        None => self.tex = Some((ctx.load_texture("rooms_view", img, egui::TextureOptions::LINEAR), key)),
-                    }
-                }
-                crate::wallpaper::exclude(rect);
-                if let Some(t) = &self.tex {
-                    ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-                }
-                if self.doc.guides {
-                    let gp = ui.painter_at(rect);
-                    for (a, b, c) in guide_lines(&self.doc, rect.width(), rect.height()) {
-                        gp.line_segment(
-                            [rect.min + vec2(a[0], a[1]), rect.min + vec2(b[0], b[1])],
-                            egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])),
+                        if r.dragged()
+                            && let Some(q) = r.interact_pointer_pos()
+                        {
+                            self.split = (((if tall { q.y } else { q.x }) - a) / b).clamp(0.15, 0.85);
+                        }
+                        ui.painter().rect_filled(
+                            bar.shrink(3.5),
+                            2.0,
+                            if r.hovered() || r.dragged() { theme::ACCENT } else { theme::BORDER },
                         );
+                        if tall {
+                            (
+                                Some(Rect::from_min_max(full.min, pos2(full.max.x, at - 6.0))),
+                                Some(Rect::from_min_max(pos2(full.min.x, at + 6.0), full.max)),
+                            )
+                        } else {
+                            (
+                                Some(Rect::from_min_max(full.min, pos2(at - 6.0, full.max.y))),
+                                Some(Rect::from_min_max(pos2(at + 6.0, full.min.y), full.max)),
+                            )
+                        }
                     }
+                };
+                if let Some(r) = plan_r {
+                    self.plan(ui, r);
                 }
-                let resp = ui.interact(rect, ui.scope_id().with("rooms_view"), egui::Sense::click_and_drag());
-                let pick = |q: egui::Pos2| -> Option<usize> {
-                    let (u, v) = ((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height());
-                    if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
-                        return None;
-                    }
-                    let (x, y) = ((u * pw as f32) as usize, (v * ph as f32) as usize);
-                    self.ids.get(y * pw + x).filter(|i| **i > 0).map(|i| *i as usize - 1)
-                };
-                let floor_at = |doc: &Doc, q: egui::Pos2| -> Option<Vec3> {
-                    let cam = room_cam(doc);
-                    let dir = cam.ray((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height(), aspect);
-                    (dir.y < -0.01).then(|| cam.eye + dir * (-cam.eye.y / dir.y))
-                };
-                if let Some(q) = resp.interact_pointer_pos().or(resp.hover_pos()) {
-                    if resp.drag_started() {
-                        self.drag = match pick(q) {
-                            Some(i) => {
-                                self.sel = Some(i);
-                                floor_at(&self.doc, q).map(|f| Drag::Item(i, self.doc.items[i].x - f.x, self.doc.items[i].z - f.z))
+                if let Some(area) = view_r {
+                    let (sw, sh) = SIZES[self.doc.size as usize % 3];
+                    let aspect = sw as f32 / sh as f32;
+                    let vw = area.width().min(area.height() * aspect);
+                    let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
+                    let busy = self.drag.is_some() || ctx.input(|i| i.pointer.any_down());
+                    let ppp = ctx.pixels_per_point();
+                    let pw = (((vw * ppp) as usize) / if busy { 2 } else { 1 }).clamp(64, 1400);
+                    let ph = (pw as f32 / aspect) as usize;
+                    let key = (self.rev, pw, self.sel);
+                    if self.tex.as_ref().is_none_or(|t| t.1 != key) {
+                        let (px, ids) = render_sel(&self.doc, &self.meshes, pw, ph, self.sel.map_or(0, |k| k as u32 + 1));
+                        self.ids = ids;
+                        let img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &px);
+                        match &mut self.tex {
+                            Some(t) => {
+                                t.0.set(img, egui::TextureOptions::LINEAR);
+                                t.1 = key;
                             }
-                            None => {
+                            None => self.tex = Some((ctx.load_texture("rooms_view", img, egui::TextureOptions::LINEAR), key)),
+                        }
+                    }
+                    crate::wallpaper::exclude(rect);
+                    if let Some(t) = &self.tex {
+                        ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+                    }
+                    if self.doc.guides {
+                        let gp = ui.painter_at(rect);
+                        for (a, b, c) in guide_lines(&self.doc, rect.width(), rect.height()) {
+                            gp.line_segment(
+                                [rect.min + vec2(a[0], a[1]), rect.min + vec2(b[0], b[1])],
+                                egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])),
+                            );
+                        }
+                    }
+                    let resp = ui.interact(rect, ui.scope_id().with("rooms_view"), egui::Sense::click_and_drag());
+                    let pick = |q: egui::Pos2| -> Option<usize> {
+                        let (u, v) = ((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height());
+                        if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                            return None;
+                        }
+                        let (x, y) = ((u * pw as f32) as usize, (v * ph as f32) as usize);
+                        self.ids.get(y * pw + x).filter(|i| **i > 0).map(|i| *i as usize - 1)
+                    };
+                    let floor_at = |doc: &Doc, q: egui::Pos2| -> Option<Vec3> {
+                        let cam = room_cam(doc);
+                        let dir = cam.ray((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height(), aspect);
+                        (dir.y < -0.01).then(|| cam.eye + dir * (-cam.eye.y / dir.y))
+                    };
+                    if let Some(q) = resp.interact_pointer_pos().or(resp.hover_pos()) {
+                        if resp.drag_started() {
+                            self.drag = match pick(q) {
+                                Some(i) => {
+                                    self.sel = Some(i);
+                                    floor_at(&self.doc, q).map(|f| Drag::Item(i, self.doc.items[i].x - f.x, self.doc.items[i].z - f.z))
+                                }
+                                None => {
+                                    if self.doc.cam != 5 {
+                                        self.doc.cam = 5;
+                                    }
+                                    Some(Drag::Orbit)
+                                }
+                            };
+                        }
+                        if resp.clicked() {
+                            self.sel = pick(q);
+                        }
+                        match self.drag {
+                            Some(Drag::Item(i, ox, oz)) if resp.dragged() => {
+                                if let Some(f) = floor_at(&self.doc, q) {
+                                    let (x, z) = (self.grid(f.x + ox), self.grid(f.z + oz));
+                                    let doc = self.doc.clone();
+                                    let it = &mut self.doc.items[i];
+                                    it.x = x;
+                                    it.z = z;
+                                    Rooms::snap(&doc, it);
+                                }
+                            }
+                            Some(Drag::Orbit) if resp.dragged() => {
+                                let d = resp.drag_delta();
+                                if ctx.input(|i| i.modifiers.shift || i.pointer.middle_down() || i.pointer.secondary_down()) {
+                                    self.doc.lift = (self.doc.lift + d.y * 0.01).clamp(-3.0, 6.0);
+                                    self.doc.orbit[0] += d.x * 0.1;
+                                } else {
+                                    self.doc.orbit[0] += d.x * 0.4;
+                                    self.doc.orbit[1] = (self.doc.orbit[1] + d.y * 0.3).clamp(-60.0, 89.0);
+                                }
+                            }
+                            _ => {}
+                        }
+                        if resp.hovered() {
+                            let (up, dn) = ctx.input(|i| {
+                                (
+                                    i.key_down(egui::Key::E) || i.key_down(egui::Key::PageUp),
+                                    i.key_down(egui::Key::Q) || i.key_down(egui::Key::PageDown),
+                                )
+                            });
+                            if (up || dn) && !ctx.text_edit_focused() {
                                 if self.doc.cam != 5 {
                                     self.doc.cam = 5;
                                 }
-                                Some(Drag::Orbit)
-                            }
-                        };
-                    }
-                    if resp.clicked() {
-                        self.sel = pick(q);
-                    }
-                    match self.drag {
-                        Some(Drag::Item(i, ox, oz)) if resp.dragged() => {
-                            if let Some(f) = floor_at(&self.doc, q) {
-                                let (x, z) = (self.grid(f.x + ox), self.grid(f.z + oz));
-                                let doc = self.doc.clone();
-                                let it = &mut self.doc.items[i];
-                                it.x = x;
-                                it.z = z;
-                                Rooms::snap(&doc, it);
+                                self.doc.lift = (self.doc.lift + if up { 0.03 } else { -0.03 }).clamp(-3.0, 6.0);
+                                ctx.request_repaint();
                             }
                         }
-                        Some(Drag::Orbit) if resp.dragged() => {
-                            let d = resp.drag_delta();
-                            if ctx.input(|i| i.modifiers.shift || i.pointer.middle_down() || i.pointer.secondary_down()) {
-                                self.doc.lift = (self.doc.lift + d.y * 0.01).clamp(-3.0, 6.0);
-                                self.doc.orbit[0] += d.x * 0.1;
-                            } else {
-                                self.doc.orbit[0] += d.x * 0.4;
-                                self.doc.orbit[1] = (self.doc.orbit[1] + d.y * 0.3).clamp(-60.0, 89.0);
+                        if resp.hovered() {
+                            let sc = ctx.input(|i| i.smooth_scroll_delta.y);
+                            if sc != 0.0 {
+                                if self.doc.cam != 5 {
+                                    self.doc.cam = 5;
+                                }
+                                self.doc.orbit[2] = (self.doc.orbit[2] * (1.0 - sc * 0.0015)).clamp(0.3, 4.0);
                             }
                         }
-                        _ => {}
-                    }
-                    if resp.hovered() {
-                        let (up, dn) = ctx.input(|i| {
-                            (
-                                i.key_down(egui::Key::E) || i.key_down(egui::Key::PageUp),
-                                i.key_down(egui::Key::Q) || i.key_down(egui::Key::PageDown),
-                            )
-                        });
-                        if (up || dn) && !ctx.text_edit_focused() {
-                            if self.doc.cam != 5 {
-                                self.doc.cam = 5;
+                        if let Some(kind) = self.carry {
+                            if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) {
+                                if let Some(f) = floor_at(&self.doc, q) {
+                                    let (x, z) = (self.grid(f.x), self.grid(f.z));
+                                    self.add_at(kind, x, z);
+                                }
+                                self.carry = None;
                             }
-                            self.doc.lift = (self.doc.lift + if up { 0.03 } else { -0.03 }).clamp(-3.0, 6.0);
-                            ctx.request_repaint();
+                        }
+                        if let Some(m) = self.carry_mesh {
+                            if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) {
+                                if let Some(f) = floor_at(&self.doc, q) {
+                                    let (x, z) = (self.grid(f.x), self.grid(f.z));
+                                    self.add_mesh_at(m, x, z);
+                                }
+                                self.carry_mesh = None;
+                            }
                         }
                     }
-                    if resp.hovered() {
-                        let sc = ctx.input(|i| i.smooth_scroll_delta.y);
-                        if sc != 0.0 {
-                            if self.doc.cam != 5 {
-                                self.doc.cam = 5;
-                            }
-                            self.doc.orbit[2] = (self.doc.orbit[2] * (1.0 - sc * 0.0015)).clamp(0.3, 4.0);
-                        }
+                    if resp.drag_stopped() {
+                        self.drag = None;
                     }
-                    if let Some(kind) = self.carry {
-                        if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) {
-                            if let Some(f) = floor_at(&self.doc, q) {
-                                let (x, z) = (self.grid(f.x), self.grid(f.z));
-                                self.add_at(kind, x, z);
-                            }
-                            self.carry = None;
-                        }
-                    }
-                    if let Some(m) = self.carry_mesh {
-                        if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) {
-                            if let Some(f) = floor_at(&self.doc, q) {
-                                let (x, z) = (self.grid(f.x), self.grid(f.z));
-                                self.add_mesh_at(m, x, z);
-                            }
-                            self.carry_mesh = None;
-                        }
-                    }
+                    resp.on_hover_text(
+                        "Click a piece to pick it, drag it to move it; drag empty space to turn round the room, scroll to zoom",
+                    );
                 }
-                if resp.drag_stopped() {
-                    self.drag = None;
-                }
-                resp.on_hover_text("Click a piece to pick it, drag it to move it; drag empty space to turn round the room, scroll to zoom");
-            }
-            if let (Some(kind), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) {
-                ui.painter().text(
-                    q + vec2(14.0, 4.0),
-                    egui::Align2::LEFT_CENTER,
-                    KINDS[kind as usize].0,
-                    egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                    theme::EMBER_HI,
-                );
-                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-            }
-            if let (Some(m), Some(q)) = (self.carry_mesh, ctx.input(|i| i.pointer.hover_pos())) {
-                if let Some(mm) = self.meshes.get(m) {
+                if let (Some(kind), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) {
                     ui.painter().text(
                         q + vec2(14.0, 4.0),
                         egui::Align2::LEFT_CENTER,
-                        &mm.name,
+                        KINDS[kind as usize].0,
                         egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                        theme::EMBER_HI,
+                        theme::ACCENT,
                     );
                     ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 }
-            }
-            if ctx.input(|i| i.pointer.any_released()) {
-                self.carry = None;
-                self.carry_mesh = None;
-            }
-        });
+                if let (Some(m), Some(q)) = (self.carry_mesh, ctx.input(|i| i.pointer.hover_pos())) {
+                    if let Some(mm) = self.meshes.get(m) {
+                        ui.painter().text(
+                            q + vec2(14.0, 4.0),
+                            egui::Align2::LEFT_CENTER,
+                            &mm.name,
+                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                            theme::ACCENT,
+                        );
+                        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                    }
+                }
+                if ctx.input(|i| i.pointer.any_released()) {
+                    self.carry = None;
+                    self.carry_mesh = None;
+                }
+            },
+        );
         if !ctx.text_edit_focused() {
             ctx.input_mut(|i| {
                 use egui::{Key, Modifiers};

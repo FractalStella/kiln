@@ -285,7 +285,7 @@ impl Foley {
             egui::Sense::click_and_drag(),
         );
         let p = ui.painter();
-        p.rect_filled(rect, 6.0, theme::INK1);
+        p.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
         let n = pcm.data.len().max(1);
         let len = n as f32 / pcm.rate.max(1.0);
         let cols = rect.width() as usize;
@@ -300,15 +300,15 @@ impl Foley {
             let inside = x >= a && x <= b;
             p.line_segment(
                 [pos2(x, mid - hi * rect.height() * 0.46), pos2(x, mid - lo * rect.height() * 0.46)],
-                Stroke::new(1.0, if inside { theme::EMBER_HI } else { theme::INK3 }),
+                Stroke::new(1.0, if inside { theme::ACCENT } else { theme::SURFACE_RAISED }),
             );
         }
         for (x, i) in [(a, 0u8), (b, 1u8)] {
-            p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, theme::BONE));
+            p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, theme::TEXT));
             p.rect_filled(
                 Rect::from_center_size(pos2(x, rect.top() + 8.0), vec2(10.0, 14.0)),
                 2.0,
-                if self.drag == Some(i) { theme::EMBER } else { theme::BONE },
+                if self.drag == Some(i) { theme::ACCENT } else { theme::TEXT },
             );
         }
         if resp.drag_started() {
@@ -329,7 +329,7 @@ impl Foley {
         }
         if let Some(t) = ph {
             let x = x_of(self.doc.sounds[k].trim[0] + t);
-            p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.5, theme::BONE));
+            p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(1.5, theme::TEXT));
             ui.ctx().request_repaint();
         }
         if resp.drag_stopped() {
@@ -446,7 +446,7 @@ impl Foley {
                     } else {
                         format!("{} sounds", self.doc.sounds.len())
                     })
-                    .color(theme::BONE3),
+                    .color(theme::TEXT_MUTED),
                 );
             },
         );
@@ -461,9 +461,9 @@ impl Foley {
         }
     }
     fn filter_row(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::top("foley_filters").frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::symmetric(10, 6))).show(
-            ui,
-            |ui| {
+        egui::Panel::top("foley_filters")
+            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(10, 6)))
+            .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     let count = |c: Option<u8>| self.doc.sounds.iter().filter(|s| c.is_none_or(|c| s.cat == c)).count();
                     if ui
@@ -503,15 +503,14 @@ impl Foley {
                             });
                     });
                 });
-            },
-        );
+            });
     }
     fn list(&mut self, ui: &mut egui::Ui) {
         let shown = self.shown();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             if shown.is_empty() && !self.doc.sounds.is_empty() {
                 ui.add_space(20.0);
-                ui.vertical_centered(|ui| ui.label(egui::RichText::new("Nothing matches the search.").color(theme::BONE3)));
+                ui.vertical_centered(|ui| ui.label(egui::RichText::new("Nothing matches the search.").color(theme::TEXT_MUTED)));
             }
             for k in shown {
                 let (id, on, picked) = {
@@ -527,25 +526,25 @@ impl Foley {
                     r,
                     6.0,
                     if on || picked {
-                        theme::CARD_SEL
+                        theme::SURFACE_SELECTED
                     } else if resp.hovered() {
-                        theme::INK2
+                        theme::SURFACE
                     } else {
-                        theme::INK1
+                        theme::SURFACE_SUNKEN
                     },
                 );
                 let wr = Rect::from_min_size(r.min + vec2(8.0, 7.0), vec2(72.0, 32.0));
-                p.rect_filled(wr, 4.0, theme::INK0);
+                p.rect_filled(wr, 4.0, theme::BACKGROUND);
                 for (c, (lo, hi)) in pk.iter().enumerate() {
                     let x = wr.left() + 1.0 + c as f32 * 70.0 / pk.len().max(1) as f32;
                     p.line_segment(
                         [pos2(x, wr.center().y - hi * 14.0), pos2(x, wr.center().y - lo * 14.0 + 0.5)],
-                        Stroke::new(1.0, if on { theme::EMBER_HI } else { theme::BONE3 }),
+                        Stroke::new(1.0, if on { theme::ACCENT } else { theme::TEXT_MUTED }),
                     );
                 }
                 if let Some(t) = ph {
                     let x = wr.left() + ((s.trim[0] + t) / s.len.max(1e-3)).clamp(0.0, 1.0) * wr.width();
-                    p.line_segment([pos2(x, wr.top()), pos2(x, wr.bottom())], Stroke::new(1.0, theme::BONE));
+                    p.line_segment([pos2(x, wr.top()), pos2(x, wr.bottom())], Stroke::new(1.0, theme::TEXT));
                     ui.ctx().request_repaint();
                 }
                 let tx = wr.right() + 10.0;
@@ -555,7 +554,7 @@ impl Foley {
                     egui::Align2::LEFT_CENTER,
                     &s.name,
                     egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                    theme::BONE,
+                    theme::TEXT,
                 );
                 clip.text(
                     pos2(tx, r.top() + 32.0),
@@ -567,7 +566,7 @@ impl Foley {
                         if s.tags.is_empty() { String::new() } else { format!(" · {}", s.tags.join(", ")) }
                     ),
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::BONE3,
+                    theme::TEXT_MUTED,
                 );
                 if s.rating > 0 {
                     p.text(
@@ -575,7 +574,7 @@ impl Foley {
                         egui::Align2::RIGHT_CENTER,
                         "★".repeat(s.rating as usize),
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::GOLD,
+                        theme::DECORATION,
                     );
                 }
                 if resp.clicked() {
@@ -626,13 +625,13 @@ impl Foley {
         ui.add_space(4.0);
         let s = &mut self.doc.sounds[k];
         let lab = |ui: &mut egui::Ui, t: &str| {
-            kit::label_w(ui, 70.0, egui::RichText::new(t).color(theme::BONE2));
+            kit::label_w(ui, 70.0, egui::RichText::new(t).color(theme::TEXT_SECONDARY));
         };
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(format!("Kept {:.2} s of {:.2} s", (s.len - s.trim[0] - s.trim[1]).max(0.0), s.len))
                     .small()
-                    .color(theme::BONE3),
+                    .color(theme::TEXT_MUTED),
             );
             if (s.trim[0] > 0.0 || s.trim[1] > 0.0) && theme::quiet_button(ui, "Reset trim", "Keep the whole sound").clicked() {
                 s.trim = [0.0, 0.0];
@@ -649,7 +648,7 @@ impl Foley {
             lab(ui, "Fade in");
             ui.add(theme::drag_value(&mut s.fade[0]).range(0.0..=5.0).speed(0.005).suffix(" s"));
             ui.add_space(12.0);
-            ui.label(egui::RichText::new("Fade out").color(theme::BONE2));
+            ui.label(egui::RichText::new("Fade out").color(theme::TEXT_SECONDARY));
             ui.add(theme::drag_value(&mut s.fade[1]).range(0.0..=5.0).speed(0.005).suffix(" s"));
         });
         theme::section(ui, "Organise");
@@ -670,7 +669,7 @@ impl Foley {
                         egui::Button::new(
                             egui::RichText::new(if s.rating >= i { "★" } else { "☆" })
                                 .size(crate::theme::text::ICON)
-                                .color(if s.rating >= i { theme::GOLD } else { theme::BONE3 }),
+                                .color(if s.rating >= i { theme::DECORATION } else { theme::TEXT_MUTED }),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .frame(false)
@@ -726,7 +725,7 @@ impl Foley {
                 } else {
                     "No sound is chosen. Click one in the list (Ctrl or Shift click for several).".into()
                 })
-                .color(theme::BONE2),
+                .color(theme::TEXT_SECONDARY),
             );
             if n == 0 && shown > 0 && crate::theme::btn_any(ui, format!("Choose all {shown} shown")).clicked() {
                 act = Some("all");
@@ -837,7 +836,7 @@ impl Tab for Foley {
         }
         self.top_bar(ui);
         if self.doc.sounds.is_empty() {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
                 let r = ui.max_rect();
                 match theme::empty_state(ui, r, "Your sound library", "Add or drop sound files, or record one.", &["Add sounds…", "Record"])
                 {
@@ -856,7 +855,7 @@ impl Tab for Foley {
                 .frame(theme::card())
                 .show(ui, |ui| theme::fixed_panel(ui, |ui| self.list(ui)));
             egui::CentralPanel::default()
-                .frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(16)))
+                .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(16)))
                 .show(ui, |ui| self.editor(ui));
         }
         self.export_sheet(&ctx);

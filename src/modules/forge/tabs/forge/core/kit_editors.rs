@@ -267,15 +267,15 @@ impl KitEditors {
         }
         let touch_missing = self.target == Target::Touch && (self.scene_file.trim().is_empty() || !file.is_file());
         let Some((_, texture)) = self.shown.clone() else {
-            ui.label(RichText::new("Type the path of a picture in this game").color(theme::BONE3));
+            ui.label(RichText::new("Type the path of a picture in this game").color(theme::TEXT_MUTED));
             return;
         };
         if touch_missing {
-            ui.label(RichText::new("Type the path of an existing scene file").color(theme::BONE3));
+            ui.label(RichText::new("Type the path of an existing scene file").color(theme::TEXT_MUTED));
             return;
         }
         let Some(list) = region_list(&mut self.document, self.target, &key, self.stage) else {
-            ui.label(RichText::new("That stage is not in the scene file").color(theme::BONE3));
+            ui.label(RichText::new("That stage is not in the scene file").color(theme::TEXT_MUTED));
             return;
         };
         let size = texture.size_vec2();
@@ -288,7 +288,7 @@ impl KitEditors {
             Rect::from_min_size(area.min + vec2(n(0) * area.width(), n(1) * area.height()), vec2(n(2) * area.width(), n(3) * area.height()))
         };
         for (i, region) in list.iter().enumerate() {
-            let colour = if i == self.selected { theme::EMBER_HI } else { theme::TEXT };
+            let colour = if i == self.selected { theme::ACCENT } else { theme::TEXT };
             if region["shape"] == json!("ellipse") {
                 let at = screen(region);
                 painter.add(egui::epaint::EllipseShape::stroke(at.center(), at.size() / 2.0, Stroke::new(2.0, colour)));
@@ -300,7 +300,7 @@ impl KitEditors {
             self.drag_from = ui.input(|i| i.pointer.press_origin());
         }
         if let (Some(from), Some(now)) = (self.drag_from, response.interact_pointer_pos()) {
-            painter.rect_stroke(Rect::from_two_pos(from, now), 0.0, Stroke::new(1.0, theme::EMBER_HI), StrokeKind::Inside);
+            painter.rect_stroke(Rect::from_two_pos(from, now), 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
             if response.drag_stopped() {
                 if let Some(rect) = drawn_region(from, now, area) {
                     list.push(match self.target {
@@ -360,7 +360,7 @@ impl KitEditors {
         let count = list.len();
         let mut remove = false;
         theme::row(ui, |ui| {
-            ui.label(RichText::new(format!("{count} area(s)")).color(theme::BONE3));
+            ui.label(RichText::new(format!("{count} area(s)")).color(theme::TEXT_MUTED));
             remove = ui
                 .add_enabled(self.selected < count, egui::Button::new(crate::theme::danger("Delete area")))
                 .on_disabled_hover_text("Click an area first")

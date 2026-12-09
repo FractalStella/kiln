@@ -4,7 +4,9 @@ use crate::sfx::{
     Pcm, bank,
     fx::{self, Fx, FxKind},
 };
-use crate::theme::{self as theme, BONE, BONE2, BONE3, DANGER, GOLD, INK0, MOSS, PANEL_BG, TEAL, WARN, WELL};
+use crate::theme::{
+    self as theme, BACKGROUND, DANGER, DECORATION, INFO, SUCCESS, SURFACE, SURFACE_SUNKEN, TEXT, TEXT_MUTED, TEXT_SECONDARY, WARNING,
+};
 use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, pos2, vec2};
 #[allow(unused_imports)]
 use eframe::egui_wgpu;
@@ -781,31 +783,31 @@ fn slice(src: &Pcm, a: f32, b: f32) -> Arc<Pcm> {
 fn meter_ui(ui: &mut egui::Ui, m: &Meter, clipped: bool, w: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, 3.0, WELL);
+    p.rect_filled(rect, 3.0, SURFACE_SUNKEN);
     let x = |db: f32| rect.left() + ((db + 60.0) / 60.0).clamp(0.0, 1.0) * rect.width();
     let bar = Rect::from_min_max(pos2(rect.left(), rect.top() + 3.0), pos2(rect.right(), rect.top() + 17.0));
     let pk = fx::a2db(m.peak);
     let rms = fx::a2db(m.rms);
-    for (lo, hi, c) in [(-60.0, -18.0, MOSS), (-18.0, -6.0, WARN), (-6.0, 0.0, DANGER)] {
+    for (lo, hi, c) in [(-60.0, -18.0, SUCCESS), (-18.0, -6.0, WARNING), (-6.0, 0.0, DANGER)] {
         let e = pk.min(hi);
         if e > lo {
             p.rect_filled(Rect::from_x_y_ranges(x(lo)..=x(e), bar.y_range()), 0.0, c);
         }
     }
     if rms > -60.0 {
-        p.rect_filled(Rect::from_x_y_ranges(rect.left()..=x(rms), (bar.bottom() - 4.0)..=bar.bottom()), 0.0, BONE);
+        p.rect_filled(Rect::from_x_y_ranges(rect.left()..=x(rms), (bar.bottom() - 4.0)..=bar.bottom()), 0.0, TEXT);
     }
     let hx = x(fx::a2db(m.hold));
-    p.line_segment([pos2(hx, bar.top()), pos2(hx, bar.bottom())], Stroke::new(2.0, BONE));
+    p.line_segment([pos2(hx, bar.top()), pos2(hx, bar.bottom())], Stroke::new(2.0, TEXT));
     for db in [-48.0, -36.0, -24.0, -18.0, -12.0, -6.0, -3.0, 0.0] {
         let xx = x(db);
-        p.line_segment([pos2(xx, bar.bottom()), pos2(xx, bar.bottom() + 3.0)], Stroke::new(1.0, BONE3));
+        p.line_segment([pos2(xx, bar.bottom()), pos2(xx, bar.bottom() + 3.0)], Stroke::new(1.0, TEXT_MUTED));
         p.text(
             pos2(xx, rect.bottom()),
             if db == 0.0 { Align2::RIGHT_BOTTOM } else { Align2::CENTER_BOTTOM },
             format!("{db:.0}"),
             FontId::monospace(crate::theme::text::SMALL),
-            BONE3,
+            TEXT_MUTED,
         );
     }
     if clipped {
@@ -817,15 +819,15 @@ fn level_words(pk_db: f32, clipped: bool) -> (&'static str, Color32) {
     if clipped {
         ("CLIPPING - lower the gain", DANGER)
     } else if pk_db < -60.0 {
-        ("No signal: check the mic", BONE3)
+        ("No signal: check the mic", TEXT_MUTED)
     } else if pk_db < -30.0 {
-        ("Very quiet", WARN)
+        ("Very quiet", WARNING)
     } else if pk_db < -18.0 {
-        ("A bit quiet", BONE2)
+        ("A bit quiet", TEXT_SECONDARY)
     } else if pk_db < -3.0 {
-        ("Good level", MOSS)
+        ("Good level", SUCCESS)
     } else {
-        ("Hot - close to clipping", WARN)
+        ("Hot - close to clipping", WARNING)
     }
 }
 
@@ -875,7 +877,7 @@ impl Studio {
                 );
                 if rec_view {
                     ui.add_space(10.0);
-                    ui.label(RichText::new("Mic").color(BONE3));
+                    ui.label(RichText::new("Mic").color(TEXT_MUTED));
                     egui::ComboBox::from_id_salt("st_dev")
                         .width(190.0)
                         .selected_text(cur)
@@ -1035,7 +1037,7 @@ impl Studio {
 
     fn script_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Script").size(crate::theme::text::HEADING).strong().color(BONE));
+            ui.label(RichText::new("Script").size(crate::theme::text::HEADING).strong().color(TEXT));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.s.name).desired_width(ui.available_width().min(150.0)).hint_text("session name"),
@@ -1048,7 +1050,7 @@ impl Studio {
             ui.label(
                 RichText::new("One line per take. 'NAME: text' sets the character. Lines starting with # are ignored.")
                     .small()
-                    .color(BONE3),
+                    .color(TEXT_MUTED),
             );
             egui::ScrollArea::vertical().id_salt("st_scr_ed").max_height(ui.available_height() - 44.0).show(ui, |ui| {
                 ui.add(
@@ -1084,9 +1086,9 @@ impl Studio {
         };
         if self.s.lines.is_empty() {
             ui.add_space(10.0);
-            ui.label(RichText::new("No script yet").size(crate::theme::text::HEADING).color(BONE));
+            ui.label(RichText::new("No script yet").size(crate::theme::text::HEADING).color(TEXT));
             ui.add_space(2.0);
-            ui.label(RichText::new("Paste lines to name takes after them, or just record.").color(BONE2));
+            ui.label(RichText::new("Paste lines to name takes after them, or just record.").color(TEXT_SECONDARY));
             ui.add_space(8.0);
             if ui.add(egui::Button::new(RichText::new("Paste a script").strong()).min_size(vec2(0.0, 30.0))).clicked() {
                 self.script_edit = Some(String::new());
@@ -1098,7 +1100,7 @@ impl Studio {
         }
         let done = self.s.lines.iter().filter(|l| !l.takes.is_empty()).count();
         ui.add(egui::ProgressBar::new(done as f32 / self.s.lines.len() as f32).desired_height(6.0));
-        ui.label(RichText::new(format!("{done} of {} lines recorded", self.s.lines.len())).small().color(BONE3));
+        ui.label(RichText::new(format!("{done} of {} lines recorded", self.s.lines.len())).small().color(TEXT_MUTED));
         let mut pick = None;
         let cur = self.s.cur;
         let recording = self.recording();
@@ -1114,9 +1116,9 @@ impl Studio {
                         r,
                         6.0,
                         if i == cur {
-                            crate::theme::CARD_SEL
+                            crate::theme::SURFACE_SELECTED
                         } else if resp.hovered() {
-                            crate::theme::INK2
+                            crate::theme::SURFACE
                         } else {
                             Color32::TRANSPARENT
                         },
@@ -1127,7 +1129,7 @@ impl Studio {
                         Align2::CENTER_CENTER,
                         num,
                         FontId::monospace(crate::theme::text::SMALL),
-                        if l.takes.is_empty() { BONE3 } else { MOSS },
+                        if l.takes.is_empty() { TEXT_MUTED } else { SUCCESS },
                     );
                     let clip = p.with_clip_rect(r.shrink2(vec2(6.0, 2.0)));
                     clip.text(
@@ -1135,7 +1137,7 @@ impl Studio {
                         Align2::LEFT_CENTER,
                         if l.who.is_empty() { "—".to_string() } else { l.who.clone() },
                         FontId::new(crate::theme::text::SMALL, crate::theme::semibold()),
-                        GOLD,
+                        DECORATION,
                     );
                     if l.takes.len() > 1 {
                         clip.text(
@@ -1143,13 +1145,13 @@ impl Studio {
                             Align2::RIGHT_CENTER,
                             format!("{} takes", l.takes.len()),
                             FontId::proportional(crate::theme::text::SMALL),
-                            BONE3,
+                            TEXT_MUTED,
                         );
                     }
-                    let mut job = egui::text::LayoutJob::simple_singleline(t, FontId::proportional(crate::theme::text::BODY), BONE);
+                    let mut job = egui::text::LayoutJob::simple_singleline(t, FontId::proportional(crate::theme::text::BODY), TEXT);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 40.0);
                     let g = ui.painter().layout_job(job);
-                    clip.galley(r.left_top() + vec2(30.0, 28.0 - g.size().y / 2.0), g, BONE);
+                    clip.galley(r.left_top() + vec2(30.0, 28.0 - g.size().y / 2.0), g, TEXT);
                     if resp.clicked() {
                         pick = Some(i);
                     }
@@ -1182,13 +1184,13 @@ impl Studio {
     }
 
     fn prompter(&mut self, ui: &mut egui::Ui) {
-        let (bg, fg) = if self.prefs.contrast { (crate::theme::BACKGROUND, crate::theme::TEXT) } else { (INK0, BONE) };
+        let (bg, fg) = if self.prefs.contrast { (crate::theme::BACKGROUND, crate::theme::TEXT) } else { (BACKGROUND, TEXT) };
         egui::Frame::new().fill(bg).corner_radius(8.0).inner_margin(egui::Margin::symmetric(18, 14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             match self.s.lines.get(self.s.cur) {
                 Some(l) => {
                     if !l.who.is_empty() {
-                        ui.label(RichText::new(&l.who).color(GOLD).size((self.prefs.text * 0.55).max(13.0)).strong());
+                        ui.label(RichText::new(&l.who).color(DECORATION).size((self.prefs.text * 0.55).max(13.0)).strong());
                     }
                     ui.label(RichText::new(&l.text).color(fg).size(self.prefs.text));
                     if let Some(n) = self.s.lines.get(self.s.cur + 1) {
@@ -1199,14 +1201,14 @@ impl Studio {
                                 if n.who.is_empty() { String::new() } else { format!("{}: ", n.who) },
                                 n.text
                             ))
-                            .color(BONE3)
+                            .color(TEXT_MUTED)
                             .size((self.prefs.text * 0.42).max(13.0)),
                         );
                     }
                 }
                 None => {
-                    ui.label(RichText::new("Free recording").color(BONE2).size((self.prefs.text * 0.7).max(16.0)));
-                    ui.label(RichText::new("No line picked, so this is a free take.").color(BONE3));
+                    ui.label(RichText::new("Free recording").color(TEXT_SECONDARY).size((self.prefs.text * 0.7).max(16.0)));
+                    ui.label(RichText::new("No line picked, so this is a free take.").color(TEXT_MUTED));
                 }
             }
         });
@@ -1257,23 +1259,25 @@ impl Studio {
         }
         ui.allocate_rect(row, Sense::hover());
         let hint = match (&self.rec, self.count_until) {
-            (_, Some(t)) => (format!("Recording in {} …", t.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u32), GOLD),
+            (_, Some(t)) => {
+                (format!("Recording in {} …", t.saturating_duration_since(Instant::now()).as_secs_f32().ceil() as u32), DECORATION)
+            }
             (Some(r), _) if r.recording() => (format!("● Recording  {:.1} s      R stops, Esc throws it away", r.take_secs()), DANGER),
-            _ => (if self.prefs.hold { "Hold R to record" } else { "Press R or the red button to record" }.to_string(), BONE3),
+            _ => (if self.prefs.hold { "Hold R to record" } else { "Press R or the red button to record" }.to_string(), TEXT_MUTED),
         };
         ui.vertical_centered(|ui| ui.label(RichText::new(hint.0).color(hint.1)));
     }
 
     fn input_strip(&mut self, ui: &mut egui::Ui) {
-        egui::Frame::new().fill(crate::theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
+        egui::Frame::new().fill(crate::theme::SURFACE_SUNKEN).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
             let clipped = self.rec.as_ref().is_some_and(|r| r.sh.clipped.load(std::sync::atomic::Ordering::Relaxed));
-            let pk = fx::a2db(self.meter.hold); let (w, c) = if self.rec.is_none() { ("Mic closed", BONE3) } else { level_words(pk, clipped) };
+            let pk = fx::a2db(self.meter.hold); let (w, c) = if self.rec.is_none() { ("Mic closed", TEXT_MUTED) } else { level_words(pk, clipped) };
             if meter_ui(ui, &self.meter, clipped, ui.available_width()).clicked() { if let Some(r) = &self.rec { r.sh.clipped.store(false, std::sync::atomic::Ordering::Relaxed); } }
             theme::bar_row(ui, "st_meter", |ui| { ui.label(RichText::new(w).color(c).strong()).on_hover_text(format!("Peak {:.0} dBFS", pk.max(-99.0))); }, |ui| { ui.spacing_mut().slider_width = 100.0;
                     let learned = self.s.noise.len() == fx::BINS;
-                    if ui.add_enabled(!self.recording(), egui::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { MOSS } else { BONE })).min_size(vec2(0.0, 26.0))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
+                    if ui.add_enabled(!self.recording(), egui::Button::new(RichText::new(if learned { "Room tone ✔" } else { "Learn room tone" }).color(if learned { SUCCESS } else { TEXT })).min_size(vec2(0.0, 26.0))).on_disabled_hover_text("Stop recording first").on_hover_text(if learned { "Room tone learned: noise reduction removes exactly your room's noise. Click to record it again (5 s of silence)." } else { "Stay silent for 5 seconds: Kiln learns your room's noise so noise reduction can remove it" }).clicked() { self.arm(RecFor::RoomTone); }
                     if ui.add(crate::theme::slider(&mut self.prefs.gain_db, -24.0..=24.0).suffix(" dB").step_by(0.5)).on_hover_text("Digital input gain. Prefer setting the gain on your interface; use this to fine-tune.").changed() { if let Some(r) = &self.rec { r.set_gain_db(self.prefs.gain_db); } }
-                    ui.label(RichText::new("Gain").color(BONE3));
+                    ui.label(RichText::new("Gain").color(TEXT_MUTED));
             });
             if let Some(e) = &self.rec_err { ui.colored_label(DANGER, format!("Microphone: {e}")).on_hover_text("Pick another device at the top, or check that no other program holds the mic exclusively"); }
         });
@@ -1293,7 +1297,7 @@ impl Studio {
             {
                 self.play_toggle();
             }
-            ui.label(RichText::new("Takes").size(crate::theme::text::BODY).strong().color(BONE));
+            ui.label(RichText::new("Takes").size(crate::theme::text::BODY).strong().color(TEXT));
             let mut star = None;
             for (k, t) in takes.iter().enumerate() {
                 let (st, name) = bank().get(*t).map_or((false, String::new()), |s| (s.star, s.name.clone()));
@@ -1326,7 +1330,9 @@ impl Studio {
                 }
             }
             if takes.is_empty() {
-                ui.label(RichText::new(if self.s.lines.get(li).is_some() { "none for this line yet" } else { "none yet" }).color(BONE3));
+                ui.label(
+                    RichText::new(if self.s.lines.get(li).is_some() { "none for this line yet" } else { "none yet" }).color(TEXT_MUTED),
+                );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 kit::toggle(ui, &mut self.bypass, "Bypass FX", "B - listen to the raw recording instead of the processed clip (A/B)");
@@ -1337,7 +1343,7 @@ impl Studio {
             let tail = r.tail((r.rate as usize) * 8);
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover());
             let p = ui.painter_at(rect);
-            p.rect_filled(rect, 6.0, WELL);
+            p.rect_filled(rect, 6.0, SURFACE_SUNKEN);
             let w = rect.width() as usize;
             let per = (r.rate as usize * 8 / w.max(1)).max(1);
             let off = (r.rate as usize * 8).saturating_sub(tail.len());
@@ -1361,13 +1367,13 @@ impl Studio {
         }
         let Some(take) = self.take else {
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::hover());
-            ui.painter().rect_filled(rect, 6.0, WELL);
+            ui.painter().rect_filled(rect, 6.0, SURFACE_SUNKEN);
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
                 "Drag on the waveform to make a clip.",
                 FontId::proportional(crate::theme::text::BODY),
-                BONE3,
+                TEXT_MUTED,
             );
             return;
         };
@@ -1458,12 +1464,12 @@ impl Studio {
                 None if n > 0 => format!("{n} clip{} from this take", if n == 1 { "" } else { "s" }),
                 None => "Drag across the waveform to pick a part".into(),
             };
-            ui.label(RichText::new(info).small().color(BONE3));
+            ui.label(RichText::new(info).small().color(TEXT_MUTED));
         });
     }
 
     fn chain_panel(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Effects").size(crate::theme::text::HEADING).strong().color(BONE));
+        ui.label(RichText::new("Effects").size(crate::theme::text::HEADING).strong().color(TEXT));
         ui.add_space(4.0);
         if self.focus.is_some() {
             theme::segmented(
@@ -1475,7 +1481,7 @@ impl Studio {
                 ],
             );
         } else {
-            ui.label(RichText::new("For new clips").small().color(BONE3));
+            ui.label(RichText::new("For new clips").small().color(TEXT_MUTED));
         }
         ui.add_space(4.0);
         if self.chain_for == ChainFor::Clip && self.focus.is_none() {
@@ -1512,65 +1518,68 @@ impl Studio {
         let mut learn = None;
         egui::ScrollArea::vertical().id_salt("st_chain").max_height((ui.available_height() - 210.0).max(160.0)).show(ui, |ui| {
             for (i, f) in chain.iter_mut().enumerate() {
-                egui::Frame::new().fill(if f.on { WELL } else { INK0 }).corner_radius(4.0).inner_margin(6.0).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let w = ui.available_width();
-                    ui.horizontal(|ui| {
-                        crate::forge_ui::toggle(ui, &mut f.on, "", "On / off");
-                        kit::label_w(
-                            ui,
-                            (w - 150.0).max(40.0),
-                            RichText::new(f.kind.label()).strong().color(if f.on { BONE } else { BONE3 }),
-                        )
-                        .on_hover_text(f.kind.help());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() {
-                                act = Some((i, 0));
-                            }
-                            if crate::theme::icon_btn(ui, "down", "").on_hover_text("Move down").clicked() {
-                                act = Some((i, 1));
-                            }
-                            if crate::theme::icon_btn(ui, "up", "").on_hover_text("Move up").clicked() {
-                                act = Some((i, -1));
-                            }
+                egui::Frame::new().fill(if f.on { SURFACE_SUNKEN } else { BACKGROUND }).corner_radius(4.0).inner_margin(6.0).show(
+                    ui,
+                    |ui| {
+                        ui.set_width(ui.available_width());
+                        let w = ui.available_width();
+                        ui.horizontal(|ui| {
+                            crate::forge_ui::toggle(ui, &mut f.on, "", "On / off");
+                            kit::label_w(
+                                ui,
+                                (w - 150.0).max(40.0),
+                                RichText::new(f.kind.label()).strong().color(if f.on { TEXT } else { TEXT_MUTED }),
+                            )
+                            .on_hover_text(f.kind.help());
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if crate::theme::icon_btn(ui, "close", "").on_hover_text("Remove").clicked() {
+                                    act = Some((i, 0));
+                                }
+                                if crate::theme::icon_btn(ui, "down", "").on_hover_text("Move down").clicked() {
+                                    act = Some((i, 1));
+                                }
+                                if crate::theme::icon_btn(ui, "up", "").on_hover_text("Move up").clicked() {
+                                    act = Some((i, -1));
+                                }
+                            });
                         });
-                    });
-                    if f.on {
-                        f.fix();
-                        for (k, p) in f.kind.params().iter().enumerate() {
-                            ui.horizontal(|ui| {
-                                kit::label_w(ui, 86.0, RichText::new(p.name).small().color(BONE2));
-                                ui.spacing_mut().slider_width = (ui.available_width() - 104.0).max(40.0);
-                                ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).suffix(if p.unit.is_empty() {
-                                    String::new()
-                                } else {
-                                    format!(" {}", p.unit)
-                                }));
-                            });
-                        }
-                        if f.kind == FxKind::Denoise {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(
-                                    RichText::new(if !f.profile.is_empty() {
-                                        "profile: learned"
-                                    } else if has_room {
-                                        "profile: room tone"
+                        if f.on {
+                            f.fix();
+                            for (k, p) in f.kind.params().iter().enumerate() {
+                                ui.horizontal(|ui| {
+                                    kit::label_w(ui, 86.0, RichText::new(p.name).small().color(TEXT_SECONDARY));
+                                    ui.spacing_mut().slider_width = (ui.available_width() - 104.0).max(40.0);
+                                    ui.add(crate::theme::slider(&mut f.p[k], p.min..=p.max).suffix(if p.unit.is_empty() {
+                                        String::new()
                                     } else {
-                                        "profile: auto-guess"
-                                    })
-                                    .small()
-                                    .color(BONE3),
-                                );
-                                if crate::theme::small(ui, "Learn from selection").clicked() {
-                                    learn = Some(i);
-                                }
-                                if !f.profile.is_empty() && crate::theme::small(ui, crate::theme::danger("Forget")).clicked() {
-                                    f.profile.clear();
-                                }
-                            });
+                                        format!(" {}", p.unit)
+                                    }));
+                                });
+                            }
+                            if f.kind == FxKind::Denoise {
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(
+                                        RichText::new(if !f.profile.is_empty() {
+                                            "profile: learned"
+                                        } else if has_room {
+                                            "profile: room tone"
+                                        } else {
+                                            "profile: auto-guess"
+                                        })
+                                        .small()
+                                        .color(TEXT_MUTED),
+                                    );
+                                    if crate::theme::small(ui, "Learn from selection").clicked() {
+                                        learn = Some(i);
+                                    }
+                                    if !f.profile.is_empty() && crate::theme::small(ui, crate::theme::danger("Forget")).clicked() {
+                                        f.profile.clear();
+                                    }
+                                });
+                            }
                         }
-                    }
-                });
+                    },
+                );
             }
             if chain.is_empty() {
                 crate::forge_ui::empty(ui, "plus", "No processing - clips stay raw", "");
@@ -1656,14 +1665,14 @@ impl Studio {
                     ui.label(RichText::new(format!("{:.1} dBFS", st.peak_db)).monospace().color(if st.peak_db > -0.5 {
                         DANGER
                     } else {
-                        BONE
+                        TEXT
                     }));
                     ui.end_row();
                     ui.label("Noise floor");
                     ui.label(RichText::new(format!("{:.0} dB", st.floor_db)).monospace().color(if st.floor_db > -50.0 {
-                        WARN
+                        WARNING
                     } else {
-                        BONE
+                        TEXT
                     }));
                     ui.end_row();
                     if st.clipped > 0 {
@@ -1673,7 +1682,7 @@ impl Studio {
                     }
                 });
                 if st.floor_db > -50.0 {
-                    ui.label(RichText::new("Noisy: add / raise Noise reduction or record room tone").small().color(WARN));
+                    ui.label(RichText::new("Noisy: add / raise Noise reduction or record room tone").small().color(WARNING));
                 }
             }
         }
@@ -1699,32 +1708,29 @@ impl Studio {
         if self.show_fx {
             self.fx_panel(ui, "st_chain");
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(egui::Margin::symmetric(16, 12))).show(
-            ui,
-            |ui| {
-                egui::ScrollArea::vertical().id_salt("st_center").auto_shrink([false, false]).show(ui, |ui| {
-                    self.prompter(ui);
-                    ui.add_space(14.0);
-                    self.transport(ui);
-                    ui.add_space(10.0);
-                    self.input_strip(ui);
-                    ui.add_space(12.0);
-                    self.take_area(ui);
-                });
-                if let Some(t) = self.count_until {
-                    let r = ui.max_rect();
-                    let left = t.saturating_duration_since(Instant::now()).as_secs_f32().ceil();
-                    ui.painter().text(
-                        r.center(),
-                        Align2::CENTER_CENTER,
-                        format!("{left}"),
-                        FontId::proportional(140.0),
-                        GOLD.gamma_multiply(0.8),
-                    );
-                    ui.ctx().request_repaint();
-                }
-            },
-        );
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(SURFACE).inner_margin(egui::Margin::symmetric(16, 12))).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("st_center").auto_shrink([false, false]).show(ui, |ui| {
+                self.prompter(ui);
+                ui.add_space(14.0);
+                self.transport(ui);
+                ui.add_space(10.0);
+                self.input_strip(ui);
+                ui.add_space(12.0);
+                self.take_area(ui);
+            });
+            if let Some(t) = self.count_until {
+                let r = ui.max_rect();
+                let left = t.saturating_duration_since(Instant::now()).as_secs_f32().ceil();
+                ui.painter().text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    format!("{left}"),
+                    FontId::proportional(140.0),
+                    DECORATION.gamma_multiply(0.8),
+                );
+                ui.ctx().request_repaint();
+            }
+        });
     }
 
     fn clips_view(&mut self, ui: &mut egui::Ui) {
@@ -1733,7 +1739,7 @@ impl Studio {
         let w = kit::side_w(ui, 0.16, 190.0, 260.0);
         egui::Panel::left("st_folders").default_size(w).size_range(160.0..=330.0).frame(crate::theme::card()).show(ui, |ui| {
             crate::theme::fixed_panel(ui, |ui| {
-                ui.label(RichText::new("Folders").size(crate::theme::text::HEADING).strong().color(BONE));
+                ui.label(RichText::new("Folders").size(crate::theme::text::HEADING).strong().color(TEXT));
                 ui.add_space(4.0);
                 if ui.selectable_label(self.folder.is_none(), "All clips").clicked() {
                     self.folder = None;
@@ -1763,17 +1769,17 @@ impl Studio {
         if self.show_fx {
             self.fx_panel(ui, "st_chain2");
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(SURFACE).inner_margin(egui::Margin::symmetric(12, 10))).show(ui, |ui| {
             let sel: Vec<u32> = self.sel.iter().copied().collect(); let n = sel.len();
             ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Search name, tag or line text").desired_width(240.0));
-                ui.label(RichText::new(format!("{} clips", ids.len())).color(BONE3));
+                ui.label(RichText::new(format!("{} clips", ids.len())).color(TEXT_MUTED));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { if n > 0 && theme::quiet_button(ui, "Select none", "").clicked() { self.sel.clear(); } if theme::quiet_button(ui, "Select all", "").clicked() { self.sel = ids.iter().copied().collect(); } });
             });
             ui.add_space(4.0);
-            egui::Frame::new().fill(crate::theme::INK1).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
+            egui::Frame::new().fill(crate::theme::SURFACE_SUNKEN).corner_radius(8.0).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| { ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
-                    if n == 0 { ui.label(RichText::new("Click a clip to pick it; Ctrl or Shift click picks several. Export is at the top right.").color(BONE3)); return; }
-                    ui.label(RichText::new(format!("{n} selected")).strong().color(BONE)); ui.add_space(6.0);
+                    if n == 0 { ui.label(RichText::new("Click a clip to pick it; Ctrl or Shift click picks several. Export is at the top right.").color(TEXT_MUTED)); return; }
+                    ui.label(RichText::new(format!("{n} selected")).strong().color(TEXT)); ui.add_space(6.0);
                     if crate::theme::btn(ui, "Send to Arrange").on_hover_text("Drop them as audio clips on an Arrange track at the playhead").clicked() { self.send(sel.clone(), "daw"); }
                     if crate::theme::btn(ui, "Make instruments").on_hover_text("One sample instrument per clip, for Compose and Arrange").clicked() { self.send(sel.clone(), "tracker"); }
                     if crate::theme::btn(ui, "Normalize to -16 LUFS").on_hover_text("Adds loudness normalisation to each selected clip").clicked() { let mut b = bank(); for id in &sel { if let Some(s) = b.get_mut(*id) { s.edit.fx.retain(|f| !matches!(f.kind, FxKind::NormLoud | FxKind::NormPeak)); s.edit.fx.push(Fx::new(FxKind::NormLoud)); } } }
@@ -1801,27 +1807,27 @@ impl Studio {
             egui::ScrollArea::vertical().id_salt("st_rows").auto_shrink([false, false]).show_rows(ui, 28.0, rows.len(), |ui, range| {
                 for (id, name, st, folder, tags, origin) in &rows[range] {
                     let on = self.sel.contains(id); let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
-                    ui.painter().rect_filled(r, 5.0, if on { crate::theme::CARD_SEL } else if resp.hovered() { crate::theme::INK2 } else { Color32::TRANSPARENT });
+                    ui.painter().rect_filled(r, 5.0, if on { crate::theme::SURFACE_SELECTED } else if resp.hovered() { crate::theme::SURFACE } else { Color32::TRANSPARENT });
                     let mut row = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(vec2(6.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                     if crate::theme::icon_btn(&mut row, "play", "").on_hover_text("play").clicked() { play = Some(*id); }
-                    if row.add(egui::Button::new(RichText::new(if *st { "★" } else { "☆" }).color(if *st { GOLD } else { BONE3 })).frame(false)).on_hover_text("star / favourite").clicked() { star = Some(*id); }
+                    if row.add(egui::Button::new(RichText::new(if *st { "★" } else { "☆" }).color(if *st { DECORATION } else { TEXT_MUTED })).frame(false)).on_hover_text("star / favourite").clicked() { star = Some(*id); }
                     match self.renaming.as_mut().filter(|r| r.0 == *id) {
                         Some((_, text, first)) => {
                             let field = row.add(egui::TextEdit::singleline(text).desired_width(250.0));
                             if *first { field.request_focus(); *first = false; }
                             else if field.lost_focus() { let keep = !row.input(|i| i.key_pressed(egui::Key::Escape)) && !text.trim().is_empty(); if keep { let name = text.trim().to_string(); if let Some(s) = bank().get_mut(*id) { s.name = name; } } renamed = true; }
                         }
-                        None => { kit::label_w(&mut row, 260.0, RichText::new(name).color(BONE)); }
+                        None => { kit::label_w(&mut row, 260.0, RichText::new(name).color(TEXT)); }
                     }
-                    row.label(RichText::new(format!("{:.2} s", secs_of(*id))).monospace().color(BONE2));
-                    row.label(RichText::new(folder).small().color(BONE3)); for t in tags { row.label(RichText::new(format!("#{t}")).small().color(TEAL)); }
-                    if !origin.is_empty() { row.label(RichText::new(format!("from {origin}")).small().color(BONE3)); }
+                    row.label(RichText::new(format!("{:.2} s", secs_of(*id))).monospace().color(TEXT_SECONDARY));
+                    row.label(RichText::new(folder).small().color(TEXT_MUTED)); for t in tags { row.label(RichText::new(format!("#{t}")).small().color(INFO)); }
+                    if !origin.is_empty() { row.label(RichText::new(format!("from {origin}")).small().color(TEXT_MUTED)); }
                     if resp.clicked() { click = Some((*id, ui.input(|i| i.modifiers))); }
                     if resp.double_clicked() { play = Some(*id); }
                 }
             });
             if renamed { self.renaming = None; }
-            if rows.is_empty() { ui.label(RichText::new("No clips yet - record in Record, or tick 'Show every bank sound'.").color(BONE3)); }
+            if rows.is_empty() { ui.label(RichText::new("No clips yet - record in Record, or tick 'Show every bank sound'.").color(TEXT_MUTED)); }
             if let Some(id) = play { self.play_sound(id); }
             if let Some(id) = star { if let Some(s) = bank().get_mut(id) { s.star = !s.star; } }
             if let Some((id, m)) = click { if m.shift { if let (Some(f), Some(b)) = (self.focus.and_then(|f| ids.iter().position(|x| *x == f)), ids.iter().position(|x| *x == id)) { for x in &ids[f.min(b)..=f.max(b)] { self.sel.insert(*x); } } }
@@ -1851,7 +1857,7 @@ impl Studio {
         let mut close = false;
         let m = egui::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| {
             ui.set_width(420.0);
-            ui.label(RichText::new("Export clips").size(crate::theme::text::HEADING).strong().color(BONE));
+            ui.label(RichText::new("Export clips").size(crate::theme::text::HEADING).strong().color(TEXT));
             ui.add_space(8.0);
             theme::section(ui, "Which clips");
             crate::theme::enabled_group(ui, !self.sel.is_empty(), "Pick a line first", |ui| {
@@ -1870,7 +1876,7 @@ impl Studio {
             ui.label(
                 RichText::new("Files are named after the clips (rename them in Clips). The effects of each clip are applied.")
                     .small()
-                    .color(BONE3),
+                    .color(TEXT_MUTED),
             );
             ui.add_space(12.0);
             ui.horizontal(|ui| {
@@ -2143,7 +2149,7 @@ impl Tab for Studio {
             View::Record => self.record_view(ui),
             View::Clips => self.clips_view(ui),
             View::Bank => {
-                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(PANEL_BG).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui));
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(SURFACE).inner_margin(6.0)).show(ui, |ui| self.bank_ed.ui(ui));
                 flush_status(&mut self.bank_ed.status);
             }
         }

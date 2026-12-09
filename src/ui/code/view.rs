@@ -51,9 +51,9 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
             let at = line as usize;
             if let Some(kind) = g.git.get(&line) {
                 let ink = match *kind {
-                    super::git::ADDED => theme::MOSS,
-                    super::git::CHANGED => theme::GOLD,
-                    _ => theme::RUST,
+                    super::git::ADDED => theme::SUCCESS,
+                    super::git::CHANGED => theme::DECORATION,
+                    _ => theme::DANGER,
                 };
                 if *kind == super::git::REMOVED {
                     painter.add(egui::Shape::convex_polygon(
@@ -77,7 +77,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                     egui::Align2::CENTER_CENTER,
                     mark,
                     FontId::monospace(crate::theme::text::SMALL),
-                    if g.folds.contains(&at) { theme::EMBER_HI } else { theme::BONE3 },
+                    if g.folds.contains(&at) { theme::ACCENT } else { theme::TEXT_MUTED },
                 );
             }
         }
@@ -87,7 +87,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
             painter.rect_filled(Rect::from_min_size(pos2(gx + 56.0, y), vec2(2000.0, row.height())), 0.0, theme::a(theme::TEXT, 8));
         }
         if g.exec == Some(line) {
-            painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::EMBER.gamma_multiply(0.22));
+            painter.rect_filled(Rect::from_min_size(pos2(gx, y), vec2(2400.0, row.height())), 0.0, theme::ACCENT.gamma_multiply(0.22));
         }
         let mid = pos2(gx + 9.0, y + row.height() * 0.5);
         let bp: Option<bool> = (g.breakpoint)(line);
@@ -100,7 +100,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
         if g.exec == Some(line) {
             painter.add(egui::Shape::convex_polygon(
                 vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)],
-                if bp.is_some() { theme::TEXT } else { theme::EMBER_HI },
+                if bp.is_some() { theme::TEXT } else { theme::ACCENT },
                 Stroke::NONE,
             ));
         }
@@ -108,7 +108,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
             painter.circle_filled(
                 pos2(gx + 22.0, y + row.height() * 0.5),
                 3.0,
-                if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
+                if d.warn { crate::theme::WARNING } else { crate::theme::DANGER },
             );
         }
         if numbered {
@@ -117,7 +117,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                 egui::Align2::RIGHT_CENTER,
                 (line + 1).to_string(),
                 FontId::monospace(crate::theme::text::BODY),
-                if line as usize == g.cur_line { theme::BONE } else { theme::BONE3 },
+                if line as usize == g.cur_line { theme::TEXT } else { theme::TEXT_MUTED },
             );
         }
         if row.ends_with_newline {
@@ -178,7 +178,7 @@ pub fn gutter_hit(
 pub fn paint_carets(painter: &egui::Painter, galley: &Arc<egui::Galley>, top: egui::Pos2, carets: &[usize]) {
     for caret in carets {
         let rc = galley.pos_from_cursor(CCursor::new(*caret));
-        painter.line_segment([top + rc.left_top().to_vec2(), top + rc.left_bottom().to_vec2()], Stroke::new(1.5, theme::EMBER_HI));
+        painter.line_segment([top + rc.left_top().to_vec2(), top + rc.left_bottom().to_vec2()], Stroke::new(1.5, theme::ACCENT));
     }
 }
 
@@ -200,7 +200,7 @@ pub fn paint_diags(
                 painter,
                 top + vec2(ra.min.x, ra.max.y - 1.0),
                 top + vec2(rb.min.x.max(ra.min.x + 6.0), ra.max.y - 1.0),
-                if d.warn { crate::theme::WARN } else { crate::theme::DANGER },
+                if d.warn { crate::theme::WARNING } else { crate::theme::DANGER },
             );
         }
     }
@@ -228,7 +228,7 @@ pub fn paint_diags(
         if room < 60.0 {
             continue;
         }
-        let ink = if d.warn { crate::theme::WARN } else { crate::theme::DANGER };
+        let ink = if d.warn { crate::theme::WARNING } else { crate::theme::DANGER };
         let first: String = d.msg.lines().next().unwrap_or("").to_string();
         let shown = crate::theme::elide(painter, &first, &lens_font, room, false);
         let y = top.y + (at.min.y + at.max.y) * 0.5;
@@ -254,8 +254,8 @@ pub fn paint_found(
         let (la, _) = line_col(text, a);
         if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
             let r = egui::Rect::from_min_max(top + vec2(ra.min.x, ra.min.y), top + vec2(rb.min.x.max(ra.min.x + 2.0), ra.max.y));
-            painter.rect_filled(r, 2.0, theme::EMBER.gamma_multiply(0.30));
-            painter.rect_stroke(r, 2.0, egui::Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+            painter.rect_filled(r, 2.0, theme::ACCENT.gamma_multiply(0.30));
+            painter.rect_stroke(r, 2.0, egui::Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.7)), egui::StrokeKind::Inside);
         }
     }
 }
@@ -272,7 +272,7 @@ pub fn paint_spelling(
         let (ra, rb) = (galley.pos_from_cursor(CCursor::new(a)), galley.pos_from_cursor(CCursor::new(b)));
         let (la, _) = line_col(text, a);
         if (ra.min.y - rb.min.y).abs() < 1.0 && !hidden.contains(&la) {
-            zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x, ra.max.y - 1.0), theme::TEAL);
+            zig(painter, top + vec2(ra.min.x, ra.max.y - 1.0), top + vec2(rb.min.x, ra.max.y - 1.0), theme::INFO);
         }
     }
 }
@@ -346,7 +346,7 @@ pub fn paint_brackets(painter: &egui::Painter, galley: &Arc<egui::Galley>, top: 
     for at in [pair.0, pair.1] {
         let (start, end) = (galley.pos_from_cursor(CCursor::new(at)), galley.pos_from_cursor(CCursor::new(at + 1)));
         let cell = Rect::from_min_max(top + start.min.to_vec2(), pos2(top.x + end.min.x.max(start.min.x + 6.0), top.y + start.max.y));
-        painter.rect_filled(cell, 2.0, theme::EMBER.gamma_multiply(0.28));
-        painter.rect_stroke(cell, 2.0, Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+        painter.rect_filled(cell, 2.0, theme::ACCENT.gamma_multiply(0.28));
+        painter.rect_stroke(cell, 2.0, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.7)), egui::StrokeKind::Inside);
     }
 }

@@ -208,7 +208,7 @@ impl PlayHeat {
         }
         for at in &heat.stalls {
             if let Some(p) = place(*at) {
-                painter.circle_stroke(p, 11.0, Stroke::new(2.0, crate::theme::GOLD));
+                painter.circle_stroke(p, 11.0, Stroke::new(2.0, crate::theme::DECORATION));
             }
         }
         for at in &heat.deaths {
@@ -224,7 +224,7 @@ impl PlayHeat {
             egui::Align2::LEFT_BOTTOM,
             format!("Play heat: {} stops, {} deaths. Glow shows where the player went", heat.stalls.len(), heat.deaths.len()),
             egui::FontId::proportional(crate::theme::text::BODY),
-            crate::theme::BONE2,
+            crate::theme::TEXT_SECONDARY,
         );
     }
 }

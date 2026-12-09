@@ -37,7 +37,7 @@ impl Engine {
                 });
                 ui.separator();
             }
-            ui.label(egui::RichText::new("Add here").color(theme::BONE3).size(crate::theme::text::SMALL));
+            ui.label(egui::RichText::new("Add here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             let order: [kinds::Group; 5] = if is3d {
                 [kinds::Group::World, kinds::Group::Shapes, kinds::Group::Screen, kinds::Group::Logic, kinds::Group::Flat]
             } else {

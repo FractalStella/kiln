@@ -277,7 +277,7 @@ impl BuildTab {
             return (true, true);
         }
         let Some(c) = cur.and_then(class) else { return (false, false) };
-        ui.label(egui::RichText::new(c.tip).small().color(crate::theme::BONE3));
+        ui.label(egui::RichText::new(c.tip).small().color(crate::theme::TEXT_MUTED));
         let names: Vec<String> =
             scene.objects.iter().filter(|x| x.id != id && x.props.contains_key("class")).map(|x| x.name.clone()).collect();
         egui::Grid::new(("ent_fields", id)).num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -384,7 +384,7 @@ impl BuildTab {
             ui.label(
                 egui::RichText::new("Tip: give it a collider (Collider tool) so the player can stand on it or be blocked")
                     .small()
-                    .color(crate::theme::EMBER_HI),
+                    .color(crate::theme::ACCENT),
             );
         }
         (changed, done)

@@ -69,7 +69,7 @@ impl Engine {
             theme::row(ui, |ui| {
                 ui.add_sized(
                     [84.0, theme::ROW_H],
-                    egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(crate::theme::text::BODY)),
+                    egui::Label::new(RichText::new("Colour").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
                 );
                 let mut colour: Color32 =
                     to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
@@ -83,7 +83,7 @@ impl Engine {
                 theme::row(ui, |ui| {
                     ui.add_sized(
                         [84.0, theme::ROW_H],
-                        egui::Label::new(RichText::new(label).color(theme::BONE2).size(crate::theme::text::BODY)),
+                        egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
                     );
                     if ui.add(egui::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
                         self.set_material(acts, name, format!("{value:.3}"));
@@ -93,7 +93,7 @@ impl Engine {
                     }
                 });
             }
-            ui.label(RichText::new("Pictures").color(theme::BONE3).size(crate::theme::text::SMALL));
+            ui.label(RichText::new("Pictures").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             let pictures: Vec<String> = self
                 .project()
                 .map(|p| {
@@ -119,7 +119,7 @@ impl Engine {
                 theme::row(ui, |ui| {
                     ui.add_sized(
                         [96.0, theme::ROW_H],
-                        egui::Label::new(RichText::new(label).color(theme::BONE2).size(crate::theme::text::BODY)),
+                        egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
                     );
                     let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
                     ui.menu_button(shown, |ui| {
@@ -139,7 +139,7 @@ impl Engine {
                             }
                         });
                     });
-                    let drop = ui.label(RichText::new("drop here").size(crate::theme::text::SMALL).color(theme::BONE3));
+                    let drop = ui.label(RichText::new("drop here").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                     if let Some(path) = drop.dnd_release_payload::<String>() {
                         if path.starts_with("res://") {
                             self.set_material(acts, name, (*path).clone());
@@ -188,8 +188,8 @@ impl Engine {
                     for (preset, tip) in row {
                         let (rect, response) = ui.allocate_exact_size(vec2(26.0, 20.0), egui::Sense::click());
                         let painter: egui::Painter = ui.painter().clone();
-                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::INK3 } else { theme::INK1 });
-                        painter.circle_filled(rect.center(), 3.0, theme::EMBER_HI);
+                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
+                        painter.circle_filled(rect.center(), 3.0, theme::ACCENT);
                         if response.on_hover_text(tip).clicked() {
                             acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
                         }
@@ -233,7 +233,9 @@ impl Engine {
                         ui.add_sized(
                             [84.0, theme::ROW_H],
                             egui::Label::new(
-                                RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(crate::theme::text::BODY),
+                                RichText::new(bone["n"].as_str().unwrap_or("bone"))
+                                    .color(theme::TEXT_SECONDARY)
+                                    .size(crate::theme::text::BODY),
                             )
                             .truncate(),
                         );
@@ -250,7 +252,7 @@ impl Engine {
                         theme::row(ui, |ui| {
                             ui.add_sized(
                                 [84.0, theme::ROW_H],
-                                egui::Label::new(RichText::new("  place").color(theme::BONE3).size(crate::theme::text::SMALL)),
+                                egui::Label::new(RichText::new("  place").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL)),
                             );
                             let mut moved = false;
                             for v in place.iter_mut() {

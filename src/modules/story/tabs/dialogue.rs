@@ -19,7 +19,7 @@ pub fn new(_gpu: &Gpu, _rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(DialogueTab::new())
 }
 
-use crate::theme::{ACTION_FILL, BONE, BONE2 as DIM, DANGER as RED, FRAME, WELL};
+use crate::theme::{ACCENT_FILL, BORDER, DANGER as RED, SURFACE_SUNKEN, TEXT, TEXT_SECONDARY as DIM};
 const CHAR_COLORS: [&str; 5] = ["#e8400c", "#1f5fd6", "#2f7d32", "#8a5cd6", "#b57a00"];
 
 pub struct Img {
@@ -953,7 +953,7 @@ impl DialogueTab {
             if head(ui, "Characters", "New character") { self.prompt = Some(Prompt { kind: PromptKind::NewChar, title: "New character", text: format!("Character {}", self.d.characters.len() + 1) }); }
             let mut pick = None;
             for c in &self.d.characters { let on = c.id == self.charid && self.side == 1; let n = c.portraits.iter().filter(|p| p.tex.is_some()).count(); let r = ui.add(egui::Button::selectable(on, RichText::new(format!("    {}", c.name))).shortcut_text(if n > 0 { n.to_string() } else { String::new() }).min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Name, colour, expressions and portraits (in the inspector)");
-                ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(BONE));
+                ui.painter().circle_filled(pos2(r.rect.min.x + 12.0, r.rect.center().y), 5.0, canvas::hex_color(&c.color).unwrap_or(TEXT));
                 if r.clicked() { pick = Some(c.id.clone()); } }
             if self.d.characters.is_empty() { crate::forge_ui::empty(ui, "select", "No characters yet", ""); }
             if let Some(p) = pick { self.charid = p; self.side = 1; self.hide_right = false; }
@@ -1021,7 +1021,7 @@ impl DialogueTab {
                 for (i, p) in c.portraits.iter_mut().enumerate() {
                     ui.vertical(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r, 0.0, WELL);
+                        ui.painter().rect_filled(r, 0.0, SURFACE_SUNKEN);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) {
                             ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                         }
@@ -1259,7 +1259,7 @@ impl DialogueTab {
             Ty::Line => {
                 ui.horizontal_wrapped(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover());
-                    ui.painter().rect_filled(r, 0.0, WELL);
+                    ui.painter().rect_filled(r, 0.0, SURFACE_SUNKEN);
                     if let Some(t) = face {
                         ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
@@ -1506,7 +1506,7 @@ impl DialogueTab {
         let box_h = if self.stage.active { (wide * 0.3).clamp(120.0, 190.0) } else { 52.0 };
         egui::Frame::new()
             .fill(crate::theme::SURFACE_SUNKEN)
-            .stroke(egui::Stroke::new(1.0, FRAME))
+            .stroke(egui::Stroke::new(1.0, BORDER))
             .corner_radius(10.0)
             .inner_margin(egui::Margin::symmetric(16, 12))
             .show(ui, |ui| {
@@ -1529,7 +1529,7 @@ impl DialogueTab {
                                 RichText::new(&self.stage.who)
                                     .size(crate::theme::text::BODY)
                                     .strong()
-                                    .color(self.stage.color.unwrap_or(BONE)),
+                                    .color(self.stage.color.unwrap_or(TEXT)),
                             );
                         }
                         let vis = runner::visible_len(&self.stage.full);
@@ -1585,7 +1585,7 @@ impl DialogueTab {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.add(egui::Button::new("Start").fill(ACTION_FILL)).clicked() {
+            if ui.add(egui::Button::new("Start").fill(ACCENT_FILL)).clicked() {
                 act = Some(2);
             }
             if crate::theme::btn(ui, "From selected").clicked() {
@@ -1707,7 +1707,7 @@ impl DialogueTab {
                     );
                 }
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new("Export…").fill(ACTION_FILL)).clicked() {
+                    if ui.add(egui::Button::new("Export…").fill(ACCENT_FILL)).clicked() {
                         run = Some(1);
                     }
                     if crate::theme::btn(ui, "Save .zip…").clicked() {
@@ -1795,7 +1795,7 @@ impl DialogueTab {
                     "The graph waits until this reads correctly"
                 })
                 .small()
-                .color(if errors.is_empty() { crate::theme::MOSS } else { crate::theme::WARN }),
+                .color(if errors.is_empty() { crate::theme::SUCCESS } else { crate::theme::WARNING }),
             );
             if crate::theme::btn(ui, "Close").clicked() {
                 close = true;
@@ -1940,7 +1940,7 @@ fn bbcode_job(text: &str, width: f32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = width;
     for s in runner::spans(text) {
-        let color = s.color.as_deref().and_then(canvas::hex_color).unwrap_or(if s.bold { crate::theme::TEXT } else { BONE });
+        let color = s.color.as_deref().and_then(canvas::hex_color).unwrap_or(if s.bold { crate::theme::TEXT } else { TEXT });
         job.append(
             &s.text,
             0.0,
@@ -2127,7 +2127,7 @@ impl Tab for DialogueTab {
                     RichText::new(if self.status.is_empty() { info } else { format!("{}   |   {}", self.status, info) }).small().color(DIM),
                 );
                 if !self.test_result.is_empty() {
-                    ui.label(RichText::new(&self.test_result).small().color(crate::theme::MOSS));
+                    ui.label(RichText::new(&self.test_result).small().color(crate::theme::SUCCESS));
                 }
             });
             egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {

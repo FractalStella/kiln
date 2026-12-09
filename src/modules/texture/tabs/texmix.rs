@@ -400,7 +400,7 @@ impl Tab for TexMix {
             "texmix",
             |ui| {
                 ui.add(egui::TextEdit::singleline(name).desired_width(150.0).hint_text("name"));
-                ui.label(RichText::new("Size").color(theme::BONE3));
+                ui.label(RichText::new("Size").color(theme::TEXT_MUTED));
                 theme::segmented(
                     ui,
                     size,
@@ -566,7 +566,7 @@ impl Tab for TexMix {
             ui.spacing_mut().slider_width = (ui.available_width() - 158.0).clamp(60.0, 170.0);
             theme::section(ui, "Pattern");
             egui::ComboBox::from_id_salt("texmix_kind").width(200.0).selected_text(KINDS[l.kind as usize % KINDS.len()].0).show_ui(ui, |ui| { for (k, (n, tip)) in KINDS.iter().enumerate() { ui.selectable_value(&mut l.kind, k as u8, *n).on_hover_text(*tip); } });
-            ui.add(egui::Label::new(RichText::new(KINDS[l.kind as usize % KINDS.len()].1).small().color(theme::BONE3)).wrap());
+            ui.add(egui::Label::new(RichText::new(KINDS[l.kind as usize % KINDS.len()].1).small().color(theme::TEXT_MUTED)).wrap());
             if l.kind != 10 { ui.add(theme::slider(&mut l.across, if l.kind == 8 { 0..=64 } else { 1..=64 }).text("Across")); ui.add(theme::slider(&mut l.down, if l.kind == 8 { 0..=96 } else { 1..=96 }).text("Down")); }
             if matches!(l.kind, 0..=3 | 5) { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut l.seed).prefix("Variation ")); if crate::theme::btn(ui, "Shuffle").clicked() { l.seed = l.seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) % 100_000; } }); }
             if l.kind <= 1 { ui.add(theme::slider(&mut l.detail, 1..=7).text("Detail")); ui.add(theme::slider(&mut l.rough, 0.1..=1.0).text("Roughness")); }
@@ -581,7 +581,7 @@ impl Tab for TexMix {
             theme::section(ui, "Bumps");
             ui.add(theme::slider(&mut self.mix.bump, 0.0..=8.0).text("Depth")).on_hover_text("How deep the normal map looks");
         }); }));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let busy = ctx.input(|i| i.pointer.any_down());
             let size = if busy { self.size.min(192) } else { self.size.min(768) };
             if self.shown.as_ref().is_none_or(|s| s.0 != self.mix || s.1 != size || s.2 != self.normals) {

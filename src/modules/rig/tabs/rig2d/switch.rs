@@ -143,8 +143,12 @@ impl Rig2d {
         let shown =
             self.switch_now(p) == d.ext.rigx.switches.get(&p).and_then(|s| s.states.iter().position(|x| *x == id)).unwrap_or(usize::MAX);
         ui.horizontal(|ui| {
-            theme::switch_icon(ui, theme::EMBER_HI);
-            ui.label(egui::RichText::new(format!("Option of '{name}'{}", if shown { " (shown)" } else { "" })).small().color(theme::BONE2));
+            theme::switch_icon(ui, theme::ACCENT);
+            ui.label(
+                egui::RichText::new(format!("Option of '{name}'{}", if shown { " (shown)" } else { "" }))
+                    .small()
+                    .color(theme::TEXT_SECONDARY),
+            );
             if !shown && crate::theme::small(ui, "Show").on_hover_text("Make this the shown option (Animate: a step key)").clicked() {
                 self.set_switch_node(p, id);
             }
@@ -209,18 +213,18 @@ impl Rig2d {
                 let sz = th.map_or(vec2(56.0, 40.0), |t| t.1) + vec2(8.0, 18.0);
                 let (rect, r) = ui.allocate_exact_size(vec2(sz.x.max(60.0), sz.y), egui::Sense::click());
                 let p = ui.painter();
-                p.rect_filled(rect, 0.0, if i == cur { theme::INK3 } else { theme::INK1 });
+                p.rect_filled(rect, 0.0, if i == cur { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
                 p.rect_stroke(
                     rect,
                     0.0,
                     Stroke::new(
                         if i == cur { 2.0 } else { 1.0 },
                         if i == cur {
-                            theme::EMBER_HI
+                            theme::ACCENT
                         } else if r.hovered() {
-                            theme::BONE3
+                            theme::TEXT_MUTED
                         } else {
-                            theme::LINE
+                            theme::BORDER
                         },
                     ),
                     egui::StrokeKind::Inside,
@@ -238,7 +242,7 @@ impl Rig2d {
                         egui::Align2::CENTER_CENTER,
                         "group",
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::BONE3,
+                        theme::TEXT_MUTED,
                     );
                 }
                 p.text(
@@ -246,7 +250,7 @@ impl Rig2d {
                     egui::Align2::CENTER_CENTER,
                     format!("{} {}", i + 1, names[i].chars().take(9).collect::<String>()),
                     egui::FontId::proportional(crate::theme::text::SMALL),
-                    if i == cur { theme::EMBER_HI } else { theme::BONE2 },
+                    if i == cur { theme::ACCENT } else { theme::TEXT_SECONDARY },
                 );
                 if r.on_hover_text(format!("{} (key {})", names[i], i + 1)).clicked() {
                     pick = Some(i);

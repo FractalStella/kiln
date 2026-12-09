@@ -221,13 +221,13 @@ impl BuildTab {
             let lines = counts(scene, &self.sel);
             for (i, line) in lines.iter().enumerate() {
                 let at = pos2(rect.min.x + 12.0, rect.min.y + 34.0 + i as f32 * 16.0);
-                let galley = painter.layout_no_wrap(line.clone(), egui::FontId::proportional(crate::theme::text::BODY), crate::theme::BONE);
+                let galley = painter.layout_no_wrap(line.clone(), egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
                 painter.rect_filled(
                     Rect::from_min_size(at, galley.size()).expand2(egui::vec2(4.0, 1.0)),
                     3.0,
                     crate::theme::a(crate::theme::BACKGROUND, 140),
                 );
-                painter.galley(at, galley, crate::theme::BONE);
+                painter.galley(at, galley, crate::theme::TEXT);
             }
         }
     }

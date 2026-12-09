@@ -1,7 +1,7 @@
 use super::*;
 
 pub fn a_ember(al: u8) -> Color32 {
-    a(EMBER, al)
+    a(ACCENT, al)
 }
 
 pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
@@ -12,43 +12,43 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
     let hot = resp.hovered() && on;
     let down = resp.is_pointer_button_down_on() && on;
     if selected {
-        p.rect_filled(rect, 6.0, a(EMBER, 30));
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside);
+        p.rect_filled(rect, 6.0, a(ACCENT, 30));
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(ACCENT, 110)), StrokeKind::Inside);
     } else if down {
         p.rect_filled(rect, 6.0, SURFACE_SELECTED);
     } else if hot {
-        p.rect_filled(rect, 6.0, INK3);
+        p.rect_filled(rect, 6.0, SURFACE_RAISED);
     }
     if resp.has_focus() {
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
     }
     let col = if !on {
-        a(BONE3, 150)
+        a(TEXT_MUTED, 150)
     } else if id == "delete" {
         DANGER
     } else if selected {
-        EMBER_HI
+        ACCENT
     } else if hot {
         TEXT
     } else {
-        BONE2
+        TEXT_SECONDARY
     };
     glyph(p, id, rect.center() - vec2(0.0, 0.5), col);
     resp.on_hover_ui(|ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(BONE));
+            ui.label(egui::RichText::new(title).font(FontId::new(crate::theme::text::BODY, semibold())).color(TEXT));
             if !shortcut.is_empty() {
-                ui.label(egui::RichText::new(shortcut).monospace().color(BONE3));
+                ui.label(egui::RichText::new(shortcut).monospace().color(TEXT_MUTED));
             }
         });
         if !desc.is_empty() {
-            ui.label(egui::RichText::new(desc).small().color(BONE2));
+            ui.label(egui::RichText::new(desc).small().color(TEXT_SECONDARY));
         }
     })
 }
 
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), BONE);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
     let w = 35.0 + gal.size().x;
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
@@ -56,22 +56,22 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
     let hot = resp.hovered();
     let down = resp.is_pointer_button_down_on();
     if selected {
-        p.rect_filled(rect, 6.0, a(EMBER, 30));
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(EMBER, 110)), StrokeKind::Inside);
+        p.rect_filled(rect, 6.0, a(ACCENT, 30));
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, a(ACCENT, 110)), StrokeKind::Inside);
     } else if down {
         p.rect_filled(rect, 6.0, SURFACE_SELECTED);
     } else if hot {
-        p.rect_filled(rect, 6.0, INK3);
+        p.rect_filled(rect, 6.0, SURFACE_RAISED);
     }
     if resp.has_focus() {
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
     }
     let col = if selected {
-        EMBER_HI
+        ACCENT
     } else if hot {
         TEXT
     } else {
-        BONE2
+        TEXT_SECONDARY
     };
     glyph(p, id, pos2(rect.min.x + 15.0, rect.center().y - 0.5), col);
     p.text(
@@ -79,7 +79,7 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
         egui::Align2::LEFT_CENTER,
         text,
         FontId::new(crate::theme::text::BODY, semibold()),
-        if selected { BONE } else { col },
+        if selected { TEXT } else { col },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
@@ -137,7 +137,7 @@ pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 pub fn main_button(text: &str) -> egui::Button<'static> {
-    egui::Button::new(egui::RichText::new(text.to_string()).strong().color(TEXT)).fill(ACTION_FILL)
+    egui::Button::new(egui::RichText::new(text.to_string()).strong().color(TEXT)).fill(ACCENT_FILL)
 }
 
 /// The icon a button label asks for, so plain text buttons still get one.
@@ -367,16 +367,16 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
     let p = ui.painter();
     let on = ui.is_enabled();
     let fill = if !on {
-        a(ACTION_FILL, 90)
+        a(ACCENT_FILL, 90)
     } else if resp.is_pointer_button_down_on() {
-        EMBER_DIM
+        ACCENT_FILL
     } else if resp.hovered() {
-        EMBER
+        ACCENT
     } else {
-        ACTION_FILL
+        ACCENT_FILL
     };
     p.rect_filled(rect, 6.0, fill);
-    p.line_segment([rect.left_top() + vec2(6.0, 0.5), rect.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, a(EMBER_HI, 120)));
+    p.line_segment([rect.left_top() + vec2(6.0, 0.5), rect.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, a(ACCENT, 120)));
     if !glyph_id.is_empty() {
         glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), TEXT);
     }
@@ -415,16 +415,16 @@ pub fn glyph_tint(id: &str) -> Color32 {
         "plus" | "check" => SUCCESS,
         "import" | "export" => INFO,
         "open" | "search" => GROUP_6,
-        "loop" => WARN,
+        "loop" => WARNING,
         "delete" | "stop" => DANGER,
         "play" => SUCCESS,
         "pen" => GROUP_1,
-        "sparkle" => GOLD,
+        "sparkle" => DECORATION,
         "linked" | "layers" => INFO,
         "text" | "step_over" | "step_into" | "step_out" => GROUP_6,
         "git" => GROUP_2,
-        "user" | "team" => GOLD,
-        _ => BONE2,
+        "user" | "team" => DECORATION,
+        _ => TEXT_SECONDARY,
     }
 }
 
@@ -440,7 +440,7 @@ pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &st
         p.rect_filled(rect, 6.0, a(tint, 36));
     }
     if resp.has_focus() {
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
     }
     glyph(p, id, rect.center(), if on { tint } else { a(tint, 70) });
     resp.on_hover_text(if shortcut.is_empty() { title.to_string() } else { format!("{title}  ({shortcut})") })
@@ -448,21 +448,21 @@ pub fn tinted_icon_button(ui: &mut egui::Ui, id: &str, tint: Color32, title: &st
 
 /// An entry of the editor's right-click menu: icon, label and the shortcut on the right. Greyed when it does not apply.
 pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, enabled: bool) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(crate::theme::text::BODY), BONE);
-    let keys_gal = ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(crate::theme::text::SMALL), BONE3);
+    let gal = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(crate::theme::text::BODY), TEXT);
+    let keys_gal = ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(crate::theme::text::SMALL), TEXT_MUTED);
     let content = 30.0 + gal.size().x + if keys.is_empty() { 0.0 } else { 28.0 + keys_gal.size().x } + 10.0;
     let (rect, resp) =
         ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
     let p = ui.painter();
     if resp.hovered() && enabled {
-        p.rect_filled(rect, 4.0, INK3);
+        p.rect_filled(rect, 4.0, SURFACE_RAISED);
     }
     let tint = glyph_tint(glyph_id);
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, if enabled { BONE } else { a(BONE, 90) });
+    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, if enabled { TEXT } else { a(TEXT, 90) });
     if !keys.is_empty() {
-        p.galley(pos2(rect.max.x - 8.0 - keys_gal.size().x, rect.center().y - keys_gal.size().y / 2.0), keys_gal, BONE3);
+        p.galley(pos2(rect.max.x - 8.0 - keys_gal.size().x, rect.center().y - keys_gal.size().y / 2.0), keys_gal, TEXT_MUTED);
     }
     resp
 }
@@ -498,7 +498,11 @@ pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response
 
 /// An on/off choice drawn as an outlined chip: off is quiet, on is tinted with a tick. Filled orange stays for the one main action of a screen.
 pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), if *on { BONE } else { BONE2 });
+    let gal = ui.painter().layout_no_wrap(
+        text.to_string(),
+        FontId::proportional(crate::theme::text::BODY),
+        if *on { TEXT } else { TEXT_SECONDARY },
+    );
     let pad = ui.spacing().button_padding;
     let size = vec2(gal.size().x + 30.0 + pad.x, (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, mut resp) = ui.allocate_exact_size(size, egui::Sense::click());
@@ -509,20 +513,20 @@ pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
     }
     let p = ui.painter();
     let fill = if *on {
-        a(EMBER, 38)
+        a(ACCENT, 38)
     } else if resp.hovered() {
-        INK3
+        SURFACE_RAISED
     } else {
-        INK2
+        SURFACE
     };
     p.rect_filled(rect, 6.0, fill);
-    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if *on { a(EMBER, 170) } else { LINE }), StrokeKind::Inside);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if *on { a(ACCENT, 170) } else { BORDER }), StrokeKind::Inside);
     if *on {
-        glyph(p, "check", pos2(rect.min.x + 14.0, rect.center().y), EMBER_HI);
+        glyph(p, "check", pos2(rect.min.x + 14.0, rect.center().y), ACCENT);
     } else {
-        p.circle_stroke(pos2(rect.min.x + 14.0, rect.center().y), 4.5, Stroke::new(1.2, BONE3));
+        p.circle_stroke(pos2(rect.min.x + 14.0, rect.center().y), 4.5, Stroke::new(1.2, TEXT_MUTED));
     }
-    p.galley(pos2(rect.min.x + 26.0, rect.center().y - gal.size().y / 2.0), gal, if *on { BONE } else { BONE2 });
+    p.galley(pos2(rect.min.x + 26.0, rect.center().y - gal.size().y / 2.0), gal, if *on { TEXT } else { TEXT_SECONDARY });
     resp
 }
 
@@ -537,7 +541,7 @@ pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Re
 /// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
 pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
-    let ink = if destroys(text) { DANGER } else { BONE };
+    let ink = if destroys(text) { DANGER } else { TEXT };
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), ink);
     let content = gal.size().x + 40.0;
     // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
@@ -546,9 +550,9 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let on = ui.is_enabled();
     let p = ui.painter();
     if resp.hovered() && on {
-        p.rect_filled(rect, 4.0, INK3);
+        p.rect_filled(rect, 4.0, SURFACE_RAISED);
     }
-    let tint = if id.is_empty() { a(BONE3, 90) } else { glyph_tint(id) };
+    let tint = if id.is_empty() { a(TEXT_MUTED, 90) } else { glyph_tint(id) };
     if id.is_empty() {
         p.circle_filled(rect.left_center() + vec2(14.0, 0.0), 2.0, tint);
     } else {
@@ -580,23 +584,29 @@ pub fn stretch_button(ui: &mut egui::Ui, preset: i64, colour: Color32, tip: &str
     let (rect, resp) = ui.allocate_exact_size(vec2(36.0, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     let p = ui.painter();
-    p.rect_filled(rect, 5.0, if resp.hovered() { a(colour, 48) } else { INK1 });
+    p.rect_filled(rect, 5.0, if resp.hovered() { a(colour, 48) } else { SURFACE_SUNKEN });
     stretch_symbol(p, rect.shrink2(vec2(8.0, 6.0)), preset, colour);
     resp.on_hover_text(tip)
 }
 
 /// A sub-menu entry with its own icon and colour: "Add scene" opens the kinds of scene.
 pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), BONE);
+    let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), TEXT);
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 62.0, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(rect, 4.0, INK3);
+        p.rect_filled(rect, 4.0, SURFACE_RAISED);
     }
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), glyph_tint(glyph_id));
-    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, BONE);
-    p.text(rect.right_center() - vec2(10.0, 0.0), egui::Align2::CENTER_CENTER, "›", FontId::proportional(crate::theme::text::BODY), BONE3);
+    p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
+    p.text(
+        rect.right_center() - vec2(10.0, 0.0),
+        egui::Align2::CENTER_CENTER,
+        "›",
+        FontId::proportional(crate::theme::text::BODY),
+        TEXT_MUTED,
+    );
     egui::containers::menu::SubMenu::new().show(ui, &resp, add);
     resp
 }
@@ -618,7 +628,7 @@ pub fn label_tint(text: &str) -> Option<Color32> {
 }
 
 pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response {
-    let ink = if destroys(text) { DANGER } else { BONE };
+    let ink = if destroys(text) { DANGER } else { TEXT };
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     if id.is_empty() || text.chars().count() > 34 {
         let r = ui.add(egui::Button::new(egui::RichText::new(text).color(ink)).frame_when_inactive(false).min_size(vec2(0.0, 28.0)));
@@ -630,7 +640,7 @@ pub fn quiet_button(ui: &mut egui::Ui, text: &str, tip: &str) -> egui::Response 
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let p = ui.painter();
     if r.hovered() {
-        p.rect_filled(rect, 6.0, INK3);
+        p.rect_filled(rect, 6.0, SURFACE_RAISED);
     }
     let tint = if ui.is_enabled() { glyph_tint(id) } else { glyph_tint(id).gamma_multiply(0.5) };
     glyph(p, id, pos2(rect.min.x + 14.0, rect.center().y - 0.5), tint);
@@ -690,7 +700,7 @@ fn even_rows(widths: &mut [f32], wrapped: &[(usize, f32, usize)], room: f32) -> 
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
     let font = FontId::new(crate::theme::text::BODY, semibold());
     let natural: Vec<f32> =
-        items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), BONE).size().x + 22.0).collect();
+        items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), TEXT).size().x + 22.0).collect();
     let avail: f32 = ui.available_width();
     let room: f32 = (avail - 4.0).max(40.0);
     let shown: Vec<String> = items
@@ -702,7 +712,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
             },
         )
         .collect();
-    let mut ws: Vec<f32> = shown.iter().map(|t| ui.painter().layout_no_wrap(t.clone(), font.clone(), BONE).size().x + 22.0).collect();
+    let mut ws: Vec<f32> = shown.iter().map(|t| ui.painter().layout_no_wrap(t.clone(), font.clone(), TEXT).size().x + 22.0).collect();
     let mut places = segmented_rows(&ws, if avail > 60.0 { room } else { f32::INFINITY });
     if places.last().is_some_and(|p| p.2 > 0) {
         places = even_rows(&mut ws, &places, room);
@@ -711,8 +721,8 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
     let wide = places.iter().map(|(i, x, _)| x + ws[*i]).fold(0.0f32, f32::max);
     let (rect, _) = ui.allocate_exact_size(vec2(wide + 4.0, rows as f32 * 24.0 + 4.0), egui::Sense::hover());
     let p = ui.painter().clone();
-    p.rect_filled(rect, 7.0, INK0);
-    p.rect_stroke(rect, 7.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+    p.rect_filled(rect, 7.0, BACKGROUND);
+    p.rect_stroke(rect, 7.0, Stroke::new(1.0, BORDER), StrokeKind::Inside);
     let mut changed = false;
     for (i, (v, t, tip)) in items.iter().enumerate() {
         let (_, x, row) = places[i];
@@ -721,13 +731,13 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
         let on = *value == *v;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *t));
         let named = infer_glyph(t);
-        let accent_col = label_tint(t).unwrap_or(if named.is_empty() { EMBER } else { glyph_tint(named) });
+        let accent_col = label_tint(t).unwrap_or(if named.is_empty() { ACCENT } else { glyph_tint(named) });
         if on {
-            p.rect_filled(r, 5.0, INK3);
+            p.rect_filled(r, 5.0, SURFACE_RAISED);
             p.rect_stroke(r, 5.0, Stroke::new(1.0, a(accent_col, 150)), StrokeKind::Inside);
             p.rect_filled(Rect::from_min_size(pos2(r.left() + 6.0, r.bottom() - 3.0), vec2(r.width() - 12.0, 2.0)), 1.0, accent_col);
         } else if resp.hovered() {
-            p.rect_filled(r, 5.0, INK2);
+            p.rect_filled(r, 5.0, SURFACE);
         }
         p.text(
             r.center(),
@@ -735,11 +745,11 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
             &shown[i],
             font.clone(),
             if on {
-                BONE
+                TEXT
             } else if resp.hovered() {
                 TEXT
             } else {
-                BONE2
+                TEXT_SECONDARY
             },
         );
         let resp = if tip.is_empty() { resp } else { resp.on_hover_text(*tip) };
@@ -783,20 +793,20 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
         if resp.is_pointer_button_down_on() && on {
-            p.rect_filled(rect, 5.0, INK2);
+            p.rect_filled(rect, 5.0, SURFACE);
         } else if hot {
-            p.rect_filled(rect, 5.0, INK3);
+            p.rect_filled(rect, 5.0, SURFACE_RAISED);
         }
         glyph(
             p,
             id,
             rect.center(),
             if !on {
-                a(BONE3, 90)
+                a(TEXT_MUTED, 90)
             } else if hot {
-                BONE
+                TEXT
             } else {
-                BONE2
+                TEXT_SECONDARY
             },
         );
     }
@@ -823,14 +833,14 @@ pub fn disclosure(ui: &mut egui::Ui, open: bool, text: egui::RichText) -> egui::
         let (r, a0) = ui.allocate_exact_size(vec2(16.0, 20.0), egui::Sense::click());
         let b = ui.add(egui::Label::new(text).sense(egui::Sense::click()));
         let hot = a0.hovered() || b.hovered();
-        glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { BONE } else { BONE2 });
+        glyph(ui.painter(), if open { "down" } else { "right" }, r.center(), if hot { TEXT } else { TEXT_SECONDARY });
         a0.union(b)
     })
     .inner
 }
 
 pub fn group() -> egui::Frame {
-    egui::Frame::new().fill(INK2).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
+    egui::Frame::new().fill(SURFACE).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
 }
 
 pub(super) static ACCENT_OVERRIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -841,7 +851,7 @@ pub fn set_accent(colour: Option<Color32>) {
 
 pub fn accent() -> Color32 {
     let [on, r, g, b] = ACCENT_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes();
-    if on == 0 { EMBER } else { Color32::from_rgb(r, g, b) }
+    if on == 0 { ACCENT } else { Color32::from_rgb(r, g, b) }
 }
 
 pub fn section(ui: &mut egui::Ui, title: &str) {
@@ -851,7 +861,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         ui.painter().rect_filled(notch, 1.5, accent());
         ui.add(
             egui::Label::new(
-                egui::RichText::new(title.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(BONE2),
+                egui::RichText::new(title.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(TEXT_SECONDARY),
             )
             .truncate(),
         );
@@ -859,10 +869,10 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     }
     ui.add_space(10.0);
     let w = ui.available_width();
-    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(crate::theme::text::SMALL, semibold()), BONE2);
+    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(crate::theme::text::SMALL, semibold()), TEXT_SECONDARY);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, 7.0, INK2);
+    p.rect_filled(rect, 7.0, SURFACE);
     p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, a(TEXT, 18)));
     p.line_segment([rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)], Stroke::new(1.0, a(BACKGROUND, 140)));
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
@@ -877,7 +887,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         egui::Align2::LEFT_CENTER,
         shown,
         FontId::new(crate::theme::text::SMALL, semibold()),
-        BONE2,
+        TEXT_SECONDARY,
     );
     ui.add_space(4.0);
 }

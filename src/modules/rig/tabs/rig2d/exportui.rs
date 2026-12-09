@@ -98,17 +98,17 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
     let p = ui.painter();
     let hot = resp.hovered() && enabled;
     if on {
-        p.rect_filled(rect, 3.0, theme::EMBER_DIM);
-        p.rect_stroke(rect, 3.0, Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
+        p.rect_filled(rect, 3.0, theme::ACCENT_FILL);
+        p.rect_stroke(rect, 3.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
     } else if hot {
-        p.rect_filled(rect, 3.0, theme::INK3);
+        p.rect_filled(rect, 3.0, theme::SURFACE_RAISED);
     }
     let col = if !enabled {
-        theme::BONE3
+        theme::TEXT_MUTED
     } else if on || hot {
         crate::theme::TEXT
     } else {
-        theme::BONE
+        theme::TEXT
     };
     theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), col);
     p.text(pos2(rect.min.x + 30.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(crate::theme::text::BODY), col);
@@ -116,10 +116,10 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
 }
 fn head(ui: &mut egui::Ui, t: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+    ui.label(RichText::new(t).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
 }
 fn tip(ui: &mut egui::Ui, t: &str) {
-    ui.label(RichText::new(t).small().color(theme::BONE3));
+    ui.label(RichText::new(t).small().color(theme::TEXT_MUTED));
 }
 fn colour(ui: &mut egui::Ui, c: &mut [u8; 3]) -> bool {
     let mut x = Color32::from_rgb(c[0], c[1], c[2]);
@@ -190,8 +190,8 @@ impl Rig2d {
     fn export_options(&mut self, ui: &mut egui::Ui) {
         let k = self.ex.s.kind;
         let fmt = fmt_of(k);
-        ui.label(RichText::new(name(k)).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE));
-        ui.label(RichText::new(about(k)).color(theme::BONE2));
+        ui.label(RichText::new(name(k)).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT));
+        ui.label(RichText::new(about(k)).color(theme::TEXT_SECONDARY));
         ui.add_space(4.0);
         let Some(doc) = &self.doc else {
             tip(ui, "Open a file first.");
@@ -238,7 +238,7 @@ impl Rig2d {
                                 ((x1 - x0) * self.sheet_scale).round(),
                                 ((y1 - y0) * self.sheet_scale).round()
                             ))
-                            .color(theme::EMBER_HI),
+                            .color(theme::ACCENT),
                         );
                     }
                 });
@@ -262,7 +262,7 @@ impl Rig2d {
                                     }
                                 }
                             });
-                        ui.label(RichText::new(format!("{nf} frames at {fps:.0} fps")).color(theme::BONE2));
+                        ui.label(RichText::new(format!("{nf} frames at {fps:.0} fps")).color(theme::TEXT_SECONDARY));
                     });
                     ui.end_row();
                     if f == Format::Gif && cur.fps > export::GIF_MAX_FPS && self.ex.s.fps <= 0.0 {
@@ -336,7 +336,7 @@ impl Rig2d {
         ] {
             ui.horizontal(|ui| {
                 ui.radio_value(&mut g.edge, e, t);
-                ui.label(RichText::new(d).small().color(theme::BONE3));
+                ui.label(RichText::new(d).small().color(theme::TEXT_MUTED));
             });
         }
         if matches!(g.edge, Edge::Hard | Edge::Matte) {
@@ -394,7 +394,7 @@ impl Rig2d {
                 } else {
                     "Video export uses the free ffmpeg program, which is not installed.".into()
                 })
-                .color(crate::theme::WARN),
+                .color(crate::theme::WARNING),
             );
             tip(ui, crate::ffmpeg::install_hint());
             let (st, p, err) = crate::ffmpeg::download_state();
@@ -402,7 +402,7 @@ impl Rig2d {
                 if crate::ffmpeg::CAN_DOWNLOAD {
                     match st { 1 => { ui.add(egui::ProgressBar::new(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
                         2 => { ui.spinner(); ui.label("Unpacking…"); }
-                        _ => if ui.add(egui::Button::new(RichText::new("Download ffmpeg").strong().color(crate::theme::TEXT)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
+                        _ => if ui.add(egui::Button::new(RichText::new("Download ffmpeg").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL).stroke(Stroke::new(1.0, theme::ACCENT))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
                 }
                 if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
@@ -410,7 +410,7 @@ impl Rig2d {
                 ui.label(RichText::new(format!("Download failed: {err}")).color(crate::theme::DANGER));
             }
             if st == 3 {
-                ui.label(RichText::new("ffmpeg is ready.").color(theme::EMBER_HI));
+                ui.label(RichText::new("ffmpeg is ready.").color(theme::ACCENT));
             }
             return;
         }
@@ -498,8 +498,8 @@ impl Rig2d {
             .add_enabled(
                 ok,
                 egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(crate::theme::TEXT))
-                    .fill(theme::EMBER_DIM)
-                    .stroke(Stroke::new(1.0, theme::EMBER))
+                    .fill(theme::ACCENT_FILL)
+                    .stroke(Stroke::new(1.0, theme::ACCENT))
                     .min_size(vec2(200.0, 30.0)),
             )
             .on_disabled_hover_text("Open a file first. Video formats also need ffmpeg")

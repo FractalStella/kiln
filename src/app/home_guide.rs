@@ -171,15 +171,15 @@ impl Guide {
                 egui::ScrollArea::vertical().max_height((screen.y - 220.0).max(160.0)).auto_shrink([false, true]).show(ui, |ui| {
                     if self.words {
                         for (word, means) in WORDS {
-                            ui.label(RichText::new(word).strong().color(theme::EMBER_HI));
-                            ui.add(egui::Label::new(RichText::new(means).color(theme::BONE2)).wrap());
+                            ui.label(RichText::new(word).strong().color(theme::ACCENT));
+                            ui.add(egui::Label::new(RichText::new(means).color(theme::TEXT_SECONDARY)).wrap());
                             ui.add_space(4.0);
                         }
                         return;
                     }
                     match self.chosen.and_then(|i| PATHS.get(i)) {
                         None => {
-                            ui.label(RichText::new("What would you like to make?").size(crate::theme::text::HEADING).color(theme::BONE));
+                            ui.label(RichText::new("What would you like to make?").size(crate::theme::text::HEADING).color(theme::TEXT));
                             for (i, path) in PATHS.iter().enumerate() {
                                 if path_row(ui, path).clicked() {
                                     self.chosen = Some(i);
@@ -190,14 +190,14 @@ impl Guide {
                             if crate::theme::btn(ui, "◀ Something else").clicked() {
                                 self.chosen = None;
                             }
-                            ui.label(RichText::new(path.title).size(crate::theme::text::HEADING).strong().color(theme::BONE));
-                            ui.label(RichText::new("You can skip steps.").small().color(theme::BONE3));
+                            ui.label(RichText::new(path.title).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
+                            ui.label(RichText::new("You can skip steps.").small().color(theme::TEXT_MUTED));
                             for (k, step) in path.steps.iter().enumerate() {
                                 let Some(module) = suite::module(step.module) else { continue };
                                 theme::card().show(ui, |ui| {
                                     ui.set_width(ui.available_width());
-                                    ui.label(RichText::new(format!("{}. {}", k + 1, step.title)).strong().color(theme::BONE));
-                                    ui.add(egui::Label::new(RichText::new(step.text).color(theme::BONE2)).wrap());
+                                    ui.label(RichText::new(format!("{}. {}", k + 1, step.title)).strong().color(theme::TEXT));
+                                    ui.add(egui::Label::new(RichText::new(step.text).color(theme::TEXT_SECONDARY)).wrap());
                                     ui.horizontal(|ui| {
                                         if crate::theme::btn_any(ui, format!("Open {}", module.title)).clicked() {
                                             go = Some(Go::Open(module));
@@ -223,19 +223,20 @@ fn path_row(ui: &mut egui::Ui, path: &Path) -> egui::Response {
     let wide = ui.available_width();
     let room = (wide - 28.0).max(60.0);
     let title =
-        ui.painter().layout(path.title.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::BONE, room);
-    let blurb = ui.painter().layout(path.blurb.to_string(), egui::FontId::proportional(crate::theme::text::BODY), theme::BONE2, room);
+        ui.painter().layout(path.title.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::TEXT, room);
+    let blurb =
+        ui.painter().layout(path.blurb.to_string(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_SECONDARY, room);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(wide, title.size().y + blurb.size().y + 20.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
     let p = ui.painter();
-    p.rect_filled(rect, 6.0, if resp.hovered() { theme::INK3 } else { theme::INK2 });
+    p.rect_filled(rect, 6.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
     if resp.hovered() {
-        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
+        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
     }
     let at = rect.min + egui::vec2(14.0, 8.0);
     let under = at + egui::vec2(0.0, title.size().y + 4.0);
-    p.galley(at, title, theme::BONE);
-    p.galley(under, blurb, theme::BONE2);
+    p.galley(at, title, theme::TEXT);
+    p.galley(under, blurb, theme::TEXT_SECONDARY);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

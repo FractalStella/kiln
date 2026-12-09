@@ -64,7 +64,7 @@ pub fn grid(id: impl std::hash::Hash + std::fmt::Debug) -> egui::Grid {
 }
 
 pub fn cell_label(ui: &mut egui::Ui, text: impl Into<egui::RichText>) -> egui::Response {
-    ui.add(egui::Label::new(text.into().color(BONE2)).truncate())
+    ui.add(egui::Label::new(text.into().color(TEXT_SECONDARY)).truncate())
 }
 
 pub fn sbtn(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {

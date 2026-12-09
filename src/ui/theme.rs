@@ -77,14 +77,14 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
         ui.vertical_centered(|ui| {
             let badge = buttons.first().map(|b| infer_glyph(b)).filter(|g| !g.is_empty()).unwrap_or("star");
             let (hole, _) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::hover());
-            ui.painter().circle_filled(hole.center(), 26.0, a(EMBER, 28));
-            ui.painter().circle_stroke(hole.center(), 26.0, Stroke::new(1.2, a(EMBER, 120)));
-            glyph(ui.painter(), badge, hole.center(), EMBER_HI);
+            ui.painter().circle_filled(hole.center(), 26.0, a(ACCENT, 28));
+            ui.painter().circle_stroke(hole.center(), 26.0, Stroke::new(1.2, a(ACCENT, 120)));
+            glyph(ui.painter(), badge, hole.center(), ACCENT);
             ui.add_space(8.0);
-            ui.label(egui::RichText::new(title).size(text::TITLE).color(BONE));
+            ui.label(egui::RichText::new(title).size(text::TITLE).color(TEXT));
             if !body.is_empty() {
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(body).color(BONE2));
+                ui.label(egui::RichText::new(body).color(TEXT_SECONDARY));
             }
             ui.add_space(12.0);
             ui.horizontal(|ui| {
@@ -121,7 +121,7 @@ pub fn display() -> FontFamily {
 }
 pub fn card() -> egui::Frame {
     egui::Frame::new()
-        .fill(INK1)
+        .fill(SURFACE_SUNKEN)
         .inner_margin(egui::Margin::same(10))
         .outer_margin(egui::Margin::same(4))
         .corner_radius(CornerRadius::same(4))
@@ -237,14 +237,14 @@ pub fn apply(ctx: &egui::Context) {
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();
     v.override_text_color = None;
-    v.panel_fill = INK1;
-    v.window_fill = INK2;
-    v.extreme_bg_color = INK0;
-    v.faint_bg_color = INK2;
-    v.code_bg_color = INK0;
-    v.window_stroke = Stroke::new(1.0, LINE);
-    v.hyperlink_color = TEAL;
-    v.warn_fg_color = WARN;
+    v.panel_fill = SURFACE_SUNKEN;
+    v.window_fill = SURFACE;
+    v.extreme_bg_color = BACKGROUND;
+    v.faint_bg_color = SURFACE;
+    v.code_bg_color = BACKGROUND;
+    v.window_stroke = Stroke::new(1.0, BORDER);
+    v.hyperlink_color = INFO;
+    v.warn_fg_color = WARNING;
     v.error_fg_color = DANGER;
     v.window_corner_radius = CornerRadius::same(4);
     v.menu_corner_radius = CornerRadius::same(3);
@@ -254,38 +254,38 @@ pub fn apply(ctx: &egui::Context) {
     v.selection.stroke = Stroke::new(1.0, TEXT);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;
-    v.weak_text_color = Some(BONE3);
+    v.weak_text_color = Some(TEXT_MUTED);
     v.striped = false;
-    v.text_cursor.stroke = Stroke::new(2.0, EMBER_HI);
+    v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
     let r = CornerRadius::same(3);
     let edge = |al: u8| Stroke::new(1.0, Color32::from_white_alpha(al));
     let w = &mut v.widgets;
-    w.noninteractive.bg_fill = INK1;
-    w.noninteractive.weak_bg_fill = INK1;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, BONE2);
+    w.noninteractive.bg_fill = SURFACE_SUNKEN;
+    w.noninteractive.weak_bg_fill = SURFACE_SUNKEN;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
+    w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_SECONDARY);
     w.noninteractive.corner_radius = r;
-    w.inactive.bg_fill = INK3;
-    w.inactive.weak_bg_fill = INK3;
+    w.inactive.bg_fill = SURFACE_RAISED;
+    w.inactive.weak_bg_fill = SURFACE_RAISED;
     w.inactive.bg_stroke = edge(14);
-    w.inactive.fg_stroke = Stroke::new(1.0, BONE);
+    w.inactive.fg_stroke = Stroke::new(1.0, TEXT);
     w.inactive.corner_radius = r;
     w.hovered.bg_fill = SURFACE_SELECTED;
     w.hovered.weak_bg_fill = SURFACE_SELECTED;
-    w.hovered.bg_stroke = Stroke::new(1.0, a(EMBER, 110));
+    w.hovered.bg_stroke = Stroke::new(1.0, a(ACCENT, 110));
     w.hovered.fg_stroke = Stroke::new(1.5, TEXT);
     w.hovered.corner_radius = r;
     w.hovered.expansion = 0.0;
     w.active.bg_fill = SURFACE_SELECTED;
     w.active.weak_bg_fill = SURFACE_SELECTED;
-    w.active.bg_stroke = Stroke::new(1.0, a(EMBER_HI, 170));
+    w.active.bg_stroke = Stroke::new(1.0, a(ACCENT, 170));
     w.active.fg_stroke = Stroke::new(1.5, TEXT);
     w.active.corner_radius = r;
     w.active.expansion = 0.0;
-    w.open.bg_fill = INK2;
-    w.open.weak_bg_fill = INK2;
-    w.open.bg_stroke = Stroke::new(1.0, LINE);
-    w.open.fg_stroke = Stroke::new(1.0, BONE);
+    w.open.bg_fill = SURFACE;
+    w.open.weak_bg_fill = SURFACE;
+    w.open.bg_stroke = Stroke::new(1.0, BORDER);
+    w.open.fg_stroke = Stroke::new(1.0, TEXT);
     w.open.corner_radius = r;
     let style: std::sync::Arc<egui::Style> = style.into();
     ctx.set_style_of(egui::Theme::Dark, style.clone());
@@ -303,11 +303,11 @@ pub fn kiln_mark(p: &Painter, c: Pos2, s: f32, heat: f32) {
         arch.push(pos2(c.x + 14.0 * s * t.cos(), c.y - 3.0 * s - 14.0 * s * t.sin()));
     }
     arch.push(pos2(c.x + 14.0 * s, c.y + 15.0 * s));
-    p.add(Shape::line(arch, Stroke::new(2.4 * s.max(0.7), BONE2)));
+    p.add(Shape::line(arch, Stroke::new(2.4 * s.max(0.7), TEXT_SECONDARY)));
     let h = 1.0 + heat.clamp(0.0, 1.0) * 0.22;
     let q = |x: f32, y: f32| pos2(c.x + x * s, c.y + 13.0 * s - (13.0 - y) * s * h);
-    p.add(Shape::convex_polygon(vec![q(0.0, -5.0), q(5.2, 5.0), q(2.6, 13.0), q(-2.6, 13.0), q(-5.2, 5.0)], EMBER, Stroke::NONE));
-    p.add(Shape::convex_polygon(vec![q(0.0, 2.0), q(2.4, 7.5), q(0.0, 13.0), q(-2.4, 7.5)], EMBER_HI, Stroke::NONE));
+    p.add(Shape::convex_polygon(vec![q(0.0, -5.0), q(5.2, 5.0), q(2.6, 13.0), q(-2.6, 13.0), q(-5.2, 5.0)], ACCENT, Stroke::NONE));
+    p.add(Shape::convex_polygon(vec![q(0.0, 2.0), q(2.4, 7.5), q(0.0, 13.0), q(-2.4, 7.5)], ACCENT, Stroke::NONE));
 }
 
 pub fn logo(ui: &mut egui::Ui) {
@@ -321,7 +321,7 @@ pub fn logo(ui: &mut egui::Ui) {
         arch.push(pos2(c.x + 14.0 * s * t.cos(), c.y - 3.0 * s - 14.0 * s * t.sin()));
     }
     arch.push(pos2(c.x + 14.0 * s, c.y + 15.0 * s));
-    p.add(Shape::line(arch, Stroke::new(2.4, BONE2)));
+    p.add(Shape::line(arch, Stroke::new(2.4, TEXT_SECONDARY)));
     p.add(Shape::convex_polygon(
         vec![
             pos2(c.x, c.y - 3.0),
@@ -330,12 +330,12 @@ pub fn logo(ui: &mut egui::Ui) {
             pos2(c.x - 1.8, c.y + 9.0),
             pos2(c.x - 3.5, c.y + 4.0),
         ],
-        EMBER,
+        ACCENT,
         Stroke::NONE,
     ));
     p.add(Shape::convex_polygon(
         vec![pos2(c.x, c.y + 2.0), pos2(c.x + 1.6, c.y + 5.5), pos2(c.x, c.y + 9.0), pos2(c.x - 1.6, c.y + 5.5)],
-        EMBER_HI,
+        ACCENT,
         Stroke::NONE,
     ));
     p.text(
@@ -344,21 +344,21 @@ pub fn logo(ui: &mut egui::Ui) {
         "KILN",
         // The wordmark in its own logo font: drawn at the heading size, it is not a text role of its own.
         FontId::new(text::HEADING, FontFamily::Name("logo".into())),
-        BONE,
+        TEXT,
     );
 }
 
 pub fn terminal(ui: &mut egui::Ui, id: &str, lines: &[String], height: f32) {
-    egui::Frame::new().fill(INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+    egui::Frame::new().fill(BACKGROUND).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::ScrollArea::vertical().id_salt(id).max_height(height).stick_to_bottom(true).auto_shrink([false, true]).show(ui, |ui| {
             for line in lines.iter().rev().take(300).rev() {
                 let colour = if line.starts_with("fatal") {
                     DANGER
                 } else if line.starts_with('$') {
-                    EMBER_HI
+                    ACCENT
                 } else {
-                    BONE2
+                    TEXT_SECONDARY
                 };
                 ui.add(egui::Label::new(egui::RichText::new(line).monospace().size(text::BODY).color(colour)).wrap());
             }

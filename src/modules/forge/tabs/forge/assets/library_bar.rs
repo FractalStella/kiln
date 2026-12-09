@@ -5,7 +5,7 @@ use eframe::egui::{FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2
 const CHIP_ORDER: [u8; 9] = [0, 2, 1, 3, 4, 5, 6, 7, 9];
 
 pub(super) fn checker(painter: &egui::Painter, area: Rect) {
-    painter.rect_filled(area, 4.0, theme::INK0);
+    painter.rect_filled(area, 4.0, theme::BACKGROUND);
     let side = (area.width() / 10.0).clamp(7.0, 14.0);
     let inner = area.shrink(2.0);
     let (columns, rows) = ((inner.width() / side).ceil() as usize, (inner.height() / side).ceil() as usize);
@@ -15,7 +15,7 @@ pub(super) fn checker(painter: &egui::Painter, area: Rect) {
                 continue;
             }
             let cell = Rect::from_min_size(inner.min + vec2(column as f32 * side, row as f32 * side), vec2(side, side)).intersect(inner);
-            painter.rect_filled(cell, 0.0, theme::INK2);
+            painter.rect_filled(cell, 0.0, theme::SURFACE);
         }
     }
 }
@@ -78,8 +78,8 @@ fn view_toggle(ui: &mut egui::Ui, view: &mut u8) {
     let text = if grid { "Show as a list" } else { "Show as a grid" };
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if grid { "List" } else { "Grid" }));
     let painter = ui.painter();
-    painter.rect_filled(rect, 5.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
-    let colour = theme::BONE2;
+    painter.rect_filled(rect, 5.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+    let colour = theme::TEXT_SECONDARY;
     if grid {
         for x in [-3.5, 3.5] {
             for y in [-3.5, 3.5] {
@@ -192,8 +192,8 @@ impl Engine {
 
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
         let button =
-            egui::Button::new(RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE))
-                .fill(theme::INK3)
+            egui::Button::new(RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT))
+                .fill(theme::SURFACE_RAISED)
                 .min_size(vec2(0.0, 26.0));
         egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
@@ -332,13 +332,13 @@ impl Engine {
                         egui::Align2::CENTER_CENTER,
                         extension.to_uppercase(),
                         FontId::new(crate::theme::text::HEADING, theme::semibold()),
-                        theme::BONE3,
+                        theme::TEXT_MUTED,
                     );
                 }
                 None => {}
             }
             ui.add(
-                egui::Label::new(RichText::new(&name).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE))
+                egui::Label::new(RichText::new(&name).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT))
                     .truncate(),
             );
             let bytes = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
@@ -348,17 +348,17 @@ impl Engine {
                 Some((w, h)) => format!("{w} × {h} · {weight}"),
                 None => format!("{class_name} · {weight}"),
             };
-            ui.label(RichText::new(facts).size(crate::theme::text::BODY).color(theme::BONE2));
+            ui.label(RichText::new(facts).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             ui.add_space(2.0);
             let wide = |ui: &mut egui::Ui, text: &str, tip: &str, primary: bool| -> bool {
                 let rich = RichText::new(text).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(if primary {
-                    theme::INK0
+                    theme::BACKGROUND
                 } else {
-                    theme::BONE
+                    theme::TEXT
                 });
                 ui.add_sized(
                     vec2(ui.available_width(), 27.0),
-                    egui::Button::new(rich).fill(if primary { theme::EMBER } else { theme::INK2 }).truncate(),
+                    egui::Button::new(rich).fill(if primary { theme::ACCENT } else { theme::SURFACE }).truncate(),
                 )
                 .on_hover_text(tip)
                 .clicked()
@@ -416,7 +416,11 @@ impl Engine {
                 n => format!("Used in {}, {} and {} more", uses[0], uses[1], n - 2),
             };
             if ui
-                .add(egui::Label::new(RichText::new(used).size(crate::theme::text::BODY).color(theme::BONE3)).wrap().sense(Sense::click()))
+                .add(
+                    egui::Label::new(RichText::new(used).size(crate::theme::text::BODY).color(theme::TEXT_MUTED))
+                        .wrap()
+                        .sense(Sense::click()),
+                )
                 .on_hover_text("Click to see every place")
                 .clicked()
             {
@@ -440,7 +444,7 @@ pub(super) fn module_badge(painter: &egui::Painter, at: egui::Pos2, size: f32, p
     let module = if ext == "kdlg" { crate::suite::module("story") } else { crate::suite::module_for(path) };
     let Some(m) = module.filter(|m| m.id != "engine") else { return false };
     let glaze = crate::app::hearth::glaze(m.id);
-    painter.circle_filled(at, size, theme::INK0);
+    painter.circle_filled(at, size, theme::BACKGROUND);
     painter.circle_stroke(at, size, egui::Stroke::new(1.0, glaze));
     crate::app::hearth::mark(painter, m.id, at, size * 0.045, glaze);
     true
@@ -480,7 +484,7 @@ pub(super) fn owner_line(ui: &mut egui::Ui, file: &Path) {
         }
         Some(Some(Some((who, at)))) => {
             let when = crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64));
-            ui.label(RichText::new(format!("Last changed by {who}, {when}")).small().color(theme::BONE2));
+            ui.label(RichText::new(format!("Last changed by {who}, {when}")).small().color(theme::TEXT_SECONDARY));
         }
         _ => {}
     }

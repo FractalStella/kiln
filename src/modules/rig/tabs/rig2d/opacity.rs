@@ -29,7 +29,7 @@ impl Rig2d {
         let mut ch = false;
         let mut done = false;
         ui.horizontal(|ui| {
-            ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new("Opacity").color(if keyed { theme::EMBER_HI } else { theme::BONE }))).on_hover_text("How see-through the layer (or the whole group) is: 100% = solid, 0% = invisible. In Animate mode moving the slider records a key.");
+            ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new("Opacity").color(if keyed { theme::ACCENT } else { theme::TEXT }))).on_hover_text("How see-through the layer (or the whole group) is: 100% = solid, 0% = invisible. In Animate mode moving the slider records a key.");
             let w = (ui.available_width() - if self.mode == Mode::Animate { 46.0 } else { 6.0 }).max(80.0); ui.spacing_mut().slider_width = w - 64.0;
             let r = ui.add(crate::theme::slider(&mut pct, 0.0..=100.0).custom_formatter(move |n, _| if mixed { "mixed".into() } else { format!("{n:.0}%") }).custom_parser(|s| s.trim().trim_end_matches('%').parse::<f64>().ok()));
             ch = r.changed(); done = r.drag_stopped() || r.lost_focus();
@@ -45,7 +45,7 @@ impl Rig2d {
     pub(super) fn tree_opacity(&mut self, ui: &mut egui::Ui, id: Id, selected: bool, sn: &[Id]) {
         let mut pct = (self.node_opacity(id) * 100.0).round();
         let faded = pct < 99.5;
-        let col = if faded { theme::EMBER_HI } else { theme::BONE3 };
+        let col = if faded { theme::ACCENT } else { theme::TEXT_MUTED };
         if !faded && !selected && !ui.rect_contains_pointer(ui.max_rect()) {
             ui.add_space(44.0);
             return;

@@ -41,9 +41,9 @@ impl Engine {
         let name: String = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let recent: Vec<PathBuf> = self.recent_scenes();
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
-            ui.label(RichText::new(format!("Welcome to {name}")).size(crate::theme::text::DISPLAY).strong().color(theme::BONE));
+            ui.label(RichText::new(format!("Welcome to {name}")).size(crate::theme::text::DISPLAY).strong().color(theme::TEXT));
             ui.add_space(18.0);
-            ui.label(RichText::new("Start a scene").strong().color(theme::EMBER_HI));
+            ui.label(RichText::new("Start a scene").strong().color(theme::ACCENT));
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
                 for (index, (title, blurb, glyph)) in [
@@ -57,27 +57,27 @@ impl Engine {
                 {
                     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(170.0, 74.0), egui::Sense::click());
                     let painter: egui::Painter = ui.painter().clone();
-                    painter.rect_filled(rect, 10.0, if response.hovered() { theme::INK3 } else { theme::INK2 });
+                    painter.rect_filled(rect, 10.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
                     painter.rect_stroke(
                         rect,
                         10.0,
-                        Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }),
+                        Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::SURFACE_RAISED }),
                         StrokeKind::Inside,
                     );
-                    kind_glyphs::paint(&painter, rect.left_center() + vec2(26.0, 0.0), *glyph, theme::EMBER_HI);
+                    kind_glyphs::paint(&painter, rect.left_center() + vec2(26.0, 0.0), *glyph, theme::ACCENT);
                     painter.text(
                         rect.left_center() + vec2(52.0, -9.0),
                         Align2::LEFT_CENTER,
                         *title,
                         FontId::proportional(crate::theme::text::BODY),
-                        theme::BONE,
+                        theme::TEXT,
                     );
                     painter.text(
                         rect.left_center() + vec2(52.0, 10.0),
                         Align2::LEFT_CENTER,
                         *blurb,
                         FontId::proportional(crate::theme::text::SMALL),
-                        theme::BONE3,
+                        theme::TEXT_MUTED,
                     );
                     if response.clicked() {
                         acts.push(Act::Dlg(Dlg::NewScene { dir: project.clone(), name: "new_scene".into(), root: index }));
@@ -85,7 +85,7 @@ impl Engine {
                 }
             });
             ui.add_space(20.0);
-            ui.label(RichText::new("Recent scenes").strong().color(theme::EMBER_HI));
+            ui.label(RichText::new("Recent scenes").strong().color(theme::ACCENT));
             ui.add_space(4.0);
             if recent.is_empty() {
                 crate::forge_ui::empty(ui, "nodes", "No scenes", "");
@@ -95,7 +95,7 @@ impl Engine {
                 if ui
                     .add(
                         egui::Label::new(
-                            RichText::new(relative.trim_start_matches("res://")).size(crate::theme::text::BODY).color(theme::BONE),
+                            RichText::new(relative.trim_start_matches("res://")).size(crate::theme::text::BODY).color(theme::TEXT),
                         )
                         .sense(egui::Sense::click()),
                     )
@@ -106,13 +106,13 @@ impl Engine {
                 }
             }
             ui.add_space(20.0);
-            ui.label(RichText::new("Shortcuts").strong().color(theme::EMBER_HI));
+            ui.label(RichText::new("Shortcuts").strong().color(theme::ACCENT));
             for tip in [
                 "Hold the right mouse button in a 3D scene to look around and fly with W A S D.",
                 "Drag a picture, a model or a scene from the Library into the view to place it.",
                 "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window.",
             ] {
-                ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::BONE2));
+                ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             }
         });
     }

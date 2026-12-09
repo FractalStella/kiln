@@ -1040,7 +1040,7 @@ impl Rig2d {
 
         self.multi.tl_hover = false;
         self.multi.scene_hover = false;
-        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::INK0);
+        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
         egui::Panel::top("top")
             .frame(if self.mode == Mode::Animate {
                 theme::bar_card().stroke(egui::Stroke::new(1.5, self.mode_col().gamma_multiply(0.75)))
@@ -1081,7 +1081,7 @@ impl Rig2d {
                 })
             });
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5)))
+            .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.canvas(ui));
         self.assets_window(ctx);
         self.confirm_dialog(ctx);
@@ -1341,7 +1341,7 @@ impl Rig2d {
         self.refresh_pose();
     }
     pub(super) fn mode_col(&self) -> egui::Color32 {
-        if self.mode == Mode::Animate { theme::DANGER } else { theme::EMBER_HI }
+        if self.mode == Mode::Animate { theme::DANGER } else { theme::ACCENT }
     }
     pub(super) fn playhead_locked(&mut self) -> bool {
         if self.mode == Mode::Setup {
@@ -1639,9 +1639,9 @@ impl Rig2d {
         self.text_overlay(ui, &painter, origin);
         if let Some(Drag::Pivot { w, .. }) = &self.drag {
             let p = self.w2s(origin, *w);
-            painter.circle_stroke(p, 6.0, Stroke::new(2.0, theme::EMBER_HI));
-            painter.line_segment([p - vec2(12.0, 0.0), p + vec2(12.0, 0.0)], Stroke::new(1.5, theme::EMBER_HI));
-            painter.line_segment([p - vec2(0.0, 12.0), p + vec2(0.0, 12.0)], Stroke::new(1.5, theme::EMBER_HI));
+            painter.circle_stroke(p, 6.0, Stroke::new(2.0, theme::ACCENT));
+            painter.line_segment([p - vec2(12.0, 0.0), p + vec2(12.0, 0.0)], Stroke::new(1.5, theme::ACCENT));
+            painter.line_segment([p - vec2(0.0, 12.0), p + vec2(0.0, 12.0)], Stroke::new(1.5, theme::ACCENT));
         }
         if self.drag.is_none() && !resp.dragged() {
             self.action_bar(ui, origin, rect);

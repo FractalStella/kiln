@@ -56,7 +56,7 @@ fn turn_line(ui: &egui::Ui, rect: Rect, degrees: f32, color: Color32) {
     let (left, right, y): (f32, f32, f32) = (rect.left() + 2.0, rect.right() - 2.0, rect.bottom() - 1.0);
     let middle: f32 = (left + right) * 0.5;
     let at: f32 = middle + (degrees / 360.0).clamp(-1.0, 1.0) * (right - left) * 0.5;
-    ui.painter().line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, theme::LINE));
+    ui.painter().line_segment([pos2(left, y), pos2(right, y)], Stroke::new(1.0, theme::BORDER));
     ui.painter().line_segment([pos2(middle, y), pos2(at, y)], Stroke::new(2.0, color));
 }
 
@@ -158,7 +158,7 @@ pub(super) fn spin(
     }
     let (rect, mut resp) = ui.allocate_exact_size(vec2(width, height), egui::Sense::click_and_drag());
     let p = ui.painter();
-    p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::INK3 } else { theme::INK1 });
+    p.rect_filled(rect, 2.0, if resp.hovered() || resp.dragged() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
     let mut x = rect.left() + 6.0;
     if let Some((letter, colour)) = axis {
         p.text(pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, letter, egui::FontId::proportional(crate::theme::text::SMALL), colour);
@@ -177,15 +177,15 @@ pub(super) fn spin(
         egui::Align2::LEFT_CENTER,
         shown,
         egui::FontId::proportional(crate::theme::text::BODY),
-        theme::BONE,
+        theme::TEXT,
     );
     if let Some((low, high)) = range {
         let t = ((*value - low) / (high - low)).clamp(0.0, 1.0) as f32;
         let y = rect.bottom() - 2.0;
-        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::INK3));
+        p.line_segment([pos2(rect.left() + 3.0, y), pos2(rect.right() - 3.0, y)], egui::Stroke::new(2.0, theme::SURFACE_RAISED));
         p.line_segment(
             [pos2(rect.left() + 3.0, y), pos2(rect.left() + 3.0 + (rect.width() - 6.0) * t, y)],
-            egui::Stroke::new(2.0, theme::BONE3),
+            egui::Stroke::new(2.0, theme::TEXT_MUTED),
         );
     }
     if resp.hovered() || resp.dragged() {
@@ -237,16 +237,16 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
     let w = ui.available_width().max(60.0);
     let (r, resp) = ui.allocate_exact_size(vec2(w, theme::ROW_H - 4.0), egui::Sense::click());
     let p = ui.painter();
-    let fill = if resp.hovered() { theme::INK3 } else { theme::INK1 };
+    let fill = if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN };
     p.rect_filled(r, 3.0, fill);
-    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+    p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
     let arrow = if open { "▾" } else { "▸" };
     p.text(
         r.left_center() + vec2(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
         arrow,
         egui::FontId::proportional(crate::theme::text::SMALL),
-        theme::BONE3,
+        theme::TEXT_MUTED,
     );
     let text = if name.is_empty() { "<empty>".to_string() } else { name.to_string() };
     let shown = theme::elide(p, &text, &egui::FontId::proportional(crate::theme::text::BODY), (r.width() - 28.0).max(10.0), false);
@@ -255,7 +255,7 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
         egui::Align2::LEFT_CENTER,
         shown,
         egui::FontId::proportional(crate::theme::text::BODY),
-        if name.is_empty() { theme::BONE3 } else { theme::BONE },
+        if name.is_empty() { theme::TEXT_MUTED } else { theme::TEXT },
     );
     let spoken = format!("{} {}", if open { "Hide" } else { "Show" }, if name.is_empty() { class } else { name });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &spoken));
@@ -291,9 +291,9 @@ fn node_pick(ui: &mut egui::Ui, id: egui::Id, pk: &Pk, cur: &str, label: &str, r
                 let target = if relative { relative_path(pk.sel, path) } else { path.clone() };
                 let same_kind = class.is_empty() || kind == class;
                 let text = egui::RichText::new(format!("{}{}", "   ".repeat(depth), name)).color(if same_kind {
-                    theme::BONE
+                    theme::TEXT
                 } else {
-                    theme::BONE3
+                    theme::TEXT_MUTED
                 });
                 if ui.selectable_label(target == cur, text).on_hover_text(format!("{path}  ({kind})")).clicked() {
                     out = Some(Some(target));
@@ -395,7 +395,7 @@ pub(super) fn prop_edit(
             let shown = theme::named(spin(ui, id, &mut v, bounds, if step > 0.0 { step } else { 0.0 }, 3, &suffix, None, w), &label);
             let changed: bool = shown.changed();
             if suffix == "°" {
-                turn_line(ui, shown.rect, v as f32, theme::EMBER_HI);
+                turn_line(ui, shown.rect, v as f32, theme::ACCENT);
             }
             if changed {
                 out = Out::Set(format!("{}", v / factor));
@@ -623,7 +623,7 @@ pub(super) fn prop_edit(
                 egui::Label::new(
                     egui::RichText::new(if it.s.is_empty() { "—" } else { it.s.as_str() })
                         .size(crate::theme::text::BODY)
-                        .color(theme::BONE3),
+                        .color(theme::TEXT_MUTED),
                 )
                 .truncate(),
             );
@@ -850,13 +850,13 @@ impl Engine {
                     this.tree_row(ui, &s.tree, 0, 0, 1, acts);
                     let (rect, spot) = ui.allocate_exact_size(ui.available_size().max(vec2(40.0, 60.0)), egui::Sense::hover());
                     if spot.dnd_hover_payload::<String>().is_some_and(|p| p.starts_with("res://") || p.starts_with("part:")) {
-                        ui.painter().rect_filled(rect, 4.0, theme::EMBER_DIM.gamma_multiply(0.35));
+                        ui.painter().rect_filled(rect, 4.0, theme::ACCENT_FILL.gamma_multiply(0.35));
                         ui.painter().text(
                             rect.center_top() + vec2(0.0, 18.0),
                             egui::Align2::CENTER_CENTER,
                             "Drop here to place it in the scene",
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE,
+                            theme::TEXT,
                         );
                     }
                     if let Some(p) = spot.dnd_release_payload::<String>() {
@@ -963,7 +963,7 @@ impl Engine {
                     self.xf.tsel.1,
                     self.xf.tinfo["cells"].as_i64().unwrap_or(0)
                 ))
-                .color(theme::BONE3)
+                .color(theme::TEXT_MUTED)
                 .size(crate::theme::text::BODY),
             );
         });
@@ -1004,7 +1004,7 @@ impl Engine {
             }
             let sr =
                 Rect::from_min_size(pos2(rect.left() + self.xf.tsel.0 as f32 * cw, rect.top() + self.xf.tsel.1 as f32 * ch), vec2(cw, ch));
-            ui.painter().rect_stroke(sr, 0.0, Stroke::new(2.0, theme::EMBER), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(sr, 0.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
             if let Some(p) = resp.interact_pointer_pos().filter(|_| resp.clicked()) {
                 self.xf.tsel =
                     ((((p.x - rect.left()) / cw) as i64).clamp(0, grid.0 - 1), (((p.y - rect.top()) / ch) as i64).clamp(0, grid.1 - 1));
@@ -1020,7 +1020,7 @@ impl Engine {
                 theme::row(ui, |ui| {
                     ui.add_sized(
                         [100.0, theme::ROW_H],
-                        egui::Label::new(egui::RichText::new(b["n"].as_str().unwrap_or("")).strong().color(theme::EMBER_HI)),
+                        egui::Label::new(egui::RichText::new(b["n"].as_str().unwrap_or("")).strong().color(theme::ACCENT)),
                     );
                     let mut db = b["db"].as_f64().unwrap_or(0.0);
                     if ui.add(egui::Slider::new(&mut db, -60.0..=12.0).suffix(" dB").fixed_decimals(1)).changed() {
@@ -1127,19 +1127,19 @@ impl Engine {
                 rect,
                 3.0,
                 if drop_hover {
-                    theme::EMBER_DIM
+                    theme::ACCENT_FILL
                 } else if sel {
-                    theme::CARD_SEL
+                    theme::SURFACE_SELECTED
                 } else {
-                    theme::INK2
+                    theme::SURFACE
                 },
             );
         }
         if sel {
-            pa.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::EMBER);
+            pa.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
         }
         for level in 0..depth {
-            pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::LINE));
+            pa.vline(rect.left() + 10.0 + level as f32 * 14.0, rect.y_range(), Stroke::new(1.0, theme::BORDER));
         }
         let hidden_node: bool = n["v"].as_bool() == Some(false);
         let x = rect.left() + 4.0 + depth as f32 * 14.0;
@@ -1150,7 +1150,7 @@ impl Engine {
             } else {
                 vec![c + vec2(-2.0, -3.5), c + vec2(2.8, 0.0), c + vec2(-2.0, 3.5)]
             };
-            pa.add(egui::Shape::convex_polygon(points, theme::BONE3, Stroke::NONE));
+            pa.add(egui::Shape::convex_polygon(points, theme::TEXT_MUTED, Stroke::NONE));
         }
         super::kind_glyphs::paint(pa, pos2(x + 21.0, rect.center().y), super::kinds::glyph_of(&class), {
             let colour = super::kinds::family_color(super::kinds::family(&class));
@@ -1158,13 +1158,13 @@ impl Engine {
         });
         if path == "." && self.scene.as_ref().is_some_and(|sc| self.xf.heat.hot.iter().any(|h| h.0 == sc.path.trim_start_matches("res://")))
         {
-            pa.circle_filled(pos2(x + 28.0, rect.center().y - 7.0), 2.6, theme::EMBER);
+            pa.circle_filled(pos2(x + 28.0, rect.center().y - 7.0), 2.6, theme::ACCENT);
         }
         let mut right = rect.right() - 6.0;
         if let Some(v) = n["v"].as_bool().filter(|v| !*v || sel || ui.rect_contains_pointer(rect)) {
             let er = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
             let er_resp = ui.interact(er, ui.scope_id().with(("eye", &path)), egui::Sense::click());
-            super::kind_glyphs::eye(ui.painter(), er.center(), v, if v { theme::BONE2 } else { theme::BONE3 });
+            super::kind_glyphs::eye(ui.painter(), er.center(), v, if v { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED });
             let eye_target = egui::Id::unique("eye_drag_target");
             let over_eye: bool = ui.input(|i| i.pointer.hover_pos()).is_some_and(|pt| er.contains(pt));
             let (eye_pressed, eye_down, eye_released) =
@@ -1191,7 +1191,7 @@ impl Engine {
         if (locked || resp.hovered()) && path != "." {
             let lr = Rect::from_center_size(pos2(right - 6.0, rect.center().y), vec2(16.0, 16.0));
             let lr_resp = ui.interact(lr, ui.scope_id().with(("lock", &path)), egui::Sense::click());
-            super::kind_glyphs::lock(ui.painter(), lr.center(), locked, if locked { theme::EMBER_HI } else { theme::BONE3 });
+            super::kind_glyphs::lock(ui.painter(), lr.center(), locked, if locked { theme::ACCENT } else { theme::TEXT_MUTED });
             if lr_resp.on_hover_text(if locked { "Locked: click to unlock" } else { "Lock it so it cannot be picked" }).clicked() {
                 acts.push(Act::Call("lock", json!([path.clone(), !locked]), Rk::Mut));
             }
@@ -1212,7 +1212,7 @@ impl Engine {
         }
         if n["s"].as_bool() == Some(true) {
             let spot = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
-            super::kind_glyphs::script_mark(ui.painter(), spot.center(), theme::GOLD);
+            super::kind_glyphs::script_mark(ui.painter(), spot.center(), theme::DECORATION);
             let hit = ui
                 .interact(spot, ui.scope_id().with(("script", &path)), egui::Sense::click())
                 .on_hover_text("Has a script. Click to open it");
@@ -1238,7 +1238,7 @@ impl Engine {
                 egui::Align2::RIGHT_CENTER,
                 if held { "◌" } else { "⧉" },
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                if hit.hovered() { theme::EMBER_HI } else { theme::BONE3 },
+                if hit.hovered() { theme::ACCENT } else { theme::TEXT_MUTED },
             );
             if hit.clicked() {
                 if let Some(from) = n["f"].as_str() {
@@ -1252,11 +1252,11 @@ impl Engine {
                 let spot: Rect = Rect::from_center_size(pos2(right - 7.0, rect.center().y), vec2(16.0, 16.0));
                 let hit = ui.interact(spot, ui.scope_id().with((key, &path)), egui::Sense::click()).on_hover_text(format!("{lead}{list}"));
                 let colour = if hit.hovered() {
-                    theme::EMBER_HI
+                    theme::ACCENT
                 } else if key == "sg" {
-                    theme::TEAL
+                    theme::INFO
                 } else {
-                    theme::BONE2
+                    theme::TEXT_SECONDARY
                 };
                 if key == "sg" {
                     super::kind_glyphs::signal_mark(ui.painter(), spot.center(), colour);
@@ -1276,7 +1276,7 @@ impl Engine {
                 egui::Align2::RIGHT_CENTER,
                 "▣",
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE2,
+                theme::TEXT_SECONDARY,
             );
             right -= 14.0;
         }
@@ -1300,20 +1300,20 @@ impl Engine {
             let title: String = format!("{} ({})", if name.trim().is_empty() { "Scene" } else { name.as_str() }, scene_kind(&class));
             let font = egui::FontId::proportional(crate::theme::text::BODY);
             let shown = theme::elide(ui.painter(), &title, &font, (right - 8.0 - (x + 35.0)).max(30.0), false);
-            ui.painter().text(pos2(x + 35.0, rect.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
+            ui.painter().text(pos2(x + 35.0, rect.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::TEXT);
         } else {
             let shown: String = format!("{}{name}", if n["u"].as_bool() == Some(true) { "%" } else { "" });
             let label_x: f32 = x + 35.0;
             let limit: f32 = (right - 10.0 - label_x).max(30.0);
             let name_font = egui::FontId::proportional(crate::theme::text::BODY);
             let name_text: String = theme::elide(ui.painter(), &shown, &name_font, limit, false);
-            let name_w: f32 = ui.painter().layout_no_wrap(name_text.clone(), name_font.clone(), theme::BONE).size().x;
+            let name_w: f32 = ui.painter().layout_no_wrap(name_text.clone(), name_font.clone(), theme::TEXT).size().x;
             ui.painter().text(
                 pos2(label_x, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 name_text,
                 name_font,
-                if hidden_node { theme::BONE3 } else { theme::BONE },
+                if hidden_node { theme::TEXT_MUTED } else { theme::TEXT },
             );
             let room: f32 = limit - name_w - 10.0;
             if sel && room > 34.0 {
@@ -1324,7 +1324,7 @@ impl Engine {
                     egui::Align2::LEFT_CENTER,
                     kind_text,
                     kind_font,
-                    theme::BONE3,
+                    theme::TEXT_MUTED,
                 );
             }
         }
@@ -1490,7 +1490,7 @@ impl Engine {
             if this.xf.multi.len() > 1 {
                 ui.label(
                     egui::RichText::new(format!("{} nodes selected: edits apply to all", this.xf.multi.len()))
-                        .color(theme::EMBER_HI)
+                        .color(theme::ACCENT)
                         .size(crate::theme::text::BODY),
                 );
             }
@@ -1641,12 +1641,16 @@ impl Engine {
                 let conns = s["c"].as_array().cloned().unwrap_or_default();
                 theme::row(ui, |ui| {
                     ui.label(egui::RichText::new(if conns.is_empty() { "○" } else { "●" }).color(if conns.is_empty() {
-                        theme::BONE3
+                        theme::TEXT_MUTED
                     } else {
                         theme::SUCCESS
                     }));
                     if ui
-                        .link(egui::RichText::new(name).strong().color(if conns.is_empty() { theme::BONE2 } else { theme::EMBER_HI }))
+                        .link(egui::RichText::new(name).strong().color(if conns.is_empty() {
+                            theme::TEXT_SECONDARY
+                        } else {
+                            theme::ACCENT
+                        }))
                         .on_hover_text(if conns.is_empty() {
                             "Not connected. Click to connect it"
                         } else {
@@ -1672,7 +1676,7 @@ impl Engine {
                         let note = if bound.is_empty() { note.to_string() } else { format!("  ({bound}){note}") };
                         let script: &str = c["sc"].as_str().unwrap_or("");
                         if ui
-                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::GOLD).size(crate::theme::text::BODY))
+                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::DECORATION).size(crate::theme::text::BODY))
                             .on_hover_text("Open the script at this method")
                             .clicked()
                             && script.ends_with(".gd")
@@ -1698,7 +1702,9 @@ impl Engine {
         let open = egui::CollapsingHeader::new("All groups in this scene").id_salt("scene_groups").show(ui, |ui| {
             let groups = self.groups["scene_groups"].as_object().cloned().unwrap_or_default();
             if groups.is_empty() {
-                ui.label(egui::RichText::new("No node of this scene is in a group").size(crate::theme::text::BODY).color(theme::BONE3));
+                ui.label(
+                    egui::RichText::new("No node of this scene is in a group").size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
+                );
             }
             for (name, members) in &groups {
                 let paths: Vec<String> = members.as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
@@ -1778,7 +1784,7 @@ impl Engine {
                             if p.thread > 1 { format!(" in thread {}", p.thread) } else { String::new() },
                             if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }
                         ))
-                        .color(theme::EMBER_HI),
+                        .color(theme::ACCENT),
                     );
                     for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
                         if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue").clicked() {
@@ -1803,10 +1809,10 @@ impl Engine {
                             );
                         }
                     }
-                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::EMBER_HI));
+                    ui.label(egui::RichText::new(this.xf.x.eval_out.clone()).monospace().color(theme::ACCENT));
                 });
                 ui.columns(2, |cols| {
-                    cols[0].label(egui::RichText::new("Call stack").color(theme::BONE2));
+                    cols[0].label(egui::RichText::new("Call stack").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_stack").auto_shrink([false, false]).show(&mut cols[0], |ui| {
                         for (i, (file, line, func)) in p.frames.iter().enumerate() {
                             if ui
@@ -1822,14 +1828,14 @@ impl Engine {
                             }
                         }
                     });
-                    cols[1].label(egui::RichText::new("Variables").color(theme::BONE2));
+                    cols[1].label(egui::RichText::new("Variables").color(theme::TEXT_SECONDARY));
                     egui::ScrollArea::vertical().id_salt("eng_vars").auto_shrink([false, false]).show(&mut cols[1], |ui| {
                         for (title, kind) in [("Locals", 0), ("Members", 1), ("Globals", 2)] {
                             let items: Vec<usize> = (0..p.vars.len()).filter(|i| p.vars[*i].1 == kind).collect();
                             if items.is_empty() {
                                 continue;
                             }
-                            ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(crate::theme::text::BODY));
+                            ui.label(egui::RichText::new(title).color(theme::ACCENT).size(crate::theme::text::BODY));
                             for i in items {
                                 let (n, _, v) = &p.vars[i];
                                 let raw = p.raw.get(i).cloned().unwrap_or(super::dbg::Var::Nil);
@@ -1837,8 +1843,10 @@ impl Engine {
                                 theme::row(ui, |ui| {
                                     ui.add_sized(
                                         [120.0, 16.0],
-                                        egui::Label::new(egui::RichText::new(n).size(crate::theme::text::BODY).color(theme::BONE2))
-                                            .truncate(),
+                                        egui::Label::new(
+                                            egui::RichText::new(n).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
+                                        )
+                                        .truncate(),
                                     );
                                     if let Some(mut typed) = editing {
                                         let field = ui.add(
@@ -1914,7 +1922,7 @@ impl Engine {
                     this.visible_log().into_iter().filter(|x| x.contains("ERROR") || x.contains("WARNING")).rev().take(80).collect();
                 ui.columns(2, |cols| {
                     if this.playing {
-                        cols[0].label(egui::RichText::new("Running game").color(theme::BONE3));
+                        cols[0].label(egui::RichText::new("Running game").color(theme::TEXT_MUTED));
                     } else {
                         crate::forge_ui::empty(&mut cols[0], "play", "The game is not running", "Press Play to inspect it.");
                     }
@@ -1935,7 +1943,8 @@ impl Engine {
                             theme::row(ui, |ui| {
                                 ui.add_sized(
                                     [110.0, 16.0],
-                                    egui::Label::new(egui::RichText::new(n).size(crate::theme::text::BODY).color(theme::BONE2)).truncate(),
+                                    egui::Label::new(egui::RichText::new(n).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                                        .truncate(),
                                 );
                                 let eid = egui::Id::unique(("rprop", &rsel, n));
                                 let mut buf: String = ui.data(|d| d.get_temp::<String>(eid)).unwrap_or_else(|| v.clone());
@@ -2028,10 +2037,10 @@ impl Engine {
                             if *count > 0 { "" } else { "" }
                         ))
                         .size(crate::theme::text::BODY)
-                        .color(theme::BONE),
+                        .color(theme::TEXT),
                     );
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new(first.clone()).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
+                    ui.label(egui::RichText::new(first.clone()).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                     ui.add_space(8.0);
                     theme::row(ui, |ui| {
                         if theme::primary_button(ui, "", "Show problems", "Open the Problems panel").clicked() || enter {
@@ -2087,7 +2096,9 @@ impl Engine {
                         });
                     let file = format!("{}.tscn", name.trim().trim_end_matches(".tscn"));
                     let ok = !name.trim().is_empty() && !dir.join(&file).exists();
-                    ui.label(egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::BONE3).size(crate::theme::text::BODY));
+                    ui.label(
+                        egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::TEXT_MUTED).size(crate::theme::text::BODY),
+                    );
                     theme::row(ui, |ui| {
                         crate::theme::enabled_group(ui, ok, "Type a name that is free and allowed", |ui| {
                             if theme::primary_button(ui, "", "Create", "Enter").clicked() || (enter && ok) {
@@ -2267,14 +2278,16 @@ impl Engine {
                     }
                     if super::csharp_ui::is_cs_path(path) {
                         ui.label(
-                            egui::RichText::new("Every use in your C# code is renamed.").color(theme::BONE3).size(crate::theme::text::BODY),
+                            egui::RichText::new("Every use in your C# code is renamed.")
+                                .color(theme::TEXT_MUTED)
+                                .size(crate::theme::text::BODY),
                         );
                     } else if local_line.is_none() {
                         ui.checkbox(project, "Also in the other scripts of the project (text match)");
                     } else {
                         ui.label(
                             egui::RichText::new("A local name: only this function changes.")
-                                .color(theme::BONE3)
+                                .color(theme::TEXT_MUTED)
                                 .size(crate::theme::text::BODY),
                         );
                     }
@@ -2355,7 +2368,7 @@ impl Engine {
                                         egui::RichText::new(format!("      becomes: {}", super::refs::replace_all_ci(t, q, &repl)))
                                             .monospace()
                                             .size(crate::theme::text::SMALL)
-                                            .color(theme::EMBER_HI),
+                                            .color(theme::ACCENT),
                                     );
                                 }
                             }
@@ -2693,23 +2706,25 @@ fn value_children(
         },
         _ => return,
     };
-    egui::CollapsingHeader::new(egui::RichText::new(format!("{} inside", rows.len())).size(crate::theme::text::SMALL).color(theme::BONE3))
-        .id_salt(("var_inside", salt, depth))
-        .show(ui, |ui| {
-            for (name, child) in rows {
-                theme::row(ui, |ui| {
-                    ui.add_sized(
-                        [110.0, 16.0],
-                        egui::Label::new(egui::RichText::new(&name).size(crate::theme::text::SMALL).color(theme::BONE2)).truncate(),
-                    );
-                    ui.label(egui::RichText::new(child.show()).monospace().size(crate::theme::text::SMALL));
-                    if let Var::Obj(id) = child {
-                        if id != 0 && !inside.contains_key(&id) && theme::sbtn(ui, "look inside").clicked() {
-                            *look = Some(id);
-                        }
+    egui::CollapsingHeader::new(
+        egui::RichText::new(format!("{} inside", rows.len())).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED),
+    )
+    .id_salt(("var_inside", salt, depth))
+    .show(ui, |ui| {
+        for (name, child) in rows {
+            theme::row(ui, |ui| {
+                ui.add_sized(
+                    [110.0, 16.0],
+                    egui::Label::new(egui::RichText::new(&name).size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY)).truncate(),
+                );
+                ui.label(egui::RichText::new(child.show()).monospace().size(crate::theme::text::SMALL));
+                if let Var::Obj(id) = child {
+                    if id != 0 && !inside.contains_key(&id) && theme::sbtn(ui, "look inside").clicked() {
+                        *look = Some(id);
                     }
-                });
-                value_children(ui, &child, inside, &format!("{salt}/{name}"), depth + 1, look);
-            }
-        });
+                }
+            });
+            value_children(ui, &child, inside, &format!("{salt}/{name}"), depth + 1, look);
+        }
+    });
 }

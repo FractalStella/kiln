@@ -65,7 +65,7 @@ impl Ide {
                 go = true;
             }
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new("Rename").fill(theme::ACTION_FILL)).clicked() {
+                if ui.add(egui::Button::new("Rename").fill(theme::ACCENT_FILL)).clicked() {
                     go = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -89,7 +89,7 @@ impl Ide {
                 ui.set_max_width(640.0);
                 ui.horizontal(|ui| {
                     let name = p.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    ui.label(RichText::new(format!("{name}:{}", p.line + 1)).color(theme::BONE2));
+                    ui.label(RichText::new(format!("{name}:{}", p.line + 1)).color(theme::TEXT_SECONDARY));
                     if theme::quiet_button(ui, "Open", "Open the file there").clicked() {
                         open = true;
                     }
@@ -168,25 +168,25 @@ impl Ide {
         egui::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
             let n: usize = edits.iter().map(|(_, e)| e.len()).sum();
-            ui.label(RichText::new(format!("{n} changes in {} files", edits.len())).color(theme::BONE));
+            ui.label(RichText::new(format!("{n} changes in {} files", edits.len())).color(theme::TEXT));
             egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
                 for (file, list) in &edits {
                     let text = host.text_of(file).or_else(|| std::fs::read_to_string(file).ok()).unwrap_or_default();
                     let lines: Vec<&str> = text.lines().collect();
-                    ui.label(RichText::new(relative(&root, file)).strong().color(theme::BONE2));
+                    ui.label(RichText::new(relative(&root, file)).strong().color(theme::TEXT_SECONDARY));
                     for e in list.iter().take(30) {
                         let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
                         ui.label(
                             RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
                                 .monospace()
                                 .size(crate::theme::text::BODY)
-                                .color(theme::BONE3),
+                                .color(theme::TEXT_MUTED),
                         );
                     }
                 }
             });
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new("Apply").fill(theme::ACTION_FILL)).clicked() {
+                if ui.add(egui::Button::new("Apply").fill(theme::ACCENT_FILL)).clicked() {
                     apply = true;
                 }
                 if crate::theme::btn(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -208,18 +208,18 @@ impl Ide {
 fn show_lines(ui: &mut egui::Ui, p: &Peek) {
     for (i, l) in p.lines.iter().enumerate() {
         let here = p.first + i == p.line;
-        ui.label(RichText::new(l).monospace().size(crate::theme::text::BODY).color(if here { theme::BONE } else { theme::BONE3 }));
+        ui.label(RichText::new(l).monospace().size(crate::theme::text::BODY).color(if here { theme::TEXT } else { theme::TEXT_MUTED }));
     }
 }
 
 pub fn kind_colour(kind: char) -> egui::Color32 {
     match kind {
         'f' | 'm' => theme::TEXT_SECONDARY,
-        'p' | 'v' => theme::BONE,
+        'p' | 'v' => theme::TEXT,
         's' => theme::GROUP_7,
         't' => theme::GROUP_6,
         'k' => theme::GROUP_2,
-        _ => theme::BONE2,
+        _ => theme::TEXT_SECONDARY,
     }
 }
 
@@ -242,7 +242,7 @@ pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows:
             }
             if let Some((_, _, detail)) = rows.get(sel) {
                 ui.separator();
-                ui.label(RichText::new(*detail).size(crate::theme::text::BODY).color(theme::BONE3));
+                ui.label(RichText::new(*detail).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             }
         });
     });
@@ -253,7 +253,7 @@ pub fn signature_card(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, text: &
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).interactable(false).show(ctx, |ui| {
         theme::card().show(ui, |ui| {
             ui.set_max_width(520.0);
-            ui.label(RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
+            ui.label(RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
         });
     });
 }

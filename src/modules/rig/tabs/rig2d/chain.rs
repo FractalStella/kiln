@@ -8,7 +8,7 @@ impl Rig2d {
         let Some(b) = parent else { return };
         let Some((_, t, _)) = self.bone_ends(b) else { return };
         let ts = self.w2s(origin, t);
-        let col = theme::EMBER_HI;
+        let col = theme::ACCENT;
         painter.circle_stroke(ts, SNAP_PX, Stroke::new(1.0, theme::a(theme::DECORATION, 90)));
         painter.circle_filled(ts, 3.5, col);
         if let Some(p) = to {

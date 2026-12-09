@@ -146,8 +146,8 @@ impl Engine {
             let at: Pos2 = to_screen(time as f32 + dt, value as f32 + dv);
             let hit =
                 ui.interact(Rect::from_center_size(at, vec2(11.0, 11.0)), egui::Id::unique(("bezier", index, key_at, side)), Sense::drag());
-            ui.painter().line_segment([centre, at], Stroke::new(1.0, theme::BONE3));
-            ui.painter().circle_filled(at, 3.5, if hit.hovered() || hit.dragged() { theme::EMBER_HI } else { theme::BONE });
+            ui.painter().line_segment([centre, at], Stroke::new(1.0, theme::TEXT_MUTED));
+            ui.painter().circle_filled(at, 3.5, if hit.hovered() || hit.dragged() { theme::ACCENT } else { theme::TEXT });
             if hit.dragged() {
                 let moved: egui::Vec2 = hit.drag_delta();
                 let next_t: f32 = dt + moved.x / pixels.0.max(0.001);
@@ -178,10 +178,10 @@ impl Engine {
                         ui.label(
                             RichText::new(if title.is_empty() { "(unnamed library)".to_string() } else { title.clone() })
                                 .strong()
-                                .color(theme::EMBER_HI),
+                                .color(theme::ACCENT),
                         );
                         if !file.is_empty() && !file.contains("::") {
-                            ui.label(RichText::new(file).size(crate::theme::text::SMALL).color(theme::BONE3));
+                            ui.label(RichText::new(file).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                         }
                         if crate::theme::small(ui, "Save to a file").on_hover_text("Writes res://<name>_library.res").clicked() {
                             let stem: &str = if title.is_empty() { "animation" } else { &title };
@@ -274,7 +274,7 @@ impl Engine {
         let selected: String = self.sel.clone();
         let mut calls: Vec<Value> = vec![];
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Tree root").color(theme::BONE3));
+            ui.label(RichText::new("Tree root").color(theme::TEXT_MUTED));
             for (class, label) in [
                 ("AnimationNodeStateMachine", "State machine"),
                 ("AnimationNodeBlendSpace1D", "Blend line (1D)"),
@@ -291,7 +291,7 @@ impl Engine {
             "AnimationNodeBlendSpace2D" => self.blend_space(ui, &tree, true, &mut calls),
             "AnimationNodeBlendTree" => self.blend_tree(ui, &tree, &mut calls),
             _ => {
-                ui.label(RichText::new("Pick what the tree should be made of.").color(theme::BONE3));
+                ui.label(RichText::new("Pick what the tree should be made of.").color(theme::TEXT_MUTED));
             }
         }
         if !calls.is_empty() {
@@ -334,7 +334,7 @@ impl Engine {
         let height: f32 = if flat { ui.available_height().clamp(120.0, 320.0) } else { 70.0 };
         let width: f32 = if flat { (height * 1.6).min(ui.available_width()) } else { ui.available_width() };
         let (board, response) = ui.allocate_exact_size(vec2(width, height), Sense::click_and_drag());
-        ui.painter().rect_filled(board, 4.0, theme::INK0);
+        ui.painter().rect_filled(board, 4.0, theme::BACKGROUND);
         let inner: Rect = board.shrink(16.0);
         let span: (f32, f32) = ((high.0 - low.0).max(0.001), (high.1 - low.1).max(0.001));
         let place = |p: (f32, f32)| {
@@ -349,7 +349,7 @@ impl Engine {
                 if flat { low.1 + ((inner.bottom() - p.y) / inner.height()).clamp(0.0, 1.0) * span.1 } else { 0.0 },
             )
         };
-        ui.painter().rect_stroke(inner, 2.0, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
+        ui.painter().rect_stroke(inner, 2.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
         let mut near: Option<usize> = None;
         for (index, point) in tree["points"].as_array().into_iter().flatten().enumerate() {
             let at: Pos2 = place((point["x"].as_f64().unwrap_or(0.0) as f32, point["y"].as_f64().unwrap_or(0.0) as f32));
@@ -359,14 +359,14 @@ impl Engine {
             if hit.hovered() {
                 near = Some(index);
             }
-            ui.painter().circle_filled(at, 5.5, if hit.hovered() { theme::EMBER_HI } else { theme::EMBER });
+            ui.painter().circle_filled(at, 5.5, if hit.hovered() { theme::ACCENT } else { theme::ACCENT });
             theme::text_fit(
                 ui.painter(),
                 at + vec2(0.0, -12.0),
                 Align2::CENTER_CENTER,
                 point["anim"].as_str().unwrap_or(""),
                 FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE2,
+                theme::TEXT_SECONDARY,
                 90.0,
                 true,
             );
@@ -422,7 +422,7 @@ impl Engine {
         let (board, response) =
             ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(150.0)), Sense::click_and_drag());
         let painter: egui::Painter = ui.painter().with_clip_rect(board);
-        painter.rect_filled(board, 4.0, theme::INK0);
+        painter.rect_filled(board, 4.0, theme::BACKGROUND);
         let nodes: Vec<Value> = tree["nodes"].as_array().cloned().unwrap_or_default();
         const WIDE: f32 = 150.0;
         let height_of = |node: &Value| {
@@ -449,7 +449,7 @@ impl Engine {
             let index: f32 = link["input_index"].as_f64().unwrap_or(0.0) as f32;
             let a: Pos2 = origin(from) + vec2(WIDE, 12.0);
             let b: Pos2 = origin(into) + vec2(0.0, 24.0 + index * 17.0 + 8.0);
-            painter.line_segment([a, b], Stroke::new(2.0, theme::EMBER_DIM));
+            painter.line_segment([a, b], Stroke::new(2.0, theme::ACCENT_FILL));
         }
         let pointer: Option<Pos2> = ui.input(|i| i.pointer.latest_pos());
         let mut dropped: Option<(String, usize)> = None;
@@ -457,8 +457,8 @@ impl Engine {
             let name: String = node["name"].as_str().unwrap_or("").to_string();
             let at: Pos2 = origin(node);
             let rect: Rect = Rect::from_min_size(at, vec2(WIDE, height_of(node)));
-            painter.rect_filled(rect, 5.0, theme::INK2);
-            painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
+            painter.rect_filled(rect, 5.0, theme::SURFACE);
+            painter.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
             let head: Rect = Rect::from_min_size(at, vec2(WIDE - 14.0, 22.0));
             let title = ui.interact(head.intersect(board), egui::Id::unique(("tree_node", &name)), Sense::click_and_drag());
             theme::text_fit(
@@ -467,7 +467,7 @@ impl Engine {
                 Align2::LEFT_CENTER,
                 &name,
                 FontId::proportional(crate::theme::text::BODY),
-                theme::BONE,
+                theme::TEXT,
                 WIDE - 24.0,
                 true,
             );
@@ -495,7 +495,7 @@ impl Engine {
                 });
                 let out: Pos2 = at + vec2(WIDE, 12.0);
                 let spot = ui.interact(Rect::from_center_size(out, vec2(14.0, 14.0)), egui::Id::unique(("tree_out", &name)), Sense::drag());
-                painter.circle_filled(out, 4.5, theme::EMBER_HI);
+                painter.circle_filled(out, 4.5, theme::ACCENT);
                 if spot.drag_started() {
                     self.xf.x.anim.wire_from = Some(name.clone());
                 }
@@ -503,14 +503,14 @@ impl Engine {
             let mut y: f32 = at.y + 24.0;
             for (index, input) in node["inputs"].as_array().into_iter().flatten().enumerate() {
                 let dot: Pos2 = pos2(at.x, y + 8.0);
-                painter.circle_filled(dot, 4.0, theme::BONE2);
+                painter.circle_filled(dot, 4.0, theme::TEXT_SECONDARY);
                 theme::text_fit(
                     &painter,
                     pos2(at.x + 9.0, y + 8.0),
                     Align2::LEFT_CENTER,
                     input.as_str().unwrap_or("in"),
                     FontId::proportional(crate::theme::text::SMALL),
-                    theme::BONE2,
+                    theme::TEXT_SECONDARY,
                     WIDE - 18.0,
                     false,
                 );
@@ -557,7 +557,7 @@ impl Engine {
         }
         if let Some(from) = self.xf.x.anim.wire_from.clone() {
             if let (Some(node), Some(to)) = (find(&from), pointer) {
-                painter.line_segment([origin(node) + vec2(WIDE, 12.0), to], Stroke::new(1.5, theme::EMBER_HI));
+                painter.line_segment([origin(node) + vec2(WIDE, 12.0), to], Stroke::new(1.5, theme::ACCENT));
             }
             if ui.input(|i| i.pointer.any_released()) {
                 if let Some((into, index)) = dropped {
@@ -577,7 +577,7 @@ impl Engine {
         let selected: String = self.sel.clone();
         let mut change: Option<(&str, Value)> = None;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(format!("Link {from} → {to}")).color(theme::EMBER_HI));
+            ui.label(RichText::new(format!("Link {from} → {to}")).color(theme::ACCENT));
             let mut fade: f64 = info["xfade_time"].as_f64().unwrap_or(0.0);
             ui.label("Cross-fade");
             if ui.add(egui::DragValue::new(&mut fade).range(0.0..=60.0).speed(0.01).suffix(" s")).changed() {

@@ -773,7 +773,9 @@ impl Animator {
     fn outliner(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::BONE3));
+            ui.label(
+                egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::TEXT_MUTED),
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));
             });
@@ -786,7 +788,8 @@ impl Animator {
         if real.objects.is_empty() {
             ui.add_space(12.0);
             ui.label(
-                egui::RichText::new("Nothing to animate yet. Objects you make while modelling appear here.").color(crate::theme::BONE2),
+                egui::RichText::new("Nothing to animate yet. Objects you make while modelling appear here.")
+                    .color(crate::theme::TEXT_SECONDARY),
             );
             if crate::theme::btn(ui, "Back to modelling").clicked() {
                 self.leave = true;
@@ -820,10 +823,10 @@ impl Animator {
                         if filt.is_empty() {
                             ui.add_space(d as f32 * 12.0);
                         }
-                        crate::theme::kind_icon(ui, kind, if on { crate::theme::EMBER_HI } else { crate::theme::BONE3 });
+                        crate::theme::kind_icon(ui, kind, if on { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED });
                         let mut txt = egui::RichText::new(o.name.as_str());
                         if animated.contains(&o.id) {
-                            txt = txt.color(crate::theme::GOLD);
+                            txt = txt.color(crate::theme::DECORATION);
                         }
                         let r = ui.selectable_label(on, txt);
                         let r = if animated.contains(&o.id) { r.on_hover_text("Has keys in this clip") } else { r };
@@ -844,7 +847,7 @@ impl Animator {
         let Some(id) = self.sel.active() else {
             ui.add_space(16.0);
             ui.vertical_centered(|ui| {
-                ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::TEXT_SECONDARY));
             });
             return;
         };
@@ -859,7 +862,7 @@ impl Animator {
         for (c, label) in [(Chan::Pos, "position"), (Chan::Rot, "rotation"), (Chan::Scl, "scale")] {
             let has = animated.as_ref().is_some_and(|t| t.chan(&c).is_some_and(|k| !k.is_empty()));
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(label).color(if has { crate::theme::GOLD } else { crate::theme::BONE2 }));
+                ui.label(egui::RichText::new(label).color(if has { crate::theme::DECORATION } else { crate::theme::TEXT_SECONDARY }));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if key_dot(ui, has, &format!("Key {label} at the playhead")).clicked() {
                         key = Some(c.clone());
@@ -896,8 +899,12 @@ impl Animator {
                 ui.horizontal(|ui| {
                     ui.add_sized(
                         [66.0, 18.0],
-                        egui::Label::new(egui::RichText::new(&m.name).color(if has { crate::theme::GOLD } else { crate::theme::BONE2 }))
-                            .truncate(),
+                        egui::Label::new(egui::RichText::new(&m.name).color(if has {
+                            crate::theme::DECORATION
+                        } else {
+                            crate::theme::TEXT_SECONDARY
+                        }))
+                        .truncate(),
                     );
                     let mut w = m.weight;
                     if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() {
@@ -967,7 +974,7 @@ impl Animator {
     pub(crate) fn bar_left(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         let names: Vec<(u32, String)> = real.anims.iter().map(|a| (a.id, a.name.clone())).collect();
         let curname = self.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
-        ui.label(egui::RichText::new("Clip").color(crate::theme::BONE3));
+        ui.label(egui::RichText::new("Clip").color(crate::theme::TEXT_MUTED));
         if let Some(r) = &mut self.rename {
             let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(140.0));
             if r2.lost_focus() {
@@ -1155,7 +1162,7 @@ impl Animator {
                     crate::pl(format!("{nk} key(s) selected"))
                 })
                 .small()
-                .color(crate::theme::BONE3),
+                .color(crate::theme::TEXT_MUTED),
             );
             if ui
                 .add_enabled(nk > 0, egui::Button::new("Copy").shortcut_text("Ctrl+C"))
@@ -1183,7 +1190,7 @@ impl Animator {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("New keys").small().color(crate::theme::BONE3));
+                ui.label(egui::RichText::new("New keys").small().color(crate::theme::TEXT_MUTED));
                 egui::ComboBox::from_id_salt("anim_new_ease")
                     .selected_text(self.new_ease.label())
                     .show_ui(ui, |ui| {
@@ -1195,7 +1202,7 @@ impl Animator {
                     .on_hover_text("How keys you add from now on move to the next one. Auto curve moves smoothly through every key");
             });
             ui.separator();
-            ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::BONE3));
+            ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::TEXT_MUTED));
             for e in Ease::ALL {
                 if ui
                     .add_enabled(nk > 0, egui::Button::new(e.label()))
@@ -1219,9 +1226,9 @@ impl Animator {
             ch |= right.checkbox(&mut a.looped, "Loop").on_hover_text("The clip loops in the engine").changed();
             ch |= right.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed();
             a.fps = a.fps.round().max(1.0);
-            right.label(egui::RichText::new("FPS").color(crate::theme::BONE3));
+            right.label(egui::RichText::new("FPS").color(crate::theme::TEXT_MUTED));
             ch |= right.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix(" s")).changed();
-            right.label(egui::RichText::new("Length").color(crate::theme::BONE3));
+            right.label(egui::RichText::new("Length").color(crate::theme::TEXT_MUTED));
         }
         if ch {
             self.touch(real);
@@ -1276,7 +1283,7 @@ impl Animator {
                 self.time = (f as f32 / fps).clamp(0.0, len);
                 self.playing = false;
             }
-            ui.label(egui::RichText::new(format!("{:.2} s", self.time)).monospace().color(crate::theme::BONE3));
+            ui.label(egui::RichText::new(format!("{:.2} s", self.time)).monospace().color(crate::theme::TEXT_MUTED));
         });
     }
     fn curves(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
@@ -1690,16 +1697,16 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
     } else if resp.is_pointer_button_down_on() && en {
         p.rect_filled(rect, 6.0, crate::theme::BORDER);
     } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::INK3);
+        p.rect_filled(rect, 6.0, crate::theme::SURFACE_RAISED);
     }
     let col = if !en {
-        crate::theme::BONE3
+        crate::theme::TEXT_MUTED
     } else if on || kind == 3 {
-        crate::theme::EMBER_HI
+        crate::theme::ACCENT
     } else if hot {
         crate::theme::TEXT
     } else {
-        crate::theme::BONE2
+        crate::theme::TEXT_SECONDARY
     };
     let c = rect.center();
     let tri = |x: f32, s: f32, right: bool| {
@@ -1762,9 +1769,9 @@ fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
     let col = if hot {
         crate::theme::TEXT
     } else if has {
-        crate::theme::GOLD
+        crate::theme::DECORATION
     } else {
-        crate::theme::BONE3
+        crate::theme::TEXT_MUTED
     };
     if has {
         p.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));

@@ -1,4 +1,4 @@
-use crate::theme::{self, BONE, BONE3, DANGER, GOLD, INK0, INK2, INK3, LINE, MOSS, WELL};
+use crate::theme::{self, BACKGROUND, BORDER, DANGER, DECORATION, SUCCESS, SURFACE, SURFACE_RAISED, SURFACE_SUNKEN, TEXT, TEXT_MUTED};
 use eframe::egui::{self, Align, Align2, FontId, Layout, Rect, Sense, Stroke, StrokeKind, UiBuilder, pos2, vec2};
 
 pub fn bar3(
@@ -48,14 +48,14 @@ pub fn record_button(ui: &mut egui::Ui, recording: bool, d: f32, tip: &str) -> e
     let hot = resp.hovered() && on;
     if recording {
         p.circle_filled(c, d / 2.0, if hot { DANGER.gamma_multiply(0.85) } else { DANGER });
-        p.rect_filled(Rect::from_center_size(c, vec2(d * 0.3, d * 0.3)), d * 0.05, BONE);
+        p.rect_filled(Rect::from_center_size(c, vec2(d * 0.3, d * 0.3)), d * 0.05, TEXT);
     } else {
-        p.circle_filled(c, d / 2.0, if hot { INK3 } else { INK2 });
-        p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, LINE));
-        p.circle_filled(c, d * 0.29, if on { DANGER } else { BONE3 });
+        p.circle_filled(c, d / 2.0, if hot { SURFACE_RAISED } else { SURFACE });
+        p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, BORDER));
+        p.circle_filled(c, d * 0.29, if on { DANGER } else { TEXT_MUTED });
     }
     if resp.has_focus() {
-        p.circle_stroke(c, d / 2.0 + 1.5, Stroke::new(1.0, BONE));
+        p.circle_stroke(c, d / 2.0 + 1.5, Stroke::new(1.0, TEXT));
     }
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
@@ -66,14 +66,14 @@ pub fn play_button(ui: &mut egui::Ui, playing: bool, d: f32, tip: &str) -> egui:
     let c = rect.center();
     let on = ui.is_enabled();
     let hot = resp.hovered() && on;
-    p.circle_filled(c, d / 2.0, if hot { INK3 } else { INK2 });
-    p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, if playing { MOSS.gamma_multiply(0.7) } else { LINE }));
+    p.circle_filled(c, d / 2.0, if hot { SURFACE_RAISED } else { SURFACE });
+    p.circle_stroke(c, d / 2.0 - 0.5, Stroke::new(1.0, if playing { SUCCESS.gamma_multiply(0.7) } else { BORDER }));
     let col = if !on {
-        BONE3
+        TEXT_MUTED
     } else if playing {
-        MOSS
+        SUCCESS
     } else {
-        BONE
+        TEXT
     };
     let s = d * 0.2;
     if playing {
@@ -86,7 +86,7 @@ pub fn play_button(ui: &mut egui::Ui, playing: bool, d: f32, tip: &str) -> egui:
         ));
     }
     if resp.has_focus() {
-        p.circle_stroke(c, d / 2.0 + 1.5, Stroke::new(1.0, BONE));
+        p.circle_stroke(c, d / 2.0 + 1.5, Stroke::new(1.0, TEXT));
     }
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
@@ -96,17 +96,17 @@ pub fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&egui::Painte
     let on = ui.is_enabled();
     let hot = resp.hovered() && on;
     if hot {
-        ui.painter().rect_filled(rect, 6.0, INK3);
+        ui.painter().rect_filled(rect, 6.0, SURFACE_RAISED);
     }
     draw(
         ui.painter(),
         rect.shrink(8.0),
         if !on {
-            BONE3.gamma_multiply(0.6)
+            TEXT_MUTED.gamma_multiply(0.6)
         } else if hot {
             crate::theme::TEXT
         } else {
-            theme::BONE2
+            theme::TEXT_SECONDARY
         },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
@@ -115,20 +115,20 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: bool, tip: &str, draw: impl FnOnce(&eg
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
     let hot = resp.hovered() && ui.is_enabled();
     if on {
-        ui.painter().rect_filled(rect, 6.0, theme::EMBER.gamma_multiply(0.12));
-        ui.painter().rect_stroke(rect, 6.0, Stroke::new(1.0, theme::EMBER.gamma_multiply(0.45)), StrokeKind::Inside);
+        ui.painter().rect_filled(rect, 6.0, theme::ACCENT.gamma_multiply(0.12));
+        ui.painter().rect_stroke(rect, 6.0, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.45)), StrokeKind::Inside);
     } else if hot {
-        ui.painter().rect_filled(rect, 6.0, INK3);
+        ui.painter().rect_filled(rect, 6.0, SURFACE_RAISED);
     }
     draw(
         ui.painter(),
         rect.shrink(8.0),
         if on {
-            theme::EMBER_HI
+            theme::ACCENT
         } else if hot {
             crate::theme::TEXT
         } else {
-            theme::BONE2
+            theme::TEXT_SECONDARY
         },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
@@ -159,19 +159,25 @@ pub fn draw_rewind(p: &egui::Painter, r: Rect, c: egui::Color32) {
 pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
     let p = ui.painter();
-    p.rect_filled(rect, 6.0, INK0);
-    p.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
+    p.rect_filled(rect, 6.0, BACKGROUND);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, BORDER), StrokeKind::Inside);
     if sub.is_empty() {
         // A pad readout, like a small display: heading size so the value reads at a glance.
-        p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::HEADING), GOLD);
+        p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::HEADING), DECORATION);
     } else {
-        p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::BODY), GOLD);
+        p.text(
+            pos2(rect.center().x, rect.top() + 11.0),
+            Align2::CENTER_CENTER,
+            main,
+            FontId::monospace(crate::theme::text::BODY),
+            DECORATION,
+        );
         p.text(
             pos2(rect.center().x, rect.bottom() - 7.0),
             Align2::CENTER_CENTER,
             sub,
             FontId::proportional(crate::theme::text::SMALL),
-            BONE3,
+            TEXT_MUTED,
         );
     }
     resp
@@ -179,9 +185,9 @@ pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
 
 pub fn mini_meter(ui: &mut egui::Ui, peak: f32, w: f32) {
     let (rc, _) = ui.allocate_exact_size(vec2(w, 5.0), Sense::hover());
-    ui.painter().rect_filled(rc, 1.0, WELL);
+    ui.painter().rect_filled(rc, 1.0, SURFACE_SUNKEN);
     let fw = peak.clamp(0.0, 1.0).sqrt() * rc.width();
-    ui.painter().rect_filled(Rect::from_min_size(rc.min, vec2(fw, rc.height())), 1.0, if peak > 0.98 { DANGER } else { MOSS });
+    ui.painter().rect_filled(Rect::from_min_size(rc.min, vec2(fw, rc.height())), 1.0, if peak > 0.98 { DANGER } else { SUCCESS });
 }
 
 pub fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {

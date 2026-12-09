@@ -515,19 +515,19 @@ impl Engine {
                 if self.xf.nav.two_view != self.xf.nav.quad_view { self.xf.nav.two_view.min(3) } else { (self.xf.nav.quad_view + 1) % 4 };
             let pane: Rect = img.translate(vec2(resp.rect.width() * 0.5, 0.0));
             painter.image(t.id(), pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-            painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::INK3));
+            painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::SURFACE_RAISED));
             let title: Rect = Rect::from_min_size(pane.left_bottom() + vec2(8.0, -30.0), vec2(150.0, 22.0));
             let hit = ui
                 .interact(title, resp.id.with("two_title"), egui::Sense::click())
                 .on_hover_text("Click to work in this view. Right-click for its options.")
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
-            painter.rect_filled(title, 3.0, theme::INK0.gamma_multiply(0.85));
+            painter.rect_filled(title, 3.0, theme::BACKGROUND.gamma_multiply(0.85));
             painter.text(
                 title.center(),
                 egui::Align2::CENTER_CENTER,
                 SIDE_NAMES[shown as usize],
                 egui::FontId::proportional(crate::theme::text::BODY),
-                if hit.hovered() { theme::EMBER_HI } else { theme::BONE2 },
+                if hit.hovered() { theme::ACCENT } else { theme::TEXT_SECONDARY },
             );
             if hit.clicked() {
                 quad_pick = Some(shown);
@@ -559,7 +559,7 @@ impl Engine {
                 painter.rect_stroke(
                     pane,
                     2.0,
-                    egui::Stroke::new(if hit.hovered() { 2.0 } else { 1.0 }, if hit.hovered() { theme::EMBER_HI } else { theme::LINE }),
+                    egui::Stroke::new(if hit.hovered() { 2.0 } else { 1.0 }, if hit.hovered() { theme::ACCENT } else { theme::BORDER }),
                     egui::StrokeKind::Inside,
                 );
                 painter.text(
@@ -567,7 +567,7 @@ impl Engine {
                     egui::Align2::LEFT_TOP,
                     SIDE_NAMES[*view_id as usize],
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::BONE2,
+                    theme::TEXT_SECONDARY,
                 );
                 if hit.clicked() {
                     quad_pick = Some(*view_id);
@@ -587,7 +587,7 @@ impl Engine {
                 egui::Align2::RIGHT_TOP,
                 format!("{} fps", self.fps.2),
                 egui::FontId::monospace(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
         }
         if resp.clicked() || resp.drag_started() {
@@ -677,7 +677,7 @@ impl Engine {
                 egui::Align2::LEFT_TOP,
                 "Playing: click the view to give it the keyboard, Esc stops",
                 egui::FontId::proportional(crate::theme::text::BODY),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
             return;
         }
@@ -751,7 +751,7 @@ impl Engine {
         let o3 = f32s(&info["o"]);
         let units = f32s(&info["u"]);
         let ax3: Vec<Vec<f32>> = info["ax"].as_array().map(|a| a.iter().map(f32s).collect()).unwrap_or_default();
-        let ember = Stroke::new(1.5, theme::EMBER);
+        let ember = Stroke::new(1.5, theme::ACCENT);
         if k_info == "2d" && gt.len() == 6 && rr.len() == 4 {
             let map = |px: f32, py: f32| to_screen(gt[0] * px + gt[2] * py + gt[4], gt[1] * px + gt[3] * py + gt[5]);
             if rr[2] > 0.0 || rr[3] > 0.0 {
@@ -775,7 +775,7 @@ impl Engine {
                         painter.line_segment([o, o + d], Stroke::new(2.0, c));
                         painter.rect_filled(Rect::from_center_size(o + d, vec2(9.0, 9.0)), 1.0, c);
                     }
-                    painter.rect_filled(Rect::from_center_size(o + vec2(14.0, 14.0), vec2(9.0, 9.0)), 1.0, theme::EMBER_HI);
+                    painter.rect_filled(Rect::from_center_size(o + vec2(14.0, 14.0), vec2(9.0, 9.0)), 1.0, theme::ACCENT);
                 }
                 4 => {
                     let local = Rect::from_min_size(pos2(rr[0], rr[1]), vec2(rr[2], rr[3]));
@@ -789,12 +789,12 @@ impl Engine {
                         local.left_bottom(),
                         local.left_center(),
                     ] {
-                        painter.rect_filled(Rect::from_center_size(map(p.x, p.y), vec2(9.0, 9.0)), 1.5, theme::EMBER_HI);
+                        painter.rect_filled(Rect::from_center_size(map(p.x, p.y), vec2(9.0, 9.0)), 1.5, theme::ACCENT);
                     }
                 }
                 _ => {}
             }
-            painter.circle_filled(o, 4.0, theme::EMBER);
+            painter.circle_filled(o, 4.0, theme::ACCENT);
         } else if k_info == "3d" && o3.len() == 2 && ax3.len() == 3 && units.len() == 3 {
             let o = to_screen(o3[0], o3[1]);
             let cols = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z];
@@ -862,7 +862,7 @@ impl Engine {
                     }
                 }
             }
-            painter.circle_filled(o, 4.0, theme::EMBER);
+            painter.circle_filled(o, 4.0, theme::ACCENT);
         }
 
         self.poly_draw(&painter, &to_screen);
@@ -891,8 +891,8 @@ impl Engine {
         if let (Some(a), Some(Drag::Box)) = (self.xf.box_a, self.view_drag) {
             let b = self.xf.box_b;
             let r = Rect::from_two_pos(to_screen(a.0, a.1), to_screen(b.0, b.1));
-            painter.rect_filled(r, 0.0, theme::EMBER.gamma_multiply(0.12));
-            painter.rect_stroke(r, 0.0, Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
+            painter.rect_filled(r, 0.0, theme::ACCENT.gamma_multiply(0.12));
+            painter.rect_stroke(r, 0.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
         }
         if resp.drag_started() {
             let Some(p) = resp.interact_pointer_pos() else { return };
@@ -1366,7 +1366,7 @@ impl Engine {
                 painter.rect_stroke(
                     Rect::from_two_pos(to_screen(from.0, from.1), to_screen(to.0, to.1)),
                     0.0,
-                    Stroke::new(1.5, theme::EMBER_HI),
+                    Stroke::new(1.5, theme::ACCENT),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -1406,7 +1406,7 @@ impl Engine {
                 egui::Align2::CENTER_BOTTOM,
                 "Click where the pivot should be",
                 egui::FontId::proportional(crate::theme::text::BODY),
-                theme::EMBER_HI,
+                theme::ACCENT,
             );
         }
         self.arrange_windows(&ctx, is3d);
@@ -1470,7 +1470,7 @@ struct SceneTab(usize);
 
 fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> (bool, bool, egui::Response) {
     let font: egui::FontId = egui::FontId::proportional(crate::theme::text::BODY);
-    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::TEXT);
     let (pad, close_w): (f32, f32) = (10.0, 22.0);
     let clean: &str = text.trim_start_matches("✎ ").trim_end_matches(" •");
     let kind: Option<(&str, egui::Color32)> = if clean.ends_with(".tscn") || clean.ends_with(".scn") {
@@ -1485,13 +1485,13 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
     let close_rect: Rect = Rect::from_center_size(pos2(rect.right() - pad - 4.0, rect.center().y), vec2(20.0, 20.0));
     let close_response = ui.interact(close_rect, response.id.with("close"), egui::Sense::click()).on_hover_text(close_hint);
     if selected {
-        ui.painter().rect_filled(rect, 2.0, theme::INK3);
+        ui.painter().rect_filled(rect, 2.0, theme::SURFACE_RAISED);
         ui.painter().line_segment(
             [rect.left_bottom() - vec2(0.0, 1.0), rect.right_bottom() - vec2(0.0, 1.0)],
-            egui::Stroke::new(2.0, theme::EMBER_HI),
+            egui::Stroke::new(2.0, theme::ACCENT),
         );
     } else if response.hovered() {
-        ui.painter().rect_filled(rect, 2.0, theme::INK2);
+        ui.painter().rect_filled(rect, 2.0, theme::SURFACE);
     }
     if let Some((glyph_id, tint)) = kind {
         theme::glyph(
@@ -1507,22 +1507,22 @@ fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, close_hint: &str) -> 
         text,
         font,
         if text.ends_with('•') {
-            theme::WARN
+            theme::WARNING
         } else if selected {
-            theme::BONE
+            theme::TEXT
         } else {
-            theme::BONE2
+            theme::TEXT_SECONDARY
         },
     );
     if close_response.hovered() {
-        ui.painter().rect_filled(close_rect, 2.0, theme::INK0);
+        ui.painter().rect_filled(close_rect, 2.0, theme::BACKGROUND);
     }
     ui.painter().text(
         close_rect.center(),
         egui::Align2::CENTER_CENTER,
         "×",
         egui::FontId::proportional(crate::theme::text::BODY),
-        if close_response.hovered() { theme::EMBER_HI } else { theme::BONE3 },
+        if close_response.hovered() { theme::ACCENT } else { theme::TEXT_MUTED },
     );
     let closed: bool = close_response.clicked() || response.middle_clicked();
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));

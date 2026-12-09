@@ -261,18 +261,18 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
         p.rect_filled(rect, 6.0, crate::theme::a_ember(30));
         p.rect_stroke(rect, 6.0, EStroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside);
     } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::INK3);
+        p.rect_filled(rect, 6.0, crate::theme::SURFACE_RAISED);
     }
     tool_icon(
         p,
         t,
         rect.center() - vec2(0.0, 0.5),
         if selected {
-            crate::theme::EMBER_HI
+            crate::theme::ACCENT
         } else if hot {
             crate::theme::TEXT
         } else {
-            crate::theme::BONE2
+            crate::theme::TEXT_SECONDARY
         },
     );
     resp.on_hover_ui(|ui| {
@@ -280,11 +280,11 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
             ui.label(
                 egui::RichText::new(title)
                     .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::BONE),
+                    .color(crate::theme::TEXT),
             );
-            ui.label(egui::RichText::new(key.to_string()).monospace().color(crate::theme::BONE3));
+            ui.label(egui::RichText::new(key.to_string()).monospace().color(crate::theme::TEXT_MUTED));
         });
-        ui.label(egui::RichText::new(hint(t)).small().color(crate::theme::BONE2));
+        ui.label(egui::RichText::new(hint(t)).small().color(crate::theme::TEXT_SECONDARY));
     })
 }
 
@@ -946,12 +946,12 @@ impl Paint {
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
             p.rect_filled(back, 3.0, c32(self.c2));
-            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
+            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
             p.rect_filled(front, 3.0, c32(self.c1));
             p.rect_stroke(
                 front,
                 3.0,
-                EStroke::new(1.5, if resp.hovered() { crate::theme::EMBER_HI } else { crate::theme::INK0 }),
+                EStroke::new(1.5, if resp.hovered() { crate::theme::ACCENT } else { crate::theme::BACKGROUND }),
                 egui::StrokeKind::Outside,
             );
             let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
@@ -960,7 +960,7 @@ impl Paint {
                 .align(egui::RectAlign::RIGHT_START)
                 .show(|ui| self.colour_popover(ui));
             if ui
-                .add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::BONE2)).frame(false))
+                .add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::TEXT_SECONDARY)).frame(false))
                 .on_hover_text("Swap primary and secondary (X)")
                 .clicked()
             {
@@ -971,9 +971,14 @@ impl Paint {
             let lit = self.layers_open;
             toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Layers"));
             if lit || toggle.hovered() {
-                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::CARD_SEL } else { crate::theme::INK3 });
+                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
             }
-            crate::forge_ui::icon(ui.painter(), "layers2", spot.center(), if lit { crate::theme::EMBER_HI } else { crate::theme::BONE2 });
+            crate::forge_ui::icon(
+                ui.painter(),
+                "layers2",
+                spot.center(),
+                if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
+            );
             if toggle.on_hover_text("Show or hide the layers panel").clicked() {
                 self.layers_open = !self.layers_open;
             }
@@ -995,7 +1000,7 @@ impl Paint {
             self.set_color(n, [c.r(), c.g(), c.b()]);
         }
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Hex").color(crate::theme::BONE2));
+            ui.label(egui::RichText::new("Hex").color(crate::theme::TEXT_SECONDARY));
             let hex = if self.edit2 { &mut self.hex2 } else { &mut self.hex1 };
             let r = ui.add(egui::TextEdit::singleline(hex).desired_width(80.0));
             if r.lost_focus() {
@@ -1013,7 +1018,7 @@ impl Paint {
                 self.set_color(m, c);
             }
         }
-        ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::BONE3));
+        ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
     }
     fn tool_options(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         ui.horizontal_wrapped(|ui| {
@@ -1023,7 +1028,7 @@ impl Paint {
             ui.label(
                 egui::RichText::new(name)
                     .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::BONE),
+                    .color(crate::theme::TEXT),
             )
             .on_hover_text(hint(t));
             let o = &mut self.opts;
@@ -1042,7 +1047,7 @@ impl Paint {
                         }
                     });
                 }
-                ui.label(egui::RichText::new("Size").color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
                 ui.add(crate::theme::drag_value(&mut b.size).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
                     .on_hover_text("[ and ] change it");
                 for (label, tip, value) in [
@@ -1052,7 +1057,7 @@ impl Paint {
                     ("Steady", "Smooths out a shaky hand", &mut b.steady),
                 ] {
                     let mut percent = *value * 100.0;
-                    ui.label(egui::RichText::new(label).color(crate::theme::BONE2));
+                    ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
                     if ui
                         .add(
                             crate::theme::drag_value(&mut percent)
@@ -1076,7 +1081,7 @@ impl Paint {
                     ui.checkbox(&mut b.pressure_opacity, "Pressure changes strength");
                 });
             } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                ui.label(egui::RichText::new("Size").color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
                 ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
                 crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
             }
@@ -1084,7 +1089,7 @@ impl Paint {
                 crate::forge_ui::toggle(ui, &mut o.fill_shape, "Filled", "");
             }
             if t == Tool::Fill {
-                ui.label(egui::RichText::new("Tolerance").color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("Tolerance").color(crate::theme::TEXT_SECONDARY));
                 ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5).suffix(" %"));
             }
             if t == Tool::Dither {
@@ -1102,12 +1107,12 @@ impl Paint {
                         ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns");
                     });
                 if o.dpat == Dpat::Bayer {
-                    ui.label(egui::RichText::new("Density").color(crate::theme::BONE2));
+                    ui.label(egui::RichText::new("Density").color(crate::theme::TEXT_SECONDARY));
                     ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625));
                 }
             }
             if t == Tool::Spray {
-                ui.label(egui::RichText::new("Density").color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("Density").color(crate::theme::TEXT_SECONDARY));
                 ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0));
             }
             if t == Tool::Gradient {
@@ -1177,16 +1182,16 @@ impl Paint {
         let ng = ui.painter().layout_no_wrap(
             name.clone(),
             egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-            crate::theme::BONE,
+            crate::theme::TEXT,
         );
-        let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::BONE3);
+        let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT_MUTED);
         let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
         let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
         let p = ui.painter();
-        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::INK3 } else { crate::theme::INK0 });
-        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Inside);
+        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
+        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
         let tr = ERect::from_min_size(r.min + vec2(5.0, 4.0), vec2(22.0, 22.0));
-        p.rect_filled(tr, 3.0, crate::theme::WELL);
+        p.rect_filled(tr, 3.0, crate::theme::SURFACE_SUNKEN);
         if let Some((_, th)) = doc.as_ref().and_then(|d| self.thumbs.get(&d.id)) {
             let s = th.size_vec2();
             let ir = ERect::from_center_size(tr.center(), s * (22.0 / s.x.max(s.y)));
@@ -1197,13 +1202,13 @@ impl Paint {
         p.with_clip_rect(ERect::from_min_size(pos2(tx, r.min.y), vec2(nw, r.height()))).galley(
             pos2(tx, r.center().y - ng.size().y / 2.0),
             ng,
-            crate::theme::BONE,
+            crate::theme::TEXT,
         );
-        p.galley(pos2(tx + nw + 8.0, r.center().y - sg.size().y / 2.0), sg, crate::theme::BONE3);
+        p.galley(pos2(tx + nw + 8.0, r.center().y - sg.size().y / 2.0), sg, crate::theme::TEXT_MUTED);
         let cx0 = r.right() - 14.0;
         p.add(egui::Shape::convex_polygon(
             vec![pos2(cx0 - 4.0, r.center().y - 2.0), pos2(cx0 + 4.0, r.center().y - 2.0), pos2(cx0, r.center().y + 3.0)],
-            crate::theme::BONE2,
+            crate::theme::TEXT_SECONDARY,
             EStroke::NONE,
         ));
         let resp = resp.on_hover_text("Your textures: switch, make a new one, import a picture");
@@ -1215,9 +1220,9 @@ impl Paint {
             ui.label(
                 egui::RichText::new("Textures")
                     .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::BONE),
+                    .color(crate::theme::TEXT),
             );
-            ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::BONE3));
+            ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::TEXT_MUTED));
         });
         ui.add_space(4.0);
         let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
@@ -1236,25 +1241,25 @@ impl Paint {
                     let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
                     let p = ui.painter();
                     let hot = resp.hovered();
-                    p.rect_filled(r, 8.0, if hot { crate::theme::CARD_HOVER } else { crate::theme::INK0 });
+                    p.rect_filled(r, 8.0, if hot { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
                     p.rect_stroke(
                         r,
                         8.0,
-                        EStroke::new(1.0, if k == 0 { crate::theme::a_ember(140) } else { crate::theme::LINE }),
+                        EStroke::new(1.0, if k == 0 { crate::theme::a_ember(140) } else { crate::theme::BORDER }),
                         egui::StrokeKind::Inside,
                     );
                     crate::theme::glyph(
                         p,
                         g,
                         r.center() - vec2(0.0, 12.0),
-                        if k == 0 { crate::theme::EMBER_HI } else { crate::theme::BONE2 },
+                        if k == 0 { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
                     );
                     p.text(
                         r.center() + vec2(0.0, 14.0),
                         egui::Align2::CENTER_CENTER,
                         l,
                         egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-                        crate::theme::BONE,
+                        crate::theme::TEXT,
                     );
                     if resp.on_hover_text(tip).clicked() {
                         act = Some((if k == 0 { "new" } else { "import" }, 0));
@@ -1268,18 +1273,18 @@ impl Paint {
                         r,
                         8.0,
                         if sel {
-                            crate::theme::CARD_SEL
+                            crate::theme::SURFACE_SELECTED
                         } else if resp.hovered() {
-                            crate::theme::CARD_HOVER
+                            crate::theme::SURFACE_RAISED
                         } else {
-                            crate::theme::CARD
+                            crate::theme::SURFACE
                         },
                     );
                     if sel {
                         p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a_ember(150)), egui::StrokeKind::Inside);
                     }
                     let tr = ERect::from_min_size(r.min + vec2(7.0, 7.0), vec2(72.0, 64.0));
-                    p.rect_filled(tr, 4.0, crate::theme::WELL);
+                    p.rect_filled(tr, 4.0, crate::theme::SURFACE_SUNKEN);
                     if let Some((_, th)) = self.thumbs.get(id) {
                         let s = th.size_vec2();
                         let k = (72.0 / s.x).min(64.0 / s.y);
@@ -1295,14 +1300,14 @@ impl Paint {
                         egui::Align2::LEFT_TOP,
                         name,
                         egui::FontId::proportional(crate::theme::text::BODY),
-                        crate::theme::BONE,
+                        crate::theme::TEXT,
                     );
                     p.text(
                         pos2(r.min.x + 7.0, tr.bottom() + 20.0),
                         egui::Align2::LEFT_TOP,
                         format!("{w} × {h}"),
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        crate::theme::BONE3,
+                        crate::theme::TEXT_MUTED,
                     );
                     let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more"));
                     if resp.double_clicked() {
@@ -1550,7 +1555,7 @@ impl Paint {
                 }
             });
             if pal.is_empty() {
-                ui.label(egui::RichText::new("Empty palette").color(crate::theme::BONE3));
+                ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
             }
             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette").clicked()
                 && !self.palette.contains(&self.c1)
@@ -1600,7 +1605,7 @@ impl Paint {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let Some(d) = doc else { return };
-                ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::BONE3));
+                ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
                 if let Some((x, y)) = self.mouse {
                     if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
                         let p = d.buf.get(x, y);
@@ -1612,7 +1617,7 @@ impl Paint {
                     }
                 }
                 if !self.status.is_empty() {
-                    ui.colored_label(crate::theme::WARN, &self.status);
+                    ui.colored_label(crate::theme::WARNING, &self.status);
                 }
                 let _ = cx;
             });
@@ -1653,7 +1658,7 @@ impl Paint {
                         ui.label(
                             egui::RichText::new(title)
                                 .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                                .color(crate::theme::BONE),
+                                .color(crate::theme::TEXT),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if crate::theme::quiet_button(ui, "Close", "Hide this card").clicked() {
@@ -2643,7 +2648,7 @@ impl Tab for Paint {
             .frame(crate::theme::card().inner_margin(egui::Margin::symmetric(4, 8)))
             .show(ui, |ui| self.tool_column(ui));
         egui::Panel::top("paint_opts")
-            .frame(crate::theme::bar_card().fill(crate::theme::INK0))
+            .frame(crate::theme::bar_card().fill(crate::theme::BACKGROUND))
             .show(ui, |ui| self.tool_options(ui, &mut doc));
         if self.layers_open
             && let Some(d) = doc.as_mut()

@@ -150,7 +150,7 @@ impl Rig2d {
         let r = theme::eye_toggle(ui, on);
         if keyed {
             let c = r.rect.right_bottom() - vec2(3.0, 3.0);
-            ui.painter().rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, theme::EMBER_HI);
+            ui.painter().rect_filled(Rect::from_center_size(c, vec2(5.0, 5.0)), 0.0, theme::ACCENT);
         }
         if r.on_hover_text(if self.mode == Mode::Animate {
             "Show / hide (records a step key at the playhead)"
@@ -340,15 +340,15 @@ pub fn draw_row(
         let on = sel.contains(&ks);
         let step = !matches!(row.kind, XKind::Drv(..));
         let col = if on {
-            theme::EMBER_HI
+            theme::ACCENT
         } else if matches!(row.kind, XKind::Drv(..)) {
             theme::GROUP_8
         } else if matches!(row.kind, XKind::Sw(_)) {
-            theme::MOSS
+            theme::SUCCESS
         } else {
-            theme::EMBER_HI
+            theme::ACCENT
         };
-        let stroke = Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND });
+        let stroke = Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND });
         if step {
             painter.rect(Rect::from_center_size(p, vec2(9.0, 9.0)), 0.0, col, stroke, egui::StrokeKind::Inside);
         } else {
@@ -364,7 +364,7 @@ pub fn draw_row(
                 egui::Align2::LEFT_CENTER,
                 l,
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE,
+                theme::TEXT,
             );
         }
         out.push((p, ks));

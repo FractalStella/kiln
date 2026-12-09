@@ -70,11 +70,11 @@ pub fn ruler_rects(area: Rect) -> (Rect, Rect) {
 
 pub fn draw_rulers(painter: &Painter, area: Rect, mapper: &Mapper) {
     let (top, left) = ruler_rects(area);
-    let fill: Color32 = theme::INK0;
+    let fill: Color32 = theme::BACKGROUND;
     painter.rect_filled(top, 0.0, fill);
     painter.rect_filled(left, 0.0, fill);
-    painter.line_segment([top.left_bottom(), top.right_bottom()], Stroke::new(1.0, theme::INK3));
-    painter.line_segment([left.right_top(), left.right_bottom()], Stroke::new(1.0, theme::INK3));
+    painter.line_segment([top.left_bottom(), top.right_bottom()], Stroke::new(1.0, theme::SURFACE_RAISED));
+    painter.line_segment([left.right_top(), left.right_bottom()], Stroke::new(1.0, theme::SURFACE_RAISED));
     let step: f32 = step_for(mapper.zoom * mapper.k);
     let (x0, y0, x1, y1) = world_bounds(area, mapper);
     let (first_x, last_x): (i64, i64) = ((x0 / step).floor() as i64, (x1 / step).ceil() as i64);
@@ -90,9 +90,9 @@ pub fn draw_rulers(painter: &Painter, area: Rect, mapper: &Mapper) {
         }
         let tall: bool = index % MAJOR_EVERY == 0;
         let tick: f32 = if tall { RULER_HEIGHT } else { 5.0 };
-        painter.line_segment([pos2(sx, top.bottom() - tick), pos2(sx, top.bottom())], Stroke::new(1.0, theme::BONE3));
+        painter.line_segment([pos2(sx, top.bottom() - tick), pos2(sx, top.bottom())], Stroke::new(1.0, theme::TEXT_MUTED));
         if tall {
-            painter.text(pos2(sx + 3.0, top.top() + 2.0), Align2::LEFT_TOP, label(index as f32 * step), font.clone(), theme::BONE3);
+            painter.text(pos2(sx + 3.0, top.top() + 2.0), Align2::LEFT_TOP, label(index as f32 * step), font.clone(), theme::TEXT_MUTED);
         }
     }
     for index in first_y..=last_y {
@@ -102,9 +102,15 @@ pub fn draw_rulers(painter: &Painter, area: Rect, mapper: &Mapper) {
         }
         let tall: bool = index % MAJOR_EVERY == 0;
         let tick: f32 = if tall { RULER_WIDTH } else { 5.0 };
-        painter.line_segment([pos2(left.right() - tick, sy), pos2(left.right(), sy)], Stroke::new(1.0, theme::BONE3));
+        painter.line_segment([pos2(left.right() - tick, sy), pos2(left.right(), sy)], Stroke::new(1.0, theme::TEXT_MUTED));
         if tall {
-            painter.text(pos2(left.left() + 2.0, sy - 1.0), Align2::LEFT_BOTTOM, label(index as f32 * step), font.clone(), theme::BONE3);
+            painter.text(
+                pos2(left.left() + 2.0, sy - 1.0),
+                Align2::LEFT_BOTTOM,
+                label(index as f32 * step),
+                font.clone(),
+                theme::TEXT_MUTED,
+            );
         }
     }
 }

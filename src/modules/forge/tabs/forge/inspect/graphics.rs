@@ -315,13 +315,13 @@ pub(super) struct GfxUi {
 }
 
 const LOOK: [(&str, Color32, usize); 7] = [
-    ("chip", theme::TEAL, 2),
-    ("bolt", theme::MOSS, 4),
-    ("flame", theme::EMBER, 6),
-    ("crown", theme::GOLD, 8),
-    ("phone", theme::TEAL, 3),
-    ("globe", theme::TEAL, 2),
-    ("pixels", theme::EMBER_DIM, 1),
+    ("chip", theme::INFO, 2),
+    ("bolt", theme::SUCCESS, 4),
+    ("flame", theme::ACCENT, 6),
+    ("crown", theme::DECORATION, 8),
+    ("phone", theme::INFO, 3),
+    ("globe", theme::INFO, 2),
+    ("pixels", theme::ACCENT_FILL, 1),
 ];
 
 pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
@@ -339,7 +339,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                     ui.label(
                         RichText::new(format!("{:.0}% of its settings match", s * 100.0))
                             .size(crate::theme::text::BODY)
-                            .color(theme::BONE3),
+                            .color(theme::TEXT_MUTED),
                     ),
                     "Current preset",
                     "A preset is named when 85% of its settings match.",
@@ -348,7 +348,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             None => {
                 f::chip(ui, "Custom mix", Tone::Plain);
                 ui.label(
-                    RichText::new("This project uses its own combination of settings").size(crate::theme::text::BODY).color(theme::BONE3),
+                    RichText::new("This project uses its own combination of settings")
+                        .size(crate::theme::text::BODY)
+                        .color(theme::TEXT_MUTED),
                 );
             }
         });
@@ -380,12 +382,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
     f::slab(ui, &format!("{}: what changes", PRESETS[p].0), PRESETS[p].2, LOOK[p].0, |ui| {
         ui.horizontal(|ui| {
             f::heat_meter(ui, LOOK[p].2, 8, "Cost to the graphics card", "How hard this preset works the machine, from 1 (light) to 8 (everything on). Pick a lower one if the game stutters on weaker computers.");
-            ui.label(RichText::new("GPU cost").size(crate::theme::text::BODY).color(theme::BONE3));
+            ui.label(RichText::new("GPU cost").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             ui.add_space(8.0);
             if changing == 0 { f::chip(ui, "Already in use", Tone::Moss); } else { f::chip(ui, &format!("{changing} setting{} change", if changing == 1 { "" } else { "s" }), Tone::Gold); }
         });
         ui.add_space(6.0);
-        egui::Frame::NONE.fill(theme::INK0).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             egui::ScrollArea::vertical().id_salt("gfx_rows").max_height((ui.available_height() - 170.0).clamp(180.0, 480.0)).show(
                 ui,
@@ -397,7 +399,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                         let now = cur.get(*full).cloned();
                         let diff = !now.as_deref().is_some_and(|c| same(c, values[p]));
                         ui.horizontal(|ui| {
-                            let l = f::left_label(ui, label, 230.0, 24.0, theme::BONE);
+                            let l = f::left_label(ui, label, 230.0, 24.0, theme::TEXT);
                             if !tip.is_empty() {
                                 f::tip(l, label, tip);
                             }
@@ -406,7 +408,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                                 ui.painter(),
                                 "right",
                                 ui.cursor().left_center() + egui::vec2(6.0, 0.0),
-                                if diff { theme::EMBER_HI } else { theme::BONE3 },
+                                if diff { theme::ACCENT } else { theme::TEXT_MUTED },
                             );
                             ui.add_space(14.0);
                             f::value(ui, values[p].trim_matches('"'), diff);
@@ -414,7 +416,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
                     }
                     for (_, label, on) in ENV_ROWS {
                         ui.horizontal(|ui| {
-                            f::left_label(ui, label, 230.0, 24.0, theme::BONE);
+                            f::left_label(ui, label, 230.0, 24.0, theme::TEXT);
                             f::value(ui, "scene's choice", false);
                             ui.add_space(20.0);
                             f::value(ui, if on[p] { "scene's choice" } else { "off in the game" }, !on[p]);

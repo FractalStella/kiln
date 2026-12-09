@@ -230,7 +230,7 @@ impl Engine {
             ui.label(
                 RichText::new("Community add-ons. Check the licence and code before you trust one.")
                     .size(crate::theme::text::BODY)
-                    .color(theme::BONE3),
+                    .color(theme::TEXT_MUTED),
             );
             ui.horizontal_wrapped(|ui| {
                 let field =
@@ -268,7 +268,7 @@ impl Engine {
                 }
             });
             if !self.xf.x.assets.message.is_empty() {
-                ui.label(RichText::new(&self.xf.x.assets.message).color(theme::EMBER_HI));
+                ui.label(RichText::new(&self.xf.x.assets.message).color(theme::ACCENT));
             }
             ui.separator();
             if let Some(plan) = self.xf.x.assets.plan.as_mut() {
@@ -276,7 +276,7 @@ impl Engine {
                 ui.label(
                     RichText::new("Ticked files are written. Files that already exist start unticked.")
                         .size(crate::theme::text::BODY)
-                        .color(theme::BONE3),
+                        .color(theme::TEXT_MUTED),
                 );
                 egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).auto_shrink([false, false]).show(
                     ui,
@@ -314,14 +314,14 @@ impl Engine {
                         ui.label(
                             RichText::new(format!("{} · {} · {} · {}", item.author, item.category, item.license, item.version))
                                 .size(crate::theme::text::SMALL)
-                                .color(theme::BONE3),
+                                .color(theme::TEXT_MUTED),
                         );
                         ui.add_space(4.0);
                     }
                 });
                 egui::ScrollArea::vertical().id_salt("asset_detail").auto_shrink([false, false]).show(&mut columns[1], |ui| {
                     let Some(found) = &self.xf.x.assets.detail else {
-                        ui.label(RichText::new("Pick an item to read about it.").color(theme::BONE3));
+                        ui.label(RichText::new("Pick an item to read about it.").color(theme::TEXT_MUTED));
                         return;
                     };
                     ui.label(RichText::new(&found.item.title).strong().size(crate::theme::text::HEADING));
@@ -331,7 +331,7 @@ impl Engine {
                             found.item.author, found.item.license, found.item.version
                         ))
                         .size(crate::theme::text::BODY)
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                     );
                     ui.horizontal(|ui| {
                         if ui
@@ -346,7 +346,10 @@ impl Engine {
                         }
                     });
                     ui.add_space(6.0);
-                    ui.add(egui::Label::new(RichText::new(&found.description).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
+                    ui.add(
+                        egui::Label::new(RichText::new(&found.description).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                            .wrap(),
+                    );
                 });
             });
         });

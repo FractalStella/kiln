@@ -524,7 +524,7 @@ impl Engine {
                         theme::grid("ep_keys").show(ui, |ui| {
                             for (action, label, _) in super::settings::ACTIONS {
                                 theme::cell_label(ui, label);
-                                ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::EMBER_HI));
+                                ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::ACCENT));
                                 ui.end_row();
                             }
                         });
@@ -577,10 +577,10 @@ impl Engine {
                     RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION")))
                         .strong()
                         .size(crate::theme::text::HEADING)
-                        .color(theme::EMBER_HI),
+                        .color(theme::ACCENT),
                 );
                 ui.label(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
-                ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::BONE3));
+                ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::TEXT_MUTED));
             });
             if !open {
                 self.xf.x.ep.about_open = false;

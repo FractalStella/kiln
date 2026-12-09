@@ -887,7 +887,7 @@ impl Tiles {
     fn draw_map(&mut self, ctx: &egui::Context, p: &egui::Painter, org: Pos2, px: f32, clip: Rect) -> Rect {
         let t = self.map.tile() as f32;
         let map_r = Rect::from_min_size(org, vec2(self.map.w as f32, self.map.h as f32) * t * px);
-        p.rect_filled(map_r, 0.0, theme::INK1);
+        p.rect_filled(map_r, 0.0, theme::SURFACE_SUNKEN);
         for li in 0..self.map.layers.len() {
             if !self.map.layers[li].visible {
                 continue;
@@ -973,7 +973,7 @@ impl Tiles {
             for i in 0..3 {
                 let r = Rect::from_min_size(o + vec2(i as f32, j as f32) * t * k, vec2(t, t) * k);
                 let Some(tile) = self.ring_tile(&ts, i, j) else {
-                    p.rect_filled(r, 0.0, theme::INK0);
+                    p.rect_filled(r, 0.0, theme::BACKGROUND);
                     continue;
                 };
                 let (sx, sy) = ts.src(tile);
@@ -1004,19 +1004,19 @@ impl Tiles {
         }
         for n in 1..3 {
             let d = n as f32 * t * k;
-            let g = Stroke::new(1.0, theme::LINE);
+            let g = Stroke::new(1.0, theme::BORDER);
             p.line_segment([pos2(o.x + d, block.top()), pos2(o.x + d, block.bottom())], g);
             p.line_segment([pos2(block.left(), o.y + d), pos2(block.right(), o.y + d)], g);
         }
-        p.rect_stroke(mid, 0.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside);
-        p.rect_stroke(block, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+        p.rect_stroke(mid, 0.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
+        p.rect_stroke(block, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
         let (c, r) = (self.edit % ts.cols(), self.edit / ts.cols());
         p.text(
             pos2(block.left(), block.top() - 8.0),
             egui::Align2::LEFT_BOTTOM,
             format!("Tile {}  ·  column {}, row {}", self.edit + 1, c + 1, r + 1),
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::BONE2,
+            theme::TEXT_SECONDARY,
         );
         p.text(
             pos2(block.left(), block.bottom() + 8.0),
@@ -1027,7 +1027,7 @@ impl Tiles {
                 "The ring shows its neighbours in the sheet: you can draw on them too"
             },
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
         let to_v = move |q: Pos2| (((q.x - o.x) / k).floor() as i32, ((q.y - o.y) / k).floor() as i32);
         if let Some(q) = resp.hover_pos() {
@@ -1040,27 +1040,27 @@ impl Tiles {
         self.pen_input(ctx, resp, to_v);
         if side_w > 0.0 {
             let sr = Rect::from_min_max(pos2(area.right() + 8.0, rect.top() + 12.0), pos2(rect.right() - 12.0, rect.bottom() - 12.0));
-            p.text(sr.min, egui::Align2::LEFT_TOP, "MAP, LIVE", egui::FontId::proportional(crate::theme::text::SMALL), theme::BONE3);
+            p.text(sr.min, egui::Align2::LEFT_TOP, "MAP, LIVE", egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT_MUTED);
             let mt = self.map.tile() as f32;
             let (mw, mh) = (self.map.w as f32 * mt, self.map.h as f32 * mt);
             let z = (sr.width() / mw).min((sr.height() - 60.0) / mh).max(0.01);
             let mo = pos2(sr.left(), sr.top() + 18.0);
             let mr = self.draw_map(ctx, &p, mo, z, sr);
-            p.rect_stroke(mr, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+            p.rect_stroke(mr, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
             let hit =
                 ui.interact(mr, ui.scope_id().with("tiles_live"), egui::Sense::click()).on_hover_text("Click to draw straight on the map");
             if hit.clicked() {
                 self.view = View::OnMap;
             }
             if hit.hovered() {
-                p.rect_stroke(mr, 0.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside);
+                p.rect_stroke(mr, 0.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
             }
         }
     }
     fn sheet_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let draw = self.mode == Mode::Draw;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("TILESET").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(egui::RichText::new("TILESET").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = theme::tool_button(ui, "plus", false, "Add a tileset", "", "Draw a new one, or import a PNG sheet");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
@@ -1097,9 +1097,9 @@ impl Tiles {
         {
             let s = &mut self.map.sets[self.set];
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Tile size").color(theme::BONE2));
+                ui.label(egui::RichText::new("Tile size").color(theme::TEXT_SECONDARY));
                 ui.add(theme::drag_value(&mut s.tile).range(4..=256).suffix(" px"));
-                ui.label(egui::RichText::new("gap").color(theme::BONE2));
+                ui.label(egui::RichText::new("gap").color(theme::TEXT_SECONDARY));
                 ui.add(theme::drag_value(&mut s.spacing).range(0..=16));
             });
         }
@@ -1115,7 +1115,7 @@ impl Tiles {
             });
             ui.horizontal(|ui| {
                 let s = &mut self.map.sets[self.set];
-                ui.label(egui::RichText::new("Guides").color(theme::BONE2));
+                ui.label(egui::RichText::new("Guides").color(theme::TEXT_SECONDARY));
                 egui::ComboBox::from_id_salt("tiles_tpl")
                     .width(110.0)
                     .selected_text(TEMPLATES[s.template.min(2) as usize].1)
@@ -1130,7 +1130,7 @@ impl Tiles {
                     );
                 crate::forge_ui::toggle(ui, &mut self.guides, "Show", "");
             });
-            ui.label(egui::RichText::new("Click the tile to draw. It is also the map brush").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("Click the tile to draw. It is also the map brush").small().color(theme::TEXT_MUTED));
         } else {
             ui.horizontal(|ui| {
                 theme::segmented(
@@ -1149,7 +1149,7 @@ impl Tiles {
                     "Click a tile, or drag over several for a stamp"
                 })
                 .small()
-                .color(theme::BONE3),
+                .color(theme::TEXT_MUTED),
             );
         }
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
@@ -1182,10 +1182,10 @@ impl Tiles {
                 p.rect_filled(tr(*i, 1, 1), 0.0, crate::theme::a(crate::theme::DANGER, 90));
             }
             if draw {
-                p.rect_stroke(tr(self.edit, 1, 1), 0.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside);
+                p.rect_stroke(tr(self.edit, 1, 1), 0.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside);
             } else if self.stamp.tiles.first().is_some_and(|t| (*t >> 16) as usize == self.set) {
                 let t0 = (self.stamp.tiles[0] & 0xffff) as u32;
-                p.rect_stroke(tr(t0, self.stamp.w, self.stamp.h), 0.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside);
+                p.rect_stroke(tr(t0, self.stamp.w, self.stamp.h), 0.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside);
             }
             if let Some(q) = resp.interact_pointer_pos() {
                 let (cx, cy) = at(q);
@@ -1233,7 +1233,7 @@ impl Tiles {
     }
     fn layers_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("LAYERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+            ui.label(egui::RichText::new("LAYERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::tool_button(ui, "plus", false, "Add a layer", "", "A new empty layer on top").clicked() {
                     self.todo.push("layer");
@@ -1250,9 +1250,9 @@ impl Tiles {
                         .add_sized(
                             [22.0, 26.0],
                             egui::Button::new(egui::RichText::new(if on { "●" } else { "○" }).color(if on {
-                                theme::EMBER_HI
+                                theme::ACCENT
                             } else {
-                                theme::BONE3
+                                theme::TEXT_MUTED
                             }))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .frame(false)
@@ -1322,7 +1322,7 @@ impl Tiles {
         });
         if let Some(l) = self.map.layers.get_mut(self.layer) {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Opacity").color(theme::BONE2));
+                ui.label(egui::RichText::new("Opacity").color(theme::TEXT_SECONDARY));
                 ui.add(theme::slider(&mut l.opacity, 0.0..=1.0).show_value(false));
             });
         }
@@ -1333,7 +1333,7 @@ impl Tiles {
             ui.add(theme::drag_value(&mut self.size.0).range(1..=1024));
             ui.label("×");
             ui.add(theme::drag_value(&mut self.size.1).range(1..=1024));
-            ui.label(egui::RichText::new("tiles").color(theme::BONE3));
+            ui.label(egui::RichText::new("tiles").color(theme::TEXT_MUTED));
         });
         let changed = (self.size.0, self.size.1) != (self.map.w, self.map.h);
         crate::theme::enabled_group(ui, changed, "The size is what the map already has", |ui| {
@@ -1348,7 +1348,7 @@ impl Tiles {
             ui.spacing_mut().interact_size = vec2(40.0, 24.0);
             ui.color_edit_button_srgba_unmultiplied(&mut self.color).on_hover_text("Drawing colour. The right mouse button erases");
             let c = self.color;
-            ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::BONE3));
+            ui.label(egui::RichText::new(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])).monospace().color(theme::TEXT_MUTED));
             let room = (ui.available_width() - 560.0).max(60.0);
             let mut drop = None;
             egui::ScrollArea::horizontal().id_salt("tiles_pal").max_width(room).show(ui, |ui| {
@@ -1358,7 +1358,7 @@ impl Tiles {
                         let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click());
                         ui.painter().rect_filled(r, 2.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
                         if *c == self.color {
-                            ui.painter().rect_stroke(r, 2.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside);
+                            ui.painter().rect_stroke(r, 2.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Outside);
                         }
                         let resp = resp.on_hover_text("Click to draw with it, right-click to remove");
                         if resp.clicked() {
@@ -1444,12 +1444,12 @@ impl Tiles {
             ui.horizontal(|ui| { ui.label("Tile size"); theme::segmented(ui, &mut n.tile, &[(8, "8", ""), (16, "16", ""), (24, "24", ""), (32, "32", ""), (48, "48", "")]); ui.add(theme::drag_value(&mut n.tile).range(4..=128).suffix(" px")); });
             theme::section(ui, "Layout");
             let tips: Vec<(u8, &str, &str)> = TEMPLATES.to_vec(); theme::segmented(ui, &mut n.template, &tips);
-            if n.template == 0 { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.cols).range(1..=64)); ui.label("×"); ui.add(theme::drag_value(&mut n.rows).range(1..=64)); ui.label(egui::RichText::new("tiles").color(theme::BONE3)); }); }
-            else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(format!("{c} × {r} tiles with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there.")).small().color(theme::BONE2));
+            if n.template == 0 { ui.horizontal(|ui| { ui.add(theme::drag_value(&mut n.cols).range(1..=64)); ui.label("×"); ui.add(theme::drag_value(&mut n.rows).range(1..=64)); ui.label(egui::RichText::new("tiles").color(theme::TEXT_MUTED)); }); }
+            else { let (c, r) = template_size(n.template); ui.label(egui::RichText::new(format!("{c} × {r} tiles with guides showing where each tile's terrain reaches. The Godot export fills in the terrain set, so autotiling works there.")).small().color(theme::TEXT_SECONDARY));
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
-            if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARN)); }
+            if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARNING)); }
             ui.add_space(6.0);
-            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACTION_FILL)).clicked() { make = true; } });
+            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACCENT_FILL)).clicked() { make = true; } });
         });
         if make {
             self.create_set(&n);
@@ -1962,7 +1962,7 @@ impl Tab for Tiles {
                 .frame(theme::card())
                 .show(ui, |ui| theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
             crate::wallpaper::exclude(rect);
             if self.map.sets.is_empty() {
@@ -1999,12 +1999,12 @@ impl Tab for Tiles {
                     Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
                 );
             }
-            p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+            p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
             let note = |p: &egui::Painter, t: String| {
-                let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::BONE2);
+                let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_SECONDARY);
                 let r = Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - g.size().y - 6.0), g.size() + vec2(12.0, 6.0));
                 p.rect_filled(r, 4.0, crate::theme::a(crate::theme::BACKGROUND, 170));
-                p.galley(r.min + vec2(6.0, 3.0), g, theme::BONE2);
+                p.galley(r.min + vec2(6.0, 3.0), g, theme::TEXT_SECONDARY);
             };
             let info = |cell: Option<(i32, i32)>| {
                 format!(
@@ -2049,7 +2049,7 @@ impl Tab for Tiles {
                 org + vec2(cell.0 as f32, cell.1 as f32) * t * z,
                 vec2(self.stamp.w as f32, self.stamp.h as f32) * t * z,
             );
-            p.rect_stroke(ghost, 0.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+            p.rect_stroke(ghost, 0.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
             let (down, second, pressed, released) = ctx.input(|i| {
                 (
                     i.pointer.primary_down() || i.pointer.secondary_down(),
@@ -2099,7 +2099,7 @@ impl Tab for Tiles {
                                 org + vec2(x1 as f32 + 1.0, y1 as f32 + 1.0) * t * z,
                             ),
                             0.0,
-                            Stroke::new(2.0, if er { theme::DANGER } else { theme::EMBER }),
+                            Stroke::new(2.0, if er { theme::DANGER } else { theme::ACCENT }),
                             egui::StrokeKind::Inside,
                         );
                         if released {

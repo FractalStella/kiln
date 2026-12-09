@@ -28,7 +28,7 @@ impl DriveUi {
 }
 
 fn pad_col(on: bool) -> Color32 {
-    if on { theme::EMBER_HI } else { theme::BONE2 }
+    if on { theme::ACCENT } else { theme::TEXT_SECONDARY }
 }
 
 impl Rig2d {
@@ -255,15 +255,15 @@ impl Rig2d {
         let selected = self.dr.sel == Some(id);
         let v = self.drive_value(id);
         crate::theme::group()
-            .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::EMBER } else { theme::LINE }))
+            .stroke(Stroke::new(if selected { 1.5 } else { 1.0 }, if selected { theme::ACCENT } else { theme::BORDER }))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    theme::drive_icon(ui, if selected { theme::EMBER_HI } else { theme::BONE2 });
+                    theme::drive_icon(ui, if selected { theme::ACCENT } else { theme::TEXT_SECONDARY });
                     if ui.selectable_label(selected, egui::RichText::new(&d.name).strong()).clicked() {
                         self.dr.sel = Some(id);
                     }
                     if self.dr.neutral.as_ref().is_some_and(|x| x.0 == id) {
-                        ui.label(egui::RichText::new("Posing").small().color(theme::EMBER_HI));
+                        ui.label(egui::RichText::new("Posing").small().color(theme::ACCENT));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if crate::theme::small(ui, "Del").clicked() {
@@ -314,7 +314,7 @@ impl Rig2d {
                                 self.commit();
                             }
                             if keyed {
-                                ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI));
+                                ui.label(egui::RichText::new("keyed").small().color(theme::ACCENT));
                             }
                         });
                     });
@@ -333,7 +333,7 @@ impl Rig2d {
                             self.commit();
                         }
                         if keyed {
-                            ui.label(egui::RichText::new("keyed").small().color(theme::EMBER_HI));
+                            ui.label(egui::RichText::new("keyed").small().color(theme::ACCENT));
                         }
                     });
                 }
@@ -623,7 +623,7 @@ impl Rig2d {
                     if nd.two_d { format!("({:.2}, {:.2})", v[0], v[1]) } else { format!("{:.2}", v[0]) }
                 ))
                 .small()
-                .color(theme::EMBER_HI),
+                .color(theme::ACCENT),
             );
         }
         ui.separator();
@@ -667,9 +667,9 @@ impl Rig2d {
                             format!("at {:.2}", kxs.get(p.i).copied().unwrap_or(0.0))
                         };
                         ui.label(egui::RichText::new(pos).small().color(if p.i == ci && p.j == cj {
-                            theme::EMBER_HI
+                            theme::ACCENT
                         } else {
-                            theme::BONE2
+                            theme::TEXT_SECONDARY
                         }));
                         if p.v.len() == 1 {
                             let r = ui.add(
@@ -951,11 +951,11 @@ impl Rig2d {
             let sel = self.dr.sel == Some(d.id);
             let posing = self.dr.neutral.as_ref().is_some_and(|n| n.0 == d.id);
             let edge = if posing {
-                theme::EMBER
+                theme::ACCENT
             } else if sel {
-                theme::EMBER_HI
+                theme::ACCENT
             } else {
-                theme::BONE3
+                theme::TEXT_MUTED
             };
             painter.rect_filled(chip, 0.0, theme::a(theme::SURFACE_SUNKEN, 225));
             painter.rect_stroke(chip, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
@@ -964,7 +964,7 @@ impl Rig2d {
                 egui::Align2::LEFT_CENTER,
                 format!("{}{}", d.name, if d.two_d { format!("  {:.2}, {:.2}", v[0], v[1]) } else { format!("  {:.2}", v[0]) }),
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE,
+                theme::TEXT,
             );
             painter.rect_filled(body, 0.0, theme::a(theme::SURFACE_SUNKEN, 200));
             painter.rect_stroke(body, 0.0, Stroke::new(1.0, edge), egui::StrokeKind::Inside);
@@ -979,7 +979,7 @@ impl Rig2d {
                     painter.line_segment([pos2(body.min.x, y), pos2(body.max.x, y)], lc);
                 }
             } else {
-                painter.line_segment([body.left_center(), body.right_center()], Stroke::new(2.0, theme::LINE));
+                painter.line_segment([body.left_center(), body.right_center()], Stroke::new(2.0, theme::BORDER));
                 for k in &d.kx {
                     let x = body.min.x + d.norm(*k, 0) * body.width();
                     painter.line_segment([pos2(x, body.center().y - 6.0), pos2(x, body.center().y + 6.0)], lc);
@@ -990,7 +990,7 @@ impl Rig2d {
                 painter.line_segment([pos2(kp.x, body.min.y), pos2(kp.x, body.max.y)], Stroke::new(1.0, theme::a(theme::GROUP_2, 90)));
                 painter.line_segment([pos2(body.min.x, kp.y), pos2(body.max.x, kp.y)], Stroke::new(1.0, theme::a(theme::GROUP_2, 90)));
             }
-            painter.circle_filled(kp, 6.0, theme::EMBER_HI);
+            painter.circle_filled(kp, 6.0, theme::ACCENT);
             painter.circle_stroke(kp, 7.5, Stroke::new(1.0, theme::BACKGROUND));
         }
     }
@@ -1000,8 +1000,8 @@ impl Drive {}
 fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32; 2]>, bool) {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), egui::Sense::click_and_drag());
     let p = ui.painter();
-    p.rect_filled(rect, 0.0, theme::INK0);
-    p.rect_stroke(rect, 0.0, Stroke::new(1.0, if resp.hovered() { theme::EMBER_DIM } else { theme::LINE }), egui::StrokeKind::Inside);
+    p.rect_filled(rect, 0.0, theme::BACKGROUND);
+    p.rect_stroke(rect, 0.0, Stroke::new(1.0, if resp.hovered() { theme::ACCENT_FILL } else { theme::BORDER }), egui::StrokeKind::Inside);
     let lc = Stroke::new(1.0, theme::a(theme::TEXT_MUTED, 90));
     for k in &d.kx {
         let x = rect.min.x + d.norm(*k, 0) * size;

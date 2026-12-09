@@ -304,9 +304,9 @@ pub(super) fn draw_hint(ui: &mut egui::Ui, hint: &str) {
     let (before, active, after) = split_hint(hint);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(egui::RichText::new(before).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
-        ui.label(egui::RichText::new(active).monospace().size(crate::theme::text::BODY).strong().color(theme::EMBER_HI));
-        ui.label(egui::RichText::new(after).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
+        ui.label(egui::RichText::new(before).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
+        ui.label(egui::RichText::new(active).monospace().size(crate::theme::text::BODY).strong().color(theme::ACCENT));
+        ui.label(egui::RichText::new(after).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
     });
 }
 

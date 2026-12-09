@@ -113,8 +113,8 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             Rect::from_min_max(pos2(rect.min.x + a + 1.0, rect.min.y), pos2(rect.max.x - a - 1.0, rect.max.y)),
         )
     };
-    p.rect_filled(track, 4.0, INK0);
-    p.rect_stroke(track, 4.0, Stroke::new(1.0, LINE), egui::StrokeKind::Inside);
+    p.rect_filled(track, 4.0, BACKGROUND);
+    p.rect_stroke(track, 4.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
     let step = (view * 0.15).max(max / 200.0).max(1e-4);
     for (k, b) in [b0, b1].into_iter().enumerate() {
         let r = ui.interact(b, egui::Id::unique((id, "arrow", k)), egui::Sense::click_and_drag());
@@ -126,11 +126,11 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
         let c = b.center();
         let s = a * 0.28;
         let col = if max <= 0.0 {
-            BONE3.gamma_multiply(0.4)
+            TEXT_MUTED.gamma_multiply(0.4)
         } else if hot {
-            EMBER_HI
+            ACCENT
         } else {
-            BONE2
+            TEXT_SECONDARY
         };
         let pts = match (vertical, k) {
             (true, 0) => [c + vec2(-s, s * 0.6), c + vec2(s, s * 0.6), c + vec2(0.0, -s * 0.7)],
@@ -175,11 +175,11 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             handle,
             3.0,
             if tr.dragged() {
-                EMBER
+                ACCENT
             } else if hot {
                 BORDER
             } else {
-                INK3.gamma_multiply(1.6)
+                SURFACE_RAISED.gamma_multiply(1.6)
             },
         );
         p.rect_stroke(handle, 3.0, Stroke::new(1.0, Color32::from_white_alpha(if hot { 50 } else { 22 })), egui::StrokeKind::Inside);
@@ -222,7 +222,7 @@ pub fn scroll_list<R>(ui: &mut egui::Ui, id: &str, max_h: f32, add: impl FnOnce(
             if b(ui, "⤓", "To the end", off < maxo - 0.5) {
                 want = Some(maxo);
             }
-            ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(crate::theme::text::SMALL).color(BONE3));
+            ui.label(egui::RichText::new(format!("{:.0}%", off / maxo * 100.0)).size(crate::theme::text::SMALL).color(TEXT_MUTED));
         });
         if let Some(w) = want {
             ui.data_mut(|d| d.insert_temp(key, w));

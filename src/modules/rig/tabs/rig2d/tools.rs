@@ -754,7 +754,7 @@ impl Rig2d {
         let Some(pv) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.pivot) else { return };
         let (rect, resp) = ui.allocate_exact_size(vec2(54.0, 40.0), egui::Sense::click());
         let p = ui.painter();
-        p.rect_stroke(rect.shrink(4.0), 1.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+        p.rect_stroke(rect.shrink(4.0), 1.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
         let at = |x: f32, y: f32| pos2(rect.min.x + 6.0 + x * (rect.width() - 12.0), rect.max.y - 6.0 - y * (rect.height() - 12.0));
         let hov = resp.hover_pos();
         let mut pick = None;
@@ -764,9 +764,9 @@ impl Rig2d {
                 let on = (pv[0] - x).abs() < 0.02 && (pv[1] - y).abs() < 0.02;
                 let hot = hov.is_some_and(|h| (h - c).length() < 7.0);
                 if on {
-                    p.circle_filled(c, 4.0, theme::EMBER_HI);
+                    p.circle_filled(c, 4.0, theme::ACCENT);
                 } else {
-                    p.circle_stroke(c, 3.0, Stroke::new(1.2, if hot { crate::theme::TEXT } else { theme::BONE3 }));
+                    p.circle_stroke(c, 3.0, Stroke::new(1.2, if hot { crate::theme::TEXT } else { theme::TEXT_MUTED }));
                 }
                 if hot && resp.clicked() {
                     pick = Some((x, y));

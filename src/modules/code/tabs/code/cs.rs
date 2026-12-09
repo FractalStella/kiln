@@ -230,12 +230,14 @@ impl Code {
             let job = install::job();
             ui.horizontal(|ui| match &job {
                 install::Job::Working(step) => {
-                    ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::BONE2));
+                    ui.label(RichText::new(format!("Getting C# support: {step}")).color(theme::TEXT_SECONDARY));
                     ui.add(egui::ProgressBar::new(install::fraction()).desired_width(160.0));
                     ui.ctx().request_repaint_after(Duration::from_millis(300));
                 }
                 other => {
-                    ui.label(RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::BONE2));
+                    ui.label(
+                        RichText::new("C# completion, errors and go to definition need a one-time download.").color(theme::TEXT_SECONDARY),
+                    );
                     if let install::Job::Failed(e) = other {
                         ui.label(RichText::new(format!("It failed: {e}")).color(theme::DANGER));
                     }
@@ -256,9 +258,9 @@ impl Code {
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new("Show hints when code can use newer C# (shorter new(), file-scoped namespaces, list [ ] and more)?")
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                 );
-                if ui.add(egui::Button::new(RichText::new("Turn on").strong()).fill(theme::ACTION_FILL)).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Turn on").strong()).fill(theme::ACCENT_FILL)).clicked() {
                     add = true;
                 }
                 if crate::theme::btn(ui, "Not now").clicked() {
@@ -274,7 +276,7 @@ impl Code {
                 self.notice = None;
             } else {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(msg).color(theme::GOLD));
+                    ui.label(RichText::new(msg).color(theme::DECORATION));
                     if theme::quiet_button(ui, "x", "Dismiss").clicked() {
                         self.notice = None;
                     }

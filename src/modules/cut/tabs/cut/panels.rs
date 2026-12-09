@@ -1,13 +1,9 @@
 use super::*;
 use egui::{Pos2, Stroke};
 
-const VID: Color32 = crate::theme::GROUP_4;
-const AUD: Color32 = crate::theme::GROUP_4;
-const TTL: Color32 = crate::theme::GROUP_3;
-
 fn num(ui: &mut egui::Ui, l: &str, v: &mut f32, lo: f32, hi: f32, sp: f32, suf: &str) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(l).color(theme::BONE2));
+        ui.label(egui::RichText::new(l).color(theme::TEXT_SECONDARY));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add(theme::drag_value(v).range(lo..=hi).speed(sp).suffix(suf).max_decimals(2));
         });
@@ -18,7 +14,7 @@ fn resp_wheel_zoom(ui: &egui::Ui, rect: Rect) -> f32 {
 }
 fn head(ui: &mut egui::Ui, t: &str) {
     ui.add(
-        egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE))
+        egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT))
             .truncate(),
     );
     ui.add_space(4.0);
@@ -101,7 +97,7 @@ impl Cut {
                     }
                     ui.separator();
                     ui.toggle_value(&mut self.snapping, "Snap").on_hover_text("N - edges stick to other edges and the playhead");
-                    ui.label(egui::RichText::new(clock(self.head)).monospace().size(crate::theme::text::BODY).color(theme::EMBER_HI))
+                    ui.label(egui::RichText::new(clock(self.head)).monospace().size(crate::theme::text::BODY).color(theme::ACCENT))
                         .on_hover_text("Where the playhead is");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if crate::theme::btn(ui, "Fit").on_hover_text("Show the whole timeline").clicked() {
@@ -110,7 +106,7 @@ impl Cut {
                         ui.spacing_mut().slider_width = 100.0;
                         ui.add(theme::slider(&mut self.pps, 8.0..=240.0).show_value(false))
                             .on_hover_text("Zoom the timeline (+ and -, or Ctrl+wheel)");
-                        ui.label(egui::RichText::new("Zoom").color(theme::BONE3));
+                        ui.label(egui::RichText::new("Zoom").color(theme::TEXT_MUTED));
                     });
                 });
                 ui.add_space(4.0);
@@ -132,13 +128,13 @@ impl Cut {
                     let mut t = 0.0;
                     while x0 + t * pps < rect.right() {
                         let x = x0 + t * pps;
-                        p.line_segment([pos2(x, rect.top()), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::LINE));
+                        p.line_segment([pos2(x, rect.top()), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::BORDER));
                         p.text(
                             pos2(x + 4.0, rect.top() + 2.0),
                             egui::Align2::LEFT_TOP,
                             clock(t),
                             egui::FontId::proportional(crate::theme::text::SMALL),
-                            theme::BONE3,
+                            theme::TEXT_MUTED,
                         );
                         t += step;
                     }
@@ -146,13 +142,13 @@ impl Cut {
                     let row_of = |track: u8, layer: u8| rows.iter().position(|r| r.1 == track && (track != 0 || r.2 == layer)).unwrap_or(1);
                     for (k, (n, _, _)) in rows.iter().enumerate() {
                         let r = Rect::from_min_size(pos2(rect.left(), row_y(k)), vec2(rect.width(), row - 3.0));
-                        p.rect_filled(r, 3.0, theme::INK2);
+                        p.rect_filled(r, 3.0, theme::SURFACE);
                         p.text(
                             pos2(rect.left() + 6.0, r.center().y),
                             egui::Align2::LEFT_CENTER,
                             n,
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE3,
+                            theme::TEXT_MUTED,
                         );
                     }
                     if (bg.clicked() || bg.dragged())
@@ -176,10 +172,11 @@ impl Cut {
                         p.rect_filled(
                             r,
                             4.0,
-                            if c.track == 0 { VID } else { AUD }.gamma_multiply(if c.mute && c.track > 0 { 0.5 } else { 1.0 }),
+                            if c.track == 0 { crate::theme::GROUP_4 } else { crate::theme::GROUP_4 }
+                                .gamma_multiply(if c.mute && c.track > 0 { 0.5 } else { 1.0 }),
                         );
                         if on || hov {
-                            p.rect_stroke(r, 4.0, Stroke::new(if hov { 2.5 } else { 1.5 }, theme::EMBER_HI), egui::StrokeKind::Inside);
+                            p.rect_stroke(r, 4.0, Stroke::new(if hov { 2.5 } else { 1.5 }, theme::ACCENT), egui::StrokeKind::Inside);
                         }
                         let mut label = self.doc.media.get(c.media).map_or_else(|| "missing".to_string(), name);
                         let badges: Vec<&str> = [
@@ -200,14 +197,14 @@ impl Cut {
                             egui::Align2::LEFT_CENTER,
                             label,
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE,
+                            theme::TEXT,
                         );
                         for kf in &c.keys {
                             let kx = r.left() + kf.t * pps;
                             let kc = pos2(kx, r.bottom() - 7.0);
                             p.add(egui::Shape::convex_polygon(
                                 vec![kc + vec2(0.0, -4.5), kc + vec2(4.5, 0.0), kc + vec2(0.0, 4.5), kc + vec2(-4.5, 0.0)],
-                                theme::GOLD,
+                                theme::DECORATION,
                                 Stroke::NONE,
                             ));
                         }
@@ -220,7 +217,7 @@ impl Cut {
                                 egui::Align2::CENTER_TOP,
                                 "⋈",
                                 egui::FontId::proportional(crate::theme::text::SMALL),
-                                theme::BONE,
+                                theme::TEXT,
                             );
                         }
                         if c.fin > 0.0 {
@@ -303,14 +300,14 @@ impl Cut {
                         let resp = ui.interact(r, ui.scope_id().with(("cut_adjust", i)), egui::Sense::click_and_drag());
                         p.rect_filled(r, 4.0, crate::theme::GROUP_8.gamma_multiply(if a.fx.on { 1.0 } else { 0.4 }));
                         if self.sel == Sel::Adjust(i) {
-                            p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+                            p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                         }
                         p.with_clip_rect(r.shrink(3.0)).text(
                             r.left_center() + vec2(6.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             fx_def(&a.fx.kind).map_or("Effect", |d| d.name),
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE,
+                            theme::TEXT,
                         );
                         if resp.clicked() {
                             pick = Some(Sel::Adjust(i));
@@ -336,12 +333,12 @@ impl Cut {
                             egui::Align2::LEFT_CENTER,
                             "Drag an effect here to apply it to everything for a stretch of time",
                             egui::FontId::proportional(crate::theme::text::SMALL),
-                            theme::BONE3,
+                            theme::TEXT_MUTED,
                         );
                     }
                     let lane = ui.interact(fx_lane, ui.scope_id().with("cut_fx_lane"), egui::Sense::hover());
                     if lane.dnd_hover_payload::<Item>().is_some() {
-                        p.rect_stroke(fx_lane, 4.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Inside);
+                        p.rect_stroke(fx_lane, 4.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
                     }
                     let mut lane_drop = lane
                         .dnd_release_payload::<Item>()
@@ -361,16 +358,16 @@ impl Cut {
                         let r =
                             Rect::from_min_size(pos2(x0 + t.start * pps, row_y(rows.len() - 1)), vec2((t.len * pps).max(4.0), row - 3.0));
                         let resp = ui.interact(r, ui.scope_id().with(("cut_title", i)), egui::Sense::click_and_drag());
-                        p.rect_filled(r, 4.0, TTL);
+                        p.rect_filled(r, 4.0, crate::theme::GROUP_3);
                         if self.sel == Sel::Title(i) {
-                            p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+                            p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                         }
                         p.with_clip_rect(r.shrink(3.0)).text(
                             r.left_center() + vec2(6.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             &t.text,
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE,
+                            theme::TEXT,
                         );
                         if resp.clicked() {
                             pick = Some(Sel::Title(i));
@@ -439,11 +436,11 @@ impl Cut {
                     }
                     p.line_segment(
                         [pos2(hx, rect.top()), pos2(hx, rect.bottom())],
-                        Stroke::new(if grab.hovered() || grab.dragged() { 3.0 } else { 2.0 }, theme::EMBER_HI),
+                        Stroke::new(if grab.hovered() || grab.dragged() { 3.0 } else { 2.0 }, theme::ACCENT),
                     );
                     p.add(egui::Shape::convex_polygon(
                         vec![pos2(hx - 7.0, rect.top()), pos2(hx + 7.0, rect.top()), pos2(hx, rect.top() + 11.0)],
-                        theme::EMBER_HI,
+                        theme::ACCENT,
                         Stroke::NONE,
                     ));
                 });
@@ -479,7 +476,7 @@ impl Cut {
                     let hot: bool = ui.data(|d| d.get_temp(hot_id)).unwrap_or(false);
                     let r = ui
                         .dnd_drag_source(egui::Id::unique(("cut_item", id.as_str())), Item(id.clone()), |ui| {
-                            egui::Frame::new().fill(theme::INK2).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(
+                            egui::Frame::new().fill(theme::SURFACE).corner_radius(6.0).inner_margin(egui::Margin::symmetric(6, 4)).show(
                                 ui,
                                 |ui| {
                                     ui.set_width(ui.available_width());
@@ -487,7 +484,7 @@ impl Cut {
                                         let (d, _) = ui.allocate_exact_size(vec2(68.0, 38.0), egui::Sense::hover());
                                         thumbs.paint(ui, d, &id, hot);
                                         ui.painter().rect_stroke(d, 3.0, Stroke::new(1.5, col), egui::StrokeKind::Outside);
-                                        ui.add(egui::Label::new(egui::RichText::new(label).color(theme::BONE)).truncate());
+                                        ui.add(egui::Label::new(egui::RichText::new(label).color(theme::TEXT)).truncate());
                                     });
                                 },
                             );
@@ -545,10 +542,10 @@ impl Cut {
                     }
                     3 => {
                         for (id, n, tip) in ANIMS {
-                            row(ui, format!("anim:{id}"), n, tip, theme::GOLD);
+                            row(ui, format!("anim:{id}"), n, tip, theme::DECORATION);
                         }
                         ui.add_space(6.0);
-                        ui.label(egui::RichText::new("K keyframes position, size and rotation.").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("K keyframes position, size and rotation.").small().color(theme::TEXT_MUTED));
                     }
                     _ => {
                         if self.doc.media.is_empty() {
@@ -558,7 +555,7 @@ impl Cut {
                                 } else {
                                     "Reading your files…"
                                 })
-                                .color(theme::BONE2),
+                                .color(theme::TEXT_SECONDARY),
                             );
                             ui.add_space(6.0);
                             if ui.add(egui::Button::new("Add media…").min_size(vec2(0.0, 28.0))).clicked() {
@@ -572,13 +569,13 @@ impl Cut {
                         for (i, m) in self.doc.media.iter().enumerate() {
                             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
                             let p = ui.painter();
-                            p.rect_filled(r, 6.0, if resp.hovered() { theme::INK2 } else { theme::INK1 });
+                            p.rect_filled(r, 6.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_SUNKEN });
                             let col = if m.still {
-                                TTL
+                                crate::theme::GROUP_3
                             } else if m.video {
-                                VID
+                                crate::theme::GROUP_4
                             } else {
-                                AUD
+                                crate::theme::GROUP_4
                             };
                             let thr = Rect::from_min_size(r.min + vec2(6.0, 6.0), vec2(48.0, 32.0));
                             p.rect_filled(thr, 4.0, col);
@@ -593,7 +590,7 @@ impl Cut {
                                     "AUDIO"
                                 },
                                 egui::FontId::proportional(crate::theme::text::SMALL),
-                                theme::BONE,
+                                theme::TEXT,
                             );
                             let c = p.with_clip_rect(Rect::from_min_max(pos2(thr.right() + 8.0, r.top()), r.max - vec2(30.0, 0.0)));
                             c.text(
@@ -601,7 +598,7 @@ impl Cut {
                                 egui::Align2::LEFT_CENTER,
                                 name(m),
                                 egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                                theme::BONE,
+                                theme::TEXT,
                             );
                             c.text(
                                 pos2(thr.right() + 8.0, r.top() + 31.0),
@@ -612,7 +609,7 @@ impl Cut {
                                     if used.contains(&i) { "  · on the timeline" } else { "" }
                                 ),
                                 egui::FontId::proportional(crate::theme::text::SMALL),
-                                theme::BONE3,
+                                theme::TEXT_MUTED,
                             );
                             let br = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(24.0, 24.0));
                             if ui.put(br, egui::Button::new("+")).on_hover_text("Put at the end of the timeline").clicked()
@@ -763,7 +760,7 @@ impl Cut {
                                 let mut del = None;
                                 for (k, kf) in c.keys.iter_mut().enumerate() {
                                     ui.horizontal(|ui| {
-                                        ui.label(egui::RichText::new(format!("◆ {}", clock(kf.t))).color(theme::GOLD));
+                                        ui.label(egui::RichText::new(format!("◆ {}", clock(kf.t))).color(theme::DECORATION));
                                         egui::ComboBox::from_id_salt(("cut_ease", k))
                                             .width(110.0)
                                             .selected_text(EASES[kf.ease as usize % 4])
@@ -825,7 +822,7 @@ impl Cut {
                                         "Put the keyed clip on V2 above a background clip on V1 (drag it up on the timeline).",
                                     )
                                     .small()
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                                 );
                             }
                             4 => {
@@ -881,7 +878,7 @@ impl Cut {
                                             ui.label(
                                                 egui::RichText::new(format!("{} shape keyframes", mk.keys.len()))
                                                     .small()
-                                                    .color(theme::GOLD),
+                                                    .color(theme::DECORATION),
                                             );
                                         }
                                     }
@@ -896,7 +893,7 @@ impl Cut {
                                             "Add a shape, then drag on the viewer to draw it. Drag its points to change it.",
                                         )
                                         .small()
-                                        .color(theme::BONE3),
+                                        .color(theme::TEXT_MUTED),
                                     );
                                 }
                             }
@@ -951,7 +948,9 @@ impl Cut {
                     let a = &mut self.doc.adjust[i];
                     head(ui, fx_def(&a.fx.kind).map_or("Effect", |d| d.name));
                     ui.label(
-                        egui::RichText::new("On the FX row: it changes everything underneath while it lasts").small().color(theme::BONE3),
+                        egui::RichText::new("On the FX row: it changes everything underneath while it lasts")
+                            .small()
+                            .color(theme::TEXT_MUTED),
                     );
                     ui.checkbox(&mut a.fx.on, "On");
                     egui::ComboBox::from_id_salt("cut_adjust_kind").selected_text(fx_def(&a.fx.kind).map_or("Effect", |d| d.name)).show_ui(
@@ -993,7 +992,7 @@ impl Cut {
     }
 
     pub(super) fn viewer(&mut self, ui: &mut egui::Ui) {
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let full = ui.max_rect();
             let (bar_h, tools_h) = (40.0, 34.0);
             let all = Rect::from_min_max(pos2(full.min.x, full.min.y + tools_h), pos2(full.max.x, full.max.y - bar_h)).shrink(12.0);
@@ -1023,7 +1022,7 @@ impl Cut {
                             "Nothing on the video tracks here"
                         },
                         egui::FontId::proportional(crate::theme::text::BODY),
-                        theme::BONE3,
+                        theme::TEXT_MUTED,
                     );
                 }
             }
@@ -1094,7 +1093,7 @@ impl Cut {
                             egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::EMBER)
+                        .fill(theme::ACCENT)
                         .min_size(vec2(40.0, 30.0)),
                     )
                     .on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })
@@ -1103,14 +1102,14 @@ impl Cut {
                     self.toggle_play(ui.ctx());
                 }
                 let (lr, _) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover());
-                ui.painter().rect_filled(lr, 6.0, theme::INK1);
-                ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+                ui.painter().rect_filled(lr, 6.0, theme::SURFACE_SUNKEN);
+                ui.painter().rect_stroke(lr, 6.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
                 ui.painter().text(
                     lr.center(),
                     egui::Align2::CENTER_CENTER,
                     format!("{}  /  {}", clock(self.head), clock(end)),
                     egui::FontId::monospace(crate::theme::text::BODY),
-                    theme::GOLD,
+                    theme::DECORATION,
                 );
                 if b(ui, "›", "Right arrow - one frame on") {
                     self.head += 1.0 / fps;
@@ -1127,7 +1126,7 @@ impl Cut {
                             egui::Button::new(
                                 egui::RichText::new(format!("{}x{} · {} fps", self.doc.w, self.doc.h, self.doc.fps))
                                     .small()
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             )
                             .frame(false),
                         )
@@ -1163,13 +1162,13 @@ impl Cut {
         let resp = ui.interact(r.expand(40.0), ui.scope_id().with("cut_viewer_tool"), egui::Sense::click_and_drag());
         let p = ui.painter_at(r.expand(40.0));
         let pointer = resp.interact_pointer_pos();
-        let ember = Stroke::new(1.5, theme::EMBER_HI);
+        let ember = Stroke::new(1.5, theme::ACCENT);
         match self.tool {
             Tool::Move => {
                 p.rect_stroke(pic, 0.0, ember, egui::StrokeKind::Outside);
                 let knob = pic.center_top() - vec2(0.0, 18.0);
                 p.line_segment([pic.center_top(), knob], ember);
-                p.circle_filled(knob, 5.0, theme::EMBER_HI);
+                p.circle_filled(knob, 5.0, theme::ACCENT);
                 if resp.drag_started()
                     && let Some(q) = pointer
                 {
@@ -1205,7 +1204,7 @@ impl Cut {
                     pic.min + vec2(cr[0] * pic.width(), cr[1] * pic.height()),
                     pic.max - vec2(cr[2] * pic.width(), cr[3] * pic.height()),
                 );
-                p.rect_stroke(pic, 0.0, Stroke::new(1.0, theme::BONE3), egui::StrokeKind::Outside);
+                p.rect_stroke(pic, 0.0, Stroke::new(1.0, theme::TEXT_MUTED), egui::StrokeKind::Outside);
                 p.rect_stroke(inner, 0.0, ember, egui::StrokeKind::Outside);
                 let edges = [
                     pos2(inner.left(), inner.center().y),
@@ -1214,7 +1213,7 @@ impl Cut {
                     pos2(inner.center().x, inner.bottom()),
                 ];
                 for e in edges {
-                    p.rect_filled(Rect::from_center_size(e, vec2(9.0, 9.0)), 1.0, theme::EMBER_HI);
+                    p.rect_filled(Rect::from_center_size(e, vec2(9.0, 9.0)), 1.0, theme::ACCENT);
                 }
                 if resp.drag_started()
                     && let Some(q) = pointer
@@ -1244,7 +1243,7 @@ impl Cut {
                             sp,
                             Stroke::new(
                                 if self.mask_sel == Some(k) { 2.0 } else { 1.0 },
-                                if self.mask_sel == Some(k) { theme::EMBER_HI } else { theme::BONE2 },
+                                if self.mask_sel == Some(k) { theme::ACCENT } else { theme::TEXT_SECONDARY },
                             ),
                         ));
                     }
@@ -1279,7 +1278,7 @@ impl Cut {
                         }
                         let sp: Vec<Pos2> = self.draft.iter().map(|u| to_screen(to_frame(*u))).collect();
                         for s in &sp {
-                            p.circle_filled(*s, 3.5, theme::EMBER_HI);
+                            p.circle_filled(*s, 3.5, theme::ACCENT);
                         }
                         if sp.len() > 1 {
                             p.add(egui::Shape::line(sp, ember));
@@ -1295,7 +1294,7 @@ impl Cut {
                     let pts = m.pts_at(local);
                     let hs: Vec<Pos2> = pts.iter().map(|u| to_screen(to_frame(*u))).collect();
                     for h in &hs {
-                        p.rect_filled(Rect::from_center_size(*h, vec2(8.0, 8.0)), 1.0, theme::EMBER_HI);
+                        p.rect_filled(Rect::from_center_size(*h, vec2(8.0, 8.0)), 1.0, theme::ACCENT);
                     }
                     if resp.drag_started()
                         && let Some(q) = pointer
@@ -1341,14 +1340,14 @@ impl Cut {
                     );
                 };
                 if let Some(s) = self.kb_start {
-                    show(s, theme::MOSS, "Start");
+                    show(s, theme::SUCCESS, "Start");
                 }
                 p.text(
                     r.center_bottom() - vec2(0.0, 10.0),
                     egui::Align2::CENTER_BOTTOM,
                     if self.kb_start.is_none() { "Drag the frame the shot starts on" } else { "Now drag the frame it ends on" },
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::BONE,
+                    theme::TEXT,
                 );
                 if resp.drag_started()
                     && let Some(q) = pointer
@@ -1359,7 +1358,7 @@ impl Cut {
                     && d.kind == 20
                 {
                     let f = fr(d.from, q);
-                    show(f, theme::EMBER_HI, if self.kb_start.is_none() { "Start" } else { "End" });
+                    show(f, theme::ACCENT, if self.kb_start.is_none() { "Start" } else { "End" });
                     if resp.drag_stopped() {
                         match self.kb_start.take() {
                             None => self.kb_start = Some(f),
@@ -1383,7 +1382,7 @@ impl Cut {
                     egui::Align2::CENTER_BOTTOM,
                     "Click the colour that should turn see-through",
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::BONE,
+                    theme::TEXT,
                 );
                 if resp.clicked()
                     && let (Some(q), Some((w, h, px))) = (pointer, &self.px)

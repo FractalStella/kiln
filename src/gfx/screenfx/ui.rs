@@ -7,9 +7,7 @@ use super::{
 use crate::gpu::{Gpu, GpuTex};
 use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu, wgpu};
-use egui::{Color32, RichText, pos2, vec2};
-
-const ACC: Color32 = crate::theme::ACCENT;
+use egui::{RichText, pos2, vec2};
 
 pub trait ParamAnim {
     fn animated(&self, _uid: u32, _key: &str) -> bool {
@@ -60,7 +58,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
 pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     let mut added = None;
     for g in lib::GROUPS {
-        ui.label(RichText::new(g).small().color(ACC));
+        ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
         for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
             if crate::theme::btn_any(ui, t.label).on_hover_text(t.desc).clicked() {
                 added = Some(stack.add(t.id));
@@ -113,7 +111,7 @@ pub fn stack_editor(
                 if crate::theme::disclosure(
                     ui,
                     is_open,
-                    RichText::new(t.label).strong().color(if it.on { crate::theme::BONE } else { crate::theme::BONE3 }),
+                    RichText::new(t.label).strong().color(if it.on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED }),
                 )
                 .on_hover_text(format!("{}\n(click to {} the settings)", t.desc, if is_open { "hide" } else { "show" }))
                 .clicked()
@@ -135,7 +133,7 @@ pub fn stack_editor(
             if open == Some(uid) {
                 ui.scope(|ui| {
                     ui.add_space(2.0);
-                    ui.label(RichText::new(t.desc).small().color(crate::theme::BONE3));
+                    ui.label(RichText::new(t.desc).small().color(crate::theme::TEXT_MUTED));
                     ui.add_space(4.0);
                     let mut row =
                         |ui: &mut egui::Ui, label: &str, key: &str, v: &mut f32, min: f32, max: f32, ch: &mut bool, rel: &mut bool| {
@@ -397,7 +395,7 @@ impl FxLab {
         egui::ScrollArea::vertical().id_salt("fx_tpls").show(ui, |ui| {
             for g in lib::GROUPS {
                 ui.add_space(4.0);
-                ui.label(RichText::new(g).small().color(ACC));
+                ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
                 for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
                     if ui
                         .add_sized([ui.available_width(), 20.0], egui::Button::new(t.label).wrap_mode(egui::TextWrapMode::Truncate))

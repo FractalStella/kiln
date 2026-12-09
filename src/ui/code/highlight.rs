@@ -190,7 +190,7 @@ pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs
                 } else if call {
                     col_fn
                 } else {
-                    theme::BONE
+                    theme::TEXT
                 },
             );
         } else {
@@ -198,7 +198,7 @@ pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs
             while i < n && !(cs[i].is_alphanumeric() || matches!(cs[i], '_' | '#' | '"' | '\'' | '@' | '$' | '/')) {
                 i += 1;
             }
-            push(&cs[s0..i].iter().collect::<String>(), theme::BONE2);
+            push(&cs[s0..i].iter().collect::<String>(), theme::TEXT_SECONDARY);
         }
     }
     job
@@ -228,8 +228,8 @@ pub fn token_colour(kind: &str) -> Option<Color32> {
         "method" | "function" | "extensionMethod" | "macro" => c[5],
         "enumMember" | "constant" => c[3],
         "parameter" => theme::TEXT_SECONDARY,
-        "property" | "field" | "event" => theme::BONE2,
-        "namespace" => theme::BONE3,
+        "property" | "field" | "event" => theme::TEXT_SECONDARY,
+        "namespace" => theme::TEXT_MUTED,
         "keyword" | "controlKeyword" => c[0],
         "string" => c[2],
         "number" => c[3],

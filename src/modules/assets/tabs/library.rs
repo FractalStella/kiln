@@ -31,12 +31,12 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(Library::new(gpu, rs))
 }
 
-use crate::theme::{CARD, CARD_HOVER, CARD_SEL, DANGER, EMBER_HI, GOLD, INK0, PANEL_BG, WELL};
+use crate::theme::{ACCENT, BACKGROUND, DANGER, DECORATION, SURFACE, SURFACE_RAISED, SURFACE_SELECTED, SURFACE_SUNKEN};
 fn accent() -> Color32 {
-    EMBER_HI
+    ACCENT
 }
 fn panel_bg() -> Color32 {
-    PANEL_BG
+    SURFACE
 }
 const MAX_LIVE: usize = 96;
 const MAX_SRC: usize = 64;
@@ -329,7 +329,7 @@ impl Library {
                 p.image(self.atlas.id, rect, Atlas::uv(s), crate::theme::NO_TINT);
             }
             None => {
-                p.rect_filled(rect, 2.0, WELL);
+                p.rect_filled(rect, 2.0, SURFACE_SUNKEN);
             }
         }
     }
@@ -613,7 +613,7 @@ impl Library {
             let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| {
                 ui.horizontal(|ui| {
                     let (dot, _) = ui.allocate_exact_size(vec2(8.0, 18.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 4.0, k.map_or(crate::theme::BONE3, insight::colour_of));
+                    ui.painter().circle_filled(dot.center(), 4.0, k.map_or(crate::theme::TEXT_MUTED, insight::colour_of));
                     if ui.selectable_label(s.filter.kind == k, label).clicked() {
                         s.filter.kind = k;
                         s.refilter();
@@ -681,7 +681,7 @@ impl Library {
                 }
                 ui.add_space(6.0);
                 ui.label(RichText::new(title).strong().size(crate::theme::text::BODY));
-                ui.label(RichText::new(format!("{shown} shown")).color(crate::theme::BONE3));
+                ui.label(RichText::new(format!("{shown} shown")).color(crate::theme::TEXT_MUTED));
                 ui.separator();
                 let cur = filter.sort;
                 egui::ComboBox::from_id_salt("lib_sort").width(110.0).selected_text(format!("Sort: {cur:?}")).show_ui(ui, |ui| {
@@ -691,7 +691,7 @@ impl Library {
                         }
                     }
                 });
-                ui.label(RichText::new("Size").color(crate::theme::BONE3));
+                ui.label(RichText::new("Size").color(crate::theme::TEXT_MUTED));
                 ui.add(crate::theme::slider(tile, 64.0..=192.0).show_value(false)).on_hover_text("Thumbnail size");
             },
             |ui| {
@@ -811,7 +811,7 @@ impl Library {
                         "Nothing matches the filter."
                     })
                     .size(crate::theme::text::BODY)
-                    .color(crate::theme::BONE2),
+                    .color(crate::theme::TEXT_SECONDARY),
                 );
             });
             return;
@@ -858,11 +858,11 @@ impl Library {
             rect,
             4.0,
             if sel {
-                CARD_SEL
+                SURFACE_SELECTED
             } else if hov {
-                CARD_HOVER
+                SURFACE_RAISED
             } else {
-                CARD
+                SURFACE
             },
         );
         let tr = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(self.tile, self.tile));
@@ -913,7 +913,7 @@ impl Library {
                 Align2::RIGHT_TOP,
                 format!("#{}", it.tags.join(" #")),
                 FontId::proportional(crate::theme::text::SMALL),
-                GOLD,
+                DECORATION,
             );
         }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
@@ -950,8 +950,8 @@ impl Library {
         let nsel = self.sel.len();
         let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else {
             ui.add_space(6.0);
-            ui.label(RichText::new("Details").size(crate::theme::text::HEADING).strong().color(crate::theme::BONE));
-            ui.label(RichText::new("Click an asset. Ctrl or Shift click picks several.").color(crate::theme::BONE3));
+            ui.label(RichText::new("Details").size(crate::theme::text::HEADING).strong().color(crate::theme::TEXT));
+            ui.label(RichText::new("Click an asset. Ctrl or Shift click picks several.").color(crate::theme::TEXT_MUTED));
             return;
         };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -1010,7 +1010,7 @@ impl Library {
             }
             if it.tex.is_some() {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Tiled").color(crate::theme::BONE3));
+                    ui.label(RichText::new("Tiled").color(crate::theme::TEXT_MUTED));
                     ui.add(crate::theme::slider(&mut self.reps, 1.0..=6.0).step_by(1.0)).on_hover_text("Repeat it to check that it tiles");
                 });
             }
@@ -1045,7 +1045,7 @@ impl Library {
                     }
                 }
                 if home.is_none() && !matches!(it.key, Key::Tex(_)) {
-                    ui.label(RichText::new("An imported file").color(crate::theme::BONE3));
+                    ui.label(RichText::new("An imported file").color(crate::theme::TEXT_MUTED));
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -1602,8 +1602,8 @@ impl Library {
 }
 
 fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
-    p.rect_filled(r, 2.0, WELL);
-    let s = Stroke::new(3.0, GOLD);
+    p.rect_filled(r, 2.0, SURFACE_SUNKEN);
+    let s = Stroke::new(3.0, DECORATION);
     let c = r.center();
     let u = r.width() / 96.0;
     match kind {
@@ -1637,7 +1637,7 @@ fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
             p.rect_stroke(b, 3.0, s, StrokeKind::Middle);
             for i in 0..3 {
                 let y = b.min.y + (16.0 + i as f32 * 12.0) * u;
-                p.line_segment([pos2(b.min.x + 8.0 * u, y), pos2(b.max.x - 8.0 * u, y)], Stroke::new(2.0, GOLD));
+                p.line_segment([pos2(b.min.x + 8.0 * u, y), pos2(b.max.x - 8.0 * u, y)], Stroke::new(2.0, DECORATION));
             }
         }
     }
@@ -1709,7 +1709,7 @@ impl Tab for Library {
             .resizable(true)
             .frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0))
             .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.details(ui, cx)));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(INK0).inner_margin(8.0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BACKGROUND).inner_margin(8.0)).show(ui, |ui| {
             let n = self.sel.len();
             if n > 0 {
                 ui.horizontal(|ui| {

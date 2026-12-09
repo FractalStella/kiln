@@ -290,7 +290,7 @@ impl BuildTab {
             ui.label(
                 egui::RichText::new("Edited by hand: changing a setting rebuilds it and loses those edits")
                     .small()
-                    .color(crate::theme::EMBER_HI),
+                    .color(crate::theme::ACCENT),
             );
         }
         let mut v = sp.v.clone();

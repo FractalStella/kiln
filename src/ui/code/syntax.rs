@@ -591,7 +591,7 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
                 while j < line.len() {
                     if line[j] == '`' {
                         if let Some(close) = line[j + 1..].iter().position(|c| *c == '`') {
-                            push(&line[k..j], theme::BONE);
+                            push(&line[k..j], theme::TEXT);
                             push(&line[j..j + close + 2], col_str);
                             j += close + 2;
                             k = j;
@@ -600,7 +600,7 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
                     }
                     j += 1;
                 }
-                push(&line[k..], theme::BONE);
+                push(&line[k..], theme::TEXT);
             }
             i = end;
         }
@@ -621,7 +621,7 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
             while i < n && matches!(cs[i], '/' | '?' | '!') {
                 i += 1;
             }
-            push(&cs[s0..i], theme::BONE3);
+            push(&cs[s0..i], theme::TEXT_MUTED);
             let name0 = i;
             while i < n && (cs[i].is_alphanumeric() || matches!(cs[i], '_' | '-' | ':' | '.')) {
                 i += 1;
@@ -644,13 +644,13 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
                     push(&cs[a0..i], col_fn);
                 } else {
                     i += 1;
-                    push(&cs[a0..i], theme::BONE3);
+                    push(&cs[a0..i], theme::TEXT_MUTED);
                 }
             }
             if i < n {
                 let g = i;
                 i += 1;
-                push(&cs[g..i], theme::BONE3);
+                push(&cs[g..i], theme::TEXT_MUTED);
             }
             continue;
         }
@@ -720,7 +720,7 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
                 i += 1;
             }
             let w: String = cs[s0..i].iter().collect();
-            push(&cs[s0..i], if syn.keywords.contains(&w.as_str()) { col_kw } else { theme::BONE2 });
+            push(&cs[s0..i], if syn.keywords.contains(&w.as_str()) { col_kw } else { theme::TEXT_SECONDARY });
         } else if c.is_alphabetic() || c == '_' || c == '@' {
             i += 1;
             while i < n && (word_char(cs[i]) || (syn.keys == ":" && cs[i] == '-')) {
@@ -741,7 +741,7 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
             } else if call {
                 col_fn
             } else {
-                theme::BONE
+                theme::TEXT
             };
             push(&cs[s0..i], colour);
         } else {
@@ -753,7 +753,7 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
             {
                 i += 1;
             }
-            push(&cs[s0..i], theme::BONE2);
+            push(&cs[s0..i], theme::TEXT_SECONDARY);
         }
     }
     job

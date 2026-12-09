@@ -508,7 +508,7 @@ impl Code {
                     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                     b.line + 1
                 ))
-                .color(theme::BONE2),
+                .color(theme::TEXT_SECONDARY),
             );
             egui::Grid::new("bp_grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
                 ui.label("Only when").on_hover_text("An expression; the program stops only when it is true");
@@ -522,7 +522,7 @@ impl Code {
                 ui.end_row();
             });
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new("Save").fill(theme::ACTION_FILL)).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                if ui.add(egui::Button::new("Save").fill(theme::ACCENT_FILL)).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
                     save = true;
                 }
                 if crate::theme::btn(ui, "Remove").clicked() {
@@ -557,7 +557,7 @@ impl Code {
             let blue = theme::GROUP_6;
             if state.is_none() || state == Some(State::Ended) {
                 if self.dbg.building.is_some() || self.dbg.want {
-                    ui.label(RichText::new("Building").color(theme::BONE3));
+                    ui.label(RichText::new("Building").color(theme::TEXT_MUTED));
                 } else if theme::tinted_icon_button(ui, "play", green, "Start debugging", "F5").clicked() {
                     act = Some("start");
                 }
@@ -568,7 +568,7 @@ impl Code {
                     }
                 });
                 theme::enabled_group(ui, running, "The program is already paused", |ui| {
-                    if theme::tinted_icon_button(ui, "pause", theme::WARN, "Pause", "F6").clicked() {
+                    if theme::tinted_icon_button(ui, "pause", theme::WARNING, "Pause", "F6").clicked() {
                         act = Some("pause");
                     }
                 });
@@ -599,7 +599,7 @@ impl Code {
                 }
             }
             if let Some(s) = self.dbg.session.as_ref().filter(|s| s.state == State::Paused && !s.reason.is_empty()) {
-                ui.label(RichText::new(&s.reason).color(theme::EMBER_HI));
+                ui.label(RichText::new(&s.reason).color(theme::ACCENT));
             }
         });
         match act {
@@ -635,7 +635,7 @@ impl Code {
         let mut remove_watch: Option<usize> = None;
         let mut eval: Option<String> = None;
         ui.columns(3, |cols| {
-            cols[0].label(RichText::new("Call stack").size(crate::theme::text::BODY).color(theme::BONE3));
+            cols[0].label(RichText::new("Call stack").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             egui::ScrollArea::vertical().id_salt("dbg_stack").show(&mut cols[0], |ui| {
                 for (i, f) in s.frames.iter().enumerate() {
                     let file = f.file.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -649,14 +649,18 @@ impl Code {
                 }
                 if s.threads.len() > 1 {
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Threads").size(crate::theme::text::SMALL).color(theme::BONE3));
+                    ui.label(RichText::new("Threads").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                     for (id, name) in s.threads.clone() {
                         let on = id == s.thread;
                         let text = if name.is_empty() { format!("Thread {id}") } else { name };
                         if ui
                             .selectable_label(
                                 on,
-                                RichText::new(text).size(crate::theme::text::BODY).color(if on { theme::EMBER_HI } else { theme::BONE2 }),
+                                RichText::new(text).size(crate::theme::text::BODY).color(if on {
+                                    theme::ACCENT
+                                } else {
+                                    theme::TEXT_SECONDARY
+                                }),
                             )
                             .clicked()
                         {
@@ -665,15 +669,15 @@ impl Code {
                     }
                 }
             });
-            cols[1].label(RichText::new("Variables").size(crate::theme::text::BODY).color(theme::BONE3));
+            cols[1].label(RichText::new("Variables").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             egui::ScrollArea::vertical().id_salt("dbg_vars").show(&mut cols[1], |ui| {
                 for (name, r) in &s.scopes {
-                    egui::CollapsingHeader::new(RichText::new(name).color(theme::BONE2)).id_salt(("dbg_scope", r)).default_open(true).show(
-                        ui,
-                        |ui| {
+                    egui::CollapsingHeader::new(RichText::new(name).color(theme::TEXT_SECONDARY))
+                        .id_salt(("dbg_scope", r))
+                        .default_open(true)
+                        .show(ui, |ui| {
                             var_tree(ui, &s.vars, *r, &mut expand, 0);
-                        },
-                    );
+                        });
                 }
             });
             for col in cols.iter_mut() {
@@ -683,7 +687,7 @@ impl Code {
             cols[2].horizontal(|ui| {
                 theme::glyph(ui.painter(), "eye", ui.cursor().left_center() + vec2(7.0, 0.0), theme::DECORATION);
                 ui.add_space(16.0);
-                ui.label(RichText::new("Watch").size(crate::theme::text::BODY).color(theme::BONE3));
+                ui.label(RichText::new("Watch").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             });
             let width = cols[2].available_width();
             let r = cols[2].add_sized(
@@ -703,7 +707,7 @@ impl Code {
                             remove_watch = Some(i);
                         }
                     });
-                    let head = RichText::new(format!("{w} = {value}")).monospace().size(crate::theme::text::BODY).color(theme::BONE);
+                    let head = RichText::new(format!("{w} = {value}")).monospace().size(crate::theme::text::BODY).color(theme::TEXT);
                     if reference > 0 {
                         egui::CollapsingHeader::new(head).id_salt(("dbg_watch_var", w)).show(ui, |ui| {
                             var_tree(ui, &s.vars, reference, &mut expand, 0);
@@ -717,7 +721,7 @@ impl Code {
                     ui.label(
                         RichText::new("Type a variable above and press Enter. It shows here with everything inside it.")
                             .size(crate::theme::text::SMALL)
-                            .color(theme::BONE3),
+                            .color(theme::TEXT_MUTED),
                     );
                 }
             });
@@ -725,7 +729,7 @@ impl Code {
             cols[2].horizontal(|ui| {
                 theme::glyph(ui.painter(), "menu", ui.cursor().left_center() + vec2(7.0, 0.0), theme::GROUP_6);
                 ui.add_space(16.0);
-                ui.label(RichText::new("Console").size(crate::theme::text::BODY).color(theme::BONE3));
+                ui.label(RichText::new("Console").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             });
             egui::ScrollArea::vertical().id_salt("dbg_console").max_height(70.0).stick_to_bottom(true).show(&mut cols[2], |ui| {
                 for e in &self.dbg.console {
@@ -772,7 +776,7 @@ impl Code {
         let root = self.root.clone().unwrap_or_default();
         let mut jump: Option<(PathBuf, usize)> = None;
         let mut remove: Option<(PathBuf, u32)> = None;
-        ui.label(RichText::new("Breakpoints").size(crate::theme::text::BODY).color(theme::BONE3));
+        ui.label(RichText::new("Breakpoints").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
         let mut all: Vec<(PathBuf, Breakpoint)> =
             self.dbg.bps.iter().flat_map(|(p, l)| l.iter().map(move |b| (p.clone(), b.clone()))).collect();
         all.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.line.cmp(&b.1.line)));
@@ -808,7 +812,7 @@ impl Code {
 fn var_tree(ui: &mut egui::Ui, vars: &HashMap<i64, Vec<Var>>, reference: i64, expand: &mut Vec<i64>, depth: usize) {
     let Some(list) = vars.get(&reference) else {
         expand.push(reference);
-        ui.label(RichText::new("...").color(theme::BONE3));
+        ui.label(RichText::new("...").color(theme::TEXT_MUTED));
         return;
     };
     for v in list {

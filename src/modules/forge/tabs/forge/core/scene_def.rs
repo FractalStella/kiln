@@ -72,7 +72,7 @@ fn stage_ui(ui: &mut egui::Ui, stage: &mut Value, banks: &[String]) {
             }
         }
     });
-    ui.label(RichText::new("Sounds on a timeline").color(theme::BONE2).size(crate::theme::text::BODY));
+    ui.label(RichText::new("Sounds on a timeline").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
     let sounds = array(stage, "sfx");
     let mut gone = None;
     for (i, sound) in sounds.iter_mut().enumerate() {
@@ -109,7 +109,7 @@ impl SceneDefs {
         });
         let file = self.project.join(self.path.trim().trim_start_matches("res://"));
         if !self.path.trim().ends_with(".json") {
-            ui.label(RichText::new("Type the path of a .json scene file, or a new one").color(theme::BONE3));
+            ui.label(RichText::new("Type the path of a .json scene file, or a new one").color(theme::TEXT_MUTED));
             return;
         }
         if self.loaded != self.path && !self.dirty {
@@ -152,7 +152,9 @@ impl SceneDefs {
             egui::CollapsingHeader::new(format!("Bank {bank}")).id_salt(("bank", bank)).show(ui, |ui| {
                 let tiers = array(&mut self.document["voice_banks"], bank);
                 for (i, tier) in tiers.iter_mut().enumerate() {
-                    ui.label(RichText::new(format!("Level {i}: one file per line")).size(crate::theme::text::BODY).color(theme::BONE3));
+                    ui.label(
+                        RichText::new(format!("Level {i}: one file per line")).size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
+                    );
                     let mut text = text_of(tier);
                     if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(2).desired_width(360.0)).changed() {
                         *tier = Value::Array(lines_of(&text));

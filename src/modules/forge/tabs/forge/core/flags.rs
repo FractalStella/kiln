@@ -319,7 +319,7 @@ pub(super) fn ui(
     if !probs.is_empty() {
         theme::section(ui, &format!("{} problem{}", probs.len(), if probs.len() == 1 { "" } else { "s" }));
         for p in probs {
-            ui.label(RichText::new(p).size(crate::theme::text::BODY).color(crate::theme::WARN));
+            ui.label(RichText::new(p).size(crate::theme::text::BODY).color(crate::theme::WARNING));
         }
     }
     theme::row(ui, |ui| {
@@ -338,9 +338,9 @@ pub(super) fn ui(
                 theme::row(ui, |ui| {
                     ui.add_sized(
                         [200.0, theme::ROW_H],
-                        egui::Label::new(RichText::new(place).size(crate::theme::text::SMALL).color(theme::BONE3)).truncate(),
+                        egui::Label::new(RichText::new(place).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED)).truncate(),
                     );
-                    ui.label(RichText::new(t.replace('\n', " ")).size(crate::theme::text::BODY).color(theme::BONE));
+                    ui.label(RichText::new(t.replace('\n', " ")).size(crate::theme::text::BODY).color(theme::TEXT));
                 });
             }
         });
@@ -351,16 +351,16 @@ pub(super) fn ui(
             theme::row(ui, |ui| {
                 ui.add_sized(
                     [170.0, theme::ROW_H],
-                    egui::Label::new(RichText::new(&r.name).size(crate::theme::text::BODY).color(theme::BONE)).truncate(),
+                    egui::Label::new(RichText::new(&r.name).size(crate::theme::text::BODY).color(theme::TEXT)).truncate(),
                 );
                 ui.add_sized(
                     [56.0, theme::ROW_H],
-                    egui::Label::new(RichText::new(r.kind).size(crate::theme::text::SMALL).color(theme::BONE3)),
+                    egui::Label::new(RichText::new(r.kind).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED)),
                 );
                 ui.label(
                     RichText::new(format!("set in {}   read in {}", r.sets.len(), r.reads.len()))
                         .size(crate::theme::text::BODY)
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                 )
                 .on_hover_text(format!("Set: {}\nRead: {}", r.sets.join(", "), r.reads.join(", ")));
             });

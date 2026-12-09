@@ -237,12 +237,12 @@ fn audio_prefs_path() -> Option<std::path::PathBuf> {
 }
 
 use crate::modules::audio::tabs::studio::kit;
-use crate::theme::{DANGER, EMBER_HI, GOLD, MOSS, PANEL_BG, TEAL, WELL};
+use crate::theme::{ACCENT, DANGER, DECORATION, INFO, SUCCESS, SURFACE, SURFACE_SUNKEN};
 fn accent() -> Color32 {
-    EMBER_HI
+    ACCENT
 }
 fn panel_bg() -> Color32 {
-    PANEL_BG
+    SURFACE
 }
 
 impl Music {
@@ -1019,11 +1019,11 @@ impl Music {
                     rc.center(),
                     4.5,
                     if ok {
-                        MOSS
+                        SUCCESS
                     } else if starting {
-                        crate::theme::WARN
+                        crate::theme::WARNING
                     } else {
-                        crate::theme::BONE3
+                        crate::theme::TEXT_MUTED
                     },
                 );
                 r.on_hover_text(note);
@@ -1678,7 +1678,7 @@ impl Music {
                     ui.separator(); ui.label(egui::RichText::new("Envelope").strong()); let p = &mut inst.p;
                     let (rc, _) = ui.allocate_exact_size(vec2(ui.available_width().min(320.0), 90.0), Sense::hover()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg());
                     let tot = p.a + p.d + 0.35 + p.r; let sx = (rc.width() - 10.0) / tot.max(0.01); let (x0, yb, yt) = (rc.min.x + 5.0, rc.max.y - 8.0, rc.min.y + 8.0); let ys = yt + (1.0 - p.s) * (yb - yt);
-                    pa.add(egui::Shape::line(vec![pos2(x0, yb), pos2(x0 + p.a * sx, yt), pos2(x0 + (p.a + p.d) * sx, ys), pos2(x0 + (p.a + p.d + 0.35) * sx, ys), pos2(x0 + tot * sx, yb)], egui::Stroke::new(2.0, GOLD)));
+                    pa.add(egui::Shape::line(vec![pos2(x0, yb), pos2(x0 + p.a * sx, yt), pos2(x0 + (p.a + p.d) * sx, ys), pos2(x0 + (p.a + p.d + 0.35) * sx, ys), pos2(x0 + tot * sx, yb)], egui::Stroke::new(2.0, DECORATION)));
                     slider_row(ui, "attack", &mut p.a, 0.0..=1.5, &mut f); slider_row(ui, "decay", &mut p.d, 0.0..=1.5, &mut f); slider_row(ui, "sustain", &mut p.s, 0.0..=1.0, &mut f); slider_row(ui, "release", &mut p.r, 0.0..=2.0, &mut f);
                 }
                 let ui = &mut cols[1]; let p = &mut inst.p;
@@ -1705,11 +1705,11 @@ impl Music {
                         ui.label(egui::RichText::new("Sample").strong()); ui.label(egui::RichText::new(&p.file).small().weak());
                         if let Some(Err(e)) = wave.as_ref().map(|w| &w.1) { ui.colored_label(DANGER, format!("! {e}")); }
                         let (rc, wresp) = ui.allocate_exact_size(vec2(ui.available_width().min(340.0), 90.0), Sense::click_and_drag()); let pa = ui.painter_at(rc); pa.rect_filled(rc, 2.0, panel_bg());
-                        if let Some(cols) = &wave_cols { for (x, (mn, mx)) in cols.iter().enumerate() { let px = rc.min.x + x as f32 / cols.len() as f32 * rc.width(); pa.rect_filled(Rect::from_min_max(pos2(px, rc.center().y - mx * 42.0), pos2(px + (rc.width() / cols.len() as f32).max(1.0), rc.center().y - mn * 42.0 + 1.0)), 0.0, TEAL); }
-                            if p.looping && dur > 0.0 { pa.rect_filled(Rect::from_min_max(pos2(rc.min.x + p.loop_start / dur * rc.width(), rc.min.y), pos2(rc.min.x + p.loop_end / dur * rc.width(), rc.max.y)), 0.0, MOSS.gamma_multiply(0.25)); } }
+                        if let Some(cols) = &wave_cols { for (x, (mn, mx)) in cols.iter().enumerate() { let px = rc.min.x + x as f32 / cols.len() as f32 * rc.width(); pa.rect_filled(Rect::from_min_max(pos2(px, rc.center().y - mx * 42.0), pos2(px + (rc.width() / cols.len() as f32).max(1.0), rc.center().y - mn * 42.0 + 1.0)), 0.0, INFO); }
+                            if p.looping && dur > 0.0 { pa.rect_filled(Rect::from_min_max(pos2(rc.min.x + p.loop_start / dur * rc.width(), rc.min.y), pos2(rc.min.x + p.loop_end / dur * rc.width(), rc.max.y)), 0.0, SUCCESS.gamma_multiply(0.25)); } }
                         if p.looping && dur > 0.0 {
                             let (sx, ex) = (rc.min.x + p.loop_start / dur * rc.width(), rc.min.x + p.loop_end.max(p.loop_start) / dur * rc.width()); let hid = ui.scope_id().with("loop_handle");
-                            for x in [sx, ex] { pa.line_segment([pos2(x, rc.min.y), pos2(x, rc.max.y)], egui::Stroke::new(2.0, MOSS)); }
+                            for x in [sx, ex] { pa.line_segment([pos2(x, rc.min.y), pos2(x, rc.max.y)], egui::Stroke::new(2.0, SUCCESS)); }
                             if wresp.drag_started() { if let Some(pt) = wresp.interact_pointer_pos() { ui.data_mut(|d| d.insert_temp(hid, (pt.x - sx).abs() <= (pt.x - ex).abs())); } }
                             if wresp.dragged() { if let (Some(pt), Some(is_start)) = (wresp.interact_pointer_pos(), ui.data(|d| d.get_temp::<bool>(hid))) { let t = ((pt.x - rc.min.x) / rc.width()).clamp(0.0, 1.0) * dur; if is_start { p.loop_start = t.min((p.loop_end - 0.001).max(0.0)); } else { p.loop_end = t.max(p.loop_start + 0.001).min(dur); } } }
                             if wresp.drag_stopped() { f.commit = true; }

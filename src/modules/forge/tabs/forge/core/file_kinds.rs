@@ -100,8 +100,11 @@ pub fn hover_preview(ui: &mut egui::Ui, path: &Path) {
         return;
     }
     if let Some(text) = head(ui.ctx(), path, 16).filter(|t| !t.trim().is_empty()) {
-        egui::Frame::NONE.fill(theme::INK0).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-            ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(crate::theme::text::SMALL).color(theme::BONE2)).extend());
+        egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY))
+                    .extend(),
+            );
         });
     }
 }

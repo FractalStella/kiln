@@ -1,7 +1,6 @@
 use super::{
     anim::Graph,
     lab::{AnimDraw, FMT, Lab, LabTex},
-    ui::ACCENT,
 };
 use crate::gfx::gfx3d::camera::Cam;
 use eframe::{
@@ -231,7 +230,7 @@ impl CubePreview {
         }
         g.queue.submit([enc.finish()]);
         ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
-        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, crate::theme::ACCENT), egui::StrokeKind::Outside);
         resp
     }
     pub fn column(

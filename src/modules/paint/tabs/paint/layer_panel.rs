@@ -70,7 +70,7 @@ impl Paint {
                     ui.horizontal(|ui| {
                         changed |= ui.checkbox(&mut l.shown, "").on_hover_text("Shown").changed();
                         if l.clipped {
-                            ui.label(RichText::new("↳").color(crate::theme::BONE3));
+                            ui.label(RichText::new("↳").color(crate::theme::TEXT_MUTED));
                         }
                         if k == active {
                             ui.add(

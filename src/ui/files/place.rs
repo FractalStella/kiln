@@ -247,10 +247,10 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
         let game = ask.game;
         ui.heading(if game { "Export" } else { "Save into project" });
         let what = if ask.title.is_empty() { format!("Into {project}") } else { format!("{} · {project}", ask.title) };
-        ui.add(egui::Label::new(RichText::new(what).color(theme::BONE2)).wrap());
+        ui.add(egui::Label::new(RichText::new(what).color(theme::TEXT_SECONDARY)).wrap());
         ui.add_space(8.0);
         if !ask.folder_only {
-            ui.label(RichText::new("Name").small().color(theme::BONE3));
+            ui.label(RichText::new("Name").small().color(theme::TEXT_MUTED));
             let name =
                 ui.add(egui::TextEdit::singleline(&mut form.name).id(egui::Id::unique("kiln_save_name")).desired_width(f32::INFINITY));
             if form.focus {
@@ -259,7 +259,7 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
             ui.add_space(6.0);
         }
         form.focus = false;
-        ui.label(RichText::new("Folder in the project").small().color(theme::BONE3));
+        ui.label(RichText::new("Folder in the project").small().color(theme::TEXT_MUTED));
         ui.add(
             egui::TextEdit::singleline(&mut form.folder)
                 .id(egui::Id::unique("kiln_save_folder"))
@@ -274,13 +274,13 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
                 }
             }
         });
-        ui.label(RichText::new("Set where each kind of file goes in Project settings, under Folders.").small().color(theme::BONE3));
+        ui.label(RichText::new("Set where each kind of file goes in Project settings, under Folders.").small().color(theme::TEXT_MUTED));
         ui.add_space(8.0);
         let made = target(&ask, &form.folder, &form.name);
         let (exists, full) = match &made {
             Ok(path) => (!ask.folder_only && path.exists(), Some(path.clone())),
             Err(why) => {
-                ui.add(egui::Label::new(RichText::new(format!("{why:#}")).color(theme::WARN)).wrap());
+                ui.add(egui::Label::new(RichText::new(format!("{why:#}")).color(theme::WARNING)).wrap());
                 (false, None)
             }
         };
@@ -288,16 +288,18 @@ pub fn window_for(ctx: &egui::Context, here: impl Fn(&str) -> bool) {
             let shown = relative(&ask.project, path).unwrap_or_default();
             ui.add(
                 egui::Label::new(
-                    RichText::new(format!("{project}/{shown}")).monospace().size(crate::theme::text::BODY).color(theme::EMBER_HI),
+                    RichText::new(format!("{project}/{shown}")).monospace().size(crate::theme::text::BODY).color(theme::ACCENT),
                 )
                 .wrap(),
             );
             if exists {
-                ui.add(egui::Label::new(RichText::new("A file with this name is already there.").color(theme::WARN)).wrap());
+                ui.add(egui::Label::new(RichText::new("A file with this name is already there.").color(theme::WARNING)).wrap());
             } else if ask.folder_only && std::fs::read_dir(path).is_ok_and(|mut d| d.next().is_some()) {
                 ui.add(
-                    egui::Label::new(RichText::new("This folder has files. Any with the same names are replaced.").color(theme::BONE3))
-                        .wrap(),
+                    egui::Label::new(
+                        RichText::new("This folder has files. Any with the same names are replaced.").color(theme::TEXT_MUTED),
+                    )
+                    .wrap(),
                 );
             }
         }

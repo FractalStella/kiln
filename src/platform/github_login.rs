@@ -178,13 +178,13 @@ pub fn window(ctx: &egui::Context) {
         ui.set_width(460.0f32.min(ctx.content_rect().width() - 60.0));
         ui.heading("Sign in to GitHub");
         if !state.why.is_empty() {
-            ui.add(egui::Label::new(RichText::new(&state.why).small().color(theme::BONE3)).wrap());
+            ui.add(egui::Label::new(RichText::new(&state.why).small().color(theme::TEXT_MUTED)).wrap());
         }
         ui.add_space(8.0);
         let busy = state.checking.is_some() || state.starting.is_some();
         if let Some((d, _)) = &state.device {
             ui.label("Type this code on the GitHub page that opened (it is already copied):");
-            ui.label(RichText::new(&d.user_code).monospace().size(crate::theme::text::TITLE).color(theme::EMBER_HI));
+            ui.label(RichText::new(&d.user_code).monospace().size(crate::theme::text::TITLE).color(theme::ACCENT));
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label("Waiting for GitHub…");
@@ -271,7 +271,7 @@ pub fn window(ctx: &egui::Context) {
             });
         }
         if !state.problem.is_empty() {
-            ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARN)).wrap());
+            ui.add(egui::Label::new(RichText::new(&state.problem).color(theme::WARNING)).wrap());
         }
         ui.add_space(6.0);
         if crate::theme::btn(ui, "Cancel").clicked() {

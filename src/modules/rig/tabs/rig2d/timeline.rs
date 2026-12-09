@@ -28,7 +28,7 @@ pub(super) fn clip_list(ui: &mut egui::Ui, anims: &[(u32, String)], cur: Option<
         let slot = y.map(|y| rects.iter().filter(|r| y > r.center().y).count());
         if let (Some(slot), Some(first), Some(last)) = (slot, rects.first(), rects.last()) {
             let yy = if slot == 0 { first.min.y } else { rects[slot - 1].max.y };
-            ui.painter().line_segment([pos2(first.min.x, yy), pos2(last.max.x, yy)], Stroke::new(2.0, theme::EMBER_HI));
+            ui.painter().line_segment([pos2(first.min.x, yy), pos2(last.max.x, yy)], Stroke::new(2.0, theme::ACCENT));
         }
         if !down {
             if let Some(slot) = slot {
@@ -296,7 +296,7 @@ impl Rig2d {
     }
     pub(super) fn keys_menu(&mut self, ui: &mut egui::Ui) {
         let n = self.x.ksel.len();
-        ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::BONE3));
+        ui.label(egui::RichText::new(crate::pl(format!("{n} key(s) selected"))).small().color(theme::TEXT_MUTED));
         if ui
             .button("Select all  (Ctrl+A)")
             .on_hover_text(
@@ -461,7 +461,7 @@ impl Rig2d {
             if theme::tool_button(ui, if self.playing { "stop" } else { "play" }, self.playing, if self.playing { "Stop" } else { "Play" }, "Space", "Play the current animation from the playhead").clicked() { self.toggle_play(); }
             let len = self.cur_anim().map_or(0.0, |a| a.length);
             let setup = self.mode == Mode::Setup;
-            if setup { ui.label(egui::RichText::new("SETUP · locked").strong().color(theme::EMBER_HI)).on_hover_text("Setup edits the rest pose; the playhead does not move. Tab or Play switches to Animate"); }
+            if setup { ui.label(egui::RichText::new("SETUP · locked").strong().color(theme::ACCENT)).on_hover_text("Setup edits the rest pose; the playhead does not move. Tab or Play switches to Animate"); }
             else if ui.add(crate::theme::drag_value(&mut self.t).speed(0.01).range(0.0..=len.max(0.0)).suffix(" s").fixed_decimals(2)).on_hover_text("Playhead time").changed() { self.dirty = true; self.refresh_pose(); }
             if let Some(aid) = self.anim { let (mut changed, mut done) = (false, false);
                 if let Some(a) = self.doc.as_mut().and_then(|d| d.anims.iter_mut().find(|a| a.id == aid)) {
@@ -501,7 +501,7 @@ impl Rig2d {
                         .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                         .show(ui.ctx(), |ui| {
                             ui.label(format!("Delete the animation clip '{name}' and all its keys?"));
-                            ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::BONE3));
+                            ui.label(egui::RichText::new("Ctrl+Z brings it back.").small().color(theme::TEXT_MUTED));
                             ui.horizontal(|ui| {
                                 if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
                                     act = Some(true);
@@ -602,7 +602,7 @@ impl Rig2d {
         }));
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, theme::INK1);
+        painter.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
         resp.context_menu(|ui| self.keys_menu(ui));
         let lw = if has_fx {
             190.0
@@ -698,13 +698,13 @@ impl Rig2d {
             if x > rect.max.x {
                 break;
             }
-            kp.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::LINE));
+            kp.line_segment([pos2(x, rect.min.y + ruler - 5.0), pos2(x, rect.max.y)], Stroke::new(1.0, theme::BORDER));
             kp.text(
                 pos2(x + 3.0, rect.min.y + 9.0),
                 egui::Align2::LEFT_CENTER,
                 if step >= 1.0 { format!("{t:.0}s") } else { format!("{t:.2}") },
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
             t += step;
         }
@@ -714,7 +714,7 @@ impl Rig2d {
                 if x > rect.max.x {
                     break;
                 }
-                kp.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::BONE3));
+                kp.line_segment([pos2(x, rect.min.y + ruler - 2.0), pos2(x, rect.min.y + ruler)], Stroke::new(1.0, theme::TEXT_MUTED));
             }
         }
         painter.rect_filled(Rect::from_min_max(pos2(t2x(a.length), rect.min.y), rect.max), 0.0, theme::a(theme::BACKGROUND, 90));
@@ -730,8 +730,8 @@ impl Rig2d {
                 let p = pos2(t2x(t as f32 / 1e4), y + row_h / 2.0);
                 let on = ks.iter().filter(|k| sel_set.contains(k)).count();
                 let full = (master && frames.contains(&t)) || (!ks.is_empty() && on == ks.len());
-                let col = if full { theme::EMBER_HI } else { theme::BONE2 };
-                let st = if !full && on > 0 { Stroke::new(1.5, theme::EMBER_HI) } else { Stroke::new(1.0, theme::BACKGROUND) };
+                let col = if full { theme::ACCENT } else { theme::TEXT_SECONDARY };
+                let st = if !full && on > 0 { Stroke::new(1.5, theme::ACCENT) } else { Stroke::new(1.0, theme::BACKGROUND) };
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -6.0), p + vec2(6.0, 0.0), p + vec2(0.0, 6.0), p + vec2(-6.0, 0.0)],
                     col,
@@ -742,14 +742,18 @@ impl Rig2d {
         };
         {
             let y = rect.min.y + ruler;
-            painter.rect_filled(Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)), 0.0, theme::INK3);
-            painter.line_segment([pos2(rect.min.x, y + row_h), pos2(t2x(a.length), y + row_h)], Stroke::new(1.0, theme::LINE));
+            painter.rect_filled(
+                Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)),
+                0.0,
+                theme::SURFACE_RAISED,
+            );
+            painter.line_segment([pos2(rect.min.x, y + row_h), pos2(t2x(a.length), y + row_h)], Stroke::new(1.0, theme::BORDER));
             painter.text(
                 pos2(rect.min.x + 6.0, y + row_h / 2.0),
                 egui::Align2::LEFT_CENTER,
                 "All keys",
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::EMBER_HI,
+                theme::ACCENT,
             );
             draw_grp(y, key_groups(select_all(&a, &all_targets(&a)), &extra_times(&a)), true, &mut grp_px);
         }
@@ -762,11 +766,11 @@ impl Rig2d {
                 Rect::from_min_size(pos2(rect.min.x, y), vec2(t2x(a.length) - rect.min.x, row_h)),
                 0.0,
                 if row.head {
-                    theme::INK3
+                    theme::SURFACE_RAISED
                 } else if r % 2 == 1 {
-                    theme::INK1
+                    theme::SURFACE_SUNKEN
                 } else {
-                    theme::INK2
+                    theme::SURFACE
                 },
             );
             let fold = row.label.chars().next().filter(|c| *c == '\u{2}' || *c == '\u{3}');
@@ -775,7 +779,7 @@ impl Rig2d {
                     &painter,
                     if c == '\u{2}' { "down" } else { "right" },
                     pos2(rect.min.x + 12.0, y + row_h / 2.0),
-                    theme::EMBER_HI,
+                    theme::ACCENT,
                 );
             }
             painter.text(
@@ -783,7 +787,7 @@ impl Rig2d {
                 egui::Align2::LEFT_CENTER,
                 row.label.trim_start_matches(['\u{2}', '\u{3}']),
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                if row.head { theme::EMBER_HI } else { theme::BONE2 },
+                if row.head { theme::ACCENT } else { theme::TEXT_SECONDARY },
             );
             if row.target == Target::Node(usize::MAX) {
                 if r >= nreal && r < nreal + xr.len() {
@@ -805,18 +809,18 @@ impl Rig2d {
                 let ks = KSel { target: row.target, ch: row.ch, t: tq(t) };
                 let on = sel_set.contains(&ks);
                 let col = if on {
-                    theme::EMBER_HI
+                    theme::ACCENT
                 } else if ffd {
                     theme::GROUP_8
                 } else if e == Ease::Bezier {
-                    theme::MOSS
+                    theme::SUCCESS
                 } else {
-                    theme::EMBER_HI
+                    theme::ACCENT
                 };
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
                     col,
-                    Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND }),
+                    Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND }),
                 ));
                 keys_px.push((p, ks));
             };
@@ -835,28 +839,28 @@ impl Rig2d {
         }
         let px = t2x(self.t);
         if self.mode == Mode::Setup {
-            painter.rect_filled(rect, 0.0, theme::EMBER_HI.gamma_multiply(0.08));
-            kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.0, theme::BONE3.gamma_multiply(0.5)));
+            painter.rect_filled(rect, 0.0, theme::ACCENT.gamma_multiply(0.08));
+            kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.0, theme::TEXT_MUTED.gamma_multiply(0.5)));
             painter.text(
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "SETUP  ·  rest pose  ·  timeline locked  ·  Tab = Animate",
                 egui::FontId::proportional(crate::theme::text::BODY),
-                theme::EMBER_HI,
+                theme::ACCENT,
             );
             if resp.clicked() || resp.drag_started() {
                 self.playhead_locked();
             }
             return;
         }
-        kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::EMBER));
+        kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.5, theme::ACCENT));
         if (self.x.tzoom - 1.0).abs() > 1e-3 {
             painter.text(
                 rect.right_bottom() + vec2(-8.0, -lane_h - 6.0),
                 egui::Align2::RIGHT_BOTTOM,
                 format!("zoom {:.0}%", self.x.tzoom * 100.0),
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
         }
         let shift = ui.input(|i| i.modifiers.shift || i.modifiers.command);
@@ -965,7 +969,7 @@ impl Rig2d {
                             Rect::from_two_pos(from, p),
                             0.0,
                             theme::a(theme::ACCENT, 28),
-                            Stroke::new(1.0, theme::EMBER_HI),
+                            Stroke::new(1.0, theme::ACCENT),
                             egui::StrokeKind::Inside,
                         );
                     }
@@ -1067,7 +1071,7 @@ impl Rig2d {
                 egui::Align2::RIGHT_CENTER,
                 "scroll for more rows",
                 egui::FontId::proportional(crate::theme::text::SMALL),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
         }
         let lane = Rect::from_min_max(pos2(rect.min.x, rect.max.y - lane_h), rect.max);

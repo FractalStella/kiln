@@ -109,7 +109,7 @@ fn split_rows(ui: &mut egui::Ui, patch: &str) {
         let changed = old != new;
         ui.horizontal(|ui| {
             for (text, colour) in [(old, crate::theme::DANGER), (new, crate::theme::SUCCESS)] {
-                let colour = if changed { colour } else { crate::theme::BONE3 };
+                let colour = if changed { colour } else { crate::theme::TEXT_MUTED };
                 ui.allocate_ui_with_layout(egui::vec2(half, 14.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_width(half);
                     let line = RichText::new(text.unwrap_or_default()).monospace().size(crate::theme::text::SMALL).color(colour);
@@ -125,7 +125,7 @@ fn badge(c: Option<char>) -> RichText {
         Some(x) => RichText::new(x.to_string()).monospace().color(match x {
             'A' => crate::theme::SUCCESS,
             'D' => crate::theme::DANGER,
-            _ => crate::theme::WARN,
+            _ => crate::theme::WARNING,
         }),
         None => RichText::new(" ").monospace(),
     }
@@ -200,7 +200,7 @@ impl GitTools {
             ui.set_width(420.0);
             ui.heading(title);
             ui.label(warning);
-            ui.label(RichText::new("This cannot be undone.").color(theme::BONE2));
+            ui.label(RichText::new("This cannot be undone.").color(theme::TEXT_SECONDARY));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if crate::theme::btn_any(ui, RichText::new(button).color(theme::DANGER)).clicked() {
@@ -341,7 +341,7 @@ impl GitTools {
                         (TTab::Setup, "Setup", "Editor, .gitignore, licence, steamcmd"),
                     ],
                 );
-                ui.label(RichText::new(format!("on {branch}")).color(theme::BONE3));
+                ui.label(RichText::new(format!("on {branch}")).color(theme::TEXT_MUTED));
             });
             ui.add_space(6.0);
             match self.tab {
@@ -383,7 +383,7 @@ impl GitTools {
                     if let Some((f, staged, d)) = &self.diff {
                         ui.label(
                             RichText::new(format!("{f} ({})", if *staged { "staged" } else { "unstaged" }))
-                                .color(theme::BONE2)
+                                .color(theme::TEXT_SECONDARY)
                                 .size(crate::theme::text::BODY),
                         );
                         crate::forge_ui::toggle(ui, &mut self.split_view, "Side by side", "Old text on the left, new on the right");
@@ -398,7 +398,7 @@ impl GitTools {
                                 } else if l.starts_with('-') {
                                     crate::theme::DANGER
                                 } else {
-                                    theme::BONE3
+                                    theme::TEXT_MUTED
                                 };
                                 ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(c));
                             }
@@ -447,9 +447,9 @@ impl GitTools {
                     for (b, cur) in self.snap.branches.clone() {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(if cur { format!("● {b}") } else { format!("  {b}") }).color(if cur {
-                                theme::EMBER_HI
+                                theme::ACCENT
                             } else {
-                                theme::BONE
+                                theme::TEXT
                             }));
                             if !cur {
                                 if crate::theme::small(ui, "Switch").clicked() {
@@ -526,7 +526,7 @@ impl GitTools {
                 }
                 TTab::Merge => {
                     if self.snap.merging {
-                        ui.label(RichText::new("A merge is in progress").color(theme::EMBER_HI));
+                        ui.label(RichText::new("A merge is in progress").color(theme::ACCENT));
                     }
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_salt("gt_merge")
@@ -571,7 +571,7 @@ impl GitTools {
                         ui.label(
                             RichText::new(format!("{f}: remove the <<<<<<< ======= >>>>>>> lines you do not want"))
                                 .size(crate::theme::text::BODY)
-                                .color(theme::BONE2),
+                                .color(theme::TEXT_SECONDARY),
                         );
                         egui::ScrollArea::vertical().id_salt("gt_conf").max_height(200.0).show(ui, |ui| {
                             ui.add(egui::TextEdit::multiline(t).code_editor().desired_width(f32::INFINITY).desired_rows(10));
@@ -614,7 +614,7 @@ impl GitTools {
                     }
                     ui.label(
                         RichText::new("Oldest first. Only rewrite commits you have not pushed.")
-                            .color(theme::BONE2)
+                            .color(theme::TEXT_SECONDARY)
                             .size(crate::theme::text::BODY),
                     );
                     let count = self.steps.len();
@@ -641,7 +641,7 @@ impl GitTools {
                                 {
                                     moved = Some((i, i + 1));
                                 }
-                                ui.label(RichText::new(&step.id[..7]).monospace().size(crate::theme::text::SMALL).color(theme::BONE3));
+                                ui.label(RichText::new(&step.id[..7]).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                                 if step.action == history::Action::Rename {
                                     ui.add(egui::TextEdit::singleline(&mut step.message).desired_width(f32::INFINITY));
                                 } else {
@@ -670,7 +670,7 @@ impl GitTools {
                         } else {
                             format!("Signed in as {}", cfg.login)
                         })
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                     );
                     ui.horizontal(|ui| {
                         ui.add(egui::TextEdit::singleline(&mut cfg.oauth_client).hint_text("OAuth app client id").desired_width(220.0));
@@ -686,14 +686,14 @@ impl GitTools {
                         }
                     });
                     if !self.dev_state.is_empty() {
-                        ui.label(RichText::new(&self.dev_state).size(crate::theme::text::BODY).color(theme::BONE));
+                        ui.label(RichText::new(&self.dev_state).size(crate::theme::text::BODY).color(theme::TEXT));
                     }
                     ui.separator();
                     let Some(slug) = slug.map(String::from) else {
                         ui.label("This project has no GitHub remote yet: use Publish first.");
                         return;
                     };
-                    ui.label(RichText::new(&slug).monospace().color(theme::BONE3));
+                    ui.label(RichText::new(&slug).monospace().color(theme::TEXT_MUTED));
                     ui.add(egui::TextEdit::singleline(&mut self.issue_title).hint_text("Title").desired_width(f32::INFINITY));
                     ui.add(
                         egui::TextEdit::multiline(&mut self.issue_body).hint_text("Details").desired_rows(3).desired_width(f32::INFINITY),
@@ -807,7 +807,7 @@ impl GitTools {
                         }
                         ui.label(
                             RichText::new("SSH remotes use your ssh-agent or ~/.ssh keys")
-                                .color(theme::BONE3)
+                                .color(theme::TEXT_MUTED)
                                 .size(crate::theme::text::BODY),
                         );
                     });
@@ -818,7 +818,7 @@ impl GitTools {
                 ui.label(RichText::new(&self.out).size(crate::theme::text::BODY).color(if self.out.starts_with('▲') {
                     crate::theme::DANGER
                 } else {
-                    theme::BONE
+                    theme::TEXT
                 }));
             }
         });

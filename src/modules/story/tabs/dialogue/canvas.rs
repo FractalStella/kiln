@@ -6,13 +6,6 @@ use std::collections::HashMap;
 pub const HDR: f32 = 24.0;
 pub const ROW: f32 = 22.0;
 pub const PAD: f32 = 6.0;
-const BG: Color32 = crate::theme::SURFACE_SUNKEN;
-const NODE_BG: Color32 = crate::theme::SURFACE_RAISED;
-const NODE_LINE: Color32 = crate::theme::BORDER;
-const BONE: Color32 = crate::theme::TEXT;
-const DIM: Color32 = crate::theme::TEXT_MUTED;
-const MOSS: Color32 = crate::theme::GROUP_4;
-const EMBER: Color32 = crate::theme::ACCENT;
 
 pub fn node_w(ty: Ty) -> f32 {
     match ty {
@@ -63,7 +56,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width().max(300.0), 40.0), Sense::click());
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::INK3);
+        p.rect_filled(r, 6.0, crate::theme::SURFACE_RAISED);
     }
     let tile = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(30.0, 30.0));
     p.rect_filled(tile, 6.0, rgb(t.color()));
@@ -74,7 +67,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
         Align2::LEFT_CENTER,
         t.label(),
         FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-        crate::theme::BONE,
+        crate::theme::TEXT,
         r.right() - tile.right() - 14.0,
         false,
     );
@@ -84,7 +77,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
         Align2::LEFT_CENTER,
         t.desc(),
         FontId::proportional(crate::theme::text::SMALL),
-        crate::theme::BONE3,
+        crate::theme::TEXT_MUTED,
         r.right() - tile.right() - 14.0,
         false,
     );
@@ -489,7 +482,7 @@ impl DialogueTab {
     pub(super) fn canvas(&mut self, ui: &mut egui::Ui, images: &mut Images) {
         let (resp, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, BG);
+        painter.rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
         self.cv.size = rect.size();
         #[cfg(test)]
         ui.data_mut(|d| d.insert_temp(egui::Id::unique("story_canvas_for_tests"), rect));
@@ -855,7 +848,7 @@ impl DialogueTab {
                 Align2::LEFT_TOP,
                 &group.name,
                 FontId::new((14.0 * z).max(8.0), crate::theme::semibold()),
-                EMBER,
+                crate::theme::ACCENT,
             );
         }
         let mut wires = 0;
@@ -874,12 +867,15 @@ impl DialogueTab {
                     continue;
                 }
                 let hot = n.id == self.sel || g.nodes[ti].id == self.sel;
-                let stroke = Stroke::new((if hot { 3.0 } else { 2.2 }) * z.max(0.6), if hot { MOSS } else { crate::theme::TEXT_SECONDARY });
+                let stroke = Stroke::new(
+                    (if hot { 3.0 } else { 2.2 }) * z.max(0.6),
+                    if hot { crate::theme::GROUP_4 } else { crate::theme::TEXT_SECONDARY },
+                );
                 let joints = curves.len().saturating_sub(1);
                 for (stretch, pts) in curves.iter().enumerate() {
                     painter.add(egui::epaint::CubicBezierShape::from_points_stroke(*pts, false, Color32::TRANSPARENT, stroke));
                     if stretch < joints {
-                        painter.circle(pts[3], 5.0 * z.max(0.7), BG, Stroke::new(2.0, stroke.color));
+                        painter.circle(pts[3], 5.0 * z.max(0.7), crate::theme::SURFACE_SUNKEN, Stroke::new(2.0, stroke.color));
                     }
                 }
                 wires += 1;
@@ -908,9 +904,9 @@ impl DialogueTab {
         self.cv.drawn = (drawn, wires);
         if let Some(playing) = self.runner.as_ref().filter(|r| self.side == 2 && r.graph == g.id).and_then(|r| g.node(&r.node)) {
             let r = Rect::from_min_size(w2s(pos2(playing.x, playing.y)), vec2(node_w(playing.ty), node_h(playing)) * z);
-            painter.rect_stroke(r.expand(6.0), 8.0, Stroke::new(3.5, EMBER), egui::StrokeKind::Outside);
+            painter.rect_stroke(r.expand(6.0), 8.0, Stroke::new(3.5, crate::theme::ACCENT), egui::StrokeKind::Outside);
             let tag = Rect::from_min_size(r.min - vec2(6.0, 30.0), vec2(86.0, 20.0));
-            painter.rect_filled(tag, 6.0, EMBER);
+            painter.rect_filled(tag, 6.0, crate::theme::ACCENT);
             painter.text(
                 tag.center(),
                 Align2::CENTER_CENTER,
@@ -922,7 +918,7 @@ impl DialogueTab {
         if let (Drag::Marquee { from }, Some(p)) = (&self.cv.drag, ptr) {
             let area = Rect::from_two_pos(w2s(*from), p);
             painter.rect_filled(area, 2.0, crate::theme::a(crate::theme::ACCENT, 24));
-            painter.rect_stroke(area, 2.0, Stroke::new(1.0, EMBER), egui::StrokeKind::Inside);
+            painter.rect_stroke(area, 2.0, Stroke::new(1.0, crate::theme::ACCENT), egui::StrokeKind::Inside);
         }
         if let Some(p) = ptr {
             if rect.contains(p) {
@@ -937,7 +933,7 @@ impl DialogueTab {
                     Self::wire_pts(w2s(port_pos(n, *port)), p, z),
                     false,
                     Color32::TRANSPARENT,
-                    Stroke::new(2.2 * z.max(0.6), EMBER),
+                    Stroke::new(2.2 * z.max(0.6), crate::theme::ACCENT),
                 ));
             }
         }
@@ -1049,92 +1045,98 @@ impl DialogueTab {
                 if let Some(look) = &self.look {
                     ui.set_style(look.clone());
                 }
-                egui::Frame::new().fill(NODE_BG).stroke(Stroke::new(2.0, MOSS)).corner_radius(6.0).show(ui, |ui| {
-                    ui.set_width(width);
-                    let (bar, grip) = ui.allocate_exact_size(vec2(width, 28.0), Sense::drag());
-                    ui.painter().rect_filled(bar, egui::CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, colour);
-                    ui.painter().text(
-                        bar.left_center() + vec2(10.0, 0.0),
-                        Align2::LEFT_CENTER,
-                        format!("{}  {}", glyph(n.ty), n.ty.label()),
-                        FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-                        crate::theme::TEXT,
-                    );
-                    let x = Rect::from_center_size(bar.right_center() - vec2(14.0, 0.0), vec2(20.0, 20.0));
-                    let shut = ui.interact(x, ui.scope_id().with("card_close"), Sense::click()).on_hover_text("Fold back (Esc)");
-                    shut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Fold the node"));
-                    ui.painter().text(
-                        x.center(),
-                        Align2::CENTER_CENTER,
-                        "–",
-                        FontId::proportional(crate::theme::text::ICON),
-                        if shut.hovered() { crate::theme::TEXT } else { crate::theme::a(crate::theme::TEXT, 190) },
-                    );
-                    if shut.clicked() {
-                        close = true;
-                    }
-                    if grip.dragged() {
-                        drag = grip.drag_delta();
-                    }
-                    if grip.hovered() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                    }
-                    egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
-                        ui.set_width(width - 20.0);
-                        egui::ScrollArea::vertical()
-                            .id_salt(("story_card_scroll", &id))
-                            .max_height(tall)
-                            .min_scrolled_height(tall)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                if matches!(n.ty, Ty::Choice | Ty::Condition | Ty::Random)
-                                    && let Some((who, line)) = asked_by(&self.d, &self.d.graphs[gi], &id)
-                                {
-                                    let name = who.map_or("(narrator)".to_string(), |c| c.name.clone());
-                                    let tint = who.and_then(|c| hex_color(&c.color)).unwrap_or(BONE);
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.label(egui::RichText::new("After").small().color(DIM));
-                                        ui.label(egui::RichText::new(name).strong().color(tint));
-                                        ui.add(
-                                            egui::Label::new(
-                                                egui::RichText::new(format!("“{}”", trunc(&line.text, 80))).small().color(BONE),
-                                            )
-                                            .wrap(),
-                                        );
-                                    });
-                                    ui.separator();
-                                }
-                                self.inspector(ui, &ui.ctx().clone());
-                                let free = (0..n.port_count()).any(|k| n.port_target(&n.port_id(k)).is_empty())
-                                    && children(&self.d.graphs[gi], &id).is_empty();
-                                if n.ty != Ty::Comment && free {
-                                    ui.separator();
-                                    ui.label(egui::RichText::new("Add under this node").small().color(DIM));
-                                    ui.horizontal_wrapped(|ui| {
-                                        for (ty, label) in [
-                                            (Ty::Choice, "+ Choices"),
-                                            (Ty::Line, "+ Line"),
-                                            (Ty::Condition, "+ If"),
-                                            (Ty::Set, "+ Set var"),
-                                            (Ty::Call, "+ Call"),
-                                        ] {
-                                            if crate::theme::btn_any(ui, label).clicked() {
-                                                child = Some(ty);
+                egui::Frame::new()
+                    .fill(crate::theme::SURFACE_RAISED)
+                    .stroke(Stroke::new(2.0, crate::theme::GROUP_4))
+                    .corner_radius(6.0)
+                    .show(ui, |ui| {
+                        ui.set_width(width);
+                        let (bar, grip) = ui.allocate_exact_size(vec2(width, 28.0), Sense::drag());
+                        ui.painter().rect_filled(bar, egui::CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, colour);
+                        ui.painter().text(
+                            bar.left_center() + vec2(10.0, 0.0),
+                            Align2::LEFT_CENTER,
+                            format!("{}  {}", glyph(n.ty), n.ty.label()),
+                            FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
+                            crate::theme::TEXT,
+                        );
+                        let x = Rect::from_center_size(bar.right_center() - vec2(14.0, 0.0), vec2(20.0, 20.0));
+                        let shut = ui.interact(x, ui.scope_id().with("card_close"), Sense::click()).on_hover_text("Fold back (Esc)");
+                        shut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Fold the node"));
+                        ui.painter().text(
+                            x.center(),
+                            Align2::CENTER_CENTER,
+                            "–",
+                            FontId::proportional(crate::theme::text::ICON),
+                            if shut.hovered() { crate::theme::TEXT } else { crate::theme::a(crate::theme::TEXT, 190) },
+                        );
+                        if shut.clicked() {
+                            close = true;
+                        }
+                        if grip.dragged() {
+                            drag = grip.drag_delta();
+                        }
+                        if grip.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                        }
+                        egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                            ui.set_width(width - 20.0);
+                            egui::ScrollArea::vertical()
+                                .id_salt(("story_card_scroll", &id))
+                                .max_height(tall)
+                                .min_scrolled_height(tall)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    if matches!(n.ty, Ty::Choice | Ty::Condition | Ty::Random)
+                                        && let Some((who, line)) = asked_by(&self.d, &self.d.graphs[gi], &id)
+                                    {
+                                        let name = who.map_or("(narrator)".to_string(), |c| c.name.clone());
+                                        let tint = who.and_then(|c| hex_color(&c.color)).unwrap_or(crate::theme::TEXT);
+                                        ui.horizontal_wrapped(|ui| {
+                                            ui.label(egui::RichText::new("After").small().color(crate::theme::TEXT_MUTED));
+                                            ui.label(egui::RichText::new(name).strong().color(tint));
+                                            ui.add(
+                                                egui::Label::new(
+                                                    egui::RichText::new(format!("“{}”", trunc(&line.text, 80)))
+                                                        .small()
+                                                        .color(crate::theme::TEXT),
+                                                )
+                                                .wrap(),
+                                            );
+                                        });
+                                        ui.separator();
+                                    }
+                                    self.inspector(ui, &ui.ctx().clone());
+                                    let free = (0..n.port_count()).any(|k| n.port_target(&n.port_id(k)).is_empty())
+                                        && children(&self.d.graphs[gi], &id).is_empty();
+                                    if n.ty != Ty::Comment && free {
+                                        ui.separator();
+                                        ui.label(egui::RichText::new("Add under this node").small().color(crate::theme::TEXT_MUTED));
+                                        ui.horizontal_wrapped(|ui| {
+                                            for (ty, label) in [
+                                                (Ty::Choice, "+ Choices"),
+                                                (Ty::Line, "+ Line"),
+                                                (Ty::Condition, "+ If"),
+                                                (Ty::Set, "+ Set var"),
+                                                (Ty::Call, "+ Call"),
+                                            ] {
+                                                if crate::theme::btn_any(ui, label).clicked() {
+                                                    child = Some(ty);
+                                                }
                                             }
-                                        }
-                                    });
-                                }
-                                if !n.parent.is_empty()
-                                    && ui
-                                        .button("Detach from the node above")
-                                        .on_hover_text("It stays connected, and you can move it on its own")
-                                        .clicked()
-                                {
-                                    detach = true;
-                                }
-                            });
+                                        });
+                                    }
+                                    if !n.parent.is_empty()
+                                        && ui
+                                            .button("Detach from the node above")
+                                            .on_hover_text("It stays connected, and you can move it on its own")
+                                            .clicked()
+                                    {
+                                        detach = true;
+                                    }
+                                });
+                        });
                     });
-                });
             },
         );
         self.cv.card_fresh = false;
@@ -1232,20 +1234,25 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     let col = rgb(n.ty.color());
     let comment = n.ty == Ty::Comment;
     painter.rect_filled(r.translate(vec2(4.0, 4.0) * z), 0.0, crate::theme::BACKGROUND);
-    painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { NODE_BG });
+    painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { crate::theme::SURFACE_RAISED });
     let hdr = Rect::from_min_size(r.min, vec2(r.width(), HDR * z));
     painter.rect_filled(hdr, 0.0, col);
-    painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), NODE_LINE), egui::StrokeKind::Inside);
+    painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), crate::theme::BORDER), egui::StrokeKind::Inside);
     if sel {
-        painter.rect_stroke(r.expand(3.0), 0.0, Stroke::new(3.0, MOSS), egui::StrokeKind::Outside);
+        painter.rect_stroke(r.expand(3.0), 0.0, Stroke::new(3.0, crate::theme::GROUP_4), egui::StrokeKind::Outside);
     }
     let pr = 6.0 * z.max(0.5);
     if n.ty.has_input() {
-        painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, BG, Stroke::new(2.0, NODE_LINE));
+        painter.circle(r.min + vec2(0.0, HDR / 2.0 * z), pr, crate::theme::SURFACE_SUNKEN, Stroke::new(2.0, crate::theme::BORDER));
     }
     for i in 0..n.port_count() {
         let c = r.min + (port_pos(n, i) - pos2(n.x, n.y)) * z;
-        painter.circle(c, pr, if n.targets().any(|(k, _)| k == i) { MOSS } else { crate::theme::PLAY }, Stroke::new(2.0, NODE_LINE));
+        painter.circle(
+            c,
+            pr,
+            if n.targets().any(|(k, _)| k == i) { crate::theme::GROUP_4 } else { crate::theme::PLAY },
+            Stroke::new(2.0, crate::theme::BORDER),
+        );
     }
     if z < 0.35 {
         return;
@@ -1279,7 +1286,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     let body_y = r.min.y + (HDR + PAD) * z;
     let tx = r.min.x + 10.0 * z;
     let body = |s: String, mono_f: bool| {
-        txt.text(pos2(tx, body_y + 2.0 * z), Align2::LEFT_TOP, s, if mono_f { mono(11.0) } else { f(11.5) }, BONE);
+        txt.text(pos2(tx, body_y + 2.0 * z), Align2::LEFT_TOP, s, if mono_f { mono(11.0) } else { f(11.5) }, crate::theme::TEXT);
     };
     match n.ty {
         Ty::Line => {
@@ -1293,30 +1300,30 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
             {
                 txt.image(id, face, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
-            txt.rect_stroke(face, 0.0, Stroke::new(2.0, NODE_LINE), egui::StrokeKind::Inside);
+            txt.rect_stroke(face, 0.0, Stroke::new(2.0, crate::theme::BORDER), egui::StrokeKind::Inside);
             txt.text(
                 pos2(tx + 48.0 * z, body_y + 8.0 * z),
                 Align2::LEFT_CENTER,
                 ch.map(|c| c.name.as_str()).unwrap_or("(narrator)"),
                 f(12.0),
-                ch.and_then(|c| hex_color(&c.color)).unwrap_or(BONE),
+                ch.and_then(|c| hex_color(&c.color)).unwrap_or(crate::theme::TEXT),
             );
             txt.text(
                 pos2(tx + 48.0 * z, body_y + 26.0 * z),
                 Align2::LEFT_CENTER,
                 format!("{} · {}", if n.expression.is_empty() { "neutral" } else { &n.expression }, n.side),
                 f(10.0),
-                DIM,
+                crate::theme::TEXT_MUTED,
             );
             let mut job = egui::text::LayoutJob::simple(
                 if n.text.is_empty() { "...".into() } else { trunc(&n.text, 90) },
                 f(11.5),
-                BONE,
+                crate::theme::TEXT,
                 (node_w(n.ty) - 20.0) * z,
             );
             job.wrap.max_rows = 3;
             let gal = txt.layout_job(job);
-            txt.galley(pos2(tx, body_y + 46.0 * z), gal, BONE);
+            txt.galley(pos2(tx, body_y + 46.0 * z), gal, crate::theme::TEXT);
         }
         Ty::Condition => body(trunc(&n.expr, 40), true),
         Ty::Set => body(format!("{} {} {}", if n.variable.is_empty() { "?" } else { &n.variable }, n.op, trunc(&n.value, 24)), true),
@@ -1359,7 +1366,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
             Ty::Random => format!("w {}", num_text(n.outs[i].weight)),
             _ => "next".into(),
         };
-        txt.text(pos2(r.min.x + 10.0 * z, y), Align2::LEFT_CENTER, label, f(11.0), BONE);
+        txt.text(pos2(r.min.x + 10.0 * z, y), Align2::LEFT_CENTER, label, f(11.0), crate::theme::TEXT);
     }
 }
 

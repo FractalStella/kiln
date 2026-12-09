@@ -58,7 +58,7 @@ const TAB_H: f32 = 46.0;
 fn tab_shape(p: &egui::Painter, r: egui::Rect, on: bool, hot: bool, accent: egui::Color32) {
     let r = r.shrink2(vec2(0.0, 1.0));
     if on {
-        p.rect_filled(r, 8.0, theme::INK2);
+        p.rect_filled(r, 8.0, theme::SURFACE);
         p.rect_stroke(r, 8.0, egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)), egui::StrokeKind::Inside);
         p.rect_filled(
             egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 1.5), vec2((r.width() * 0.5).min(56.0), 2.0)),
@@ -816,7 +816,7 @@ impl eframe::App for Shell {
             self.home.thumbs =
                 self.data_dir.as_ref().map(|d| d.join("thumbs")).or_else(|| crate::dev_env("KILN_SHOT_THUMBS").ok().map(PathBuf::from));
             let mut acts = vec![];
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
                 self.home.examples = self.example_ids();
                 acts = self.home.ui(ui, &wall, &recent);
             });
@@ -937,7 +937,7 @@ impl eframe::App for Shell {
         let mut cx = cx!(self, dt);
         let crashed = self.crashed.as_ref().filter(|c| c.0 == cur).map(|c| c.1.clone());
         let (mut crash_now, mut card) = (false, 0u8);
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
             self.content_rect = Some(ui.max_rect());
             match &crashed {
                 _ if away => card = popped_card(ui, _module.title),
@@ -1165,7 +1165,7 @@ fn update_ui(ui: &mut egui::Ui) {
             if ui
                 .add_sized(
                     [112.0, 26.0],
-                    egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACTION_FILL),
+                    egui::Button::new(egui::RichText::new(format!("Update to {ver}")).strong()).fill(theme::ACCENT_FILL),
                 )
                 .on_hover_text("See what is new before you install")
                 .clicked()
@@ -1188,7 +1188,7 @@ fn update_ui(ui: &mut egui::Ui) {
                                 "You have {}. Nothing is downloaded until you press Install update.",
                                 update::VERSION
                             ))
-                            .color(theme::BONE2),
+                            .color(theme::TEXT_SECONDARY),
                         );
                         ui.add_space(6.0);
                         egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
@@ -1197,13 +1197,13 @@ fn update_ui(ui: &mut egui::Ui) {
                                 if t.is_empty() {
                                     ui.add_space(4.0);
                                 } else if let Some(h) = t.strip_prefix("**").and_then(|x| x.strip_suffix("**")) {
-                                    ui.label(egui::RichText::new(h).strong().color(theme::BONE));
+                                    ui.label(egui::RichText::new(h).strong().color(theme::TEXT));
                                 } else {
                                     ui.add(
                                         egui::Label::new(
                                             egui::RichText::new(t.trim_start_matches("- "))
                                                 .size(crate::theme::text::BODY)
-                                                .color(theme::BONE2),
+                                                .color(theme::TEXT_SECONDARY),
                                         )
                                         .wrap(),
                                     );
@@ -1215,7 +1215,7 @@ fn update_ui(ui: &mut egui::Ui) {
                             if ui
                                 .add(
                                     egui::Button::new(egui::RichText::new("Install update").strong())
-                                        .fill(theme::ACTION_FILL)
+                                        .fill(theme::ACCENT_FILL)
                                         .min_size(egui::vec2(130.0, 28.0)),
                                 )
                                 .clicked()
@@ -1240,7 +1240,7 @@ fn update_ui(ui: &mut egui::Ui) {
         }
         State::Ready { ver } => {
             if ui
-                .add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACTION_FILL))
+                .add_sized([112.0, 26.0], egui::Button::new(egui::RichText::new("Restart to update").strong()).fill(theme::ACCENT_FILL))
                 .on_hover_text(format!("{ver} is installed; it starts after a restart (you will be asked to save first)"))
                 .clicked()
             {
@@ -1256,7 +1256,7 @@ fn update_ui(ui: &mut egui::Ui) {
                 _ => (format!("v{}", update::VERSION), "Click to check for updates".into()),
             };
             if ui
-                .add(egui::Label::new(egui::RichText::new(txt).small().color(theme::BONE3)).sense(egui::Sense::click()))
+                .add(egui::Label::new(egui::RichText::new(txt).small().color(theme::TEXT_MUTED)).sense(egui::Sense::click()))
                 .on_hover_text(tip)
                 .clicked()
             {
@@ -1306,9 +1306,11 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
     theme::heat_lines(ui, ui.max_rect(), 0.8);
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.25);
-        ui.label(egui::RichText::new(format!("{title} hit a problem")).size(crate::theme::text::TITLE).color(theme::BONE));
+        ui.label(egui::RichText::new(format!("{title} hit a problem")).size(crate::theme::text::TITLE).color(theme::TEXT));
         ui.add_space(6.0);
-        ui.label(egui::RichText::new("Your project was saved for recovery and the other workspaces keep working.").color(theme::BONE2));
+        ui.label(
+            egui::RichText::new("Your project was saved for recovery and the other workspaces keep working.").color(theme::TEXT_SECONDARY),
+        );
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 420.0).max(0.0) / 2.0);
@@ -1317,7 +1319,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
                     [110.0, 30.0],
                     egui::Button::new(egui::RichText::new("Try again").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACTION_FILL)
+                        .fill(theme::ACCENT_FILL)
                         .min_size(vec2(110.0, 30.0)),
                 )
                 .clicked()
@@ -1347,7 +1349,7 @@ fn crash_card(ui: &mut egui::Ui, title: &str, msg: &str) -> u8 {
             }
         });
         ui.add_space(10.0);
-        ui.label(egui::RichText::new(msg.lines().nth(1).unwrap_or("")).small().color(theme::BONE3));
+        ui.label(egui::RichText::new(msg.lines().nth(1).unwrap_or("")).small().color(theme::TEXT_MUTED));
     });
     out
 }
@@ -1357,11 +1359,11 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
     ui.vertical_centered(|ui| {
         ui.add_space(ui.available_height() * 0.32);
         let (r, _) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::hover());
-        pop_glyph(ui.painter(), r.center(), theme::BONE2);
+        pop_glyph(ui.painter(), r.center(), theme::TEXT_SECONDARY);
         ui.add_space(6.0);
-        ui.label(egui::RichText::new(format!("{title} is in its own window")).size(crate::theme::text::TITLE).color(theme::BONE));
+        ui.label(egui::RichText::new(format!("{title} is in its own window")).size(crate::theme::text::TITLE).color(theme::TEXT));
         ui.add_space(6.0);
-        ui.label(egui::RichText::new("Keep working there; the other modules stay here.").color(theme::BONE2));
+        ui.label(egui::RichText::new("Keep working there; the other modules stay here.").color(theme::TEXT_SECONDARY));
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             ui.add_space((ui.available_width() - 250.0).max(0.0) / 2.0);
@@ -1370,7 +1372,7 @@ fn popped_card(ui: &mut egui::Ui, title: &str) -> u8 {
                     [120.0, 30.0],
                     egui::Button::new(egui::RichText::new("Focus window").strong())
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACTION_FILL)
+                        .fill(theme::ACCENT_FILL)
                         .min_size(vec2(120.0, 30.0)),
                 )
                 .clicked()

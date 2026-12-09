@@ -22,14 +22,13 @@ impl View {
 pub fn c32(c: Col) -> Color32 {
     Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])
 }
-const DARK_INK: Color32 = theme::SURFACE;
 pub fn ink(o: &Obj) -> Color32 {
     if o.ink[3] > 0 {
         c32(o.ink)
     } else if o.fill[3] < 60 {
         c32(BONE)
     } else if luminance(o.fill) > 0.55 {
-        DARK_INK
+        theme::SURFACE
     } else {
         c32(BONE)
     }
@@ -155,7 +154,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
                     m.add_triangle(0, 2, 3);
                     out.push(Shape::mesh(m));
                 }
-                None => poly(out, c.to_vec(), theme::INK2, Stroke::new(1.0, theme::LINE), true),
+                None => poly(out, c.to_vec(), theme::SURFACE, Stroke::new(1.0, theme::BORDER), true),
             }
             if stroke.width > 0.0 {
                 out.push(Shape::closed_line(c.to_vec(), stroke));
@@ -167,7 +166,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
             let r = o.w.min(o.h) * 0.5 * z;
             out.push(Shape::circle_filled(c + vec2(0.0, 2.0 * z), r, theme::a(theme::BACKGROUND, 70)));
             out.push(Shape::circle_filled(c, r, fill));
-            let col = if luminance(o.fill) > 0.55 { DARK_INK } else { theme::TEXT };
+            let col = if luminance(o.fill) > 0.55 { theme::SURFACE } else { theme::TEXT };
             let g = p.layout_no_wrap(o.text.clone(), FontId::proportional(r * 1.05), col);
             out.push(Shape::Text(
                 epaint::TextShape::new(c + egui::emath::Rot2::from_angle(o.rot) * (-g.size() * 0.5), g, col).with_angle(o.rot),
@@ -223,8 +222,9 @@ pub fn frame(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, title: f32, s
     out.push(Shape::rect_filled(r, 6.0 * v.zoom.min(1.0), c32(o.fill)));
     out.push(Shape::rect_stroke(r, 6.0 * v.zoom.min(1.0), Stroke::new(1.0, theme::a(theme::TEXT, 22)), egui::StrokeKind::Inside));
     let name = if o.text.is_empty() { "Frame".to_string() } else { o.text.clone() };
-    let g = p.layout(name, FontId::new(title, theme::medium()), if sel { theme::EMBER_HI } else { theme::BONE2 }, r.width().max(40.0));
-    out.push(Shape::galley(r.min - vec2(0.0, g.size().y + title * 0.35), g, theme::BONE2));
+    let g =
+        p.layout(name, FontId::new(title, theme::medium()), if sel { theme::ACCENT } else { theme::TEXT_SECONDARY }, r.width().max(40.0));
+    out.push(Shape::galley(r.min - vec2(0.0, g.size().y + title * 0.35), g, theme::TEXT_SECONDARY));
 }
 pub fn frame_title_rect(o: &Obj, v: &View, title: f32) -> Rect {
     let r = v.r(o.rect());
@@ -253,7 +253,7 @@ pub fn conn(out: &mut Vec<Shape>, p: &Painter, c: &Conn, pts: &[Pos2], z: f32, s
     let col = c32(c.color);
     let w = (c.width * z).max(1.0);
     if sel {
-        out.push(Shape::line(pts.to_vec(), Stroke::new(w + 6.0, theme::EMBER.gamma_multiply(0.35))));
+        out.push(Shape::line(pts.to_vec(), Stroke::new(w + 6.0, theme::ACCENT.gamma_multiply(0.35))));
     }
     if c.dash {
         out.extend(Shape::dashed_line(pts, Stroke::new(w, col), 8.0 * z.max(0.4), 6.0 * z.max(0.4)));
@@ -268,11 +268,11 @@ pub fn conn(out: &mut Vec<Shape>, p: &Painter, c: &Conn, pts: &[Pos2], z: f32, s
     head(out, pts[0], d0, c.head_a, size, col, w);
     if !c.label.is_empty() && !hide_label {
         let (m, _) = along(pts, 0.5);
-        let g = p.layout(c.label.clone(), FontId::proportional(crate::theme::text::BODY * z), theme::BONE, 220.0 * z);
+        let g = p.layout(c.label.clone(), FontId::proportional(crate::theme::text::BODY * z), theme::TEXT, 220.0 * z);
         let r = Rect::from_center_size(m, g.size()).expand(4.0 * z);
-        out.push(Shape::rect_filled(r, 4.0 * z, theme::INK1));
+        out.push(Shape::rect_filled(r, 4.0 * z, theme::SURFACE_SUNKEN));
         out.push(Shape::rect_stroke(r, 4.0 * z, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Inside));
-        out.push(Shape::galley(r.min + vec2(4.0, 4.0) * z, g, theme::BONE));
+        out.push(Shape::galley(r.min + vec2(4.0, 4.0) * z, g, theme::TEXT));
     }
 }
 pub fn grid(out: &mut Vec<Shape>, rect: Rect, v: &View) {

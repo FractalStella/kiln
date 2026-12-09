@@ -69,7 +69,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
             egui::Align2::CENTER_CENTER,
             "No numbers in these cells",
             FontId::proportional(crate::theme::text::BODY),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
         return;
     }
@@ -78,13 +78,13 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
     let names: Vec<String> = if kind == 2 { data.labels.clone() } else { data.series.iter().map(|s| s.0.clone()).collect() };
     let mut x = rect.left();
     for (k, name) in names.iter().enumerate().take(12) {
-        let g = p.layout_no_wrap(name.chars().take(18).collect(), small.clone(), theme::BONE2);
+        let g = p.layout_no_wrap(name.chars().take(18).collect(), small.clone(), theme::TEXT_SECONDARY);
         if x + g.size().x + 20.0 > rect.right() {
             break;
         }
         p.rect_filled(Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(8.0, 8.0)), 2.0, COLOURS[k % COLOURS.len()]);
         let w = g.size().x;
-        p.galley(pos2(x + 12.0, rect.top()), g, theme::BONE2);
+        p.galley(pos2(x + 12.0, rect.top()), g, theme::TEXT_SECONDARY);
         x += w + 24.0;
     }
     let body = Rect::from_min_max(pos2(rect.left(), rect.top() + 20.0), rect.max);
@@ -97,7 +97,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
                 egui::Align2::CENTER_CENTER,
                 "A pie needs numbers above zero",
                 FontId::proportional(crate::theme::text::BODY),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
             return;
         }
@@ -139,13 +139,13 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
         let y = |v: f64| plot.bottom() - ((v - low) / span) as f32 * plot.height();
         for k in 0..=4 {
             let v = low + span * k as f64 / 4.0;
-            p.line_segment([pos2(plot.left(), y(v)), pos2(plot.right(), y(v))], Stroke::new(1.0, theme::LINE));
+            p.line_segment([pos2(plot.left(), y(v)), pos2(plot.right(), y(v))], Stroke::new(1.0, theme::BORDER));
             p.text(
                 pos2(plot.left() - 6.0, y(v)),
                 egui::Align2::RIGHT_CENTER,
                 formula::plain((v * 100.0).round() / 100.0),
                 small.clone(),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
         }
         let n = data.labels.len();
@@ -158,7 +158,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
                     egui::Align2::CENTER_TOP,
                     label.chars().take(((slot * every as f32 / 6.5) as usize).max(3)).collect::<String>(),
                     small.clone(),
-                    theme::BONE3,
+                    theme::TEXT_MUTED,
                 );
             }
         }
@@ -239,11 +239,11 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
         }
         let p = ui.painter().with_clip_rect(clip);
         p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, theme::a(theme::BACKGROUND, 90));
-        p.rect_filled(rect, 8.0, theme::INK0);
+        p.rect_filled(rect, 8.0, theme::BACKGROUND);
         p.rect_stroke(
             rect,
             8.0,
-            Stroke::new(1.0, if back.hovered() || back.dragged() { theme::EMBER } else { theme::LINE }),
+            Stroke::new(1.0, if back.hovered() || back.dragged() { theme::ACCENT } else { theme::BORDER }),
             egui::StrokeKind::Inside,
         );
         let inner = rect.shrink(8.0);
@@ -280,7 +280,7 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
         }
         for n in 1..4 {
             let off = n as f32 * 3.5;
-            child.painter().line_segment([rect.max - vec2(off, 2.0), rect.max - vec2(2.0, off)], Stroke::new(1.0, theme::BONE3));
+            child.painter().line_segment([rect.max - vec2(off, 2.0), rect.max - vec2(2.0, off)], Stroke::new(1.0, theme::TEXT_MUTED));
         }
     }
     if let Some(far) = taken.iter().copied().reduce(|a, b| a.union(b)) {

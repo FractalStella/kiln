@@ -224,19 +224,19 @@ impl Code {
                     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
                     let p = ui.painter();
                     if here {
-                        p.rect_filled(rect, 3.0, theme::CARD_SEL);
+                        p.rect_filled(rect, 3.0, theme::SURFACE_SELECTED);
                     } else if resp.hovered() {
-                        p.rect_filled(rect, 3.0, theme::CARD_HOVER);
+                        p.rect_filled(rect, 3.0, theme::SURFACE_RAISED);
                     }
                     let x = rect.left() + 4.0 + depth as f32 * 14.0;
                     let mid = rect.center().y;
                     let state = if e.dir { dir_has(c.git, &e.path) } else { c.git.get(&e.path).copied() };
                     let bad = if e.dir { c.errors.iter().any(|f| f.starts_with(&e.path)) } else { c.errors.contains(&e.path) };
-                    let mut ink = if here { theme::BONE } else { theme::BONE2 };
+                    let mut ink = if here { theme::TEXT } else { theme::TEXT_SECONDARY };
                     match state {
-                        Some('M') => ink = theme::GOLD,
-                        Some('A') => ink = theme::MOSS,
-                        Some('D') | Some('!') => ink = theme::RUST,
+                        Some('M') => ink = theme::DECORATION,
+                        Some('A') => ink = theme::SUCCESS,
+                        Some('D') | Some('!') => ink = theme::DANGER,
                         _ => {}
                     }
                     if bad {
@@ -249,7 +249,7 @@ impl Code {
                             egui::Align2::CENTER_CENTER,
                             if is_open { "▾" } else { "▸" },
                             FontId::proportional(crate::theme::text::SMALL),
-                            theme::BONE3,
+                            theme::TEXT_MUTED,
                         );
                         paint_folder(p, pos2(x + 13.0, mid - 7.0), folder_colour(&e.name), is_open);
                         text_x = x + 33.0;
@@ -264,9 +264,9 @@ impl Code {
                     p.text(pos2(text_x, mid), egui::Align2::LEFT_CENTER, shown, font, ink);
                     if let Some(m) = state {
                         let col = match m {
-                            'A' => theme::MOSS,
-                            'M' => theme::GOLD,
-                            _ => theme::RUST,
+                            'A' => theme::SUCCESS,
+                            'M' => theme::DECORATION,
+                            _ => theme::DANGER,
                         };
                         if e.dir {
                             p.circle_filled(pos2(rect.right() - 8.0, mid), 3.0, col);

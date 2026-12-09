@@ -224,7 +224,7 @@ impl NodesTab {
             nodekit::draw_frames(ui, &g.layout, &rect_of, &same);
             nodekit::draw_wires(ui, &g.layout, &wires, &same);
             if let (Some(l), Some(p)) = (&link, ptr) {
-                wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, ui::ACCENT));
+                wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, crate::theme::ACCENT));
             }
             let ids: Vec<u32> = g.nodes.iter().map(|n| n.id).collect();
             let mut remove = None;
@@ -279,7 +279,7 @@ impl NodesTab {
                         remove = Some(id);
                     }
                     let o = out_pos(g, id);
-                    ui.painter().circle(o, 6.5, ui::ACCENT, Stroke::new(2.0, crate::theme::BACKGROUND));
+                    ui.painter().circle(o, 6.5, crate::theme::ACCENT, Stroke::new(2.0, crate::theme::BACKGROUND));
                     let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::unique(("nout", id)), egui::Sense::drag());
                     if or.drag_started() {
                         start = Some(id);
@@ -595,7 +595,7 @@ impl Tab for NodesTab {
             ui,
             "nodes",
             |ui| {
-                ui.label(egui::RichText::new("Animate").color(theme::BONE3));
+                ui.label(egui::RichText::new("Animate").color(theme::TEXT_MUTED));
                 egui::ComboBox::from_id_salt("nd_tex")
                     .width(180.0)
                     .selected_text(cur_name.as_deref().unwrap_or("- no texture -"))
@@ -611,7 +611,7 @@ impl Tab for NodesTab {
                 ui.add_space(6.0);
                 crate::theme::enabled_group(ui, has_tex, "Pick a texture first", |ui| {
                     ui.menu_button("Presets", |ui| {
-                        ui.label(egui::RichText::new("Start from").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
                         for (k, l) in PRESETS {
                             if crate::theme::btn_any(ui, *l).clicked() {
                                 preset = Some(k);
@@ -711,9 +711,9 @@ impl Tab for NodesTab {
                             if crate::theme::btn(ui, "Restart").clicked() {
                                 self.t = 0.0;
                             }
-                            ui.label(egui::RichText::new("speed").color(theme::BONE3));
+                            ui.label(egui::RichText::new("speed").color(theme::TEXT_MUTED));
                             ui.add(theme::drag_value(&mut self.speed).range(0.0..=8.0).speed(0.05).suffix("×"));
-                            ui.label(egui::RichText::new(format!("{:.1} s", self.t)).color(theme::BONE3));
+                            ui.label(egui::RichText::new(format!("{:.1} s", self.t)).color(theme::TEXT_MUTED));
                         });
                         if let Some(g) = &graph {
                             ui.add_space(4.0);
@@ -732,7 +732,7 @@ impl Tab for NodesTab {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::PANEL_BG)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE)).show(ui, |ui| {
             if let Some(g) = &mut graph {
                 if !ui.ctx().egui_wants_keyboard_input()
                     && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
@@ -774,7 +774,7 @@ impl Tab for NodesTab {
                         egui::Align2::LEFT_BOTTOM,
                         nodekit::HINT,
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::BONE3,
+                        theme::TEXT_MUTED,
                     );
                 }
                 None => {

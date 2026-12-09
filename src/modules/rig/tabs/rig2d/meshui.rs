@@ -132,7 +132,7 @@ impl Rig2d {
                     egui::Align2::LEFT_TOP,
                     "Mesh: click a layer, then drag its vertex dots (soft radius in the inspector)",
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    theme::EMBER_HI,
+                    theme::ACCENT,
                 );
             }
             return;
@@ -151,8 +151,8 @@ impl Rig2d {
                 *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
             }
         }
-        let wire = Stroke::new(1.0, theme::EMBER_HI.gamma_multiply(0.62));
-        let edge = Stroke::new(1.5, theme::EMBER);
+        let wire = Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.62));
+        let edge = Stroke::new(1.5, theme::ACCENT);
         for ((a, b), n) in &edges {
             if *a as usize >= s.len() || *b as usize >= s.len() {
                 continue;
@@ -172,17 +172,17 @@ impl Rig2d {
                 _ => 0.0,
             };
             if wgt > 0.0 {
-                painter.circle_filled(*q, 2.5 + 4.0 * wgt, lerp_col(theme::EMBER_HI, theme::EMBER_HI, wgt));
+                painter.circle_filled(*q, 2.5 + 4.0 * wgt, lerp_col(theme::ACCENT, theme::ACCENT, wgt));
             } else {
-                painter.rect_filled(Rect::from_center_size(*q, vec2(4.0, 4.0)), 0.0, theme::BONE.gamma_multiply(0.8));
+                painter.rect_filled(Rect::from_center_size(*q, vec2(4.0, 4.0)), 0.0, theme::TEXT.gamma_multiply(0.8));
             }
         }
         if let Some(a) = active {
             if a < s.len() {
-                painter.circle_stroke(s[a], 8.0, Stroke::new(2.0, theme::BONE));
-                painter.circle_filled(s[a], 4.0, theme::EMBER_HI);
+                painter.circle_stroke(s[a], 8.0, Stroke::new(2.0, theme::TEXT));
+                painter.circle_filled(s[a], 4.0, theme::ACCENT);
                 if soft > 0.0 {
-                    painter.circle(s[a], soft, theme::EMBER.gamma_multiply(0.08), Stroke::new(1.5, theme::EMBER_HI));
+                    painter.circle(s[a], soft, theme::ACCENT.gamma_multiply(0.08), Stroke::new(1.5, theme::ACCENT));
                     for f in [0.5f32, 0.25] {
                         let _ = f;
                     }
@@ -191,12 +191,12 @@ impl Rig2d {
                         egui::Align2::LEFT_BOTTOM,
                         format!("soft {:.0}px · {}", soft, CURVES[curve as usize % 3]),
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::EMBER_HI,
+                        theme::ACCENT,
                     );
                 }
             }
         } else if let (Some(p), true) = (hover, soft > 0.0) {
-            painter.circle_stroke(p, soft, Stroke::new(1.0, theme::EMBER_HI.gamma_multiply(0.5)));
+            painter.circle_stroke(p, soft, Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.5)));
         }
         painter.text(
             painter.clip_rect().left_top() + vec2(12.0, 12.0),
@@ -209,7 +209,7 @@ impl Rig2d {
                 if soft > 0.0 { "soft select on" } else { "soft radius 0: single vertex" }
             ),
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::EMBER_HI,
+            theme::ACCENT,
         );
     }
 
@@ -264,7 +264,7 @@ impl Rig2d {
                 egui::Align2::LEFT_TOP,
                 t,
                 egui::FontId::proportional(crate::theme::text::BODY),
-                theme::EMBER_HI,
+                theme::ACCENT,
             )
         };
         let (Some(doc), Sel::Node(id)) = (&self.doc, self.sel) else {
@@ -505,7 +505,7 @@ impl Rig2d {
             {
                 self.mesh_apply(id, true);
             }
-            ui.label(egui::RichText::new(format!("{nt} triangles")).small().color(theme::BONE3));
+            ui.label(egui::RichText::new(format!("{nt} triangles")).small().color(theme::TEXT_MUTED));
         });
         let set = |me: &mut Self, f: &dyn Fn(&mut Mesh)| {
             if let Some(l) = me.doc.as_mut().and_then(|d| d.layer_mut(id)) {
@@ -616,7 +616,7 @@ impl Rig2d {
             }
             let (rect, _) = ui.allocate_exact_size(vec2(60.0, 22.0), egui::Sense::hover());
             let p = ui.painter_at(rect);
-            p.rect_filled(rect, 2.0, theme::INK0);
+            p.rect_filled(rect, 2.0, theme::BACKGROUND);
             let pts: Vec<Pos2> = (0..=24)
                 .map(|i| {
                     let x = i as f32 / 24.0;
@@ -626,7 +626,7 @@ impl Rig2d {
                     )
                 })
                 .collect();
-            p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::EMBER_HI)));
+            p.add(egui::Shape::line(pts, Stroke::new(1.5, theme::ACCENT)));
             ui.separator();
             ui.weak(if self.mode == Mode::Animate { "Animate: drags record a deform key" } else { "Setup: drags reshape the rest mesh" });
         });

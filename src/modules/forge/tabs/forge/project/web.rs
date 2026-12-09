@@ -953,11 +953,11 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
     };
     f::slab(ui, "Web export", "Put the game online: a page, a whole website, or an upload for itch.io", "globe", |ui| {
         let looks: [(&str, Color32, &str); 5] = [
-            ("play", theme::EMBER, "Game fills the window"),
-            ("frame", theme::TEAL, "Framed on a background"),
-            ("globe", theme::GOLD, "Title, play button, screenshots"),
-            ("export", theme::MOSS, "A zip ready to upload"),
-            ("link", theme::TEAL, "Paste into your own page"),
+            ("play", theme::ACCENT, "Game fills the window"),
+            ("frame", theme::INFO, "Framed on a background"),
+            ("globe", theme::DECORATION, "Title, play button, screenshots"),
+            ("export", theme::SUCCESS, "A zip ready to upload"),
+            ("link", theme::INFO, "Paste into your own page"),
         ];
         let items: Vec<Brick> = INTENTS
             .iter()
@@ -1012,7 +1012,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             ];
             let items: Vec<Brick> = fits
                 .iter()
-                .map(|x| Brick { title: x.1, tagline: x.2, icon: x.3, glaze: theme::TEAL, tip_title: x.1, tip_body: x.4 })
+                .map(|x| Brick { title: x.1, tagline: x.2, icon: x.3, glaze: theme::INFO, tip_title: x.1, tip_body: x.4 })
                 .collect();
             if let Some(i) = f::bricks(ui, 230.0, &items, fits.iter().position(|x| x.0 == o.fit)) {
                 o.fit = fits[i].0.to_string();
@@ -1058,14 +1058,18 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
     }).is_some() {}
     if o.template == "landing" {
         f::slab(ui, "Website content", "What the landing page says", "text", |ui| {
-            ui.label(RichText::new("About").size(crate::theme::text::BODY).color(theme::BONE2));
+            ui.label(RichText::new("About").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             ui.add(egui::TextEdit::multiline(&mut o.description).desired_rows(3).desired_width(f32::INFINITY));
-            ui.label(RichText::new("Features (one per line)").size(crate::theme::text::BODY).color(theme::BONE2));
+            ui.label(RichText::new("Features (one per line)").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let mut feats = o.features.join("\n");
             if ui.add(egui::TextEdit::multiline(&mut feats).desired_rows(3).desired_width(f32::INFINITY)).changed() {
                 o.features = feats.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
             }
-            ui.label(RichText::new("Screenshots (project picture paths, one per line)").size(crate::theme::text::BODY).color(theme::BONE2));
+            ui.label(
+                RichText::new("Screenshots (project picture paths, one per line)")
+                    .size(crate::theme::text::BODY)
+                    .color(theme::TEXT_SECONDARY),
+            );
             let mut shots = o.screenshots.join("\n");
             if ui
                 .add(egui::TextEdit::multiline(&mut shots).desired_rows(2).desired_width(f32::INFINITY).hint_text("res://art/shot1.png"))
@@ -1157,7 +1161,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             );
             text_row(ui, "No-WebGL message", "", &mut o.fallback_text, 260.0, "");
         }
-        ui.label(RichText::new("Extra code for the page head (analytics, fonts)").size(crate::theme::text::BODY).color(theme::BONE2));
+        ui.label(
+            RichText::new("Extra code for the page head (analytics, fonts)").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
+        );
         ui.add(egui::TextEdit::multiline(&mut o.head).desired_rows(2).desired_width(f32::INFINITY).code_editor());
     });
     f::slab_fold(ui, &mut folds[2], "Hosting files", "The small config file each host needs", "export", |ui| {
@@ -1319,14 +1325,14 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
             f::callout(ui, Tone::Teal, &st.msg);
         }
         if !st.log.is_empty() {
-            egui::Frame::NONE.fill(theme::INK0).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+            egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(8).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 egui::ScrollArea::vertical().id_salt("web_log").max_height(130.0).stick_to_bottom(true).show(ui, |ui| {
                     for l in &st.log {
                         ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(if l.starts_with("FAILED") {
                             theme::DANGER
                         } else {
-                            theme::BONE2
+                            theme::TEXT_SECONDARY
                         }));
                     }
                 });

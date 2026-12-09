@@ -15,18 +15,18 @@ pub fn dial(ui: &mut egui::Ui, deg: &mut f32, size: f32) -> egui::Response {
     let c = rect.center();
     let r = size / 2.0 - 3.0;
     let p = ui.painter();
-    p.circle_filled(c, r, theme::INK0);
-    p.circle_stroke(c, r, Stroke::new(1.0, if resp.hovered() || resp.dragged() { theme::EMBER_DIM } else { theme::LINE }));
+    p.circle_filled(c, r, theme::BACKGROUND);
+    p.circle_stroke(c, r, Stroke::new(1.0, if resp.hovered() || resp.dragged() { theme::ACCENT_FILL } else { theme::BORDER }));
     for k in 0..8 {
         let a = k as f32 * std::f32::consts::FRAC_PI_4;
         let (s, co) = a.sin_cos();
-        p.line_segment([c + vec2(co, -s) * (r - 4.0), c + vec2(co, -s) * r], Stroke::new(1.0, theme::BONE3));
+        p.line_segment([c + vec2(co, -s) * (r - 4.0), c + vec2(co, -s) * r], Stroke::new(1.0, theme::TEXT_MUTED));
     }
     let a = deg.to_radians();
     let tip = c + vec2(a.cos(), -a.sin()) * (r - 3.0);
-    p.line_segment([c, tip], Stroke::new(2.0, theme::EMBER_HI));
-    p.circle_filled(tip, 3.5, theme::EMBER_HI);
-    p.circle_filled(c, 2.0, theme::BONE2);
+    p.line_segment([c, tip], Stroke::new(2.0, theme::ACCENT));
+    p.circle_filled(tip, 3.5, theme::ACCENT);
+    p.circle_filled(c, 2.0, theme::TEXT_SECONDARY);
     if resp.dragged() || resp.clicked() {
         if let Some(m) = resp.interact_pointer_pos() {
             let d = m - c;
@@ -77,7 +77,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             ui.add_sized(
                 [108.0, 18.0],
-                egui::Label::new(egui::RichText::new(label).color(if keyed { theme::EMBER_HI } else { theme::BONE }).small()),
+                egui::Label::new(egui::RichText::new(label).color(if keyed { theme::ACCENT } else { theme::TEXT }).small()),
             )
             .on_hover_text(tip);
             ui.spacing_mut().slider_width = 110.0;
@@ -115,7 +115,7 @@ impl Rig2d {
         ui.horizontal(|ui| {
             ui.add_sized(
                 [108.0, 18.0],
-                egui::Label::new(egui::RichText::new(label).color(if keyed { theme::EMBER_HI } else { theme::BONE }).small()),
+                egui::Label::new(egui::RichText::new(label).color(if keyed { theme::ACCENT } else { theme::TEXT }).small()),
             );
             let r = dial(ui, &mut v, 54.0);
             ch |= r.changed();
@@ -157,7 +157,7 @@ impl Rig2d {
             return;
         }
         ui.set_min_width(330.0);
-        ui.label(egui::RichText::new("Wind").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Wind").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Pushes every bone with Simulate on. Bone wind adds to it.");
         self.env_flag(
             ui,
@@ -202,7 +202,7 @@ impl Rig2d {
             }
         });
         ui.separator();
-        ui.label(egui::RichText::new("Gravity").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Gravity").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
         self.env_flag(
             ui,
             "Global gravity on",
@@ -228,7 +228,7 @@ impl Rig2d {
         ui.label(
             egui::RichText::new(format!("{on} of {total} bones simulate and feel the wind. Exports bake it in."))
                 .small()
-                .color(if on > 0 { theme::BONE2 } else { theme::EMBER_HI }),
+                .color(if on > 0 { theme::TEXT_SECONDARY } else { theme::ACCENT }),
         );
         ui.horizontal_wrapped(|ui| {
             if crate::theme::btn(ui, "Simulate all bones").on_hover_text("Turn physics on for every bone that does not simulate yet (jiggle with default settings); bones already set up keep their settings").clicked() {

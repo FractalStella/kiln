@@ -827,11 +827,11 @@ impl Engine {
                             v.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
                             v.widgets.inactive.bg_fill = Color32::TRANSPARENT;
                             v.widgets.inactive.bg_stroke = none;
-                            v.widgets.hovered.weak_bg_fill = theme::INK3;
+                            v.widgets.hovered.weak_bg_fill = theme::SURFACE_RAISED;
                             v.widgets.hovered.bg_stroke = none;
-                            v.widgets.active.weak_bg_fill = theme::INK3;
+                            v.widgets.active.weak_bg_fill = theme::SURFACE_RAISED;
                             v.widgets.active.bg_stroke = none;
-                            v.widgets.open.weak_bg_fill = theme::INK3;
+                            v.widgets.open.weak_bg_fill = theme::SURFACE_RAISED;
                             v.widgets.open.bg_stroke = none;
                             ui.spacing_mut().button_padding = egui::vec2(9.0, 5.0);
                             ui.spacing_mut().item_spacing.x = 0.0;
@@ -839,7 +839,7 @@ impl Engine {
                         });
                     } else if !self.status.is_empty() && self.crash.count <= 3 {
                         let short = self.status.lines().next().unwrap_or("").to_string();
-                        ui.add(egui::Label::new(egui::RichText::new(short).color(theme::BONE3)).truncate());
+                        ui.add(egui::Label::new(egui::RichText::new(short).color(theme::TEXT_MUTED)).truncate());
                     }
                 },
             );
@@ -884,7 +884,7 @@ impl Engine {
                     .iter()
                     .map(|(_, t, _)| {
                         ui.painter()
-                            .layout_no_wrap(t.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::BONE)
+                            .layout_no_wrap(t.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::TEXT)
                             .size()
                             .x
                             + 22.0
@@ -1052,33 +1052,36 @@ impl Engine {
                     let width = (avail.width() - 48.0).clamp(240.0, 620.0);
                     let card = egui::Rect::from_center_size(avail.center(), egui::vec2(width, 240.0));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
-                        egui::Frame::new().fill(theme::INK1).corner_radius(10.0).inner_margin(egui::Margin::same(18)).show(ui, |ui| {
-                            ui.set_width(width - 36.0);
-                            let stopped = self.crash.count > 0;
-                            ui.label(
-                                egui::RichText::new(if stopped { "The engine stopped" } else { "The engine is off" })
-                                    .size(crate::theme::text::HEADING)
-                                    .color(if stopped { theme::DANGER } else { theme::BONE }),
-                            );
-                            ui.add_space(6.0);
-                            ui.add(egui::Label::new(egui::RichText::new(&why).color(theme::BONE2)).wrap());
-                            ui.add_space(6.0);
-                            ui.label(
-                                egui::RichText::new(
-                                    "Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.",
-                                )
-                                .small()
-                                .color(theme::BONE3),
-                            );
-                            ui.add_space(10.0);
-                            ui.horizontal_wrapped(|ui| {
-                                again = ui.add(theme::main_button("Try again")).clicked();
-                                if log.is_some() {
-                                    open_log = crate::theme::btn(ui, "Open the crash log").clicked();
-                                }
-                                copy = crate::theme::btn(ui, "Copy details").on_hover_text("For a bug report").clicked();
-                            });
-                        });
+                        egui::Frame::new().fill(theme::SURFACE_SUNKEN).corner_radius(10.0).inner_margin(egui::Margin::same(18)).show(
+                            ui,
+                            |ui| {
+                                ui.set_width(width - 36.0);
+                                let stopped = self.crash.count > 0;
+                                ui.label(
+                                    egui::RichText::new(if stopped { "The engine stopped" } else { "The engine is off" })
+                                        .size(crate::theme::text::HEADING)
+                                        .color(if stopped { theme::DANGER } else { theme::TEXT }),
+                                );
+                                ui.add_space(6.0);
+                                ui.add(egui::Label::new(egui::RichText::new(&why).color(theme::TEXT_SECONDARY)).wrap());
+                                ui.add_space(6.0);
+                                ui.label(
+                                    egui::RichText::new(
+                                        "Your scenes and scripts on disk are safe. Unsaved scene changes are offered back when it starts.",
+                                    )
+                                    .small()
+                                    .color(theme::TEXT_MUTED),
+                                );
+                                ui.add_space(10.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    again = ui.add(theme::main_button("Try again")).clicked();
+                                    if log.is_some() {
+                                        open_log = crate::theme::btn(ui, "Open the crash log").clicked();
+                                    }
+                                    copy = crate::theme::btn(ui, "Copy details").on_hover_text("For a bug report").clicked();
+                                });
+                            },
+                        );
                     });
                     if again {
                         self.crash = Crash::default();
@@ -1442,8 +1445,8 @@ fn work_chips(ui: &mut egui::Ui) {
         return;
     }
     let shown = if now.len() == 1 { now[0].clone() } else { format!("{} and {} more", now[0], now.len() - 1) };
-    ui.add(egui::Spinner::new().size(12.0).color(theme::EMBER_HI)).on_hover_text(now.join("\n"));
-    ui.label(egui::RichText::new(shown).size(crate::theme::text::SMALL).color(theme::BONE2));
+    ui.add(egui::Spinner::new().size(12.0).color(theme::ACCENT)).on_hover_text(now.join("\n"));
+    ui.label(egui::RichText::new(shown).size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY));
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
 }
 
@@ -1468,34 +1471,34 @@ pub fn event_command_docs() -> Vec<crate::ember::docs::Entry> {
 fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
     use egui::{Rect, pos2, vec2};
     let font: egui::FontId = egui::FontId::new(crate::theme::text::HEADING, theme::logo_font());
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::BONE);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::TEXT);
     let (rect, response) = ui.allocate_exact_size(vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click());
     let fill: Color32 = if response.is_pointer_button_down_on() {
-        theme::INK3
+        theme::SURFACE_RAISED
     } else if response.hovered() {
-        theme::INK3
+        theme::SURFACE_RAISED
     } else {
-        theme::INK2
+        theme::SURFACE
     };
     ui.painter().rect_filled(rect, 8.0, fill);
     ui.painter().rect_stroke(
         rect,
         8.0,
-        egui::Stroke::new(1.0, if response.hovered() { theme::EMBER_DIM } else { theme::INK3 }),
+        egui::Stroke::new(1.0, if response.hovered() { theme::ACCENT_FILL } else { theme::SURFACE_RAISED }),
         egui::StrokeKind::Inside,
     );
     let c: egui::Pos2 = pos2(rect.left() + 14.0 + 7.0, rect.center().y + 1.0);
-    let st = egui::Stroke::new(1.6, theme::EMBER_HI);
+    let st = egui::Stroke::new(1.6, theme::ACCENT);
     let roof: Vec<egui::Pos2> = vec![c + vec2(-8.0, -1.0), c + vec2(0.0, -8.0), c + vec2(8.0, -1.0)];
     ui.painter().add(egui::Shape::line(roof, st));
     ui.painter().add(egui::Shape::line(vec![c + vec2(-5.5, -2.0), c + vec2(-5.5, 7.0), c + vec2(5.5, 7.0), c + vec2(5.5, -2.0)], st));
     ui.painter().rect_stroke(
         Rect::from_center_size(c + vec2(0.0, 4.0), vec2(3.5, 6.0)),
         1.0,
-        egui::Stroke::new(1.2, theme::EMBER_HI),
+        egui::Stroke::new(1.2, theme::ACCENT),
         egui::StrokeKind::Middle,
     );
-    ui.painter().galley(pos2(rect.left() + 14.0 + 18.0, rect.center().y - galley.size().y * 0.5), galley, theme::BONE);
+    ui.painter().galley(pos2(rect.left() + 14.0 + 18.0, rect.center().y - galley.size().y * 0.5), galley, theme::TEXT);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -1503,20 +1506,25 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
 fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Response {
     use egui::{Rect, pos2, vec2};
     let font: egui::FontId = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
-    let galley = ui.painter().layout_no_wrap(label.to_string(), font, if on { theme::BONE } else { theme::BONE2 });
+    let galley = ui.painter().layout_no_wrap(label.to_string(), font, if on { theme::TEXT } else { theme::TEXT_SECONDARY });
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, 28.0), egui::Sense::click());
     let fill: Color32 = if on {
-        theme::EMBER_DIM
+        theme::ACCENT_FILL
     } else if response.hovered() {
-        theme::INK3
+        theme::SURFACE_RAISED
     } else {
-        theme::INK2
+        theme::SURFACE
     };
     ui.painter().rect_filled(rect, 8.0, fill);
-    ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.0, if on { theme::EMBER } else { theme::INK3 }), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(
+        rect,
+        8.0,
+        egui::Stroke::new(1.0, if on { theme::ACCENT } else { theme::SURFACE_RAISED }),
+        egui::StrokeKind::Inside,
+    );
     let at: egui::Pos2 = pos2(rect.left() + 12.0, rect.center().y - galley.size().y * 0.5);
     let _ = Rect::NOTHING;
-    ui.painter().galley(at, galley, theme::BONE);
+    ui.painter().galley(at, galley, theme::TEXT);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
 }

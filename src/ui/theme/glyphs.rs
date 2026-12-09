@@ -186,7 +186,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Paint
     let (rect, resp) = ui.allocate_exact_size(vec2(20.0, 18.0), egui::Sense::click());
     let hot = resp.hovered();
     if hot {
-        ui.painter().rect_filled(rect, 4.0, INK3);
+        ui.painter().rect_filled(rect, 4.0, SURFACE_RAISED);
     }
     draw(ui.painter(), rect.center(), hot);
     resp.on_hover_text(tip)
@@ -194,7 +194,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Paint
 
 pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Show / hide", |p, c, hot| {
-        let col = if on { if hot { TEXT } else { BONE2 } } else { BONE3 };
+        let col = if on { if hot { TEXT } else { TEXT_SECONDARY } } else { TEXT_MUTED };
         let st = Stroke::new(1.3, col);
         if on {
             let pts: Vec<Pos2> = (0..=12)
@@ -222,7 +222,7 @@ pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response
         let col = match role {
             0 => {
                 if hot {
-                    BONE2
+                    TEXT_SECONDARY
                 } else {
                     BORDER
                 }
@@ -269,10 +269,10 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
     let mut out = None;
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), egui::Sense::hover());
     let line = ui.painter();
-    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, LINE));
+    line.line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, BORDER));
     let mut size = 13.0f32;
     let measure = |size: f32| -> Vec<f32> {
-        items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), BONE).size().x).collect()
+        items.iter().map(|l| line.layout_no_wrap(l.to_string(), FontId::new(size, semibold()), TEXT).size().x).collect()
     };
     let mut texts = measure(size);
     while size > 10.0 && texts.iter().sum::<f32>() + 10.0 * items.len() as f32 > rect.width() {
@@ -293,20 +293,20 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
             *l,
             FontId::new(size, if on { semibold() } else { FontFamily::Proportional }),
             if on {
-                BONE
+                TEXT
             } else if resp.hovered() {
-                BONE
+                TEXT
             } else {
-                BONE2
+                TEXT_SECONDARY
             },
         );
         if on {
-            ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, EMBER);
+            ui.painter().rect_filled(Rect::from_min_max(pos2(r.min.x + 6.0, r.max.y - 2.0), pos2(r.max.x - 6.0, r.max.y)), 1.0, ACCENT);
         } else if resp.hovered() {
-            ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(BONE, 10));
+            ui.painter().rect_filled(r.shrink2(vec2(2.0, 3.0)), 6.0, a(TEXT, 10));
         }
         if resp.has_focus() {
-            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, BONE), StrokeKind::Inside);
+            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, TEXT), StrokeKind::Inside);
         }
         if resp.clicked() {
             out = Some(i);
@@ -318,9 +318,9 @@ pub fn tab_bar(ui: &mut egui::Ui, items: &[&str], cur: usize) -> Option<usize> {
 pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Lock / unlock: locked items cannot be picked or moved on the canvas", |p, c, hot| {
         let col = if on {
-            EMBER_HI
+            ACCENT
         } else if hot {
-            BONE2
+            TEXT_SECONDARY
         } else {
             BORDER
         };
@@ -339,11 +339,11 @@ pub fn lock_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
 pub fn radio_eye(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "show this option", |p, c, hot| {
         let col = if on {
-            EMBER_HI
+            ACCENT
         } else if hot {
-            BONE2
+            TEXT_SECONDARY
         } else {
-            BONE3
+            TEXT_MUTED
         };
         p.circle_stroke(c, 5.5, Stroke::new(1.3, col));
         if on {

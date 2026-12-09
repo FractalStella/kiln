@@ -773,7 +773,7 @@ impl BuildTab {
                         Adjust::Plus { tool, values, .. } => plus_rows(ui, *tool, values),
                     }
                     if let Some(why) = &last.error {
-                        ui.add(egui::Label::new(egui::RichText::new(why).color(crate::theme::WARN)).wrap());
+                        ui.add(egui::Label::new(egui::RichText::new(why).color(crate::theme::WARNING)).wrap());
                     }
                 });
             });

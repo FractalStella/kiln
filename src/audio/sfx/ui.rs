@@ -57,14 +57,14 @@ pub fn lane(
     let mut out = LaneOut::default();
     let p = ui.painter_at(rect);
     let snap = |t: f32| ((t * fps.max(1.0)).round() / fps.max(1.0)).clamp(0.0, len.max(0.0));
-    p.rect_filled(rect, 0.0, theme::INK2);
-    p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::LINE));
+    p.rect_filled(rect, 0.0, theme::SURFACE);
+    p.line_segment([rect.left_top(), rect.right_top()], Stroke::new(1.0, theme::BORDER));
     p.text(
         pos2(rect.min.x + 6.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         "SOUNDS",
         egui::FontId::proportional(crate::theme::text::SMALL),
-        theme::BONE3,
+        theme::TEXT_MUTED,
     );
     let names = bank().names();
     let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or("(missing)".to_string(), |n| n.1.clone());
@@ -89,7 +89,7 @@ pub fn lane(
             egui::Align2::LEFT_CENTER,
             "right-click to add a sound (or drop an audio file on the window)",
             egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::BONE3.gamma_multiply(0.7),
+            theme::TEXT_MUTED.gamma_multiply(0.7),
         );
     }
     let resp = ui.interact(rect, ui.scope_id().with("sfx_lane"), Sense::click_and_drag());
@@ -341,7 +341,7 @@ impl Editor {
             })
         });
         let Some(id) = self.sel else {
-            ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Import sounds to edit them").color(theme::BONE3)));
+            ui.centered_and_justified(|ui| ui.label(egui::RichText::new("Import sounds to edit them").color(theme::TEXT_MUTED)));
             return;
         };
         let (name, edit, src) = {
@@ -370,7 +370,7 @@ impl Editor {
         }
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 170.0), Sense::click_and_drag());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 4.0, theme::INK0);
+        p.rect_filled(rect, 4.0, theme::BACKGROUND);
         let t2x = |t: f32| rect.min.x + t / dur.max(1e-4) * rect.width();
         let x2t = |x: f32| ((x - rect.min.x) / rect.width() * dur).clamp(0.0, dur);
         let end = if e.end > 0.0 { e.end } else { dur };
@@ -420,15 +420,15 @@ impl Editor {
             p.add(egui::Shape::convex_polygon(
                 vec![pos2(t2x(e.start), rect.max.y), pos2(t2x(e.start), rect.min.y), pos2(t2x(e.start + e.fade_in), rect.min.y)],
                 theme::a(theme::BACKGROUND, 0),
-                Stroke::new(1.0, theme::GOLD),
+                Stroke::new(1.0, theme::DECORATION),
             ));
-            p.line_segment([pos2(t2x(end - e.fade_out), rect.min.y), pos2(t2x(end), rect.max.y)], Stroke::new(1.0, theme::GOLD));
+            p.line_segment([pos2(t2x(end - e.fade_out), rect.min.y), pos2(t2x(end), rect.max.y)], Stroke::new(1.0, theme::DECORATION));
             for (k, x, y, _) in hs {
                 if k < 2 {
                     p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(2.0, theme::TEXT));
                     p.rect_filled(Rect::from_center_size(pos2(x, rect.max.y - 8.0), vec2(8.0, 16.0)), 2.0, theme::TEXT);
                 } else {
-                    p.rect_filled(Rect::from_center_size(pos2(x, y), vec2(10.0, 10.0)), 2.0, theme::GOLD);
+                    p.rect_filled(Rect::from_center_size(pos2(x, y), vec2(10.0, 10.0)), 2.0, theme::DECORATION);
                 }
             }
             if resp.drag_started() {
@@ -483,12 +483,12 @@ impl Editor {
             let f = 2f32.powf(e.pitch / 12.0);
             let x = t2x(if e.reverse { end - t * f } else { e.start + t * f });
             if x <= rect.max.x {
-                p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(1.5, theme::EMBER_HI));
+                p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(1.5, theme::ACCENT));
                 ui.ctx().request_repaint();
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if ui.add(egui::Button::new("Play").fill(theme::ACTION_FILL)).on_hover_text("Space").clicked()
+            if ui.add(egui::Button::new("Play").fill(theme::ACCENT_FILL)).on_hover_text("Space").clicked()
                 || (ui.input(|i| i.key_pressed(egui::Key::Space)) && !ui.ctx().text_edit_focused())
             {
                 self.tag += 1;
@@ -553,7 +553,7 @@ impl Editor {
                         .add_enabled(
                             !regions.is_empty(),
                             egui::Button::new(egui::RichText::new(format!("Create {} sounds", regions.len())).strong())
-                                .fill(theme::ACTION_FILL),
+                                .fill(theme::ACCENT_FILL),
                         )
                         .on_disabled_hover_text("There are no marked parts to split off yet")
                         .clicked()
@@ -574,7 +574,7 @@ impl Editor {
             });
         }
         if !self.status.is_empty() {
-            ui.label(egui::RichText::new(&self.status).small().color(theme::BONE3));
+            ui.label(egui::RichText::new(&self.status).small().color(theme::TEXT_MUTED));
         }
         if name2 != name || e != edit {
             let mut b = bank();

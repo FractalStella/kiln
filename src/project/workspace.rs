@@ -375,7 +375,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         let new: Vec<&PathBuf> = found.iter().filter(|g| !ws.projects.iter().any(|p| g.starts_with(&p.folder))).collect();
         ui.set_min_width(240.0);
         if new.is_empty() {
-            ui.label(egui::RichText::new("Every game found is already a project").color(crate::theme::BONE3));
+            ui.label(egui::RichText::new("Every game found is already a project").color(crate::theme::TEXT_MUTED));
         }
         egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
             for game in new {

@@ -298,7 +298,7 @@ impl Home {
         }
         let pointer = ctx.input(|i| i.pointer.interact_pos());
         let mut drops: Vec<(Rect, usize)> = vec![];
-        let accent = |g: &str| wall.iter().find(|m| m.group == g).map_or(theme::EMBER, |m| hearth::glaze(m.id));
+        let accent = |g: &str| wall.iter().find(|m| m.group == g).map_or(theme::ACCENT, |m| hearth::glaze(m.id));
         let best: Option<&'static suite::Module> = if f.is_empty() {
             None
         } else {
@@ -332,7 +332,7 @@ impl Home {
                     ui.label(
                         egui::RichText::new("What are you making?")
                             .font(egui::FontId::new(crate::theme::text::DISPLAY, theme::logo_font()))
-                            .color(theme::BONE),
+                            .color(theme::TEXT),
                     );
                     if wide {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -399,7 +399,7 @@ impl Home {
                             ui.label(
                                 egui::RichText::new(format!("Only the first {} files are counted", crate::workspace::MOST_FILES))
                                     .small()
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             );
                         }
                         ui.add_space(16.0);
@@ -457,14 +457,14 @@ impl Home {
                             egui::Align2::LEFT_CENTER,
                             "No recent file matches",
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE3,
+                            theme::TEXT_MUTED,
                         );
                     }
                     for (k, x) in shown.iter().enumerate() {
                         let (when, file, m) = (&x.0, &x.1, x.2);
                         let r = Rect::from_min_size(pos2(zone.left() + k as f32 * (cw + gap), zone.top()), vec2(cw, card_h));
                         let resp = ui.interact(r, ui.scope_id().with(("recent_card", k)), egui::Sense::click());
-                        q.rect_filled(r, 9.0, if resp.hovered() { theme::INK3 } else { theme::INK2 });
+                        q.rect_filled(r, 9.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
                         q.rect_stroke(
                             r,
                             9.0,
@@ -490,7 +490,7 @@ impl Home {
                                 hearth::mark(&q, m.id, th.center(), 0.7, g);
                             }
                         }
-                        q.rect_stroke(th, 5.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+                        q.rect_stroke(th, 5.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
                         let tx = th.right() + 11.0;
                         let room = r.right() - tx - 10.0;
                         theme::text_fit(
@@ -499,7 +499,7 @@ impl Home {
                             egui::Align2::LEFT_CENTER,
                             &file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()),
                             egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                            theme::BONE,
+                            theme::TEXT,
                             room,
                             true,
                         );
@@ -509,7 +509,7 @@ impl Home {
                             egui::Align2::LEFT_CENTER,
                             &format!("{}  ·  {}", m.title, ago(*when)),
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE3,
+                            theme::TEXT_MUTED,
                             room,
                             false,
                         );
@@ -528,7 +528,7 @@ impl Home {
                 }
                 if !wall.is_empty() {
                     let (line, _) = ui.allocate_exact_size(vec2(aw, 1.0), egui::Sense::hover());
-                    q.rect_filled(line, 0.0, theme::INK3);
+                    q.rect_filled(line, 0.0, theme::SURFACE_RAISED);
                     ui.add_space(8.0);
                     if in_project {
                         heading(ui, &q, aw, "ALL MODULES", "");
@@ -537,7 +537,7 @@ impl Home {
                         if self.arranging {
                             ui.label(
                                 egui::RichText::new("Click to pick. Drag to reorder, or onto another group to move it there")
-                                    .color(theme::BONE2),
+                                    .color(theme::TEXT_SECONDARY),
                             );
                             let n = self.picked.len();
                             if ui
@@ -605,15 +605,15 @@ impl Home {
                                     let hit =
                                         ui.interact(b, ui.scope_id().with(("shelf_move", *g, k)), egui::Sense::click()).on_hover_text(tip);
                                     hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}")));
-                                    q.rect_filled(b, 4.0, if hit.hovered() { theme::INK3 } else { theme::INK2 });
-                                    theme::glyph(&q, glyph, b.center(), theme::BONE2);
+                                    q.rect_filled(b, 4.0, if hit.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+                                    theme::glyph(&q, glyph, b.center(), theme::TEXT_SECONDARY);
                                     if hit.clicked() {
                                         acts.push(Act::MoveGroup(*g, step));
                                     }
                                 }
                                 let head = Rect::from_min_size(pos2(x, y), vec2(cw - 48.0, head_h));
                                 if self.drag.is_some() && pointer.is_some_and(|at| head.contains(at)) {
-                                    q.rect_stroke(head, 5.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Inside);
+                                    q.rect_stroke(head, 5.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
                                     if ctx.input(|i| i.pointer.any_released())
                                         && let Some(id) = self.drag
                                     {
@@ -656,11 +656,11 @@ impl Home {
                                     rq.rect_stroke(
                                         Rect::from_center_size(c, vec2(14.0, 14.0)),
                                         3.0,
-                                        Stroke::new(1.5, theme::BONE2),
+                                        Stroke::new(1.5, theme::TEXT_SECONDARY),
                                         egui::StrokeKind::Inside,
                                     );
                                     if self.picked.contains(&m.id) {
-                                        rq.rect_filled(Rect::from_center_size(c, vec2(8.0, 8.0)), 2.0, theme::EMBER_HI);
+                                        rq.rect_filled(Rect::from_center_size(c, vec2(8.0, 8.0)), 2.0, theme::ACCENT);
                                     }
                                 }
                                 if !faded {
@@ -680,7 +680,7 @@ impl Home {
                                         self.drag = Some(m.id);
                                     }
                                     if self.drag.is_some_and(|d| d != m.id) && pointer.is_some_and(|at| r.contains(at)) {
-                                        q.line_segment([r.left_top(), r.right_top()], Stroke::new(2.5, theme::EMBER_HI));
+                                        q.line_segment([r.left_top(), r.right_top()], Stroke::new(2.5, theme::ACCENT));
                                         if ctx.input(|i| i.pointer.any_released())
                                             && let Some(from) = wall.iter().copied().find(|x| Some(x.id) == self.drag)
                                         {
@@ -711,14 +711,14 @@ impl Home {
                     inner.label(
                         egui::RichText::new(if missing.is_empty() { "No modules are installed" } else { "Nothing on the wall yet" })
                             .font(egui::FontId::new(crate::theme::text::HEADING, theme::logo_font()))
-                            .color(theme::BONE),
+                            .color(theme::TEXT),
                     );
                     inner.add_space(4.0);
                     if missing.is_empty() {
                         inner.label(
                             egui::RichText::new("Install a Kiln module and it shows up here.")
                                 .size(crate::theme::text::BODY)
-                                .color(theme::BONE2),
+                                .color(theme::TEXT_SECONDARY),
                         );
                     }
                     inner.add_space(12.0);
@@ -756,7 +756,7 @@ impl Home {
                     ui.label(
                         egui::RichText::new("No module matches that. Press Enter to look for a file with that name.")
                             .size(crate::theme::text::BODY)
-                            .color(theme::BONE3),
+                            .color(theme::TEXT_MUTED),
                     );
                 }
                 ui.add_space(40.0);
@@ -805,7 +805,7 @@ impl Home {
                             ui.label(
                                 egui::RichText::new("Add a folder to see its files here.")
                                     .size(crate::theme::text::BODY)
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             );
                         } else {
                             let cur = self.collection.min(self.collections.len() - 1);
@@ -846,7 +846,7 @@ impl Home {
                         } else {
                             "No recent files"
                         })
-                        .color(theme::BONE3),
+                        .color(theme::TEXT_MUTED),
                     );
                 }
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -855,10 +855,10 @@ impl Home {
                         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 66.0), egui::Sense::click());
                         let q = ui.painter();
                         if resp.hovered() {
-                            q.rect_filled(r, 7.0, theme::INK2);
+                            q.rect_filled(r, 7.0, theme::SURFACE);
                         }
                         let th = Rect::from_min_size(pos2(r.left() + 6.0, r.top() + 7.0), vec2(82.0, 52.0));
-                        q.rect_filled(th, 4.0, theme::INK2);
+                        q.rect_filled(th, 4.0, theme::SURFACE);
                         match preview {
                             Some(tex) => {
                                 let s = tex.size_vec2();
@@ -880,7 +880,7 @@ impl Home {
                                 hearth::mark(q, m.id, th.center(), 0.7, hearth::glaze(m.id));
                             }
                         }
-                        q.rect_stroke(th, 4.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+                        q.rect_stroke(th, 4.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
                         q.rect_filled(
                             Rect::from_min_size(th.left_bottom() - vec2(0.0, 3.0), vec2(th.width(), 3.0)),
                             egui::CornerRadius { nw: 0, ne: 0, sw: 4, se: 4 },
@@ -893,14 +893,14 @@ impl Home {
                             egui::Align2::LEFT_CENTER,
                             file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()),
                             egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                            theme::BONE,
+                            theme::TEXT,
                         );
                         clip.text(
                             pos2(tx, r.top() + 43.0),
                             egui::Align2::LEFT_CENTER,
                             format!("{}  ·  {}", m.title, ago(*t)),
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::BONE3,
+                            theme::TEXT_MUTED,
                         );
                         if resp
                             .on_hover_text(format!("{}\n{}", file.display(), folder(file)))
@@ -924,13 +924,13 @@ impl Home {
         let ws = &self.workspace;
         let overview = &self.overview;
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new("Project").color(theme::BONE3));
+            ui.label(egui::RichText::new("Project").color(theme::TEXT_MUTED));
             let (name, colour) = ws.active().map_or(("No project".to_string(), None), |p| (p.about.name.clone(), Some(p.about.colour)));
             if let Some(c) = colour {
                 let (r, _) = ui.allocate_exact_size(vec2(10.0, 18.0), egui::Sense::hover());
                 ui.painter().circle_filled(r.center(), 5.0, rgb(c));
             }
-            ui.menu_button(egui::RichText::new(format!("{name}  ▾")).strong().color(theme::BONE), |ui| {
+            ui.menu_button(egui::RichText::new(format!("{name}  ▾")).strong().color(theme::TEXT), |ui| {
                 if let Some(a) = crate::workspace::menu(ui, ws) {
                     acts.push(Act::Project(a));
                 }
@@ -976,7 +976,7 @@ impl Home {
                 acts.push(Act::Project(Ask::New));
             }
             if ui
-                .button(egui::RichText::new("New to making games?").color(theme::EMBER_HI))
+                .button(egui::RichText::new("New to making games?").color(theme::ACCENT))
                 .on_hover_text("Pick what you want to make and follow the steps; also explains the words")
                 .clicked()
             {
@@ -985,7 +985,7 @@ impl Home {
             if let Some(p) = ws.active()
                 && !p.about.notes.trim().is_empty()
             {
-                ui.label(egui::RichText::new(p.about.notes.lines().next().unwrap_or("")).small().color(theme::BONE3));
+                ui.label(egui::RichText::new(p.about.notes.lines().next().unwrap_or("")).small().color(theme::TEXT_MUTED));
             }
         });
     }
@@ -1030,7 +1030,7 @@ impl Home {
                             ui.label(
                                 egui::RichText::new("START HERE")
                                     .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
-                                    .color(theme::EMBER_HI),
+                                    .color(theme::ACCENT),
                             );
                             ui.add_space(3.0);
                             self.add_card(ui, forge, wide - 14.0, acts);
@@ -1070,7 +1070,7 @@ impl Home {
                         }
                         if shown == 0 {
                             ui.add_space(8.0);
-                            ui.label(egui::RichText::new("No module matches that.").color(theme::BONE3));
+                            ui.label(egui::RichText::new("No module matches that.").color(theme::TEXT_MUTED));
                         }
                     });
             });
@@ -1085,7 +1085,7 @@ impl Home {
         let font = egui::FontId::proportional(crate::theme::text::BODY);
         let text_w = (w - pw - 34.0).max(80.0);
         let blurb = {
-            let mut job = egui::text::LayoutJob::simple(m.blurb.to_string(), font, theme::BONE2, text_w);
+            let mut job = egui::text::LayoutJob::simple(m.blurb.to_string(), font, theme::TEXT_SECONDARY, text_w);
             job.wrap.max_rows = 3;
             ui.painter().layout_job(job)
         };
@@ -1116,7 +1116,7 @@ impl Home {
                     p.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
                 }
                 None => {
-                    p.rect_filled(view, 6.0, theme::INK0);
+                    p.rect_filled(view, 6.0, theme::BACKGROUND);
                     hearth::mark(p, m.id, view.center(), 1.4, hearth::glaze(m.id));
                 }
             }
@@ -1128,17 +1128,17 @@ impl Home {
                 egui::Align2::LEFT_CENTER,
                 m.title,
                 egui::FontId::new(crate::theme::text::HEADING, theme::semibold()),
-                theme::BONE,
+                theme::TEXT,
                 text_w - 92.0,
                 false,
             );
-            p.galley(pos2(x, r.top() + 34.0), blurb, theme::BONE2);
+            p.galley(pos2(x, r.top() + 34.0), blurb, theme::TEXT_SECONDARY);
             p.text(
                 pos2(r.right() - 12.0, r.top() + 19.0),
                 egui::Align2::RIGHT_CENTER,
                 "+ Add",
                 egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                if hot { theme::TEXT } else { theme::EMBER_HI },
+                if hot { theme::TEXT } else { theme::ACCENT },
             );
         }
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
@@ -1149,7 +1149,7 @@ impl Home {
 }
 
 fn group_colour(g: &str) -> Color32 {
-    suite::MODULES.iter().find(|m| m.group == g).map_or(theme::EMBER_HI, |m| hearth::glaze(m.id))
+    suite::MODULES.iter().find(|m| m.group == g).map_or(theme::ACCENT, |m| hearth::glaze(m.id))
 }
 
 fn from_overview(d: crate::overview::Do) -> Act {
@@ -1171,12 +1171,12 @@ include!(concat!(env!("OUT_DIR"), "/module_pictures.rs"));
 
 fn float_card(p: &Painter, r: Rect) {
     p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: theme::a(theme::BACKGROUND, 90) }.as_shape(r, 12));
-    p.rect_filled(r, 12.0, theme::INK1);
+    p.rect_filled(r, 12.0, theme::SURFACE_SUNKEN);
     p.rect_stroke(r, 12.0, Stroke::new(1.0, theme::a(theme::TEXT, 16)), egui::StrokeKind::Inside);
 }
 fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     let g = hearth::glaze(m.id);
-    p.rect_filled(r, 8.0, theme::INK0);
+    p.rect_filled(r, 8.0, theme::BACKGROUND);
     p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 20));
     p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
     p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, theme::a(theme::TEXT, 12)));
@@ -1193,7 +1193,7 @@ fn file_count(n: usize) -> String {
 }
 fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool) {
     let g = hearth::glaze(m.id);
-    p.rect_filled(r, 9.0, theme::INK2);
+    p.rect_filled(r, 9.0, theme::SURFACE);
     p.rect_filled(r, 9.0, g.gamma_multiply(if hot { 0.22 } else { 0.13 }));
     p.rect_stroke(r, 9.0, Stroke::new(1.5, g.gamma_multiply(if hot { 1.0 } else { 0.75 })), egui::StrokeKind::Inside);
     let well = Rect::from_min_size(pos2(r.left() + 11.0, r.center().y - 18.0), vec2(36.0, 36.0));
@@ -1206,7 +1206,7 @@ fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool)
         egui::Align2::LEFT_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::HEADING, theme::semibold()),
-        theme::BONE,
+        theme::TEXT,
         room,
         true,
     );
@@ -1216,7 +1216,7 @@ fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool)
         egui::Align2::LEFT_CENTER,
         words,
         egui::FontId::proportional(crate::theme::text::BODY),
-        theme::BONE2,
+        theme::TEXT_SECONDARY,
         room,
         false,
     );
@@ -1228,7 +1228,7 @@ fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
         egui::Align2::LEFT_CENTER,
         title,
         egui::FontId::new(crate::theme::text::BODY, theme::logo_font()),
-        theme::EMBER_HI,
+        theme::ACCENT,
     );
     if !hint.is_empty() {
         theme::text_fit(
@@ -1237,7 +1237,7 @@ fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
             egui::Align2::LEFT_CENTER,
             hint,
             egui::FontId::proportional(crate::theme::text::BODY),
-            theme::BONE3,
+            theme::TEXT_MUTED,
             r.right() - t.right() - 14.0,
             false,
         );
@@ -1251,9 +1251,9 @@ fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
         if down {
             theme::SURFACE
         } else if hot || lit {
-            theme::INK3
+            theme::SURFACE_RAISED
         } else {
-            theme::INK2
+            theme::SURFACE
         },
     );
     p.line_segment(
@@ -1281,7 +1281,7 @@ fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit
         egui::Align2::LEFT_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::BODY, theme::medium()),
-        if hot || lit { theme::TEXT } else { theme::BONE },
+        if hot || lit { theme::TEXT } else { theme::TEXT },
         r.right() - well.right() - 16.0,
         false,
     );
@@ -1298,7 +1298,7 @@ fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: 
         egui::Align2::CENTER_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::HEADING, theme::medium()),
-        if hot { theme::TEXT } else { theme::BONE },
+        if hot { theme::TEXT } else { theme::TEXT },
         r.width() - 12.0,
         false,
     );
@@ -1308,7 +1308,7 @@ fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: 
             egui::Align2::RIGHT_TOP,
             (k + 1).to_string(),
             egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::BONE3,
+            theme::TEXT_MUTED,
         );
     }
 }
@@ -1342,7 +1342,7 @@ fn module_menu(
         }
         if !files.is_empty() {
             ui.separator();
-            ui.label(egui::RichText::new("Recent files").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("Recent files").small().color(theme::TEXT_MUTED));
             for file in files.iter().take(6) {
                 if crate::theme::btn_any(ui, file_name(file)).on_hover_text(file.display().to_string()).clicked() {
                     acts.push(Act::OpenFile(m, (*file).clone()));
@@ -1376,15 +1376,15 @@ fn module_menu(
                 format!("{keys}Saves .{} files · right-click for more", m.ext)
             })
             .small()
-            .color(theme::BONE3),
+            .color(theme::TEXT_MUTED),
         );
     });
 }
 fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
     p.rect_filled(r, 8.0, theme::a(theme::BACKGROUND, 210));
     p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 200)));
-    p.rect_stroke(r, 8.0, Stroke::new(1.0, if hot { theme::a_ember(170) } else { theme::LINE }), egui::StrokeKind::Inside);
-    let col = if hot { theme::EMBER_HI } else { theme::BONE2 };
+    p.rect_stroke(r, 8.0, Stroke::new(1.0, if hot { theme::a_ember(170) } else { theme::BORDER }), egui::StrokeKind::Inside);
+    let col = if hot { theme::ACCENT } else { theme::TEXT_SECONDARY };
     let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::medium()), col);
     let x = r.center().x - (g.size().x + 22.0) * 0.5;
     theme::glyph(p, "plus", pos2(x + 7.0, r.center().y), col);
