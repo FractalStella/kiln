@@ -1,3 +1,4 @@
+use crate::{formats, imgfmt};
 use std::path::Path;
 
 pub struct Module {
@@ -8,6 +9,9 @@ pub struct Module {
     pub blurb: &'static str,
     pub tabs: &'static [&'static str],
     pub ext: &'static str,
+    /// Other file types the module opens (dropped, or opened with Kiln), by kind
+    /// lists from `crate::formats`. Its tab's `open` still has the final say.
+    pub opens: &'static [&'static [&'static str]],
     // True once the module has been through the architecture rework (docs/modules/<Name>.md rewritten, code reviewed).
     pub reworked: bool,
 }
@@ -31,6 +35,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Turn layered character art (PSD, CLIP) into a rigged, animated 2D character for your game",
         tabs: &["rig2d"],
         ext: "krig",
+        opens: &[formats::LAYERED, formats::MESHES],
         reworked: false,
     },
     Module {
@@ -41,6 +46,7 @@ pub const MODULES: &[Module] = &[
         blurb: "A 3D modeller: shape meshes, lay out UVs, add bones, paint and animate walk cycles, attacks and cutscenes; export glTF. Pose figures for drawing references and render room backgrounds",
         tabs: &["model", "pose", "rooms"],
         ext: "kmodel",
+        opens: &[formats::MESHES, formats::MORE_MESHES],
         reworked: false,
     },
     Module {
@@ -51,6 +57,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Block out 3D levels with brushes and rooms, texture faces, add colliders, fog and lights, export to Godot",
         tabs: &["level"],
         ext: "klevel",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -61,6 +68,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Paint and touch up textures, sprites and backgrounds",
         tabs: &["paint"],
         ext: "kpaint",
+        opens: &[&imgfmt::EXTS, formats::LAYERED],
         reworked: false,
     },
     Module {
@@ -71,6 +79,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Generate seamless textures, patterns and shaders without painting them by hand",
         tabs: &["texmix", "generate", "patterns", "shaders", "nodes"],
         ext: "ktex",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -81,6 +90,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Write branching conversations and choices, and export them for your game",
         tabs: &["dialogue"],
         ext: "kstory",
+        opens: &[&["ink"]],
         reworked: false,
     },
     Module {
@@ -91,6 +101,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Make your own font: draw the letters here, or print a sheet, fill it in by hand and scan it",
         tabs: &["font"],
         ext: "kfont",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -101,6 +112,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Edit sounds, record voice lines, keep a shelf of short sounds, make game sound effects, compose music and mix tracks",
         tabs: &["studio", "wavedit", "foley", "music", "daw", "soundfx"],
         ext: "kaudio",
+        opens: &[formats::AUDIO],
         reworked: false,
     },
     Module {
@@ -111,6 +123,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Browse everything a project has produced and export it in one go",
         tabs: &["library"],
         ext: "kassets",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -121,6 +134,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Write documents such as design docs and scripts, with headings and page headers",
         tabs: &["scribe"],
         ext: "kscribe",
+        opens: &[formats::TEXT],
         reworked: false,
     },
     Module {
@@ -131,6 +145,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Build a slide deck for a pitch or a devlog and present it full screen",
         tabs: &["present"],
         ext: "kslides",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -141,6 +156,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Edit video: cut clips into a trailer or cutscene and export an MP4. Needs ffmpeg",
         tabs: &["cut"],
         ext: "kcut",
+        opens: &[&imgfmt::EXTS, formats::AUDIO, formats::VIDEO],
         reworked: false,
     },
     Module {
@@ -151,6 +167,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Draw pixel art and animate sprites frame by frame",
         tabs: &["pixel"],
         ext: "kpixel",
+        opens: &[&imgfmt::EXTS],
         reworked: false,
     },
     Module {
@@ -161,6 +178,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Plan the work on several boards: task cards with types, priorities, sub-tasks and due dates, in columns, swimlanes, a list or a calendar",
         tabs: &["board"],
         ext: "kboard",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -171,6 +189,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Keep linked notes: a private wiki for lore, characters and design decisions",
         tabs: &["notes"],
         ext: "knotes",
+        opens: &[&imgfmt::EXTS, formats::TEXT],
         reworked: false,
     },
     Module {
@@ -181,6 +200,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Map out ideas: mind maps, flowcharts and quest trees on an endless canvas",
         tabs: &["mind"],
         ext: "kmind",
+        opens: &[&imgfmt::EXTS, formats::TEXT],
         reworked: false,
     },
     Module {
@@ -191,6 +211,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Make 2D effects from layered emitters with a live preview; export to Godot, a sprite sheet or a GIF",
         tabs: &["particles"],
         ext: "kfx",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -201,6 +222,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Make a brush and see it as Clip Studio Paint, Photoshop and Procreate draw it; export .sut, .abr, .brush and packs",
         tabs: &["brushes"],
         ext: "kbrushes",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -211,6 +233,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Wallpapers and looks for every module, and what you imported with the space it takes",
         tabs: &["customize"],
         ext: "",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -221,6 +244,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Pin reference pictures on an endless board, pick colours off them, keep it floating over your drawing app",
         tabs: &["ref"],
         ext: "kref",
+        opens: &[&imgfmt::EXTS],
         reworked: false,
     },
     Module {
@@ -231,6 +255,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Paint 2D levels from tilesets in layers, mark solid tiles, export to Godot, PNG, JSON or CSV",
         tabs: &["tiles"],
         ext: "ktiles",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -241,6 +266,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Edit pictures: paste screenshots, crop, resize, draw arrows and text, hide private parts and adjust colours",
         tabs: &["photo"],
         ext: "kphoto",
+        opens: &[&imgfmt::EXTS],
         reworked: false,
     },
     Module {
@@ -251,6 +277,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Draw shapes and curves that stay sharp at any size: pen tool, points, align, group; opens and saves SVG",
         tabs: &["vector"],
         ext: "kvector",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -261,6 +288,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Keep your teammates in one list: the Board offers them as card owners, and commit history shows them by name",
         tabs: &["team"],
         ext: "",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -271,6 +299,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Log tester feedback and bugs with screenshots, and send them to the Board as cards",
         tabs: &["playtest"],
         ext: "kplay",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -281,6 +310,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Track the game jams you are in: paste an itch.io link for the dates, theme and rules, see which deadline needs you first",
         tabs: &["jams"],
         ext: "",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -291,6 +321,7 @@ pub const MODULES: &[Module] = &[
         blurb: "What changed in the project you are working in: commit, pull and push, branches and history. It can also list every repository on your PC",
         tabs: &["projects"],
         ext: "",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -301,6 +332,7 @@ pub const MODULES: &[Module] = &[
         blurb: "A general-purpose game engine: build scenes on the Stage, write scripts, play and export for every platform",
         tabs: &["engine"],
         ext: "",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -311,6 +343,7 @@ pub const MODULES: &[Module] = &[
         blurb: "A code editor for any folder: C# with errors, hover and go to definition, run with one key, output with clickable errors",
         tabs: &["code"],
         ext: "",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -321,6 +354,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Design title, pause and options menus and HUDs, with working buttons, and export them as Godot Control scenes",
         tabs: &["uidesign"],
         ext: "kui",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -331,6 +365,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Assemble small games fast: a main menu and scenes where a Rig character plays clip after clip with next / back buttons, dialogue and sounds; export a ready Godot project",
         tabs: &["scenes"],
         ext: "kscenes",
+        opens: &[],
         reworked: false,
     },
     Module {
@@ -341,6 +376,7 @@ pub const MODULES: &[Module] = &[
         blurb: "Keep tables of data (items, stats, budgets) with formulas, sorting and CSV",
         tabs: &["database"],
         ext: "kdata",
+        opens: &[&["csv", "tsv"]],
         reworked: false,
     },
 ];
@@ -401,6 +437,12 @@ pub fn built(id: &str) -> bool {
     }
 }
 // A module by its own id, or by the id of one of its tabs (pose and rooms are tabs of Model, foley of Audio).
+/// Built modules that open files of type `ext`, in catalogue order.
+pub fn opening(ext: &str) -> Vec<&'static Module> {
+    let ext = ext.to_ascii_lowercase();
+    MODULES.iter().filter(|m| built(m.id) && m.opens.iter().any(|kind| kind.contains(&ext.as_str()))).collect()
+}
+
 pub fn module(id: &str) -> Option<&'static Module> {
     MODULES
         .iter()

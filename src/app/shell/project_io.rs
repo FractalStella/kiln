@@ -142,7 +142,7 @@ impl Shell {
         }
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         let here = self.module.map(|m| m.id);
-        if drop_targets(&ext).iter().any(|id| Some(*id) != here && suite::module(id).is_some_and(|m| suite::built(m.id))) {
+        if suite::opening(&ext).iter().any(|m| Some(m.id) != here) {
             self.drop_choice = Some(p);
         } else {
             self.open_file(p, ctx);
@@ -187,8 +187,7 @@ impl Shell {
                 .truncate(),
             );
             ui.add_space(8.0);
-            for id in drop_targets(&ext) {
-                let Some(module) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
+            for module in suite::opening(&ext) {
                 if Some(module.id) == self.module.map(|m| m.id) {
                     continue;
                 }

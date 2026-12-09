@@ -259,18 +259,6 @@ mod projects_ui;
 mod renumber;
 pub mod tab_groups;
 
-fn drop_targets(ext: &str) -> &'static [&'static str] {
-    match ext {
-        e if crate::imgfmt::is_ext(e) => &["paint", "photo", "pixel", "ref", "notes", "mind", "cut"],
-        "psd" | "psb" | "clip" => &["paint", "rig"],
-        "wav" | "mp3" | "ogg" | "flac" | "m4a" => &["audio", "cut"],
-        "mp4" | "mov" | "mkv" | "webm" | "avi" => &["cut"],
-        "md" | "markdown" | "txt" => &["notes", "scribe", "mind"],
-        "glb" | "gltf" | "fbx" | "vrm" | "obj" => &["model", "rig"],
-        "stl" | "ply" | "dae" | "usd" | "usda" | "usdc" | "usdz" | "abc" => &["model"],
-        _ => &[],
-    }
-}
 pub struct Shell {
     gpu: Gpu,
     rs: egui_wgpu::RenderState,
@@ -1006,14 +994,8 @@ impl eframe::App for Shell {
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
                 self.switch_to(Some(m));
                 self.request(Act::Open(path), ui.ctx());
-            } else if let Some(m) = (match ext.as_str() {
-                "ink" => Some("story"),
-                "csv" | "tsv" => Some("database"),
-                _ => None,
-            })
-            .and_then(suite::module)
-            .filter(|m| suite::built(m.id))
-            {
+            } else if let [m] = suite::opening(&ext)[..] {
+                // Only when one module opens this type: with several, guessing could be wrong.
                 self.switch_to(Some(m));
                 self.open_path(path);
             }
