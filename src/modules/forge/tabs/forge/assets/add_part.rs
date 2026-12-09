@@ -123,7 +123,7 @@ fn class_row(
         if instantiable { kinds::family_color(kinds::family(class)) } else { theme::BONE3 },
     );
     let colour: Color32 = if selected {
-        Color32::WHITE
+        crate::theme::TEXT
     } else if instantiable {
         theme::BONE
     } else {
@@ -348,7 +348,7 @@ pub(super) fn window(
             if ui
                 .add_enabled(
                     can,
-                    egui::Button::new(RichText::new("Create").color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(96.0, 30.0)),
+                    egui::Button::new(RichText::new("Create").color(crate::theme::TEXT)).fill(theme::EMBER).min_size(vec2(96.0, 30.0)),
                 )
                 .on_disabled_hover_text("Pick a kind of node first")
                 .clicked()

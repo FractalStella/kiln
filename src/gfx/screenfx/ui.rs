@@ -555,7 +555,7 @@ impl FxLab {
         let avail = rect.shrink(8.0);
         let s = (avail.width() / w as f32).min(avail.height() / h as f32);
         let img = egui::Rect::from_center_size(avail.center(), vec2(w as f32 * s, h as f32 * s));
-        ui.painter().image(out.2, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(out.2, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         if let Some(uid) = self.sel_light {
             if let Some(it) = self.stacks.get_mut(self.cur).and_then(|s| s.items.iter_mut().find(|i| i.uid == uid)) {
                 let l = it.light_pos();

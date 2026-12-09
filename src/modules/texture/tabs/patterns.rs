@@ -1704,7 +1704,7 @@ impl PatternsTab {
         anim_export(ui, &mut self.anim_d, cx, &self.lab, src, &nm);
     }
     fn canvas(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
-        use egui::{Color32, Rect, pos2, vec2};
+        use egui::{Rect, pos2, vec2};
         let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         crate::wallpaper::exclude(rect);
@@ -1760,7 +1760,7 @@ impl PatternsTab {
                             (r.left_bottom(), (0.0, 1.0)),
                         ] {
                             let (su, sv) = tuv(t, u, v);
-                            mesh.vertices.push(egui::epaint::Vertex { pos: p, uv: pos2(su, sv), color: Color32::WHITE });
+                            mesh.vertices.push(egui::epaint::Vertex { pos: p, uv: pos2(su, sv), color: crate::theme::NO_TINT });
                         }
                         mesh.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
                     }
@@ -1872,9 +1872,9 @@ impl PatternsTab {
                     vec2(r as f32 * z, r as f32 * z),
                 );
                 if (d.round && r > 2) || d.tool == Tool::Spray {
-                    painter.circle_stroke(br.center(), br.width() / 2.0, egui::Stroke::new(1.0, Color32::WHITE));
+                    painter.circle_stroke(br.center(), br.width() / 2.0, egui::Stroke::new(1.0, crate::theme::TEXT));
                 } else {
-                    painter.rect_stroke(br, 0.0, egui::Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+                    painter.rect_stroke(br, 0.0, egui::Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                 }
             }
         }
@@ -2711,7 +2711,7 @@ fn swatch_strip(ui: &mut egui::Ui, cols: &[[u8; 3]], w: f32) -> egui::Response {
         );
     }
     if resp.hovered() {
-        ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, egui::Color32::WHITE), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Outside);
     }
     resp
 }

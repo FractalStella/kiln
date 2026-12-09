@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
+use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
 
 pub const FIT_PROJECT: usize = 8;
 pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 9] = [
@@ -378,7 +378,7 @@ impl Engine {
         let image: Rect = Rect::from_center_size(response.rect.center(), vec2(frame_w * scale, frame_h * scale));
         let k: f32 = scale / ppp;
         crate::wallpaper::exclude(response.rect);
-        painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         let to_view = |point: Pos2| -> (f32, f32) { ((point.x - image.left()) / k, (point.y - image.top()) / k) };
         let viewport: egui::ViewportId = ctx.viewport_id();
         if response.clicked()
@@ -514,7 +514,7 @@ impl Engine {
                         texture.id(),
                         rect,
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                     ctx.request_repaint();
                 }

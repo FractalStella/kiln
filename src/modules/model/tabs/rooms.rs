@@ -1227,7 +1227,7 @@ impl Rooms {
                     p.rect_filled(r, 6.0, if hot { theme::INK3 } else { theme::INK1 });
                     let pic = Rect::from_min_size(r.min + vec2(3.0, 3.0), vec2(tw - 6.0, th - 6.0));
                     if let Some(t) = self.thumbs.get(k) {
-                        p.image(t.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                        p.image(t.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
                     if hot {
                         p.rect_stroke(r, 6.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
@@ -1237,7 +1237,7 @@ impl Rooms {
                         egui::Align2::CENTER_CENTER,
                         name,
                         egui::FontId::proportional(crate::theme::text::BODY),
-                        if hot { Color32::WHITE } else { theme::BONE },
+                        if hot { crate::theme::TEXT } else { theme::BONE },
                     );
                     if resp.drag_started() {
                         self.carry = Some(k as u8);
@@ -1901,7 +1901,7 @@ impl Tab for Rooms {
                 }
                 crate::wallpaper::exclude(rect);
                 if let Some(t) = &self.tex {
-                    ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                 }
                 if self.doc.guides {
                     let gp = ui.painter_at(rect);

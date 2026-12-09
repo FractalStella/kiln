@@ -109,7 +109,7 @@ pub fn draw_row(app: &Rig2d, painter: &egui::Painter, y: f32, name: &str, t2x: &
         painter.add(egui::Shape::convex_polygon(
             vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
             col,
-            Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }),
+            Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND }),
         ));
         out.push((p, name.to_string(), tq(k.t)));
     }
@@ -398,7 +398,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
                 p,
                 if on { 5.0 } else { 3.5 },
                 if on { theme::EMBER_HI } else { col },
-                Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }),
+                Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND }),
             );
             pts.push((p, n.clone(), tq(k.t)));
         }

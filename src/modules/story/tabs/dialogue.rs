@@ -1023,7 +1023,7 @@ impl DialogueTab {
                         let (r, _) = ui.allocate_exact_size(vec2(72.0, 72.0), egui::Sense::hover());
                         ui.painter().rect_filled(r, 0.0, WELL);
                         if let Some(t) = p.tex.and_then(|t| self.images.tex(ctx, t)) {
-                            ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                            ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                         }
                         ui.add(egui::TextEdit::singleline(&mut p.name).desired_width(72.0)).changed().then(|| ch = true);
                         ui.horizontal_wrapped(|ui| {
@@ -1261,7 +1261,7 @@ impl DialogueTab {
                     let (r, _) = ui.allocate_exact_size(vec2(84.0, 84.0), egui::Sense::hover());
                     ui.painter().rect_filled(r, 0.0, WELL);
                     if let Some(t) = face {
-                        ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                        ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
                     ui.vertical(|ui| {
                         let cur = chars.iter().find(|c| c.0 == n.speaker).map(|c| c.1.clone()).unwrap_or_else(|| "(narrator)".into());
@@ -1520,7 +1520,7 @@ impl DialogueTab {
                     if let Some(t) = self.stage.face.and_then(|t| self.images.tex(ctx, t)) {
                         let (r, _) = ui.allocate_exact_size(vec2(88.0, 88.0), egui::Sense::hover());
                         ui.painter().rect_filled(r.expand(2.0), 8.0, crate::theme::SURFACE);
-                        ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                        ui.painter().image(t, r, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
@@ -1940,7 +1940,7 @@ fn bbcode_job(text: &str, width: f32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = width;
     for s in runner::spans(text) {
-        let color = s.color.as_deref().and_then(canvas::hex_color).unwrap_or(if s.bold { Color32::WHITE } else { BONE });
+        let color = s.color.as_deref().and_then(canvas::hex_color).unwrap_or(if s.bold { crate::theme::TEXT } else { BONE });
         job.append(
             &s.text,
             0.0,

@@ -273,13 +273,13 @@ pub fn apply(ctx: &egui::Context) {
     w.hovered.bg_fill = SURFACE_SELECTED;
     w.hovered.weak_bg_fill = SURFACE_SELECTED;
     w.hovered.bg_stroke = Stroke::new(1.0, a(EMBER, 110));
-    w.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE);
+    w.hovered.fg_stroke = Stroke::new(1.5, TEXT);
     w.hovered.corner_radius = r;
     w.hovered.expansion = 0.0;
     w.active.bg_fill = SURFACE_SELECTED;
     w.active.weak_bg_fill = SURFACE_SELECTED;
     w.active.bg_stroke = Stroke::new(1.0, a(EMBER_HI, 170));
-    w.active.fg_stroke = Stroke::new(1.5, Color32::WHITE);
+    w.active.fg_stroke = Stroke::new(1.5, TEXT);
     w.active.corner_radius = r;
     w.active.expansion = 0.0;
     w.open.bg_fill = INK2;

@@ -285,7 +285,7 @@ fn hue(id: u32) -> Color32 {
     rgb(C[(id as usize).wrapping_sub(1) % C.len()])
 }
 fn elide(ui: &egui::Ui, t: &str, font: &egui::FontId, w: f32) -> String {
-    let fits = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x <= w;
+    let fits = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), crate::theme::TEXT).size().x <= w;
     if fits(t) {
         return t.to_string();
     }
@@ -1049,7 +1049,7 @@ impl Jams {
                                 let f = a / (br.width() / br.height());
                                 Rect::from_min_max(pos2(0.0, 0.5 - f / 2.0), pos2(1.0, 0.5 + f / 2.0))
                             };
-                            p.image(tex.id(), br, uv, Color32::WHITE);
+                            p.image(tex.id(), br, uv, crate::theme::NO_TINT);
                         } else {
                             p.rect_filled(br, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, theme::INK2);
                             p.text(
@@ -1064,20 +1064,20 @@ impl Jams {
                         let g = p.layout_no_wrap(
                             st.to_string(),
                             egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                            Color32::WHITE,
+                            crate::theme::TEXT,
                         );
                         let rr = Rect::from_min_size(br.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0));
                         p.rect_filled(rr, 5.0, rgb(STATUS_COL[j.status as usize % 7]));
-                        p.galley(rr.min + vec2(6.0, 3.0), g, Color32::WHITE);
+                        p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
                         if j.priority >= 3 {
                             let g = p.layout_no_wrap(
                                 PRIORITY[j.priority as usize].to_uppercase(),
                                 egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                                Color32::WHITE,
+                                crate::theme::TEXT,
                             );
                             let rr = Rect::from_min_size(pos2(br.max.x - g.size().x - 20.0, br.min.y + 8.0), g.size() + vec2(12.0, 6.0));
                             p.rect_filled(rr, 5.0, if j.priority == 4 { theme::DANGER } else { theme::EMBER });
-                            p.galley(rr.min + vec2(6.0, 3.0), g, Color32::WHITE);
+                            p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
                         }
                         egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 10, top: 2, bottom: 9 }).show(ui, |ui| {
                             ui.set_width(270.0);

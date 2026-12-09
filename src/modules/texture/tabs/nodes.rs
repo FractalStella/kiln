@@ -256,7 +256,7 @@ impl NodesTab {
                     egui::Align2::LEFT_CENTER,
                     d.label,
                     egui::FontId::proportional(crate::theme::text::SMALL),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
                 let hr = ui.interact(head, egui::Id::unique(("nhead", id)), egui::Sense::click_and_drag());
                 if hr.clicked() || hr.drag_started() {
@@ -279,7 +279,7 @@ impl NodesTab {
                         remove = Some(id);
                     }
                     let o = out_pos(g, id);
-                    ui.painter().circle(o, 6.5, ui::ACCENT, Stroke::new(2.0, Color32::BLACK));
+                    ui.painter().circle(o, 6.5, ui::ACCENT, Stroke::new(2.0, crate::theme::BACKGROUND));
                     let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::unique(("nout", id)), egui::Sense::drag());
                     if or.drag_started() {
                         start = Some(id);
@@ -294,7 +294,7 @@ impl NodesTab {
                         ip,
                         6.0,
                         if linked { crate::theme::SUCCESS } else { crate::theme::PLAY },
-                        Stroke::new(2.0, Color32::BLACK),
+                        Stroke::new(2.0, crate::theme::BACKGROUND),
                     );
                     let pr = ui.interact(
                         Rect::from_center_size(ip, vec2(18.0, 18.0)),

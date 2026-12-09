@@ -467,26 +467,26 @@ fn paint_kind(p: &egui::Painter, r: Rect, kind: u8) {
     let col = rgb(KINDS[k].1);
     p.rect_filled(r.shrink(0.5), 3.5, col);
     let c = r.center();
-    let w = Stroke::new(1.5, Color32::WHITE);
+    let w = Stroke::new(1.5, crate::theme::TEXT);
     let pt = |x: f32, y: f32| pos2(c.x + x, c.y + y);
     match k {
         0 => {
             p.add(egui::Shape::line(vec![pt(-3.4, 0.2), pt(-1.0, 2.6), pt(3.5, -2.5)], w));
         }
         1 => {
-            p.circle_filled(c, 3.3, Color32::WHITE);
+            p.circle_filled(c, 3.3, crate::theme::TEXT);
             p.circle_filled(c, 1.4, col);
         }
         2 => {
             p.add(egui::Shape::closed_line(
                 vec![pt(-2.8, -3.8), pt(2.8, -3.8), pt(2.8, 3.8), pt(0.0, 1.5), pt(-2.8, 3.8)],
-                Stroke::new(1.4, Color32::WHITE),
+                Stroke::new(1.4, crate::theme::TEXT),
             ));
         }
         3 => {
             p.add(egui::Shape::closed_line(
                 vec![pt(1.2, -4.4), pt(-2.8, 0.8), pt(0.2, 0.8), pt(-1.0, 4.4), pt(3.0, -0.9), pt(0.0, -0.9)],
-                Stroke::new(1.2, Color32::WHITE),
+                Stroke::new(1.2, crate::theme::TEXT),
             ));
         }
         4 => {
@@ -495,7 +495,7 @@ fn paint_kind(p: &egui::Painter, r: Rect, kind: u8) {
         }
         _ => {
             for y in [-2.8f32, 0.0, 2.8] {
-                p.line_segment([pt(-3.2, y), pt(3.2, y)], Stroke::new(1.3, Color32::WHITE));
+                p.line_segment([pt(-3.2, y), pt(3.2, y)], Stroke::new(1.3, crate::theme::TEXT));
             }
         }
     }
@@ -520,8 +520,8 @@ fn paint_prio(p: &egui::Painter, r: Rect, prio: u8) {
         }
         4 => {
             p.rect_filled(Rect::from_center_size(c, vec2(12.0, 12.0)), 3.0, theme::DANGER);
-            p.line_segment([pos2(c.x, c.y - 3.5), pos2(c.x, c.y + 1.0)], Stroke::new(1.8, Color32::WHITE));
-            p.circle_filled(pos2(c.x, c.y + 3.3), 1.0, Color32::WHITE);
+            p.line_segment([pos2(c.x, c.y - 3.5), pos2(c.x, c.y + 1.0)], Stroke::new(1.8, crate::theme::TEXT));
+            p.circle_filled(pos2(c.x, c.y + 3.3), 1.0, crate::theme::TEXT);
         }
         n => {
             let on = match n {
@@ -557,7 +557,7 @@ fn avatar(ui: &mut egui::Ui, name: &str) -> egui::Response {
         egui::Align2::CENTER_CENTER,
         ini,
         egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-        Color32::WHITE,
+        crate::theme::TEXT,
     );
     resp.on_hover_text(name)
 }
@@ -2483,7 +2483,7 @@ impl Board {
                             let on = c.labels.contains(&n);
                             if ui
                                 .add(
-                                    egui::Button::new(egui::RichText::new(name).color(if on { Color32::WHITE } else { rgb(*col) }))
+                                    egui::Button::new(egui::RichText::new(name).color(if on { crate::theme::TEXT } else { rgb(*col) }))
                                         .fill(if on { rgb(*col).gamma_multiply(0.6) } else { theme::INK2 })
                                         .corner_radius(10.0),
                                 )

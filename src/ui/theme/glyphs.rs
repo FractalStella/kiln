@@ -194,7 +194,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&Paint
 
 pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
     icon_button(ui, "Show / hide", |p, c, hot| {
-        let col = if on { if hot { Color32::WHITE } else { BONE2 } } else { BONE3 };
+        let col = if on { if hot { TEXT } else { BONE2 } } else { BONE3 };
         let st = Stroke::new(1.3, col);
         if on {
             let pts: Vec<Pos2> = (0..=12)

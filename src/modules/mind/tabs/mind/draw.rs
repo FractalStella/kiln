@@ -149,7 +149,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
                 Some(t) => {
                     let mut m = egui::Mesh::with_texture(t);
                     for (q, uv) in c.iter().zip([pos2(0.0, 0.0), pos2(1.0, 0.0), pos2(1.0, 1.0), pos2(0.0, 1.0)]) {
-                        m.vertices.push(epaint::Vertex { pos: *q, uv, color: Color32::WHITE });
+                        m.vertices.push(epaint::Vertex { pos: *q, uv, color: theme::NO_TINT });
                     }
                     m.add_triangle(0, 1, 2);
                     m.add_triangle(0, 2, 3);
@@ -167,7 +167,7 @@ pub fn obj(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, tex: Option<egu
             let r = o.w.min(o.h) * 0.5 * z;
             out.push(Shape::circle_filled(c + vec2(0.0, 2.0 * z), r, theme::a(theme::BACKGROUND, 70)));
             out.push(Shape::circle_filled(c, r, fill));
-            let col = if luminance(o.fill) > 0.55 { DARK_INK } else { Color32::WHITE };
+            let col = if luminance(o.fill) > 0.55 { DARK_INK } else { theme::TEXT };
             let g = p.layout_no_wrap(o.text.clone(), FontId::proportional(r * 1.05), col);
             out.push(Shape::Text(
                 epaint::TextShape::new(c + egui::emath::Rot2::from_angle(o.rot) * (-g.size() * 0.5), g, col).with_angle(o.rot),

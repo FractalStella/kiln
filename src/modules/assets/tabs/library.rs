@@ -326,7 +326,7 @@ impl Library {
         }
         match slot {
             Some(s) => {
-                p.image(self.atlas.id, rect, Atlas::uv(s), Color32::WHITE);
+                p.image(self.atlas.id, rect, Atlas::uv(s), crate::theme::NO_TINT);
             }
             None => {
                 p.rect_filled(rect, 2.0, WELL);
@@ -657,7 +657,7 @@ impl Library {
                 String::new()
             };
             if !line.is_empty() {
-                ui.label(RichText::new(line).small().color(Color32::GRAY));
+                ui.label(RichText::new(line).small().color(crate::theme::TEXT_MUTED));
             }
         });
     }
@@ -896,7 +896,7 @@ impl Library {
             Align2::LEFT_TOP,
             crate::theme::elide(&p, &it.sub, &FontId::proportional(crate::theme::text::SMALL), rect.width() - 12.0, false),
             FontId::proportional(crate::theme::text::SMALL),
-            Color32::GRAY,
+            crate::theme::TEXT_MUTED,
         );
         if !it.origin.is_empty() {
             p.text(
@@ -921,7 +921,7 @@ impl Library {
             p.rect_filled(chk, 3.0, if sel { accent() } else { crate::theme::a(crate::theme::BACKGROUND, 150) });
             p.rect_stroke(chk, 3.0, Stroke::new(1.0, crate::theme::TEXT_SECONDARY), StrokeKind::Inside);
             if sel {
-                p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(crate::theme::text::BODY), Color32::BLACK);
+                p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(crate::theme::text::BODY), crate::theme::BACKGROUND);
             }
         }
         if sel {
@@ -1000,7 +1000,7 @@ impl Library {
                         },
                         g.as_deref(),
                     );
-                    ui.painter().image(self.detail.1, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    ui.painter().image(self.detail.1, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                 }
                 _ => {
                     let idx = self.index[&it.key];
@@ -1018,7 +1018,7 @@ impl Library {
             crate::theme::section(ui, "Info");
             egui::Grid::new("lib_info").num_columns(2).spacing([8.0, 2.0]).show(ui, |ui| {
                 for (k, v) in &it.info {
-                    ui.label(RichText::new(k).color(Color32::GRAY));
+                    ui.label(RichText::new(k).color(crate::theme::TEXT_MUTED));
                     ui.add(egui::Label::new(v).wrap());
                     ui.end_row();
                 }
@@ -1108,7 +1108,7 @@ impl Library {
             },
         );
         if let Some(e) = EFFECTS.iter().find(|e| e.0 == q.kind) {
-            ui.label(RichText::new(e.2).small().color(Color32::GRAY));
+            ui.label(RichText::new(e.2).small().color(crate::theme::TEXT_MUTED));
         }
         let kind = q.kind.clone();
         if kind != "none" && kind != "flipbook" {
@@ -1227,8 +1227,8 @@ impl Library {
                 ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
             { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(egui::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
             crate::theme::section(ui, "Where");
-            ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(Color32::GRAY));
-            ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(Color32::GRAY));
+            ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
+            ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
             ui.add_space(8.0);
             ui.horizontal(|ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
@@ -1248,7 +1248,7 @@ impl Library {
             ui.label(
                 RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.")
                     .small()
-                    .color(Color32::GRAY),
+                    .color(crate::theme::TEXT_MUTED),
             );
             ui.horizontal(|ui| {
                 if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
@@ -1732,7 +1732,7 @@ impl Tab for Library {
                 }));
                 ctx.request_repaint();
             } else if !self.status.is_empty() {
-                ui.label(RichText::new(&self.status).small().color(Color32::GRAY));
+                ui.label(RichText::new(&self.status).small().color(crate::theme::TEXT_MUTED));
             }
             ui.add_space(2.0);
             self.grid(ui, cx);
@@ -1744,7 +1744,7 @@ impl Tab for Library {
                     Align2::CENTER_CENTER,
                     "Drop to import",
                     FontId::proportional(crate::theme::text::TITLE),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
             }
         });

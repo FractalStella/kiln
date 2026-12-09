@@ -387,7 +387,7 @@ impl CutsceneEditor {
                 painter.add(egui::Shape::convex_polygon(
                     vec![centre + vec2(0.0, -r), centre + vec2(r, 0.0), centre + vec2(0.0, r), centre + vec2(-r, 0.0)],
                     colour(kind),
-                    Stroke::new(if chosen { 2.0 } else { 0.0 }, Color32::WHITE),
+                    Stroke::new(if chosen { 2.0 } else { 0.0 }, theme::TEXT),
                 ));
                 if pointer.is_some_and(|p| p.distance(centre) < 8.0) {
                     hit_key = Some((ti, ki));

@@ -4,7 +4,7 @@ use crate::{
     modules::{Level, notify},
     theme,
 };
-use eframe::egui::{self, Color32, Rect, RichText, Stroke, pos2, vec2};
+use eframe::egui::{self, Rect, RichText, Stroke, pos2, vec2};
 use std::{collections::HashSet, path::PathBuf, sync::mpsc};
 
 pub(super) const SYMBOLS: [&str; 28] = [
@@ -588,7 +588,7 @@ impl Scribe {
                 if crate::theme::btn(ui, "−").on_hover_text("Zoom out").clicked() {
                     zoom = (zoom - 0.1).max(0.4);
                 }
-                ui.label(RichText::new(format!("{:.0}%", zoom * 100.0)).color(Color32::GRAY));
+                ui.label(RichText::new(format!("{:.0}%", zoom * 100.0)).color(crate::theme::TEXT_MUTED));
             },
         );
         if zoom != before {

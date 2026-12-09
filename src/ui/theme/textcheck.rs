@@ -1,7 +1,7 @@
 use super::*;
 
 pub fn elide(p: &egui::Painter, text: &str, font: &egui::FontId, max_w: f32, middle: bool) -> String {
-    let width = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), Color32::WHITE).size().x;
+    let width = |s: &str| p.layout_no_wrap(s.to_string(), font.clone(), TEXT).size().x;
     if text.is_empty() || width(text) <= max_w {
         return text.to_string();
     }

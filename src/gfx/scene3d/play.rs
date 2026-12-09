@@ -470,7 +470,7 @@ impl BuildTab {
         let tex = self.r.render(&fp);
         let painter = ui.painter_at(rect);
         if let Some(t) = tex {
-            painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         }
         let c = rect.center();
         for (a, b) in [
@@ -487,14 +487,14 @@ impl BuildTab {
             if fly { " (on: Space up, C down)" } else { "" },
             if grabbed { "" } else { "  ·  click to capture the mouse" }
         );
-        let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
+        let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
         let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
         painter.rect_filled(
             Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)),
             6.0,
             crate::theme::a(crate::theme::BACKGROUND, 150),
         );
-        painter.galley(at, gal, Color32::WHITE);
+        painter.galley(at, gal, crate::theme::TEXT);
         painter.text(
             rect.left_bottom() + vec2(10.0, -10.0),
             Align2::LEFT_BOTTOM,

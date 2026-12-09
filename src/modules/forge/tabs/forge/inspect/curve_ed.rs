@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, Rect, Stroke, pos2, vec2};
+use eframe::egui::{Rect, Stroke, pos2, vec2};
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -130,7 +130,7 @@ impl Engine {
             }
             for (i, (x, y)) in points.iter().enumerate() {
                 let on: bool = dragging == Some(i);
-                painter.circle_filled(to_screen(*x, *y), if on { 6.0 } else { 4.5 }, if on { theme::EMBER_HI } else { Color32::WHITE });
+                painter.circle_filled(to_screen(*x, *y), if on { 6.0 } else { 4.5 }, if on { theme::EMBER_HI } else { crate::theme::TEXT });
             }
             ui.data_mut(|d| d.insert_temp(id, dragging));
         });

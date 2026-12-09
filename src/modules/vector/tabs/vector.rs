@@ -254,7 +254,7 @@ impl Vector {
     fn paint(&self, p: &egui::Painter, ctx: &egui::Context, to: &dyn Fn(Vec2) -> Pos2) {
         for s in self.art.shapes.iter().filter(|s| s.shown) {
             if let Some(t) = &s.text {
-                let colour = s.fill.or(s.stroke).map_or(Color32::BLACK, rgba);
+                let colour = s.fill.or(s.stroke).map_or(crate::theme::PAPER_TEXT, rgba);
                 let font = egui::FontId::new((t.size * self.view.zoom).clamp(1.0, 600.0), theme::medium());
                 let wide = |c: char| ctx.fonts_mut(|f| f.glyph_width(&font, c)) / self.view.zoom.max(0.001);
                 if t.path != 0
@@ -660,7 +660,7 @@ impl Vector {
             let line: Vec<Pos2> = flatten(&Sub { anchors: shown, closed: false }, 24).iter().map(|q| to(*q)).collect();
             p.add(Draw::line(line, Stroke::new(1.5, theme::EMBER)));
             for (k, x) in self.pen.iter().enumerate() {
-                p.circle(to(v(x.p)), if k == 0 { 5.5 } else { 3.5 }, Color32::WHITE, Stroke::new(1.5, theme::EMBER));
+                p.circle(to(v(x.p)), if k == 0 { 5.5 } else { 3.5 }, crate::theme::TEXT, Stroke::new(1.5, theme::EMBER));
                 if !x.is_corner() {
                     p.line_segment([to(v(x.i)), to(v(x.o))], Stroke::new(1.0, theme::EMBER));
                     p.circle_filled(to(v(x.i)), 3.0, theme::EMBER);
@@ -681,14 +681,14 @@ impl Vector {
                         if !x.is_corner() {
                             for h in [x.i, x.o] {
                                 p.line_segment([to(v(x.p)), to(v(h))], Stroke::new(1.0, theme::EMBER));
-                                p.circle(to(v(h)), 3.5, Color32::WHITE, Stroke::new(1.0, theme::EMBER));
+                                p.circle(to(v(h)), 3.5, crate::theme::TEXT, Stroke::new(1.0, theme::EMBER));
                             }
                         }
                         let on = self.point == Some((s.id, si, k));
                         p.rect(
                             Rect::from_center_size(to(v(x.p)), vec2(8.0, 8.0)),
                             1.0,
-                            if on { theme::EMBER } else { Color32::WHITE },
+                            if on { theme::EMBER } else { crate::theme::TEXT },
                             Stroke::new(1.5, theme::EMBER),
                             StrokeKind::Middle,
                         );
@@ -704,14 +704,14 @@ impl Vector {
                     p.rect(
                         Rect::from_center_size(c, vec2(8.0, 8.0)),
                         1.0,
-                        Color32::WHITE,
+                        crate::theme::TEXT,
                         Stroke::new(1.0, theme::EMBER),
                         StrokeKind::Middle,
                     );
                 }
                 let k = f.center_top() - vec2(0.0, 22.0);
                 p.line_segment([f.center_top(), k], Stroke::new(1.0, theme::EMBER));
-                p.circle(k, 5.5, Color32::WHITE, Stroke::new(1.5, theme::EMBER));
+                p.circle(k, 5.5, crate::theme::TEXT, Stroke::new(1.5, theme::EMBER));
             }
         }
         let hint = match self.tool {

@@ -217,7 +217,7 @@ impl Animator {
             over |= r.hovered() || r.dragged();
             painter.add(egui::Shape::convex_polygon(
                 vec![pos2(x - 5.0, header.bottom() - 10.0), pos2(x + 5.0, header.bottom() - 10.0), pos2(x, header.bottom())],
-                if r.hovered() { Color32::WHITE } else { crate::theme::DECORATION },
+                if r.hovered() { crate::theme::TEXT } else { crate::theme::DECORATION },
                 Stroke::NONE,
             ));
             let room = a.markers.get(i + 1).map_or(120.0, |n| (t2x(n.t) - x - 10.0).max(0.0));

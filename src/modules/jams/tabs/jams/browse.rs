@@ -460,7 +460,7 @@ impl Browse {
                     egui::Align2::LEFT_CENTER,
                     &l.title,
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
                 if resp
                     .on_hover_text(format!(
@@ -644,7 +644,7 @@ impl Browse {
                                         .on_disabled_hover_text("It is already in My jams");
                                 } else if ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new("Add to My jams").color(Color32::WHITE))
+                                        egui::Button::new(egui::RichText::new("Add to My jams").color(crate::theme::TEXT))
                                             .fill(theme::ACTION_FILL),
                                     )
                                     .clicked()
@@ -808,7 +808,7 @@ impl Browse {
                             let f = a / ta;
                             Rect::from_min_max(pos2(0.0, 0.5 - f / 2.0), pos2(1.0, 0.5 + f / 2.0))
                         };
-                        p.image(tex.id(), tr, uv, Color32::WHITE);
+                        p.image(tex.id(), tr, uv, crate::theme::NO_TINT);
                         tx += 98.0;
                     }
                     let tw = text_w - (tx - x0);

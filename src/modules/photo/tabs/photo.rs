@@ -399,7 +399,7 @@ impl PhotoTab {
                 id,
                 Rect::from_min_size(to_screen(vec2(*x as f32, *y as f32)), vec2(image.width() as f32, image.height() as f32) * zoom),
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::WHITE.gamma_multiply(*opacity),
+                crate::theme::TEXT.gamma_multiply(*opacity),
             );
         }
         p.rect_stroke(page, 0.0, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);

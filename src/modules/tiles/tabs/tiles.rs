@@ -912,7 +912,7 @@ impl Tiles {
                     pos2(sx as f32 / ts.w as f32, sy as f32 / ts.h as f32),
                     vec2(ts.tile as f32 / ts.w as f32, ts.tile as f32 / ts.h as f32),
                 );
-                meshes.entry(set).or_default().add_rect_with_uv(r, uv, Color32::WHITE.gamma_multiply(op));
+                meshes.entry(set).or_default().add_rect_with_uv(r, uv, crate::theme::NO_TINT.gamma_multiply(op));
             }
             for (set, mut m) in meshes {
                 if let Some(tid) = self.tex(ctx, set) {
@@ -982,7 +982,7 @@ impl Tiles {
                         tid,
                         r,
                         Rect::from_min_size(pos2(sx as f32 / ts.w as f32, sy as f32 / ts.h as f32), vec2(t / ts.w as f32, t / ts.h as f32)),
-                        Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                 }
                 if self.guides {
@@ -1034,7 +1034,7 @@ impl Tiles {
             let v = to_v(q);
             if block.contains(q) {
                 let cr = Rect::from_min_size(o + vec2(v.0 as f32, v.1 as f32) * k, vec2(k, k));
-                p.rect_stroke(cr, 0.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+                p.rect_stroke(cr, 0.0, Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
             }
         }
         self.pen_input(ctx, resp, to_v);
@@ -1159,7 +1159,7 @@ impl Tiles {
             let (rect, resp) = ui.allocate_exact_size(vec2(s.w as f32, s.h as f32) * k, egui::Sense::click_and_drag());
             let p = ui.painter();
             crate::ui::canvas2d::checker(p, rect, 4.0);
-            p.image(tid, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            p.image(tid, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             let cell = (s.tile + s.spacing) as f32 * k;
             let at = |q: Pos2| {
                 (
@@ -1449,7 +1449,7 @@ impl Tiles {
                 crate::forge_ui::toggle(ui, &mut n.block, "Block in the shapes with the drawing colour", ""); }
             if let Some(t) = map_tile.filter(|t| *t != n.tile) { ui.label(egui::RichText::new(format!("The map uses {t} px tiles; other sizes are scaled on it")).small().color(theme::WARN)); }
             ui.add_space(6.0);
-            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(Color32::WHITE)).fill(theme::ACTION_FILL)).clicked() { make = true; } });
+            ui.horizontal(|ui| { if crate::theme::btn(ui, "Cancel").clicked() { keep = false; } if ui.add(egui::Button::new(egui::RichText::new("Create").strong().color(crate::theme::TEXT)).fill(theme::ACTION_FILL)).clicked() { make = true; } });
         });
         if make {
             self.create_set(&n);
@@ -2038,7 +2038,7 @@ impl Tab for Tiles {
                     p.rect_stroke(
                         Rect::from_min_size(org + vec2(v.0 as f32, v.1 as f32) * z, vec2(z, z)),
                         0.0,
-                        Stroke::new(1.0, Color32::WHITE),
+                        Stroke::new(1.0, crate::theme::TEXT),
                         egui::StrokeKind::Inside,
                     );
                 }

@@ -1139,7 +1139,7 @@ impl UiDesign {
                     p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, crate::theme::BORDER));
                     let x = r.min.x + r.width() * n.value / 100.0;
                     p.line_segment([pos2(r.min.x, y), pos2(x, y)], Stroke::new(4.0 * z, c32(n.fg)));
-                    p.circle_filled(pos2(x, y), 9.0 * z, Color32::WHITE);
+                    p.circle_filled(pos2(x, y), 9.0 * z, crate::theme::TEXT);
                 }
                 K::Progress => {
                     p.rect_filled(r, 4.0 * z, crate::theme::SURFACE_SELECTED);
@@ -1153,7 +1153,7 @@ impl UiDesign {
                             t.id(),
                             Rect::from_center_size(r.center(), sz * k),
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            Color32::WHITE,
+                            crate::theme::TEXT,
                         );
                     }
                     None => {

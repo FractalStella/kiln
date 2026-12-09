@@ -559,7 +559,7 @@ impl Rig2d {
                     painter.add(egui::Shape::line(pts.clone(), Stroke::new(1.5, accent)));
                     for q in pts {
                         painter.circle_filled(q, 6.0, accent);
-                        painter.circle_stroke(q, 6.0, Stroke::new(1.0, Color32::BLACK));
+                        painter.circle_stroke(q, 6.0, Stroke::new(1.0, crate::theme::BACKGROUND));
                     }
                 }
             }
@@ -595,11 +595,11 @@ impl Rig2d {
                     }
                     if sel && self.tool == Tool::Mask {
                         for q in self.mask_handles(m) {
-                            painter.rect_filled(Rect::from_center_size(s(q), vec2(9.0, 9.0)), 0.0, Color32::WHITE);
+                            painter.rect_filled(Rect::from_center_size(s(q), vec2(9.0, 9.0)), 0.0, crate::theme::TEXT);
                             painter.rect_stroke(
                                 Rect::from_center_size(s(q), vec2(9.0, 9.0)),
                                 0.0,
-                                Stroke::new(1.0, Color32::BLACK),
+                                Stroke::new(1.0, crate::theme::BACKGROUND),
                                 egui::StrokeKind::Middle,
                             );
                         }
@@ -766,7 +766,7 @@ impl Rig2d {
                 if on {
                     p.circle_filled(c, 4.0, theme::EMBER_HI);
                 } else {
-                    p.circle_stroke(c, 3.0, Stroke::new(1.2, if hot { Color32::WHITE } else { theme::BONE3 }));
+                    p.circle_stroke(c, 3.0, Stroke::new(1.2, if hot { crate::theme::TEXT } else { theme::BONE3 }));
                 }
                 if hot && resp.clicked() {
                     pick = Some((x, y));

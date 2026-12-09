@@ -46,7 +46,7 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
                 c32(c, 1.35, 70),
             );
             hl(p, 230);
-            p.circle_filled(body.left_top() + vec2(rad * 0.9, rad * 0.55), 1.4, Color32::WHITE);
+            p.circle_filled(body.left_top() + vec2(rad * 0.9, rad * 0.55), 1.4, crate::theme::TEXT);
             p.rect_stroke(body, rad, Stroke::new(1.2, c32(c, 0.45, 255)), egui::StrokeKind::Inside);
         }
         Style::Water => {
@@ -79,11 +79,11 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
                 rad * 0.8,
                 c32(c, 0.62, 255),
             );
-            p.circle_filled(body.left_top() + vec2(rad * 1.0, rad * 0.6), 2.6, Color32::WHITE);
+            p.circle_filled(body.left_top() + vec2(rad * 1.0, rad * 0.6), 2.6, crate::theme::TEXT);
             p.rect_filled(
                 egui::Rect::from_min_size(body.min + vec2(rad * 1.6, rad * 0.45), vec2(body.width() * 0.18, 2.2)),
                 1.0,
-                Color32::WHITE,
+                crate::theme::TEXT,
             );
             p.rect_stroke(body, rad, Stroke::new(2.2, c32(c, 0.15, 255)), egui::StrokeKind::Outside);
         }
@@ -94,8 +94,12 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
                 rad * 0.8,
                 c32(c, 0.8, 120),
             );
-            p.rect_filled(egui::Rect::from_min_size(body.min + vec2(rad * 0.8, 2.0), vec2(body.width() * 0.4, 3.5)), 2.0, Color32::WHITE);
-            p.circle_filled(body.right_bottom() - vec2(rad * 1.2, rad * 0.55), 1.6, Color32::WHITE);
+            p.rect_filled(
+                egui::Rect::from_min_size(body.min + vec2(rad * 0.8, 2.0), vec2(body.width() * 0.4, 3.5)),
+                2.0,
+                crate::theme::TEXT,
+            );
+            p.circle_filled(body.right_bottom() - vec2(rad * 1.2, rad * 0.55), 1.6, crate::theme::TEXT);
             p.rect_stroke(body, rad, Stroke::new(1.0, c32(mix_w(c, 0.5), 1.0, 220)), egui::StrokeKind::Inside);
         }
         Style::Ink => {
@@ -505,7 +509,7 @@ impl Rig2d {
             p.add(egui::Shape::line(pts.iter().map(|q| m(*q)).collect(), Stroke::new(1.5, accent())));
             for (i, q) in pts.iter().enumerate() {
                 if i % 5 == 0 {
-                    p.circle_filled(m(*q), 2.5, Color32::WHITE);
+                    p.circle_filled(m(*q), 2.5, crate::theme::TEXT);
                 }
             }
             let c = rect.left_top() + vec2(18.0, 18.0);

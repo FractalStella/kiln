@@ -1182,7 +1182,7 @@ impl Studio {
     }
 
     fn prompter(&mut self, ui: &mut egui::Ui) {
-        let (bg, fg) = if self.prefs.contrast { (Color32::BLACK, Color32::WHITE) } else { (INK0, BONE) };
+        let (bg, fg) = if self.prefs.contrast { (crate::theme::BACKGROUND, crate::theme::TEXT) } else { (INK0, BONE) };
         egui::Frame::new().fill(bg).corner_radius(8.0).inner_margin(egui::Margin::symmetric(18, 14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             match self.s.lines.get(self.s.cur) {

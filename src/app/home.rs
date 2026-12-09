@@ -481,7 +481,7 @@ impl Home {
                                     tex.id(),
                                     th,
                                     Rect::from_min_max(pos2(0.5 - uv.x * 0.5, 0.5 - uv.y * 0.5), pos2(0.5 + uv.x * 0.5, 0.5 + uv.y * 0.5)),
-                                    Color32::WHITE,
+                                    theme::TEXT,
                                 );
                             }
                             None => {
@@ -864,7 +864,7 @@ impl Home {
                                 let s = tex.size_vec2();
                                 let k = (th.width() / s.x).max(th.height() / s.y);
                                 let uv = vec2(th.width() / (s.x * k), th.height() / (s.y * k));
-                                q.image(tex.id(), th, Rect::from_min_max(pos2(0.0, 0.0), uv.to_pos2()), Color32::WHITE);
+                                q.image(tex.id(), th, Rect::from_min_max(pos2(0.0, 0.0), uv.to_pos2()), theme::NO_TINT);
                             }
                             None => {
                                 q.rect_filled(
@@ -1113,7 +1113,7 @@ impl Home {
             let view = Rect::from_min_size(pos2(r.left() + 10.0, r.center().y - ph * 0.5), vec2(pw, ph));
             match picture {
                 Some(t) => {
-                    p.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    p.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
                 }
                 None => {
                     p.rect_filled(view, 6.0, theme::INK0);
@@ -1138,7 +1138,7 @@ impl Home {
                 egui::Align2::RIGHT_CENTER,
                 "+ Add",
                 egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                if hot { Color32::WHITE } else { theme::EMBER_HI },
+                if hot { theme::TEXT } else { theme::EMBER_HI },
             );
         }
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
@@ -1281,7 +1281,7 @@ fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit
         egui::Align2::LEFT_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::BODY, theme::medium()),
-        if hot || lit { Color32::WHITE } else { theme::BONE },
+        if hot || lit { theme::TEXT } else { theme::BONE },
         r.right() - well.right() - 16.0,
         false,
     );
@@ -1298,7 +1298,7 @@ fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: 
         egui::Align2::CENTER_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::HEADING, theme::medium()),
-        if hot { Color32::WHITE } else { theme::BONE },
+        if hot { theme::TEXT } else { theme::BONE },
         r.width() - 12.0,
         false,
     );

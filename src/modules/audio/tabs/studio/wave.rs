@@ -159,7 +159,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
     }
     if let Some(ph) = playhead {
         let x = t2x(ph);
-        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, Color32::WHITE));
+        p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, crate::theme::TEXT));
     }
     let sel0 = st.sel_sorted();
     let edge_hit = |x: f32| {

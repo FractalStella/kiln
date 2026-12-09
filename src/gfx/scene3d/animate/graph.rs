@@ -292,7 +292,7 @@ pub fn show(
                     }
                 }
             }
-            clip.rect_filled(Rect::from_center_size(p, vec2(7.0, 7.0)), 1.0, if on { Color32::WHITE } else { col });
+            clip.rect_filled(Rect::from_center_size(p, vec2(7.0, 7.0)), 1.0, if on { crate::theme::TEXT } else { col });
             dots.push((p, c.clone(), id));
         }
     }

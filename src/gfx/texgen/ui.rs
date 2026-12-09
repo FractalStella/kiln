@@ -130,7 +130,7 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
     let dy = if px.center().y - 26.0 - r < clip.top() { 26.0 } else { -26.0 };
     let at = px.center() + vec2(dx, dy);
     p.circle_filled(at, r, Color32::from_rgb(primary[0], primary[1], primary[2]));
-    p.circle_stroke(at, r, egui::Stroke::new(1.5, Color32::BLACK));
+    p.circle_stroke(at, r, egui::Stroke::new(1.5, crate::theme::BACKGROUND));
     let sq = egui::Rect::from_center_size(at, vec2(2.0 * s, 2.0 * s));
     let h = s / 2.0;
     for j in 0..4 {
@@ -143,7 +143,7 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
         }
     }
     p.rect_filled(sq, 0.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
-    p.rect_stroke(sq, 0.0, egui::Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Outside);
+    p.rect_stroke(sq, 0.0, egui::Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Outside);
 }
 pub fn hint(ui: &mut egui::Ui, s: &str) {
     ui.label(RichText::new(s).small().weak());
@@ -243,7 +243,7 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
     }
     let img = egui::Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(40.0, 40.0));
     if let Some(t) = tex {
-        ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);
     } else {
         ui.painter().rect_filled(img, 2.0, crate::theme::SURFACE);
     }
@@ -253,7 +253,7 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
         egui::Align2::LEFT_CENTER,
         label,
         egui::FontId::proportional(crate::theme::text::BODY),
-        if selected { Color32::WHITE } else { vis.text_color() },
+        if selected { crate::theme::TEXT } else { vis.text_color() },
     );
     resp
 }
@@ -316,7 +316,12 @@ impl Preview {
             },
             graph,
         );
-        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(
+            self.id.unwrap(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            crate::theme::NO_TINT,
+        );
         if o.guides && o.reps > 1 && o.rot == 0.0 && o.layout == 0 {
             let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 46));
             for i in 1..o.reps {

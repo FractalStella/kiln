@@ -211,7 +211,7 @@ impl Thumbs {
             FRAMES / 2
         };
         let w = 1.0 / FRAMES as f32;
-        p.image(t.id(), rect, Rect::from_min_max(pos2(frame as f32 * w, 0.0), pos2((frame + 1) as f32 * w, 1.0)), Color32::WHITE);
+        p.image(t.id(), rect, Rect::from_min_max(pos2(frame as f32 * w, 0.0), pos2((frame + 1) as f32 * w, 1.0)), crate::theme::NO_TINT);
     }
 }
 

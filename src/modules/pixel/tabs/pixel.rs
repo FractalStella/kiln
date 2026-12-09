@@ -677,7 +677,7 @@ impl Pixel {
             let need: f32 = ["Delete layer", "Down", "Up", "+ Layer"]
                 .iter()
                 .map(|l| {
-                    ui.painter().layout_no_wrap(l.to_string(), font.clone(), Color32::WHITE).size().x
+                    ui.painter().layout_no_wrap(l.to_string(), font.clone(), crate::theme::TEXT).size().x
                         + ui.spacing().button_padding.x * 2.0
                         + 4.0
                 })
@@ -828,7 +828,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
         if selected {
             theme::EMBER_HI
         } else if hot {
-            Color32::WHITE
+            crate::theme::TEXT
         } else {
             theme::BONE2
         },
@@ -1126,7 +1126,7 @@ impl Tab for Pixel {
                 }
             }
             if let Some(t) = &self.tex {
-                p.image(t.0.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                p.image(t.0.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             if w + h <= 256.0 {
                 crate::ui::canvas2d::pixel_grid(

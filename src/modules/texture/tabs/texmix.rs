@@ -2,7 +2,7 @@ use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
 };
-use eframe::egui::{self, Color32, Rect, RichText, pos2, vec2};
+use eframe::egui::{self, Rect, RichText, pos2, vec2};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -600,7 +600,7 @@ impl Tab for TexMix {
                     s.3.id(),
                     r,
                     Rect::from_min_max(pos2(0.0, 0.0), pos2(self.tiles as f32, self.tiles as f32)),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
             }
         });

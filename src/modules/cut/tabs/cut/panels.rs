@@ -1001,7 +1001,7 @@ impl Cut {
             let w = all.width().min(all.height() * ar);
             let r = Rect::from_center_size(all.center(), vec2(w, w / ar));
             crate::wallpaper::exclude(r);
-            ui.painter().rect_filled(r, 2.0, Color32::BLACK);
+            ui.painter().rect_filled(r, 2.0, crate::theme::BACKGROUND);
             match &self.frame {
                 Some(t) => {
                     let s = t.size_vec2();
@@ -1010,7 +1010,7 @@ impl Cut {
                         t.id(),
                         Rect::from_center_size(r.center(), s * k),
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                 }
                 None => {
@@ -1033,7 +1033,7 @@ impl Cut {
                     egui::Align2::CENTER_CENTER,
                     &t.text,
                     egui::FontId::new(t.size * r.height() / 1080.0, theme::semibold()),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
             }
             let strip = Rect::from_min_size(pos2(full.center().x - 210.0, full.min.y + 4.0), vec2(420.0, tools_h - 6.0));
@@ -1091,7 +1091,7 @@ impl Cut {
                     .add_sized(
                         [40.0, 30.0],
                         egui::Button::new(
-                            egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(Color32::WHITE),
+                            egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .fill(theme::EMBER)

@@ -1129,7 +1129,7 @@ impl Editor {
                                 let k = r.width() * 0.25;
                                 painter.line(
                                     vec![c + vec2(-k * 1.1, 0.0), c + vec2(-k * 0.2, k * 0.9), c + vec2(k * 1.3, -k)],
-                                    Stroke::new(1.6, Color32::WHITE),
+                                    Stroke::new(1.6, crate::theme::TEXT),
                                 );
                             }
                         }
@@ -1138,7 +1138,7 @@ impl Editor {
                                 let data = im.data.clone();
                                 match self.texture(&ctx, &data) {
                                     Some(t) => {
-                                        painter.image(t, *r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                                        painter.image(t, *r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                                     }
                                     None => {
                                         painter.rect_filled(*r, 2.0, layout::CODE_BG);
@@ -1171,7 +1171,7 @@ impl Editor {
                 if matches!(self.doc.blocks.get(b), Some(Block::Image(_))) {
                     let h = Rect::from_center_size(r.max, egui::Vec2::splat(10.0));
                     painter.rect_filled(h, 2.0, EMBER);
-                    painter.rect_stroke(h, 2.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+                    painter.rect_stroke(h, 2.0, Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                     if let Some(p) = pointer
                         && h.expand(4.0).contains(p)
                     {

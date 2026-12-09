@@ -106,7 +106,7 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
     let col = if !enabled {
         theme::BONE3
     } else if on || hot {
-        Color32::WHITE
+        crate::theme::TEXT
     } else {
         theme::BONE
     };
@@ -402,7 +402,7 @@ impl Rig2d {
                 if crate::ffmpeg::CAN_DOWNLOAD {
                     match st { 1 => { ui.add(egui::ProgressBar::new(p).desired_width(200.0).text(format!("Downloading ffmpeg {:.0}%", p * 100.0))); }
                         2 => { ui.spinner(); ui.label("Unpacking…"); }
-                        _ => if ui.add(egui::Button::new(RichText::new("Download ffmpeg").strong().color(Color32::WHITE)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
+                        _ => if ui.add(egui::Button::new(RichText::new("Download ffmpeg").strong().color(crate::theme::TEXT)).fill(theme::EMBER_DIM).stroke(Stroke::new(1.0, theme::EMBER))).on_hover_text("About 200 MB from github.com/BtbN/FFmpeg-Builds; only ffmpeg.exe and ffprobe.exe are kept, in Kiln's own folder").clicked() { crate::ffmpeg::download(ui.ctx()); } }
                 }
                 if crate::theme::btn(ui, "Check again").on_hover_text("Look for ffmpeg again after installing it").clicked() { crate::texgen::animenc::refresh_ffmpeg(); }
             });
@@ -497,7 +497,7 @@ impl Rig2d {
         if ui
             .add_enabled(
                 ok,
-                egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(Color32::WHITE))
+                egui::Button::new(RichText::new(format!("Export {}…", name(k))).strong().color(crate::theme::TEXT))
                     .fill(theme::EMBER_DIM)
                     .stroke(Stroke::new(1.0, theme::EMBER))
                     .min_size(vec2(200.0, 30.0)),

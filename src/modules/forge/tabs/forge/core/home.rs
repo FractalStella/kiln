@@ -214,10 +214,12 @@ impl Engine {
                         if ui
                             .add_enabled(
                                 engine_ready,
-                                egui::Button::new(RichText::new("▶  Play").size(crate::theme::text::BODY).strong().color(Color32::WHITE))
-                                    .fill(theme::PLAY_FILL)
-                                    .min_size(vec2(110.0, 36.0))
-                                    .corner_radius(8.0),
+                                egui::Button::new(
+                                    RichText::new("▶  Play").size(crate::theme::text::BODY).strong().color(crate::theme::TEXT),
+                                )
+                                .fill(theme::PLAY_FILL)
+                                .min_size(vec2(110.0, 36.0))
+                                .corner_radius(8.0),
                             )
                             .on_hover_text("Run the game (F5)")
                             .on_disabled_hover_text("The engine is still warming up")

@@ -159,7 +159,7 @@ impl Rig2d {
         let s = (rect.width() / tw as f32).min(rect.height() / th as f32) * 0.96;
         let fr = Rect::from_center_size(rect.center(), vec2(tw as f32, th as f32) * s);
         if let Some(id) = self.tex_id {
-            painter.image(id, fr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(id, fr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         }
         painter.rect_stroke(fr, 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside);
         let Some(doc) = &self.doc else { return };

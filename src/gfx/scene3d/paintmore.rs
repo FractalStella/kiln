@@ -91,7 +91,7 @@ impl BuildTab {
             }
             if let (Some(a), Some(b)) = (self.pm.from, ptr) {
                 painter.line_segment([a, b], egui::Stroke::new(2.0, crate::theme::DECORATION));
-                painter.circle_filled(a, 4.0, egui::Color32::WHITE);
+                painter.circle_filled(a, 4.0, crate::theme::TEXT);
             }
             if released || self.pm.from.is_some() && !down {
                 self.painting = false;

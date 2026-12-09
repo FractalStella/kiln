@@ -190,7 +190,7 @@ impl Engine {
         ui.painter().rect_filled(rect, 4.0, theme::INK0);
         match &self.xf.x.preview.texture {
             Some((_, handle)) => {
-                ui.painter().image(handle.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(handle.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             None => {
                 ui.painter().text(

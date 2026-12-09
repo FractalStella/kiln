@@ -91,7 +91,7 @@ impl Engine {
                     rp,
                     tile.shrink(1.0),
                 );
-                p.image(id, shown, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                p.image(id, shown, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             None => {
                 p.rect_stroke(tile, 4.0, egui::Stroke::new(1.0, tint.gamma_multiply(0.6)), egui::StrokeKind::Inside);

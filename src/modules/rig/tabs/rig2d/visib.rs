@@ -348,7 +348,7 @@ pub fn draw_row(
         } else {
             theme::EMBER_HI
         };
-        let stroke = Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK });
+        let stroke = Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND });
         if step {
             painter.rect(Rect::from_center_size(p, vec2(9.0, 9.0)), 0.0, col, stroke, egui::StrokeKind::Inside);
         } else {

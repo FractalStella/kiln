@@ -386,7 +386,7 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
                 p.add(egui::Shape::convex_polygon(
                     vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)],
                     crate::theme::INFO,
-                    Stroke::new(1.0, Color32::BLACK),
+                    Stroke::new(1.0, crate::theme::BACKGROUND),
                 ));
             }
             p.line_segment([pos2(x(app.t), r.rect.min.y), pos2(x(app.t), r.rect.max.y)], Stroke::new(1.5, crate::theme::ACCENT));
@@ -671,7 +671,7 @@ pub fn light_overlay(app: &Rig2d, painter: &egui::Painter, origin: Pos2) {
         let c = crate::theme::DECORATION;
         painter.circle_stroke(p, 12.0, Stroke::new(2.0, c));
         painter.circle_filled(p, 3.5, c);
-        painter.circle_stroke(p, 13.5, Stroke::new(1.0, Color32::BLACK));
+        painter.circle_stroke(p, 13.5, Stroke::new(1.0, crate::theme::BACKGROUND));
         painter.text(
             p + vec2(16.0, -14.0),
             egui::Align2::LEFT_BOTTOM,

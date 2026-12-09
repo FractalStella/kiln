@@ -270,7 +270,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
         if selected {
             crate::theme::EMBER_HI
         } else if hot {
-            Color32::WHITE
+            crate::theme::TEXT
         } else {
             crate::theme::BONE2
         },
@@ -1190,7 +1190,7 @@ impl Paint {
         if let Some((_, th)) = doc.as_ref().and_then(|d| self.thumbs.get(&d.id)) {
             let s = th.size_vec2();
             let ir = ERect::from_center_size(tr.center(), s * (22.0 / s.x.max(s.y)));
-            p.image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            p.image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         }
         let tx = tr.right() + 8.0;
         let nw = ng.size().x.min(180.0);
@@ -1287,7 +1287,7 @@ impl Paint {
                             th.id(),
                             ERect::from_center_size(tr.center(), s * k),
                             ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            Color32::WHITE,
+                            crate::theme::TEXT,
                         );
                     }
                     p.with_clip_rect(r.shrink(4.0)).text(
@@ -1508,7 +1508,7 @@ impl Paint {
                 let (r, resp) = ui.allocate_exact_size(vec2(s, s), Sense::click());
                 ui.painter().rect_filled(r, 2.0, c32(*c));
                 if resp.hovered() {
-                    ui.painter().rect_stroke(r, 2.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+                    ui.painter().rect_stroke(r, 2.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                 }
                 let resp = resp.on_hover_text(format!(
                     "{}  ·  click = primary, right-click = secondary{}",
@@ -2178,8 +2178,8 @@ impl Paint {
         }
         if !self.outline.is_empty() {
             let line: Vec<Pos2> = self.outline.iter().map(|p| tp(p.0, p.1)).collect();
-            painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, Color32::BLACK)));
-            painter.add(egui::Shape::line(line, EStroke::new(1.0, Color32::WHITE)));
+            painter.add(egui::Shape::line(line.clone(), EStroke::new(2.0, crate::theme::BACKGROUND)));
+            painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
         if let Some(s) = self.sel {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
@@ -2188,16 +2188,16 @@ impl Paint {
                 pts = shape.outline.iter().map(|p| tp(s.x as f32 + p.0, s.y as f32 + p.1)).collect();
                 pts.extend(pts.first().copied());
             }
-            painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, Color32::BLACK), 5.0, 4.0));
-            painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, Color32::WHITE), &[5.0], &[4.0], 4.5));
+            painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, crate::theme::BACKGROUND), 5.0, 4.0));
+            painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, crate::theme::TEXT), &[5.0], &[4.0], 4.5));
         }
         if let (Some((mx, my)), None) = (self.mouse, &self.drag) {
             if resp.hovered() && !space {
                 if self.is_soft(self.tool) {
                     if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
                         let r = self.opts.brush.size * 0.5 * self.zoom;
-                        painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, Color32::BLACK));
-                        painter.circle_stroke(at, r, EStroke::new(1.0, Color32::WHITE));
+                        painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, crate::theme::BACKGROUND));
+                        painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
                     }
                 } else {
                     let sz = if is_brush(self.tool) {
@@ -2208,8 +2208,8 @@ impl Paint {
                     let off = -((sz - 1) / 2);
                     let r =
                         ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
-                    painter.rect_stroke(r, 0.0, EStroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
-                    painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, Color32::BLACK), egui::StrokeKind::Outside);
+                    painter.rect_stroke(r, 0.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
+                    painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, crate::theme::BACKGROUND), egui::StrokeKind::Outside);
                 }
             }
         }

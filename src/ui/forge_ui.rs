@@ -247,7 +247,7 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
         Align2::LEFT_CENTER,
         b.title,
         FontId::new(crate::theme::text::HEADING, theme::medium()),
-        if hot || selected { Color32::WHITE } else { BONE },
+        if hot || selected { crate::theme::TEXT } else { BONE },
         room,
         false,
     );
@@ -408,7 +408,7 @@ pub fn value(ui: &mut egui::Ui, text: &str, hot: bool) -> Response {
         Stroke::new(1.0, if hot { a(EMBER, 90) } else { crate::theme::a(crate::theme::BACKGROUND, 140) }),
         StrokeKind::Inside,
     );
-    p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y * 0.5), g, Color32::WHITE);
+    p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y * 0.5), g, crate::theme::TEXT);
     resp
 }
 

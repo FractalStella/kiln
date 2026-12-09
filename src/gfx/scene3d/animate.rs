@@ -763,7 +763,7 @@ impl Animator {
                     egui::Align2::CENTER_CENTER,
                     t,
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
             }
         }
@@ -1451,7 +1451,7 @@ impl Animator {
                 egui::Align2::CENTER_CENTER,
                 format!("{:.2}", self.time),
                 egui::FontId::monospace(crate::theme::text::SMALL),
-                Color32::BLACK,
+                crate::theme::BACKGROUND,
             );
         }
         {
@@ -1503,7 +1503,7 @@ impl Animator {
                     egui::Align2::RIGHT_TOP,
                     format!("ends at {:.2} s", a.length),
                     egui::FontId::monospace(crate::theme::text::SMALL),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
             }
         }
@@ -1697,7 +1697,7 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
     } else if on || kind == 3 {
         crate::theme::EMBER_HI
     } else if hot {
-        Color32::WHITE
+        crate::theme::TEXT
     } else {
         crate::theme::BONE2
     };
@@ -1760,7 +1760,7 @@ fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
     let hot = resp.hovered();
     let pts = vec![pos2(c.x, c.y - 5.5), pos2(c.x + 5.5, c.y), pos2(c.x, c.y + 5.5), pos2(c.x - 5.5, c.y)];
     let col = if hot {
-        Color32::WHITE
+        crate::theme::TEXT
     } else if has {
         crate::theme::GOLD
     } else {

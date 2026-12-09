@@ -2119,7 +2119,7 @@ fn piano(ui: &mut egui::Ui, from: i32, to: i32) -> Option<i32> {
                 Align2::LEFT_CENTER,
                 note_name(*m),
                 FontId::monospace(crate::theme::text::SMALL),
-                Color32::BLACK,
+                crate::theme::BACKGROUND,
             );
         }
     }

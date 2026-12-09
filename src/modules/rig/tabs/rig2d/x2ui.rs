@@ -1159,7 +1159,7 @@ impl Rig2d {
                 painter.arrow(s(lv.c), into - s(lv.c), Stroke::new(1.5, pc));
                 for q in [lv.c, [lv.c[0] + u[0] * p.rx, lv.c[1] + u[1] * p.rx]] {
                     painter.circle_filled(s(q), 5.5, pc);
-                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, Color32::BLACK));
+                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, crate::theme::BACKGROUND));
                 }
                 let (t0, t1) = (s(lv.tip), s(lv.c));
                 let a = (60.0 + 195.0 * lv.w) as u8;
@@ -1217,7 +1217,7 @@ impl Rig2d {
             painter.add(egui::Shape::line(pts, Stroke::new(2.0, col)));
             for q in &st.path {
                 painter.circle_filled(s(*q), 4.0, col);
-                painter.circle_stroke(s(*q), 4.0, Stroke::new(1.0, Color32::BLACK));
+                painter.circle_stroke(s(*q), 4.0, Stroke::new(1.0, crate::theme::BACKGROUND));
             }
             if let Some(p) = &b.portal {
                 let poly = super::masks::ellipse_poly(p.c, p.rx, p.ry, p.rot, 48);
@@ -1227,7 +1227,7 @@ impl Rig2d {
                 let (sn, c) = p.rot.to_radians().sin_cos();
                 for q in [p.c, [p.c[0] + p.rx * c, p.c[1] + p.rx * sn], [p.c[0] - p.ry * sn, p.c[1] + p.ry * c]] {
                     painter.circle_filled(s(q), 5.5, pc);
-                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, Color32::BLACK));
+                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, crate::theme::BACKGROUND));
                 }
             }
             let (tp, tg) = curve.at(st.insertion);
@@ -1248,7 +1248,7 @@ impl Rig2d {
                 for (i, name, c) in [(0, "SOURCE", crate::theme::SUCCESS), (lq.path.len() - 1, "Target", crate::theme::DANGER)] {
                     let q = s(apply(&pw, lq.path[i][0], lq.path[i][1]));
                     painter.circle_filled(q, 7.0, c);
-                    painter.circle_stroke(q, 7.0, Stroke::new(1.0, Color32::BLACK));
+                    painter.circle_stroke(q, 7.0, Stroke::new(1.0, crate::theme::BACKGROUND));
                     painter.text(
                         q + vec2(10.0, -10.0),
                         egui::Align2::LEFT_BOTTOM,

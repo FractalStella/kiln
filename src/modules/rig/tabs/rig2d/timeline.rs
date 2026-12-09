@@ -731,7 +731,7 @@ impl Rig2d {
                 let on = ks.iter().filter(|k| sel_set.contains(k)).count();
                 let full = (master && frames.contains(&t)) || (!ks.is_empty() && on == ks.len());
                 let col = if full { theme::EMBER_HI } else { theme::BONE2 };
-                let st = if !full && on > 0 { Stroke::new(1.5, theme::EMBER_HI) } else { Stroke::new(1.0, Color32::BLACK) };
+                let st = if !full && on > 0 { Stroke::new(1.5, theme::EMBER_HI) } else { Stroke::new(1.0, theme::BACKGROUND) };
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -6.0), p + vec2(6.0, 0.0), p + vec2(0.0, 6.0), p + vec2(-6.0, 0.0)],
                     col,
@@ -816,7 +816,7 @@ impl Rig2d {
                 kp.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.0), p + vec2(5.0, 0.0), p + vec2(0.0, 5.0), p + vec2(-5.0, 0.0)],
                     col,
-                    Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }),
+                    Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND }),
                 ));
                 keys_px.push((p, ks));
             };

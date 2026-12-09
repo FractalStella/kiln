@@ -1,6 +1,6 @@
 use super::Code;
 use crate::ui::theme;
-use eframe::egui::{self, Color32, Rect, RichText, TextureHandle, TextureOptions, pos2, vec2};
+use eframe::egui::{self, Rect, RichText, TextureHandle, TextureOptions, pos2, vec2};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -128,7 +128,7 @@ impl Code {
                 }
                 let size = vec2(w as f32 * scale, h as f32 * scale);
                 let target = Rect::from_center_size(rect.center(), size);
-                ui.painter_at(rect).image(tex.id(), target, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter_at(rect).image(tex.id(), target, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
             }
             _ => {
                 ui.add_space(24.0);

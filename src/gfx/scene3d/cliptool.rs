@@ -195,9 +195,9 @@ impl BuildTab {
             let txt = format!("{:.3} m\nx {:.3}  y {:.3}  z {:.3}", d.length(), d.x.abs(), d.y.abs(), d.z.abs());
             if ok {
                 let at = rect.min + vec2(s.x, s.y) + vec2(10.0, -10.0);
-                let gal = painter.layout(txt, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE, 300.0);
+                let gal = painter.layout(txt, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT, 300.0);
                 painter.rect_filled(Rect::from_min_size(at, gal.size()).expand(5.0), 4.0, crate::theme::a(crate::theme::BACKGROUND, 190));
-                painter.galley(at, gal, Color32::WHITE);
+                painter.galley(at, gal, crate::theme::TEXT);
             }
         } else if let Some(h) = hp {
             for a in [Vec3::X, Vec3::Z] {

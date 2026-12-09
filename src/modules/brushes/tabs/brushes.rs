@@ -260,7 +260,7 @@ impl Brushes {
         }
         crate::wallpaper::exclude(r);
         if let Some(t) = &self.pad.texture {
-            ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         }
         if self.pad.strokes.is_empty() {
             ui.painter().text(
@@ -667,7 +667,7 @@ impl Brushes {
                     let id = img_id.unwrap_or_default();
                     let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), egui::Sense::hover());
                     ui.painter().rect_filled(r, 3.0, theme::INK0);
-                    ui.painter().image(id, r.shrink(2.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    ui.painter().image(id, r.shrink(2.0), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
                 }
             }
             if let (true, K::Img(slot)) = (import, s.k) {
@@ -1140,7 +1140,7 @@ impl Tab for Brushes {
                     let r = Rect::from_center_size(row.center(), vec2(w_img.min(w), h_img));
                     crate::wallpaper::exclude(r);
                     if let Some(t) = self.prev.get(&app).and_then(|p| p.tex.as_ref()) {
-                        ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                        ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
                     }
                     let lab = |y: f32, t: &str| {
                         ui.painter().text(

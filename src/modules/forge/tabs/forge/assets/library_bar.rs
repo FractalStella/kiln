@@ -1,6 +1,6 @@
 use super::*;
 use crate::modules::forge::tabs::forge::library::CHIPS;
-use eframe::egui::{Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 const CHIP_ORDER: [u8; 9] = [0, 2, 1, 3, 4, 5, 6, 7, 9];
 
@@ -323,7 +323,7 @@ impl Engine {
                         id,
                         Rect::from_center_size(inner.center(), vec2(w * scale, h * scale)),
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                 }
                 None if tall > 0.0 => {

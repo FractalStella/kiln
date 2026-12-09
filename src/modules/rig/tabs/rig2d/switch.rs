@@ -230,7 +230,7 @@ impl Rig2d {
                         tid,
                         Rect::from_center_size(rect.center_top() + vec2(0.0, 4.0 + s.y / 2.0), s),
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE,
+                        theme::TEXT,
                     );
                 } else {
                     p.text(

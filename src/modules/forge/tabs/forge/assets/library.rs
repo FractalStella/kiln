@@ -244,7 +244,7 @@ fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color:
     if emblem != "Folder" {
         let at: Rect = Rect::from_center_size(body.center() + vec2(0.0, side * 0.04), vec2(side * 0.42, side * 0.42));
         painter.circle_filled(at.center(), at.width() * 0.62, crate::theme::a(crate::theme::BACKGROUND, 110));
-        super::icons::paint(ctx, painter, at, emblem, Color32::WHITE);
+        super::icons::paint(ctx, painter, at, emblem, crate::theme::TEXT);
     }
 }
 
@@ -338,7 +338,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
             ui.painter().rect_filled(rect, 5.0, color);
             if response.hovered() {
-                ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.6, Color32::WHITE), StrokeKind::Outside);
+                ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.6, crate::theme::TEXT), StrokeKind::Outside);
             }
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder colour {name}")));
             if response.on_hover_text(*name).clicked() {
@@ -361,7 +361,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             if on || response.hovered() {
                 ui.painter().rect_filled(rect, 6.0, if on { theme::EMBER_DIM } else { theme::INK3 });
             }
-            super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, Color32::WHITE);
+            super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, crate::theme::TEXT);
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
             if response.on_hover_text(*label).clicked() {
                 *cmd = Some(FolderCmd::Icon(path.to_path_buf(), Some(name.to_string())));
@@ -445,7 +445,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
             &painter,
             Rect::from_center_size(pos2(glyph_at.x + 18.0, glyph_at.y), vec2(14.0, 14.0)),
             row.icon,
-            Color32::WHITE,
+            crate::theme::TEXT,
         );
         text_x += 18.0;
     }
@@ -1217,7 +1217,7 @@ impl Engine {
                                                 .as_ref()
                                                 .map_or(picture.shrink(1.0), |r| fitted(&ctx, &project, r, picture.shrink(1.0))),
                                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                            Color32::WHITE,
+                                            crate::theme::TEXT,
                                         );
                                     }
                                     None if is_folder => {
@@ -1307,7 +1307,7 @@ impl Engine {
                                             &painter,
                                             Rect::from_center_size(rect.left_center() + vec2(34.0, 0.0), vec2(14.0, 14.0)),
                                             emblem,
-                                            Color32::WHITE,
+                                            crate::theme::TEXT,
                                         );
                                     }
                                 } else {
@@ -1328,7 +1328,7 @@ impl Engine {
                                                 id,
                                                 entry.thumb.as_ref().map_or(slot, |r| fitted(&ctx, &project, r, slot)),
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                Color32::WHITE,
+                                                crate::theme::TEXT,
                                             );
                                         }
                                         None => kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint),
@@ -1521,7 +1521,7 @@ Double-click to open. Drop files on it to move them in.",
                                                 id,
                                                 shown,
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                Color32::WHITE,
+                                                crate::theme::TEXT,
                                             );
                                         }
                                     } else {

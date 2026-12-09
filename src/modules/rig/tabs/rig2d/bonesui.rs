@@ -257,7 +257,7 @@ impl Rig2d {
                 ui.horizontal(|ui| { let d = if q.is_empty() { depth } else { 0 }; ui.add_space(d.min(6) as f32 * 14.0); if d > 6 { ui.label(egui::RichText::new(format!("{d}")).small().color(theme::BONE3)); } ui.spacing_mut().item_spacing.x = 3.0;
                     let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if d > 0 { ui.label(egui::RichText::new("└").color(theme::BONE3)); }
                     let nb = app.bound_count(*id); let sel = sb.contains(id); let tint = if sel { theme::EMBER_HI } else { theme::BONE2 };
-                    { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, Color32::WHITE)); } }
+                    { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, theme::TEXT)); } }
                     chrome::inline_glyph(ui, "bone", tint);
                     let r = ui.add(egui::Button::new(egui::RichText::new(name).color(tint)).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.");
                     if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::EMBER_HI); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }

@@ -261,7 +261,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                             t,
                             img_rect,
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            if lit { Color32::WHITE } else { crate::theme::BORDER },
+                            if lit { crate::theme::TEXT } else { crate::theme::BORDER },
                         );
                     }
                     None => {
@@ -778,7 +778,7 @@ impl Engine {
                     if ui
                         .add_sized(
                             [170.0, 34.0],
-                            egui::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(Color32::WHITE))
+                            egui::Button::new(RichText::new("Play the game").size(crate::theme::text::BODY).color(crate::theme::TEXT))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .fill(theme::PLAY_FILL)
                                 .min_size(vec2(170.0, 34.0)),

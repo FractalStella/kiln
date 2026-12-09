@@ -104,7 +104,7 @@ pub fn icon_button(ui: &mut egui::Ui, tip: &str, draw: impl FnOnce(&egui::Painte
         if !on {
             BONE3.gamma_multiply(0.6)
         } else if hot {
-            egui::Color32::WHITE
+            crate::theme::TEXT
         } else {
             theme::BONE2
         },
@@ -126,7 +126,7 @@ pub fn icon_toggle(ui: &mut egui::Ui, on: bool, tip: &str, draw: impl FnOnce(&eg
         if on {
             theme::EMBER_HI
         } else if hot {
-            egui::Color32::WHITE
+            crate::theme::TEXT
         } else {
             theme::BONE2
         },

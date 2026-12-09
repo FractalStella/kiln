@@ -74,7 +74,7 @@ impl BuildTab {
                 let tex = self.r.render(&fp);
                 let p = ui.painter_at(r);
                 if let Some(t) = tex {
-                    p.image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    p.image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                 }
                 p.text(
                     r.min + vec2(8.0, 6.0),
@@ -743,7 +743,7 @@ impl BuildTab {
         }
         let painter = ui.painter_at(rect);
         if let Some(t) = tex {
-            painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             self.rendered = true;
         }
         if let Some((org, basis)) = self.gizmo_frame(scene) {
@@ -869,7 +869,13 @@ impl BuildTab {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0));
                 painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::BACKGROUND, 200));
-                painter.text(r.center(), Align2::CENTER_CENTER, t, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    t,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    crate::theme::TEXT,
+                );
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             } else {
                 self.toast = None;
@@ -1115,10 +1121,10 @@ impl BuildTab {
             let hot = r.hovered();
             p.circle_filled(at, if *front { 7.5 } else { 5.0 }, if *front || hot { *col } else { col.gamma_multiply(0.45) });
             if hot {
-                p.circle_stroke(at, 8.5, egui::Stroke::new(1.0, Color32::WHITE));
+                p.circle_stroke(at, 8.5, egui::Stroke::new(1.0, crate::theme::TEXT));
             }
             if !name.is_empty() {
-                p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(crate::theme::text::SMALL), Color32::BLACK);
+                p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(crate::theme::text::SMALL), crate::theme::BACKGROUND);
             }
             if r.on_hover_text(view.label()).clicked() {
                 pick = Some(*view);

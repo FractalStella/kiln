@@ -120,7 +120,7 @@ impl Engine {
                 painter.rect_filled(
                     Rect::from_center_size(*point, vec2(9.0, 9.0)),
                     2.0,
-                    if active { theme::EMBER_HI } else { Color32::WHITE },
+                    if active { theme::EMBER_HI } else { crate::theme::TEXT },
                 );
                 painter.rect_stroke(
                     Rect::from_center_size(*point, vec2(9.0, 9.0)),

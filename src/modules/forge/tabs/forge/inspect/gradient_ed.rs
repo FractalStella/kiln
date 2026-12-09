@@ -102,7 +102,7 @@ impl Engine {
                 painter.add(egui::Shape::convex_polygon(
                     vec![at + vec2(0.0, -8.0), at + vec2(-6.0, 4.0), at + vec2(6.0, 4.0)],
                     Color32::from_rgb((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8),
-                    Stroke::new(if on { 2.0 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::WHITE }),
+                    Stroke::new(if on { 2.0 } else { 1.0 }, if on { theme::EMBER_HI } else { crate::theme::TEXT }),
                 ));
             }
             if let Some((offset, c)) = stops.get(selected) {

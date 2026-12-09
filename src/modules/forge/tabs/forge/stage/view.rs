@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
+use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Drag {
@@ -507,14 +507,14 @@ impl Engine {
                     1.0,
                 ),
             ),
-            Color32::WHITE,
+            crate::theme::TEXT,
         );
         let mut quad_pick: Option<u8> = None;
         if split {
             let shown: u8 =
                 if self.xf.nav.two_view != self.xf.nav.quad_view { self.xf.nav.two_view.min(3) } else { (self.xf.nav.quad_view + 1) % 4 };
             let pane: Rect = img.translate(vec2(resp.rect.width() * 0.5, 0.0));
-            painter.image(t.id(), pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(t.id(), pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::INK3));
             let title: Rect = Rect::from_min_size(pane.left_bottom() + vec2(8.0, -30.0), vec2(150.0, 22.0));
             let hit = ui
@@ -554,7 +554,7 @@ impl Engine {
                     t.id(),
                     pane,
                     Rect::from_min_max(pos2(2.0 / 3.0, k as f32 / 3.0), pos2(1.0, (k as f32 + 1.0) / 3.0)),
-                    Color32::WHITE,
+                    crate::theme::TEXT,
                 );
                 painter.rect_stroke(
                     pane,

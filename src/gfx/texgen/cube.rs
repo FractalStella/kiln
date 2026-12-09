@@ -9,7 +9,7 @@ use eframe::{
     egui_wgpu::RenderState,
     wgpu::{self, util::DeviceExt},
 };
-use egui::{Color32, pos2, vec2};
+use egui::{pos2, vec2};
 use glam::{Mat3, Vec3};
 
 #[repr(C)]
@@ -230,7 +230,7 @@ impl CubePreview {
             p.draw(0..3, 0..1);
         }
         g.queue.submit([enc.finish()]);
-        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.5, ACCENT), egui::StrokeKind::Outside);
         resp
     }

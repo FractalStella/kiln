@@ -67,7 +67,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
     }
     let tile = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(30.0, 30.0));
     p.rect_filled(tile, 6.0, rgb(t.color()));
-    p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(crate::theme::text::ICON), Color32::WHITE);
+    p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(crate::theme::text::ICON), crate::theme::TEXT);
     crate::theme::text_fit(
         p,
         pos2(tile.right() + 10.0, r.top() + 12.0),
@@ -122,13 +122,13 @@ pub fn hex_color(s: &str) -> Option<Color32> {
         "green" => crate::theme::GROUP_4,
         "blue" => crate::theme::GROUP_6,
         "yellow" => crate::theme::WARNING,
-        "white" => Color32::WHITE,
-        "black" => Color32::BLACK,
+        "white" => crate::theme::TEXT,
+        "black" => crate::theme::BACKGROUND,
         "orange" => crate::theme::ACCENT,
         "purple" => crate::theme::GROUP_8,
         "pink" => crate::theme::GROUP_1,
         "cyan" => crate::theme::GROUP_6,
-        "gray" | "grey" => Color32::GRAY,
+        "gray" | "grey" => crate::theme::TEXT_MUTED,
         _ => return None,
     })
 }
@@ -911,7 +911,13 @@ impl DialogueTab {
             painter.rect_stroke(r.expand(6.0), 8.0, Stroke::new(3.5, EMBER), egui::StrokeKind::Outside);
             let tag = Rect::from_min_size(r.min - vec2(6.0, 30.0), vec2(86.0, 20.0));
             painter.rect_filled(tag, 6.0, EMBER);
-            painter.text(tag.center(), Align2::CENTER_CENTER, "▶ playing", FontId::proportional(crate::theme::text::BODY), Color32::BLACK);
+            painter.text(
+                tag.center(),
+                Align2::CENTER_CENTER,
+                "▶ playing",
+                FontId::proportional(crate::theme::text::BODY),
+                crate::theme::BACKGROUND,
+            );
         }
         if let (Drag::Marquee { from }, Some(p)) = (&self.cv.drag, ptr) {
             let area = Rect::from_two_pos(w2s(*from), p);
@@ -1052,7 +1058,7 @@ impl DialogueTab {
                         Align2::LEFT_CENTER,
                         format!("{}  {}", glyph(n.ty), n.ty.label()),
                         FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
-                        Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                     let x = Rect::from_center_size(bar.right_center() - vec2(14.0, 0.0), vec2(20.0, 20.0));
                     let shut = ui.interact(x, ui.scope_id().with("card_close"), Sense::click()).on_hover_text("Fold back (Esc)");
@@ -1062,7 +1068,7 @@ impl DialogueTab {
                         Align2::CENTER_CENTER,
                         "–",
                         FontId::proportional(crate::theme::text::ICON),
-                        if shut.hovered() { Color32::WHITE } else { crate::theme::a(crate::theme::TEXT, 190) },
+                        if shut.hovered() { crate::theme::TEXT } else { crate::theme::a(crate::theme::TEXT, 190) },
                     );
                     if shut.clicked() {
                         close = true;
@@ -1225,7 +1231,7 @@ use crate::ui::egui_util::seg_dist as dist_seg;
 fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, d: &Dialogue, n: &Node, r: Rect, z: f32, sel: bool) {
     let col = rgb(n.ty.color());
     let comment = n.ty == Ty::Comment;
-    painter.rect_filled(r.translate(vec2(4.0, 4.0) * z), 0.0, Color32::BLACK);
+    painter.rect_filled(r.translate(vec2(4.0, 4.0) * z), 0.0, crate::theme::BACKGROUND);
     painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { NODE_BG });
     let hdr = Rect::from_min_size(r.min, vec2(r.width(), HDR * z));
     painter.rect_filled(hdr, 0.0, col);
@@ -1247,7 +1253,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     let txt = painter.with_clip_rect(r.intersect(painter.clip_rect()));
     let f = |s: f32| FontId::proportional(s * z);
     let mono = |s: f32| FontId::monospace(s * z);
-    let hc = if comment { Color32::BLACK } else { Color32::WHITE };
+    let hc = if comment { crate::theme::BACKGROUND } else { crate::theme::TEXT };
     let asker = if matches!(n.ty, Ty::Choice) {
         d.graphs
             .iter()
@@ -1285,7 +1291,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
                 .and_then(|p| p.tex)
                 .and_then(|t| images.tex(ctx, t))
             {
-                txt.image(id, face, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                txt.image(id, face, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             txt.rect_stroke(face, 0.0, Stroke::new(2.0, NODE_LINE), egui::StrokeKind::Inside);
             txt.text(
@@ -1323,10 +1329,10 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
         Ty::End => body("[] finish".into(), false),
         Ty::Start => body("> begins here".into(), false),
         Ty::Comment => {
-            let mut job = egui::text::LayoutJob::simple(n.text.clone(), f(11.5), Color32::BLACK, (node_w(n.ty) - 20.0) * z);
+            let mut job = egui::text::LayoutJob::simple(n.text.clone(), f(11.5), crate::theme::BACKGROUND, (node_w(n.ty) - 20.0) * z);
             job.wrap.max_rows = 14;
             let gal = txt.layout_job(job);
-            txt.galley(pos2(tx, body_y + 2.0 * z), gal, Color32::BLACK);
+            txt.galley(pos2(tx, body_y + 2.0 * z), gal, crate::theme::BACKGROUND);
         }
         Ty::Choice | Ty::Random => {}
     }

@@ -43,13 +43,13 @@ pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui:
         p.rect_filled(rect, 2.0, theme::INK3);
         p.rect_stroke(rect, 2.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside);
     }
-    theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), if hot { Color32::WHITE } else { theme::BONE2 });
+    theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), if hot { theme::TEXT } else { theme::BONE2 });
     p.text(
         pos2(rect.min.x + 30.0, rect.center().y),
         Align2::LEFT_CENTER,
         text,
         FontId::proportional(crate::theme::text::BODY),
-        if hot { Color32::WHITE } else { theme::BONE },
+        if hot { theme::TEXT } else { theme::BONE },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
@@ -287,7 +287,7 @@ impl Rig2d {
                             if ui
                                 .add_sized(
                                     [130.0, 30.0],
-                                    egui::Button::new(RichText::new("Open file…").strong().color(Color32::WHITE))
+                                    egui::Button::new(RichText::new("Open file…").strong().color(theme::TEXT))
                                         .wrap_mode(egui::TextWrapMode::Extend)
                                         .fill(theme::EMBER_DIM)
                                         .stroke(Stroke::new(1.0, theme::EMBER))

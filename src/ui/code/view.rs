@@ -2,7 +2,7 @@ use super::highlight::zig;
 use super::text::{char_idx, line_col};
 use crate::ember::Diag;
 use crate::ui::theme;
-use eframe::egui::{self, Color32, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
+use eframe::egui::{self, FontId, Rect, Stroke, pos2, text::CCursor, vec2};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -100,7 +100,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
         if g.exec == Some(line) {
             painter.add(egui::Shape::convex_polygon(
                 vec![mid + vec2(-3.0, -4.5), mid + vec2(4.5, 0.0), mid + vec2(-3.0, 4.5)],
-                if bp.is_some() { Color32::WHITE } else { theme::EMBER_HI },
+                if bp.is_some() { theme::TEXT } else { theme::EMBER_HI },
                 Stroke::NONE,
             ));
         }

@@ -991,7 +991,7 @@ impl Rig2d {
                 painter.line_segment([pos2(body.min.x, kp.y), pos2(body.max.x, kp.y)], Stroke::new(1.0, theme::a(theme::GROUP_2, 90)));
             }
             painter.circle_filled(kp, 6.0, theme::EMBER_HI);
-            painter.circle_stroke(kp, 7.5, Stroke::new(1.0, Color32::BLACK));
+            painter.circle_stroke(kp, 7.5, Stroke::new(1.0, theme::BACKGROUND));
         }
     }
 }
@@ -1013,7 +1013,7 @@ fn xy_pad(ui: &mut egui::Ui, d: &Drive, v: [f32; 2], size: f32) -> (Option<[f32;
     }
     let kp = pos2(rect.min.x + d.norm(v[0], 0) * size, rect.max.y - d.norm(v[1], 1) * size);
     p.circle_filled(kp, 5.0, pad_col(true));
-    p.circle_stroke(kp, 6.5, Stroke::new(1.0, Color32::BLACK));
+    p.circle_stroke(kp, 6.5, Stroke::new(1.0, theme::BACKGROUND));
     if resp.dragged() || resp.clicked() {
         if let Some(m) = resp.interact_pointer_pos() {
             let (nx, ny) = (((m.x - rect.min.x) / size).clamp(0.0, 1.0), ((rect.max.y - m.y) / size).clamp(0.0, 1.0));

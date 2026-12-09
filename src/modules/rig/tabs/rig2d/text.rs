@@ -133,8 +133,8 @@ impl Rig2d {
         let Some(td) = self.doc.as_ref().and_then(|d| d.ext.texts.get(&id)).cloned() else { return };
         if let Some(tp) = self.text_tail_world(id) {
             let s = self.w2s(origin, tp);
-            painter.circle_filled(s, 6.0, Color32::WHITE);
-            painter.circle_stroke(s, 6.0, Stroke::new(1.5, Color32::BLACK));
+            painter.circle_filled(s, 6.0, crate::theme::TEXT);
+            painter.circle_stroke(s, 6.0, Stroke::new(1.5, crate::theme::BACKGROUND));
         }
         if self.text_edit != Some(id) && self.tool != Tool::Text {
             return;

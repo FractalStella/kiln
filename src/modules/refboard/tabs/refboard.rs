@@ -555,7 +555,7 @@ impl Tab for RefBoard {
                     let tex = if it.grey { pic.grey.get_or_insert_with(|| { let g: Vec<u8> = rgba.chunks_exact(4).flat_map(|c| { let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8; [l, l, l, c[3]] }).collect(); crate::ui::texture::upload(&ctx, format!("ref_g{}", it.id), size, &g, egui::TextureOptions::LINEAR) }) }
                         else { pic.tex.get_or_insert_with(|| crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &rgba, egui::TextureOptions::LINEAR)) };
                     let mut uv = [pos2(it.crop[0], it.crop[1]), pos2(it.crop[2], it.crop[1]), pos2(it.crop[2], it.crop[3]), pos2(it.crop[0], it.crop[3])]; if it.flip { uv.swap(0, 1); uv.swap(2, 3); } uv.rotate_left((4 - it.turn as usize % 4) % 4);
-                    let tint = Color32::WHITE.gamma_multiply(it.opacity);
+                    let tint = crate::theme::NO_TINT.gamma_multiply(it.opacity);
                     let mut mesh = egui::Mesh::with_texture(tex.id());
                     for (c, u) in corners.iter().zip(uv) { mesh.vertices.push(egui::epaint::Vertex { pos: *c, uv: u, color: tint }); } mesh.add_triangle(0, 1, 2); mesh.add_triangle(0, 2, 3); p.add(mesh);
                 }

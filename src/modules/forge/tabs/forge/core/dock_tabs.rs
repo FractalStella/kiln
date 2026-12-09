@@ -174,7 +174,7 @@ impl Engine {
                 let colour = if on {
                     theme::BONE
                 } else if response.hovered() {
-                    Color32::WHITE
+                    crate::theme::TEXT
                 } else {
                     theme::BONE2
                 };

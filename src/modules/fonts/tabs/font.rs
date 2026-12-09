@@ -1829,7 +1829,7 @@ impl FontTab {
         }
         for (cx, cy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
             let c = pos2(page.min.x + (100.0 + cx * (g.w as f32 - 200.0)) * k, page.min.y + (100.0 + cy * (g.h as f32 - 200.0)) * k);
-            p.rect_filled(Rect::from_center_size(c, vec2(64.0 * k, 64.0 * k).max(vec2(2.0, 2.0))), 0.0, Color32::BLACK);
+            p.rect_filled(Rect::from_center_size(c, vec2(64.0 * k, 64.0 * k).max(vec2(2.0, 2.0))), 0.0, theme::BACKGROUND);
         }
     }
 
@@ -1883,7 +1883,7 @@ impl FontTab {
                         base += line;
                     }
                     let w = g.size().x;
-                    p.galley(pos2(x, base - g.size().y * 0.8), g, Color32::WHITE);
+                    p.galley(pos2(x, base - g.size().y * 0.8), g, theme::TEXT);
                     x += w + 1.0;
                 }
             }

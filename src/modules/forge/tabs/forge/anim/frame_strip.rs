@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Align2, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 const CELL: f32 = 72.0;
 
@@ -157,7 +157,7 @@ impl Engine {
                                     texture,
                                     Rect::from_center_size(pos2(rect.center().x, rect.top() + CELL * 0.5), size),
                                     uv,
-                                    Color32::WHITE,
+                                    crate::theme::TEXT,
                                 );
                             }
                         }

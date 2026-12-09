@@ -311,7 +311,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
                 Align2::CENTER_BOTTOM,
                 format!("{value:.1} {unit}"),
                 FontId::monospace(crate::theme::text::SMALL),
-                Color32::WHITE,
+                crate::theme::TEXT,
             );
         }
     } else {

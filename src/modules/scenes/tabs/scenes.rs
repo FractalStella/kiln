@@ -1042,7 +1042,7 @@ impl Scenes {
                             t.id(),
                             Rect::from_min_size(r.min - vec2((bh + 12.0) * z, 0.0), vec2(bh, bh) * z),
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            Color32::WHITE,
+                            crate::theme::TEXT,
                         );
                     }
                     let hot = ptr.is_some_and(|q| r.contains(q));
@@ -1100,7 +1100,7 @@ impl Scenes {
                             if s.flip {
                                 uv = Rect::from_min_max(pos2(uv.max.x, uv.min.y), pos2(uv.min.x, uv.max.y));
                             }
-                            p.image(tex.id(), r, uv, Color32::WHITE);
+                            p.image(tex.id(), r, uv, crate::theme::NO_TINT);
                             char_rect = Some(r);
                         }
                     } else {
@@ -1116,7 +1116,7 @@ impl Scenes {
                 if let Some(t) = art.and_then(|a| self.img(ui.ctx(), &a)) {
                     let sz = t.size_vec2() * s.scale * z;
                     let r = Rect::from_center_size(pos2(scr.min.x + s.x * w * z, scr.min.y + s.y * h * z), sz);
-                    p.image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    p.image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     char_rect = char_rect.or(Some(r));
                 }
                 if !st.text.is_empty() {
@@ -1218,7 +1218,7 @@ fn cover(p: &egui::Painter, t: &egui::TextureHandle, r: Rect) {
     let k = (r.width() / s.x).max(r.height() / s.y);
     let shown = vec2(r.width() / (s.x * k), r.height() / (s.y * k));
     let uv = Rect::from_center_size(pos2(0.5, 0.5), shown);
-    p.image(t.id(), r, uv, Color32::WHITE);
+    p.image(t.id(), r, uv, crate::theme::NO_TINT);
 }
 
 impl Tab for Scenes {

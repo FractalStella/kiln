@@ -219,7 +219,7 @@ impl Tab for TeamTab {
                                 egui::Align2::CENTER_CENTER,
                                 m.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase(),
                                 egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-                                egui::Color32::WHITE,
+                                crate::theme::TEXT,
                             );
                             let label = if m.name.trim().is_empty() { "New person".to_string() } else { m.name.clone() };
                             if ui

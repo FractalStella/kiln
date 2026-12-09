@@ -464,7 +464,7 @@ impl Tab for Pose {
             }
             crate::wallpaper::exclude(rect);
             if let Some(t) = &self.tex {
-                ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             let cam = cam_of(&self.sc().view);
             let painter = ui.painter_at(rect);

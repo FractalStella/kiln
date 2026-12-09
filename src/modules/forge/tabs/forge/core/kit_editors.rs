@@ -282,13 +282,13 @@ impl KitEditors {
         let fit = (ui.available_width().min(640.0) / size.x).min(360.0 / size.y).min(1.0);
         let (area, response) = ui.allocate_exact_size(size * fit, Sense::click_and_drag());
         let painter = ui.painter_at(area);
-        painter.image(texture.id(), area, Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)), Color32::WHITE);
+        painter.image(texture.id(), area, Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)), theme::NO_TINT);
         let screen = |r: &Value| {
             let n = |i: usize| r["rect"][i].as_f64().unwrap_or(0.0) as f32;
             Rect::from_min_size(area.min + vec2(n(0) * area.width(), n(1) * area.height()), vec2(n(2) * area.width(), n(3) * area.height()))
         };
         for (i, region) in list.iter().enumerate() {
-            let colour = if i == self.selected { theme::EMBER_HI } else { Color32::WHITE };
+            let colour = if i == self.selected { theme::EMBER_HI } else { theme::TEXT };
             if region["shape"] == json!("ellipse") {
                 let at = screen(region);
                 painter.add(egui::epaint::EllipseShape::stroke(at.center(), at.size() / 2.0, Stroke::new(2.0, colour)));
@@ -382,7 +382,7 @@ impl KitEditors {
 }
 
 fn preview(ui: &mut egui::Ui, look: &Value) {
-    let colour = |key: &str, usual: &str| parse_colour(look[key].as_str().unwrap_or(usual)).unwrap_or(Color32::GRAY);
+    let colour = |key: &str, usual: &str| parse_colour(look[key].as_str().unwrap_or(usual)).unwrap_or(theme::TEXT_MUTED);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width().min(480.0), 110.0), Sense::hover());
     let painter = ui.painter_at(area);
     painter.rect_filled(area, 0.0, theme::SURFACE);

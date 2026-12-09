@@ -998,7 +998,7 @@ impl BuildTab {
                 self.uv.tex = Some((*tid, *rev, ui.ctx().load_texture("uv_editor", img, egui::TextureOptions::NEAREST)));
             }
             if let Some(t) = &self.uv.tex {
-                painter.image(t.2.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                painter.image(t.2.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
         } else {
             painter.rect_filled(area, 0.0, crate::theme::INK2);

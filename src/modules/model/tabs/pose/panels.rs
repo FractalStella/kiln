@@ -32,7 +32,7 @@ impl Pose {
                 egui::Align2::LEFT_CENTER,
                 &name,
                 egui::FontId::proportional(crate::theme::text::BODY),
-                if on { Color32::WHITE } else { theme::BONE },
+                if on { crate::theme::TEXT } else { theme::BONE },
             );
             if resp.clicked() {
                 pick = Some(i);

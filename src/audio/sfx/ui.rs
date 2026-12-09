@@ -78,9 +78,9 @@ pub fn lane(
         p.rect_filled(r, 4.0, c.gamma_multiply(if st.sel == Some(e.id) { 1.0 } else { 0.8 }));
         p.line_segment([pos2(x, rect.min.y + 2.0), pos2(x, rect.max.y - 2.0)], Stroke::new(2.0, c));
         if st.sel == Some(e.id) {
-            p.rect_stroke(r, 4.0, Stroke::new(1.5, Color32::WHITE), egui::StrokeKind::Outside);
+            p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::TEXT), egui::StrokeKind::Outside);
         }
-        p.galley(r.min + vec2(6.0, (r.height() - g.size().y) / 2.0), g, Color32::BLACK);
+        p.galley(r.min + vec2(6.0, (r.height() - g.size().y) / 2.0), g, theme::BACKGROUND);
         hits.push((r, e.id));
     }
     if evs.is_empty() {
@@ -407,7 +407,7 @@ impl Editor {
                     egui::Align2::LEFT_TOP,
                     format!("{}", k + 1),
                     egui::FontId::proportional(crate::theme::text::SMALL),
-                    Color32::WHITE,
+                    theme::TEXT,
                 );
             }
         } else {
@@ -425,8 +425,8 @@ impl Editor {
             p.line_segment([pos2(t2x(end - e.fade_out), rect.min.y), pos2(t2x(end), rect.max.y)], Stroke::new(1.0, theme::GOLD));
             for (k, x, y, _) in hs {
                 if k < 2 {
-                    p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(2.0, Color32::WHITE));
-                    p.rect_filled(Rect::from_center_size(pos2(x, rect.max.y - 8.0), vec2(8.0, 16.0)), 2.0, Color32::WHITE);
+                    p.line_segment([pos2(x, rect.min.y), pos2(x, rect.max.y)], Stroke::new(2.0, theme::TEXT));
+                    p.rect_filled(Rect::from_center_size(pos2(x, rect.max.y - 8.0), vec2(8.0, 16.0)), 2.0, theme::TEXT);
                 } else {
                     p.rect_filled(Rect::from_center_size(pos2(x, y), vec2(10.0, 10.0)), 2.0, theme::GOLD);
                 }

@@ -390,7 +390,7 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
     let uv_h = rect.height() / shown_size.y;
     let uv = Rect::from_min_max(pos2((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5), pos2((1.0 + uv_w) * 0.5, (1.0 + uv_h) * 0.5));
     let strength: f32 = cfg.opacity.clamp(0.05, 1.0);
-    painter.image(tex.id(), rect, uv, Color32::WHITE.gamma_multiply(strength));
+    painter.image(tex.id(), rect, uv, crate::theme::NO_TINT.gamma_multiply(strength));
 }
 
 pub fn apply_look(ctx: &egui::Context) {
@@ -588,8 +588,8 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
         pieces = pieces.into_iter().flat_map(|p| subtract(p, hole)).collect();
     }
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("kiln_builtin_background")));
-    let tint: Color32 = Color32::WHITE.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6));
-    let faint: Color32 = Color32::WHITE.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6) * 0.3);
+    let tint: Color32 = crate::theme::NO_TINT.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6));
+    let faint: Color32 = crate::theme::TEXT.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6) * 0.3);
     let mut faint_pieces: Vec<Rect> = vec![];
     for dim in dims {
         pieces = pieces.into_iter().flat_map(|p| subtract(p, *dim)).collect();

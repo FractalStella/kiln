@@ -141,7 +141,7 @@ impl Engine {
     pub(super) fn transport(&mut self, ui: &mut egui::Ui, ready: bool, cmds: &mut Transport, compact: bool) {
         crate::theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            let white: Color32 = Color32::WHITE;
+            let white: Color32 = crate::theme::TEXT;
             if self.playing {
                 if play_chip(ui, "stop", "Stop", "Stop the game (Esc)", theme::STOP_FILL, white, compact).clicked() {
                     cmds.stop = true;
@@ -229,7 +229,7 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
         if !on {
             theme::BONE3
         } else if primary || glyph == "play" || glyph == "stop" {
-            egui::Color32::WHITE
+            crate::theme::TEXT
         } else {
             match glyph {
                 "play_scene" => theme::MOSS,

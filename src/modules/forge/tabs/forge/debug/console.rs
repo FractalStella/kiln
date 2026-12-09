@@ -355,7 +355,7 @@ impl Engine {
                             painter.rect_filled(rect, 0.0, shade);
                         }
                         if row.hovered() {
-                            painter.rect_filled(rect, 0.0, theme::a(Color32::WHITE, 8));
+                            painter.rect_filled(rect, 0.0, theme::a(crate::theme::TEXT, 8));
                         }
                         painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::LINE, 120)));
                         let time = super::host::stamp_of(&lines[0], *later).map(|seconds| format!("{seconds:.1}s")).unwrap_or_default();

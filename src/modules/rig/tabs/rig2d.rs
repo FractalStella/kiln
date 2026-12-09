@@ -1469,7 +1469,7 @@ impl Rig2d {
         self.multi.view_mid = vm;
         let dr = Rect::from_min_size(origin, dsz * self.view.zoom);
         if let Some(id) = self.tex_id {
-            painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         }
 
         let fx_took = fx_layers::light_interact(self, ui, &resp, origin)
@@ -1582,9 +1582,9 @@ impl Rig2d {
                     c.gamma_multiply(0.72)
                 };
                 let stroke = if sel {
-                    Stroke::new(2.0, Color32::WHITE)
+                    Stroke::new(2.0, theme::TEXT)
                 } else if rel {
-                    Stroke::new(1.6, Color32::WHITE.gamma_multiply(0.85))
+                    Stroke::new(1.6, theme::TEXT.gamma_multiply(0.85))
                 } else if quiet {
                     Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 }))
                 } else {
@@ -1592,8 +1592,8 @@ impl Rig2d {
                 };
                 painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
                 if sel {
-                    painter.circle_filled(hs, 5.0, Color32::WHITE);
-                    painter.circle_filled(ts, 5.0, Color32::WHITE);
+                    painter.circle_filled(hs, 5.0, theme::TEXT);
+                    painter.circle_filled(ts, 5.0, theme::TEXT);
                 } else {
                     painter.circle_filled(hs, 2.5, c);
                 }

@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TOOLS: [(&str, &str); 8] = [
     ("Paint", "Place the picked tile. Shift erases."),
@@ -339,7 +339,7 @@ impl Engine {
             let natural: egui::Vec2 = texture.size_vec2();
             let size: egui::Vec2 = natural * (room.x / natural.x).min(room.y / natural.y).min(6.0);
             let (sheet, picked) = ui.allocate_exact_size(size, Sense::click());
-            ui.painter().image(texture.id(), sheet, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(texture.id(), sheet, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             let cell: egui::Vec2 = vec2(size.x / grid.0 as f32, size.y / grid.1 as f32);
             if let Some(at) = self.xf.x.tiles.chosen {
                 let marked: Rect = Rect::from_min_size(sheet.min + vec2(at.0 as f32 * cell.x, at.1 as f32 * cell.y), cell);
@@ -402,7 +402,7 @@ impl Engine {
                 pos2(chosen.0 as f32 / grid.0 as f32, chosen.1 as f32 / grid.1 as f32),
                 pos2((chosen.0 + 1) as f32 / grid.0 as f32, (chosen.1 + 1) as f32 / grid.1 as f32),
             );
-            ui.painter().image(texture.id(), board, uv, Color32::WHITE);
+            ui.painter().image(texture.id(), board, uv, crate::theme::NO_TINT);
             let place =
                 |p: (f32, f32)| pos2(board.center().x + p.0 / tile.0 * board.width(), board.center().y + p.1 / tile.1 * board.height());
             for shape in data["shapes"].as_array().into_iter().flatten() {

@@ -357,7 +357,7 @@ impl Rig2d {
                         p,
                         if on { 5.0 } else { 3.5 },
                         if on { theme::EMBER_HI } else { col },
-                        Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }),
+                        Stroke::new(1.0, if on { theme::BONE } else { theme::BACKGROUND }),
                     );
                     pts.push((p, ks));
                 }

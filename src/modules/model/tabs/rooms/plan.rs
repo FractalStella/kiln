@@ -1101,7 +1101,7 @@ impl Rooms {
             self.pu.tex = Some((ui.ctx().load_texture("plan_3d", img, egui::TextureOptions::LINEAR), key));
         }
         if let Some(t) = &self.pu.tex {
-            ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         }
         ui.painter().text(
             rect.left_bottom() + vec2(10.0, -8.0),

@@ -586,7 +586,7 @@ impl Music {
         if self.playing() {
             let x = b2x((self.position() as f32) / spb, &self.arr);
             if x >= lanes.left() && x <= lanes.right() {
-                p.line_segment([pos2(x, ruler.top()), pos2(x, lanes.bottom())], egui::Stroke::new(2.0, Color32::WHITE));
+                p.line_segment([pos2(x, ruler.top()), pos2(x, lanes.bottom())], egui::Stroke::new(2.0, crate::theme::TEXT));
             }
             ui.ctx().request_repaint();
         }
@@ -637,7 +637,7 @@ impl Music {
                     if ui
                         .add(
                             egui::Button::new(egui::RichText::new(if rec_on { "■ stop" } else { "● rec" }).color(if rec_on {
-                                Color32::WHITE
+                                crate::theme::TEXT
                             } else {
                                 DANGER
                             }))

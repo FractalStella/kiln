@@ -1,6 +1,6 @@
 use super::*;
 use anyhow::Context as _;
-use egui::{Align2, Color32, Pos2, pos2, vec2};
+use egui::{Align2, Pos2, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Elem {
@@ -2437,7 +2437,7 @@ impl BuildTab {
         }
         self.mk.circle = Some(radius);
         let Some(at) = at.filter(|p| rect.contains(*p)) else { return };
-        painter.circle_stroke(at, radius, egui::Stroke::new(1.5, Color32::WHITE));
+        painter.circle_stroke(at, radius, egui::Stroke::new(1.5, crate::theme::TEXT));
         painter.text(
             rect.center_top() + vec2(0.0, 32.0),
             Align2::CENTER_TOP,
@@ -2518,7 +2518,7 @@ impl BuildTab {
             let (a, b) = (k as f32 * std::f32::consts::FRAC_PI_4, (k as f32 + 1.0) * std::f32::consts::FRAC_PI_4);
             painter.line_segment(
                 [c + vec2(a.cos(), a.sin()) * 8.0, c + vec2(b.cos(), b.sin()) * 8.0],
-                egui::Stroke::new(1.5, if k % 2 == 0 { crate::theme::DANGER } else { Color32::WHITE }),
+                egui::Stroke::new(1.5, if k % 2 == 0 { crate::theme::DANGER } else { crate::theme::TEXT }),
             );
         }
         for d in [vec2(1.0, 0.0), vec2(0.0, 1.0)] {

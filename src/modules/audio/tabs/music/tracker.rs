@@ -331,7 +331,13 @@ pub fn show(
             let cr = Rect::from_min_size(pos2(cx, cy + 1.0), vec2(SUB_W[cur_sub] * cw + 2.0, RH - 2.0));
             painter.rect_filled(cr, 0.0, if focused { CUR } else { crate::theme::BORDER });
             if let Some(ce) = p.ch.get(cur_ch).and_then(|c| c.get(cur_row)) {
-                painter.text(pos2(cx + 1.0, cy + RH / 2.0), Align2::LEFT_CENTER, sub_text(ce, cur_sub), font.clone(), Color32::BLACK);
+                painter.text(
+                    pos2(cx + 1.0, cy + RH / 2.0),
+                    Align2::LEFT_CENTER,
+                    sub_text(ce, cur_sub),
+                    font.clone(),
+                    crate::theme::BACKGROUND,
+                );
             }
             if want_scroll {
                 ui.scroll_to_rect(

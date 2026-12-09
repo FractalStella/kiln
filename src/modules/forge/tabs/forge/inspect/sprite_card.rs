@@ -87,7 +87,7 @@ impl Engine {
                         t.id(),
                         Rect::from_center_size(small.center(), s * k),
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                 }
                 drop_on(ui, &response, acts);
@@ -129,7 +129,7 @@ impl Engine {
             painter.rect_filled(area, 4.0, theme::INK0);
             match &shown {
                 Some(t) => {
-                    painter.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    painter.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     if cols * rows > 1 {
                         let cell = vec2(view.width() / cols as f32, view.height() / rows as f32);
                         for c in 1..cols {

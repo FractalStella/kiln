@@ -213,7 +213,7 @@ fn paint_obj(p: &egui::Painter, ctx: &egui::Context, o: &Obj, v: &View, alpha: f
         if let Some(t) = v.tex.get(&o.media) {
             let c = o.corners();
             let mut m = egui::Mesh::with_texture(t.id());
-            let tint = Color32::WHITE.gamma_multiply(alpha);
+            let tint = crate::theme::NO_TINT.gamma_multiply(alpha);
             for (q, uv) in c.iter().zip([pos2(0.0, 0.0), pos2(1.0, 0.0), pos2(1.0, 1.0), pos2(0.0, 1.0)]) {
                 m.vertices.push(egui::epaint::Vertex { pos: v.sp(*q), uv, color: tint });
             }
@@ -293,7 +293,7 @@ fn paint_slide(p: &egui::Painter, ctx: &egui::Context, deck: &Deck, i: usize, v:
         let k = (v.r.width() / sz.x).max(v.r.height() / sz.y);
         let uvw = v.r.width() / (sz.x * k);
         let uvh = v.r.height() / (sz.y * k);
-        p.image(t.id(), v.r, Rect::from_center_size(pos2(0.5, 0.5), vec2(uvw, uvh)), Color32::WHITE.gamma_multiply(v.alpha));
+        p.image(t.id(), v.r, Rect::from_center_size(pos2(0.5, 0.5), vec2(uvw, uvh)), crate::theme::NO_TINT.gamma_multiply(v.alpha));
     }
     let p = p.with_clip_rect(v.r.intersect(p.clip_rect()));
     for o in &s.objs {
@@ -1083,7 +1083,7 @@ impl Present {
         }
         if self.edit.is_none() {
             for (_, h) in &handles {
-                p.rect_filled(Rect::from_center_size(*h, vec2(9.0, 9.0)), 2.0, Color32::WHITE);
+                p.rect_filled(Rect::from_center_size(*h, vec2(9.0, 9.0)), 2.0, crate::theme::TEXT);
                 p.rect_stroke(Rect::from_center_size(*h, vec2(9.0, 9.0)), 2.0, Stroke::new(1.0, ember), egui::StrokeKind::Inside);
             }
             if let (Some(kb), Some(o)) = (knob, &one) {
@@ -1092,7 +1092,7 @@ impl Present {
             }
             if let Some(e) = ends {
                 for x in e {
-                    p.circle_filled(x, 5.5, Color32::WHITE);
+                    p.circle_filled(x, 5.5, crate::theme::TEXT);
                     p.circle_stroke(x, 5.5, Stroke::new(1.0, ember));
                 }
             }
@@ -1412,7 +1412,7 @@ impl Present {
             let (rr, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
             crate::wallpaper::exclude(rr);
             let p = ui.painter();
-            p.rect_filled(rr, 0.0, Color32::BLACK);
+            p.rect_filled(rr, 0.0, crate::theme::BACKGROUND);
             let r = fit(rr);
             let trans = self.deck.slides.get(self.cur).map_or(0, |s| s.trans);
             let u = (t / 0.5).clamp(0.0, 1.0);

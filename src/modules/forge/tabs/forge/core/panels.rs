@@ -988,7 +988,7 @@ impl Engine {
             let sc = (avail.x / ts.x).min(avail.y / ts.y).min(4.0);
             let size = ts * sc;
             let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-            ui.painter().image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             let (cw, ch) = (size.x / grid.0 as f32, size.y / grid.1 as f32);
             for x in 0..=grid.0 {
                 ui.painter().line_segment(

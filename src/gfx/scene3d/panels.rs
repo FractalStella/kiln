@@ -1718,7 +1718,7 @@ impl BuildTab {
         for (id, name, tex, color) in mats {
             let (rect, r) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::click_and_drag());
             if let Some(t) = tex.and_then(|t| self.thumb(ui.ctx(), cx.shared, t)) {
-                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             } else {
                 ui.painter().rect_filled(
                     rect,
@@ -1856,7 +1856,7 @@ impl BuildTab {
         for (tid, name) in free {
             let (rect, r) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::click_and_drag());
             if let Some(t) = self.thumb(ui.ctx(), cx.shared, tid) {
-                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, crate::theme::SURFACE_SELECTED), egui::StrokeKind::Inside);
             let animated = crate::texgen::anim::store_has(tid);
@@ -2032,7 +2032,7 @@ impl BuildTab {
                     _ => crate::theme::WARNING,
                 };
                 p.circle_filled(c, 9.0, col);
-                p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, Color32::BLACK));
+                p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, crate::theme::BACKGROUND));
             }
             p.text(
                 rect.center_bottom() - vec2(0.0, 3.0),

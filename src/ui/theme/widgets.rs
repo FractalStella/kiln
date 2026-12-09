@@ -29,7 +29,7 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
     } else if selected {
         EMBER_HI
     } else if hot {
-        Color32::WHITE
+        TEXT
     } else {
         BONE2
     };
@@ -69,7 +69,7 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
     let col = if selected {
         EMBER_HI
     } else if hot {
-        Color32::WHITE
+        TEXT
     } else {
         BONE2
     };
@@ -137,7 +137,7 @@ pub fn export_window(button: &egui::Response, add: impl FnOnce(&mut egui::Ui)) {
 }
 
 pub fn main_button(text: &str) -> egui::Button<'static> {
-    egui::Button::new(egui::RichText::new(text.to_string()).strong().color(Color32::WHITE)).fill(ACTION_FILL)
+    egui::Button::new(egui::RichText::new(text.to_string()).strong().color(TEXT)).fill(ACTION_FILL)
 }
 
 /// The icon a button label asks for, so plain text buttons still get one.
@@ -360,7 +360,7 @@ pub fn infer_glyph(text: &str) -> &'static str {
 pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) -> egui::Response {
     let glyph_id = if glyph_id.is_empty() { infer_glyph(text) } else { glyph_id };
     let shown: &str = if glyph_id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
-    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(crate::theme::text::BODY, semibold()), Color32::WHITE);
+    let gal = ui.painter().layout_no_wrap(shown.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
     let gw = if glyph_id.is_empty() { 0.0 } else { 22.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(gal.size().x + 24.0 + gw, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
@@ -378,9 +378,9 @@ pub fn primary_button(ui: &mut egui::Ui, glyph_id: &str, text: &str, tip: &str) 
     p.rect_filled(rect, 6.0, fill);
     p.line_segment([rect.left_top() + vec2(6.0, 0.5), rect.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, a(EMBER_HI, 120)));
     if !glyph_id.is_empty() {
-        glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), Color32::WHITE);
+        glyph(p, glyph_id, pos2(rect.min.x + 16.0, rect.center().y - 0.5), TEXT);
     }
-    p.galley(pos2(rect.min.x + 12.0 + gw, rect.center().y - gal.size().y / 2.0), gal, Color32::WHITE);
+    p.galley(pos2(rect.min.x + 12.0 + gw, rect.center().y - gal.size().y / 2.0), gal, TEXT);
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
@@ -737,7 +737,7 @@ pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &
             if on {
                 BONE
             } else if resp.hovered() {
-                Color32::WHITE
+                TEXT
             } else {
                 BONE2
             },

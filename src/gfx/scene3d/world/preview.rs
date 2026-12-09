@@ -2,7 +2,7 @@ use crate::gfx::scene3d::{camera::Cam, helpers::HelperGeo, model::*, render, sel
 use crate::gpu::Gpu;
 use crate::modules::Shared;
 use eframe::{egui, egui_wgpu};
-use egui::{Color32, PointerButton, Rect, pos2};
+use egui::{PointerButton, Rect, pos2};
 use glam::Vec3;
 use std::cell::RefCell;
 
@@ -28,7 +28,7 @@ pub fn paint(
         r.render(&render::FrameParams { scene, shared, cam, px, view, sel, work_y: 0.0, hover: Default::default(), transient })
     });
     if let Some(t) = tex {
-        ui.painter_at(rect).image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter_at(rect).image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
     }
 }
 

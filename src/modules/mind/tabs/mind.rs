@@ -2,7 +2,7 @@ use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use eframe::egui::{self, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -1131,7 +1131,7 @@ impl Mind {
         }
         if self.edit.is_none() && matches!(self.drag, Drag::None | Drag::Resize { .. } | Drag::Rotate { .. }) {
             for c in &corners {
-                p.rect_filled(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, Color32::WHITE);
+                p.rect_filled(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, crate::theme::TEXT);
                 p.rect_stroke(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, Stroke::new(1.0, ember), egui::StrokeKind::Inside);
             }
             if let Some(k) = knob {

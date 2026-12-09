@@ -148,7 +148,7 @@ pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
         egui::Align2::CENTER_CENTER,
         initials.to_uppercase(),
         egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
-        Color32::WHITE,
+        crate::theme::TEXT,
     );
 }
 

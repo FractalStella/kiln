@@ -308,7 +308,7 @@ impl ShadersTab {
                 RichText::new(
                     "Custom code: the preview shows the effects, not your edits, and the effect cards no longer change the exported code.",
                 )
-                .color(Color32::BLACK)
+                .color(theme::BACKGROUND)
                 .background_color(Color32::from_rgb(0xe8, 0x7a, 0x1c)),
             );
         }
@@ -426,7 +426,7 @@ impl ShadersTab {
         let tex = self.tex.and_then(|id| cx.shared.texture(id));
         let id = self.preview.render(&self.shaders[ci], &view, tex);
         self.drawn = true;
-        ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), theme::NO_TINT);
         ui.ctx().request_repaint();
     }
     fn export_menu(&mut self, ui: &mut egui::Ui) {
