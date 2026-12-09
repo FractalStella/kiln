@@ -84,13 +84,13 @@ pub(super) fn icon_color(icon: &str) -> Option<Color32> {
         "TileMapLayer" => crate::theme::GROUP_2,
         "CharacterBody2D" => crate::theme::GROUP_1,
         "GPUParticles2D" => crate::theme::GROUP_2,
-        "Environment" => crate::theme::GROUP_4,
+        "Environment" => crate::theme::GROUP_5,
         "Tools" => crate::theme::TEXT_SECONDARY,
         _ => return None,
     })
 }
 
-pub(super) const FOLDER_DEFAULT: Color32 = crate::theme::GROUP_7;
+pub(super) const FOLDER_DEFAULT: Color32 = crate::theme::GROUP_6;
 
 pub(super) fn palette_color(name: &str) -> Option<Color32> {
     FOLDER_PALETTE.iter().find(|p| p.0 == name).map(|p| Color32::from_rgb(p.1[0], p.1[1], p.1[2]))

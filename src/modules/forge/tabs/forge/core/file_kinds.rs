@@ -65,7 +65,7 @@ pub fn tint(path: &Path) -> Color32 {
         "cs" => crate::theme::GROUP_7,
         "gdshader" | "gdshaderinc" | "shader" => crate::theme::GROUP_8,
         "md" | "markdown" | "txt" => crate::theme::TEXT_SECONDARY,
-        "tres" | "res" | "material" => crate::theme::GROUP_4,
+        "tres" | "res" | "material" => crate::theme::GROUP_5,
         "ttf" | "otf" => crate::theme::GROUP_7,
         _ => crate::theme::TEXT_MUTED,
     }

@@ -172,7 +172,7 @@ impl Cut {
                         p.rect_filled(
                             r,
                             4.0,
-                            if c.track == 0 { crate::theme::GROUP_4 } else { crate::theme::GROUP_4 }
+                            if c.track == 0 { crate::theme::GROUP_6 } else { crate::theme::GROUP_4 }
                                 .gamma_multiply(if c.mute && c.track > 0 { 0.5 } else { 1.0 }),
                         );
                         if on || hov {
@@ -358,7 +358,7 @@ impl Cut {
                         let r =
                             Rect::from_min_size(pos2(x0 + t.start * pps, row_y(rows.len() - 1)), vec2((t.len * pps).max(4.0), row - 3.0));
                         let resp = ui.interact(r, ui.scope_id().with(("cut_title", i)), egui::Sense::click_and_drag());
-                        p.rect_filled(r, 4.0, crate::theme::GROUP_3);
+                        p.rect_filled(r, 4.0, crate::theme::GROUP_2);
                         if self.sel == Sel::Title(i) {
                             p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                         }
@@ -571,9 +571,9 @@ impl Cut {
                             let p = ui.painter();
                             p.rect_filled(r, 6.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_SUNKEN });
                             let col = if m.still {
-                                crate::theme::GROUP_3
+                                crate::theme::GROUP_2
                             } else if m.video {
-                                crate::theme::GROUP_4
+                                crate::theme::GROUP_6
                             } else {
                                 crate::theme::GROUP_4
                             };

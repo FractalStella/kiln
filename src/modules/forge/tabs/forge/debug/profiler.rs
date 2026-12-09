@@ -235,7 +235,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
     painter.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
-    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::GROUP_8, 16)), egui::StrokeKind::Inside);
+    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)), egui::StrokeKind::Inside);
     painter.line_segment(
         [rect.left_top() + vec2(8.0, 0.5), rect.right_top() + vec2(-8.0, 0.5)],
         Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 20)),
@@ -491,7 +491,7 @@ impl Engine {
                 "How many times the game asks the graphics card to draw something. Fewer is faster; merge meshes and share materials to lower it.",
                 "",
                 prof.series(|s| s.draws),
-                crate::theme::GROUP_6,
+                crate::theme::GROUP_5,
             ),
             ("Nodes running", "How many nodes (nodes) exist in the running game.", "", prof.series(|s| s.nodes), crate::theme::GROUP_3),
             (
@@ -508,7 +508,7 @@ impl Engine {
                 "Memory used on the graphics card by pictures, models and shaders.",
                 "MB",
                 prof.series(|s| s.video_mb),
-                crate::theme::GROUP_7,
+                crate::theme::GROUP_6,
             ),
             (
                 "Orphan nodes",

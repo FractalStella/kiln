@@ -555,18 +555,13 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                     crate::theme::a(crate::theme::BACKGROUND, 90),
                 );
                 if st.sel.contains(&i) {
-                    bp.rect_stroke(nr.shrink(0.5), 0.0, Stroke::new(2.0, crate::theme::GROUP_2), StrokeKind::Inside);
+                    bp.rect_stroke(nr.shrink(0.5), 0.0, Stroke::new(2.0, crate::theme::ACCENT), StrokeKind::Inside);
                 }
             }
         }
     }
     if let Some(Drag::Band { x0, y0, x1, y1, .. }) = &st.drag {
-        bp.rect_stroke(
-            Rect::from_two_pos(pos2(*x0, *y0), pos2(*x1, *y1)),
-            0.0,
-            Stroke::new(1.0, crate::theme::GROUP_2),
-            StrokeKind::Inside,
-        );
+        bp.rect_stroke(Rect::from_two_pos(pos2(*x0, *y0), pos2(*x1, *y1)), 0.0, Stroke::new(1.0, crate::theme::ACCENT), StrokeKind::Inside);
     }
     if let Some(pb) = play_beat {
         let x = bx(pb);
@@ -583,7 +578,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 Align2::LEFT_CENTER,
                 format!("{}", (b / bpbar) as i32 + 1),
                 FontId::monospace(crate::theme::text::SMALL),
-                crate::theme::GROUP_8,
+                crate::theme::TEXT_SECONDARY,
             );
             rp.rect_filled(
                 Rect::from_min_size(pos2(x.round(), canvas.min.y + 2.0), vec2(1.0, RULER - 2.0)),
@@ -619,7 +614,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     painter.rect_filled(
         Rect::from_min_max(pos2(canvas.min.x, canvas.min.y + RULER), pos2(canvas.min.x + KEYW, canvas.max.y)),
         0.0,
-        crate::theme::GROUP_8,
+        crate::theme::TEXT_SECONDARY,
     );
     let kp = ui.painter_at(Rect::from_min_max(pos2(canvas.min.x, canvas.min.y + RULER), pos2(canvas.min.x + KEYW, canvas.max.y)));
     for p in LOW..=HIGH {
@@ -631,7 +626,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         kp.rect_filled(
             Rect::from_min_size(pos2(canvas.min.x, y), vec2(if blk { KEYW * 0.62 } else { KEYW }, KH - 1.0)),
             0.0,
-            if blk { crate::theme::SURFACE } else { crate::theme::GROUP_8 },
+            if blk { crate::theme::SURFACE } else { crate::theme::TEXT },
         );
         if p % 12 == 0 {
             kp.text(
@@ -651,7 +646,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         Align2::LEFT_CENTER,
         "VELOCITY",
         FontId::monospace(crate::theme::text::SMALL),
-        crate::theme::GROUP_8,
+        crate::theme::TEXT_SECONDARY,
     );
     let vp = ui.painter_at(Rect::from_min_max(pos2(vel.min.x + KEYW, vel.min.y), vel.max));
     let col = TRACK_COLORS[ti % 8];
@@ -664,7 +659,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
         vp.rect_filled(
             Rect::from_min_size(pos2(x, vel.max.y - hh - 2.0), vec2(4.0, hh)),
             0.0,
-            if st.sel.contains(&i) { crate::theme::GROUP_2 } else { col },
+            if st.sel.contains(&i) { crate::theme::ACCENT } else { col },
         );
     }
     ui.advance_cursor_after_rect(avail);
