@@ -146,8 +146,6 @@ pub(crate) mod shots;
 mod store;
 #[path = "forge/core/studio.rs"]
 mod studio;
-#[path = "forge/core/text_tpl.rs"]
-mod text_tpl;
 #[path = "forge/stage/tile_ed.rs"]
 mod tile_ed;
 #[path = "forge/core/types.rs"]

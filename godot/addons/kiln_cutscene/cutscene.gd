@@ -15,7 +15,7 @@ extends CanvasLayer
 #      "keys": [{"t": 0, "name": "idle", "bones": {"Head": [0, 20, 0]}}, {"t": 2, "name": "wave", "bones": {"RightUpperArm": [0, 0, -120]}}]}]}
 # Camera: "cut" makes that camera current, "shake" shakes the current one. Pose: bones are euler degrees (YXZ), blended between keys.
 # Node paths are relative to the current scene (or absolute). Values: numbers, [x, y] / [x, y, z] / [r, g, b, a] arrays, "#rrggbb", booleans.
-# Ease: linear, in, out, in_out, step. Subtitles take their text through KilnI18n and KilnText when they are installed.
+# Ease: linear, in, out, in_out, step. Subtitles take their text through KilnI18n when it is installed.
 # Event command: {"c": "cutscene", "id": "intro"} waits until it ends. Escape skips a skippable cutscene to its end state.
 
 ## Emitted when a cutscene begins.
@@ -277,9 +277,7 @@ func apply_poses(at: float) -> void:
 
 func _localised(text: String) -> String:
 	var i18n := get_node_or_null("/root/KilnI18n")
-	var out: String = i18n.t(text) if i18n != null else text
-	var templates := get_node_or_null("/root/KilnText")
-	return templates.render(out) if templates != null else out
+	return i18n.t(text) if i18n != null else text
 
 
 func _show_line(key: Dictionary) -> void:

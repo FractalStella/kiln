@@ -207,7 +207,6 @@ func _exec(cmds: Array) -> int:
 							opts["voice"] = v
 					var body := str(c.get("text", ""))
 					var shown: String = i18n.t(body) if i18n != null else body
-					var templates := get_node_or_null("/root/KilnText")
 					var speaker_id := str(c.get("who", ""))
 					if hub != null and speaker_id != "":
 						var entry: Dictionary = hub.character(speaker_id)
@@ -221,7 +220,7 @@ func _exec(cmds: Array) -> int:
 					var shown_who := who
 					opts["retranslate"] = func() -> Array: return [shown_who, _shown(body)]
 					opts["id"] = speaker_id + "|" + body
-					await ui.say(who, templates.render(shown) if templates != null else shown, opts)
+					await ui.say(who, shown, opts)
 			"choice":
 				var options: Array = c.get("options", [])
 				var labels := []
@@ -232,8 +231,7 @@ func _exec(cmds: Array) -> int:
 						var ot := str(o.get("text", ""))
 						var i18n2 := get_node_or_null("/root/KilnI18n")
 						var label: String = i18n2.t(ot) if i18n2 != null else ot
-						var templates2 := get_node_or_null("/root/KilnText")
-						labels.append(templates2.render(label) if templates2 != null else label)
+						labels.append(label)
 						sources.append(ot)
 						shown.append(o)
 				var pick := 0
@@ -634,10 +632,6 @@ func _play(path: String, bus: String, loop: bool = false) -> void:
 	p.play()
 
 
-func _has_var(key: String) -> bool:
-	return _save().data["vars"].has(key)
-
-
 const STORY_SEEN := "user://kiln_story_seen.json"
 var _story_seen := {}
 
@@ -664,9 +658,7 @@ func _note_story(file: String, graph_id: String, node_id: String) -> void:
 
 func _shown(text: String) -> String:
 	var i18n := get_node_or_null("/root/KilnI18n")
-	var out: String = i18n.t(text) if i18n != null else text
-	var templates := get_node_or_null("/root/KilnText")
-	return templates.render(out) if templates != null else out
+	return i18n.t(text) if i18n != null else text
 
 
 func _dialogue(c: Dictionary) -> void:

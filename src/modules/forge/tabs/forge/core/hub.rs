@@ -1089,7 +1089,6 @@ pub(super) enum HTab {
     Project,
     Goals,
     Data,
-    Templates,
     Cutscenes,
 }
 pub(super) struct HubState {
@@ -1109,7 +1108,6 @@ pub(super) struct HubState {
     pub history: super::hub_history::EventHistory,
     pub kit: super::kit_editors::KitEditors,
     pub data: super::data_editors::DataEditors,
-    pub templates: super::text_tpl::TextTemplates,
     pub cutscenes: super::cutscene_ed::CutsceneEditor,
     pub ledger_rev: u64,
     pub staging: super::scene_def::SceneDefs,
@@ -1293,7 +1291,6 @@ impl Engine {
             history: Default::default(),
             kit: Default::default(),
             data: Default::default(),
-            templates: Default::default(),
             cutscenes: Default::default(),
             ledger_rev: 0,
             staging: Default::default(),
@@ -1370,7 +1367,6 @@ impl Engine {
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Goals, "Goals", "Achievements"),
                                 (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
-                                (HTab::Templates, "Templates", "Text templates: try lines, find problems"),
                                 (HTab::Cutscenes, "Cutscenes", "Timeline editor for cutscenes"),
                             ] {
                                 ui.selectable_value(&mut hs.tab, tab, label).on_hover_text(tip);
@@ -1405,9 +1401,6 @@ impl Engine {
                             }
                             if has("cutscene") {
                                 tabs.push((HTab::Cutscenes, "Cutscenes", "Camera, lines, sounds and poses on a timeline"));
-                            }
-                            if has("text") {
-                                tabs.push((HTab::Templates, "Text templates", "Try lines with sample values and find problems"));
                             }
                             if !super::data_editors::DataEditors::available(&proj).is_empty() {
                                 tabs.push((HTab::Data, "Game data", "Items, battles, quests, people, time, music"));
@@ -2234,7 +2227,6 @@ impl Engine {
                     super::studio::gacha_ui(ui, &mut hs.st, &proj);
                 }
                 HTab::Skins => hs.kit.skins_ui(ui, &proj),
-                HTab::Templates => hs.templates.ui(ui, &proj),
                 HTab::Cutscenes => {
                     let files = hs.files.clone();
                     hs.cutscenes.ui(ui, &proj, &files)
@@ -2574,7 +2566,6 @@ fn unreachable_hub() -> HubState {
         history: Default::default(),
         kit: Default::default(),
         data: Default::default(),
-        templates: Default::default(),
         cutscenes: Default::default(),
         ledger_rev: 0,
         staging: Default::default(),

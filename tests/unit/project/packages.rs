@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn every_package_is_complete() {
-    assert!(PACKAGES.len() >= 29, "{}", PACKAGES.len());
+    assert!(PACKAGES.len() >= 28, "{}", PACKAGES.len());
     for p in PACKAGES {
         assert!(!p.id.is_empty() && p.dir.starts_with("kiln_") && !p.name.is_empty(), "{}", p.dir);
         assert!(!p.files.is_empty(), "{} has no files", p.dir);

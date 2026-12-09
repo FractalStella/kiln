@@ -225,14 +225,6 @@ pub(super) const MOMENT_EXTRA: &[Fl] = &[
     fl("options", "Choices before the replay", T::Objs(OPTION)),
 ];
 
-const PRONOUN_SETS: &[Fl] = &[
-    fl("she", "she / her / her / hers / herself", T::Tags),
-    fl("he", "he / him / his / his / himself", T::Tags),
-    fl("they", "they / them / their / theirs / themself", T::Tags),
-    fl("it", "it / it / its / its / itself", T::Tags),
-];
-const LANGUAGE: &[Fl] = &[fl("pronouns", "Pronouns (5 words each)", T::Obj(PRONOUN_SETS)), fl("verbs", "Verbs (singular|plural)", T::Vars)];
-
 pub(super) const DOCS: &[Doc] = &[
     Doc { id: "items", title: "Items", file: "kiln/items.json", kit: "items", sections: &[("", "Items", Shape::List(ITEMS))] },
     Doc {
@@ -257,13 +249,6 @@ pub(super) const DOCS: &[Doc] = &[
         sections: &[("", "People", Shape::Keyed(RELATIONS))],
     },
     Doc { id: "time", title: "Time", file: "kiln/time.json", kit: "time", sections: &[("", "Calendar", Shape::Single(TIME))] },
-    Doc {
-        id: "pronouns",
-        title: "Pronouns per language",
-        file: "kiln/pronouns.json",
-        kit: "text",
-        sections: &[("", "Languages", Shape::Keyed(LANGUAGE))],
-    },
     Doc { id: "music", title: "Music room", file: "kiln/music.json", kit: "music_room", sections: &[("", "Tracks", Shape::List(TRACKS))] },
 ];
 

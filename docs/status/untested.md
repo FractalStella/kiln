@@ -29,7 +29,6 @@ Every package below is only written or reviewed, never played in a running game 
 - `kiln_scene_player` (Scene player)
 - `kiln_scenes` (Click-through scenes)
 - `kiln_tests` (Game tests)
-- `kiln_text` (Text templates)
 - `kiln_time` (Clock and schedules)
 - `kiln_touch` (Touch controls)
 - `kiln_vn` (Visual novel)

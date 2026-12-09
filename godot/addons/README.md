@@ -20,16 +20,6 @@ In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` wit
 Nodes: `KilnEvent` (Area2D), `KilnPlayer`, `KilnWarp`, `KilnSpawn`, `KilnGallery`.
 Edit cast, moments, events and build profiles in Kiln (Engine > Kits & Hub). Data is stored as JSON in `res://kiln/` and `res://events/`.
 
-## KilnText (text templates)
-Lines that adapt to the game's state. Dialogue and choices fill them in by themselves; call `KilnText.render(text, ctx)` anywhere else.
-- `{gold}` a value: the call's own `ctx` first, then KilnSave variables, flags and switches.
-- `{they:hero}` `{them:hero}` `{their:hero}` `{theirs:hero}` `{themself:hero}` pronouns of whoever the variable `hero` holds (`she`, `he`, `they`, `it`); `{They:hero}` capitalises.
-- `{is:hero}` `{are:hero}` `{was:hero}` `{has:hero}` `{does:hero}` verbs that agree; `{s:hero}` gives "s" for she/he/it and nothing for they: `run{s:hero}`.
-- `{if gold >= 10}..{elif met}..{else}..{end}` blocks, nested as deep as needed. Conditions: `name`, `not name`, `==`, `!=`, `>`, `>=`, `<`, `<=`, `item:key >= 2`, joined with `and` / `or`.
-- `{#coins:coin|coins}` plural by the number in a variable (uses KilnI18n.tn when installed).
-- `{~red|green|blue}` one of the options at random. `\{` and `\}` are literal braces.
-- `KilnText.lint(text, ctx)` lists unclosed blocks, stray `{end}` and unknown values. Unknown tags stay in the text as they were written.
-
 ## KilnItems (items, money, shops)
 Items live in `res://kiln/items.json`, a list of `{"id", "name", "desc", "price", "max", "kind", "sell", "slot", "stats", "use", "consume"}`. Counts are KilnSave items, so `give_item`, `take_item` and item conditions keep working. Money is the KilnSave variable named by `currency_var` (default `gold`).
 - `KilnItems.buy(id, n, price)` / `sell(id, n)` return `{ok, reason}`; reasons are `gold`, `full`, `unknown`, `unsellable`, `missing`. Selling pays `sell_ratio` (half) of the price; keys and `"sell": false` items cannot be sold.
@@ -96,7 +86,7 @@ A Story (.kdlg) dialogue played by the `dialogue` event command reads the KilnSa
 - The visual novel kit uses it by itself: while a character's voice plays, their sprite switches to the cast portraits `<face>_half` and `<face>_open` when those exist (`KilnVN.lip_sync = false` turns it off).
 
 ## KilnCutscene (timeline)
-`res://kiln/cutscenes/<id>.json` has `length`, `skippable` and `tracks`: `property` (camera and anything else, with keys, ease and values as numbers, [x, y], [x, y, z], [r, g, b, a] or "#rrggbb"), `animation` (AnimationPlayer name and blend), `line` (subtitle with `who`, `text`, `voice`, `hold`; text goes through KilnI18n and KilnText), `audio`, `event` (event commands) and `call` (a method). Node paths are relative to the current scene.
+`res://kiln/cutscenes/<id>.json` has `length`, `skippable` and `tracks`: `property` (camera and anything else, with keys, ease and values as numbers, [x, y], [x, y, z], [r, g, b, a] or "#rrggbb"), `animation` (AnimationPlayer name and blend), `line` (subtitle with `who`, `text`, `voice`, `hold`; text goes through KilnI18n), `audio`, `event` (event commands) and `call` (a method). Node paths are relative to the current scene.
 - `await KilnCutscene.play("intro")` returns true when it was skipped. Escape skips to the end state: properties jump to their last value and the event, call and animation keys that had not fired still do.
 - `seek(t)` and `step(dt)` with `test_mode = true` let a test drive it. Event command: `{"c": "cutscene", "id": "intro"}`.
 
