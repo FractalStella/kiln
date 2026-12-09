@@ -44,20 +44,24 @@ module_filters() {
 }
 
 # src/gfx/rig2d/mod.rs, src/gfx/rig2d or tests/unit/gfx/rig2d/tests.rs -> gfx::rig2d::
+# forge.rs pulls its files in with #[path = "forge/<folder>/x.rs"] mod x, so their names skip <folder>.
 path_filter() {
-  local p="${1#./}"; p="${p%/}"; p="${p#src/}"; p="${p#tests/unit/}"
+  local p="$1"; p="${p%/}"; p="${p#src/}"; p="${p#tests/unit/}"
   p="${p%.rs}"; p="${p%/mod}"; p="${p%/tests}"
+  [[ "$p" =~ ^(modules/forge/tabs/forge)/[a-z0-9_]+/(.+)$ ]] && p="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
   [ -z "$p" ] || [ "$p" = lib ] && return
   echo "${p//\//::}::"
 }
 
 # What to run: test-name filters (none: everything), names to skip, and the extra parts.
-filters=(); skips=(); run_all=0; run_window=1; engine_group=0
+filters=(); skips=(); run_all=0; run_window=1; engine_group=0; engine_needed=0
 
 add_target() {
+  local t="${1#./}"; t="${t#"$ROOT"/}"
+  set -- "$t"
   case "$1" in
     all) run_all=1 ;;
-    engine) engine_group=1; mapfile -t f < <(module_filters forge); filters+=("${f[@]}") ;;
+    engine) engine_group=1; engine_needed=1; mapfile -t f < <(module_filters forge); filters+=("${f[@]}") ;;
     shared) for m in $modules; do skips+=("modules::$m::"); done; filters+=("") ;;
     window) run_window=2 ;;
     src/*|tests/unit/*)
@@ -79,7 +83,7 @@ changed_targets() {
       docs/*|*.md|.claude/*|tools/blender/*) ;;
       godot/*|tools/*_test.sh|tests/kit_fixture/*) echo engine ;;
       tools/*) ;;
-      src/modules/*/*|tests/unit/modules/*/*) m="${f#*modules/}"; echo "${m%%/*}" ;;
+      src/modules/*/*|tests/unit/modules/*/*) m="${f#*modules/}"; m="${m%%/*}"; if is_module "$m"; then echo "$m"; else echo all; fi ;;
       *) echo all ;;
     esac
   done | sort -u
@@ -122,7 +126,7 @@ matches() {
   [ $ok = 1 ]
 }
 
-unit=0
+unit=0; no_match=0
 if [ $only_window = 0 ]; then
   echo "unit tests"
   args=(); for f in "${filters[@]}"; do [ -n "$f" ] && args+=("$f"); done
@@ -131,6 +135,10 @@ if [ $only_window = 0 ]; then
   unit=$?
   grep -E '^test result' "$LOGS/unit.log"
   [ $unit -eq 0 ] || grep -E 'FAILED$|panicked at' "$LOGS/unit.log" | head -20
+  # A filter that matches nothing is a wrong path, not a pass.
+  if [ ${#filters[@]} -gt 0 ] && grep -q '^test result: ok. 0 passed; 0 failed; 0 ignored' "$LOGS/unit.log"; then
+    echo "no unit test matches: ${filters[*]}"; unit=1; no_match=1
+  fi
 fi
 
 window=(
@@ -155,9 +163,15 @@ window=(
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey
   modules::panel_check::panel_overflow
+  modules::paint::tabs::paint::tests::brush_and_layers_work_through_the_real_tab
+  app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
 )
 listed="$("$TEST_BIN" --ignored --list 2>/dev/null | sed -n 's/: test$//p')"
 for name in "${window[@]}"; do grep -qxF "$name" <<< "$listed" || { echo "missing test: $name"; exit 1; }; done
+# And the other way: every test marked slow is in the list, so the window group runs it.
+for fn in $(grep -rh -A1 'ignore = "slow' tests/unit | grep -oE 'fn [a-z0-9_]+' | cut -c4-); do
+  printf '%s\n' "${window[@]}" | grep -q "::$fn\$" || { echo "slow test not in the window list of tools/test.sh: $fn"; exit 1; }
+done
 
 # The whole-app checks run with every group that would see them (all of them for shared code and for "window").
 pick_window=()
@@ -173,11 +187,11 @@ while read -r name; do
   [ -n "$name" ] || continue
   { [ $engine_group = 1 ] || matches "$name"; } && pick_engine+=("$name")
 done < <([ $only_window = 1 ] || grep -E '(^|::)e2e_' <<< "$listed")
-scripts_failed=()
+scripts_failed=(); no_engine=0
 if [ ${#pick_engine[@]} -gt 0 ] || [ $engine_group = 1 ]; then
   if [ ! -x "$ENGINE_BIN" ]; then
-    if [ $engine_group = 1 ]; then echo "no engine at $ENGINE_BIN: set KILN_GODOT"; exit 1; fi
-    echo "skipped ${#pick_engine[@]} engine tests: no engine at $ENGINE_BIN (set KILN_GODOT)"
+    echo "skipped ${#pick_engine[@]} engine tests and the engine scripts: no engine at $ENGINE_BIN (set KILN_GODOT)"
+    [ $engine_needed = 1 ] && no_engine=1
   else
     echo "engine tests (${#pick_engine[@]})"
     [ ${#pick_engine[@]} -gt 0 ] && printf '%s\n' "${pick_engine[@]}" | LIMIT=300 xargs -P "${KILN_TEST_JOBS:-4}" --process-slot-var=SLOT -I{} "$0" --one {}
@@ -207,6 +221,8 @@ echo "finished in $((SECONDS - began))s"
 [ ${#flaky[@]} -gt 0 ] && printf 'passed only on retry: %s\n' "${flaky[@]}"
 [ ${#still[@]} -gt 0 ] && printf 'FAILED: %s\n' "${still[@]}"
 [ ${#scripts_failed[@]} -gt 0 ] && printf 'FAILED: %s (log in target/test-logs)\n' "${scripts_failed[@]}"
-[ $unit -ne 0 ] && echo "FAILED: unit tests (exit $unit, 124 means they ran out of time; see $LOGS/unit.log)"
-[ $unit -eq 0 ] && [ ${#still[@]} -eq 0 ] && [ ${#scripts_failed[@]} -eq 0 ] && { echo "all passed"; exit 0; }
+[ $no_engine = 1 ] && echo "FAILED: the engine group needs the patched engine (KILN_GODOT)"
+[ $no_match = 1 ] && echo "FAILED: no unit test has a name starting with ${filters[*]}"
+[ $unit -ne 0 ] && [ $no_match = 0 ] && echo "FAILED: unit tests (exit $unit, 124 means they ran out of time; see $LOGS/unit.log)"
+[ $unit -eq 0 ] && [ ${#still[@]} -eq 0 ] && [ ${#scripts_failed[@]} -eq 0 ] && [ $no_engine = 0 ] && { echo "all passed"; exit 0; }
 exit 1

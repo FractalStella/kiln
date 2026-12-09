@@ -46,7 +46,7 @@ fn hub_pages_draw_and_show_what_they_are_for() {
             let out = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
                 e.hub_ui(ui.ctx(), None);
             });
-            text = crate::test_support::drawn_text(&out);
+            text = crate::theme::long_text(&out, 0).join("\n");
         }
         if !text.lines().any(|l| l == shows) {
             wrong.push(format!("page {i} should show {shows:?}, drew:\n{text}"));

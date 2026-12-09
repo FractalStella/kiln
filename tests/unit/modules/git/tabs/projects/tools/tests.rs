@@ -26,7 +26,7 @@ fn every_page_draws_and_shows_what_it_is_for() {
             let out = crate::theme::run_headless(&ctx, egui::RawInput::default(), |ui| {
                 t.show(ui.ctx(), &d, "main", Some("a/b"), &mut cfg);
             });
-            text = crate::test_support::drawn_text(&out);
+            text = crate::theme::long_text(&out, 0).join("\n");
         }
         if !text.lines().any(|l| l == shows) {
             wrong.push(format!("the page that shows {shows:?} drew:\n{text}"));

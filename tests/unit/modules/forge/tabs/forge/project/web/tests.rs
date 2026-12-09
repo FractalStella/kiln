@@ -174,8 +174,9 @@ fn real_project(name: &str) -> PathBuf {
     d
 }
 #[test]
-#[ignore = "screenshots: run by hand and look at the pictures"]
-fn e2e_web_export_makes_a_page_a_site_and_a_zip() {
+// Not e2e_*: it also needs the web export templates, which the engine test run does not download.
+#[ignore = "needs the patched engine (KILN_GODOT) and Kiln's web export templates"]
+fn web_export_makes_a_page_a_site_and_a_zip() {
     let game = real_project("game");
     let mut o = load(&game);
     o.template = "game".into();
