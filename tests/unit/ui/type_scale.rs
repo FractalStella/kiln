@@ -19,6 +19,10 @@ fn text_sizes_name_their_role() {
         let text = std::fs::read_to_string(&file).unwrap();
         for opener in [".size(", "FontId::new(", "FontId::proportional(", "FontId::monospace("] {
             for (at, _) in text.match_indices(opener) {
+                // A spinner's .size( is a widget size, not text.
+                if text[..at].rsplit('\n').next().is_some_and(|line| line.contains("Spinner::new()")) {
+                    continue;
+                }
                 let rest = text[at + opener.len()..].trim_start();
                 let digits: String = rest.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
                 let after = rest[digits.len()..].trim_start();

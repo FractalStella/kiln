@@ -350,7 +350,7 @@ impl Mind {
                     if ui
                         .add_sized(
                             [38.0, 34.0],
-                            egui::Button::new(egui::RichText::new(g).size(crate::theme::text::HEADING))
+                            egui::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .selected(*cur == t)
                                 .min_size(vec2(38.0, 34.0)),

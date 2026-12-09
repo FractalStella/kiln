@@ -356,6 +356,7 @@ pub fn logo(ui: &mut egui::Ui) {
         pos2(rect.min.x + 38.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         "KILN",
+        // The wordmark in its own logo font: drawn at the heading size, it is not a text role of its own.
         FontId::new(text::HEADING, FontFamily::Name("logo".into())),
         BONE,
     );

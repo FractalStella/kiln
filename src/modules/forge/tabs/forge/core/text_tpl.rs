@@ -506,7 +506,7 @@ impl TextTemplates {
                 ui.add(egui::TextEdit::multiline(&mut self.draft).desired_rows(3).desired_width(f32::INFINITY).layouter(&mut layouter));
                 let (out, warnings) = render(&self.draft, &self.samples);
                 ui.label(RichText::new("Preview").color(theme::BONE2));
-                ui.label(RichText::new(out).size(crate::theme::text::HEADING).color(theme::BONE));
+                ui.label(RichText::new(out).size(crate::theme::text::BODY).color(theme::BONE));
                 let rows = super::flags::scan(project);
                 let known = |name: &str| {
                     self.samples.contains_key(name) || rows.iter().any(|r| r.name == name && (!r.sets.is_empty() || r.provided))

@@ -15,15 +15,17 @@ SRC="${KILN_CSHARP_SRC:-$KILN/../kiln-godot-mono-src}"
 WSRC="${KILN_CSHARP_WINDOWS_SRC:-$KILN/../kiln-godot-mono-windows-src}"
 NUPKGS="$KILN/dist/csharp-nupkgs"
 JOBS="${KILN_BUILD_JOBS:-12}"
+SCONS="${KILN_SCONS:-$KILN/../godot-venv/bin/scons}"
 for s in "$SRC" "$WSRC"; do
     [ -e "$s/.git" ] || git clone --depth 1 --branch 4.7-stable https://github.com/godotengine/godot "$s"
 done
 rm -rf "$NUPKGS"; mkdir -p "$NUPKGS"
-# Export templates for C# games, built in a checkout build_engine.sh already patched.
+# Export templates for C# games, built in a checkout build_engine.sh already patched. Not build_templates.sh: that
+# one builds every platform into dist/templates for the plain templates, which this must not overwrite.
 templates() {
     local dir="$1"; shift
     for t in template_release template_debug; do
-        (cd "$dir" && nice -n 19 scons "$@" target="$t" module_mono_enabled=yes debug_symbols=no -j"$JOBS")
+        (cd "$dir" && nice -n 19 "$SCONS" "$@" target="$t" module_mono_enabled=yes debug_symbols=no -j"$JOBS")
     done
 }
 

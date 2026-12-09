@@ -1434,7 +1434,7 @@ fn work_chips(ui: &mut egui::Ui) {
         return;
     }
     let shown = if now.len() == 1 { now[0].clone() } else { format!("{} and {} more", now[0], now.len() - 1) };
-    ui.add(egui::Spinner::new().size(crate::theme::text::BODY).color(theme::EMBER_HI)).on_hover_text(now.join("\n"));
+    ui.add(egui::Spinner::new().size(12.0).color(theme::EMBER_HI)).on_hover_text(now.join("\n"));
     ui.label(egui::RichText::new(shown).size(crate::theme::text::SMALL).color(theme::BONE2));
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
 }

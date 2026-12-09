@@ -421,6 +421,7 @@ pub fn tile(p: &Painter, r: Rect, m: &suite::Module, name: bool) {
             pos2(r.left() + r.height() * 1.12, r.center().y),
             egui::Align2::LEFT_CENTER,
             &m.title.to_uppercase(),
+            // The logo, scaled with the hearth picture: not a text role.
             egui::FontId::new(15.0 * s, theme::logo_font()),
         );
     } else {

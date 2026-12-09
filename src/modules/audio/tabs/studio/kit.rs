@@ -162,6 +162,7 @@ pub fn lcd(ui: &mut egui::Ui, main: &str, sub: &str, w: f32) -> egui::Response {
     p.rect_filled(rect, 6.0, INK0);
     p.rect_stroke(rect, 6.0, Stroke::new(1.0, LINE), StrokeKind::Inside);
     if sub.is_empty() {
+        // A pad readout, like a small display: heading size so the value reads at a glance.
         p.text(rect.center(), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::HEADING), GOLD);
     } else {
         p.text(pos2(rect.center().x, rect.top() + 11.0), Align2::CENTER_CENTER, main, FontId::monospace(crate::theme::text::BODY), GOLD);

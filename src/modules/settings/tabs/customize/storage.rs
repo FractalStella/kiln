@@ -257,7 +257,7 @@ impl Storage {
                     } else {
                         format!("Kiln uses {} on this computer", human(total))
                     })
-                    .size(crate::theme::text::HEADING)
+                    .size(crate::theme::text::BODY)
                     .color(theme::BONE),
                 );
                 if self.loading.is_none() && crate::theme::btn(ui, "Measure again").clicked() {

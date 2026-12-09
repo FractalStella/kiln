@@ -1594,6 +1594,7 @@ impl FontTab {
         let c = self.sel;
         let has = self.masks.contains_key(&c);
         ui.horizontal(|ui| {
+            // A preview of the font being made, not interface text: its size is written.
             ui.label(egui::RichText::new(self.label(c)).size(34.0).color(theme::BONE));
             ui.vertical(|ui| {
                 ui.add_space(4.0);
