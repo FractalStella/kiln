@@ -4,9 +4,6 @@ Every task here must be done as part of the refactor (the architecture review). 
 
 The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
-## Named colours
-The code writes 653 raw colours (`Color32::from_rgb(...)`), and the theme has near-duplicates (eight near-black backgrounds, three oranges, two greens, some modules with their own copy of EMBER). The palette in docs/design.md is approved: make each role a named constant in the theme (`TEXT`, `SURFACE`, `ACCENT`...), replace every raw colour and old name (BONE*, INK*, PANEL_BG, CARD*, WELL, FRAME, GOLD, MOSS, TEAL, *_FILL) with a role. No raw colour may remain in the code; add a test that fails when one comes back.
-
 ## Icons are chosen, not guessed
 `theme::infer_glyph` guesses each button's icon from its label words, for every button on every frame (lowercasing and building strings each time), and icons are drawn by name strings (`theme::glyph(painter, "plus", ...)`). Add an `Icon` enum, one value per icon in the icon atlas (the build script can generate it with the atlas); `theme::glyph` takes an `Icon`; every button passes its icon (`theme::btn(ui, Icon::Export, "Export PNG")`). About 1,360 button calls: about 1,000 have a fixed label, so a script fills in what infer_glyph picks today; about 350 build their label at run time and need their icon chosen by hand. Then delete infer_glyph. Do it on its own branch and pull request. Also remove the icon wells (`forge_ui::well`, icons in a recessed square): icons stand on their own (docs/design.md).
 
