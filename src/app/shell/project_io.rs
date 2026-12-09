@@ -119,7 +119,7 @@ impl Shell {
         }
         if self.module.is_some() {
             let i = self.cur;
-            if self.tabs[i].takes_drop(&p) {
+            if self.tabs[i].catches_drop(&p) {
                 return;
             }
             let taken = {
@@ -151,7 +151,7 @@ impl Shell {
 
     pub(super) fn drop_popped(&mut self, m: &'static Module, p: PathBuf) {
         let i = self.cur;
-        if self.tabs[i].takes_drop(&p) {
+        if self.tabs[i].catches_drop(&p) {
             return;
         }
         if {

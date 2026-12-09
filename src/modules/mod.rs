@@ -640,7 +640,10 @@ pub trait Tab {
     fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         vec![]
     }
-    fn takes_drop(&self, _p: &Path) -> bool {
+    /// True when the tab's own UI already handles this dropped file where it was
+    /// dropped (Scribe puts a picture at the drop point); the shell then does
+    /// nothing more with it, so the file is not opened twice.
+    fn catches_drop(&self, _p: &Path) -> bool {
         false
     }
     // Examples are built on the fly (no example files ship): the default is test_scenario; modules with richer examples override this.

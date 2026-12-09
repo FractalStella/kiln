@@ -896,7 +896,7 @@ impl Tab for PhotoTab {
     fn id(&self) -> &'static str {
         "photo"
     }
-    fn takes_drop(&self, p: &std::path::Path) -> bool {
+    fn catches_drop(&self, p: &std::path::Path) -> bool {
         crate::imgfmt::is_image(p)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
