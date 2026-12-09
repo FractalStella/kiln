@@ -782,7 +782,7 @@ impl Tab for Brushes {
                     egui::TextEdit::singleline(&mut b.name)
                         .id(egui::Id::unique("brushes_name"))
                         .desired_width(170.0)
-                        .font(egui::FontId::new(16.0, theme::semibold())),
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                 )
                 .on_hover_text("Brush name");
                 ui.add(egui::TextEdit::singleline(&mut b.author).desired_width(110.0).hint_text("Author"))
@@ -987,7 +987,7 @@ impl Tab for Brushes {
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(if searching { "Search results" } else { SECTIONS[self.section] })
-                            .font(egui::FontId::new(16.0, theme::semibold()))
+                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
                             .color(theme::BONE),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

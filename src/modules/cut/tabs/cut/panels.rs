@@ -17,7 +17,10 @@ fn resp_wheel_zoom(ui: &egui::Ui, rect: Rect) -> f32 {
     ui.input(|i| if i.pointer.hover_pos().is_some_and(|q| rect.contains(q)) { i.zoom_delta() } else { 1.0 })
 }
 fn head(ui: &mut egui::Ui, t: &str) {
-    ui.add(egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE)).truncate());
+    ui.add(
+        egui::Label::new(egui::RichText::new(t).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE))
+            .truncate(),
+    );
     ui.add_space(4.0);
 }
 
@@ -1093,10 +1096,12 @@ impl Cut {
                 if ui
                     .add_sized(
                         [40.0, 30.0],
-                        egui::Button::new(egui::RichText::new(if playing { "⏸" } else { "▶" }).size(16.0).color(Color32::WHITE))
-                            .wrap_mode(egui::TextWrapMode::Extend)
-                            .fill(theme::EMBER)
-                            .min_size(vec2(40.0, 30.0)),
+                        egui::Button::new(
+                            egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(Color32::WHITE),
+                        )
+                        .wrap_mode(egui::TextWrapMode::Extend)
+                        .fill(theme::EMBER)
+                        .min_size(vec2(40.0, 30.0)),
                     )
                     .on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })
                     .clicked()

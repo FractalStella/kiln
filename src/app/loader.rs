@@ -98,8 +98,8 @@ pub fn paint(ui: &egui::Ui, rect: Rect, title: &str, detail: &str) {
     painter.text(
         title_at,
         egui::Align2::CENTER_CENTER,
-        theme::elide(&painter, title, &FontId::new(16.0, theme::semibold()), room, false),
-        FontId::new(16.0, theme::semibold()),
+        theme::elide(&painter, title, &FontId::new(crate::theme::text::HEADING, theme::semibold()), room, false),
+        FontId::new(crate::theme::text::HEADING, theme::semibold()),
         theme::BONE,
     );
     let wide = room.min(240.0);

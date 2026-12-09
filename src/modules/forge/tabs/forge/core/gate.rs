@@ -226,7 +226,7 @@ impl Engine {
                                     })
                                 })
                                 .clone();
-                            let label = RichText::new(name).size(16.0);
+                            let label = RichText::new(name).size(crate::theme::text::HEADING);
                             let button = match &picture {
                                 Some(texture) => {
                                     let shown = egui::Image::new(texture).fit_to_exact_size(egui::vec2(28.0, 28.0));

@@ -19,9 +19,11 @@
 - Text sizes, one per role:
   - Small, 11: secondary details (shortcut keys, hints, metadata).
   - Body, 13: most text (buttons, labels, lists).
+  - Heading, 16: headings inside panels and cards, and the question on a start screen.
   - Title, 22: screen and section titles.
   - Display, 28: large headings, rare (the home page).
-  Labels in sentence case; no small spaced-out capital letters for section titles. (12 and 16 are still used in the code; mapping them to a role is a refactor task.)
+  In code: `theme::text::SMALL`, `BODY`, `HEADING`, `TITLE`, `DISPLAY`, never a written number; symbols drawn as text (+, −, ▶) use `theme::text::ICON`.
+  Labels in sentence case; no small spaced-out capital letters for section titles.
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - One way to do each action: no two buttons for the same thing in different places.
 - Each module has one main action (Export, Record, Render...), at the right of its top bar; everything about it sits behind that button.

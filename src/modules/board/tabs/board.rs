@@ -589,7 +589,7 @@ fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
             if ui
                 .add_sized(
                     [26.0, 26.0],
-                    egui::Button::new(egui::RichText::new(*i).size(16.0))
+                    egui::Button::new(egui::RichText::new(*i).size(crate::theme::text::HEADING))
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .selected(cur == i)
                         .min_size(vec2(26.0, 26.0)),
@@ -2146,7 +2146,7 @@ impl Board {
             }
             ui.label(
                 egui::RichText::new(format!("{} {y}", MONTHS[(m as usize).clamp(1, 12) - 1]))
-                    .font(egui::FontId::new(16.0, theme::semibold())),
+                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
             );
             if crate::theme::btn(ui, "›").clicked() {
                 self.month = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
@@ -2391,7 +2391,7 @@ impl Board {
                             .hint_text("Card title")
                             .desired_rows(1)
                             .desired_width(f32::INFINITY)
-                            .font(egui::FontId::new(16.0, theme::semibold())),
+                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     );
                     ui.add_space(4.0);
                     egui::Grid::new("board_props").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
@@ -2592,7 +2592,7 @@ impl Board {
                             .horizontal(|ui| {
                                 let grip = ui
                                     .add(
-                                        egui::Label::new(egui::RichText::new("≡").size(16.0).color(theme::BONE3))
+                                        egui::Label::new(egui::RichText::new("≡").size(crate::theme::text::ICON).color(theme::BONE3))
                                             .selectable(false)
                                             .sense(egui::Sense::drag()),
                                     )
@@ -3047,9 +3047,12 @@ impl Board {
                 });
                 ui.end_row();
                 ui.label("Icon");
-                ui.menu_button(egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(16.0), |ui| {
-                    icon_grid(ui, &mut bd.icon, true);
-                });
+                ui.menu_button(
+                    egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(crate::theme::text::HEADING),
+                    |ui| {
+                        icon_grid(ui, &mut bd.icon, true);
+                    },
+                );
                 ui.end_row();
                 ui.label("Colour");
                 ui.horizontal_wrapped(|ui| {

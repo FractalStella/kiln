@@ -488,7 +488,7 @@ impl Engine {
                     rect.left_center() + vec2(56.0, -9.0),
                     Align2::LEFT_CENTER,
                     format!("New {label} script"),
-                    FontId::proportional(16.0),
+                    FontId::proportional(crate::theme::text::HEADING),
                     theme::BONE,
                 );
                 painter.text(

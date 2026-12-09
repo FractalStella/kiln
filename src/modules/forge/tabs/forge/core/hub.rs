@@ -2154,7 +2154,7 @@ impl Engine {
                             if hs.fire.is_empty() {
                                 ui.vertical(|ui| {
                             ui.add_space(6.0);
-                            ui.label(RichText::new("No build profile yet").size(16.0).color(theme::BONE));
+                            ui.label(RichText::new("No build profile yet").size(crate::theme::text::HEADING).color(theme::BONE));
                             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }

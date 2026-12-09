@@ -1057,7 +1057,7 @@ impl Engine {
                             let stopped = self.crash.count > 0;
                             ui.label(
                                 egui::RichText::new(if stopped { "The engine stopped" } else { "The engine is off" })
-                                    .size(16.0)
+                                    .size(crate::theme::text::HEADING)
                                     .color(if stopped { theme::DANGER } else { theme::BONE }),
                             );
                             ui.add_space(6.0);
@@ -1467,7 +1467,7 @@ pub fn event_command_docs() -> Vec<crate::ember::docs::Entry> {
 
 fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
     use egui::{Rect, pos2, vec2};
-    let font: egui::FontId = egui::FontId::new(16.0, theme::logo_font());
+    let font: egui::FontId = egui::FontId::new(crate::theme::text::HEADING, theme::logo_font());
     let galley = ui.painter().layout_no_wrap(label.to_string(), font.clone(), theme::BONE);
     let (rect, response) = ui.allocate_exact_size(vec2(14.0 + 18.0 + galley.size().x + 14.0, 28.0), egui::Sense::click());
     let fill: Color32 = if response.is_pointer_button_down_on() {

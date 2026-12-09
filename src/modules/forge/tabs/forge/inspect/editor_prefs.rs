@@ -577,7 +577,12 @@ impl Engine {
             let mut open: bool = true;
             egui::Window::new("About Kiln").open(&mut open).collapsible(false).show(ctx, |ui| {
                 theme::dialog_look(ui);
-                ui.label(RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION"))).strong().size(16.0).color(theme::EMBER_HI));
+                ui.label(
+                    RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION")))
+                        .strong()
+                        .size(crate::theme::text::HEADING)
+                        .color(theme::EMBER_HI),
+                );
                 ui.label(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
                 ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::BONE3));
             });

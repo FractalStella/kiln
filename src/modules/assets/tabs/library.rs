@@ -810,7 +810,7 @@ impl Library {
                     } else {
                         "Nothing matches the filter."
                     })
-                    .size(16.0)
+                    .size(crate::theme::text::HEADING)
                     .color(Color32::GRAY),
                 );
             });
@@ -950,7 +950,7 @@ impl Library {
         let nsel = self.sel.len();
         let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else {
             ui.add_space(6.0);
-            ui.label(RichText::new("Details").size(16.0).strong().color(crate::theme::BONE));
+            ui.label(RichText::new("Details").size(crate::theme::text::HEADING).strong().color(crate::theme::BONE));
             ui.label(RichText::new("Click an asset. Ctrl or Shift click picks several.").color(crate::theme::BONE3));
             return;
         };

@@ -1,5 +1,3 @@
-const STEPS: [f32; 6] = [11.0, 12.0, 13.0, 16.0, 22.0, 28.0];
-
 fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -12,7 +10,7 @@ fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
 }
 
 #[test]
-fn written_text_sizes_stay_on_the_type_scale() {
+fn text_sizes_name_their_role() {
     let mut files = Vec::new();
     walk(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")), &mut files);
     assert!(files.len() > 100);
@@ -28,13 +26,14 @@ fn written_text_sizes_stay_on_the_type_scale() {
                     continue;
                 }
                 let Ok(size) = digits.parse::<f32>() else { continue };
-                if size > 1.0 && size <= 30.0 && !STEPS.contains(&size) {
+                // Interface text names its role (theme::text); only big previews of artwork (above 30) write a number.
+                if size > 1.0 && size <= 30.0 {
                     off.push(format!("{}: {opener}{digits}", file.display()));
                 }
             }
         }
     }
-    assert!(off.is_empty(), "{} sizes off the scale:\n{}", off.len(), off.join("\n"));
+    assert!(off.is_empty(), "{} written text sizes, use theme::text:\n{}", off.len(), off.join("\n"));
 }
 
 #[test]

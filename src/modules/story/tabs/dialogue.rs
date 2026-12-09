@@ -939,7 +939,7 @@ impl DialogueTab {
 
     fn left_ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         egui::ScrollArea::vertical().id_salt("dlg_left_scroll").show(ui, |ui| {
-            let head = |ui: &mut egui::Ui, t: &str, tip: &str| -> bool { let mut add = false; ui.horizontal(|ui| { crate::theme::section(ui, t); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { add = ui.add(egui::Button::new(RichText::new("+").size(16.0)).frame_when_inactive(false)).on_hover_text(tip).clicked(); }); }); add };
+            let head = |ui: &mut egui::Ui, t: &str, tip: &str| -> bool { let mut add = false; ui.horizontal(|ui| { crate::theme::section(ui, t); ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { add = ui.add(egui::Button::new(RichText::new("+").size(crate::theme::text::ICON)).frame_when_inactive(false)).on_hover_text(tip).clicked(); }); }); add };
             if head(ui, "Conversations", "New conversation") { self.prompt = Some(Prompt { kind: PromptKind::NewGraph, title: "New conversation", text: format!("Conversation {}", self.d.graphs.len() + 1) }); }
             let (mut pick, mut rename, mut delete) = (None, None, None);
             for g in &self.d.graphs { let r = ui.add(egui::Button::selectable(g.id == self.gid, &g.name).right_text("").min_size(vec2(ui.available_width(), 24.0))).on_hover_text("Right-click to rename or delete");

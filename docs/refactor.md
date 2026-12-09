@@ -4,9 +4,6 @@ Every task here must be done as part of the refactor (the architecture review). 
 
 The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
-## Named text sizes
-Text sizes are written as raw numbers all over the code (`FontId::proportional(13.0)`; the type scale test allows 11, 12, 13, 16, 22 and 28). Add named constants in the theme, one per role in docs/design.md (`text::SMALL` 11, `text::BODY` 13, `text::TITLE` 22, `text::DISPLAY` 28), replace every raw size with them, and decide which role each use of 12 and 16 becomes. Then make tests/unit/ui/type_scale.rs check for the constants instead of a list of numbers.
-
 ## Named colours
 The code writes 653 raw colours (`Color32::from_rgb(...)`), and the theme has near-duplicates (eight near-black backgrounds, three oranges, two greens, some modules with their own copy of EMBER). Once the palette in docs/design.md is approved: make each role a named constant in the theme (`TEXT`, `SURFACE`, `ACCENT`...), replace every raw colour and old name (BONE*, INK*, PANEL_BG, CARD*, WELL, FRAME, GOLD, MOSS, TEAL, *_FILL) with a role. No raw colour may remain in the code; add a test that fails when one comes back.
 

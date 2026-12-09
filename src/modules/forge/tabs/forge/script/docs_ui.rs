@@ -108,7 +108,7 @@ fn render(ui: &mut egui::Ui, blocks: &[Block], nav: &mut Option<Target>) {
         match b {
             Block::Heading(h) => {
                 ui.add_space(6.0);
-                ui.label(RichText::new(h).size(16.0).strong().color(theme::BONE));
+                ui.label(RichText::new(h).size(crate::theme::text::HEADING).strong().color(theme::BONE));
             }
             Block::Para(s) => {
                 spans(ui, s, nav, 13.0);

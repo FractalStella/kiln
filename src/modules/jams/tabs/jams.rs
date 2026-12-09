@@ -1081,7 +1081,11 @@ impl Jams {
                         }
                         egui::Frame::new().inner_margin(egui::Margin { left: 10, right: 10, top: 2, bottom: 9 }).show(ui, |ui| {
                             ui.set_width(270.0);
-                            ui.label(egui::RichText::new(&j.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                            ui.label(
+                                egui::RichText::new(&j.title)
+                                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                                    .color(theme::BONE),
+                            );
                             if !j.host.is_empty() {
                                 ui.label(egui::RichText::new(format!("by {}", j.host)).small().color(theme::BONE3));
                             }
@@ -1161,12 +1165,12 @@ impl Jams {
         egui::Panel::right("jams_detail").default_size(420.0).size_range(380.0..=560.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let j = &mut self.doc.jams[k]; let soft = |s: &str| egui::RichText::new(s).color(theme::BONE2); let head = |s: &str| egui::RichText::new(s).font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3);
             if let Some(tex) = self.imgs.get(&j.banner).and_then(|m| m.tex.clone()) { let w = ui.available_width(); let sz = tex.size_vec2(); ui.add(egui::Image::new(&tex).fit_to_exact_size(vec2(w, (w * sz.y / sz.x.max(1.0)).min(170.0))).maintain_aspect_ratio(true).corner_radius(6.0)); }
-            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::unique("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(16.0, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
+            ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.title).id(egui::Id::unique("jams_name")).desired_width(ui.available_width() - 34.0).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))); if crate::theme::icon_btn(ui, "close", "").on_hover_text("Close (Esc)").clicked() { act = Some("close"); } });
             ui.horizontal_wrapped(|ui| { if !j.url.is_empty() { if crate::theme::btn(ui, "Open on itch.io").clicked() { open_url(&j.url); } if ui.add_enabled(!loading, egui::Button::new(if loading { "Reading…" } else { "Refresh" })).on_disabled_hover_text("Already reading it").on_hover_text("Read the jam page again (dates and rules change)").clicked() { act = Some("refresh"); } }
                 if crate::theme::btn(ui, "Make it a project").on_hover_text("A project folder for this jam's game, with its boards, art, sound and story together. If it already has one, this opens it").clicked() { mailbox::post("workspace", "jam", serde_json::json!({ "name": j.title, "url": j.url }).to_string()); }
                 if j.end > 0 && crate::theme::btn(ui, "Deadline to Board").on_hover_text("Send a \"Submit\" card with this deadline to the Board").clicked() { act = Some("board"); } });
             if !j.host.is_empty() || j.fetched > 0 { ui.label(egui::RichText::new(format!("{}{}", if j.host.is_empty() { String::new() } else { format!("Hosted by {}  ·  ", j.host) }, if j.fetched > 0 { format!("read {}", nice(j.fetched)) } else { String::new() })).small().color(theme::BONE3)); }
-            let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(16.0, theme::semibold())).color(pc));
+            let (ph, pc, _) = phase(j, t); ui.label(egui::RichText::new(ph).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(pc));
             ui.add_space(4.0);
             egui::Grid::new("jam_props").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(soft("Status")); egui::ComboBox::from_id_salt("jam_status").selected_text(STATUS[j.status as usize % 7]).width(160.0).show_ui(ui, |ui| { for (n, s) in STATUS.iter().enumerate() { ui.selectable_value(&mut j.status, n as u8, *s); } }); ui.end_row();
@@ -1415,7 +1419,11 @@ impl Tab for Jams {
                 if self.doc.jams.is_empty() {
                     ui.add_space(60.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(egui::RichText::new("No jams yet").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE2));
+                        ui.label(
+                            egui::RichText::new("No jams yet")
+                                .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                                .color(theme::BONE2),
+                        );
                         crate::forge_ui::callout(
                             ui,
                             crate::forge_ui::Tone::Teal,
@@ -1441,7 +1449,11 @@ impl Tab for Jams {
                                         .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
                                         .color(theme::EMBER_HI),
                                 );
-                                ui.label(egui::RichText::new(&title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                                ui.label(
+                                    egui::RichText::new(&title)
+                                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                                        .color(theme::BONE),
+                                );
                                 ui.label(
                                     egui::RichText::new(format!(
                                         "{} priority · {} left{}",

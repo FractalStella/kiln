@@ -852,7 +852,7 @@ impl Rooms {
         let names: Vec<(u32, String)> = self.doc.plan.areas.iter().map(|a| (a.id, a.name.clone())).collect();
         let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or_else(|| "?".to_string(), |n| n.1.clone());
         let Some(pick) = self.pu.pick else {
-            ui.label(egui::RichText::new("Nothing picked").size(16.0).color(theme::BONE));
+            ui.label(egui::RichText::new("Nothing picked").size(crate::theme::text::HEADING).color(theme::BONE));
             ui.add(
                 egui::Label::new(
                     egui::RichText::new("Select a room, door or box. The level check uses room contents and door locks.")
@@ -898,7 +898,7 @@ impl Rooms {
                     egui::TextEdit::singleline(&mut a.name)
                         .id(egui::Id::unique("rooms_name"))
                         .desired_width(f32::INFINITY)
-                        .font(egui::FontId::new(16.0, theme::semibold())),
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                 );
                 ui.label(egui::RichText::new(format!("{:.1} m²  ·  {} walls", surface(&a.points), a.points.len())).color(theme::BONE3));
                 ui.label(egui::RichText::new("Purpose").color(theme::BONE2));
@@ -971,7 +971,7 @@ impl Rooms {
                     self.pu.pick = None;
                     return;
                 };
-                ui.label(egui::RichText::new(if o.window { "Window" } else { "Door" }).size(16.0).strong());
+                ui.label(egui::RichText::new(if o.window { "Window" } else { "Door" }).size(crate::theme::text::HEADING).strong());
                 ui.horizontal(|ui| {
                     ui.label("Width");
                     ui.add(theme::drag_value(&mut o.width).range(0.3..=20.0).speed(0.02).suffix(" m"));
@@ -1024,7 +1024,9 @@ impl Rooms {
                     self.pu.pick = None;
                     return;
                 };
-                ui.label(egui::RichText::new(format!("{} → {}", name_of(l.from), name_of(l.to))).size(16.0).strong());
+                ui.label(
+                    egui::RichText::new(format!("{} → {}", name_of(l.from), name_of(l.to))).size(crate::theme::text::HEADING).strong(),
+                );
                 field(ui, "Label", &mut l.label, "Stairs, lift, after the boss…");
                 field(ui, "Locked: needs", &mut l.needs, "empty means open");
                 ui.checkbox(&mut l.one_way, "One way only");
@@ -1416,7 +1418,7 @@ impl Rooms {
                 theme::card().show(ui, |ui| {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(egui::RichText::new("Start your floor plan").size(16.0).strong());
+                        ui.label(egui::RichText::new("Start your floor plan").size(crate::theme::text::HEADING).strong());
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Draw a square room (drag)")).clicked() {
                             self.pu.tool = Tool::Rect;
                         }

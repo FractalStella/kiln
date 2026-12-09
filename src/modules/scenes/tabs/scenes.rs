@@ -546,7 +546,11 @@ impl Scenes {
     fn inspector(&mut self, ui: &mut egui::Ui) {
         match self.sel {
             Sel::Menu => {
-                ui.label(egui::RichText::new("Main menu").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                ui.label(
+                    egui::RichText::new("Main menu")
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                        .color(theme::BONE),
+                );
                 egui::Grid::new("sc_menu").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Game title");
                     ui.text_edit_singleline(&mut self.g.title);
@@ -624,7 +628,9 @@ impl Scenes {
                 let mut dup = false;
                 let mut picks: Vec<&str> = vec![];
                 let s = &mut self.g.scenes[i];
-                ui.label(egui::RichText::new("Scene").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                ui.label(
+                    egui::RichText::new("Scene").font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE),
+                );
                 egui::Grid::new("sc_scene").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
                     ui.label("Name");
                     ui.add(egui::TextEdit::singleline(&mut s.name).id(egui::Id::unique("scenes_name")));
@@ -740,7 +746,11 @@ impl Scenes {
         let mut drop_snd = None;
         let mut pick_pic: Option<&str> = None;
         ui.separator();
-        ui.label(egui::RichText::new(format!("Step {}", k + 1)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+        ui.label(
+            egui::RichText::new(format!("Step {}", k + 1))
+                .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                .color(theme::BONE),
+        );
         egui::Grid::new("sc_step").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Clip");
             egui::ComboBox::from_id_salt("sc_clip")
@@ -1315,7 +1325,11 @@ impl Tab for Scenes {
             ui,
             "scenes",
             |ui| {
-                ui.label(egui::RichText::new(&self.g.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                ui.label(
+                    egui::RichText::new(&self.g.title)
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                        .color(theme::BONE),
+                );
                 ui.add_space(8.0);
                 if theme::segmented(
                     ui,

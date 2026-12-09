@@ -685,7 +685,7 @@ impl Engine {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 label,
-                egui::FontId::proportional(16.0),
+                egui::FontId::proportional(crate::theme::text::HEADING),
                 if on { egui::Color32::WHITE } else { theme::BONE2 },
             );
         }

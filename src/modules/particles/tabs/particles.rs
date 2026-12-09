@@ -1165,7 +1165,7 @@ impl Tab for Particles {
                             egui::TextEdit::singleline(&mut e.name)
                                 .id(egui::Id::unique("particles_emitter_name"))
                                 .desired_width(f32::INFINITY)
-                                .font(egui::FontId::new(16.0, theme::semibold())),
+                                .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                         )
                         .on_hover_text("Emitter name");
                         marks.push(ui.scope(|ui| theme::section(ui, "Look")).response.rect);

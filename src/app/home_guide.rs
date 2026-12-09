@@ -179,7 +179,7 @@ impl Guide {
                     }
                     match self.chosen.and_then(|i| PATHS.get(i)) {
                         None => {
-                            ui.label(RichText::new("What would you like to make?").size(16.0).color(theme::BONE));
+                            ui.label(RichText::new("What would you like to make?").size(crate::theme::text::HEADING).color(theme::BONE));
                             for (i, path) in PATHS.iter().enumerate() {
                                 if path_row(ui, path).clicked() {
                                     self.chosen = Some(i);
@@ -190,7 +190,7 @@ impl Guide {
                             if crate::theme::btn(ui, "◀ Something else").clicked() {
                                 self.chosen = None;
                             }
-                            ui.label(RichText::new(path.title).size(16.0).strong().color(theme::BONE));
+                            ui.label(RichText::new(path.title).size(crate::theme::text::HEADING).strong().color(theme::BONE));
                             ui.label(RichText::new("You can skip steps.").small().color(theme::BONE3));
                             for (k, step) in path.steps.iter().enumerate() {
                                 let Some(module) = suite::module(step.module) else { continue };
