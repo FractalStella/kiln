@@ -216,7 +216,7 @@ func _pay(id: String) -> void:
 	var reward: Dictionary = quests.get(id, {}).get("reward", {})
 	if reward.is_empty():
 		return
-	var items := get_node_or_null("/root/KilnItems")
+	var items := get_node_or_null("/root/KilnInventory")
 	var s := _save()
 	if reward.has("gold"):
 		if items != null:

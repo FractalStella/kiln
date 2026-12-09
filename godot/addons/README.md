@@ -20,18 +20,17 @@ In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` wit
 Nodes: `KilnEvent` (Area2D), `KilnPlayer`, `KilnWarp`, `KilnSpawn`, `KilnGallery`.
 Edit cast, moments, events and build profiles in Kiln (Engine > Kits & Hub). Data is stored as JSON in `res://kiln/` and `res://events/`.
 
-## KilnItems (items, money, shops)
-Items live in `res://kiln/items.json`, a list of `{"id", "name", "desc", "price", "max", "kind", "sell", "slot", "stats", "use", "consume"}`. Counts are KilnSave items, so `give_item`, `take_item` and item conditions keep working. Money is the KilnSave variable named by `currency_var` (default `gold`).
-- `KilnItems.buy(id, n, price)` / `sell(id, n)` return `{ok, reason}`; reasons are `gold`, `full`, `unknown`, `unsellable`, `missing`. Selling pays `sell_ratio` (half) of the price; keys and `"sell": false` items cannot be sold.
+## KilnInventory (items, money, equipment) · KilnShops · KilnCrafting
+Items live in `res://kiln/items.json`, a list of `{"id", "name", "desc", "price", "max", "kind", "sell", "slot", "stats", "use", "consume"}`. Counts are KilnSave items, so item conditions keep working. Money is the KilnSave variable named by `currency_var` (default `gold`).
 - `give(id, n)` stops at the item's `max` (default 99) and returns how many fit. `take`, `count`, `gold`, `add_gold`, `spend`.
-- Equipment: an item with a `slot` can be `equip`ped for an owner (default `player`); `stat("attack", owner)` adds the owner's base variable `<owner>.<stat>` to the `stats` of everything worn. Equipping keeps the item in the bag.
+- Equipment: an item with a `slot` can be `equip`ped for an owner (default `player`); `stat("attack", owner)` adds the owner's base variable `<owner>.<stat>` to the `stats` of everything worn. Equipping keeps the item in the bag; one copy is worn by one owner at a time, and a worn item comes off when its last copy leaves the bag.
 - `use(id)` runs the item's `use` event commands and consumes it unless `"consume": false`.
-- Windows: `open_shop({"title", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}], "id": "smithy", "sell": true})` and `open_inventory(owner)`. Give a shop an `id` to keep limited stock across saves. Esc or the Close button leaves.
-- Event commands: `{"c": "shop", ...the same fields...}` and `{"c": "inventory"}`.
-
+- `open_inventory(owner)` shows the bag. Shops and crafting use the same window (`open_list_window`, `add_row`, `say`, `refresh_window`). Esc or the Close button leaves. Event command `{"c": "inventory"}`.
+- **KilnShops** (package Shops, needs Inventory): `buy(id, n, price)` / `sell(id, n)` return `{ok, reason}`; reasons are `gold`, `full`, `unknown`, `unsellable`, `missing`. Selling pays `sell_ratio` (half) of the price; keys and `"sell": false` items cannot be sold. `open_shop({"title", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}], "id": "smithy", "sell": true})`; give a shop an `id` to keep limited stock across saves. Event command `{"c": "shop", ...}`.
+- **KilnCrafting** (package Crafting, needs Inventory): an item's `craft` recipe `{"ingredients": {"herb": 2}, "yields": 1, "station": "camp"}`; `can_craft(id)` (room for the whole yield too), `craft(id)`, signal `crafted`, `open_crafting(station, title)`. Event command `{"c": "craft", "station": "camp"}`.
 ## KilnBattle (turn-based battles)
 Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `states` and `troops` (the header of `battle.gd` shows every field).
-- Actors have `hp`, `mp`, `stats` (attack, defense, magic, speed, luck), `skills`, `growth` per level and `exp_base`. Their level, exp, hp and mp are kept in the save (`actor:<id>` flag), so health carries from fight to fight; `heal_party()` resets it. Equipment from KilnItems adds its `stats` when that kit is installed.
+- Actors have `hp`, `mp`, `stats` (attack, defense, magic, speed, luck), `skills`, `growth` per level and `exp_base`. Their level, exp, hp and mp are kept in the save (`actor:<id>` flag), so health carries from fight to fight; `heal_party()` resets it. Equipment from KilnInventory adds its `stats` when that kit is installed.
 - Enemies have `hp`, `stats`, `exp`, `gold`, `drops` (`{"item", "chance"}`), weighted `actions` (`hp_below`, `turn_min`, `state_missing` conditions), `weak` / `resist` element factors, `immune` states and `resist_states`.
 - Skills: `type` damage, heal, revive or states; `target` one_foe, all_foes, one_ally, all_allies, self; `mp`, `stat`, `base`, `scale`, `element`, `hit`, `states` to inflict (`state`, `chance`, `turns`), `cures`. Attack and Guard exist without being declared.
 - States: `turns`, `dot` (fraction of max hp per turn, negative heals), `mods` (stat multipliers), `skip`, `no_skills`, `wake_on_hit`, `confuse`.
@@ -68,7 +67,7 @@ Boards live in `res://kiln/puzzles.json`: `{"gems": {"width": 8, "height": 8, "c
 
 ## KilnMods (mod loading)
 Players drop `.zip` packs (or a `.pck` with a same-named `.json` manifest beside it) in a `mods` folder next to the game or in the user folder. Inside a pack, everything lives under `res://kiln_mods/<id>/`: `mod.json` (`id`, `name`, `version`, `author`, `requires`, `order`, `script`), and optional `items.json`, `battle.json`, `quests.json`, `relations.json`, `music.json`, `moments.json`, `cast.json`, `i18n/<lang>.json` (`{"original line": "translation"}`, added to Godot's translations).
-- Mod data is merged on top of the game's own: same `id` (or key) replaces, new ones are added. Files in the pack that use the game's own paths replace those files. `KilnItems`, `KilnBattle`, `KilnQuests`, `KilnRelations` and `KilnHub` pick it up by themselves, and the language tables join Godot's translations.
+- Mod data is merged on top of the game's own: same `id` (or key) replaces, new ones are added. Files in the pack that use the game's own paths replace those files. `KilnInventory`, `KilnBattle`, `KilnQuests`, `KilnRelations` and `KilnHub` pick it up by themselves, and the language tables join Godot's translations.
 - Load order is `order` then id; `requires` waits for the listed mods and a missing one keeps the mod out (reported in `KilnMods.errors`). A `script` is instanced and gets `mod_ready(mods)`.
 - New mods start enabled; `set_enabled(id, false)` keeps a mod out from the next start (setting `mods_disabled`). `await`-free `open_manager()` shows a window with a checkbox per mod. Mods can run code: only install packs you trust.
 - Your own tools: `KilnMods.merged("items", base)` and `extra(kind)` give a kit of your own the same merge.

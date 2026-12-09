@@ -1,35 +1,33 @@
 extends CanvasLayer
 
-# Items, money, equipment, shops and an inventory screen.
+# Inventory: the item list, counts, money and equipment, plus the bag window.
 # Items live in res://kiln/items.json, a list of
 #   {"id": "potion", "name": "Potion", "desc": "...", "price": 10, "max": 99, "kind": "item",
 #    "sell": true, "slot": "hand", "stats": {"attack": 3}, "use": [event commands], "consume": true,
 #    "icon": "res://icons/potion.png", "category": "Medicine", "rarity": "rare", "tags": ["healing"],
 #    "craft": {"ingredients": {"herb": 2}, "yields": 1, "station": "camp"}}
 # Rarity (common, uncommon, rare, epic, legendary) colours the name. Category sorts and filters the bag.
-# Crafting: an item with "craft" can be made from its ingredients in the crafting window (event command "craft").
-# Counts live in KilnSave (give_item / take_item events and conditions keep working). Money is the KilnSave
-# variable named by `currency_var`. Equipping does not remove the item from the inventory.
-# Event commands added: {"c": "shop", "title": "..", "stock": ["potion", {"item": "sword", "price": 40, "stock": 1}], "id": "smithy"}
-#                       {"c": "inventory"}
+# Counts live in KilnSave. Money is the KilnSave variable named by `currency_var`. Equipping does not remove
+# the item from the bag; a worn item comes off when its last copy leaves the bag.
+# Shops (package kiln_shops, KilnShops) and crafting (kiln_crafting, KilnCrafting) build on this and use its window.
+# Event command added: {"c": "inventory", "owner": "player"}
 
 ## Emitted when items, money or equipment change.
 signal changed
-## Emitted when the shop or bag window closes.
+## Emitted when the bag, shop or crafting window closes.
 signal window_closed
 
 const ITEMS_PATH := "res://kiln/items.json"
 
 var items := {}
 var currency_var := "gold"
-var sell_ratio := 0.5
 var window_open := false
 var _root: Control = null
 var _list: VBoxContainer = null
 var _gold_label: Label = null
 var _message: Label = null
-var _mode := "buy"
-var _shop := {}
+var _fill := Callable()
+var _bag := false
 var _owner := "player"
 var owners: Array = ["player"]
 var _category := ""
@@ -49,8 +47,6 @@ func _register_commands() -> void:
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
-	events.register_command("shop", func(c: Dictionary) -> void: await open_shop(c))
-	events.register_command("craft", func(c: Dictionary) -> void: await open_crafting(str(c.get("station", "")), str(c.get("title", "Crafting"))))
 	events.register_command("inventory", func(c: Dictionary) -> void: await open_inventory(str(c.get("owner", "player"))))
 
 
@@ -136,37 +132,6 @@ func set_owners(list: Array) -> void:
 		_owner = str(owners[0])
 
 
-## The recipe of an item: ingredients, yields, station.
-func recipe(id: String) -> Dictionary:
-	return info(id).get("craft", {})
-
-
-## True when every ingredient is in the bag and there is room for the result.
-func can_craft(id: String) -> bool:
-	var r := recipe(id)
-	if r.is_empty():
-		return false
-	var need: Dictionary = r.get("ingredients", {})
-	for ingredient in need:
-		if count(str(ingredient)) < int(need[ingredient]):
-			return false
-	return count(id) < max_stack(id)
-
-
-## Uses the ingredients and gives the result. Returns {"ok": bool, "made": int}.
-func craft(id: String) -> Dictionary:
-	if not can_craft(id):
-		return {"ok": false, "made": 0}
-	var r := recipe(id)
-	var need: Dictionary = r.get("ingredients", {})
-	for ingredient in need:
-		take(str(ingredient), int(need[ingredient]))
-	var made := int(r.get("yields", 1))
-	give(id, made)
-	changed.emit()
-	return {"ok": true, "made": made}
-
-
 ## The item's description, translated.
 func item_desc(id: String) -> String:
 	return _t(str(info(id).get("desc", "")))
@@ -186,17 +151,6 @@ func max_stack(id: String) -> int:
 ## The item's buy price.
 func price_of(id: String) -> int:
 	return int(info(id).get("price", 0))
-
-
-## What a shop pays for one (half the price by default).
-func sell_price(id: String) -> int:
-	return int(floor(price_of(id) * sell_ratio))
-
-
-## False for key items, items marked [code]sell: false[/code] and items without a price.
-func can_sell(id: String) -> bool:
-	var entry := info(id)
-	return not entry.is_empty() and bool(entry.get("sell", true)) and str(entry.get("kind", "item")) != "key" and price_of(id) > 0
 
 
 ## The player's money (the variable named by [member currency_var]).
@@ -239,34 +193,34 @@ func take(id: String, amount: int = 1) -> bool:
 	var s := _save()
 	var ok: bool = s != null and s.take_item(id, amount)
 	if ok:
+		_drop_worn(id)
 		changed.emit()
 	return ok
 
 
-## Buys [param amount] of [param id]. Returns [code]{ok, reason, spent}[/code]; reasons are gold, full and unknown. [param price] overrides the item's price.
-func buy(id: String, amount: int = 1, price: int = -1) -> Dictionary:
-	if not items.has(id):
-		return {"ok": false, "reason": "unknown"}
-	var each := price if price >= 0 else price_of(id)
-	if gold() < each * amount:
-		return {"ok": false, "reason": "gold"}
-	if count(id) + amount > max_stack(id):
-		return {"ok": false, "reason": "full"}
-	spend(each * amount)
-	give(id, amount)
-	return {"ok": true, "spent": each * amount}
+# A worn item comes off once fewer copies are left than characters wearing it.
+func _drop_worn(id: String) -> void:
+	var s := _save()
+	for who in _wearers(id):
+		if _wearers(id).size() <= count(id):
+			break
+		var now := equipped(who)
+		for slot in now.keys():
+			if str(now[slot]) == id:
+				now.erase(slot)
+		s.set_flag("equip:" + who, now)
 
 
-## Sells items back. Returns [code]{ok, reason, earned}[/code].
-func sell(id: String, amount: int = 1) -> Dictionary:
-	if not can_sell(id):
-		return {"ok": false, "reason": "unsellable"}
-	if count(id) < amount:
-		return {"ok": false, "reason": "missing"}
-	take(id, amount)
-	var earned := sell_price(id) * amount
-	add_gold(earned)
-	return {"ok": true, "earned": earned}
+# Everyone wearing [param id] (owners stored in KilnSave flags "equip:<owner>").
+func _wearers(id: String) -> Array:
+	var out := []
+	var s := _save()
+	if s == null:
+		return out
+	for key in s.data["flags"]:
+		if str(key).begins_with("equip:") and s.data["flags"][key] is Dictionary and id in s.data["flags"][key].values():
+			out.append(str(key).trim_prefix("equip:"))
+	return out
 
 
 # ---- equipment ---------------------------------------------------------------------
@@ -286,6 +240,9 @@ func equip(id: String, owner_id: String = "player") -> Dictionary:
 		return {"ok": false, "reason": "not equipment"}
 	if count(id) < 1:
 		return {"ok": false, "reason": "missing"}
+	var others := _wearers(id).filter(func(who: String) -> bool: return who != owner_id)
+	if not (str(owner_id) in _wearers(id)) and others.size() >= count(id):
+		return {"ok": false, "reason": "worn"}
 	var now := equipped(owner_id)
 	var replaced := str(now.get(slot, ""))
 	now[slot] = id
@@ -343,11 +300,14 @@ func _style(border: Color) -> StyleBoxFlat:
 	return box
 
 
+var _header := Callable()
+
+
 func _open_window(title: String) -> void:
 	_close_window()
 	window_open = true
 	_root = Control.new()
-	_root.name = "KilnItemsWindow"
+	_root.name = "KilnInventoryWindow"
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.55)
@@ -374,7 +334,7 @@ func _open_window(title: String) -> void:
 	_gold_label = Label.new()
 	_gold_label.name = "Gold"
 	head.add_child(_gold_label)
-	if _shop.is_empty() and owners.size() > 1:
+	if _bag and owners.size() > 1:
 		_owner_pick = OptionButton.new()
 		_owner_pick.name = "Owner"
 		for who in owners:
@@ -382,29 +342,14 @@ func _open_window(title: String) -> void:
 		_owner_pick.select(maxi(0, owners.find(_owner)))
 		_owner_pick.item_selected.connect(func(index: int) -> void:
 			_owner = str(owners[index])
-			_refresh())
+			refresh_window())
 		head.add_child(_owner_pick)
-	if _shop.is_empty():
+	if _bag:
 		_filters = HBoxContainer.new()
 		_filters.name = "Filters"
 		column.add_child(_filters)
-	if not _shop.is_empty() and not _shop.has("craft"):
-		var tabs := HBoxContainer.new()
-		column.add_child(tabs)
-		for mode in ["buy", "sell"]:
-			if mode == "sell" and not bool(_shop.get("sell", true)):
-				continue
-			var tab := Button.new()
-			tab.name = "Tab_" + mode
-			tab.text = mode.capitalize()
-			tab.toggle_mode = true
-			tab.button_pressed = _mode == mode
-			tab.pressed.connect(func() -> void:
-				_mode = mode
-				_refresh()
-				for other in tabs.get_children():
-					other.button_pressed = other.name == "Tab_" + mode)
-			tabs.add_child(tab)
+	if _header.is_valid():
+		_header.call(column)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.custom_minimum_size = Vector2(0, 260)
@@ -424,7 +369,7 @@ func _open_window(title: String) -> void:
 	add_child(_root)
 
 
-## Closes the shop or bag window.
+## Closes the open window (bag, shop or crafting).
 func close_window() -> void:
 	if not window_open:
 		return
@@ -447,7 +392,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		close_window()
 
 
-func _row(label: String, detail: String, button_text: String, button_name: String, enabled: bool, on_press: Callable, id: String = "") -> void:
+## Adds a row to the open window's list: an item (with icon, rarity colour and description when [param id] is set), a detail and a button. For shops and crafting.
+func addadd_row(label: String, detail: String, button_text: String, button_name: String, enabled: bool, on_press: Callable, id: String = "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	if id != "":
@@ -489,35 +435,14 @@ func _row(label: String, detail: String, button_text: String, button_name: Strin
 	_list.add_child(row)
 
 
-func _say(text: String) -> void:
+## Shows a short message under the open window's list.
+func say(text: String) -> void:
 	if _message != null:
 		_message.text = text
 
 
-func _stock_left(entry: Variant) -> int:
-	if not (entry is Dictionary) or not entry.has("stock"):
-		return -1
-	var key := str(_shop.get("id", ""))
-	var s := _save()
-	if key != "" and s != null:
-		var left: Dictionary = s.get_flag("shopstock:" + key, {})
-		return int(left.get(str(entry["item"]), entry["stock"]))
-	return int(entry.get("_left", entry["stock"]))
-
-
-func _use_stock(entry: Dictionary) -> void:
-	var key := str(_shop.get("id", ""))
-	var s := _save()
-	var left := _stock_left(entry) - 1
-	if key != "" and s != null:
-		var all: Dictionary = s.get_flag("shopstock:" + key, {})
-		all[str(entry["item"])] = left
-		s.set_flag("shopstock:" + key, all)
-	else:
-		entry["_left"] = left
-
-
-func _refresh() -> void:
+## Rebuilds the open window's list.
+func refresh_window() -> void:
 	if _list == null:
 		return
 	for child in _list.get_children():
@@ -525,42 +450,11 @@ func _refresh() -> void:
 		_list.remove_child(child)
 	if _gold_label != null:
 		_gold_label.text = "%s: %d" % [currency_var.capitalize(), gold()]
-	if _shop.is_empty():
+	if _bag:
 		_refresh_inventory()
-		_focus_first.call_deferred()
-		return
-	if _shop.has("craft"):
-		_refresh_crafting()
-		_focus_first.call_deferred()
-		return
-	if _mode == "buy":
-		for raw in _shop.get("stock", []):
-			var entry: Dictionary = raw if raw is Dictionary else {"item": str(raw)}
-			var id := str(entry["item"])
-			var each: int = int(entry.get("price", price_of(id)))
-			var left := _stock_left(entry)
-			var can: bool = items.has(id) and gold() >= each and count(id) < max_stack(id) and left != 0
-			var detail := "%d  (have %d)" % [each, count(id)] + ("" if left < 0 else "  left %d" % left)
-			_row(item_name(id), detail, "Buy", "Buy_" + id, can, func() -> void:
-				var result := buy(id, 1, each)
-				if result["ok"]:
-					if left >= 0:
-						_use_stock(entry)
-					_say("Bought %s." % item_name(id))
-				else:
-					_say({"gold": "Not enough %s." % currency_var, "full": "You cannot carry more.", "unknown": "Not for sale."}.get(result["reason"], "Cannot buy."))
-				_refresh(), id)
-	else:
-		var any := false
-		for id in items:
-			if count(id) > 0 and can_sell(id):
-				any = true
-				_row(item_name(id), "%d  (have %d)" % [sell_price(id), count(id)], "Sell", "Sell_" + id, true, func() -> void:
-					var result := sell(id, 1)
-					_say("Sold %s for %d." % [item_name(id), result["earned"]] if result["ok"] else "Cannot sell that.")
-					_refresh(), id)
-		if not any:
-			_row("Nothing to sell.", "", "", "", false, Callable())
+	elif _fill.is_valid():
+		_fill.call()
+	_focus_first.call_deferred()
 
 
 func _refresh_inventory() -> void:
@@ -585,7 +479,7 @@ func _refresh_inventory() -> void:
 				chip.button_pressed = _category == label
 				chip.pressed.connect(func() -> void:
 					_category = label
-					_refresh())
+					refresh_window())
 				_filters.add_child(chip)
 	for id in sorted_ids(items.keys()):
 		var have := count(id)
@@ -596,40 +490,20 @@ func _refresh_inventory() -> void:
 		var slot := str(entry.get("slot", ""))
 		if slot != "":
 			var on: bool = str(worn.get(slot, "")) == id
-			_row(item_name(id), "x%d" % have + ("  worn" if on else ""), "Take off" if on else "Wear", "Equip_" + id, true, func() -> void:
+			add_row(item_name(id), "x%d" % have + ("  worn" if on else ""), "Take off" if on else "Wear", "Equip_" + id, true, func() -> void:
 				if on:
 					unequip(slot, _owner)
 				else:
 					equip(id, _owner)
-				_refresh(), id)
+				refresh_window(), id)
 		elif entry.has("use"):
-			_row(item_name(id), "x%d" % have, "Use", "Use_" + id, true, func() -> void:
+			add_row(item_name(id), "x%d" % have, "Use", "Use_" + id, true, func() -> void:
 				await use(id, _owner)
-				_refresh(), id)
+				refresh_window(), id)
 		else:
-			_row(item_name(id), "x%d" % have, "", "", false, Callable(), id)
+			add_row(item_name(id), "x%d" % have, "", "", false, Callable(), id)
 	if not any:
-		_row("Your bag is empty.", "", "", "", false, Callable())
-
-
-func _refresh_crafting() -> void:
-	var station := str(_shop.get("station", ""))
-	var any := false
-	for id in sorted_ids(items.keys()):
-		var r := recipe(id)
-		if r.is_empty() or (str(r.get("station", "")) != "" and str(r.get("station", "")) != station):
-			continue
-		any = true
-		var parts := []
-		var need: Dictionary = r.get("ingredients", {})
-		for ingredient in need:
-			parts.append("%s x%d (%d)" % [item_name(str(ingredient)), int(need[ingredient]), count(str(ingredient))])
-		_row(item_name(id), ", ".join(parts), "Make", "Make_" + id, can_craft(id), func() -> void:
-			var result := craft(id)
-			_say("Made %s." % item_name(id) if result["ok"] else "Cannot make that.")
-			_refresh(), id)
-	if not any:
-		_row("Nothing to make here.", "", "", "", false, Callable())
+		add_row("Your bag is empty.", "", "", "", false, Callable())
 
 
 func _focus_first() -> void:
@@ -642,16 +516,15 @@ func _focus_first() -> void:
 				return
 
 
-## Opens a shop window. [param shop] has [code]title[/code], [code]stock[/code], [code]id[/code] and [code]sell[/code]. Await it to wait until it closes.
-func open_shop(shop: Dictionary = {}) -> void:
+## Opens a list window, as shops and crafting do: [param fill] adds the rows (with [method add_row]) each time the list is rebuilt, [param header] (optional) gets the window's column once to add tabs. Await it to wait until it closes.
+func open_list_window(title: String, fill: Callable, header: Callable = Callable()) -> void:
 	if window_open:
 		return
-	_shop = shop.duplicate(true)
-	if not _shop.has("stock"):
-		_shop["stock"] = []
-	_mode = "buy"
-	_open_window(str(shop.get("title", "Shop")))
-	_refresh()
+	_bag = false
+	_fill = fill
+	_header = header
+	_open_window(title)
+	refresh_window()
 	await window_closed
 
 
@@ -659,18 +532,10 @@ func open_shop(shop: Dictionary = {}) -> void:
 func open_inventory(owner_id: String = "player") -> void:
 	if window_open:
 		return
-	_shop = {}
+	_bag = true
+	_fill = Callable()
+	_header = Callable()
 	_owner = owner_id
-	_open_window("Bag")
-	_refresh()
-	await window_closed
-
-
-## Opens the crafting window for [param station] ("" = recipes that need no station). Await it.
-func open_crafting(station: String = "", title: String = "Crafting") -> void:
-	if window_open:
-		return
-	_shop = {"craft": true, "station": station, "title": title}
-	_open_window(title)
-	_refresh()
+	_open_window(_t("Bag"))
+	refresh_window()
 	await window_closed

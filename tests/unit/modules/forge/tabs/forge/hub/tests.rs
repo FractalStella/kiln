@@ -95,7 +95,7 @@ fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
     sel.insert("battle");
     install_kits(&d, &sel).unwrap();
     let have = installed_kits(&d);
-    assert!(have.contains(&"battle".to_string()) && have.contains(&"save".to_string()) && !have.contains(&"items".to_string()));
+    assert!(have.contains(&"battle".to_string()) && have.contains(&"save".to_string()) && !have.contains(&"inventory".to_string()));
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]

@@ -1812,7 +1812,7 @@ fn e2e_the_reference_window_never_overlaps_text() {
         Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into())),
         Some(Target::Class("Node2D".into())),
         Some(Target::Member("KilnBattle".into(), "run".into())),
-        Some(Target::Class("KilnItems".into())),
+        Some(Target::Class("KilnInventory".into())),
         Some(Target::Entry("cmd:battle".into())),
         Some(Target::Class("Vector2".into())),
     ];
@@ -6465,7 +6465,7 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
     }
     let mut eng = make();
     eng.xf.x.ep.doc_open = true;
-    eng.xf.docs.go(Target::Class("KilnItems".into()));
+    eng.xf.docs.go(Target::Class("KilnInventory".into()));
     let mut h = Harness::builder()
         .with_size(egui::vec2(1100.0, 760.0))
         .with_context_setup(|ctx| theme::apply(ctx))
@@ -6478,15 +6478,15 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
             W { eng },
         );
     h.run_steps(4);
-    let row = h.query_all_by_label_contains("give(").next().expect("the give member row on the KilnItems page");
+    let row = h.query_all_by_label_contains("give(").next().expect("the give member row on the KilnInventory page");
     row.scroll_to_me();
     h.run_steps(8);
     h.query_all_by_label_contains("give(").next().unwrap().click();
     h.run_steps(4);
-    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Member("KilnItems".into(), "give".into())));
+    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Member("KilnInventory".into(), "give".into())));
     h.query_all_by_label_contains("Back").next().expect("a Back button").click();
     h.run_steps(4);
-    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnItems".into())));
+    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnInventory".into())));
 }
 
 #[test]

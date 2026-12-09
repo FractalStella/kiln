@@ -110,7 +110,7 @@ func _t(text: String) -> String:
 
 
 func _items() -> Node:
-	return get_node_or_null("/root/KilnItems")
+	return get_node_or_null("/root/KilnInventory")
 
 
 # ---- party and battlers ---------------------------------------------------------------

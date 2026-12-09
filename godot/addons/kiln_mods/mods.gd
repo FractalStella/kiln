@@ -339,7 +339,7 @@ func i18n_tables() -> Dictionary:
 
 ## Asks the plugins to re-read their data so they see the mods.
 func reload_kits() -> void:
-	for kit_name in ["KilnItems", "KilnBattle", "KilnQuests", "KilnRelations"]:
+	for kit_name in ["KilnInventory", "KilnBattle", "KilnQuests", "KilnRelations"]:
 		var node := get_node_or_null("/root/" + kit_name)
 		if node != null and node.has_method("reload"):
 			node.reload()

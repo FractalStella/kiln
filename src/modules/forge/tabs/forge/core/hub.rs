@@ -248,11 +248,12 @@ const fn f(key: &'static str, label: &'static str, kind: K) -> Field {
 pub(super) fn command_kit(command: &str) -> Option<&'static str> {
     match command {
         "battle" => Some("battle"),
-        "shop" | "inventory" => Some("items"),
+        "shop" => Some("shops"),
+        "inventory" => Some("inventory"),
         "quest" => Some("quests"),
         "relation" | "relations" => Some("relations"),
         "advance_time" | "set_time" | "clock" | "calendar" => Some("time"),
-        "craft" => Some("items"),
+        "craft" => Some("crafting"),
         "timer" | "background" | "tint" | "weather" | "picture" | "screen_clear" | "move_route" | "eval" => Some("events"),
         "cutscene" => Some("cutscene"),
         _ => None,

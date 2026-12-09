@@ -226,7 +226,7 @@ pub(super) const MOMENT_EXTRA: &[Fl] = &[
 ];
 
 pub(super) const DOCS: &[Doc] = &[
-    Doc { id: "items", title: "Items", file: "kiln/items.json", kit: "items", sections: &[("", "Items", Shape::List(ITEMS))] },
+    Doc { id: "items", title: "Items", file: "kiln/items.json", kit: "inventory", sections: &[("", "Items", Shape::List(ITEMS))] },
     Doc {
         id: "battle",
         title: "Battles",

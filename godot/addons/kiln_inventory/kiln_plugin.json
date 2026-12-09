@@ -1,0 +1,12 @@
+{
+  "id": "inventory",
+  "name": "Inventory",
+  "description": "The item list, what the player carries, money, equipment with stats, usable items and the bag window. Shops and Crafting build on it.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnInventory": "inventory.gd"
+  }
+}

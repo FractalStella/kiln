@@ -144,7 +144,7 @@ func talk(id: String) -> int:
 ## Gives the character an item from the bag: liked items give double, disliked ones subtract. Returns [code]{ok, taste, points}[/code].
 func gift(id: String, item_id: String) -> Dictionary:
 	var data: Dictionary = people.get(id, {})
-	var items := get_node_or_null("/root/KilnItems")
+	var items := get_node_or_null("/root/KilnInventory")
 	if items != null:
 		if not items.take(item_id, 1):
 			return {"ok": false, "reason": "missing"}

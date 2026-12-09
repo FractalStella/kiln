@@ -16,9 +16,17 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnEvents runs lists of commands. This one is saved in res://events/common/hello.json.\nTo play a Story conversation, use the command {\"c\": \"dialogue\", \"file\": \"res://dialogue/your_story.kdlg\"}.",
             "await _plugin(\"KilnEvents\").run_file(\"res://events/common/hello.json\")\nvar stories: Array = Array(DirAccess.get_files_at(\"res://dialogue\")).filter(func(f: String) -> bool: return f.ends_with(\".kdlg\"))\nif stories.is_empty():\n\t_say(\"Event finished. Save a Story in Kiln and press again to hear it here.\")\nelse:\n\tawait _plugin(\"KilnEvents\").run([{\"c\": \"dialogue\", \"file\": \"res://dialogue/\" + str(stories[0])}])\n\t_say(\"Played \" + str(stories[0]))",
         ),
-        "items" => (
-            "KilnItems handles items, money and shops. The items are in res://kiln/items.json.",
-            "var items := _plugin(\"KilnItems\")\nitems.reload()\nitems.add_gold(20)\nitems.open_shop({\"title\": \"Sample shop\", \"stock\": [\"potion\"]})\n_say(\"You were given 20 gold. Esc closes the shop.\")",
+        "inventory" => (
+            "KilnInventory keeps the items the player carries, money and equipment. The items are in res://kiln/items.json.",
+            "var inv := _plugin(\"KilnInventory\")\ninv.reload()\ninv.give(\"potion\", 2)\nawait inv.open_inventory()\n_say(\"Bag closed.\")",
+        ),
+        "shops" => (
+            "KilnShops buys and sells the Inventory's items for money.",
+            "var inv := _plugin(\"KilnInventory\")\ninv.reload()\ninv.add_gold(20)\n_plugin(\"KilnShops\").open_shop({\"title\": \"Sample shop\", \"stock\": [\"potion\"]})\n_say(\"You were given 20 gold. Esc closes the shop.\")",
+        ),
+        "crafting" => (
+            "KilnCrafting makes items from ingredients (an item's craft recipe).",
+            "var inv := _plugin(\"KilnInventory\")\ninv.reload()\ninv.give(\"herb\", 2)\nawait _plugin(\"KilnCrafting\").open_crafting()\n_say(\"Crafting closed.\")",
         ),
         "quests" => (
             "KilnQuests keeps quests and a journal. The quests are in res://kiln/quests.json.",
@@ -78,7 +86,10 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
             "events/common/hello.json",
             "{\"commands\": [\n  {\"c\": \"text\", \"who\": \"\", \"text\": \"Hello! This line comes from an event file.\"},\n  {\"c\": \"choice\", \"prompt\": \"Pick one\", \"options\": [\n    {\"text\": \"Left\", \"commands\": [{\"c\": \"text\", \"who\": \"\", \"text\": \"You went left.\"}]},\n    {\"text\": \"Right\", \"commands\": [{\"c\": \"text\", \"who\": \"\", \"text\": \"You went right.\"}]}\n  ]}\n]}\n",
         ),
-        "items" => ("kiln/items.json", "[{\"id\": \"potion\", \"name\": \"Potion\", \"desc\": \"A sample item\", \"price\": 5}]\n"),
+        "inventory" | "shops" | "crafting" => (
+            "kiln/items.json",
+            "[{\"id\": \"potion\", \"name\": \"Potion\", \"desc\": \"A sample item\", \"price\": 5, \"craft\": {\"ingredients\": {\"herb\": 2}}}, {\"id\": \"herb\", \"name\": \"Herb\", \"price\": 1}]\n",
+        ),
         "quests" => (
             "kiln/quests.json",
             "{\"sample\": {\"title\": \"Sample quest\", \"desc\": \"Shows how a quest looks\", \"steps\": [{\"id\": \"look\", \"text\": \"Look at the journal\"}]}}\n",
