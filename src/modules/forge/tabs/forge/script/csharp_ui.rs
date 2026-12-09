@@ -358,7 +358,7 @@ impl Engine {
 }
 
 fn badge(ui: &mut egui::Ui, text: &str, tint: egui::Color32, tip: &str) {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::new(12.0, theme::semibold()), theme::BONE);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::BONE);
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(galley.size().x + 18.0, 22.0), egui::Sense::hover());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
     ui.painter().rect_filled(rect, 11.0, tint.gamma_multiply(0.3));

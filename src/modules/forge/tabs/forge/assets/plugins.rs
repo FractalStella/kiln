@@ -164,7 +164,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                 });
                 ui.label(RichText::new(format!("addons/{}  v{}", p.id, p.version)).size(crate::theme::text::SMALL).color(theme::BONE3));
                 if !p.description.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(&p.description).size(12.0).color(theme::BONE2)).wrap());
+                    ui.add(egui::Label::new(RichText::new(&p.description).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
                 }
                 if !p.requires.is_empty() {
                     ui.add(
@@ -199,7 +199,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
             }
         });
         if !st.msg.is_empty() {
-            ui.label(RichText::new(&st.msg).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::BONE2));
         }
     });
     changed

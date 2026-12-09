@@ -565,7 +565,7 @@ impl Tab for RefBoard {
             if let Some(c) = hovered_comment { let _ = bg.clone().on_hover_text(c); }
             if picking { if let Some(q) = pointer { let b = self.to_board(org, q); let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
                 if let Some(c) = c { let col = Color32::from_rgb(c[0], c[1], c[2]); p.circle_filled(q + vec2(26.0, -26.0), 16.0, col); p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::BONE));
-                    p.text(q + vec2(46.0, -26.0), egui::Align2::LEFT_CENTER, format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), egui::FontId::monospace(12.0), theme::BONE);
+                    p.text(q + vec2(46.0, -26.0), egui::Align2::LEFT_CENTER, format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), egui::FontId::monospace(crate::theme::text::BODY), theme::BONE);
                     if ctx.input(|i| i.pointer.primary_clicked()) { ctx.copy_text(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])); self.doc.picks.retain(|x| *x != c); self.doc.picks.push(c); if self.doc.picks.len() > 16 { self.doc.picks.remove(0); } notify(Level::Success, format!("Copied #{:02X}{:02X}{:02X}", c[0], c[1], c[2])); } }
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair); } }
             else if bg.drag_started() { self.drag = hit.and_then(|(id, corner)| self.doc.items.iter().find(|i| i.id == id && !i.locked).map(|_| (id, corner, pointer.unwrap_or_default()))); if let Some((id, _)) = hit { self.sel = Some(id); } }

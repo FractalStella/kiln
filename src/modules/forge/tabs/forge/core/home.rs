@@ -74,7 +74,7 @@ fn card(ui: &mut egui::Ui, title: &str, value: &str, body: impl FnOnce(&mut egui
             ui.horizontal(|ui| {
                 ui.label(RichText::new(title).size(crate::theme::text::BODY).color(theme::BONE));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(value).monospace().size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new(value).monospace().size(crate::theme::text::BODY).color(theme::BONE3));
                 });
             });
             body(ui);
@@ -283,7 +283,7 @@ impl Engine {
                                     for (what, where_) in &missing {
                                         ui.label(
                                             RichText::new(format!("{what}. Kiln keeps it out of git. Install it in {where_}."))
-                                                .size(12.0)
+                                                .size(crate::theme::text::BODY)
                                                 .color(theme::BONE2),
                                         );
                                     }
@@ -324,7 +324,11 @@ impl Engine {
                                         std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
                                     ui.label(RichText::new("CONTINUE").size(crate::theme::text::SMALL).color(theme::EMBER_HI));
                                     ui.label(RichText::new(relative.trim_start_matches("res://")).size(16.0).strong().color(theme::BONE));
-                                    ui.label(RichText::new(format!("Edited {}", forge::ago(now, edited))).size(12.0).color(theme::BONE3));
+                                    ui.label(
+                                        RichText::new(format!("Edited {}", forge::ago(now, edited)))
+                                            .size(crate::theme::text::BODY)
+                                            .color(theme::BONE3),
+                                    );
                                     ui.add_space(8.0);
                                     if theme::primary_button(ui, "", "Open scene", "Open this scene on the Stage").clicked() {
                                         open_scene = Some(relative);
@@ -394,7 +398,7 @@ impl Engine {
                                 rect.right_center() - vec2(10.0, 0.0),
                                 Align2::RIGHT_CENTER,
                                 forge::ago(now, edited),
-                                FontId::proportional(12.0),
+                                FontId::proportional(crate::theme::text::BODY),
                                 theme::BONE3,
                             );
                             if response.clicked() {
@@ -448,7 +452,7 @@ impl Engine {
                                 rect.right_center() - vec2(10.0, 0.0),
                                 Align2::RIGHT_CENTER,
                                 forge::ago(now, forge::secs(*edited)),
-                                FontId::proportional(12.0),
+                                FontId::proportional(crate::theme::text::BODY),
                                 theme::BONE3,
                             );
                             if response.clicked() {
@@ -485,7 +489,9 @@ impl Engine {
                                 },
                                 |ui| {
                                     if self.project_diags.is_empty() {
-                                        ui.label(RichText::new("Your scripts look fine.").size(12.0).color(theme::BONE3));
+                                        ui.label(
+                                            RichText::new("Your scripts look fine.").size(crate::theme::text::BODY).color(theme::BONE3),
+                                        );
                                     }
                                     let mut rows: Vec<&(PathBuf, crate::ember::Diag)> = self.project_diags.iter().collect();
                                     rows.sort_by_key(|(_, d)| d.warn);
@@ -506,8 +512,10 @@ impl Engine {
                                             };
                                             if ui
                                                 .add(
-                                                    egui::Label::new(RichText::new(shown).size(12.0).color(theme::BONE))
-                                                        .sense(egui::Sense::click()),
+                                                    egui::Label::new(
+                                                        RichText::new(shown).size(crate::theme::text::BODY).color(theme::BONE),
+                                                    )
+                                                    .sense(egui::Sense::click()),
                                                 )
                                                 .on_hover_text(d.display())
                                                 .clicked()
@@ -539,42 +547,46 @@ impl Engine {
                                     } else {
                                         format!("Last export {}", forge::ago(now, heat.last_fire))
                                     })
-                                    .size(12.0)
+                                    .size(crate::theme::text::BODY)
                                     .color(theme::BONE3),
                                 );
                                 if !heat.hot.is_empty() {
-                                    egui::CollapsingHeader::new(RichText::new("Show the files").size(12.0).color(theme::EMBER_HI))
-                                        .id_salt("home_hot")
-                                        .show(ui, |ui| {
-                                            for (rel, station, changed) in heat.hot.iter().take(12) {
-                                                let target: Station =
-                                                    if forge::is_content(*station) && !content_on { Station::Systems } else { *station };
-                                                ui.horizontal(|ui| {
-                                                    ui.label(RichText::new("●").color(theme::EMBER).size(crate::theme::text::SMALL));
-                                                    if ui
-                                                        .add(
-                                                            egui::Label::new(RichText::new(rel).size(12.0).color(theme::BONE))
-                                                                .sense(egui::Sense::click()),
+                                    egui::CollapsingHeader::new(
+                                        RichText::new("Show the files").size(crate::theme::text::BODY).color(theme::EMBER_HI),
+                                    )
+                                    .id_salt("home_hot")
+                                    .show(ui, |ui| {
+                                        for (rel, station, changed) in heat.hot.iter().take(12) {
+                                            let target: Station =
+                                                if forge::is_content(*station) && !content_on { Station::Systems } else { *station };
+                                            ui.horizontal(|ui| {
+                                                ui.label(RichText::new("●").color(theme::EMBER).size(crate::theme::text::SMALL));
+                                                if ui
+                                                    .add(
+                                                        egui::Label::new(
+                                                            RichText::new(rel).size(crate::theme::text::BODY).color(theme::BONE),
                                                         )
-                                                        .clicked()
-                                                    {
-                                                        go = Some(target);
-                                                    }
-                                                    ui.label(
-                                                        RichText::new(forge::ago(now, *changed))
-                                                            .size(crate::theme::text::SMALL)
-                                                            .color(theme::BONE3),
-                                                    );
-                                                });
-                                            }
-                                            if heat.hot.len() > 12 {
+                                                        .sense(egui::Sense::click()),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    go = Some(target);
+                                                }
                                                 ui.label(
-                                                    RichText::new(format!("and {} more", heat.hot.len() - 12))
+                                                    RichText::new(forge::ago(now, *changed))
                                                         .size(crate::theme::text::SMALL)
                                                         .color(theme::BONE3),
                                                 );
-                                            }
-                                        });
+                                            });
+                                        }
+                                        if heat.hot.len() > 12 {
+                                            ui.label(
+                                                RichText::new(format!("and {} more", heat.hot.len() - 12))
+                                                    .size(crate::theme::text::SMALL)
+                                                    .color(theme::BONE3),
+                                            );
+                                        }
+                                    });
                                 }
                             },
                         );
@@ -586,7 +598,7 @@ impl Engine {
                                     Some(_) => "No history yet. Make a project with git on to keep one.".to_string(),
                                     None => "Checking...".to_string(),
                                 })
-                                .size(12.0)
+                                .size(crate::theme::text::BODY)
                                 .color(theme::BONE3),
                             );
                         });
@@ -594,7 +606,7 @@ impl Engine {
                         card(ui, "Window", &size.map_or("default".to_string(), |(w, h)| format!("{w} x {h}")), |ui| {
                             ui.label(
                                 RichText::new(format!("Main scene: {}", main.as_deref().unwrap_or("not set").trim_start_matches("res://")))
-                                    .size(12.0)
+                                    .size(crate::theme::text::BODY)
                                     .color(theme::BONE3),
                             );
                         });
@@ -602,8 +614,10 @@ impl Engine {
                         card(ui, "Packages", &format!("{kits} added"), |ui| {
                             if ui
                                 .add(
-                                    egui::Label::new(RichText::new("Manage in Settings").size(12.0).color(theme::EMBER_HI))
-                                        .sense(egui::Sense::click()),
+                                    egui::Label::new(
+                                        RichText::new("Manage in Settings").size(crate::theme::text::BODY).color(theme::EMBER_HI),
+                                    )
+                                    .sense(egui::Sense::click()),
                                 )
                                 .clicked()
                             {
@@ -622,8 +636,10 @@ impl Engine {
                                     ] {
                                         if ui
                                             .add(
-                                                egui::Label::new(RichText::new(label).size(12.0).color(theme::EMBER_HI))
-                                                    .sense(egui::Sense::click()),
+                                                egui::Label::new(
+                                                    RichText::new(label).size(crate::theme::text::BODY).color(theme::EMBER_HI),
+                                                )
+                                                .sense(egui::Sense::click()),
                                             )
                                             .clicked()
                                         {
@@ -632,7 +648,11 @@ impl Engine {
                                     }
                                 });
                                 if problems > 0 {
-                                    ui.label(RichText::new(format!("{problems} problem(s) to fix in the Ledger")).size(12.0).color(WARN));
+                                    ui.label(
+                                        RichText::new(format!("{problems} problem(s) to fix in the Ledger"))
+                                            .size(crate::theme::text::BODY)
+                                            .color(WARN),
+                                    );
                                 }
                             });
                         }

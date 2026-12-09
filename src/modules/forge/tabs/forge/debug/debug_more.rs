@@ -127,7 +127,7 @@ impl Engine {
         graph(ui, &self.xf.x.netdbg.bandwidth);
         egui::ScrollArea::vertical().id_salt("eng_net_rpc").auto_shrink([false, false]).show(ui, |ui| {
             if self.xf.x.netdbg.rpc.is_empty() {
-                ui.label(RichText::new("No remote calls yet.").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("No remote calls yet.").size(crate::theme::text::BODY).color(theme::BONE3));
             }
             egui::Grid::new("rpc_table").num_columns(5).striped(true).show(ui, |ui| {
                 for head in ["Node", "Calls in", "Size in", "Calls out", "Size out"] {

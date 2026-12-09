@@ -126,8 +126,10 @@ pub(super) fn spin(
     let edit_id = id.with("spin_edit");
     let editing: Option<String> = ui.data(|d| d.get_temp(edit_id));
     if let Some(mut text) = editing {
-        let field =
-            egui::TextEdit::singleline(&mut text).id(id.with("spin_text")).desired_width(width).font(egui::FontId::proportional(12.0));
+        let field = egui::TextEdit::singleline(&mut text)
+            .id(id.with("spin_text"))
+            .desired_width(width)
+            .font(egui::FontId::proportional(crate::theme::text::BODY));
         let mut r = ui.add_sized([width, height], field);
         if ui.data(|d| d.get_temp::<bool>(edit_id.with("fresh"))).unwrap_or(false) {
             r.request_focus();
@@ -174,7 +176,7 @@ pub(super) fn spin(
         pos2(x, rect.center().y - if range.is_some() { 1.0 } else { 0.0 }),
         egui::Align2::LEFT_CENTER,
         shown,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         theme::BONE,
     );
     if let Some((low, high)) = range {
@@ -247,12 +249,12 @@ pub(super) fn resource_field(ui: &mut egui::Ui, name: &str, class: &str, open: b
         theme::BONE3,
     );
     let text = if name.is_empty() { "<empty>".to_string() } else { name.to_string() };
-    let shown = theme::elide(p, &text, &egui::FontId::proportional(12.0), (r.width() - 28.0).max(10.0), false);
+    let shown = theme::elide(p, &text, &egui::FontId::proportional(crate::theme::text::BODY), (r.width() - 28.0).max(10.0), false);
     p.text(
         r.left_center() + vec2(22.0, 0.0),
         egui::Align2::LEFT_CENTER,
         shown,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         if name.is_empty() { theme::BONE3 } else { theme::BONE },
     );
     let spoken = format!("{} {}", if open { "Hide" } else { "Show" }, if name.is_empty() { class } else { name });
@@ -623,8 +625,12 @@ pub(super) fn prop_edit(
         }
         23 | 25 | 26 => {
             ui.add(
-                egui::Label::new(egui::RichText::new(if it.s.is_empty() { "—" } else { it.s.as_str() }).size(12.0).color(theme::BONE3))
-                    .truncate(),
+                egui::Label::new(
+                    egui::RichText::new(if it.s.is_empty() { "—" } else { it.s.as_str() })
+                        .size(crate::theme::text::BODY)
+                        .color(theme::BONE3),
+                )
+                .truncate(),
             );
         }
         11 | 14 | 16 | 17 | 18 | 19 => {
@@ -860,7 +866,7 @@ impl Engine {
                             rect.center_top() + vec2(0.0, 18.0),
                             egui::Align2::CENTER_CENTER,
                             "Drop here to place it in the scene",
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE,
                         );
                     }
@@ -969,7 +975,7 @@ impl Engine {
                     self.xf.tinfo["cells"].as_i64().unwrap_or(0)
                 ))
                 .color(theme::BONE3)
-                .size(12.0),
+                .size(crate::theme::text::BODY),
             );
         });
         if self.xf.ttex.as_ref().map(|t| t.0.as_str()) != Some(tex_path.as_str()) && !tex_path.is_empty() {
@@ -1496,7 +1502,7 @@ impl Engine {
                 ui.label(
                     egui::RichText::new(format!("{} nodes selected: edits apply to all", this.xf.multi.len()))
                         .color(theme::EMBER_HI)
-                        .size(12.0),
+                        .size(crate::theme::text::BODY),
                 );
             }
             ui.add(egui::TextEdit::singleline(&mut this.prop_filter).hint_text("Filter properties").desired_width(f32::INFINITY));
@@ -1677,7 +1683,7 @@ impl Engine {
                         let note = if bound.is_empty() { note.to_string() } else { format!("  ({bound}){note}") };
                         let script: &str = c["sc"].as_str().unwrap_or("");
                         if ui
-                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::GOLD).size(12.0))
+                            .link(egui::RichText::new(format!("→ {to}.{m}{note}")).color(theme::GOLD).size(crate::theme::text::BODY))
                             .on_hover_text("Open the script at this method")
                             .clicked()
                             && script.ends_with(".gd")
@@ -1703,14 +1709,14 @@ impl Engine {
         let open = egui::CollapsingHeader::new("All groups in this scene").id_salt("scene_groups").show(ui, |ui| {
             let groups = self.groups["scene_groups"].as_object().cloned().unwrap_or_default();
             if groups.is_empty() {
-                ui.label(egui::RichText::new("No node of this scene is in a group").size(12.0).color(theme::BONE3));
+                ui.label(egui::RichText::new("No node of this scene is in a group").size(crate::theme::text::BODY).color(theme::BONE3));
             }
             for (name, members) in &groups {
                 let paths: Vec<String> = members.as_array().into_iter().flatten().filter_map(|p| p.as_str().map(String::from)).collect();
                 egui::CollapsingHeader::new(format!("{name} ({})", paths.len())).id_salt(("scene_group", name)).show(ui, |ui| {
                     for path in &paths {
                         let shown = if path == "." { "the scene root" } else { path.as_str() };
-                        if ui.link(egui::RichText::new(shown).size(12.0)).on_hover_text("Select this node").clicked() {
+                        if ui.link(egui::RichText::new(shown).size(crate::theme::text::BODY)).on_hover_text("Select this node").clicked() {
                             acts.push(Act::Select(path.clone()));
                         }
                     }
@@ -1819,7 +1825,7 @@ impl Engine {
                                     i == p.frame_sel,
                                     egui::RichText::new(format!("{func}   {}:{line}", file.trim_start_matches("res://")))
                                         .monospace()
-                                        .size(12.0),
+                                        .size(crate::theme::text::BODY),
                                 )
                                 .clicked()
                             {
@@ -1834,7 +1840,7 @@ impl Engine {
                             if items.is_empty() {
                                 continue;
                             }
-                            ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(12.0));
+                            ui.label(egui::RichText::new(title).color(theme::EMBER_HI).size(crate::theme::text::BODY));
                             for i in items {
                                 let (n, _, v) = &p.vars[i];
                                 let raw = p.raw.get(i).cloned().unwrap_or(super::dbg::Var::Nil);
@@ -1842,7 +1848,8 @@ impl Engine {
                                 theme::row(ui, |ui| {
                                     ui.add_sized(
                                         [120.0, 16.0],
-                                        egui::Label::new(egui::RichText::new(n).size(12.0).color(theme::BONE2)).truncate(),
+                                        egui::Label::new(egui::RichText::new(n).size(crate::theme::text::BODY).color(theme::BONE2))
+                                            .truncate(),
                                     );
                                     if let Some(mut typed) = editing {
                                         let field = ui.add(
@@ -1939,7 +1946,7 @@ impl Engine {
                             theme::row(ui, |ui| {
                                 ui.add_sized(
                                     [110.0, 16.0],
-                                    egui::Label::new(egui::RichText::new(n).size(12.0).color(theme::BONE2)).truncate(),
+                                    egui::Label::new(egui::RichText::new(n).size(crate::theme::text::BODY).color(theme::BONE2)).truncate(),
                                 );
                                 let eid = egui::Id::unique(("rprop", &rsel, n));
                                 let mut buf: String = ui.data(|d| d.get_temp::<String>(eid)).unwrap_or_else(|| v.clone());
@@ -2035,7 +2042,7 @@ impl Engine {
                         .color(theme::BONE),
                     );
                     ui.add_space(4.0);
-                    ui.label(egui::RichText::new(first.clone()).monospace().size(12.0).color(theme::BONE2));
+                    ui.label(egui::RichText::new(first.clone()).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
                     ui.add_space(8.0);
                     theme::row(ui, |ui| {
                         if theme::primary_button(ui, "", "Show problems", "Open the Problems panel").clicked() || enter {
@@ -2091,7 +2098,7 @@ impl Engine {
                         });
                     let file = format!("{}.tscn", name.trim().trim_end_matches(".tscn"));
                     let ok = !name.trim().is_empty() && !dir.join(&file).exists();
-                    ui.label(egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::BONE3).size(12.0));
+                    ui.label(egui::RichText::new(res_path(&proj, &dir.join(&file))).color(theme::BONE3).size(crate::theme::text::BODY));
                     theme::row(ui, |ui| {
                         crate::theme::enabled_group(ui, ok, "Type a name that is free and allowed", |ui| {
                             if theme::primary_button(ui, "", "Create", "Enter").clicked() || (enter && ok) {
@@ -2253,7 +2260,7 @@ impl Engine {
                                     acts.push(Act::OpenAt(p.clone(), *l, *c));
                                     close = true;
                                 }
-                                ui.label(egui::RichText::new(t).monospace().size(12.0));
+                                ui.label(egui::RichText::new(t).monospace().size(crate::theme::text::BODY));
                             });
                         }
                     });
@@ -2270,11 +2277,17 @@ impl Engine {
                         r.request_focus();
                     }
                     if super::csharp_ui::is_cs_path(path) {
-                        ui.label(egui::RichText::new("Every use in your C# code is renamed.").color(theme::BONE3).size(12.0));
+                        ui.label(
+                            egui::RichText::new("Every use in your C# code is renamed.").color(theme::BONE3).size(crate::theme::text::BODY),
+                        );
                     } else if local_line.is_none() {
                         ui.checkbox(project, "Also in the other scripts of the project (text match)");
                     } else {
-                        ui.label(egui::RichText::new("A local name: only this function changes.").color(theme::BONE3).size(12.0));
+                        ui.label(
+                            egui::RichText::new("A local name: only this function changes.")
+                                .color(theme::BONE3)
+                                .size(crate::theme::text::BODY),
+                        );
                     }
                     let ok = !new.trim().is_empty() && *new != *old && new.chars().all(|c| c.is_alphanumeric() || c == '_');
                     theme::row(ui, |ui| {
@@ -2346,7 +2359,7 @@ impl Engine {
                                         acts.push(Act::OpenAt(p.clone(), *l, 0));
                                         close = true;
                                     }
-                                    ui.label(egui::RichText::new(t).monospace().size(12.0));
+                                    ui.label(egui::RichText::new(t).monospace().size(crate::theme::text::BODY));
                                 });
                                 if !repl.is_empty() && picked[i] {
                                     ui.label(
@@ -2635,7 +2648,7 @@ fn effect_button(ui: &mut egui::Ui, acts: &mut Vec<Act>, bus: usize, slot: usize
             let label = key.replace(['_', '/'], " ");
             let send = |value: Value| Act::Call("bus_set", json!([bus, "fx_set", slot, key, value]), Rk::Quiet);
             ui.horizontal(|ui| {
-                ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(&label).size(12.0)).truncate());
+                ui.add_sized([120.0, 18.0], egui::Label::new(egui::RichText::new(&label).size(crate::theme::text::BODY)).truncate());
                 if setting["t"].as_i64() == Some(1) {
                     let mut flag = setting["v"].as_bool().unwrap_or(false);
                     if ui.checkbox(&mut flag, "").changed() {

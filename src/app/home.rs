@@ -511,7 +511,7 @@ impl Home {
                             pos2(tx, r.center().y + 10.0),
                             egui::Align2::LEFT_CENTER,
                             &format!("{}  ·  {}", m.title, ago(*when)),
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE3,
                             room,
                             false,
@@ -805,7 +805,11 @@ impl Home {
                 if self.shelf_mode {
                     ui.horizontal(|ui| {
                         if self.collections.is_empty() {
-                            ui.label(egui::RichText::new("Add a folder to see its files here.").size(12.0).color(theme::BONE3));
+                            ui.label(
+                                egui::RichText::new("Add a folder to see its files here.")
+                                    .size(crate::theme::text::BODY)
+                                    .color(theme::BONE3),
+                            );
                         } else {
                             let cur = self.collection.min(self.collections.len() - 1);
                             egui::ComboBox::from_id_salt("home_collection")
@@ -898,7 +902,7 @@ impl Home {
                             pos2(tx, r.top() + 43.0),
                             egui::Align2::LEFT_CENTER,
                             format!("{}  ·  {}", m.title, ago(*t)),
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE3,
                         );
                         if resp
@@ -1217,7 +1221,7 @@ fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool)
         pos2(tx, r.center().y + 11.0),
         egui::Align2::LEFT_CENTER,
         words,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         theme::BONE2,
         room,
         false,
@@ -1238,7 +1242,7 @@ fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
             pos2(t.right() + 12.0, r.center().y),
             egui::Align2::LEFT_CENTER,
             hint,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE3,
             r.right() - t.right() - 14.0,
             false,

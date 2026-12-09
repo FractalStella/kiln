@@ -709,7 +709,11 @@ impl Tab for Pose {
                     _ => None,
                 };
                 if let Some(text) = readout {
-                    let g = painter.layout_no_wrap(format!("{text}   (Ctrl snaps)"), egui::FontId::proportional(12.0), theme::BONE);
+                    let g = painter.layout_no_wrap(
+                        format!("{text}   (Ctrl snaps)"),
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        theme::BONE,
+                    );
                     let at = pos2((q.x + 16.0).min(rect.right() - g.size().x - 8.0), (q.y + 18.0).min(rect.bottom() - g.size().y - 8.0));
                     painter.rect_filled(Rect::from_min_size(at, g.size()).expand(5.0), 4.0, Color32::from_black_alpha(190));
                     painter.galley(at, g, theme::BONE);

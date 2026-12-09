@@ -1115,7 +1115,7 @@ impl Present {
                 r.center_bottom() + vec2(0.0, 14.0),
                 egui::Align2::CENTER_TOP,
                 "Drag on the slide to place it (Esc cancels)",
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::BONE2,
             );
         }
@@ -1463,7 +1463,7 @@ impl Present {
                 rr.right_bottom() - vec2(16.0, 12.0),
                 egui::Align2::RIGHT_BOTTOM,
                 format!("{} / {}", self.cur + 1, self.deck.slides.len()),
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 Color32::from_white_alpha(70),
             );
         });

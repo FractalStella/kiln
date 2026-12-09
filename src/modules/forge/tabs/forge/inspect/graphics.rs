@@ -336,14 +336,20 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             Some((i, s)) => {
                 f::chip(ui, &format!("Looks like {}", PRESETS[i].0), Tone::Moss);
                 f::tip(
-                    ui.label(RichText::new(format!("{:.0}% of its settings match", s * 100.0)).size(12.0).color(theme::BONE3)),
+                    ui.label(
+                        RichText::new(format!("{:.0}% of its settings match", s * 100.0))
+                            .size(crate::theme::text::BODY)
+                            .color(theme::BONE3),
+                    ),
                     "Current preset",
                     "A preset is named when 85% of its settings match.",
                 );
             }
             None => {
                 f::chip(ui, "Custom mix", Tone::Plain);
-                ui.label(RichText::new("This project uses its own combination of settings").size(12.0).color(theme::BONE3));
+                ui.label(
+                    RichText::new("This project uses its own combination of settings").size(crate::theme::text::BODY).color(theme::BONE3),
+                );
             }
         });
         ui.add_space(6.0);
@@ -374,7 +380,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
     f::slab(ui, &format!("{}: what changes", PRESETS[p].0), PRESETS[p].2, LOOK[p].0, |ui| {
         ui.horizontal(|ui| {
             f::heat_meter(ui, LOOK[p].2, 8, "Cost to the graphics card", "How hard this preset works the machine, from 1 (light) to 8 (everything on). Pick a lower one if the game stutters on weaker computers.");
-            ui.label(RichText::new("GPU cost").size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("GPU cost").size(crate::theme::text::BODY).color(theme::BONE3));
             ui.add_space(8.0);
             if changing == 0 { f::chip(ui, "Already in use", Tone::Moss); } else { f::chip(ui, &format!("{changing} setting{} change", if changing == 1 { "" } else { "s" }), Tone::Gold); }
         });

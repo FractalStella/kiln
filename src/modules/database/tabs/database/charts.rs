@@ -72,7 +72,13 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
     let p = ui.painter_at(rect);
     let small = FontId::proportional(crate::theme::text::SMALL);
     if data.series.is_empty() || data.labels.is_empty() {
-        p.text(rect.center(), egui::Align2::CENTER_CENTER, "No numbers in these cells", FontId::proportional(12.0), theme::BONE3);
+        p.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "No numbers in these cells",
+            FontId::proportional(crate::theme::text::BODY),
+            theme::BONE3,
+        );
         return;
     }
     let hover = ui.rect_contains_pointer(rect).then(|| ui.input(|i| i.pointer.hover_pos())).flatten();
@@ -94,7 +100,13 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
         let values: Vec<f64> = data.series[0].1.iter().map(|v| v.max(0.0)).collect();
         let sum: f64 = values.iter().sum();
         if sum <= 0.0 {
-            p.text(body.center(), egui::Align2::CENTER_CENTER, "A pie needs numbers above zero", FontId::proportional(12.0), theme::BONE3);
+            p.text(
+                body.center(),
+                egui::Align2::CENTER_CENTER,
+                "A pie needs numbers above zero",
+                FontId::proportional(crate::theme::text::BODY),
+                theme::BONE3,
+            );
             return;
         }
         let radius = body.width().min(body.height()) * 0.46;

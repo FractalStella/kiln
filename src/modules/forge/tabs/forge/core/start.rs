@@ -174,7 +174,7 @@ impl Engine {
                         ui.set_width(ui.available_width());
                         ui.label(RichText::new(template.blurb).color(theme::BONE2));
                         for line in template.gets {
-                            ui.label(RichText::new(format!("+  {line}")).size(12.0).color(theme::BONE3));
+                            ui.label(RichText::new(format!("+  {line}")).size(crate::theme::text::BODY).color(theme::BONE3));
                         }
                     });
                 ui.add_space(6.0);
@@ -183,7 +183,7 @@ impl Engine {
                         "Creates {}",
                         Path::new(&self.xf.x.wizard.folder).join(newgame::clean_name(&self.xf.x.wizard.name)).display()
                     ))
-                    .size(12.0)
+                    .size(crate::theme::text::BODY)
                     .color(theme::BONE3),
                 );
                 if !self.xf.x.wizard.error.is_empty() {

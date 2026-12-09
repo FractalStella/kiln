@@ -222,11 +222,11 @@ pub(super) fn new_script_window(
 ) -> bool {
     let mut close: bool = false;
     egui::Window::new("Add a script").collapsible(false).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).default_width(560.0).show(ctx, |ui| { theme::dialog_look(ui); ui.set_width(560.0f32.min(ctx.content_rect().width() - 60.0));
-        ui.label(RichText::new("Name").color(theme::BONE3).size(12.0));
+        ui.label(RichText::new("Name").color(theme::BONE3).size(crate::theme::text::BODY));
         let name_box = ui.add(egui::TextEdit::singleline(name).hint_text("mover").desired_width(f32::INFINITY));
         theme::autofocus(&name_box);
         ui.add_space(theme::GAP);
-        ui.label(RichText::new("Language").color(theme::BONE3).size(12.0));
+        ui.label(RichText::new("Language").color(theme::BONE3).size(crate::theme::text::BODY));
         let sharp_ready = crate::csharp::setup().is_some_and(|s| s.ready());
         let mut languages: Vec<(u8, &str, &str)> = LANGUAGES.to_vec();
         if sharp_ready { languages.push((SHARP, "C#", "Real C#, with completion and error checking as you type. Desktop only: C# games cannot be exported to the web.")); }
@@ -237,25 +237,25 @@ pub(super) fn new_script_window(
         let current: Option<usize> = languages.iter().position(|(value, _, _)| value == kind);
         if let Some(i) = crate::forge_ui::bricks(ui, 190.0, &items, current) { *kind = languages[i].0; }
         if *kind == SHARP && !matches!(*template, 0 | 1 | 3) { *template = 1; }
-        if let Some(i) = current { ui.label(RichText::new(languages[i].2).color(theme::BONE3).size(12.0)); }
+        if let Some(i) = current { ui.label(RichText::new(languages[i].2).color(theme::BONE3).size(crate::theme::text::BODY)); }
         ui.add_space(6.0);
-        ui.label(RichText::new("Start from").color(theme::BONE3).size(12.0));
+        ui.label(RichText::new("Start from").color(theme::BONE3).size(crate::theme::text::BODY));
         ui.horizontal_wrapped(|ui| {
             for (index, (label, blurb)) in TEMPLATES.iter().enumerate() {
                 if *kind == SHARP && !matches!(index, 0 | 1 | 3) { continue; }
                 ui.selectable_value(template, index as u8, *label).on_hover_text(*blurb);
             }
         });
-        ui.label(RichText::new(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].1).color(theme::BONE3).size(12.0));
+        ui.label(RichText::new(TEMPLATES[(*template as usize).min(TEMPLATES.len() - 1)].1).color(theme::BONE3).size(crate::theme::text::BODY));
         {
             let base: &str = attach.as_ref().map_or("Node", |entry| entry.1.as_str());
             let shown: String = if *kind == SHARP { let class = crate::csharp::identifier(name); super::csharp_ui::preview(if name.trim().is_empty() { "Mover" } else { &class }, base, *template) } else { let stem = safe_stem(name); script_text(base, *template, *kind, &crate::ember::names::to_pascal(if stem.is_empty() { "mover" } else { &stem })) };
             ui.add_space(4.0);
-            ui.label(RichText::new("What you get").color(theme::BONE3).size(12.0));
+            ui.label(RichText::new("What you get").color(theme::BONE3).size(crate::theme::text::BODY));
             egui::Frame::NONE.fill(theme::INK0).stroke(egui::Stroke::new(1.0, theme::INK3)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(12.0).color(theme::BONE2)).extend()); });
+                egui::ScrollArea::both().id_salt("script_preview").max_height(190.0).min_scrolled_height(190.0).auto_shrink([false, false]).show(ui, |ui| { ui.add(egui::Label::new(RichText::new(shown.trim_end()).monospace().size(crate::theme::text::BODY).color(theme::BONE2)).extend()); });
             });
-            if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::BONE3).size(12.0)).wrap()); }
+            if *kind == SHARP { ui.add(egui::Label::new(RichText::new("\"partial\" has to stay: Godot writes the other half of the class itself, for signals and exported values. Without it the game does not build.").color(theme::BONE3).size(crate::theme::text::BODY)).wrap()); }
         }
         let stem: String = safe_stem(name);
         let extension: &str = if *kind == SHARP { "cs" } else if *kind == 0 { "gd" } else { "kn" };
@@ -263,10 +263,10 @@ pub(super) fn new_script_window(
         let relative: String = dir.strip_prefix(project).unwrap_or(dir).join(format!("{stem}.{extension}")).to_string_lossy().into_owned();
         let clash: bool = !stem.is_empty() && (dir.join(format!("{stem}.{extension}")).exists() || dir.join(format!("{stem}.gd")).exists());
         ui.add_space(4.0);
-        ui.label(RichText::new(if stem.is_empty() { "Saved in the project.".to_string() } else { format!("It will be saved as {relative}") }).color(theme::BONE3).size(12.0));
+        ui.label(RichText::new(if stem.is_empty() { "Saved in the project.".to_string() } else { format!("It will be saved as {relative}") }).color(theme::BONE3).size(crate::theme::text::BODY));
         let mut loose = false;
         if let Some((part, class)) = attach.as_ref() {
-            ui.horizontal_wrapped(|ui| { ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::EMBER_HI).size(12.0)); if ui.small_button("Don't attach").clicked() { loose = true; } });
+            ui.horizontal_wrapped(|ui| { ui.label(RichText::new(format!("It will be attached to {} ({})", if part == "." { "the scene root" } else { part.as_str() }, kinds::label(class))).color(theme::EMBER_HI).size(crate::theme::text::BODY)); if ui.small_button("Don't attach").clicked() { loose = true; } });
         }
         if clash {
             ui.label(RichText::new("A script with that name already exists.").color(crate::theme::DANGER));
@@ -491,7 +491,13 @@ impl Engine {
                     FontId::proportional(16.0),
                     theme::BONE,
                 );
-                painter.text(rect.left_center() + vec2(56.0, 11.0), Align2::LEFT_CENTER, blurb, FontId::proportional(12.0), theme::BONE3);
+                painter.text(
+                    rect.left_center() + vec2(56.0, 11.0),
+                    Align2::LEFT_CENTER,
+                    blurb,
+                    FontId::proportional(crate::theme::text::BODY),
+                    theme::BONE3,
+                );
                 if response.clicked() {
                     self.dlg = Some(Dlg::NewScript { dir: self.scripts_dir(), name: "new_script".into(), attach: None, kind, template: 0 });
                 }
@@ -566,7 +572,7 @@ impl Engine {
                 let badge: String = language_label(&entry.path).to_string();
                 let badge_font: FontId = FontId::proportional(crate::theme::text::SMALL);
                 let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
-                let name_font: FontId = FontId::proportional(12.0);
+                let name_font: FontId = FontId::proportional(crate::theme::text::BODY);
                 let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
                 let (folder_part, file_part): (String, String) = match relative.rsplit_once('/') {
                     Some((d, f)) => (d.to_string(), f.to_string()),

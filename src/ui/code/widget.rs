@@ -130,9 +130,9 @@ fn rich_tip(ui: &mut egui::Ui, text: &str) {
     let mut parts = text.split("\n\u{1}\n");
     let first = parts.next().unwrap_or("");
     if let Some(prose) = first.strip_prefix('\u{2}') {
-        ui.label(egui::RichText::new(prose).size(12.0));
+        ui.label(egui::RichText::new(prose).size(crate::theme::text::BODY));
     } else {
-        ui.label(egui::RichText::new(first).monospace().size(12.0));
+        ui.label(egui::RichText::new(first).monospace().size(crate::theme::text::BODY));
     }
     for (i, extra) in parts.enumerate() {
         ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 {
@@ -491,7 +491,7 @@ pub fn code_view(
                     let at = galley.pos_from_cursor(CCursor::new(end));
                     let x = top.x + at.max.x + 24.0;
                     let y = top.y + (at.min.y + at.max.y) * 0.5;
-                    painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(12.0), *ink);
+                    painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(crate::theme::text::BODY), *ink);
                 }
                 if focused && code {
                     if let Some(pair) = super::brackets::matching(&doc.text, style, doc.cursor) {

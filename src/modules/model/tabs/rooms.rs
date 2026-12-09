@@ -1236,7 +1236,7 @@ impl Rooms {
                         pos2(r.center().x, r.bottom() - 10.0),
                         egui::Align2::CENTER_CENTER,
                         name,
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         if hot { Color32::WHITE } else { theme::BONE },
                     );
                     if resp.drag_started() {
@@ -1623,7 +1623,7 @@ impl Rooms {
             rect.left_top() + vec2(10.0, 8.0),
             egui::Align2::LEFT_TOP,
             format!("Floor plan  ·  {:.1} x {:.1} m", w, d),
-            egui::FontId::new(12.0, theme::semibold()),
+            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
             theme::BONE2,
         );
     }

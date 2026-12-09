@@ -119,7 +119,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
             pos2(xa.max(rect.left()) + 3.0, rect.top() + 2.0),
             Align2::LEFT_TOP,
             &r.name,
-            FontId::proportional(12.0),
+            FontId::proportional(crate::theme::text::BODY),
             if r.sel { BONE } else { r.color },
         );
     }

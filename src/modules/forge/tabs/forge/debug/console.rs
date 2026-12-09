@@ -189,7 +189,7 @@ fn level_colour(level: Level) -> Color32 {
 }
 
 fn count_pill(ui: &mut egui::Ui, on: &mut bool, level: Level, count: usize, name: &str) {
-    let font = egui::FontId::new(12.0, theme::semibold());
+    let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
     let text = count.to_string();
     let width = ui.painter().layout_no_wrap(text.clone(), font.clone(), theme::BONE).size().x + 36.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 25.0), egui::Sense::click());
@@ -333,7 +333,7 @@ impl Engine {
         egui::Frame::NONE.fill(theme::INK0).corner_radius(6).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let mono = egui::FontId::monospace(12.0);
+                let mono = egui::FontId::monospace(crate::theme::text::BODY);
                 for (index, Row { lines, count, later, nth }) in rows.iter().enumerate() {
                     let level: Level = level_of(&lines[0]);
                     let key = format!("{nth}\u{2}{}", lines[0]);

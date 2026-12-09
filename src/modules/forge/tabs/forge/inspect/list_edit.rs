@@ -118,7 +118,7 @@ fn blank_for(literal: &Literal) -> String {
 /// A full-width, field-looking dropdown (text on the left, ▾ on the right), the way Godot draws its pickers.
 pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let width = ui.available_width().max(60.0);
-    let button = egui::Button::new(egui::RichText::new(text).size(12.0))
+    let button = egui::Button::new(egui::RichText::new(text).size(crate::theme::text::BODY))
         .right_text(egui::RichText::new("▾").size(crate::theme::text::SMALL).color(theme::BONE3))
         .min_size(egui::vec2(width, theme::ROW_H - 4.0))
         .fill(theme::INK1)

@@ -42,7 +42,7 @@ fn choice(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, title: &str, s
         egui::pos2(rect.left() + 50.0, rect.center().y + 9.0),
         egui::Align2::LEFT_CENTER,
         sub,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         theme::BONE3,
     );
     resp
@@ -182,7 +182,7 @@ impl Shell {
                         );
                         ui.label(
                             egui::RichText::new(format!("You have Kiln {now}. Mixing versions can break things."))
-                                .size(12.0)
+                                .size(crate::theme::text::BODY)
                                 .color(theme::WARN),
                         );
                     });

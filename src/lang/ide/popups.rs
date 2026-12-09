@@ -176,7 +176,12 @@ impl Ide {
                     ui.label(RichText::new(relative(&root, file)).strong().color(theme::BONE2));
                     for e in list.iter().take(30) {
                         let l = lines.get(e.from.0 as usize).map(|l| l.trim()).unwrap_or("");
-                        ui.label(RichText::new(format!("{:>5}  {l}", e.from.0 + 1)).monospace().size(12.0).color(theme::BONE3));
+                        ui.label(
+                            RichText::new(format!("{:>5}  {l}", e.from.0 + 1))
+                                .monospace()
+                                .size(crate::theme::text::BODY)
+                                .color(theme::BONE3),
+                        );
                     }
                 }
             });
@@ -203,7 +208,7 @@ impl Ide {
 fn show_lines(ui: &mut egui::Ui, p: &Peek) {
     for (i, l) in p.lines.iter().enumerate() {
         let here = p.first + i == p.line;
-        ui.label(RichText::new(l).monospace().size(12.0).color(if here { theme::BONE } else { theme::BONE3 }));
+        ui.label(RichText::new(l).monospace().size(crate::theme::text::BODY).color(if here { theme::BONE } else { theme::BONE3 }));
     }
 }
 
@@ -237,7 +242,7 @@ pub fn completion_popup(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, rows:
             }
             if let Some((_, _, detail)) = rows.get(sel) {
                 ui.separator();
-                ui.label(RichText::new(*detail).size(12.0).color(theme::BONE3));
+                ui.label(RichText::new(*detail).size(crate::theme::text::BODY).color(theme::BONE3));
             }
         });
     });
@@ -248,7 +253,7 @@ pub fn signature_card(ctx: &egui::Context, id: egui::Id, at: egui::Pos2, text: &
     egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(at).interactable(false).show(ctx, |ui| {
         theme::card().show(ui, |ui| {
             ui.set_max_width(520.0);
-            ui.label(RichText::new(text).monospace().size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
         });
     });
 }

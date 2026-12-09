@@ -861,7 +861,7 @@ impl Scenes {
                         r.min + vec2(8.0, 6.0),
                         egui::Align2::LEFT_TOP,
                         &format!("{}  {}", k + 1, if st.clip.is_empty() { "—" } else { &st.clip }),
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         theme::BONE,
                         room,
                         false,

@@ -103,7 +103,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
                     );
                 }
                 let label = if on { format!("{name}  ✓") } else { name.to_string() };
-                let text = ui.painter().layout_no_wrap(label, egui::FontId::proportional(12.0), Color32::WHITE);
+                let text = ui.painter().layout_no_wrap(label, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
                 let at = rect.left_bottom() + vec2(8.0, -8.0 - text.size().y);
                 ui.painter().rect_filled(
                     egui::Rect::from_min_size(at, text.size()).expand2(vec2(5.0, 2.0)),
@@ -129,7 +129,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
         f::field(ui, "Pattern strength", "How strongly the pattern shows.", |ui| {
             ui.add(theme::slider(&mut cfg.pattern_strength, 0.2..=2.0).show_value(false));
         });
-        egui::CollapsingHeader::new(RichText::new("A different pattern for one module").size(12.0).color(theme::BONE3))
+        egui::CollapsingHeader::new(RichText::new("A different pattern for one module").size(crate::theme::text::BODY).color(theme::BONE3))
             .id_salt("pattern_by_module")
             .show(ui, |ui| {
                 for m in crate::suite::MODULES.iter().filter(|m| m.id != "home" && crate::suite::built(m.id)) {
@@ -234,7 +234,9 @@ impl Tab for Customize {
         egui::Panel::left("customize_look").default_size(300.0).size_range(260.0..=380.0).frame(theme::card()).show(ui, |ui| {
             theme::fixed_panel(ui, |ui| {
                 f::slab(ui, "Speed", "", "gauge", |ui| {
-                    ui.label(RichText::new("Scene view").font(egui::FontId::new(12.0, theme::medium())).color(theme::BONE2));
+                    ui.label(
+                        RichText::new("Scene view").font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::BONE2),
+                    );
                     theme::segmented(
                         ui,
                         &mut cfg.view_quality,
@@ -287,7 +289,7 @@ impl Tab for Customize {
                             if id.is_empty() { ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "Plain background", egui::FontId::proportional(crate::theme::text::BODY), theme::BONE3); }
                             else if let Some(tex) = wallpaper::builtin_texture(ui.ctx(), &id) { let s = tex.size_vec2(); let k = (rect.width() / s.x).max(rect.height() / s.y); let uw = rect.width() / (s.x * k); let uh = rect.height() / (s.y * k); ui.painter().with_clip_rect(rect).image(tex.id(), rect, egui::Rect::from_min_max(egui::pos2((1.0 - uw) * 0.5, (1.0 - uh) * 0.5), egui::pos2((1.0 + uw) * 0.5, (1.0 + uh) * 0.5)), Color32::WHITE); }
                             ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { Color32::from_black_alpha(160) }), egui::StrokeKind::Inside);
-                            ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(12.0), Color32::WHITE);
+                            ui.painter().text(rect.left_bottom() + vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, if on { format!("{name}  ✓") } else { name }, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
                             response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, if id.is_empty() { "None".to_string() } else { wallpaper::builtin_name(&id) }));
                             if id.starts_with("own:") { response.context_menu(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Remove this picture").color(theme::DANGER)).clicked() { remove_own = Some(id.clone()); ui.close(); } }); }
                             if response.on_hover_text(if cfg.builtin_random { "Click to add it to the random ones, or take it out" } else { "Click to use this one" }).clicked() {
@@ -308,7 +310,7 @@ impl Tab for Customize {
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| pick_builtin(ui, &mut cfg, key, all));
                         });
                         if ids.len() > 1 {
-                            egui::CollapsingHeader::new(RichText::new(format!("One by one ({})", ids.len())).size(12.0).color(theme::BONE3)).id_salt(("where_modules", key)).show(ui, |ui| {
+                            egui::CollapsingHeader::new(RichText::new(format!("One by one ({})", ids.len())).size(crate::theme::text::BODY).color(theme::BONE3)).id_salt(("where_modules", key)).show(ui, |ui| {
                                 for (id, title) in &modules {
                                     let mut on = shown(&cfg.builtin_off, key, id);
                                     ui.horizontal(|ui| {
@@ -328,7 +330,7 @@ impl Tab for Customize {
                     f::field(ui, "Strength", "How strongly your own pictures show.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); });
                     for (key, note) in wallpaper::SLOTS {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(note).font(egui::FontId::new(12.0, theme::medium())).color(theme::BONE2));
+                        ui.label(RichText::new(note).font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::BONE2));
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 14.0;
                             let (rect, _) = ui.allocate_exact_size(vec2(200.0, 112.0), egui::Sense::hover());
@@ -339,7 +341,7 @@ impl Tab for Customize {
                             ui.vertical(|ui| {
                                 let mut shown = !cfg.hidden.iter().any(|h| h == key);
                                 if f::toggle(ui, &mut shown, "Show here", "Shows pictures on this screen. Off leaves the plain background, including the built-in one.") { cfg.hidden.retain(|h| h != key); if !shown { cfg.hidden.push(key.to_string()); } }
-                                if key.starts_with("engine_") { ui.horizontal(|ui| { ui.label(RichText::new("Built-in background here").size(12.0).color(theme::BONE3)); pick_builtin(ui, &mut cfg, key, true); }); }
+                                if key.starts_with("engine_") { ui.horizontal(|ui| { ui.label(RichText::new("Built-in background here").size(crate::theme::text::BODY).color(theme::BONE3)); pick_builtin(ui, &mut cfg, key, true); }); }
                                 ui.add_space(4.0);
                                 if theme::primary_button(ui, "", "Choose a picture…", "PNG, JPG or WebP").clicked() { self.target = Some(key.to_string()); crate::ui::files::pick("customize_pick", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS)); }
                                 if wallpaper::has(key) && theme::quiet_button(ui, "Remove", "Go back to no picture here").clicked() { wallpaper::remove(key); self.msg = "Picture removed".to_string(); }

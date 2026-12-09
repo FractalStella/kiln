@@ -265,7 +265,7 @@ impl Code {
                         text_x = x + 45.0;
                     }
                     let right = rect.right() - 14.0;
-                    let font = FontId::proportional(12.0);
+                    let font = FontId::proportional(crate::theme::text::BODY);
                     let shown = crate::theme::elide(p, &e.name, &font, (right - text_x).max(20.0), false);
                     p.text(pos2(text_x, mid), egui::Align2::LEFT_CENTER, shown, font, ink);
                     if let Some(m) = state {

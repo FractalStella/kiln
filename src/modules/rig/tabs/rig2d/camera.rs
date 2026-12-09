@@ -135,7 +135,7 @@ impl Rig2d {
             let label = format!("{}{}  {}x{}", doc.nodes[id].name, if is_active { "  (active)" } else { "" }, cam.w, cam.h);
             let up = (c[0] - c[3]).normalized();
             let up = if up.x.is_finite() { up } else { vec2(0.0, -1.0) };
-            painter.text(c[0] + up * 4.0, egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(12.0), col);
+            painter.text(c[0] + up * 4.0, egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(crate::theme::text::BODY), col);
             if cam.follow.target.is_some() {
                 painter.text(
                     c[3] - up * 4.0,
@@ -172,7 +172,7 @@ impl Rig2d {
             fr.left_top() + vec2(6.0, 6.0),
             egui::Align2::LEFT_TOP,
             format!("Camera view  {}  {}x{}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h),
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::EMBER_HI,
         );
         let _ = ui;

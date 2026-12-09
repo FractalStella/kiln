@@ -466,7 +466,7 @@ impl Engine {
                 at + vec2(8.0, 12.0),
                 Align2::LEFT_CENTER,
                 &name,
-                FontId::proportional(12.0),
+                FontId::proportional(crate::theme::text::BODY),
                 theme::BONE,
                 WIDE - 24.0,
                 true,

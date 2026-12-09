@@ -2202,7 +2202,7 @@ impl Board {
                             r.min + vec2(7.0, 5.0),
                             egui::Align2::LEFT_TOP,
                             date[8..10].trim_start_matches('0'),
-                            egui::FontId::new(12.0, theme::semibold()),
+                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                             if inside { theme::BONE2 } else { theme::BONE3 },
                         );
                         let list = by_day.get(date.as_str()).cloned().unwrap_or_default();
@@ -2248,7 +2248,7 @@ impl Board {
                                 rr.left_center() + vec2(22.0, 0.0),
                                 egui::Align2::LEFT_CENTER,
                                 t,
-                                egui::FontId::proportional(12.0),
+                                egui::FontId::proportional(crate::theme::text::BODY),
                                 if col.state >= 3 { theme::BONE3 } else { theme::BONE },
                             );
                             order.push(c.id);
@@ -2883,7 +2883,7 @@ impl Board {
                     let cards: Vec<&Card> = all.iter().filter_map(|id| card(bd, *id)).collect();
                     ui.label(
                         egui::RichText::new(format!("{n} CARDS PICKED"))
-                            .font(egui::FontId::new(12.0, theme::logo_font()))
+                            .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
                             .color(theme::BONE3),
                     );
                     ui.add_space(6.0);

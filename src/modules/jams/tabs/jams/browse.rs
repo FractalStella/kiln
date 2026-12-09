@@ -459,7 +459,7 @@ impl Browse {
                     pos2(label_from, bar.center().y),
                     egui::Align2::LEFT_CENTER,
                     &l.title,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     Color32::WHITE,
                 );
                 if resp
@@ -725,7 +725,9 @@ impl Browse {
                                                 .inner_margin(egui::Margin::same(8))
                                                 .show(ui, |ui| {
                                                     ui.set_width(ui.available_width());
-                                                    ui.label(egui::RichText::new(&i.rules).size(12.0).color(theme::BONE2));
+                                                    ui.label(
+                                                        egui::RichText::new(&i.rules).size(crate::theme::text::BODY).color(theme::BONE2),
+                                                    );
                                                 });
                                         });
                                 }
@@ -808,7 +810,7 @@ impl Browse {
                     let tw = text_w - (tx - x0);
                     let tf = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
                     p.text(pos2(tx, r.min.y + 8.0), egui::Align2::LEFT_TOP, elide(ui, &l.title, &tf, tw), tf, theme::BONE);
-                    let sf = egui::FontId::proportional(12.0);
+                    let sf = egui::FontId::proportional(crate::theme::text::BODY);
                     let host = info.map(|i| i.host.as_str()).filter(|h| !h.is_empty()).map(|h| format!("by {h}  ·  ")).unwrap_or_default();
                     p.text(
                         pos2(tx, r.min.y + 27.0),

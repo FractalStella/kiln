@@ -735,7 +735,7 @@ fn row(ui: &mut egui::Ui, tint: egui::Color32, title: &str, side: &str) -> egui:
         rect.left_center() + vec2(11.0, 0.0),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         theme::BONE,
         (rect.width() - side_width - 26.0).max(20.0),
         false,

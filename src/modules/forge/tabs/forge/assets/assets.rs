@@ -392,7 +392,8 @@ pub fn copy_into_project(files: &[PathBuf], destination: &Path) -> Vec<PathBuf> 
 fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String) {
     let current: String = read_value(text, param.key).unwrap_or_default();
     let label = |ui: &mut egui::Ui| {
-        ui.add(egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0)).truncate()).on_hover_text(param.tip);
+        ui.add(egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(crate::theme::text::BODY)).truncate())
+            .on_hover_text(param.tip);
     };
     ui.add_space(2.0);
     match &param.kind {
@@ -455,7 +456,7 @@ impl Engine {
         }
         let side: PathBuf = sidecar(&path);
         let Ok(text) = std::fs::read_to_string(&side) else {
-            ui.label(RichText::new("Not imported yet. Run Import first.").color(theme::BONE3).size(12.0));
+            ui.label(RichText::new("Not imported yet. Run Import first.").color(theme::BONE3).size(crate::theme::text::BODY));
             if theme::quiet_button(ui, "Import", "Import new files").clicked() {
                 acts.push(Act::Reimport);
             }
@@ -477,7 +478,7 @@ impl Engine {
         let mut reimport: bool = false;
         if is_image(&path) {
             ui.vertical(|ui| {
-                ui.label(RichText::new("Preset").color(theme::BONE2).size(12.0));
+                ui.label(RichText::new("Preset").color(theme::BONE2).size(crate::theme::text::BODY));
                 egui::ComboBox::from_id_salt("import_preset")
                     .selected_text("Choose...")
                     .width((ui.available_width() - 30.0).max(60.0))

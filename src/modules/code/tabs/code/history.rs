@@ -169,7 +169,7 @@ fn diff_body(ui: &mut egui::Ui, old: &str, new: &str) {
                 '@' => ("", theme::BONE3, egui::Color32::TRANSPARENT),
                 _ => (" ", theme::BONE2, egui::Color32::TRANSPARENT),
             };
-            let label = RichText::new(format!("{mark} {text}")).monospace().size(12.0).color(ink).background_color(bg);
+            let label = RichText::new(format!("{mark} {text}")).monospace().size(crate::theme::text::BODY).color(ink).background_color(bg);
             ui.label(label);
         }
     });

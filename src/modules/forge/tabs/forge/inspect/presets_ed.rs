@@ -351,15 +351,15 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
     crate::forge_ui::slab(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
         match &current {
             Some((path, user)) if Path::new(path).is_file() => {
-                ui.label(RichText::new(format!("Signed with {path} ({user})")).size(12.0).color(theme::MOSS));
+                ui.label(RichText::new(format!("Signed with {path} ({user})")).size(crate::theme::text::BODY).color(theme::MOSS));
             }
             Some((path, _)) => {
-                ui.label(RichText::new(format!("The key file is missing: {path}")).size(12.0).color(theme::DANGER));
+                ui.label(RichText::new(format!("The key file is missing: {path}")).size(crate::theme::text::BODY).color(theme::DANGER));
             }
             None => {
                 ui.label(
                     RichText::new("No release key yet. Builds are signed with a test key that stores refuse.")
-                        .size(12.0)
+                        .size(crate::theme::text::BODY)
                         .color(theme::BONE3),
                 );
             }
@@ -454,7 +454,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 super::lean::ui(ui, &rep);
             }
             None => {
-                ui.label(RichText::new("Counting what goes into the export…").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("Counting what goes into the export…").size(crate::theme::text::BODY).color(theme::BONE3));
             }
         }
         ui.add_space(6.0);
@@ -508,7 +508,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             ed.loaded = false;
         }
         if !ed.msg.is_empty() {
-            ui.label(RichText::new(&ed.msg).size(12.0).color(theme::BONE3));
+            ui.label(RichText::new(&ed.msg).size(crate::theme::text::BODY).color(theme::BONE3));
         }
     });
     if ed.list.is_empty() {
@@ -592,7 +592,9 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     }));
                     if kiln {
                         ui.label(
-                            RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.").size(12.0).color(theme::BONE3),
+                            RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.")
+                                .size(crate::theme::text::BODY)
+                                .color(theme::BONE3),
                         );
                     }
                 },

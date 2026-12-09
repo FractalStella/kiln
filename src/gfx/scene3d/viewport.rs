@@ -80,7 +80,7 @@ impl BuildTab {
                     r.min + vec2(8.0, 6.0),
                     Align2::LEFT_TOP,
                     self.panes[i].view.label(),
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     crate::theme::BONE3,
                 );
             }
@@ -88,7 +88,13 @@ impl BuildTab {
             let r = rects[self.pane];
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
-            p.text(r.min + vec2(8.0, 6.0), Align2::LEFT_TOP, self.cam.view.label(), egui::FontId::proportional(12.0), crate::theme::BONE);
+            p.text(
+                r.min + vec2(8.0, 6.0),
+                Align2::LEFT_TOP,
+                self.cam.view.label(),
+                egui::FontId::proportional(crate::theme::text::BODY),
+                crate::theme::BONE,
+            );
             p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::INK1));
             p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::INK1));
             p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Inside);
@@ -101,7 +107,7 @@ impl BuildTab {
             bar.left_center() + vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
             step,
-            egui::FontId::new(12.0, crate::theme::semibold()),
+            egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
             crate::theme::BONE,
         );
         let stats = match self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
@@ -112,7 +118,7 @@ impl BuildTab {
             bar.right_center() - vec2(10.0, 0.0),
             Align2::RIGHT_CENTER,
             stats,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             crate::theme::BONE3,
         );
         let right = if self.iso.is_some() {
@@ -120,14 +126,18 @@ impl BuildTab {
                 right.left_center() - vec2(12.0, 0.0),
                 Align2::RIGHT_CENTER,
                 "Isolated (/ to exit)",
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 crate::theme::EMBER_HI,
             )
         } else {
             right
         };
         let room = (right.left() - 12.0 - (g.right() + 10.0)).max(0.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(msg.clone(), egui::FontId::proportional(12.0), crate::theme::BONE2);
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            msg.clone(),
+            egui::FontId::proportional(crate::theme::text::BODY),
+            crate::theme::BONE2,
+        );
         job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: false, overflow_character: Some('…') };
         let galley = ui.fonts_mut(|f| f.layout_job(job));
         let cut = galley.elided;

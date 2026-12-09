@@ -888,7 +888,7 @@ impl Library {
             pos2(rect.min.x + 6.0, tr.bottom() + 4.0),
             Align2::LEFT_TOP,
             &it.name,
-            FontId::proportional(12.0),
+            FontId::proportional(crate::theme::text::BODY),
             Color32::from_rgb(235, 225, 205),
         );
         p.text(
@@ -921,7 +921,7 @@ impl Library {
             p.rect_filled(chk, 3.0, if sel { accent() } else { Color32::from_black_alpha(150) });
             p.rect_stroke(chk, 3.0, Stroke::new(1.0, Color32::from_gray(200)), StrokeKind::Inside);
             if sel {
-                p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(12.0), Color32::BLACK);
+                p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(crate::theme::text::BODY), Color32::BLACK);
             }
         }
         if sel {

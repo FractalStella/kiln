@@ -1200,8 +1200,12 @@ fn update_ui(ui: &mut egui::Ui) {
                                     ui.label(egui::RichText::new(h).strong().color(theme::BONE));
                                 } else {
                                     ui.add(
-                                        egui::Label::new(egui::RichText::new(t.trim_start_matches("- ")).size(12.0).color(theme::BONE2))
-                                            .wrap(),
+                                        egui::Label::new(
+                                            egui::RichText::new(t.trim_start_matches("- "))
+                                                .size(crate::theme::text::BODY)
+                                                .color(theme::BONE2),
+                                        )
+                                        .wrap(),
                                     );
                                 }
                             }

@@ -147,7 +147,7 @@ impl widget::Surround for ForgeAround<'_> {
                         };
                         if ui
                             .add(
-                                egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(12.0))
+                                egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(crate::theme::text::BODY))
                                     .sense(egui::Sense::click()),
                             )
                             .clicked()
@@ -694,7 +694,7 @@ impl Engine {
             columns[1].horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(side.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
-                        .size(12.0)
+                        .size(crate::theme::text::BODY)
                         .color(theme::BONE2),
                 );
                 if theme::sbtn(ui, "×").on_hover_text("Close the side view").clicked() {
@@ -762,11 +762,13 @@ impl Engine {
                     FKind::Cs => "C#".to_string(),
                     FKind::Plain => "text".into(),
                 };
-                ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
+                ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(crate::theme::text::BODY));
                 if f.read_only {
                     let from: String =
                         f.path.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    ui.label(egui::RichText::new(format!("read-only, made from {from}")).color(theme::BONE3).size(12.0));
+                    ui.label(
+                        egui::RichText::new(format!("read-only, made from {from}")).color(theme::BONE3).size(crate::theme::text::BODY),
+                    );
                 }
                 let unsaved = f.text != f.saved;
                 if theme::quiet_button(ui, if unsaved { "Save •" } else { "Save" }, "Ctrl+S").clicked() {
@@ -780,7 +782,7 @@ impl Engine {
                         self.cs_fixes(f);
                     }
                     let status = self.cs_status();
-                    ui.label(egui::RichText::new(status).color(theme::BONE3).size(12.0));
+                    ui.label(egui::RichText::new(status).color(theme::BONE3).size(crate::theme::text::BODY));
                 }
                 if code && !cs {
                     if theme::quiet_button(ui, "Format", "Re-lay the code out (Shift+Alt+F)").clicked() {
@@ -837,7 +839,7 @@ impl Engine {
                         if warns == 1 { "" } else { "s" }
                     ))
                     .color(if errs > 0 { crate::theme::DANGER } else { theme::BONE3 })
-                    .size(12.0),
+                    .size(crate::theme::text::BODY),
                 );
             });
         });
@@ -914,7 +916,7 @@ impl Engine {
             && let Some(hint) = self.cs_signature(f)
         {
             float_hint(&ctx, &f.path, |ui| {
-                ui.label(egui::RichText::new(hint.replace('\n', "    ")).monospace().size(12.0).color(theme::EMBER_HI));
+                ui.label(egui::RichText::new(hint.replace('\n', "    ")).monospace().size(crate::theme::text::BODY).color(theme::EMBER_HI));
             });
         }
         if code && !cs && !selecting && ctx.memory(|m| m.has_focus(egui::Id::unique(("ide_edit", &f.path)))) {
@@ -940,12 +942,12 @@ impl Engine {
             } else if let Some(sg) = sig {
                 float_hint(&ctx, &f.path, |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.label(egui::RichText::new(format!("{}(", sg.name)).monospace().size(12.0).color(theme::BONE2));
+                    ui.label(egui::RichText::new(format!("{}(", sg.name)).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
                     for (i, p) in sg.params.iter().enumerate() {
                         if i > 0 {
-                            ui.label(egui::RichText::new(", ").monospace().size(12.0).color(theme::BONE3));
+                            ui.label(egui::RichText::new(", ").monospace().size(crate::theme::text::BODY).color(theme::BONE3));
                         }
-                        ui.label(egui::RichText::new(p).monospace().size(12.0).strong().color(if i == sg.active {
+                        ui.label(egui::RichText::new(p).monospace().size(crate::theme::text::BODY).strong().color(if i == sg.active {
                             theme::EMBER_HI
                         } else {
                             theme::BONE3
@@ -954,7 +956,7 @@ impl Engine {
                     ui.label(
                         egui::RichText::new(format!("){}", if sg.ret.is_empty() { String::new() } else { format!(" -> {}", sg.ret) }))
                             .monospace()
-                            .size(12.0)
+                            .size(crate::theme::text::BODY)
                             .color(theme::BONE2),
                     );
                 });

@@ -370,7 +370,7 @@ fn progress(ui: &mut egui::Ui, done: usize, total: usize) {
         pos2(rect.left(), rect.top() + 4.0),
         egui::Align2::LEFT_TOP,
         format!("{done} / {total} drawn"),
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(crate::theme::text::BODY),
         theme::BONE2,
     );
     let bar = Rect::from_min_size(pos2(rect.left(), rect.bottom() - 7.0), vec2(rect.width(), 3.0));
@@ -1943,7 +1943,7 @@ impl FontTab {
                 pos2(rect.center().x, rect.bottom() - 14.0),
                 egui::Align2::CENTER_BOTTOM,
                 "Draw the character here, sitting on the baseline",
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::BONE3,
             );
         }

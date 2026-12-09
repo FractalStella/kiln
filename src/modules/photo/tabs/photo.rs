@@ -538,7 +538,7 @@ impl PhotoTab {
                             y + vec2(8.0, 8.0),
                             egui::Align2::LEFT_TOP,
                             format!("{:.0} × {:.0}", (b.x - a.x).abs(), (b.y - a.y).abs()),
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE,
                         );
                     }
@@ -564,7 +564,7 @@ impl PhotoTab {
                         r.min + size + vec2(8.0, 8.0),
                         egui::Align2::LEFT_TOP,
                         format!("{:.0} × {:.0}", size.x / zoom, size.y / zoom),
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         theme::BONE,
                     );
                 }
@@ -624,7 +624,7 @@ impl PhotoTab {
             rect.left_bottom() + vec2(10.0, -12.0),
             egui::Align2::LEFT_CENTER,
             hint,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE3,
             rect.width() - 20.0,
             false,

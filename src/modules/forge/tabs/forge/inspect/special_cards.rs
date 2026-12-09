@@ -67,7 +67,10 @@ impl Engine {
                 return;
             }
             theme::row(ui, |ui| {
-                ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(12.0)));
+                ui.add_sized(
+                    [84.0, theme::ROW_H],
+                    egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(crate::theme::text::BODY)),
+                );
                 let mut colour: Color32 =
                     to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
                 if ui.color_edit_button_srgba(&mut colour).changed() {
@@ -78,7 +81,10 @@ impl Engine {
                 let mut value: f32 = self.material_value(name).and_then(|text| text.parse().ok()).unwrap_or(0.0);
                 let top: f32 = if name == "emission_energy_multiplier" { 8.0 } else { 1.0 };
                 theme::row(ui, |ui| {
-                    ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
+                    ui.add_sized(
+                        [84.0, theme::ROW_H],
+                        egui::Label::new(RichText::new(label).color(theme::BONE2).size(crate::theme::text::BODY)),
+                    );
                     if ui.add(egui::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
                         self.set_material(acts, name, format!("{value:.3}"));
                         if name == "emission_energy_multiplier" {
@@ -111,7 +117,10 @@ impl Engine {
             ] {
                 let current: String = self.material_value(name).filter(|v| v.starts_with("res://")).unwrap_or_default();
                 theme::row(ui, |ui| {
-                    ui.add_sized([96.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
+                    ui.add_sized(
+                        [96.0, theme::ROW_H],
+                        egui::Label::new(RichText::new(label).color(theme::BONE2).size(crate::theme::text::BODY)),
+                    );
                     let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
                     ui.menu_button(shown, |ui| {
                         if crate::theme::btn(ui, "None").clicked() {
@@ -223,7 +232,10 @@ impl Engine {
                     theme::row(ui, |ui| {
                         ui.add_sized(
                             [84.0, theme::ROW_H],
-                            egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(12.0)).truncate(),
+                            egui::Label::new(
+                                RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(crate::theme::text::BODY),
+                            )
+                            .truncate(),
                         );
                         let mut changed: bool = false;
                         for angle in angles.iter_mut() {

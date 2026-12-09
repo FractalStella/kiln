@@ -1105,7 +1105,7 @@ impl Rooms {
             rect.left_bottom() + vec2(10.0, -8.0),
             egui::Align2::LEFT_BOTTOM,
             "Drag to turn, wheel to move closer",
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE3,
         );
     }
@@ -1361,7 +1361,7 @@ impl Rooms {
                         r.center(),
                         egui::Align2::CENTER_CENTER,
                         format!("{:.2} × {:.2} m", (to.x - from.x).abs(), (to.y - from.y).abs()),
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         theme::BONE,
                     );
                 }
@@ -1444,7 +1444,7 @@ impl Rooms {
             rect.left_bottom() + vec2(10.0, -12.0),
             egui::Align2::LEFT_CENTER,
             hint,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE3,
             rect.width() - 20.0,
             false,
@@ -1561,7 +1561,7 @@ impl Rooms {
                     r.center(),
                     egui::Align2::CENTER_CENTER,
                     &b.label,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::BONE,
                     r.width() - 6.0,
                     false,
@@ -1598,7 +1598,13 @@ impl Rooms {
                     format!("{} (needs {})", l.label, l.needs.trim())
                 };
                 if !text.is_empty() {
-                    p.text(x.lerp(y, 0.5) + vec2(0.0, -8.0), egui::Align2::CENTER_BOTTOM, text, egui::FontId::proportional(12.0), col);
+                    p.text(
+                        x.lerp(y, 0.5) + vec2(0.0, -8.0),
+                        egui::Align2::CENTER_BOTTOM,
+                        text,
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        col,
+                    );
                 }
             }
         }
@@ -1631,7 +1637,7 @@ impl Rooms {
                 at + vec2(0.0, 17.0),
                 egui::Align2::CENTER_CENTER,
                 &sub,
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::BONE3,
                 wide - 12.0,
                 false,

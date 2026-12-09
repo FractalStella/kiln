@@ -1179,7 +1179,7 @@ impl Paint {
             egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
             crate::theme::BONE,
         );
-        let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(12.0), crate::theme::BONE3);
+        let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::BONE3);
         let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
         let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
         let p = ui.painter();
@@ -1294,7 +1294,7 @@ impl Paint {
                         pos2(r.min.x + 7.0, tr.bottom() + 5.0),
                         egui::Align2::LEFT_TOP,
                         name,
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         crate::theme::BONE,
                     );
                     p.text(

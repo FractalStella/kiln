@@ -223,7 +223,7 @@ impl PlayHeat {
             area.left_bottom() + vec2(10.0, -10.0),
             egui::Align2::LEFT_BOTTOM,
             format!("Play heat: {} stops, {} deaths. Glow shows where the player went", heat.stalls.len(), heat.deaths.len()),
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             crate::theme::BONE2,
         );
     }

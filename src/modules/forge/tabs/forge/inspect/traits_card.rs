@@ -59,7 +59,7 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
         rect.left_center() + vec2(28.0, 0.0),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::new(12.0, theme::semibold()),
+        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
         theme::BONE2,
     );
     ui.add_space(4.0);
@@ -148,7 +148,7 @@ impl Engine {
                     .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_width(room);
                         ui.add(
-                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(12.0))
+                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(crate::theme::text::BODY))
                                 .truncate()
                                 .sense(egui::Sense::click()),
                         )
@@ -201,7 +201,7 @@ impl Engine {
                         spot.center(),
                         egui::Align2::CENTER_CENTER,
                         "⇔",
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         if linked { theme::EMBER_HI } else { theme::BONE3 },
                     );
                     if hit
@@ -476,7 +476,13 @@ impl Engine {
             let band = egui::Rect::from_min_max(egui::pos2(left + 12.0, band.top()), egui::pos2(edge, band.bottom()));
             ui.painter().rect_filled(band, 2.0, theme::INK2);
             let class = if item.res.is_empty() { "Resource" } else { item.res.as_str() };
-            ui.painter().text(band.center(), egui::Align2::CENTER_CENTER, class, egui::FontId::new(12.0, theme::semibold()), theme::BONE2);
+            ui.painter().text(
+                band.center(),
+                egui::Align2::CENTER_CENTER,
+                class,
+                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                theme::BONE2,
+            );
         }
         if rows.is_empty() {
             ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(crate::theme::text::SMALL));
@@ -517,7 +523,12 @@ impl Engine {
                     ui.scope_builder(
                         egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::left_to_right(egui::Align::Center)),
                         |ui| {
-                            ui.add(egui::Label::new(RichText::new(shown_name(ui, &value.n)).size(12.0).color(theme::BONE2)).truncate());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(shown_name(ui, &value.n)).size(crate::theme::text::BODY).color(theme::BONE2),
+                                )
+                                .truncate(),
+                            );
                         },
                     );
                     let value_width = (edge - ui.cursor().left()).max(40.0);

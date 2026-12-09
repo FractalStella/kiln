@@ -608,7 +608,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         }
     }
     if st.sub != Sub::General && !st.msg.is_empty() {
-        ui.label(RichText::new(&st.msg).size(12.0).color(crate::theme::MOSS));
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(crate::theme::MOSS));
     }
     if st.sub != Sub::General && st.g.restart_needed {
         if theme::primary_button(ui, "restart", "Restart the engine now", "Reload every script and setting so the change takes effect")
@@ -783,7 +783,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         changed = true;
                     }
                     if keys.is_empty() && evs.is_empty() {
-                        ui.label(RichText::new("nothing yet").size(12.0).color(theme::BONE3));
+                        ui.label(RichText::new("nothing yet").size(crate::theme::text::BODY).color(theme::BONE3));
                     }
                 });
                 ui.horizontal(|ui| {
@@ -849,7 +849,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         continue;
                     }
                     name_cell(ui, n, theme::BONE2);
-                    ui.label(RichText::new(format!("built in: {d}")).size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new(format!("built in: {d}")).size(crate::theme::text::BODY).color(theme::BONE3));
                     ui.label("");
                     ui.label("");
                     if theme::sbtn(ui, "Override").on_hover_text("Copy the default keys into the project so you can change them").clicked()
@@ -1009,7 +1009,10 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
         ui.end_row();
         for (i, (n, p, s)) in list.iter().enumerate() {
             name_cell(ui, n, theme::EMBER_HI);
-            ui.add_sized([300.0, theme::ROW_H], egui::Label::new(RichText::new(p).size(12.0).color(theme::BONE2)).truncate());
+            ui.add_sized(
+                [300.0, theme::ROW_H],
+                egui::Label::new(RichText::new(p).size(crate::theme::text::BODY).color(theme::BONE2)).truncate(),
+            );
             let mut sg = *s;
             if crate::forge_ui::toggle(ui, &mut sg, "", "") {
                 new[i].2 = sg;
@@ -1182,7 +1185,10 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let mut dirty = false;
     theme::grid("ps_trans_grid").show(ui, |ui| {
         for i in 0..l.len() {
-            ui.add_sized([380.0, theme::ROW_H], egui::Label::new(RichText::new(&l[i]).size(12.0).color(theme::BONE2)).truncate());
+            ui.add_sized(
+                [380.0, theme::ROW_H],
+                egui::Label::new(RichText::new(&l[i]).size(crate::theme::text::BODY).color(theme::BONE2)).truncate(),
+            );
             if theme::sbtn(ui, "Remove").clicked() {
                 l.remove(i);
                 dirty = true;
@@ -1276,7 +1282,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 );
             });
             if !p.desc.is_empty() {
-                ui.add(egui::Label::new(RichText::new(&p.desc).size(12.0).color(theme::BONE2)).wrap());
+                ui.add(egui::Label::new(RichText::new(&p.desc).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
             }
             if !p.author.is_empty() {
                 ui.label(RichText::new(format!("by {}", p.author)).size(crate::theme::text::SMALL).color(theme::BONE3));
@@ -1292,7 +1298,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 ui.add(
                     egui::Label::new(
                         RichText::new(format!("Works here: {}. Its game scripts run too.", works.join(", ")))
-                            .size(12.0)
+                            .size(crate::theme::text::BODY)
                             .color(crate::theme::MOSS),
                     )
                     .wrap(),
@@ -1305,7 +1311,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                             "Not available in Kiln: {}. Kiln has no full editor for add-on screens.",
                             report.missing.join(", ")
                         ))
-                        .size(12.0)
+                        .size(crate::theme::text::BODY)
                         .color(theme::EMBER_HI),
                     )
                     .wrap(),

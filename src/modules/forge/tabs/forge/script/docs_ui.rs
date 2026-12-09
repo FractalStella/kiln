@@ -143,7 +143,11 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
                 ui.ctx().copy_text(code.to_string());
             }
             egui::ScrollArea::horizontal().id_salt(("code", code.len(), code.chars().take(12).collect::<String>())).show(ui, |ui| {
-                ui.add(egui::Label::new(RichText::new(code).monospace().size(12.0).color(theme::BONE)).extend().selectable(true));
+                ui.add(
+                    egui::Label::new(RichText::new(code).monospace().size(crate::theme::text::BODY).color(theme::BONE))
+                        .extend()
+                        .selectable(true),
+                );
             });
         });
     let rect = r.response.rect;
@@ -169,7 +173,10 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
     let brief = docs::tooltip(&m.doc, &class.name, false);
     ui.horizontal_wrapped(|ui| {
         let r = ui
-            .add(egui::Label::new(RichText::new(m.signature()).monospace().size(12.0).color(accent())).sense(egui::Sense::click()))
+            .add(
+                egui::Label::new(RichText::new(m.signature()).monospace().size(crate::theme::text::BODY).color(accent()))
+                    .sense(egui::Sense::click()),
+            )
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let r = crate::forge_ui::tip(r, &m.name, if brief.is_empty() { "No description yet. Click to open it." } else { &brief });
         if r.clicked() {
@@ -180,7 +187,7 @@ fn member_row(ui: &mut egui::Ui, class: &docs::ClassDoc, m: &docs::Member, nav: 
         }
         if !brief.is_empty() {
             let first: String = brief.split('\n').next().unwrap_or("").chars().take(110).collect();
-            ui.label(RichText::new(format!("  {first}")).size(12.0).color(theme::BONE3));
+            ui.label(RichText::new(format!("  {first}")).size(crate::theme::text::BODY).color(theme::BONE3));
         }
     });
 }
@@ -219,31 +226,31 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     let chain: Vec<&docs::ClassDoc> = d.chain(&c.name);
     if chain.len() > 1 || !c.inherits.is_empty() {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Inherits:").size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("Inherits:").size(crate::theme::text::BODY).color(theme::BONE3));
             for (i, p) in chain.iter().skip(1).enumerate() {
                 if i > 0 {
-                    ui.label(RichText::new("<").size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new("<").size(crate::theme::text::BODY).color(theme::BONE3));
                 }
-                if ui.link(RichText::new(&p.name).size(12.0)).clicked() {
+                if ui.link(RichText::new(&p.name).size(crate::theme::text::BODY)).clicked() {
                     *nav = Some(Target::Class(p.name.clone()));
                 }
             }
             if chain.len() <= 1 {
-                ui.label(RichText::new(&c.inherits).size(12.0).color(theme::BONE2));
+                ui.label(RichText::new(&c.inherits).size(crate::theme::text::BODY).color(theme::BONE2));
             }
         });
     }
     let kids = d.derived(&c.name);
     if !kids.is_empty() && c.origin == Origin::Godot {
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Inherited by:").size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("Inherited by:").size(crate::theme::text::BODY).color(theme::BONE3));
             for k in kids.iter().take(12) {
-                if ui.link(RichText::new(*k).size(12.0)).clicked() {
+                if ui.link(RichText::new(*k).size(crate::theme::text::BODY)).clicked() {
                     *nav = Some(Target::Class(k.to_string()));
                 }
             }
             if kids.len() > 12 {
-                ui.label(RichText::new(format!("and {} more", kids.len() - 12)).size(12.0).color(theme::BONE3));
+                ui.label(RichText::new(format!("and {} more", kids.len() - 12)).size(crate::theme::text::BODY).color(theme::BONE3));
             }
         });
     }
@@ -261,7 +268,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     }
     for (title, url) in &c.tutorials {
         let url = url.replace("$DOCS_URL", "https://docs.godotengine.org/en/stable");
-        if ui.link(RichText::new(format!("Tutorial: {title}")).size(12.0)).clicked() {
+        if ui.link(RichText::new(format!("Tutorial: {title}")).size(crate::theme::text::BODY)).clicked() {
             ui.ctx().open_url(egui::OpenUrl::new_tab(url));
         }
     }
@@ -286,9 +293,9 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     if present.len() > 1 {
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Jump to").size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("Jump to").size(crate::theme::text::BODY).color(theme::BONE3));
             for (i, title, n) in &present {
-                if crate::theme::btn_any(ui, RichText::new(format!("{title} {n}")).size(12.0)).clicked() {
+                if crate::theme::btn_any(ui, RichText::new(format!("{title} {n}")).size(crate::theme::text::BODY)).clicked() {
                     ui.data_mut(|d| d.insert_temp(jump_id, *i));
                 }
             }
@@ -325,13 +332,13 @@ fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, na
         ui.horizontal(|ui| {
             f::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);
             if !m.q.is_empty() { f::tip(f::chip(ui, &m.q, Tone::Gold), &m.q, "A qualifier from the class reference: const methods do not change the object, static ones belong to the class, vararg takes any number of arguments."); }
-            f::tip(ui.label(RichText::new(&owner.name).size(12.0).color(theme::BONE3)), "Defined in", "Class it comes from");
+            f::tip(ui.label(RichText::new(&owner.name).size(crate::theme::text::BODY).color(theme::BONE3)), "Defined in", "Class it comes from");
         });
         ui.add_space(4.0);
         spans(ui, &signature_spans(m), nav, 13.0);
-        if !m.default.is_empty() && m.kind == Kind::Property { ui.label(RichText::new(format!("Default: {}", m.default)).size(12.0).color(theme::BONE3)); }
+        if !m.default.is_empty() && m.kind == Kind::Property { ui.label(RichText::new(format!("Default: {}", m.default)).size(crate::theme::text::BODY).color(theme::BONE3)); }
         ui.add_space(4.0);
-        if m.doc.trim().is_empty() { ui.label(RichText::new("No description yet.").size(12.0).color(theme::BONE3)); } else { render(ui, &blocks_for(&m.doc, &owner.name), nav); }
+        if m.doc.trim().is_empty() { ui.label(RichText::new("No description yet.").size(crate::theme::text::BODY).color(theme::BONE3)); } else { render(ui, &blocks_for(&m.doc, &owner.name), nav); }
         if owner.origin == Origin::Kiln && m.line > 0 { ui.label(RichText::new(format!("Defined in {} at line {}", owner.file, m.line + 1)).size(crate::theme::text::SMALL).color(theme::BONE3)); }
     });
 }
@@ -393,7 +400,7 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
         code_box(ui, &e.sig);
     }
     if !e.aliases.is_empty() {
-        ui.label(RichText::new(format!("Also: {}", e.aliases.join(", "))).size(12.0).color(theme::BONE3));
+        ui.label(RichText::new(format!("Also: {}", e.aliases.join(", "))).size(crate::theme::text::BODY).color(theme::BONE3));
     }
     ui.add_space(4.0);
     render(ui, &docs::blocks_md(&e.body), nav);
@@ -402,7 +409,7 @@ fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
 fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
     use crate::forge_ui::{self as f, Tone};
     ui.label(RichText::new("Reference").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::BONE));
-    ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(12.0).color(theme::BONE2));
+    ui.label(RichText::new("F1 on a word in the code editor opens its page.").size(crate::theme::text::BODY).color(theme::BONE2));
     ui.add_space(10.0);
     let icons: [(&str, &str); 6] = [
         ("Guide", "book"),
@@ -421,7 +428,10 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
             ui.horizontal_wrapped(|ui| {
                 for e in list.iter().take(70) {
                     let r = ui
-                        .add(egui::Label::new(RichText::new(&e.title).size(12.0).color(accent())).sense(egui::Sense::click()))
+                        .add(
+                            egui::Label::new(RichText::new(&e.title).size(crate::theme::text::BODY).color(accent()))
+                                .sense(egui::Sense::click()),
+                        )
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if f::tip(r, &e.title, &e.summary).clicked() {
                         *nav = Some(Target::Entry(e.id.clone()));
@@ -437,7 +447,10 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
         ui.horizontal_wrapped(|ui| {
             for c in kiln {
                 let r = ui
-                    .add(egui::Label::new(RichText::new(&c.name).size(12.0).color(theme::EMBER_HI)).sense(egui::Sense::click()))
+                    .add(
+                        egui::Label::new(RichText::new(&c.name).size(crate::theme::text::BODY).color(theme::EMBER_HI))
+                            .sense(egui::Sense::click()),
+                    )
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 if f::tip(r, &c.name, &c.brief).clicked() {
                     *nav = Some(Target::Class(c.name.clone()));
@@ -475,7 +488,7 @@ fn home(ui: &mut egui::Ui, d: &Docs, nav: &mut Option<Target>) {
             ] {
                 if let Some(c) = d.class(n) {
                     let r = ui
-                        .add(egui::Label::new(RichText::new(n).size(12.0).color(accent())).sense(egui::Sense::click()))
+                        .add(egui::Label::new(RichText::new(n).size(crate::theme::text::BODY).color(accent())).sense(egui::Sense::click()))
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if f::tip(r, n, &docs::tooltip(&c.brief, n, false)).clicked() {
                         *nav = Some(Target::Class(n.to_string()));

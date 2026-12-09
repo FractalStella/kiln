@@ -672,6 +672,12 @@ pub fn light_overlay(app: &Rig2d, painter: &egui::Painter, origin: Pos2) {
         painter.circle_stroke(p, 12.0, Stroke::new(2.0, c));
         painter.circle_filled(p, 3.5, c);
         painter.circle_stroke(p, 13.5, Stroke::new(1.0, Color32::BLACK));
-        painter.text(p + vec2(16.0, -14.0), egui::Align2::LEFT_BOTTOM, format!("{label} light"), egui::FontId::proportional(12.0), c);
+        painter.text(
+            p + vec2(16.0, -14.0),
+            egui::Align2::LEFT_BOTTOM,
+            format!("{label} light"),
+            egui::FontId::proportional(crate::theme::text::BODY),
+            c,
+        );
     }
 }

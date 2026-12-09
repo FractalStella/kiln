@@ -105,7 +105,10 @@ impl Engine {
                         for known in kinds::search(&self.xf.x.help_query) {
                             ui.horizontal(|ui| {
                                 crate::forge_ui::chip(ui, known.name, crate::forge_ui::Tone::Ember);
-                                ui.add(egui::Label::new(RichText::new(known.blurb).color(theme::BONE2).size(12.0)).truncate());
+                                ui.add(
+                                    egui::Label::new(RichText::new(known.blurb).color(theme::BONE2).size(crate::theme::text::BODY))
+                                        .truncate(),
+                                );
                             });
                         }
                     });

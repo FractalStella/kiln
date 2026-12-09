@@ -526,7 +526,7 @@ impl Engine {
                 title.center(),
                 egui::Align2::CENTER_CENTER,
                 SIDE_NAMES[shown as usize],
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 if hit.hovered() { theme::EMBER_HI } else { theme::BONE2 },
             );
             if hit.clicked() {
@@ -566,7 +566,7 @@ impl Engine {
                     pane.left_top() + vec2(6.0, 4.0),
                     egui::Align2::LEFT_TOP,
                     SIDE_NAMES[*view_id as usize],
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::BONE2,
                 );
                 if hit.clicked() {
@@ -676,7 +676,7 @@ impl Engine {
                 resp.rect.left_top() + vec2(8.0, 6.0),
                 egui::Align2::LEFT_TOP,
                 "Playing: click the view to give it the keyboard, Esc stops",
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::BONE3,
             );
             return;

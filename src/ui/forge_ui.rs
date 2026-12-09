@@ -33,7 +33,7 @@ pub fn tip(resp: Response, title: &str, body: &str) -> Response {
         ui.set_max_width(320.0);
         ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(BONE));
         if !body.is_empty() {
-            ui.label(RichText::new(body).size(12.0).color(BONE2));
+            ui.label(RichText::new(body).size(crate::theme::text::BODY).color(BONE2));
         }
     })
 }
@@ -256,7 +256,7 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
         pos2(tx, rect.center().y + 11.0),
         Align2::LEFT_CENTER,
         b.tagline,
-        FontId::proportional(12.0),
+        FontId::proportional(crate::theme::text::BODY),
         if selected { EMBER_HI } else { BONE2 },
         room,
         false,
@@ -380,15 +380,19 @@ pub fn field<R>(ui: &mut egui::Ui, label: &str, tip_body: &str, add: impl FnOnce
 /// A label that starts at the left edge of its column and is cut with an ellipsis when it does not fit.
 pub fn left_label(ui: &mut egui::Ui, text: &str, w: f32, h: f32, col: Color32) -> Response {
     ui.allocate_ui_with_layout(vec2(w, h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.add(egui::Label::new(RichText::new(text).font(FontId::new(12.0, theme::medium())).color(col)).truncate().sense(Sense::hover()))
-            .clone()
+        ui.add(
+            egui::Label::new(RichText::new(text).font(FontId::new(crate::theme::text::BODY, theme::medium())).color(col))
+                .truncate()
+                .sense(Sense::hover()),
+        )
+        .clone()
     })
     .inner
 }
 
 /// A value shown in a recessed well; ember when it differs from what the project has.
 pub fn value(ui: &mut egui::Ui, text: &str, hot: bool) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::monospace(12.0), if hot { EMBER_HI } else { BONE2 });
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::monospace(crate::theme::text::BODY), if hot { EMBER_HI } else { BONE2 });
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 16.0, 20.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 5.0, INK0);
@@ -442,7 +446,7 @@ pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
         ui,
         |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).size(12.0).color(BONE2));
+            ui.label(RichText::new(text).size(crate::theme::text::BODY).color(BONE2));
         },
     );
     let rect = r.response.rect;
@@ -498,7 +502,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(BONE));
                     if !body.is_empty() {
-                        ui.add(egui::Label::new(RichText::new(body).size(12.0).color(BONE2)).wrap());
+                        ui.add(egui::Label::new(RichText::new(body).size(crate::theme::text::BODY).color(BONE2)).wrap());
                     }
                 });
             });
@@ -510,7 +514,11 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
 
 /// One of several exclusive pills (a tab strip that wraps). Lit with an ember edge when selected.
 pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
+    let g = ui.painter().layout_no_wrap(
+        text.to_string(),
+        FontId::new(crate::theme::text::BODY, theme::medium()),
+        if selected { BONE } else { BONE2 },
+    );
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 22.0, 26.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
@@ -546,7 +554,11 @@ pub fn tab_chip(ui: &mut egui::Ui, selected: bool, text: &str, tip_body: &str) -
 
 /// A tab chip with a coloured icon in front of its label.
 pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Color32, text: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), if selected { BONE } else { BONE2 });
+    let g = ui.painter().layout_no_wrap(
+        text.to_string(),
+        FontId::new(crate::theme::text::BODY, theme::medium()),
+        if selected { BONE } else { BONE2 },
+    );
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 40.0, 26.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
@@ -583,7 +595,7 @@ pub fn tab_chip_icon(ui: &mut egui::Ui, selected: bool, glyph_id: &str, tint: Co
 
 /// A small tag in any colour (node types, labels), same shape as `chip`.
 pub fn chip_color(ui: &mut egui::Ui, text: &str, col: Color32) -> Response {
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(12.0, theme::medium()), col);
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), col);
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 14.0, 20.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 10.0, a(col, 30));
@@ -621,7 +633,7 @@ pub fn code_box(ui: &mut egui::Ui, text: &str) {
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new(text).monospace().size(12.0).color(BONE)).wrap());
+            ui.add(egui::Label::new(RichText::new(text).monospace().size(crate::theme::text::BODY).color(BONE)).wrap());
         });
     let rect = r.response.rect;
     ui.painter().line_segment(
@@ -638,7 +650,7 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> 
 
 /// Same switch, returning the response (`changed()` is set when it flipped).
 pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(12.0, theme::medium()), BONE);
+    let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), BONE);
     let (r, resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
     let name = if !label.is_empty() {
         label

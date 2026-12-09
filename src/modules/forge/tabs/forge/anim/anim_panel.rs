@@ -186,7 +186,7 @@ fn icon_button(ui: &mut egui::Ui, icon: Icon, lit: bool, name: &str, tip: &str) 
 }
 
 fn toggle_button(ui: &mut egui::Ui, on: &mut bool, text: &str, dot: Option<Color32>, tip: &str) {
-    let font = FontId::new(12.0, theme::semibold());
+    let font = FontId::new(crate::theme::text::BODY, theme::semibold());
     let lead = if dot.is_some() { 16.0 } else { 0.0 };
     let width = ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE).size().x + 20.0 + lead;
     let (rect, response) = ui.allocate_exact_size(vec2(width, 26.0), Sense::click());
@@ -748,7 +748,7 @@ impl Engine {
                 acts.push(Act::Call("anims", json!([player]), Rk::Anims));
             }
             ui.add_space(4.0);
-            ui.label(RichText::new(format!("{:.2} /", self.anim_time)).monospace().size(12.0).color(theme::BONE));
+            ui.label(RichText::new(format!("{:.2} /", self.anim_time)).monospace().size(crate::theme::text::BODY).color(theme::BONE));
             let mut wanted = length;
             let drag = ui
                 .add(egui::DragValue::new(&mut wanted).speed(0.05).range(0.05..=600.0).max_decimals(2).suffix(" s"))
@@ -834,7 +834,7 @@ impl Engine {
                     pos2(rect.left() + 12.0, rect.center().y),
                     Align2::LEFT_CENTER,
                     &full,
-                    FontId::proportional(12.0),
+                    FontId::proportional(crate::theme::text::BODY),
                     if on { theme::BONE } else { theme::BONE2 },
                     (right - rect.left() - 12.0).max(16.0),
                     true,
@@ -989,7 +989,7 @@ impl Engine {
                     pos2(rect.left() + 28.0, rect.center().y),
                     Align2::LEFT_CENTER,
                     &shown,
-                    FontId::new(12.0, theme::semibold()),
+                    FontId::new(crate::theme::text::BODY, theme::semibold()),
                     theme::BONE,
                     label_width - 36.0,
                     true,
@@ -1023,7 +1023,7 @@ impl Engine {
                 ui.add(
                     egui::Label::new(
                         RichText::new("No tracks yet. Add one below, or turn on Record keys and move something in the scene.")
-                            .size(12.0)
+                            .size(crate::theme::text::BODY)
                             .color(theme::BONE2),
                     )
                     .wrap(),
@@ -1148,7 +1148,7 @@ impl Engine {
             pos2(rect.left() + 38.0, rect.center().y),
             Align2::LEFT_CENTER,
             &shown,
-            FontId::proportional(12.0),
+            FontId::proportional(crate::theme::text::BODY),
             if on { theme::BONE2 } else { theme::BONE3 },
             (label.right() - rect.left() - 40.0).max(16.0),
             true,
@@ -1297,7 +1297,7 @@ impl Engine {
                 lane.center(),
                 Align2::CENTER_CENTER,
                 text,
-                FontId::proportional(12.0),
+                FontId::proportional(crate::theme::text::BODY),
                 theme::BONE3,
                 lane.width() - 16.0,
                 false,
@@ -1336,7 +1336,7 @@ impl Engine {
                 pos2(rect.left() + 52.0, y),
                 Align2::LEFT_CENTER,
                 part_name(&head, part),
-                FontId::proportional(12.0),
+                FontId::proportional(crate::theme::text::BODY),
                 theme::BONE2,
             );
         }
@@ -1449,7 +1449,7 @@ impl Engine {
             ui.label(RichText::new("PICKED KEY").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3));
             let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
-                    ui.add_sized([46.0, 22.0], egui::Label::new(RichText::new(label).size(12.0).color(theme::BONE2)));
+                    ui.add_sized([46.0, 22.0], egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::BONE2)));
                     add(ui);
                 });
             };

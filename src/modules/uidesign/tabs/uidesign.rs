@@ -1157,7 +1157,13 @@ impl UiDesign {
                     None => {
                         p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::BONE3), egui::StrokeKind::Inside);
                         if z > 0.2 {
-                            p.text(r.center(), egui::Align2::CENTER_CENTER, "Image", egui::FontId::proportional(12.0), theme::BONE3);
+                            p.text(
+                                r.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "Image",
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                theme::BONE3,
+                            );
                         }
                     }
                 },
