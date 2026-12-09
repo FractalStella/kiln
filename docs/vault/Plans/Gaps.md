@@ -11,3 +11,4 @@ Checked against the code on 2026-12-03.
 - Tests missing: an e2e test for retexture (reimport a sprite with unsaved node edits, nodes stay).
 - PureRef import (Ref): drawings (strokes), note text colours, backgrounds and fonts, animated GIF playback state and PureRef 1.x boards are not imported (drawings and missing pictures are reported). Notes rotate as boxes but their text is drawn unrotated.
 - Not hand-tested, only compiled and rendered headless: see Brain/Now.md "Not hand-tested".
+- Wallpaper: assets/backgrounds/hidden/ember_nehneh_nsfw.jpg (Ember by NehNeh, NSFW) is stored but hidden (not in wallpaper::BUILTIN); owner to decide if and how it is ever offered (e.g. behind an opt-in).

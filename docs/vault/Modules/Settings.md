@@ -8,3 +8,4 @@
 - `customize.rs`: `Customize` (`new`), `Page` = Look | Storage (`theme::segmented` switch).
 - Look: heat lines, background pattern (strength, motion, "Also inside modules"), ligatures, and which built-in wallpapers or effects are shown per area (home screen, Forge/UI/Scenes, writing, planning, sound, art, levels).
 - Storage (`customize/storage.rs`): what you imported and the space it takes (`shelves`, `measure`, `size_of`, `human`), and the examples card (`examples_card`, `examples_confirm`).
+- Built-in wallpapers live in `wallpaper::BUILTIN` (assets/backgrounds/*.jpg, 2560x1440). Files in assets/backgrounds/hidden/ are kept but never built in.

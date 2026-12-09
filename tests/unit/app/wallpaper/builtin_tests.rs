@@ -50,4 +50,5 @@ fn every_builtin_picture_decodes_at_full_size() {
     assert!(BUILTIN.iter().any(|b| b.1 == "Ember by MissPauline"));
     assert!(BUILTIN.iter().any(|b| b.1 == "Ember by SweaterWeather"));
     assert!(BUILTIN.iter().any(|b| b.1 == "Ember by Itov"));
+    assert_eq!(BUILTIN.iter().filter(|b| b.1 == "Ember by NehNeh").count(), 4);
 }
