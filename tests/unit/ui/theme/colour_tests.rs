@@ -6,8 +6,22 @@ const MAKERS: [&str; 6] =
     ["from_rgb(", "from_rgba_unmultiplied(", "from_rgba_premultiplied(", "from_gray(", "from_black_alpha(", "from_white_alpha("];
 // egui's named colours; TRANSPARENT stays allowed (it means no colour).
 const NAMED: [&str; 16] = [
-    "WHITE", "BLACK", "GRAY", "LIGHT_GRAY", "DARK_GRAY", "RED", "GREEN", "BLUE", "YELLOW", "GOLD", "BROWN", "KHAKI", "ORANGE",
-    "LIGHT_RED", "LIGHT_GREEN", "LIGHT_BLUE",
+    "WHITE",
+    "BLACK",
+    "GRAY",
+    "LIGHT_GRAY",
+    "DARK_GRAY",
+    "RED",
+    "GREEN",
+    "BLUE",
+    "YELLOW",
+    "GOLD",
+    "BROWN",
+    "KHAKI",
+    "ORANGE",
+    "LIGHT_RED",
+    "LIGHT_GREEN",
+    "LIGHT_BLUE",
 ];
 
 fn written_colour(line: &str) -> Option<String> {
