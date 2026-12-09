@@ -1,6 +1,6 @@
 use super::items::{Item, Key};
-use crate::modules::SharedFile;
 use crate::gfx::scene3d::{glb, model::*};
+use crate::modules::SharedFile;
 use crate::{
     gpu::Gpu,
     modules::{Shared, SharedTex},

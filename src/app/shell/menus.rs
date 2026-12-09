@@ -71,7 +71,8 @@ impl Shell {
                 crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
                     tab.ui(ui, &mut cx)
-                })).is_err();
+                }))
+                .is_err();
                 theme::set_accent(None);
             });
         if let Some(cur) = self.module.and_then(|_| self.tabs.get(self.cur)) {

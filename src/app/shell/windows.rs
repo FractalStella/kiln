@@ -31,7 +31,7 @@ impl Shell {
                         })
                         .collect();
                     if !rows.is_empty() {
-                        egui::Grid::new(("help_keys", i)).num_columns(2).spacing([16.0, 2.0]).show(ui, |ui| {
+                        theme::grid(("help_keys", i)).num_columns(2).show(ui, |ui| {
                             for (k, what) in rows {
                                 ui.monospace(k);
                                 ui.label(what);

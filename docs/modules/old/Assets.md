@@ -18,4 +18,4 @@ Filter sidebar left, thumbnail grid, preview/details right; primary Export selec
 - 2026-11-17: redesigned. Export moved out of the sidebar/details into one primary button + one sheet (the per-asset format buttons are now the sheet's Format row); search/sort/size into the top bar; import/make-new into the bar and ⋯. Esc deselects. Hand-test: export one animated texture as GIF via Export this…, export selected, export all with level, import folder, drag cards onto a folder.
 
 - 2026-11-28: Previews and colours per kind (library/insight.rs).
-- 2026-11-30: every export's placement window (`fd/place.rs`) has "Save to assets library". The exporter writes into a holding folder; `fd/inbox.rs` hands finished files to `Shell::keep_in_library`, which adds them (`Library::keep_export`) and saves the project's .kassets.
+- 2026-11-30: every export's placement window (`fd/place.rs`) has "Save to assets library". The exporter writes into a holding folder; `fd/inbox.rs` hands finished files to `Shell::keep_in_library`, which adds them (`Shared::keep`) and saves the project's .kassets.

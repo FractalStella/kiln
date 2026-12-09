@@ -406,7 +406,8 @@ impl Shell {
             files,
             commit_outputs: commit,
             kit: {
-                let mut kit: Vec<&'static str> = self.scope().iter().filter_map(|&i| suite::module(self.tabs[i].id())).flat_map(|m| m.kit.iter().copied()).collect();
+                let mut kit: Vec<&'static str> =
+                    self.scope().iter().filter_map(|&i| suite::module(self.tabs[i].id())).flat_map(|m| m.kit.iter().copied()).collect();
                 kit.sort_unstable();
                 kit.dedup();
                 kit
@@ -462,10 +463,10 @@ impl Shell {
         let (mut on, mut later) = (false, false);
         let window = egui::Modal::new(egui::Id::unique("kiln_kit_ask")).show(ctx, |ui| {
             theme::window_heat(ui);
-            ui.set_width(420.0f32.min(ui.ctx().content_rect().width() - 60.0));
+            ui.set_width(theme::MODAL_W.min(ui.ctx().content_rect().width() - theme::GAP * 4.0));
             ui.heading(format!("Switch on the {name} plugin?"));
             ui.label(format!("{} needs it to play what it puts in your game.", who.join(", ")));
-            ui.add_space(10.0);
+            ui.add_space(theme::GAP);
             ui.horizontal(|ui| {
                 on = ui.add(crate::theme::main_button("Switch on")).clicked();
                 later = crate::theme::btn(ui, "Not now").clicked();
@@ -477,7 +478,9 @@ impl Shell {
             } else {
                 notify(
                     Level::Error,
-                    format!("Could not switch the {name} plugin on: the game's project file could not be changed. Check it is not read-only, then save again"),
+                    format!(
+                        "Could not switch the {name} plugin on: the game's project file could not be changed. Check it is not read-only, then save again"
+                    ),
                 );
             }
         }

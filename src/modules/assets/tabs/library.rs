@@ -1841,7 +1841,11 @@ impl Tab for Library {
                 .collect();
             cx.shared.add_texture(name, 64, 64, px);
         }
-        cx.shared.add_file("read me", "txt", b"This is the Assets example. The three textures are made by Kiln, free to use in anything.".to_vec());
+        cx.shared.add_file(
+            "read me",
+            "txt",
+            b"This is the Assets example. The three textures are made by Kiln, free to use in anything.".to_vec(),
+        );
         self.dirty = true;
         self.refresh(cx);
     }

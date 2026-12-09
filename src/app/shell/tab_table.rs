@@ -32,7 +32,13 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
         make: |g, rs| crate::modules::level::tabs::level::new(g, rs),
     },
-    TabDef { id: "paint", title: "Paint", needs: Some("paint"), blurb: "Paint layered pictures and textures with brushes", make: crate::modules::paint::tabs::paint::new },
+    TabDef {
+        id: "paint",
+        title: "Paint",
+        needs: Some("paint"),
+        blurb: "Paint layered pictures and textures with brushes",
+        make: crate::modules::paint::tabs::paint::new,
+    },
     TabDef {
         id: "generate",
         title: "Generate",

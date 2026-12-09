@@ -6,6 +6,9 @@ pub const ROW_H: f32 = 28.0;
 
 pub const LABEL_W: f32 = 150.0;
 
+/// Width of a small question window (one sentence and its buttons).
+pub const MODAL_W: f32 = 420.0;
+
 pub fn hit_rules(style: &mut egui::Style) {
     style.interaction.interact_radius = 8.0;
     style.interaction.resize_grab_radius_side = 8.0;

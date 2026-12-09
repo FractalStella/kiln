@@ -295,9 +295,10 @@ impl Shell {
                             tabs::set_current_tab(tab.id());
                             theme::set_accent(Some(tint));
                             crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
-                    tab.ui(ui, &mut cx)
-                })).is_err();
+                                crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
+                                tab.ui(ui, &mut cx)
+                            }))
+                            .is_err();
                             theme::set_accent(None);
                         }
                     }

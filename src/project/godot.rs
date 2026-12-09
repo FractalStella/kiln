@@ -48,7 +48,6 @@ pub fn enable_plugin(game: &Path, dir: &str) -> bool {
     crate::util::files::save_file(&file, lines.join("\n") + "\n").is_ok()
 }
 
-
 #[cfg(test)]
 #[path = "../../tests/unit/project/godot.rs"]
 mod tests;

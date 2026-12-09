@@ -18,7 +18,6 @@ pub enum Key {
     Prov(u32),
 }
 
-
 pub fn classify(ext: &str) -> Option<Kind> {
     match ext.to_ascii_lowercase().as_str() {
         e if crate::imgfmt::is_ext(e) => None,

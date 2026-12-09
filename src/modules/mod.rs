@@ -150,7 +150,7 @@ impl Shared {
     /// file. `replaces` updates that earlier item instead of adding a new one; a new
     /// file whose name is taken gets "_2", "_3"... Returns the item's id.
     pub fn keep(&mut self, name: &str, ext: &str, bytes: Vec<u8>, replaces: Option<u32>) -> u32 {
-        if matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga")
+        if crate::imgfmt::is_ext(ext)
             && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes)
         {
             if let Some(id) = replaces.filter(|id| self.texture(*id).is_some()) {
@@ -181,17 +181,22 @@ impl Shared {
         }
         let list: Vec<serde_json::Value> =
             self.files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect();
-        let mut out = vec![("shared/files.json".to_string(), serde_json::to_vec(&serde_json::json!({"files": list, "next": self.next_file})).unwrap_or_default())];
+        let mut out = vec![(
+            "shared/files.json".to_string(),
+            serde_json::to_vec(&serde_json::json!({"files": list, "next": self.next_file})).unwrap_or_default(),
+        )];
         out.extend(self.files.iter().map(|f| (format!("shared/file/{}", f.id), (*f.bytes).clone())));
         out
     }
-    /// Adds the files saved by `file_entries`. Projects saved before the files moved
+    /// Loads the files saved by `file_entries`. Projects saved before the files moved
     /// here kept them in the Library tab's entries (`library/library.json`,
-    /// `library/file/<id>`), so those are read too. A file whose id is already here
-    /// is left as it is, like textures.
+    /// `library/file/<id>`), so those are read too. A saved list replaces the current
+    /// one, as the Library's own list did before the move (only documents that hold
+    /// the Library have one); entries without a list leave the files alone.
     pub fn load_file_entries(&mut self, all: &HashMap<String, Vec<u8>>) {
-        let Some((key, dir)) =
-            [("shared/files.json", "shared/file"), ("library/library.json", "library/file")].into_iter().find(|(k, _)| all.contains_key(*k))
+        let Some((key, dir)) = [("shared/files.json", "shared/file"), ("library/library.json", "library/file")]
+            .into_iter()
+            .find(|(k, _)| all.contains_key(*k))
         else {
             return;
         };
@@ -199,11 +204,10 @@ impl Shared {
             crate::project::note_damage(key);
             return;
         };
+        self.files.clear();
+        self.next_file = 0;
         for f in v["files"].as_array().into_iter().flatten() {
             let id = f["id"].as_u64().unwrap_or(0) as u32;
-            if self.files.iter().any(|x| x.id == id) {
-                continue;
-            }
             match all.get(&format!("{dir}/{id}")) {
                 Some(b) => self.files.push(SharedFile {
                     id,
@@ -641,6 +645,8 @@ pub trait Tab {
     }
     /// OLD, to merge into `example` at the tab's rework: sample content for the tab.
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
+    /// Going away (docs/refactor.md): true only for the shell's stand-in for a tab
+    /// that is not built yet. Real tabs keep the default.
     fn placeholder(&self) -> bool {
         false
     }
