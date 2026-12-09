@@ -40,10 +40,6 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnPuzzle is a match-three board. Boards are in res://kiln/puzzles.json.",
             "var puzzle := _plugin(\"KilnPuzzle\")\npuzzle.reload()\nvar result: String = await puzzle.run(\"gems\")\n_say(\"Result: \" + result)",
         ),
-        "i18n" => (
-            "KilnI18n translates text. Language tables live in res://kiln/i18n.",
-            "var lang := _plugin(\"KilnI18n\")\nlang.load_all()\n_say(\"Languages: \" + str(lang.available()) + \". 'Start' reads: \" + lang.t(\"Start\") + \". 3 apples: \" + lang.tn(\"apple\", \"apples\", 3))",
-        ),
         "gacha" => (
             "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.json.",
             "var shop := _plugin(\"KilnGacha\")\nshop.load_data()\nshop.add_currency(\"gems\", 100)\n_say(\"You now have \" + str(shop.balance(\"gems\")) + \" gems. Open banners: \" + str(shop.open_banners()))",

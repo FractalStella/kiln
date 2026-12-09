@@ -6,7 +6,7 @@ extends CanvasLayer
 #   res://kiln_mods/<id>/mod.json      {"id": "winter", "name": "Winter pack", "version": "1.0", "author": "...",
 #                                       "requires": ["base"], "order": 10, "script": "res://kiln_mods/winter/mod.gd"}
 #   res://kiln_mods/<id>/items.json, battle.json, quests.json, relations.json, music.json, moments.json, cast.json
-#   res://kiln_mods/<id>/i18n/<lang>.json
+#   res://kiln_mods/<id>/i18n/<lang>.json  {"original line": "translated line"}, added to Godot's translations
 # Data from a mod is merged on top of the game's own (same id replaces). Files in the pack that use the game's own paths
 # (res://events/..., res://scenes/...) replace those files. An optional script is instanced and gets `mod_ready(mods)`.
 # New mods start enabled; the ones a player switches off are kept in the KilnSave setting mods_disabled.
@@ -302,6 +302,24 @@ func extra(kind: String) -> Array:
 
 
 ## The language tables mods add.
+var _translations: Array[Translation] = []
+
+
+## Adds the active mods' language tables to Godot's translations (replacing the ones added before).
+func install_translations() -> void:
+	for old in _translations:
+		TranslationServer.remove_translation(old)
+	_translations.clear()
+	var tables := i18n_tables()
+	for lang in tables:
+		var t := Translation.new()
+		t.locale = str(lang)
+		for original in tables[lang]:
+			t.add_message(str(original), str(tables[lang][original]))
+		TranslationServer.add_translation(t)
+		_translations.append(t)
+
+
 func i18n_tables() -> Dictionary:
 	var out := {}
 	for id in active:
@@ -321,12 +339,11 @@ func i18n_tables() -> Dictionary:
 
 ## Asks the plugins to re-read their data so they see the mods.
 func reload_kits() -> void:
-	for kit_name in ["KilnItems", "KilnBattle", "KilnQuests", "KilnRelations", "KilnI18n"]:
+	for kit_name in ["KilnItems", "KilnBattle", "KilnQuests", "KilnRelations"]:
 		var node := get_node_or_null("/root/" + kit_name)
 		if node != null and node.has_method("reload"):
 			node.reload()
-		elif node != null and kit_name == "KilnI18n":
-			node.load_all()
+	install_translations()
 	var hub := get_node_or_null("/root/KilnHub")
 	if hub != null:
 		hub.load_all()

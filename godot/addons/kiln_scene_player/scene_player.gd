@@ -117,8 +117,8 @@ func voice_path(line: String) -> String:
 	if not (line == "" or line.begins_with("res://") or line.begins_with("user://")):
 		var folder := str(def.get("voice_dir", ""))
 		path = line if folder == "" else folder.path_join(line)
-	var i18n := get_node_or_null("/root/KilnI18n")
-	return i18n.voice_path(path) if i18n != null else path
+	# Voices per language come from Godot's translation remaps (Project Settings > Localization > Remaps).
+	return path
 
 
 ## Plays a voice line and moves the mouth.

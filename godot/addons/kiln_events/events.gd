@@ -198,7 +198,6 @@ func _exec(cmds: Array) -> int:
 					var who := str(c.get("who", ""))
 					if hub != null and who != "" and not hub.character(who).is_empty():
 						who = str(hub.character(who).get("name", who))
-					var i18n := get_node_or_null("/root/KilnI18n")
 					var vn := _vn()
 					if vn != null:
 						vn.speaker = str(c.get("who", ""))
@@ -206,7 +205,7 @@ func _exec(cmds: Array) -> int:
 						if v != "":
 							opts["voice"] = v
 					var body := str(c.get("text", ""))
-					var shown: String = i18n.t(body) if i18n != null else body
+					var shown: String = tr(body)
 					var speaker_id := str(c.get("who", ""))
 					if hub != null and speaker_id != "":
 						var entry: Dictionary = hub.character(speaker_id)
@@ -229,8 +228,7 @@ func _exec(cmds: Array) -> int:
 				for o in options:
 					if check(o.get("cond")):
 						var ot := str(o.get("text", ""))
-						var i18n2 := get_node_or_null("/root/KilnI18n")
-						var label: String = i18n2.t(ot) if i18n2 != null else ot
+						var label: String = tr(ot)
 						labels.append(label)
 						sources.append(ot)
 						shown.append(o)
@@ -657,8 +655,7 @@ func _note_story(file: String, graph_id: String, node_id: String) -> void:
 
 
 func _shown(text: String) -> String:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	return i18n.t(text) if i18n != null else text
+	return tr(text)
 
 
 func _dialogue(c: Dictionary) -> void:

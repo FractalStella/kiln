@@ -43,8 +43,6 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
                 | "time"
                 | "relations"
                 | "achievements"
-                | "text"
-                | "i18n"
                 | "gacha"
                 | "graphics"
                 | "report"

@@ -12,7 +12,6 @@ KilnEvents="*res://addons/kiln_events/events.gd"
 KilnMaps="*res://addons/kiln_maps/maps.gd"
 KilnHub="*res://addons/kiln_hub/hub.gd"
 KilnVN="*res://addons/kiln_vn/vn.gd"
-KilnI18n="*res://addons/kiln_i18n/i18n.gd"
 KilnItems="*res://addons/kiln_items/items.gd"
 KilnBattle="*res://addons/kiln_battle/battle.gd"
 KilnTime="*res://addons/kiln_time/time.gd"
@@ -24,3 +23,7 @@ KilnRelations="*res://addons/kiln_relations/relations.gd"
 KilnGacha="*res://addons/kiln_gacha/gacha.gd"
 KilnPuzzle="*res://addons/kiln_puzzle/puzzle.gd"
 KilnAchievements="*res://addons/kiln_achievements/achievements.gd"
+
+[internationalization]
+
+locale/translations=PackedStringArray("res://kiln/i18n/es.po")

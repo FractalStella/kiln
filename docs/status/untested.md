@@ -14,7 +14,6 @@ Every package below is only written or reviewed, never played in a running game 
 - `kiln_gacha` (Gacha)
 - `kiln_graphics` (Graphics quality)
 - `kiln_hub` (Cast, moments and ledger)
-- `kiln_i18n` (Localisation)
 - `kiln_items` (Items and shops)
 - `kiln_jiggle` (Secondary motion)
 - `kiln_maps` (Maps and collisions)
@@ -118,4 +117,5 @@ Every package below is only written or reviewed, never played in a running game 
 - KilnNarration review, first step (2026-12-09, branch addons): not run, not parse-checked (no engine in the cloud). NVL lines advance on click and Enter; Skip (button or held Ctrl / the game's kiln_skip action) stops at unread lines unless skip_unseen is on; read state keyed by a line id (`opts.id`, given by KilnEvents' say and dialogue commands), so old read marks are lost once; auto mode waits while KilnVN.voice_playing(); mouse wheel up opens the log; settings get auto wait and main volume; save/load screen shows slot pictures, asks before overwriting (second press) and deletes (two presses); fixed labels go through KilnI18n.t (Kiln's translation tables do not list them yet). Check in a real game window: held Ctrl in a game that uses Ctrl for something else; the settings panel rebuilding after a language switch.
 - Narration package (2026-12-09, branch addons): renamed from ui (folder, autoload KilnNarration, ids in every requires), save made optional, looks moved from kiln/ui_skins.json to res://kiln/narration_looks.tres (KilnNarrationLooks / KilnNarrationSkin; old JSON looks are not read), player setting renamed text_box_look. Forge's Text boxes editor reads/writes the .tres (round-trip unit test not run). Not checked: the .tres opening in Godot's inspector, Forge's editor on a real project.
 - One text box for Story (2026-12-09, branch addons): kiln_dialogue's example box removed; KilnDialogueBox (kiln_dialogue_box.gd) plays a .kdlg through KilnNarration, making its own when the autoload is missing; KilnEvents' dialogue command uses it; Story's export writes kiln_narration too and its sample scene is a KilnDialogueBox. Not checked: a Story export played in Godot, choices and variables shared with KilnSave, the godot_export check (tests/godot_export/check.gd).
+- Godot translations instead of KilnI18n (2026-12-09, branch addons): compiled only; nothing run. Check in Godot: Forge's saved kiln/i18n/<lang>.po imports and translates (tr), untranslated (empty msgstr) lines show the original, plural entries with tr_n, the project.godot translations and remaps lists Forge writes (voices per language, the main-font remap), the settings screen's language list and switch, and that exports include the .po files (they were editor-only before).
 

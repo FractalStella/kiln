@@ -70,16 +70,13 @@ func _ready() -> void:
 	var pl := get_tree().get_first_node_in_group("kiln_player") as Node2D
 	ok("map change places player", pl != null and pl.global_position.distance_to(Vector2(100, 50)) < 0.5)
 	ok("current scene changed", get_tree().current_scene != null and get_tree().current_scene.name == "MapB")
-	# --- i18n
-	var I = get_node("/root/KilnI18n")
-	ok("voice stays the same in the default language", I.voice_path("res://voice/hi.ogg") == "res://voice/hi.ogg")
-	ok("i18n key matches sha256", I.key_of("hello") == "t_2cf24dba5fb0")
-	ok("i18n default passthrough", I.t("Hello there") == "Hello there")
-	I.set_language("es")
-	ok("i18n translates", I.t("Hello there") == "Hola" and I.t("Yes") == "Sí" and I.t("Unknown line") == "Unknown line")
+	# --- translations (Godot's own, from kiln/i18n/es.po)
+	TranslationServer.set_locale("es")
+	ok("godot translations translate", tr("Hello there") == "Hola" and tr("Yes") == "Sí" and tr("Unknown line") == "Unknown line")
 	await E.run([{"c": "text", "who": "", "text": "Hello there"}], "i18")
-	ok("events text uses i18n", U.backlog[-1]["text"] == "Hola")
-	I.set_language("en")
+	ok("events text is translated", U.backlog[-1]["text"] == "Hola")
+	S.set_setting("language", "en", false)
+	ok("the language setting switches godot's language", TranslationServer.get_locale() == "en")
 	# --- vn
 	var V = get_node("/root/KilnVN")
 	await E.run([{"c": "bg", "path": "res://none.png"}, {"c": "show", "who": "mira", "face": "happy", "pos": "left"}, {"c": "show", "who": "brom", "pos": "right"}, {"c": "move", "who": "brom", "pos": "center"}, {"c": "expression", "who": "mira", "face": "sad"}], "vn1")
@@ -308,28 +305,6 @@ func _ready() -> void:
 	del.pressed.emit()
 	ok("slot screen deletes a slot", not S.has_slot(2))
 	sp3.queue_free()
-	# --- R16: i18n depth
-	var LX = get_node("/root/KilnI18n")
-	ok("plural rules en/fr/ja", LX.plural_category("en", 1) == "one" and LX.plural_category("en", 2) == "other" and LX.plural_category("fr", 0) == "one" and LX.plural_category("ja", 5) == "other")
-	ok("plural rules ru/pl/ar", LX.plural_category("ru", 1) == "one" and LX.plural_category("ru", 3) == "few" and LX.plural_category("ru", 5) == "many" and LX.plural_category("ru", 11) == "many" and LX.plural_category("ru", 21) == "one" and LX.plural_category("pl", 22) == "few" and LX.plural_category("ar", 0) == "zero" and LX.plural_category("ar", 7) == "few")
-	LX.language = "en"
-	ok("tn picks singular/plural in the original", LX.tn("%d coin", "%d coins", 1) == "1 coin" and LX.tn("%d coin", "%d coins", 3) == "3 coins")
-	LX.tables["ru"] = {LX.key_of("%d coin") + "#one": "%d монета", LX.key_of("%d coin") + "#few": "%d монеты", LX.key_of("%d coin") + "#many": "%d монет"}
-	LX.language = "ru"
-	ok("tn uses per-category translations", LX.tn("%d coin", "%d coins", 1) == "1 монета" and LX.tn("%d coin", "%d coins", 3) == "3 монеты" and LX.tn("%d coin", "%d coins", 5) == "5 монет")
-	LX.enable_pseudo = true
-	ok("pseudo language is offered", LX.available().has("pseudo"))
-	LX.language = "pseudo"
-	var ps: String = LX.t("Hello [b]you[/b]")
-	ok("pseudo stretches, accents and keeps tags", ps.begins_with("[Hé") and ps.contains("[b]") and ps.contains("[/b]") and ps.length() > "Hello [b]you[/b]".length())
-	ok("rtl languages are detected", LX.is_rtl("ar") and LX.is_rtl("he-IL") and not LX.is_rtl("en"))
-	var probe := Control.new()
-	add_child(probe)
-	LX.set_language("ar")
-	ok("rtl sets the window direction", probe.is_layout_rtl())
-	LX.set_language("en")
-	ok("ltr restores the direction", not probe.is_layout_rtl())
-	LX.enable_pseudo = false
 	# --- R16: NVL, choice timer, video background
 	U.test_mode = false
 	U.set_nvl(true)
@@ -793,7 +768,7 @@ func _ready() -> void:
 		"kiln_mods/winter/mod.json": JSON.stringify({"id": "winter", "name": "Winter pack", "version": "1.2", "author": "Ana", "order": 20, "script": "res://kiln_mods/winter/mod.gd"}),
 		"kiln_mods/winter/items.json": JSON.stringify([{"id": "ice", "name": "Ice charm", "price": 9}, {"id": "potion", "name": "Frost potion", "price": 10}]),
 		"kiln_mods/winter/quests.json": JSON.stringify({"snow": {"title": "Snow day", "steps": [{"id": "a", "text": "Go out"}]}}),
-		"kiln_mods/winter/i18n/es.json": JSON.stringify({"t_xxxxxxxxxxxx": "nieve"}),
+		"kiln_mods/winter/i18n/es.json": JSON.stringify({"Snow": "nieve"}),
 		"kiln_mods/winter/music.json": JSON.stringify([{"id": "snow_song", "title": "Snow", "unlock": "always"}]),
 		"kiln_mods/winter/mod.gd": "extends Node\nfunc mod_ready(m: Node) -> void:\n\tm.set_meta(\"winter_ready\", true)\n",
 	})
@@ -811,7 +786,9 @@ func _ready() -> void:
 	var quests2 = get_node("/root/KilnQuests")
 	ok("mod quests merge too", quests2.quests.has("snow") and quests2.quests.has("cat"))
 	ok("mod music joins the music room list", H.tracks.has("snow_song") and H.is_track_unlocked("snow_song"))
-	ok("mod language tables add lines", get_node("/root/KilnI18n").tables["es"].get("t_xxxxxxxxxxxx", "") == "nieve" and get_node("/root/KilnI18n").tables["es"].has("t_e8ea7a8d1e93"))
+	TranslationServer.set_locale("es")
+	ok("mod language tables add lines", tr("Snow") == "nieve" and tr("Hello there") == "Hola")
+	TranslationServer.set_locale("en")
 	MD.set_enabled("winter", false)
 	MD.load_all()
 	ok("disabled mods do not load", MD.active.is_empty() and not get_node("/root/KilnItems").items.has("ice") and get_node("/root/KilnItems").item_name("potion") == "Potion")

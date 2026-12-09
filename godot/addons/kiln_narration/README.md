@@ -7,7 +7,7 @@ Copy this folder to `res://addons/kiln_narration/` (Kiln's exports and Forge's P
 
 Optional packages it uses when they are there:
 - **Saves and settings** (`KilnSave`): player settings (text speed, auto wait, volumes, skip unread text, autosave, look), which lines were read (Skip stops at unread lines), and the save/load screen. Without it the defaults are used, every line counts as unread and the slot buttons are off.
-- **Localisation** (`KilnI18n`): translates the screens' fixed labels and follows a language switch.
+- Translations are Godot's own (`tr()`, the `.po` files Kiln's Forge writes in `res://kiln/i18n/`): the screens' fixed labels follow a language switch, and the settings screen lists the loaded languages.
 - **Visual novel** (`KilnVN`): Auto waits for the voice line; the backlog replays voices.
 
 ## Use

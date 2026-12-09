@@ -84,15 +84,12 @@ func level(id: String) -> String:
 
 ## The level name, translated.
 func level_label(id: String) -> String:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	return i18n.t(level(id)) if i18n != null else level(id)
+	return tr(level(id))
 
 
 ## The character's display name, translated.
 func person_name(id: String) -> String:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	var raw := str(people.get(id, {}).get("name", id))
-	return i18n.t(raw) if i18n != null else raw
+	return tr(str(people.get(id, {}).get("name", id)))
 
 
 ## Points needed for the next level, or -1 at the top.

@@ -1,0 +1,10 @@
+msgid ""
+msgstr ""
+"Language: es\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Hello there"
+msgstr "Hola"
+
+msgid "Yes"
+msgstr "Sí"

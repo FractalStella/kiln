@@ -81,8 +81,7 @@ func percent_by_tag() -> Dictionary:
 
 
 func _tr(text: String) -> String:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	return i18n.t(text) if i18n != null else text
+	return tr(text)
 
 
 ## Earns an achievement by hand (for example from an event), shows a toast and emits achieved. False when it was already earned.

@@ -67,9 +67,6 @@ func _ready() -> void:
 
 
 func _connect_kits() -> void:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	if i18n != null:
-		i18n.language_changed.connect(func(_lang: String) -> void: relabel())
 	var events := get_node_or_null("/root/KilnEvents")
 	if events != null:
 		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
@@ -240,6 +237,11 @@ func _blip_to(visible_count: int) -> void:
 	blipped.emit(visible_count)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and _menu != null:
+		relabel()
+
+
 ## Re-translates the open text box after the language changed.
 func relabel() -> void:
 	for b in _menu.get_children():
@@ -408,10 +410,9 @@ func _setting(key: String, default_value: Variant) -> Variant:
 	return s.get_setting(key, default_value) if s != null else default_value
 
 
-## Translates a fixed label through KilnI18n when the game has it.
+## Translates a fixed label with Godot's translations (tr).
 func _t(text: String) -> String:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	return i18n.t(text) if i18n != null else text
+	return tr(text)
 
 
 func _voice_playing() -> bool:
@@ -783,17 +784,20 @@ func open_settings() -> void:
 			if save != null:
 				save.set_setting(key2, on))
 		box.add_child(cb)
-	var i18n := get_node_or_null("/root/KilnI18n")
-	if i18n != null:
+	var langs := Array(TranslationServer.get_loaded_locales())
+	if langs.size() > 1:
+		langs.sort()
 		var ob := OptionButton.new()
 		ob.name = "language"
-		var langs: Array = i18n.available()
 		for i in langs.size():
-			ob.add_item(str(langs[i]))
-			if str(langs[i]) == i18n.language:
+			ob.add_item(TranslationServer.get_locale_name(str(langs[i])))
+			if str(langs[i]) == TranslationServer.get_locale():
 				ob.select(i)
 		ob.item_selected.connect(func(i: int) -> void:
-			i18n.set_language(str(langs[i])))
+			if save != null:
+				save.set_setting("language", str(langs[i]))
+			else:
+				TranslationServer.set_locale(str(langs[i])))
 		box.add_child(ob)
 	if skins.size() > 1:
 		var looks := OptionButton.new()

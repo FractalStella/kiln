@@ -10,11 +10,15 @@ const DIR := "res://kiln"
 var cast := {}
 var moments := {}
 var tracks := {}
-var build := {"profile": "dev", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""}
+var build := {"profile": "dev", "exclude_tags": [], "censor": "none", "languages": [], "tier": ""}
 
 
 func _ready() -> void:
 	load_all()
+	# A build made for one language plays in it, whatever the player's system uses.
+	var langs: Array = build.get("languages", [])
+	if langs.size() == 1:
+		TranslationServer.set_locale(str(langs[0]))
 
 
 func _read(path: String) -> Variant:
@@ -68,10 +72,9 @@ func character(id: String) -> Dictionary:
 	return cast.get(id, {})
 
 
-## Translates a line through KilnI18n when it is installed, otherwise returns it unchanged.
+## Translates a line with Godot's translations (tr).
 func tr_text(text: String) -> String:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	return i18n.t(text) if i18n != null else text
+	return tr(text)
 
 
 ## The translated display name of a character.

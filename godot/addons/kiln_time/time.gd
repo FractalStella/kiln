@@ -230,8 +230,7 @@ func holiday(at_day: int = -1) -> String:
 
 
 func _t(text: String) -> String:
-	var i18n := get_node_or_null("/root/KilnI18n")
-	return i18n.t(text) if i18n != null else text
+	return tr(text)
 
 
 ## The weekday name, translated.

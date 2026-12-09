@@ -1393,9 +1393,7 @@ impl Engine {
                             if has("gacha") {
                                 tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds"));
                             }
-                            if has("i18n") {
-                                tabs.push((HTab::Text, "Translations", "Every line of text, per language"));
-                            }
+                            tabs.push((HTab::Text, "Translations", "Every line of text, per language (Godot .po files)"));
                             if has("achievements") {
                                 tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
                             }

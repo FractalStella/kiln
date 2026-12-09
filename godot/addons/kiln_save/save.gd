@@ -109,7 +109,7 @@ func _process(delta: float) -> void:
 
 
 func _default_settings() -> Dictionary:
-	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "en", "filters": [], "skip_unseen": false, "autosave": true}
+	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "", "filters": [], "skip_unseen": false, "autosave": true}
 
 
 ## Clears every switch, variable, item, flag and unlock: a new game.
@@ -420,8 +420,12 @@ func save_settings() -> void:
 		f.close()
 
 
-## Applies volume, fullscreen and other settings to the running game.
+## Applies volume, fullscreen, language and other settings to the running game.
 func apply_settings() -> void:
+	# The player's language goes to Godot's translations; "" keeps Godot's own choice (the system language).
+	var lang := str(settings.get("language", ""))
+	if lang != "" and TranslationServer.get_locale() != lang:
+		TranslationServer.set_locale(lang)
 	for pair in [["Master", "master"], ["Music", "music"], ["SFX", "sfx"], ["Voice", "voice"]]:
 		var idx := AudioServer.get_bus_index(pair[0])
 		if idx >= 0:
