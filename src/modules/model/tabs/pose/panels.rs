@@ -16,7 +16,7 @@ impl Pose {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
             let pt = ui.painter();
             if on {
-                pt.rect_filled(r, 5.0, theme::a_ember(40));
+                pt.rect_filled(r, 5.0, crate::theme::a(crate::theme::ACCENT, 40));
                 pt.rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 1.0, theme::ACCENT);
             } else if resp.hovered() {
                 pt.rect_filled(r, 5.0, theme::SURFACE);

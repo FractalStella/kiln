@@ -931,7 +931,11 @@ impl Tiles {
         for j in 0..4 {
             for i in 0..4 {
                 if template_inside(ts.template, tile, (i as f32 + 0.5) / 4.0, (j as f32 + 0.5) / 4.0) == Some(true) {
-                    p.rect_filled(Rect::from_min_size(r.min + vec2(i as f32 * q.x, j as f32 * q.y), q), 0.0, theme::a_ember(alpha));
+                    p.rect_filled(
+                        Rect::from_min_size(r.min + vec2(i as f32 * q.x, j as f32 * q.y), q),
+                        0.0,
+                        crate::theme::a(crate::theme::ACCENT, alpha),
+                    );
                 }
             }
         }
@@ -2032,7 +2036,7 @@ impl Tab for Tiles {
                     p.rect_stroke(
                         Rect::from_min_size(org + vec2(cell.0 as f32, cell.1 as f32) * t * z, vec2(t, t) * z),
                         0.0,
-                        Stroke::new(1.0, theme::a_ember(140)),
+                        Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 140)),
                         egui::StrokeKind::Inside,
                     );
                     p.rect_stroke(

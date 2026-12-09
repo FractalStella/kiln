@@ -140,7 +140,8 @@ fn parse_list(html: &str) -> anyhow::Result<Vec<Listed>> {
         .unwrap_or_default())
 }
 fn hue_col(h: f32) -> Color32 {
-    egui::ecolor::Hsva::new((h / 360.0).rem_euclid(1.0), 0.55, 0.85, 1.0).into()
+    // The groups run around the colour wheel, so a hue picks the group nearest to it.
+    crate::theme::GROUPS[((h / 360.0).rem_euclid(1.0) * 8.0).round() as usize % 8]
 }
 fn length(l: &Listed) -> i64 {
     if l.start > 0 && l.end > l.start { l.end - l.start } else { 0 }

@@ -60,7 +60,7 @@ pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
 pub fn chip(ui: &mut egui::Ui, text: &str) {
     let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), theme::ACCENT);
     let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
-    ui.painter().rect_filled(r, 3.0, theme::a_ember(40));
+    ui.painter().rect_filled(r, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
     ui.painter().galley(r.min + vec2(5.0, 3.0), g, theme::ACCENT);
 }
 

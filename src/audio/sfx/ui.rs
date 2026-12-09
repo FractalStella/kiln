@@ -5,7 +5,8 @@ use std::{path::PathBuf, sync::mpsc::Receiver};
 
 pub const LANE_H: f32 = 26.0;
 pub fn sound_color(id: u32) -> Color32 {
-    egui::ecolor::Hsva::new((id as f32 * 0.618_034 + 0.12).fract(), 0.55, 0.92, 1.0).into()
+    // The golden ratio spreads neighbouring ids over different groups.
+    crate::theme::GROUPS[((id as f32 * 0.618_034 + 0.12).fract() * 8.0) as usize % 8]
 }
 type FileRx = Receiver<Option<Vec<PathBuf>>>;
 fn pick_audio(ctx: &egui::Context) -> FileRx {

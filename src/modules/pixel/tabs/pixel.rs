@@ -706,7 +706,7 @@ impl Pixel {
                         let (r, resp) = ui.allocate_exact_size(vec2(CELL_W, 16.0), egui::Sense::click());
                         let on = f == self.frame;
                         if on {
-                            ui.painter().rect_filled(r, 3.0, theme::a_ember(40));
+                            ui.painter().rect_filled(r, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
                         }
                         ui.painter().text(
                             r.center(),
@@ -816,8 +816,8 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) 
     let p = ui.painter();
     let hot = resp.hovered();
     if selected {
-        p.rect_filled(rect, 6.0, theme::a_ember(30));
-        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::a_ember(110)), egui::StrokeKind::Inside);
+        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
+        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
     } else if hot {
         p.rect_filled(rect, 6.0, theme::SURFACE_RAISED);
     }

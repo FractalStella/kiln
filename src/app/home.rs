@@ -468,7 +468,10 @@ impl Home {
                         q.rect_stroke(
                             r,
                             9.0,
-                            Stroke::new(1.0, if resp.hovered() { theme::a_ember(150) } else { theme::a(theme::TEXT, 16) }),
+                            Stroke::new(
+                                1.0,
+                                if resp.hovered() { crate::theme::a(crate::theme::ACCENT, 150) } else { theme::a(theme::TEXT, 16) },
+                            ),
                             egui::StrokeKind::Inside,
                         );
                         let th = Rect::from_min_size(r.left_top() + vec2(8.0, 8.0), vec2(58.0f32.min(cw * 0.3), card_h - 16.0));
@@ -867,16 +870,7 @@ impl Home {
                                 q.image(tex.id(), th, Rect::from_min_max(pos2(0.0, 0.0), uv.to_pos2()), theme::NO_TINT);
                             }
                             None => {
-                                q.rect_filled(
-                                    th,
-                                    4.0,
-                                    Color32::from_rgba_unmultiplied(
-                                        hearth::glaze(m.id).r(),
-                                        hearth::glaze(m.id).g(),
-                                        hearth::glaze(m.id).b(),
-                                        22,
-                                    ),
-                                );
+                                q.rect_filled(th, 4.0, theme::a(hearth::glaze(m.id), 22));
                                 hearth::mark(q, m.id, th.center(), 0.7, hearth::glaze(m.id));
                             }
                         }
@@ -1267,7 +1261,7 @@ fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
     p.rect_stroke(
         r,
         8.0,
-        if hot || lit { Stroke::new(1.5, theme::a_ember(190)) } else { Stroke::new(1.0, theme::a(theme::TEXT, 14)) },
+        if hot || lit { Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 190)) } else { Stroke::new(1.0, theme::a(theme::TEXT, 14)) },
         egui::StrokeKind::Inside,
     );
 }
@@ -1383,7 +1377,12 @@ fn module_menu(
 fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
     p.rect_filled(r, 8.0, theme::a(theme::BACKGROUND, 210));
     p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 200)));
-    p.rect_stroke(r, 8.0, Stroke::new(1.0, if hot { theme::a_ember(170) } else { theme::BORDER }), egui::StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        8.0,
+        Stroke::new(1.0, if hot { crate::theme::a(crate::theme::ACCENT, 170) } else { theme::BORDER }),
+        egui::StrokeKind::Inside,
+    );
     let col = if hot { theme::ACCENT } else { theme::TEXT_SECONDARY };
     let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::medium()), col);
     let x = r.center().x - (g.size().x + 22.0) * 0.5;

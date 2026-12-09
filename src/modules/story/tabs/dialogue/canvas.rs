@@ -34,7 +34,23 @@ pub fn port_pos(n: &Node, i: usize) -> Pos2 {
 pub fn in_pos(n: &Node) -> Pos2 {
     pos2(n.x, n.y + HDR / 2.0)
 }
-use crate::ui::egui_util::rgb;
+
+/// One group colour per node kind (docs/design.md, Colours); Jump and Wait only pass the flow on, so they stay quiet.
+pub fn ty_colour(ty: Ty) -> Color32 {
+    use crate::theme::*;
+    match ty {
+        Ty::Start => GROUP_4,
+        Ty::Line => GROUP_2,
+        Ty::Choice => GROUP_6,
+        Ty::Condition => GROUP_7,
+        Ty::Set => GROUP_3,
+        Ty::Call => GROUP_5,
+        Ty::Jump | Ty::Wait => TEXT_MUTED,
+        Ty::Random => GROUP_8,
+        Ty::End => GROUP_1,
+        Ty::Comment => DECORATION,
+    }
+}
 
 fn glyph(t: Ty) -> &'static str {
     match t {
@@ -59,8 +75,8 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
         p.rect_filled(r, 6.0, crate::theme::SURFACE_RAISED);
     }
     let tile = Rect::from_min_size(r.min + vec2(5.0, 5.0), vec2(30.0, 30.0));
-    p.rect_filled(tile, 6.0, rgb(t.color()));
-    p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(crate::theme::text::ICON), crate::theme::TEXT);
+    p.rect_filled(tile, 6.0, ty_colour(t));
+    p.text(tile.center(), Align2::CENTER_CENTER, glyph(t), FontId::proportional(crate::theme::text::ICON), crate::theme::BACKGROUND);
     crate::theme::text_fit(
         p,
         pos2(tile.right() + 10.0, r.top() + 12.0),
@@ -859,7 +875,7 @@ impl DialogueTab {
                     let child = &g.nodes[ti];
                     let top = w2s(pos2(child.x + 22.0, child.y - DOCK_GAP));
                     let bottom = w2s(pos2(child.x + 22.0, child.y));
-                    painter.line_segment([top, bottom], Stroke::new(4.0 * z.max(0.6), rgb(child.ty.color())));
+                    painter.line_segment([top, bottom], Stroke::new(4.0 * z.max(0.6), ty_colour(child.ty)));
                     continue;
                 }
                 let curves = Self::wire_curves(n, k, &g.nodes[ti], origin, z);
@@ -1038,7 +1054,7 @@ impl DialogueTab {
         let mut drag = Vec2::ZERO;
         let mut child: Option<Ty> = None;
         let mut detach = false;
-        let colour = rgb(n.ty.color());
+        let colour = ty_colour(n.ty);
         egui::Area::new(egui::Id::unique("story_node_card")).order(egui::Order::Middle).fixed_pos(corner).constrain_to(view).show(
             &ctx,
             |ui| {
@@ -1231,7 +1247,7 @@ use crate::ui::egui_util::seg_dist as dist_seg;
 
 #[allow(clippy::too_many_arguments)]
 fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, d: &Dialogue, n: &Node, r: Rect, z: f32, sel: bool) {
-    let col = rgb(n.ty.color());
+    let col = ty_colour(n.ty);
     let comment = n.ty == Ty::Comment;
     painter.rect_filled(r.translate(vec2(4.0, 4.0) * z), 0.0, crate::theme::BACKGROUND);
     painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { crate::theme::SURFACE_RAISED });

@@ -78,19 +78,20 @@ pub(super) fn icon_color(icon: &str) -> Option<Color32> {
         "AudioStreamPlayer" => crate::theme::GROUP_4,
         "GDScript" => crate::theme::GROUP_5,
         "Shader" | "Theme" => crate::theme::GROUP_8,
-        "Font" | "Key" => crate::theme::GROUP_2,
-        "Control" => crate::theme::GROUP_6,
-        "Animation" | "Skeleton3D" => crate::theme::GROUP_3,
+        "Font" | "Key" => crate::theme::GROUP_3,
+        "Control" => crate::theme::GROUP_7,
+        "Animation" | "Skeleton3D" => crate::theme::GROUP_4,
         "TileMapLayer" => crate::theme::GROUP_2,
         "CharacterBody2D" => crate::theme::GROUP_1,
-        "GPUParticles2D" => crate::theme::GROUP_2,
+        "GPUParticles2D" => crate::theme::GROUP_8,
         "Environment" => crate::theme::GROUP_5,
-        "Tools" => crate::theme::TEXT_SECONDARY,
+        "Tools" => crate::theme::TEXT_MUTED,
         _ => return None,
     })
 }
 
-pub(super) const FOLDER_DEFAULT: Color32 = crate::theme::GROUP_6;
+// A plain folder: neutral, so coloured folders stand out.
+pub(super) const FOLDER_DEFAULT: Color32 = crate::theme::TEXT_SECONDARY;
 
 pub(super) fn palette_color(name: &str) -> Option<Color32> {
     FOLDER_PALETTE.iter().find(|p| p.0 == name).map(|p| Color32::from_rgb(p.1[0], p.1[1], p.1[2]))

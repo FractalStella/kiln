@@ -1732,7 +1732,7 @@ impl FontTab {
                     theme::card().corner_radius(10.0).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
                         ui.set_width(cw - 32.0); if wide { ui.set_min_height(card_h - 32.0); }
                         ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, theme::a_ember(40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::ACCENT));
+                            let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, crate::theme::a(crate::theme::ACCENT, 40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::ACCENT));
                             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::ACCENT);
                             ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT));
                         });

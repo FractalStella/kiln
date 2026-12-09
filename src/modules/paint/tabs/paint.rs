@@ -258,8 +258,8 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
     let p = ui.painter();
     let hot = resp.hovered();
     if selected {
-        p.rect_filled(rect, 6.0, crate::theme::a_ember(30));
-        p.rect_stroke(rect, 6.0, EStroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside);
+        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
+        p.rect_stroke(rect, 6.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
     } else if hot {
         p.rect_filled(rect, 6.0, crate::theme::SURFACE_RAISED);
     }
@@ -1245,7 +1245,7 @@ impl Paint {
                     p.rect_stroke(
                         r,
                         8.0,
-                        EStroke::new(1.0, if k == 0 { crate::theme::a_ember(140) } else { crate::theme::BORDER }),
+                        EStroke::new(1.0, if k == 0 { crate::theme::a(crate::theme::ACCENT, 140) } else { crate::theme::BORDER }),
                         egui::StrokeKind::Inside,
                     );
                     crate::theme::glyph(
@@ -1281,7 +1281,7 @@ impl Paint {
                         },
                     );
                     if sel {
-                        p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a_ember(150)), egui::StrokeKind::Inside);
+                        p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 150)), egui::StrokeKind::Inside);
                     }
                     let tr = ERect::from_min_size(r.min + vec2(7.0, 7.0), vec2(72.0, 64.0));
                     p.rect_filled(tr, 4.0, crate::theme::SURFACE_SUNKEN);

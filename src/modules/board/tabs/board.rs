@@ -128,13 +128,13 @@ struct Legacy {
     next_img: u32,
 }
 
-const KINDS: [(&str, [u8; 3]); 6] = [
-    ("Task", [92, 160, 232]),
-    ("Bug", [232, 92, 80]),
-    ("Story", [130, 196, 100]),
-    ("Epic", [168, 120, 220]),
-    ("Idea", [236, 186, 72]),
-    ("Chore", [150, 140, 132]),
+const KINDS: [(&str, Color32); 6] = [
+    ("Task", crate::theme::GROUP_6),
+    ("Bug", crate::theme::GROUP_1),
+    ("Story", crate::theme::GROUP_4),
+    ("Epic", crate::theme::GROUP_7),
+    ("Idea", crate::theme::GROUP_2),
+    ("Chore", crate::theme::TEXT_MUTED),
 ];
 const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Urgent"];
 const STATES: [&str; 5] = ["Backlog", "To do", "In progress", "Done", "Cancelled"];
@@ -464,7 +464,7 @@ fn set_lane(c: &mut Card, g: u8, v: &str) {
 
 fn paint_kind(p: &egui::Painter, r: Rect, kind: u8) {
     let k = (kind as usize).min(KINDS.len() - 1);
-    let col = rgb(KINDS[k].1);
+    let col = KINDS[k].1;
     p.rect_filled(r.shrink(0.5), 3.5, col);
     let c = r.center();
     let w = Stroke::new(1.5, crate::theme::TEXT);

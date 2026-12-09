@@ -1692,8 +1692,8 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
     let en = ui.is_enabled();
     let hot = resp.hovered() && en;
     if on {
-        p.rect_filled(rect, 6.0, crate::theme::a_ember(30));
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside);
+        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
     } else if resp.is_pointer_button_down_on() && en {
         p.rect_filled(rect, 6.0, crate::theme::BORDER);
     } else if hot {

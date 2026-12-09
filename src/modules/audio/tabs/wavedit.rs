@@ -923,7 +923,7 @@ impl WaveEdit {
             p.rect_filled(
                 Rect::from_min_max(pos2(x_of(a).max(rect.left()), body.top()), pos2(x_of(b).min(rect.right()), body.bottom())),
                 0.0,
-                theme::a_ember(45),
+                crate::theme::a(crate::theme::ACCENT, 45),
             );
         }
         let mid = body.center().y;

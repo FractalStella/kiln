@@ -1,9 +1,5 @@
 use super::*;
 
-pub fn a_ember(al: u8) -> Color32 {
-    a(ACCENT, al)
-}
-
 pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, shortcut: &str, desc: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), selected, title));

@@ -5,8 +5,8 @@ pub fn is_image(p: &std::path::Path) -> bool {
 }
 
 pub fn bone_color(id: u32) -> Color32 {
-    let h = (id as f32 * 0.618_034 + 0.47).fract();
-    egui::ecolor::Hsva::new(h, 0.62, 0.96, 1.0).into()
+    // The golden ratio spreads neighbouring bones over different groups.
+    crate::theme::GROUPS[((id as f32 * 0.618_034 + 0.47).fract() * 8.0) as usize % 8]
 }
 
 impl Rig2d {

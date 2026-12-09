@@ -502,7 +502,7 @@ impl Engine {
                 crate::theme::GROUP_8,
             ),
             ("FPS", "Frames drawn each second.", "", prof.series(|s| s.fps), crate::theme::GROUP_4),
-            ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), crate::theme::GROUP_2),
+            ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), crate::theme::GROUP_7),
             (
                 "Video memory",
                 "Memory used on the graphics card by pictures, models and shaders.",
@@ -515,7 +515,7 @@ impl Engine {
                 "Nodes that exist but are not in the scene tree. Anything above zero that keeps growing is a leak: free them with queue_free().",
                 "",
                 prof.series(|s| s.orphans),
-                crate::theme::GROUP_1,
+                crate::theme::DANGER,
             ),
         ];
         for row in series.chunks(cols) {

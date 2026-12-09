@@ -1250,9 +1250,8 @@ impl DialogueTab {
         let mut structural = false;
         let n = &mut self.d.graphs[gi].nodes[ni];
         let ty = n.ty;
-        let c = ty.color();
         ui.horizontal_wrapped(|ui| {
-            crate::forge_ui::chip_color(ui, ty.label(), Color32::from_rgb(c[0], c[1], c[2]));
+            crate::forge_ui::chip_color(ui, ty.label(), canvas::ty_colour(ty));
             ui.label(RichText::new(ty.desc()).size(crate::theme::text::BODY).color(DIM));
         });
         match ty {

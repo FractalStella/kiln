@@ -327,7 +327,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
 fn member_detail(ui: &mut egui::Ui, owner: &docs::ClassDoc, m: &docs::Member, nav: &mut Option<Target>) {
     use crate::forge_ui::{self as f, Tone};
     ui.add_space(8.0);
-    egui::Frame::NONE.fill(theme::SURFACE).corner_radius(10).stroke(egui::Stroke::new(1.0, theme::a_ember(70))).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+    egui::Frame::NONE.fill(theme::SURFACE).corner_radius(10).stroke(egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 70))).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             f::chip(ui, match m.kind { Kind::Method => "method", Kind::Property => "property", Kind::Signal => "signal", Kind::Constant => "constant", Kind::Constructor => "constructor", Kind::Operator => "operator" }, Tone::Teal);

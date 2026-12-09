@@ -81,8 +81,16 @@ struct Doc {
 }
 
 const STATUS: [&str; 7] = ["Interested", "Joined", "Working", "Submitted", "Rating", "Finished", "Dropped"];
-const STATUS_COL: [[u8; 3]; 7] =
-    [[150, 140, 132], [92, 160, 232], [232, 180, 80], [130, 196, 100], [168, 120, 220], [110, 160, 140], [110, 96, 90]];
+// Interested, Joined, Working, Submitted, Rating, Finished, Dropped.
+const STATUS_COL: [Color32; 7] = [
+    crate::theme::TEXT_MUTED,
+    crate::theme::GROUP_6,
+    crate::theme::GROUP_2,
+    crate::theme::GROUP_4,
+    crate::theme::GROUP_7,
+    crate::theme::GROUP_5,
+    crate::theme::BORDER,
+];
 const PRIORITY: [&str; 5] = ["None", "Low", "Medium", "High", "Top"];
 const NSFW: [&str; 4] = ["Unknown", "Allowed", "Allowed if tagged", "Not allowed"];
 const CHECKS: [&str; 8] = [
@@ -280,9 +288,7 @@ fn past(j: &Jam, t: i64) -> bool {
     last > 0 && t >= last || j.status >= 5
 }
 fn hue(id: u32) -> Color32 {
-    const C: [[u8; 3]; 8] =
-        [[232, 132, 72], [92, 160, 232], [130, 196, 100], [214, 96, 150], [236, 186, 72], [72, 170, 180], [168, 120, 220], [220, 100, 80]];
-    rgb(C[(id as usize).wrapping_sub(1) % C.len()])
+    crate::theme::GROUPS[(id as usize).wrapping_sub(1) % crate::theme::GROUPS.len()]
 }
 fn elide(ui: &egui::Ui, t: &str, font: &egui::FontId, w: f32) -> String {
     let fits = |s: &str| ui.painter().layout_no_wrap(s.to_string(), font.clone(), crate::theme::TEXT).size().x <= w;
@@ -311,7 +317,6 @@ fn pill(ui: &mut egui::Ui, text: &str, c: Color32, tip: &str) {
     let tip = if t != text { format!("{text}\n{tip}") } else { tip.to_string() };
     resp.on_hover_text(tip);
 }
-use crate::ui::egui_util::rgb;
 fn focus(jams: &[Jam], t: i64) -> Option<&Jam> {
     jams.iter().filter(|j| running(j, t) && j.submitted == 0 && j.status < 3).max_by_key(|j| (j.priority, -j.end))
 }
@@ -1067,7 +1072,7 @@ impl Jams {
                             crate::theme::TEXT,
                         );
                         let rr = Rect::from_min_size(br.min + vec2(8.0, 8.0), g.size() + vec2(12.0, 6.0));
-                        p.rect_filled(rr, 5.0, rgb(STATUS_COL[j.status as usize % 7]));
+                        p.rect_filled(rr, 5.0, STATUS_COL[j.status as usize % 7]);
                         p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
                         if j.priority >= 3 {
                             let g = p.layout_no_wrap(
