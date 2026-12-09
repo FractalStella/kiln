@@ -589,7 +589,7 @@ fn icon_grid(ui: &mut egui::Ui, cur: &mut String, allow_none: bool) -> bool {
             if ui
                 .add_sized(
                     [26.0, 26.0],
-                    egui::Button::new(egui::RichText::new(*i).size(crate::theme::text::HEADING))
+                    egui::Button::new(egui::RichText::new(*i).size(crate::theme::text::ICON))
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .selected(cur == i)
                         .min_size(vec2(26.0, 26.0)),
@@ -3048,7 +3048,7 @@ impl Board {
                 ui.end_row();
                 ui.label("Icon");
                 ui.menu_button(
-                    egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(crate::theme::text::HEADING),
+                    egui::RichText::new(if bd.icon.is_empty() { "None" } else { bd.icon.as_str() }).size(crate::theme::text::ICON),
                     |ui| {
                         icon_grid(ui, &mut bd.icon, true);
                     },

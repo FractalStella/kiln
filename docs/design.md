@@ -20,9 +20,10 @@
   - Small, 11: secondary details (shortcut keys, hints, metadata).
   - Body, 13: most text (buttons, labels, lists).
   - Heading, 16: headings inside panels and cards, and the question on a start screen.
-  - Title, 22: screen and section titles.
+  - Icon, 16: symbols drawn as text that act as icons (+, −, ▶).
+  - Title, 22: screen titles and full-page section titles.
   - Display, 28: large headings, rare (the home page).
-  In code: `theme::text::SMALL`, `BODY`, `HEADING`, `TITLE`, `DISPLAY`, never a written number; symbols drawn as text (+, −, ▶) use `theme::text::ICON`.
+  In code: `theme::text::SMALL`, `BODY`, `HEADING`, `TITLE`, `DISPLAY`, `ICON`, never a written number.
   Labels in sentence case; no small spaced-out capital letters for section titles.
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - One way to do each action: no two buttons for the same thing in different places.

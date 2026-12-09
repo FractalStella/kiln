@@ -273,7 +273,7 @@ pub fn conn(out: &mut Vec<Shape>, p: &Painter, c: &Conn, pts: &[Pos2], z: f32, s
     head(out, pts[0], d0, c.head_a, size, col, w);
     if !c.label.is_empty() && !hide_label {
         let (m, _) = along(pts, 0.5);
-        let g = p.layout(c.label.clone(), FontId::proportional(13.0 * z), theme::BONE, 220.0 * z);
+        let g = p.layout(c.label.clone(), FontId::proportional(crate::theme::text::BODY * z), theme::BONE, 220.0 * z);
         let r = Rect::from_center_size(m, g.size()).expand(4.0 * z);
         out.push(Shape::rect_filled(r, 4.0 * z, theme::INK1));
         out.push(Shape::rect_stroke(r, 4.0 * z, Stroke::new(1.0, col.gamma_multiply(0.6)), egui::StrokeKind::Inside));

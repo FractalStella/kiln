@@ -1548,6 +1548,7 @@ impl Present {
                     let notes = self.deck.slides.get(self.cur).map_or("", |s| s.notes.as_str());
                     ui.label(
                         egui::RichText::new(if notes.is_empty() { "No notes for this slide" } else { notes })
+                            // Speaker notes are read at a glance while presenting, so they stay at the heading size.
                             .size(crate::theme::text::HEADING)
                             .color(theme::BONE),
                     );

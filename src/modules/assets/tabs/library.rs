@@ -810,8 +810,8 @@ impl Library {
                     } else {
                         "Nothing matches the filter."
                     })
-                    .size(crate::theme::text::HEADING)
-                    .color(Color32::GRAY),
+                    .size(crate::theme::text::BODY)
+                    .color(crate::theme::BONE2),
                 );
             });
             return;
