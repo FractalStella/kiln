@@ -80,4 +80,6 @@ Applied: `catches_drop` (was `takes_drop`, documented).
 
 Applied: modules declare the file types they open (`suite::Module::opens`, kinds in `crate::formats`); `suite::opening(ext)` replaced the shell's `drop_targets` table and its ink/csv table.
 
-To review: sharing (`assets`, `asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
+Applied: `assets` (kept, documented; how it fits with the shared library is part of the shared assets library task in docs/status/tasks.md).
+
+To review: sharing (`asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).

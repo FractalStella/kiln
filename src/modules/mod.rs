@@ -599,6 +599,9 @@ pub trait Tab {
     fn undo_step(&mut self, _redo: bool) -> bool {
         false
     }
+    /// What this tab offers to the rest of Kiln (sounds, sprites, dialogues...), read
+    /// regularly by the shell (skipped while `revision` is unchanged) and listed in the
+    /// Library. Each item makes its files only when someone asks for them.
     fn assets(&self) -> Vec<crate::project::assets::Provided> {
         vec![]
     }
