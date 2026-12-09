@@ -9,7 +9,7 @@ use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu, wgpu};
 use egui::{Color32, RichText, pos2, vec2};
 
-const ACC: Color32 = Color32::from_rgb(0xff, 0x6a, 0x3d);
+const ACC: Color32 = crate::theme::ACCENT;
 
 pub trait ParamAnim {
     fn animated(&self, _uid: u32, _key: &str) -> bool {
@@ -437,7 +437,7 @@ impl FxLab {
     fn bottom(&mut self, ui: &mut egui::Ui) {
         let Some(st) = self.stacks.get(self.cur).cloned() else { return };
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Godot 4 screen shader").small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
+            ui.label(RichText::new("Godot 4 screen shader").small().color(crate::theme::GROUP_6));
             if crate::theme::btn(ui, "Export stack (.gdshader + .tres + .tscn)…")
                 .on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them")
                 .clicked()
@@ -516,7 +516,7 @@ impl FxLab {
     fn preview(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let rect = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, Color32::from_rgb(0x14, 0x11, 0x0e));
+        ui.painter().rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
         self.ensure_input(cx);
         if self.play {
             self.time += cx.dt;

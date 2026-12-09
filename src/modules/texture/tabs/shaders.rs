@@ -14,7 +14,7 @@ use crate::gfx::shaderdef::{Effect, Kind, PRESETS, ShaderDef, effects, generate_
 
 use crate::gfx::shaderdef::{When, hex_rgb, rgb_hex};
 use crate::theme;
-use egui::{Color32, RichText, vec2};
+use egui::{RichText, vec2};
 
 const ENTRY: &str = "shaders.json";
 
@@ -264,7 +264,7 @@ impl ShadersTab {
                 if ef.group != group {
                     group = ef.group;
                     ui.add_space(8.0);
-                    ui.label(RichText::new(group).small().color(Color32::from_rgb(0xff, 0x6a, 0x3d)));
+                    ui.label(RichText::new(group).small().color(theme::ACCENT));
                     ui.separator();
                 }
                 card(ui, ef, d);
@@ -309,7 +309,7 @@ impl ShadersTab {
                     "Custom code: the preview shows the effects, not your edits, and the effect cards no longer change the exported code.",
                 )
                 .color(theme::BACKGROUND)
-                .background_color(Color32::from_rgb(0xe8, 0x7a, 0x1c)),
+                .background_color(theme::ACCENT),
             );
         }
         ui.separator();

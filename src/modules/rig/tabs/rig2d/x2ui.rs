@@ -1165,7 +1165,7 @@ impl Rig2d {
                 let a = (60.0 + 195.0 * lv.w) as u8;
                 painter.extend(egui::Shape::dashed_line(
                     &[t0, t1],
-                    Stroke::new(1.0 + lv.w * 1.5, Color32::from_rgba_unmultiplied(255, 214, 120, a)),
+                    Stroke::new(1.0 + lv.w * 1.5, crate::theme::a(crate::theme::DECORATION, a)),
                     6.0,
                     4.0,
                 ));

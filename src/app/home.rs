@@ -253,8 +253,8 @@ impl Home {
                 let t = (now - k.born) as f32;
                 let a = 1.0 - t / k.life;
                 let at = pos2(k.x + (t * 1.3 + k.sway).sin() * 7.0, bed - t * k.rise);
-                p.circle_filled(at, 3.5, Color32::from_rgba_unmultiplied(255, 110, 36, (34.0 * a) as u8));
-                p.circle_filled(at, 1.4, Color32::from_rgba_unmultiplied(255, 200, 120, (200.0 * a) as u8));
+                p.circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8));
+                p.circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8));
             }
             if ctx.input(|i| i.focused) {
                 ctx.request_repaint_after(std::time::Duration::from_millis(40));

@@ -45,7 +45,7 @@ impl Pen<'_> {
         (base * (0.4 + 0.6 * k) * self.strength).clamp(0.0, 255.0) as u8
     }
     fn ink(alpha: u8) -> Color32 {
-        Color32::from_rgba_unmultiplied(255, 122, 46, alpha)
+        crate::theme::a(crate::theme::ACCENT, alpha)
     }
     fn line(&mut self, a: Pos2, b: Pos2, width: f32, base: f32) {
         let d = b - a;

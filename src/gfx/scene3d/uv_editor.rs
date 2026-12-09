@@ -1114,7 +1114,7 @@ impl BuildTab {
             if over == Some(*i) || selected {
                 painter.add(egui::Shape::convex_polygon(
                     p.clone(),
-                    Color32::from_rgba_unmultiplied(255, 170, 70, if selected { 56 } else { 28 }),
+                    crate::theme::a(crate::theme::WARNING, if selected { 56 } else { 28 }),
                     Stroke::NONE,
                 ));
             }
