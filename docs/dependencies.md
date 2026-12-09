@@ -85,16 +85,16 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases | SHA256 from GitHub |
 | Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (three downloads, each only when first exporting to it: Linux, Windows and slim 2D; web; Android) | exporting games | kiln-releases | SHA256 from GitHub |
 | C# pack | 0.30.0 (Godot 4.7 .NET) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
-| Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | version only |
-| .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | version only |
+| Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | SHA256 |
+| .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | SHA512 |
 | netcoredbg | 3.2.0-1092 | MIT | Samsung's .NET debugger | C# debugger in the Code module (Microsoft's vsdbg may not be used outside its products) | GitHub | SHA256 |
 | rust-analyzer | 2026-11-30 | MIT/Apache-2.0 | Rust language server | Rust editing help in the Code module | GitHub | SHA256 |
 | clangd | 23.1.0 | Apache-2.0 with LLVM exception | C/C++ language server | C/C++ editing help in the Code module | GitHub | SHA256 |
 | MinGit (Windows only) | 2.56.1.2 | GPLv2 | Git for Windows' build for apps, run as a separate program | every git job (Git Tracker, merges, Code and Forge git views); credited in assets/licenses/credits.txt | GitHub | SHA256 |
-| ffmpeg (Windows only) | latest | GPL build | audio and video converter | video in Cut, MP4/WebM/MOV export | GitHub BtbN | no (pinned LGPL build: docs/refactor.md) |
+| ffmpeg (Windows only) | 9.1 (BtbN autobuild-2026-11-30) | GPL build (libx264 for Cut's MP4; runs as a separate program) | audio and video converter | video in Cut, MP4/WebM/MOV export | GitHub BtbN | SHA256 |
 | Blender | 5.2.5 | GPL | 3D suite, run as a separate program | heavy 3D jobs (normal-map bake); Kiln's Blender scripts are GPL and ship separately | blender.org | SHA256 |
 | butler | latest | MIT | itch.io's upload tool | uploading games to itch.io | itch.io | no |
-| steamcmd | latest | Valve, proprietary | Steam's command-line tool | uploading games to Steam | Valve | no (Valve only publishes the latest) |
+| steamcmd | latest | Valve, proprietary | Steam's command-line tool | uploading games to Steam | Valve | no: Valve only publishes the latest and steamcmd updates itself, so it cannot be pinned |
 
 ### Used only if installed
 
