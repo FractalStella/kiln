@@ -443,14 +443,14 @@ fn e2e_engine_plays_twice_and_restarts() {
     until(&mut h, 90, "host ready after Restart", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
 }
 
+// Run: KILN_GODOT=<engine> KILN_GAMES=<game folder>[:<game folder>...] cargo test e2e_dogfood -- --ignored
 #[test]
 #[ignore]
 fn e2e_dogfood_games_open_play_without_errors() {
     if !need_engine() {
         return;
     }
-    let games = std::env::var("KILN_GAMES")
-        .unwrap_or_else(|_| format!("{h}/Projects/KilnKeeper:{h}/Projects/EmberRun", h = std::env::var("HOME").unwrap_or_default()));
+    let games = std::env::var("KILN_GAMES").expect("set KILN_GAMES to game folders separated by ':'");
     for g in games.split(':').map(PathBuf::from).filter(|p| p.join("project.godot").is_file()) {
         let mut h = app();
         h.state_mut().eng.open_game(g.clone());
@@ -1568,13 +1568,12 @@ fn e2e_timings_report_for_open_play_and_stop() {
 
 #[test]
 #[ignore]
+// Run: KILN_GODOT=<engine> KILN_REAL_GAME=<3D game folder> cargo test e2e_a_real_3d_game -- --ignored
 fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
     if !need_engine() {
         return;
     }
-    let src = PathBuf::from(
-        std::env::var("KILN_REAL_GAME").unwrap_or_else(|_| format!("{}/Projects/OOTDream", std::env::var("HOME").unwrap_or_default())),
-    );
+    let src = PathBuf::from(std::env::var("KILN_REAL_GAME").expect("set KILN_REAL_GAME to a 3D game folder"));
     if !src.join("project.godot").is_file() {
         eprintln!("skipped: no {}", src.display());
         return;
@@ -2360,13 +2359,12 @@ fn e2e_one_undo_walks_back_through_scene_edits_scripts_and_files() {
 
 #[test]
 #[ignore]
+// Run: KILN_GODOT=<engine> KILN_REAL_GAME=<3D game folder> cargo test e2e_the_scene_view -- --ignored
 fn e2e_the_scene_view_of_a_real_3d_game_fills_its_panel_and_shows_something() {
     if !need_engine() {
         return;
     }
-    let src = PathBuf::from(
-        std::env::var("KILN_REAL_GAME").unwrap_or_else(|_| format!("{}/Projects/OOTDream", std::env::var("HOME").unwrap_or_default())),
-    );
+    let src = PathBuf::from(std::env::var("KILN_REAL_GAME").expect("set KILN_REAL_GAME to a 3D game folder"));
     if !src.join("project.godot").is_file() {
         eprintln!("skipped: no {}", src.display());
         return;

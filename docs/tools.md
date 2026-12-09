@@ -9,7 +9,7 @@ One line per tool in tools/.
 - `gdcheck.sh`: check that godot/host/*.gd and godot/tools/*.gd parse; run after editing them.
 - `kitcheck.sh`: check that godot/kit/*.gd and the dialogue addon scripts parse; run after editing them.
 - `build_windows.sh`: cross-build Kiln for Windows on Linux with llvm-mingw (release.sh uses it).
-- `build_engine.sh linuxbsd|windows`: apply godot/patches to a Godot 4.7 checkout (`GODOT_SRC`, required) and build the engine there, incrementally; writes bin/kiln-patches.txt so Kiln can tell when the engine is out of date. Run it after pulling changes to godot/patches.
+- `build_engine.sh linuxbsd|windows`: apply godot/patches to a Godot 4.7 checkout (`GODOT_SRC`, required) and build the engine there (`KILN_MONO=yes`: the C# engine), incrementally; writes bin/kiln-patches.txt so Kiln can tell when the engine is out of date. Run it after pulling changes to godot/patches.
 - `build_engine_linux.sh` / `build_engine_windows.sh`: clone Godot 4.7 if needed, build with build_engine.sh, and pack the engine as a download.
 - `build_templates.sh`: build Kiln's export templates (Linux, Windows, web, Android and the slim 2D players; KILN_TEMPLATES_PLATFORMS picks some) from the patched engine into dist/templates; fetches Emscripten and the Android SDK into ../toolchains the first time (Android also needs Java 17).
 - `slim_templates.sh [2d|small] [linux|windows]`: build a smaller release template without 3D/VR (2d) or a few modules (small).
@@ -25,4 +25,5 @@ One line per tool in tools/.
 - `engine_harness.py`: shared helper those engine checks use to talk to the engine.
 - `engine_lint_probe.gd`: the engine side of `engine_lint_conformance.py`.
 - `dump_class_members.gd`: prints an engine class's members (used by the fx_script_lint test).
-- `package_csharp.sh`: make the optional C# download (needs ../godot-mono-src).
+- `build_csharp.sh`: build the optional C# download from the patched engine (C# engine for Linux and Windows, GodotSharp assemblies, NuGet packages, C# templates) and pack it with `package_csharp.sh`; release.sh runs it with the engines. Needs LLVM_MINGW and the .NET SDK.
+- `package_csharp.sh linux|windows`: pack built C# engines into the download (build_csharp.sh calls it).
