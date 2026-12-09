@@ -490,7 +490,7 @@ impl Shell {
                 if let Some(root) = self.ws.current.clone() {
                     let _ = crate::auto_export::forget_missing(&root);
                 }
-                self.send_to_game(&path);
+                self.export_after_save(&path);
                 if !self.quiet_save {
                     notify(
                         Level::Success,

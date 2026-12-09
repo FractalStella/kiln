@@ -356,23 +356,27 @@ impl Shell {
             self.renaming = Some((name, error));
         }
     }
-    pub(super) fn send_to_game(&mut self, source: &std::path::Path) {
-        let Some(root) = self.ws.current.clone().filter(|root| self.ws.owner(source) == Some(root.as_path())) else { return };
-        let (on, commit) = crate::auto_export::settings(&root);
-        if !on {
-            return;
-        }
-        let Some(game) = self.games_here(&root).into_iter().next() else { return };
+    /// After a successful save: writes what the saved tabs export, to the game
+    /// project when it updates on save, and to folders the user chose.
+    pub(super) fn export_after_save(&mut self, source: &std::path::Path) {
+        let game = self.ws.current.clone().filter(|root| self.ws.owner(source) == Some(root.as_path())).and_then(|root| {
+            let (on, commit) = crate::auto_export::settings(&root);
+            let game = if on { self.games_here(&root).into_iter().next() } else { None };
+            game.map(|game| (root, game, commit))
+        });
         let stem = source.file_stem().map_or_else(|| "kiln".to_string(), |n| n.to_string_lossy().to_string());
         let mut files = vec![];
         for i in self.scope() {
             let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
             let tab = &mut self.tabs[i];
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.forge_files(&stem, &mut cx))) {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.export_files(game.is_some(), &stem, &mut cx))) {
                 Ok(more) => files.extend(more),
-                Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab_title(tab.id()))),
+                Err(_) => notify(Level::Warn, format!("{}: could not make its export files", tab_title(tab.id()))),
             }
         }
+        let (to_folders, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.to.is_some());
+        crate::auto_export::write_to_folders(to_folders, !self.quiet_save);
+        let Some((root, game, commit)) = game else { return };
         if files.is_empty() {
             let by_hand = self
                 .module

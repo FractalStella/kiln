@@ -532,7 +532,12 @@ pub trait Tab {
     /// Gets back what `save_entries` returned, names without the tab id (read them
     /// with `project::entries::Loaded`). A panic here is caught.
     fn load_entries(&mut self, _entries: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {}
+    /// OLD, to delete (docs/refactor.md, "One export on save"): runs after a
+    /// successful save; its two users (Model's Godot sync, Rig 2D's export target)
+    /// move to `export_files` with `ForgeFile::to_folder` at their rework.
     fn after_save(&mut self, _cx: &mut TabCtx) {}
+    /// OLD, to delete with `after_save`: true when the tab writes its own export on
+    /// save, so the shell does not tell the user to export by hand.
     fn exports_itself_on_save(&self) -> bool {
         false
     }
@@ -580,6 +585,18 @@ pub trait Tab {
     fn open_asset_file(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         self.open_path_active(p, cx)
     }
+    /// Files to write after a successful save; the shell writes them in the
+    /// background. `for_game` is true when the project has a game that updates on
+    /// save: then return the files the game needs. Whatever `for_game` says, return
+    /// the files headed to a folder the user chose (`ForgeFile::to_folder`), such as
+    /// a Godot folder or an export target. `stem` is the saved file's name without
+    /// extension. Exports belong here, never in `save_entries` (which also runs for
+    /// autosaves and change checks).
+    fn export_files(&mut self, for_game: bool, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+        if for_game { self.forge_files(stem, cx) } else { vec![] }
+    }
+    /// OLD, to merge into `export_files` at each tab's rework (docs/refactor.md,
+    /// "One export on save"): the files the game needs, asked only when there is a game.
     fn forge_files(&mut self, _stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         vec![]
     }

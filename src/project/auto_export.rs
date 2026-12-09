@@ -11,27 +11,38 @@ pub struct ForgeFile {
     pub bytes: Vec<u8>,
     later: Option<Box<dyn FnOnce() -> Vec<u8> + Send>>,
     many: Option<Many>,
+    /// None: the file goes into the game project, in the folder for its `kind`.
+    /// Some: a folder the user chose (a Godot folder, an export target), written as is.
+    pub to: Option<PathBuf>,
 }
 type Many = Box<dyn FnOnce() -> anyhow::Result<Vec<(String, Vec<u8>)>> + Send>;
 impl ForgeFile {
     pub fn new(kind: &'static str, name: impl Into<String>, bytes: Vec<u8>) -> ForgeFile {
-        ForgeFile { kind, name: name.into(), bytes, later: None, many: None }
+        ForgeFile { kind, name: name.into(), bytes, later: None, many: None, to: None }
     }
     pub fn later(kind: &'static str, name: impl Into<String>, make: impl FnOnce() -> Vec<u8> + Send + 'static) -> ForgeFile {
-        ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)), many: None }
+        ForgeFile { kind, name: name.into(), bytes: vec![], later: Some(Box::new(make)), many: None, to: None }
     }
     pub fn set(kind: &'static str, make: impl FnOnce() -> anyhow::Result<Vec<(String, Vec<u8>)>> + Send + 'static) -> ForgeFile {
-        ForgeFile { kind, name: String::new(), bytes: vec![], later: None, many: Some(Box::new(make)) }
+        ForgeFile { kind, name: String::new(), bytes: vec![], later: None, many: Some(Box::new(make)), to: None }
     }
     pub fn expand(files: Vec<ForgeFile>) -> anyhow::Result<Vec<ForgeFile>> {
         let mut out = Vec::with_capacity(files.len());
         for mut file in files {
             match file.many.take() {
-                Some(make) => out.extend(make()?.into_iter().map(|(name, bytes)| ForgeFile::new(file.kind, name, bytes))),
+                Some(make) => out.extend(make()?.into_iter().map(|(name, bytes)| ForgeFile::new(file.kind, name, bytes).to_folder_opt(file.to.clone()))),
                 None => out.push(file),
             }
         }
         Ok(out)
+    }
+    /// Sends the file to a folder the user chose instead of the game project.
+    pub fn to_folder(self, dir: impl Into<PathBuf>) -> ForgeFile {
+        self.to_folder_opt(Some(dir.into()))
+    }
+    fn to_folder_opt(mut self, to: Option<PathBuf>) -> ForgeFile {
+        self.to = to;
+        self
     }
     pub fn make(&mut self) {
         if let Some(make) = self.later.take() {
@@ -113,6 +124,44 @@ pub fn queue(job: Job) {
     });
     let _ = sender.send(job);
 }
+/// Writes files headed to folders the user chose (`ForgeFile::to`), in the
+/// background, each with a safe save. A missing folder or a failed file is reported;
+/// `tell` also reports success.
+pub fn write_to_folders(files: Vec<ForgeFile>, tell: bool) {
+    if files.is_empty() {
+        return;
+    }
+    in_background(move || {
+        use crate::modules::{Level, notify};
+        let files = match ForgeFile::expand(files) {
+            Ok(f) => f,
+            Err(e) => return notify(Level::Error, format!("Export after save failed: {e:#}")),
+        };
+        let mut done: Vec<PathBuf> = vec![];
+        for mut f in files {
+            let Some(dir) = f.to.clone() else { continue };
+            if !dir.is_dir() {
+                notify(Level::Warn, format!("Export skipped: {} no longer exists. Choose the folder again", dir.display()));
+                continue;
+            }
+            f.make();
+            match crate::util::files::save_file(dir.join(&f.name), &f.bytes) {
+                Ok(()) => {
+                    if !done.contains(&dir) {
+                        done.push(dir);
+                    }
+                }
+                Err(e) => notify(Level::Error, format!("Could not export {} to {}: {e:#}", f.name, dir.display())),
+            }
+        }
+        if tell {
+            for d in done {
+                notify(Level::Info, format!("Exported to {}", d.display()));
+            }
+        }
+    });
+}
+
 pub fn in_background(work: impl FnOnce() + Send + 'static) {
     struct Counted;
     impl Drop for Counted {
