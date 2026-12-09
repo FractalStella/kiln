@@ -2193,10 +2193,8 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
             .build_ui_state(
                 |ui, w: &mut W| {
                     let d = w.dir.clone();
-                    let c = ui.ctx().clone();
                     egui::ScrollArea::vertical().show(ui, |ui| {
                         super::studio::gacha_ui(ui, &mut w.studio, &d);
-                        super::studio::online_ui(ui, &mut w.studio, &d, &c);
                     });
                 },
                 mk(eng),

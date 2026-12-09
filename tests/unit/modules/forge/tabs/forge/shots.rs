@@ -392,12 +392,6 @@ fn more_panels_screenshots() {
             super::studio::gacha_ui(ui, &mut st, &a);
         });
     });
-    let c2 = ctx.clone();
-    png(&rs, &ctx, (900, 640), &out.join("online.png"), |ui| {
-        frame(ui, &mut |ui| {
-            super::studio::online_ui(ui, &mut st, &a, &c2);
-        });
-    });
     let mut pics = super::pictures::PicState::default();
     png(&rs, &ctx, (900, 520), &out.join("pictures.png"), |ui| {
         frame(ui, &mut |ui| {

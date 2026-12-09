@@ -25,7 +25,6 @@ fn hub_tabs_draw_without_panicking() {
         hub::HTab::Fire,
         hub::HTab::Events,
         hub::HTab::Gacha,
-        hub::HTab::Online,
         hub::HTab::Text,
         hub::HTab::Project,
         hub::HTab::Goals,

@@ -301,9 +301,6 @@ pub(super) struct Studio {
     pub gsel: usize,
     pub sim: Option<Sim>,
     pub sim_n: u64,
-    pub online: Value,
-    pub server: Option<crate::server::Handle>,
-    pub health: Option<mpsc::Receiver<String>>,
     pub msg: String,
     pub goals: Vec<Value>,
     pub source: BTreeMap<String, String>,
@@ -322,10 +319,6 @@ impl Studio {
     pub fn load(&mut self, p: &Path) {
         let kd = p.join("kiln");
         self.gacha = std::fs::read_to_string(kd.join("gacha.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
-        self.online = std::fs::read_to_string(kd.join("online.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_else(|| json!({"server": "http://127.0.0.1:8787", "poll_ms": 400}));
         self.goals = std::fs::read_to_string(kd.join("achievements.json"))
             .ok()
             .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
@@ -399,109 +392,6 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     });
     if save {
         super::hub::save_json(&proj.join("kiln").join("gacha.json"), &st.gacha);
-    }
-}
-
-pub(super) fn online_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path, ctx: &egui::Context) {
-    let mut save = false;
-    crate::forge_ui::callout(
-        ui,
-        crate::forge_ui::Tone::Teal,
-        "Accounts, cloud saves and rooms for multiplayer, through the KilnOnline autoload. The server is part of Kiln: run it here to test, or on a machine you own with  kiln-rs --serve --host 0.0.0.0 --port 8787 --data /srv/kiln.",
-    );
-    row(ui, "Server address", |ui| {
-        let mut s = st.online["server"].as_str().unwrap_or("").to_string();
-        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0).hint_text("http://127.0.0.1:8787")).changed() {
-            st.online["server"] = json!(s);
-            save = true;
-        }
-    });
-    row(ui, "Room poll (ms)", |ui| {
-        let mut v = st.online["poll_ms"].as_i64().unwrap_or(400);
-        if ui.add(egui::DragValue::new(&mut v).range(100..=5000)).changed() {
-            st.online["poll_ms"] = json!(v);
-            save = true;
-        }
-    });
-    theme::row(ui, |ui| {
-        if crate::forge_ui::tip(
-            crate::theme::btn(ui, "Test connection"),
-            "Test connection",
-            "Asks the server at this address if it is running and answers.",
-        )
-        .clicked()
-        {
-            let url = format!("{}/api/health", st.online["server"].as_str().unwrap_or("").trim_end_matches('/'));
-            let (tx, rx) = mpsc::channel();
-            st.health = Some(rx);
-            let c = ctx.clone();
-            std::thread::spawn(move || {
-                let r = match ureq::get(&url).config().timeout_global(Some(Duration::from_secs(4))).build().call() {
-                    Ok(_) => "Server answered".to_string(),
-                    Err(e) => format!("No answer: {e}"),
-                };
-                let _ = tx.send(r);
-                c.request_repaint();
-            });
-        }
-        if st.server.is_none() {
-            if crate::forge_ui::tip(
-                crate::theme::btn(ui, "Run a local server"),
-                "Run a local server",
-                "Starts a test server on this computer so you can try accounts, saves and rooms without hosting anything.",
-            )
-            .clicked()
-            {
-                let dd =
-                    crate::shell::data_dir(false).map(|d| d.join("engine").join("server")).unwrap_or_else(|| proj.join(".kiln-server"));
-                let port = st.online["server"]
-                    .as_str()
-                    .and_then(|s| s.rsplit(':').next())
-                    .and_then(|p| p.trim_end_matches('/').parse::<u16>().ok())
-                    .unwrap_or(8787);
-                match crate::server::spawn(&format!("127.0.0.1:{port}"), &dd) {
-                    Ok(h) => {
-                        st.msg = format!("Local server on port {} (data in {})", h.port, dd.display());
-                        st.server = Some(h);
-                    }
-                    Err(e) => st.msg = format!("Could not start: {e}"),
-                }
-            }
-        } else if crate::forge_ui::tip(crate::theme::btn(ui, "Stop local server"), "Stop local server", "Shuts the test server down.")
-            .clicked()
-        {
-            if let Some(h) = st.server.take() {
-                h.stop();
-            }
-            st.msg = "Local server stopped".into();
-        }
-    });
-    if let Some(rx) = &st.health {
-        if let Ok(m) = rx.try_recv() {
-            st.msg = m;
-            st.health = None;
-        }
-    }
-    if !st.msg.is_empty() {
-        crate::forge_ui::callout(
-            ui,
-            if st.msg.starts_with("No answer") || st.msg.starts_with("Could not") {
-                crate::forge_ui::Tone::Rust
-            } else {
-                crate::forge_ui::Tone::Moss
-            },
-            &st.msg.clone(),
-        );
-    }
-    theme::section(ui, "In the game");
-    crate::forge_ui::code_box(
-        ui,
-        "KilnOnline.register(name, password) / login(...)   KilnOnline.upload_slot(n) / download_slot(n) / sync_slot(n)\nKilnOnline.create_room(name, size) / join_room(id) / send(room, data) / watch_room(id) and the room_message signal",
-    );
-    theme::section(ui, "Putting it online");
-    ui.add(egui::Label::new(RichText::new("1. Run kiln-rs --serve on a server, behind an https proxy.\n2. Put that address above before building.\n3. Back up the --data folder.").size(12.0).color(theme::BONE2)).wrap());
-    if save {
-        super::hub::save_json(&proj.join("kiln").join("online.json"), &st.online);
     }
 }
 

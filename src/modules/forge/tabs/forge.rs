@@ -156,6 +156,8 @@ mod vshader;
 mod watch;
 #[path = "forge/project/web.rs"]
 mod web;
+#[path = "forge/project/web_https.rs"]
+mod web_https;
 #[path = "forge/host/wiring.rs"]
 mod wiring;
 #[allow(unused_imports)]

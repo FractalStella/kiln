@@ -72,10 +72,6 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnBattle runs turn-based fights from data in res://kiln.",
             "var fight := _plugin(\"KilnBattle\")\nfight.reload()\n_say(\"Your party: \" + str(fight.party_ids()))",
         ),
-        "online" => (
-            "KilnOnline talks to the Kiln server for accounts, scores and rooms.",
-            "var net := _plugin(\"KilnOnline\")\n_say(\"Signed in: \" + str(net.is_logged_in()) + \". Use net.login(name, password) once your server runs.\")",
-        ),
         "vn" => (
             "KilnVN shows backgrounds and characters for visual novels.",
             "var stage := _plugin(\"KilnVN\")\nstage.clear_stage()\n_say(\"The stage is ready: \" + str(stage.state()))",

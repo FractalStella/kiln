@@ -15,7 +15,7 @@ pub use lang::dap;
 pub use lang::{ember, lint_worker, lsp, lsp_engine};
 pub use platform::{ffmpeg, github_login, open_target, quiet_command, secret, update, winsetup};
 pub use project::{auto_export, team, workspace};
-pub use services::{csharp, server};
+pub use services::csharp;
 #[cfg(any(feature = "accesskit", test))]
 pub use ui::a11y;
 pub use ui::{forge_ui, theme};

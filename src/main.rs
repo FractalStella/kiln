@@ -67,40 +67,6 @@ fn main() -> anyhow::Result<()> {
         kiln_rs::dap::serve(std::io::BufReader::new(std::io::stdin()), std::io::stdout());
         return Ok(());
     }
-    if args.len() >= 2 && args[1] == "--serve" {
-        let mut port = 8787u16;
-        let mut data = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default().join(".local/share/kiln-server");
-        let mut host = "0.0.0.0".to_string();
-        let (mut certificate, mut key) = (None, None);
-        let mut i = 2;
-        while i < args.len() {
-            match args[i].as_str() {
-                "--port" if i + 1 < args.len() => {
-                    port = args[i + 1].parse().unwrap_or(port);
-                    i += 1;
-                }
-                "--data" if i + 1 < args.len() => {
-                    data = args[i + 1].clone().into();
-                    i += 1;
-                }
-                "--tls-cert" if i + 1 < args.len() => {
-                    certificate = Some(std::path::PathBuf::from(&args[i + 1]));
-                    i += 1;
-                }
-                "--tls-key" if i + 1 < args.len() => {
-                    key = Some(std::path::PathBuf::from(&args[i + 1]));
-                    i += 1;
-                }
-                "--host" if i + 1 < args.len() => {
-                    host = args[i + 1].clone();
-                    i += 1;
-                }
-                _ => {}
-            }
-            i += 1;
-        }
-        return kiln_rs::server::serve(&format!("{host}:{port}"), &data, certificate.zip(key)).map_err(|e| anyhow::anyhow!(e));
-    }
     let mut it = args.iter().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
