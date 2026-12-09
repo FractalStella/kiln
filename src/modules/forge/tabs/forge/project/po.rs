@@ -215,7 +215,8 @@ pub(super) fn extract_kit_texts(project: &Path, out: &mut BTreeMap<String, Strin
             }
         }
     }
-    if let Some(v) = read_json(project, "time.json") {
+    {
+        let v = super::time_data::read(project);
         for d in v["weekdays"].as_array().into_iter().flatten() {
             add_text(out, d.as_str());
         }

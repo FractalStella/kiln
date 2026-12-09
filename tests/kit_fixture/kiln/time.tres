@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="KilnCalendar" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://addons/kiln_time/month.gd" id="e1"]
+[ext_resource type="Script" path="res://addons/kiln_time/day_phase.gd" id="e2"]
+[ext_resource type="Script" path="res://addons/kiln_time/holiday.gd" id="e3"]
+[ext_resource type="Script" path="res://addons/kiln_time/calendar.gd" id="e4"]
+
+[sub_resource type="Resource" id="month_1"]
+script = ExtResource("e1")
+name = "Spring"
+days = 10
+
+[sub_resource type="Resource" id="month_2"]
+script = ExtResource("e1")
+name = "Summer"
+days = 10
+
+[sub_resource type="Resource" id="phase_1"]
+script = ExtResource("e2")
+name = "Night"
+from = "00:00"
+
+[sub_resource type="Resource" id="phase_2"]
+script = ExtResource("e2")
+name = "Morning"
+from = "06:00"
+
+[sub_resource type="Resource" id="phase_3"]
+script = ExtResource("e2")
+name = "Day"
+from = "12:00"
+
+[sub_resource type="Resource" id="phase_4"]
+script = ExtResource("e2")
+name = "Evening"
+from = "18:00"
+
+[sub_resource type="Resource" id="phase_5"]
+script = ExtResource("e2")
+name = "Night"
+from = "22:00"
+
+[sub_resource type="Resource" id="holiday_1"]
+script = ExtResource("e3")
+name = "Festival"
+month = 2
+day = 3
+
+[resource]
+script = ExtResource("e4")
+start_day = 1
+start_time = "08:00"
+months = Array[ExtResource("e1")]([SubResource("month_1"), SubResource("month_2")])
+phases = Array[ExtResource("e2")]([SubResource("phase_1"), SubResource("phase_2"), SubResource("phase_3"), SubResource("phase_4"), SubResource("phase_5")])
+holidays = Array[ExtResource("e3")]([SubResource("holiday_1")])

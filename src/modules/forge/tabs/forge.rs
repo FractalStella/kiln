@@ -150,6 +150,8 @@ mod store;
 mod studio;
 #[path = "forge/stage/tile_ed.rs"]
 mod tile_ed;
+#[path = "forge/core/time_data.rs"]
+mod time_data;
 #[path = "forge/core/types.rs"]
 mod types;
 #[path = "forge/inspect/vshader.rs"]

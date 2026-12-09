@@ -14,7 +14,9 @@ enum Mode { STAND, ROUTE, WANDER, FOLLOW_PATH }
 @export var wander_radius := 48.0
 @export var wait_time := 0.6
 @export var route: Array[Vector2] = []
-@export var schedule_id := ""
+## Where and when the character is (Clock package). Empty: always here.
+@export var schedule: KilnSchedule
+## This map's name as the schedule uses it (scene file name without extension).
 @export var schedule_map := ""
 ## Optional KilnPath used when walking in or out for a schedule change (set it from code).
 var walk_grid: KilnPath = null
@@ -34,7 +36,7 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	_home = global_position
 	_rng.randomize()
-	if schedule_id != "":
+	if schedule != null:
 		var clock := get_node_or_null("/root/KilnTime")
 		if clock != null:
 			clock.minute_changed.connect(func(_m: int) -> void: apply_schedule())
@@ -45,9 +47,9 @@ func _ready() -> void:
 ## and the entry's "leave" / "enter" spawn points make them walk out of or into the map instead of popping.
 func apply_schedule() -> void:
 	var clock := get_node_or_null("/root/KilnTime")
-	if clock == null or schedule_id == "":
+	if clock == null or schedule == null:
 		return
-	var entry: Dictionary = clock.where(schedule_id)
+	var entry: Dictionary = clock.where(schedule)
 	if _scheduled and entry == _entry:
 		return
 	var first := not _scheduled

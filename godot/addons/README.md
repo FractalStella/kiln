@@ -39,10 +39,10 @@ Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `stat
 - From code: `await KilnBattle.run("slimes", ["hero"])`. Set `auto = true` for a battle that plays itself, `show_ui = false` for no window, `step_delay` for the pace.
 
 ## KilnTime (clock, calendar, schedules)
-`res://kiln/time.json` (all optional) sets the start, weekday names, `months` (`name`, `days`), `phases` (`name`, `from`), `holidays` and `schedules`. The clock lives in the save and is mirrored into the variables `time.day`, `time.hour`, `time.minute`, `time.weekday`, `time.phase`, `time.month`, `time.holiday`, so an event condition like `{"var": ["time.phase", "==", "Night"]}` works.
+The calendar is a `KilnCalendar` resource, `res://kiln/time.tres` (see `kiln_time/README.md`). KilnTime keeps the day and minute itself (`get_state()` / `set_state()`, saved with KilnSave slots when it is there). Place `KilnDayLight`, `KilnClockLabel` and `KilnCalendarView` nodes where you want them.
 - `advance(minutes)`, `advance_to("18:00")` (next time it is 18:00), `advance_days(n, "07:00")`, `set_time(day, minute)`; signals `minute_changed`, `hour_changed`, `phase_changed`, `day_changed`.
 - `weekday()`, `month_name()`, `day_of_month()`, `year()`, `phase()`, `holiday()`, `clock_text()`; each takes an optional day to look at another one.
-- Schedules: `where("mira")` returns the entry that applies now (first matching `days` / `from` / `to`, overnight ranges wrap, an entry with neither is the default); `npcs_in(map)`. A `KilnNPC` with `schedule_id` and `schedule_map` shows only while its schedule puts it on that map and moves to the entry's `spawn`.
+- Schedules: a `KilnSchedule` set on each `KilnNPC`; `where(schedule)` returns the entry that applies now (first matching `days` / `from` / `to`, overnight ranges wrap, an entry with no days and no hours is the fallback).
 - Event commands: `{"c": "advance_time", "minutes": 30}` / `{"to": "18:00"}` / `{"days": 1, "at": "07:00"}` and `{"c": "set_time", "day": 3, "time": "07:00"}`.
 
 ## KilnQuests (quests and journal)

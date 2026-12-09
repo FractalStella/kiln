@@ -1,19 +1,11 @@
 extends Node
-
-# A game clock with days, weekdays, months, phases of the day, holidays and NPC schedules.
-# Data in res://kiln/time.json (all optional):
-#   {"start_day": 1, "start_time": "08:00", "weekdays": ["Mon", ...],
-#    "months": [{"name": "Spring", "days": 28}, ...], "year_start": 1,
-#    "phases": [{"name": "Morning", "from": "06:00"}, {"name": "Night", "from": "21:00"}],
-#    "holidays": [{"name": "Festival", "month": 2, "day": 14}],
-#    "schedules": {"mira": [{"days": ["Mon", "Tue"], "from": "09:00", "to": "17:00", "map": "shop", "spawn": "counter", "doing": "works"}]}}
-# Also: "tint": [{"phase": "Night", "color": "#5060a0"}] tints 2D maps by part of the day (CanvasModulate "KilnDayLight"),
-#   "clock": true shows a clock in the corner from the start. Schedule entries may name "enter"/"leave" spawn points:
-#   a KilnNPC then walks in from / out to them instead of popping in and out.
-# Event commands: {"c": "clock", "show": true}, {"c": "calendar"} (opens the calendar window).
-# The clock is stored in the save (variables time.day, time.hour, time.minute, time.weekday, time.phase, time.month,
-# time.holiday), so event conditions on variables work for "after dark" or "on Fridays".
-# Event commands: {"c": "advance_time", "minutes": 30} or {"to": "18:00"} or {"days": 1}; {"c": "set_time", "day": 3, "time": "07:00"}
+## Kiln Kit: a game clock with days, weekdays, months, parts of the day, holidays and character schedules.
+## Autoload name: KilnTime. The calendar is a KilnCalendar resource (res://kiln/time.tres, made in Kiln's Forge or in
+## the inspector). The clock stays in KilnTime (get_state / set_state) and is saved with KilnSave slots when it is there.
+## Nodes: KilnDayLight (tints a 2D map by part of the day), KilnClockLabel, KilnCalendarView. Schedules: a KilnSchedule
+## set on each KilnNPC (maps package); where(schedule) says which entry holds now.
+## Event commands: {"c": "advance_time", "minutes": 30} or {"to": "18:00"} or {"days": 1}; {"c": "set_time", "day": 3,
+## "time": "07:00"}; {"c": "clock", "show": true}; {"c": "calendar"}.
 
 ## Emitted whenever the clock moves.
 signal minute_changed(minute: int)
@@ -23,54 +15,43 @@ signal hour_changed(hour: int)
 signal phase_changed(phase: String)
 ## Emitted at midnight.
 signal day_changed(day: int)
+## Emitted when the calendar window closes.
+signal calendar_closed
 
-const DATA_PATH := "res://kiln/time.json"
+const DATA_PATH := "res://kiln/time.tres"
 const DAY := 1440
 
 var weekdays: Array = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+## [{"name", "days"}] from the calendar.
 var months: Array = []
-var phases: Array = [{"name": "Night", "from": "00:00"}, {"name": "Morning", "from": "06:00"}, {"name": "Afternoon", "from": "12:00"}, {"name": "Evening", "from": "18:00"}, {"name": "Night", "from": "22:00"}]
+## [{"name", "from"}] from the calendar.
+var phases: Array = [{"name": "Night", "from": "00:00"}, {"name": "Morning", "from": "06:00"}, {"name": "Afternoon", "from": "12:00"}, {"name": "Evening", "from": "18:00"}]
+## [{"name", "month", "day"}] from the calendar.
 var holidays: Array = []
-var schedules := {}
+## Part of the day -> tint, from the calendar's phases.
+var tints := {}
 var start_day := 1
 var start_minute := 480
 var year_start := 1
 var _day := 1
 var _minute := 480
 var _ready_done := false
-var tints := {}
-var lighting := true
-var clock_on_start := false
 var _hud: CanvasLayer = null
-var _hud_label: Label = null
 var _calendar: CanvasLayer = null
-
-## Emitted when the calendar window closes.
-signal calendar_closed
 
 
 func _ready() -> void:
 	reload()
-	var s := _save()
-	if s != null and s.data["vars"].has("time.day"):
-		_day = int(s.get_var("time.day"))
-		_minute = int(s.get_var("time.minute_of_day", start_minute))
-	else:
-		_day = start_day
-		_minute = start_minute
-	_sync()
+	_day = start_day
+	_minute = start_minute
 	_ready_done = true
 	_register_commands.call_deferred()
-	minute_changed.connect(func(_m: int) -> void: _update_clock())
-	phase_changed.connect(func(_p: String) -> void: apply_light(true))
-	if get_tree().has_signal("scene_changed"):
-		get_tree().connect("scene_changed", func() -> void: apply_light(false))
-	apply_light.call_deferred(false)
-	if clock_on_start:
-		show_clock.call_deferred(true)
 
 
 func _register_commands() -> void:
+	var save := get_node_or_null("/root/KilnSave")
+	if save != null:
+		save.register("time", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
@@ -86,39 +67,42 @@ func _register_commands() -> void:
 	events.register_command("set_time", func(c: Dictionary) -> void: set_time(int(c.get("day", _day)), parse_time(str(c.get("time", clock_text())))))
 
 
-## Re-reads kiln/time.json.
+## What KilnTime keeps between sessions: the day and the minute. For a game's own save system.
+func get_state() -> Dictionary:
+	return {"day": _day, "minute": _minute}
+
+
+## Puts back what [method get_state] returned; {} goes back to the calendar's start, as for a new game.
+func set_state(state: Dictionary) -> void:
+	set_time(int(state.get("day", start_day)), int(state.get("minute", start_minute)))
+
+
+## Re-reads res://kiln/time.tres.
 func reload() -> void:
-	if not FileAccess.file_exists(DATA_PATH):
+	var book: Resource = load(DATA_PATH) if ResourceLoader.exists(DATA_PATH) else null
+	if not (book is KilnCalendar):
 		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
-	if not (parsed is Dictionary):
-		return
-	start_day = int(parsed.get("start_day", start_day))
-	start_minute = parse_time(str(parsed.get("start_time", "08:00")))
-	year_start = int(parsed.get("year_start", year_start))
-	if parsed.has("weekdays"):
-		weekdays = parsed["weekdays"]
-	if parsed.has("months"):
-		months = parsed["months"]
-	if parsed.has("phases"):
-		phases = parsed["phases"]
-	if parsed.has("holidays"):
-		holidays = parsed["holidays"]
-	schedules = parsed.get("schedules", {})
-	clock_on_start = bool(parsed.get("clock", false))
+	start_day = book.start_day
+	start_minute = parse_time(book.start_time)
+	year_start = book.year_start
+	if not book.weekdays.is_empty():
+		weekdays = Array(book.weekdays)
+	months = []
+	for m in book.months:
+		if m != null:
+			months.append({"name": m.name, "days": maxi(m.days, 1)})
 	tints.clear()
-	var tint: Variant = parsed.get("tint", [])
-	if tint is Dictionary:
-		for key in tint:
-			tints[str(key)] = Color.from_string(str(tint[key]), Color.WHITE)
-	elif tint is Array:
-		for entry in tint:
-			if entry is Dictionary:
-				tints[str(entry.get("phase", ""))] = Color.from_string(str(entry.get("color", "#ffffff")), Color.WHITE)
-
-
-func _save() -> Node:
-	return get_node_or_null("/root/KilnSave")
+	if not book.phases.is_empty():
+		phases = []
+		for p in book.phases:
+			if p != null:
+				phases.append({"name": p.name, "from": p.from})
+				if p.tint != Color.WHITE:
+					tints[p.name] = p.tint
+	holidays = []
+	for h in book.holidays:
+		if h != null:
+			holidays.append({"name": h.name, "month": h.month, "day": h.day})
 
 
 ## Turns "HH:MM" into minutes since midnight.
@@ -258,46 +242,32 @@ func is_between(from_text: String, to_text: String) -> bool:
 
 
 # ---- moving it ----------------------------------------------------------------------------
-func _sync() -> void:
-	var s := _save()
-	if s == null:
-		return
-	s.set_var("time.day", _day)
-	s.set_var("time.minute_of_day", _minute)
-	s.set_var("time.hour", hour())
-	s.set_var("time.minute", _minute % 60)
-	s.set_var("time.weekday", weekday())
-	s.set_var("time.phase", phase())
-	s.set_var("time.month", month_name())
-	s.set_var("time.holiday", holiday())
-
-
 ## Jumps to a day and minute without passing time.
 func set_time(day_number: int, minute: int) -> void:
 	var before_day := _day
+	var before_hour := hour()
 	var before_phase := phase()
 	_day = maxi(day_number, 1)
 	_minute = clampi(minute, 0, DAY - 1)
-	_sync()
 	if _ready_done:
-		if _day != before_day:
-			day_changed.emit(_day)
-		if phase() != before_phase:
-			phase_changed.emit(phase())
-		minute_changed.emit(_minute)
+		_emit_changes(before_day, before_hour, before_phase)
 
 
 ## Moves the clock forward by minutes and emits the change signals.
 func advance(minutes: int) -> void:
 	if minutes <= 0:
 		return
+	var before_day := _day
 	var before_hour := hour()
 	var before_phase := phase()
-	var before_day := _day
 	var total := _minute + minutes
 	_day += total / DAY
 	_minute = total % DAY
-	_sync()
+	_emit_changes(before_day, before_hour, before_phase)
+
+
+# One place for the signals, so every way of moving the clock sends the same ones.
+func _emit_changes(before_day: int, before_hour: int, before_phase: String) -> void:
 	minute_changed.emit(_minute)
 	if hour() != before_hour or _day != before_day:
 		hour_changed.emit(hour())
@@ -322,75 +292,43 @@ func advance_days(days: int, time_text: String = "") -> void:
 		return
 	var target := _minute if time_text == "" else parse_time(time_text)
 	set_time(_day + days, target)
-	hour_changed.emit(hour())
 
 
 # ---- schedules ---------------------------------------------------------------------------
-func _entry_matches(entry: Dictionary, at_day: int, at_minute: int) -> bool:
-	if entry.has("days") and not entry["days"].has(weekday(at_day)):
+func _entry_matches(entry: KilnScheduleEntry, at_day: int, at_minute: int) -> bool:
+	if not entry.days.is_empty() and not entry.days.has(weekday(at_day)):
 		return false
-	var from := parse_time(str(entry.get("from", "00:00")))
+	var from := parse_time(entry.from) if entry.from != "" else 0
 	var to := DAY
-	if entry.has("to"):
-		to = DAY if str(entry["to"]) == "24:00" else parse_time(str(entry["to"]))
+	if entry.to != "":
+		to = DAY if entry.to == "24:00" else parse_time(entry.to)
 	if from <= to:
 		return at_minute >= from and at_minute < to
 	return at_minute >= from or at_minute < to
 
 
-## Where a character is now (or at a given time) from their schedule: a Dictionary with [code]map[/code], [code]spawn[/code] and [code]doing[/code].
-func where(npc_id: String, at_day: int = -1, at_minute: int = -1) -> Dictionary:
+## Which entry of [param schedule] holds now (or at a given time), as a Dictionary with map, spawn, enter, leave and
+## doing; the entry with no days and no hours is the fallback; {} when none.
+func where(schedule: KilnSchedule, at_day: int = -1, at_minute: int = -1) -> Dictionary:
+	if schedule == null:
+		return {}
 	var d := _day if at_day < 0 else at_day
 	var m := _minute if at_minute < 0 else at_minute
-	var list: Array = schedules.get(npc_id, [])
-	var result := {}
-	for entry in list:
-		if entry.has("days") or entry.has("from"):
-			if _entry_matches(entry, d, m):
-				return entry
-		else:
-			result = entry
-	return result
-
-
-## Which scheduled characters are on a map right now.
-func npcs_in(map_id: String) -> Array:
-	var out: Array = []
-	for id in schedules:
-		if str(where(id).get("map", "")) == map_id:
-			out.append(id)
-	return out
-
-
-## True when the character's schedule puts them on that map now.
-func scheduled_here(npc_id: String, map_id: String) -> bool:
-	return str(where(npc_id).get("map", "")) == map_id
+	var fallback := {}
+	for entry in schedule.entries:
+		if entry == null:
+			continue
+		if entry.days.is_empty() and entry.from == "" and entry.to == "":
+			fallback = entry.to_dict()
+		elif _entry_matches(entry, d, m):
+			return entry.to_dict()
+	return fallback
 
 
 # ---- light, clock and calendar ------------------------------------------------------
-## The tint for a part of the day (white when none is set).
+## The tint for a part of the day (white when none is set). KilnDayLight shows it.
 func light_color(phase_name: String = "") -> Color:
 	return tints.get(phase() if phase_name == "" else phase_name, Color.WHITE)
-
-
-## Tints the current 2D map for the part of the day. Does nothing without "tint" data or with [member lighting] off.
-func apply_light(animate: bool = true) -> void:
-	if not lighting or tints.is_empty() or not is_inside_tree():
-		return
-	var scene := get_tree().current_scene
-	if scene == null or not (scene is Node2D):
-		return
-	var mod := scene.get_node_or_null("KilnDayLight") as CanvasModulate
-	if mod == null:
-		mod = CanvasModulate.new()
-		mod.name = "KilnDayLight"
-		mod.color = light_color()
-		scene.add_child(mod)
-		return
-	if animate:
-		create_tween().tween_property(mod, "color", light_color(), 1.5)
-	else:
-		mod.color = light_color()
 
 
 ## The line the clock shows: weekday, time, part of the day and any holiday.
@@ -401,13 +339,12 @@ func clock_line() -> String:
 	return line
 
 
-## Shows or hides the clock in the top right corner.
+## Shows or hides a simple clock (a KilnClockLabel) in the top right corner. Place your own KilnClockLabel to style it.
 func show_clock(on: bool = true) -> void:
 	if not on:
 		if _hud != null:
 			_hud.queue_free()
 		_hud = null
-		_hud_label = null
 		return
 	if _hud != null:
 		return
@@ -422,17 +359,11 @@ func show_clock(on: bool = true) -> void:
 	panel.offset_top = 12
 	panel.offset_bottom = 44
 	_hud.add_child(panel)
-	_hud_label = Label.new()
-	_hud_label.name = "Clock"
-	_hud_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	panel.add_child(_hud_label)
+	var label := KilnClockLabel.new()
+	label.name = "Clock"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	panel.add_child(label)
 	add_child(_hud)
-	_update_clock()
-
-
-func _update_clock() -> void:
-	if _hud_label != null:
-		_hud_label.text = clock_line()
 
 
 ## Days in the month that [param at_day] falls in (7 when no months are set).
@@ -442,7 +373,7 @@ func month_length(at_day: int = -1) -> int:
 	return int(months[_month_and_day(_day if at_day < 0 else at_day)[0]]["days"])
 
 
-## Opens a calendar of this month with today and holidays marked. Await it.
+## Opens a simple calendar window (a KilnCalendarView) of this month. Await it.
 func open_calendar() -> void:
 	if _calendar != null:
 		return
@@ -461,42 +392,10 @@ func open_calendar() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	panel.add_child(column)
-	var title := Label.new()
-	title.name = "Title"
-	title.text = ("%s, year %d" % [month_label(), year()]) if not months.is_empty() else "Week of day %d" % _day
-	title.add_theme_font_size_override("font_size", 22)
-	column.add_child(title)
-	var grid := GridContainer.new()
-	grid.name = "Days"
-	grid.columns = weekdays.size()
-	column.add_child(grid)
-	for w in weekdays:
-		var head := Label.new()
-		head.text = _t(str(w))
-		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		head.custom_minimum_size = Vector2(44, 24)
-		grid.add_child(head)
-	var first := _day - day_of_month() + 1 if not months.is_empty() else _day - weekdays.find(weekday())
-	for i in weekdays.find(weekday(maxi(first, 1))):
-		grid.add_child(Control.new())
-	for d in month_length():
-		var at := first + d
-		var cell := Label.new()
-		cell.name = "Day_%d" % (d + 1)
-		cell.text = str(day_of_month(at)) if not months.is_empty() else str(at)
-		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cell.custom_minimum_size = Vector2(44, 28)
-		var feast := holiday(at)
-		if feast != "":
-			cell.add_theme_color_override("font_color", Color(1.0, 0.7, 0.2))
-			cell.tooltip_text = _t(feast)
-		if at == _day:
-			cell.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55))
-			cell.text = "[" + cell.text + "]"
-		grid.add_child(cell)
+	column.add_child(KilnCalendarView.new())
 	var close := Button.new()
 	close.name = "Close"
-	close.text = "Close"
+	close.text = tr("Close")
 	close.pressed.connect(close_calendar)
 	column.add_child(close)
 	add_child(_calendar)

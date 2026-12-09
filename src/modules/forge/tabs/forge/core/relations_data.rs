@@ -93,8 +93,8 @@ pub(super) fn from_tres(file: &str) -> Value {
     Value::Object(people)
 }
 
-/// Splits `"a", "b, c"` on the commas outside quotes.
-fn split_quoted(inner: &str) -> Vec<String> {
+/// Splits `"a", "b, c"` on the commas outside quotes (also used by time_data.rs).
+pub(super) fn split_quoted(inner: &str) -> Vec<String> {
     let mut out = vec![];
     let mut cur = String::new();
     let mut quoted = false;

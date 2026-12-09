@@ -1,11 +1,9 @@
 {
   "id": "time",
   "name": "Clock and schedules",
-  "description": "A game clock with days, weekdays, months, phases of the day, holidays and character schedules. KilnNPC can show up only where and when its schedule says.",
+  "description": "A game clock with days, weekdays, months, phases of the day, holidays and character schedules. A KilnNPC follows its KilnSchedule; KilnDayLight, KilnClockLabel and KilnCalendarView nodes show it.",
   "version": "1",
-  "requires": [
-    "save"
-  ],
+  "requires": [],
   "autoload": {
     "KilnTime": "time.gd"
   }
