@@ -77,7 +77,7 @@ fn bundled_templates_are_linked_into_the_godot_templates_folder() {
 #[test]
 fn kiln_templates_unpack_without_writing_through_hard_links() {
     use std::io::Write;
-    let d = std::env::temp_dir().join(format!("kiln-tpl-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("kiln-tpl-unpack-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("out/4.7.stable")).unwrap();
     std::fs::write(d.join("original"), "old").unwrap();
