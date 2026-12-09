@@ -64,7 +64,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["level"],
         ext: "klevel",
         opens: &[],
-        kit: &[],
+        kit: &["kiln_entities"],
         reworked: false,
     },
     Module {
