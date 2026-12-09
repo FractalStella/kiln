@@ -90,9 +90,6 @@ A Story (.kdlg) dialogue played by the `dialogue` event command reads the KilnSa
 - `await KilnCutscene.play("intro")` returns true when it was skipped. Escape skips to the end state: properties jump to their last value and the event, call and animation keys that had not fired still do.
 - `seek(t)` and `step(dt)` with `test_mode = true` let a test drive it. Event command: `{"c": "cutscene", "id": "intro"}`.
 
-## KilnReport (crash and error reports)
-Add the plugin and every script, engine and shader error is saved as `user://reports/report_<time>_<n>.json` with the message, script line, call stack, the last log lines, the OS, graphics card, memory, engine and game version. Nothing is sent by itself. `await KilnReport.send_pending("https://your.server/report")` posts the waiting files and deletes the accepted ones (the Kiln server stores them under its data folder in `reports/`). `report("message", {data})` writes one yourself; `enabled`, `max_per_session` (20), `include_warnings` and `log_lines` tune it; the same message is only written once per run.
-
 ## KilnGraphics (quality presets and shader warm-up)
 Project > Graphics in Kiln writes a preset (Low, Medium, High, Ultra, Mobile, Web, Pixel art) into project.godot and every preset into `kiln/graphics.json`. With this plugin the player can choose one in the game: `KilnGraphics.apply("Low")` changes anti-aliasing, 3D scale and upscaling, shadows, ambient occlusion, reflections, fog, global illumination, texture sharpness and level of detail at once and remembers the choice (`current()`, `names()`, signal `applied`). The renderer itself changes on the next start.
 `await KilnGraphics.warm_up([materials or paths])` or `await KilnGraphics.warm_up_scenes(["res://levels/a.tscn"])` draws materials once on a hidden quad during a loading screen so their shaders compile before the player sees them; the Profiler's "New shader pipelines" chart shows whether it worked.

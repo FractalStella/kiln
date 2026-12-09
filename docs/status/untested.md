@@ -23,7 +23,6 @@ Every package below is only written or reviewed, never played in a running game 
 - `kiln_puzzle` (Puzzle board)
 - `kiln_quests` (Quests and journal)
 - `kiln_relations` (Relationships)
-- `kiln_report` (Crash reports)
 - `kiln_save` (Saves and settings)
 - `kiln_scene_player` (Scene player)
 - `kiln_scenes` (Click-through scenes)

@@ -45,7 +45,6 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
                 | "achievements"
                 | "gacha"
                 | "graphics"
-                | "report"
                 | "mods"
                 | "hub"
                 | "battle"

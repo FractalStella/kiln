@@ -48,10 +48,6 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnGraphics switches quality presets (shadows, effects, resolution).",
             "var gfx := _plugin(\"KilnGraphics\")\ngfx.reload()\n_say(\"Presets: \" + str(gfx.names()) + \". Now using: \" + gfx.current())",
         ),
-        "report" => (
-            "KilnReport saves bug reports from players (with the log), ready to send.",
-            "var reports := _plugin(\"KilnReport\")\nvar where: String = reports.report(\"A sample report from the Try it button\", {\"sample\": true})\n_say(\"Saved: \" + where + \". Waiting to be sent: \" + str(reports.pending().size()))",
-        ),
         "mods" => (
             "KilnMods loads .zip packs from the mods folder.",
             "var mods := _plugin(\"KilnMods\")\n_say(\"Mods are read from: \" + str(mods.folders()) + \". Found: \" + str(mods.scan().keys()))",
