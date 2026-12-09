@@ -114,23 +114,27 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
     Ok(out)
 }
 
+// Pinned butler, checked before use (docs/dependencies.md). itch publishes no checksum of the zip, so these hashes
+// were taken from the downloads themselves.
+const BUTLER_VERSION: &str = "15.32.0";
+const BUTLER_SHA256_WINDOWS: &str = "5902c488b86bb3518ca00bf4e706d7687f229e3f0f28653cd943348ea9ec8878";
+const BUTLER_SHA256_LINUX: &str = "2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5";
+
 fn butler() -> anyhow::Result<PathBuf> {
-    let d = net::dir().context("No data folder")?.join("butler");
+    // One folder per version, so an older unchecked butler from before the pin is never used.
+    let d = net::dir().context("No data folder")?.join("butler").join(BUTLER_VERSION);
     let exe = d.join(if cfg!(windows) { "butler.exe" } else { "butler" });
     if exe.exists() {
         return Ok(exe);
     }
-    let os = if cfg!(windows) {
-        "windows-amd64"
-    } else if cfg!(target_os = "macos") {
-        "darwin-amd64"
-    } else {
-        "linux-amd64"
-    };
-    let mut r = ureq::get(format!("https://broth.itch.zone/butler/{os}/LATEST/archive/default"))
+    let (os, want) = if cfg!(windows) { ("windows-amd64", BUTLER_SHA256_WINDOWS) } else { ("linux-amd64", BUTLER_SHA256_LINUX) };
+    let mut r = ureq::get(format!("https://broth.itch.zone/butler/{os}/{BUTLER_VERSION}/archive/default"))
         .call()
         .map_err(|e| anyhow::anyhow!("Could not download butler: {e}"))?;
     let bytes = r.body_mut().with_config().limit(200_000_000).read_to_vec()?;
+    if crate::util::text::sha256_hex(&bytes) != want {
+        return Err(anyhow::anyhow!("The butler download does not match its checksum, so it was not used"));
+    }
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
     std::fs::create_dir_all(&d)?;
     for i in 0..z.len() {

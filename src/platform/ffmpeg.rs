@@ -41,7 +41,12 @@ pub fn download_state() -> (u8, f32, String) {
     (STATE.load(Ordering::Relaxed), PROGRESS.load(Ordering::Relaxed) as f32 / 1000.0, ERROR.lock().map(|e| e.clone()).unwrap_or_default())
 }
 
-const WIN_ZIP: &str = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
+// Pinned build, checked before use (docs/dependencies.md). BtbN deletes daily builds after a few weeks but keeps
+// each month's last one, so pin a month-end build. GPL build: Cut renders MP4 with libx264, which LGPL builds lack;
+// ffmpeg runs as a separate program, never linked into Kiln.
+const WIN_ZIP: &str =
+    "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-win64-gpl-9.1.zip";
+const WIN_ZIP_SHA256: &str = "9eed0a1d7afe36f2ecb44c03104a545c62ef87cc017f7d862ea18bffe0204a14";
 pub fn download(ctx: &egui::Context) {
     if STATE.load(Ordering::Relaxed) == 1 || STATE.load(Ordering::Relaxed) == 2 {
         return;
@@ -60,12 +65,14 @@ pub fn download(ctx: &egui::Context) {
             let mut body = resp.body_mut().with_config().limit(1 << 31).reader();
             let mut buf = vec![0u8; 1 << 16];
             let mut got = 0u64;
+            let mut digest = <sha2::Sha256 as sha2::Digest>::new();
             loop {
                 let n = std::io::Read::read(&mut body, &mut buf)?;
                 if n == 0 {
                     break;
                 }
                 std::io::Write::write_all(&mut f, &buf[..n])?;
+                sha2::Digest::update(&mut digest, &buf[..n]);
                 got += n as u64;
                 if total > 0 {
                     PROGRESS.store((got * 1000 / total).min(1000) as u32, Ordering::Relaxed);
@@ -73,6 +80,10 @@ pub fn download(ctx: &egui::Context) {
                 }
             }
             drop(f);
+            if crate::util::text::hex_bytes(&sha2::Digest::finalize(digest)) != WIN_ZIP_SHA256 {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(anyhow::anyhow!("the ffmpeg download does not match its checksum, so it was not used"));
+            }
             STATE.store(2, Ordering::Relaxed);
             ctx.request_repaint();
             let mut z = zip::ZipArchive::new(std::fs::File::open(&tmp)?).map_err(|e| anyhow::anyhow!("bad zip: {e}"))?;
