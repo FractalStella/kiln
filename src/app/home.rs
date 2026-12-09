@@ -914,7 +914,7 @@ impl Home {
     }
 
     fn project_strip(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
-        use crate::workspace::{Ask, rgb};
+        use crate::workspace::rgb;
         let ws = &self.workspace;
         let overview = &self.overview;
         ui.horizontal_wrapped(|ui| {
@@ -936,39 +936,7 @@ impl Home {
                 overview.update_button(ui, &mut dos);
                 acts.extend(dos.into_iter().map(from_overview));
             }
-            if ui
-                .button("Import Godot project…")
-                .on_hover_text("Pick the game's folder. It becomes a Kiln project and its files stay where they are")
-                .clicked()
-            {
-                acts.push(Act::Project(crate::workspace::Ask::ImportGodot));
-            }
-            for p in ws.listed().iter().filter(|p| p.pinned && ws.current.as_ref() != Some(&p.folder)).take(6) {
-                if ui
-                    .add(
-                        egui::Button::new(egui::RichText::new(format!("● {}", p.about.name)).color(rgb(p.about.colour)))
-                            .corner_radius(12.0),
-                    )
-                    .on_hover_text(p.folder.display().to_string())
-                    .clicked()
-                {
-                    acts.push(Act::Project(Ask::Switch(Some(p.folder.clone()))));
-                }
-            }
-            if ui
-                .button("Import from Git…")
-                .on_hover_text("Paste the address of a repository (GitHub, GitLab…). Kiln downloads it and opens it as a project")
-                .clicked()
-            {
-                acts.push(Act::Project(Ask::FromGit));
-            }
-            if ui
-                .button("+ New project")
-                .on_hover_text("A folder that keeps one game's boards, maps, art, sound and story together, with its own history")
-                .clicked()
-            {
-                acts.push(Act::Project(Ask::New));
-            }
+            // New, import and the pinned projects live in the project menu: one way to do each.
             if ui
                 .button(egui::RichText::new("New to making games?").color(theme::ACCENT))
                 .on_hover_text("Pick what you want to make and follow the steps; also explains the words")
