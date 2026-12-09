@@ -1035,7 +1035,7 @@ impl Studio {
 
     fn script_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Script").size(16.0).strong().color(BONE));
+            ui.label(RichText::new("Script").size(crate::theme::text::HEADING).strong().color(BONE));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.s.name).desired_width(ui.available_width().min(150.0)).hint_text("session name"),
@@ -1084,7 +1084,7 @@ impl Studio {
         };
         if self.s.lines.is_empty() {
             ui.add_space(10.0);
-            ui.label(RichText::new("No script yet").size(16.0).color(BONE));
+            ui.label(RichText::new("No script yet").size(crate::theme::text::HEADING).color(BONE));
             ui.add_space(2.0);
             ui.label(RichText::new("Paste lines to name takes after them, or just record.").color(BONE2));
             ui.add_space(8.0);
@@ -1463,7 +1463,7 @@ impl Studio {
     }
 
     fn chain_panel(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("Effects").size(16.0).strong().color(BONE));
+        ui.label(RichText::new("Effects").size(crate::theme::text::HEADING).strong().color(BONE));
         ui.add_space(4.0);
         if self.focus.is_some() {
             theme::segmented(
@@ -1733,7 +1733,7 @@ impl Studio {
         let w = kit::side_w(ui, 0.16, 190.0, 260.0);
         egui::Panel::left("st_folders").default_size(w).size_range(160.0..=330.0).frame(crate::theme::card()).show(ui, |ui| {
             crate::theme::fixed_panel(ui, |ui| {
-                ui.label(RichText::new("Folders").size(16.0).strong().color(BONE));
+                ui.label(RichText::new("Folders").size(crate::theme::text::HEADING).strong().color(BONE));
                 ui.add_space(4.0);
                 if ui.selectable_label(self.folder.is_none(), "All clips").clicked() {
                     self.folder = None;
@@ -1851,7 +1851,7 @@ impl Studio {
         let mut close = false;
         let m = egui::Modal::new(egui::Id::unique("st_export_modal")).show(ctx, |ui| {
             ui.set_width(420.0);
-            ui.label(RichText::new("Export clips").size(16.0).strong().color(BONE));
+            ui.label(RichText::new("Export clips").size(crate::theme::text::HEADING).strong().color(BONE));
             ui.add_space(8.0);
             theme::section(ui, "Which clips");
             crate::theme::enabled_group(ui, !self.sel.is_empty(), "Pick a line first", |ui| {

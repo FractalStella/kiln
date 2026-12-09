@@ -246,7 +246,7 @@ pub fn brick(ui: &mut egui::Ui, width: f32, b: &Brick, selected: bool) -> Respon
         pos2(tx, rect.center().y - 10.0),
         Align2::LEFT_CENTER,
         b.title,
-        FontId::new(16.0, theme::medium()),
+        FontId::new(crate::theme::text::HEADING, theme::medium()),
         if hot || selected { Color32::WHITE } else { BONE },
         room,
         false,
@@ -300,7 +300,7 @@ pub fn slab<R>(ui: &mut egui::Ui, title: &str, subtitle: &str, icon_id: &str, ad
                 well(ui.painter(), r, icon_id, EMBER_HI);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    let head = ui.label(RichText::new(title).font(FontId::new(16.0, theme::display())).color(BONE));
+                    let head = ui.label(RichText::new(title).font(FontId::new(crate::theme::text::HEADING, theme::display())).color(BONE));
                     if !subtitle.is_empty() {
                         head.on_hover_text(subtitle);
                     }
@@ -335,7 +335,13 @@ pub fn slab_fold<R>(
     let p = ui.painter();
     bevel(p, rect, 10.0, resp.hovered(), false);
     well(p, Rect::from_min_size(rect.left_top() + vec2(14.0, 9.0), vec2(26.0, 26.0)), icon_id, EMBER_HI);
-    p.text(pos2(rect.left() + 52.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(16.0, theme::display()), BONE);
+    p.text(
+        pos2(rect.left() + 52.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::new(crate::theme::text::HEADING, theme::display()),
+        BONE,
+    );
     theme::glyph(
         p,
         if *open { "down" } else { "right" },

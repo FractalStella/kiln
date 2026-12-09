@@ -324,7 +324,7 @@ pub(super) fn window(
                             .size(crate::theme::text::BODY),
                     );
                 } else {
-                    ui.label(RichText::new(selected.as_str()).size(16.0).strong().color(theme::BONE));
+                    ui.label(RichText::new(selected.as_str()).size(crate::theme::text::HEADING).strong().color(theme::BONE));
                     ui.label(
                         RichText::new(format!("Inherits: {}", chain(tree, selected).join(" → ")))
                             .size(crate::theme::text::BODY)

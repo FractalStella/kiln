@@ -331,7 +331,7 @@ impl Engine {
                         preview.center(),
                         egui::Align2::CENTER_CENTER,
                         extension.to_uppercase(),
-                        FontId::new(16.0, theme::semibold()),
+                        FontId::new(crate::theme::text::HEADING, theme::semibold()),
                         theme::BONE3,
                     );
                 }

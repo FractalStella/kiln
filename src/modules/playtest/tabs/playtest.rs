@@ -405,7 +405,7 @@ impl Playtest {
                     .id(egui::Id::unique("playtest_title"))
                     .hint_text("What happened, in a few words")
                     .desired_width(f32::INFINITY)
-                    .font(egui::FontId::new(16.0, theme::semibold())),
+                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
             );
             ui.add_space(8.0);
             let side = if ui.available_width() > 640.0 { 230.0 } else { 0.0 };

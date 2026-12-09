@@ -38,10 +38,14 @@ pub mod text {
     pub const SMALL: f32 = 11.0;
     /// Most text: buttons, labels, lists.
     pub const BODY: f32 = 13.0;
+    /// Headings inside panels and cards, and the question on a start screen.
+    pub const HEADING: f32 = 16.0;
     /// Screen and section titles.
     pub const TITLE: f32 = 22.0;
     /// Large headings, rare (the home page).
     pub const DISPLAY: f32 = 28.0;
+    /// Symbols drawn as text that act as icons (+, −, ▶, ≡).
+    pub const ICON: f32 = 16.0;
 }
 mod spacing;
 #[allow(unused_imports)]
@@ -352,7 +356,7 @@ pub fn logo(ui: &mut egui::Ui) {
         pos2(rect.min.x + 38.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         "KILN",
-        FontId::new(16.0, FontFamily::Name("logo".into())),
+        FontId::new(text::HEADING, FontFamily::Name("logo".into())),
         BONE,
     );
 }

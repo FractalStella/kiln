@@ -323,7 +323,12 @@ impl Engine {
                                     let edited: u64 =
                                         std::fs::metadata(latest).and_then(|meta| meta.modified()).map(forge::secs).unwrap_or(0);
                                     ui.label(RichText::new("CONTINUE").size(crate::theme::text::SMALL).color(theme::EMBER_HI));
-                                    ui.label(RichText::new(relative.trim_start_matches("res://")).size(16.0).strong().color(theme::BONE));
+                                    ui.label(
+                                        RichText::new(relative.trim_start_matches("res://"))
+                                            .size(crate::theme::text::HEADING)
+                                            .strong()
+                                            .color(theme::BONE),
+                                    );
                                     ui.label(
                                         RichText::new(format!("Edited {}", forge::ago(now, edited)))
                                             .size(crate::theme::text::BODY)
@@ -335,7 +340,12 @@ impl Engine {
                                     }
                                 } else {
                                     ui.label(RichText::new("START HERE").size(crate::theme::text::SMALL).color(theme::EMBER_HI));
-                                    ui.label(RichText::new("Make your first scene").size(16.0).strong().color(theme::BONE));
+                                    ui.label(
+                                        RichText::new("Make your first scene")
+                                            .size(crate::theme::text::HEADING)
+                                            .strong()
+                                            .color(theme::BONE),
+                                    );
                                     ui.add_space(8.0);
                                     if theme::primary_button(ui, "", "+ New scene", "Make a scene (Ctrl+N)").clicked() {
                                         new_scene = true;

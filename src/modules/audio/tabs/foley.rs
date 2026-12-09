@@ -618,7 +618,7 @@ impl Foley {
                 egui::TextEdit::singleline(&mut self.doc.sounds[k].name)
                     .id(egui::Id::unique("foley_name"))
                     .desired_width(f32::INFINITY)
-                    .font(egui::FontId::new(16.0, theme::semibold())),
+                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
             );
         });
         ui.add_space(8.0);
@@ -667,11 +667,11 @@ impl Foley {
                 if ui
                     .add_sized(
                         [22.0, 22.0],
-                        egui::Button::new(egui::RichText::new(if s.rating >= i { "★" } else { "☆" }).size(16.0).color(if s.rating >= i {
-                            theme::GOLD
-                        } else {
-                            theme::BONE3
-                        }))
+                        egui::Button::new(
+                            egui::RichText::new(if s.rating >= i { "★" } else { "☆" })
+                                .size(crate::theme::text::ICON)
+                                .color(if s.rating >= i { theme::GOLD } else { theme::BONE3 }),
+                        )
                         .wrap_mode(egui::TextWrapMode::Extend)
                         .frame(false)
                         .min_size(egui::vec2(22.0, 22.0)),
@@ -718,7 +718,7 @@ impl Foley {
         let mut act = None;
         let m = egui::Modal::new(egui::Id::unique("foley_export")).show(ctx, |ui| {
             ui.set_width(400.0);
-            ui.label(egui::RichText::new("Export sounds").size(16.0).strong());
+            ui.label(egui::RichText::new("Export sounds").size(crate::theme::text::HEADING).strong());
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(if n > 0 {

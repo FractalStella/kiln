@@ -675,7 +675,9 @@ impl Overview {
             .inner_margin(egui::Margin::same(14))
             .show(ui, |ui| {
                 ui.set_width(width - 30.0);
-                ui.label(RichText::new(format!("✔ {name} is in Kiln. What next?")).size(16.0).strong().color(theme::BONE));
+                ui.label(
+                    RichText::new(format!("✔ {name} is in Kiln. What next?")).size(crate::theme::text::HEADING).strong().color(theme::BONE),
+                );
                 let found = match &data.game {
                     Some((_, scenes, scripts)) => {
                         format!("It is a game with {scenes} scenes and {scripts} scripts. Forge is loaded in the tabs above.")

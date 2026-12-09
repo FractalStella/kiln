@@ -433,7 +433,7 @@ pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
 }
 pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) {
     ui.add_space(2.0);
-    ui.label(egui::RichText::new(t).size(16.0).color(theme::BONE).family(theme::semibold()));
+    ui.label(egui::RichText::new(t).size(crate::theme::text::HEADING).color(theme::BONE).family(theme::semibold()));
 }
 pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
     let r = ui.add(egui::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip);

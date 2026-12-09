@@ -401,7 +401,12 @@ impl Engine {
             ui.add_space(14.0);
             ui.vertical_centered(|ui| {
                 let heading = if player.is_some() { "No animations here yet".to_string() } else { format!("{name} has no animations yet") };
-                ui.add(egui::Label::new(RichText::new(heading).font(FontId::new(16.0, theme::semibold())).color(theme::BONE)).wrap());
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(heading).font(FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE),
+                    )
+                    .wrap(),
+                );
             });
             ui.add_space(12.0);
             let cards: [(u8, &str, &str, Color32); 3] = [

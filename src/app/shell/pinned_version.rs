@@ -178,7 +178,10 @@ impl Shell {
                     theme::glyph(ui.painter(), "help", r.center(), theme::WARN);
                     ui.vertical(|ui| {
                         ui.label(
-                            egui::RichText::new(format!("This project was made with Kiln {pinned}")).size(16.0).strong().color(theme::BONE),
+                            egui::RichText::new(format!("This project was made with Kiln {pinned}"))
+                                .size(crate::theme::text::HEADING)
+                                .strong()
+                                .color(theme::BONE),
                         );
                         ui.label(
                             egui::RichText::new(format!("You have Kiln {now}. Mixing versions can break things."))

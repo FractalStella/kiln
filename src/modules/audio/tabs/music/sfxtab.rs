@@ -383,7 +383,7 @@ impl Music {
                         .id(egui::Id::unique("soundfx_name"))
                         .hint_text("Name")
                         .desired_width(280.0)
-                        .font(egui::FontId::new(16.0, theme::semibold())),
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                 );
                 self.sfx_render();
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::click());

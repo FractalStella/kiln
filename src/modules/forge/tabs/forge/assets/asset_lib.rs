@@ -324,7 +324,7 @@ impl Engine {
                         ui.label(RichText::new("Pick an item to read about it.").color(theme::BONE3));
                         return;
                     };
-                    ui.label(RichText::new(&found.item.title).strong().size(16.0));
+                    ui.label(RichText::new(&found.item.title).strong().size(crate::theme::text::HEADING));
                     ui.label(
                         RichText::new(format!(
                             "by {} · licence {} · version {}",

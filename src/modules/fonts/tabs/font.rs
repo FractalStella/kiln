@@ -1030,7 +1030,7 @@ impl FontTab {
                 egui::TextEdit::singleline(&mut self.doc.name)
                     .hint_text("Font name")
                     .desired_width(150.0)
-                    .font(egui::FontId::new(16.0, theme::semibold())),
+                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
             )
             .on_hover_text("The font's name, as it will show in font menus");
             theme::segmented(
@@ -1095,7 +1095,9 @@ impl FontTab {
     }
     fn export_sheet(&mut self, ui: &mut egui::Ui) {
         ui.set_width(310.0);
-        ui.label(egui::RichText::new("Export font").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+        ui.label(
+            egui::RichText::new("Export font").font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE),
+        );
         let n = self.masks.len();
         ui.label(
             egui::RichText::new(format!("{}.ttf · {n} drawn {}", slug(&self.doc.name), if n == 1 { "character" } else { "characters" }))
@@ -1364,7 +1366,11 @@ impl FontTab {
             let mut go: Option<View> = None;
             theme::card().fill(theme::INK2).corner_radius(8.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(egui::RichText::new("Start your font").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                ui.label(
+                    egui::RichText::new("Start your font")
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                        .color(theme::BONE),
+                );
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let first = self.list.first().copied().unwrap_or('A');
@@ -1541,7 +1547,11 @@ impl FontTab {
                     self.sel = self.list[i - 1];
                 }
             }
-            ui.label(egui::RichText::new(self.label(self.sel)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+            ui.label(
+                egui::RichText::new(self.label(self.sel))
+                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                    .color(theme::BONE),
+            );
             if ui
                 .add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), egui::Button::new("›"))
                 .on_disabled_hover_text("This is the last one")
@@ -1721,7 +1731,7 @@ impl FontTab {
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, theme::a_ember(40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::EMBER));
                             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::EMBER_HI);
-                            ui.label(egui::RichText::new(title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                            ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE));
                         });
                         ui.add_space(8.0); body(ui);
                     });

@@ -976,7 +976,7 @@ impl Database {
                                     rect.center(),
                                     egui::Align2::CENTER_CENTER,
                                     "+",
-                                    egui::FontId::proportional(16.0),
+                                    egui::FontId::proportional(crate::theme::text::ICON),
                                     theme::BONE2,
                                 );
                                 if resp.on_hover_text("Add a column at the end").clicked() {

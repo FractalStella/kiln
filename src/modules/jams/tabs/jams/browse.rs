@@ -618,7 +618,11 @@ impl Browse {
                                 );
                             }
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(&l.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                                ui.label(
+                                    egui::RichText::new(&l.title)
+                                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                                        .color(theme::BONE),
+                                );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                                     if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
                                         self.sel = None;

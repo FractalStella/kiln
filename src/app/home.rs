@@ -321,7 +321,7 @@ impl Home {
                         egui::TextEdit::singleline(text)
                             .hint_text(hint)
                             .desired_width(w)
-                            .font(egui::FontId::proportional(16.0))
+                            .font(egui::FontId::proportional(crate::theme::text::HEADING))
                             .margin(egui::Margin::symmetric(12, 8)),
                     )
                 };
@@ -713,7 +713,7 @@ impl Home {
                     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rr.shrink(22.0)));
                     inner.label(
                         egui::RichText::new(if missing.is_empty() { "No modules are installed" } else { "Nothing on the wall yet" })
-                            .font(egui::FontId::new(16.0, theme::logo_font()))
+                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::logo_font()))
                             .color(theme::BONE),
                     );
                     inner.add_space(4.0);
@@ -1130,7 +1130,7 @@ impl Home {
                 pos2(x, r.top() + 19.0),
                 egui::Align2::LEFT_CENTER,
                 m.title,
-                egui::FontId::new(16.0, theme::semibold()),
+                egui::FontId::new(crate::theme::text::HEADING, theme::semibold()),
                 theme::BONE,
                 text_w - 92.0,
                 false,
@@ -1211,7 +1211,7 @@ fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool)
         pos2(tx, r.center().y - 10.0),
         egui::Align2::LEFT_CENTER,
         m.title,
-        egui::FontId::new(16.0, theme::semibold()),
+        egui::FontId::new(crate::theme::text::HEADING, theme::semibold()),
         theme::BONE,
         room,
         true,
@@ -1307,7 +1307,7 @@ fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: 
         pos2(r.center().x, r.bottom() - 19.0),
         egui::Align2::CENTER_CENTER,
         m.title,
-        egui::FontId::new(16.0, theme::medium()),
+        egui::FontId::new(crate::theme::text::HEADING, theme::medium()),
         if hot { Color32::WHITE } else { theme::BONE },
         r.width() - 12.0,
         false,

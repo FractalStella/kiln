@@ -1547,7 +1547,9 @@ impl Present {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let notes = self.deck.slides.get(self.cur).map_or("", |s| s.notes.as_str());
                     ui.label(
-                        egui::RichText::new(if notes.is_empty() { "No notes for this slide" } else { notes }).size(16.0).color(theme::BONE),
+                        egui::RichText::new(if notes.is_empty() { "No notes for this slide" } else { notes })
+                            .size(crate::theme::text::HEADING)
+                            .color(theme::BONE),
                     );
                 });
             });

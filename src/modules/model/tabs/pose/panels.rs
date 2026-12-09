@@ -188,7 +188,10 @@ impl Pose {
                 let mut preset_i = None;
                 let mut insp = self.insp;
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(&name).size(16.0).strong().color(theme::BONE)).truncate());
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&name).size(crate::theme::text::HEADING).strong().color(theme::BONE))
+                            .truncate(),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         if theme::tool_button(ui, "delete", false, "Delete", "Del", "Take it out of the scene").clicked() {
@@ -709,7 +712,7 @@ impl Pose {
             }
             None => {
                 let s = self.sc_mut();
-                ui.label(egui::RichText::new("Scene").size(16.0).strong().color(theme::BONE));
+                ui.label(egui::RichText::new("Scene").size(crate::theme::text::HEADING).strong().color(theme::BONE));
                 ui.label(egui::RichText::new("Click something in the view to pose or move it").small().color(theme::BONE3));
                 theme::section(ui, "Scene");
                 row(ui, "Name", |ui| {

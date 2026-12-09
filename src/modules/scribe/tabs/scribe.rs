@@ -214,7 +214,7 @@ impl Scribe {
             .response
             .on_hover_text("Paragraph style (Ctrl+Alt+0..3)");
         word::font_menu(ui, ed, &st, &mut self.font_search);
-        if ib(ui, RichText::new("−").size(16.0), false, "Smaller text (Ctrl+[)") {
+        if ib(ui, RichText::new("−").size(crate::theme::text::ICON), false, "Smaller text (Ctrl+[)") {
             ed.size_step(-1);
         }
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
@@ -228,7 +228,7 @@ impl Scribe {
         })
         .response
         .on_hover_text("Text size (points)");
-        if ib(ui, RichText::new("+").size(16.0), false, "Bigger text (Ctrl+])") {
+        if ib(ui, RichText::new("+").size(crate::theme::text::ICON), false, "Bigger text (Ctrl+])") {
             ed.size_step(1);
         }
         sep(ui);
@@ -291,7 +291,9 @@ impl Scribe {
             .add_sized(
                 [28.0, 26.0],
                 egui::Button::new(
-                    RichText::new("▮").size(16.0).color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb)),
+                    RichText::new("▮")
+                        .size(crate::theme::text::ICON)
+                        .color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb)),
                 )
                 .wrap_mode(egui::TextWrapMode::Extend)
                 .min_size(vec2(28.0, 26.0))
@@ -551,7 +553,7 @@ impl Tab for Scribe {
                         egui::TextEdit::singleline(&mut title)
                             .hint_text("Untitled document")
                             .desired_width(240.0)
-                            .font(egui::FontId::new(16.0, theme::semibold())),
+                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     )
                     .changed();
                 ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(format!("{c} characters"));

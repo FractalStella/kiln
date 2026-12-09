@@ -977,7 +977,9 @@ impl UiDesign {
             v
         };
         let Some(n) = self.node(id) else { return };
-        ui.label(egui::RichText::new(n.kind.label()).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+        ui.label(
+            egui::RichText::new(n.kind.label()).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE),
+        );
         ui.label(egui::RichText::new(format!("Godot {}", n.kind.godot())).small().color(theme::BONE3));
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::unique("ui_name"))); ui.end_row();
@@ -1676,7 +1678,9 @@ impl Tab for UiDesign {
             "uidesign",
             |ui| {
                 let name = self.doc.screens.get(self.scr).map_or("No screen".to_string(), |s| s.name.clone());
-                ui.label(egui::RichText::new(name).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                ui.label(
+                    egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::BONE),
+                );
                 ui.add_space(8.0);
                 theme::segmented(
                     ui,
