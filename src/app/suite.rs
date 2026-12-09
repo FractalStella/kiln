@@ -12,6 +12,10 @@ pub struct Module {
     /// Other file types the module opens (dropped, or opened with Kiln), by kind
     /// lists from `crate::formats`. Its tab's `open` still has the final say.
     pub opens: &'static [&'static [&'static str]],
+    /// Godot add-ons (folders under the game's `addons/`) that what this module
+    /// exports into a game relies on. After an export, Kiln asks once per game to
+    /// switch on any that are there but off (docs/status/tasks.md, task 7).
+    pub kit: &'static [&'static str],
     // True once the module has been through the architecture rework (docs/modules/<Name>.md rewritten, code reviewed).
     pub reworked: bool,
 }
@@ -36,6 +40,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["rig2d"],
         ext: "krig",
         opens: &[formats::LAYERED, formats::MESHES],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -47,6 +52,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["model", "pose", "rooms"],
         ext: "kmodel",
         opens: &[formats::MESHES, formats::MORE_MESHES],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -58,6 +64,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["level"],
         ext: "klevel",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -69,6 +76,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["paint"],
         ext: "kpaint",
         opens: &[&imgfmt::EXTS, formats::LAYERED],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -80,6 +88,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["texmix", "generate", "patterns", "shaders", "nodes"],
         ext: "ktex",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -91,6 +100,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["dialogue"],
         ext: "kstory",
         opens: &[&["ink"]],
+        kit: &["kiln_dialogue"],
         reworked: false,
     },
     Module {
@@ -102,6 +112,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["font"],
         ext: "kfont",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -113,6 +124,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["studio", "wavedit", "foley", "music", "daw", "soundfx"],
         ext: "kaudio",
         opens: &[formats::AUDIO],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -124,6 +136,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["library"],
         ext: "kassets",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -135,6 +148,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["scribe"],
         ext: "kscribe",
         opens: &[formats::TEXT],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -146,6 +160,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["present"],
         ext: "kslides",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -157,6 +172,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["cut"],
         ext: "kcut",
         opens: &[&imgfmt::EXTS, formats::AUDIO, formats::VIDEO],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -168,6 +184,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["pixel"],
         ext: "kpixel",
         opens: &[&imgfmt::EXTS],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -179,6 +196,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["board"],
         ext: "kboard",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -190,6 +208,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["notes"],
         ext: "knotes",
         opens: &[&imgfmt::EXTS, formats::TEXT],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -201,6 +220,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["mind"],
         ext: "kmind",
         opens: &[&imgfmt::EXTS, formats::TEXT],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -212,6 +232,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["particles"],
         ext: "kfx",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -223,6 +244,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["brushes"],
         ext: "kbrushes",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -234,6 +256,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["customize"],
         ext: "",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -245,6 +268,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["ref"],
         ext: "kref",
         opens: &[&imgfmt::EXTS],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -256,6 +280,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["tiles"],
         ext: "ktiles",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -267,6 +292,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["photo"],
         ext: "kphoto",
         opens: &[&imgfmt::EXTS],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -278,6 +304,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["vector"],
         ext: "kvector",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -289,6 +316,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["team"],
         ext: "",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -300,6 +328,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["playtest"],
         ext: "kplay",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -311,6 +340,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["jams"],
         ext: "",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -322,6 +352,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["projects"],
         ext: "",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -333,6 +364,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["engine"],
         ext: "",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -344,6 +376,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["code"],
         ext: "",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -355,6 +388,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["uidesign"],
         ext: "kui",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -366,6 +400,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["scenes"],
         ext: "kscenes",
         opens: &[],
+        kit: &[],
         reworked: false,
     },
     Module {
@@ -377,6 +412,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["database"],
         ext: "kdata",
         opens: &[&["csv", "tsv"]],
+        kit: &[],
         reworked: false,
     },
 ];

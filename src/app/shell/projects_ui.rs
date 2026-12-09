@@ -21,7 +21,8 @@ pub(super) struct ProjectUi {
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
     pub(super) old_kiln: Option<std::sync::mpsc::Receiver<anyhow::Result<()>>>,
     pub(super) story_ready: Option<String>,
-    pub(super) story_game: Option<std::path::PathBuf>,
+    /// Add-ons to ask about (game, addons folder), see `kit_window`.
+    pub(super) kit_ask: Vec<(std::path::PathBuf, &'static str)>,
 }
 
 impl Shell {
@@ -402,6 +403,12 @@ impl Shell {
             source: source.to_path_buf(),
             files,
             commit_outputs: commit,
+            kit: {
+                let mut kit: Vec<&'static str> = self.scope().iter().filter_map(|&i| suite::module(self.tabs[i].id())).flat_map(|m| m.kit.iter().copied()).collect();
+                kit.sort_unstable();
+                kit.dedup();
+                kit
+            },
             tell: !self.quiet_save,
         });
     }
@@ -426,26 +433,6 @@ impl Shell {
                 });
             }
             ui.add_space(6.0);
-            #[cfg(feature = "m-engine")]
-            {
-                let game = self.projects_ui.story_game.clone();
-                let off = game.as_ref().is_some_and(|g| crate::modules::forge::tabs::forge::newgame::plugin_is_off(g, "kiln_dialogue"));
-                if off {
-                    crate::forge_ui::callout(
-                        ui,
-                        crate::forge_ui::Tone::Teal,
-                        "The dialogue plugin is in your game but switched off. Turn it on to get its nodes and the .kdlg importer; Forge restarts the engine to apply it.",
-                    );
-                    if crate::theme::btn(ui, "Turn the plugin on").clicked() {
-                        if let Some(g) = &game {
-                            if crate::modules::forge::tabs::forge::newgame::enable_plugin(g, "kiln_dialogue") {
-                                notify(Level::Success, "Dialogue plugin turned on. Restart the engine in Forge to apply it");
-                            }
-                        }
-                    }
-                    ui.add_space(4.0);
-                }
-            }
             ui.label("Open that scene and press “Play this scene” to hear it.");
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -461,15 +448,61 @@ impl Shell {
             self.projects_ui.story_ready = None;
         }
     }
+    /// Asks to switch on an add-on a module's export relies on (`Module::kit`) that is
+    /// in the game but off. Shown after the Story window, one add-on at a time.
+    fn kit_window(&mut self, ctx: &egui::Context) {
+        if self.projects_ui.story_ready.is_some() {
+            return;
+        }
+        let Some((game, dir)) = self.projects_ui.kit_ask.first().cloned() else { return };
+        let who: Vec<&str> = suite::MODULES.iter().filter(|m| m.kit.contains(&dir)).map(|m| m.title).collect();
+        let (mut on, mut later) = (false, false);
+        let window = egui::Modal::new(egui::Id::unique("kiln_kit_ask")).show(ctx, |ui| {
+            theme::window_heat(ui);
+            ui.set_width(440.0f32.min(ui.ctx().content_rect().width() - 60.0));
+            ui.heading("Switch on a plugin?");
+            ui.label(format!(
+                "{} uses the {dir} plugin to play what it puts in your game. The plugin is in the game but switched off. Switch it on? Forge restarts the engine to apply it.",
+                who.join(", ")
+            ));
+            ui.add(egui::Label::new(egui::RichText::new(game.display().to_string()).monospace().color(theme::BONE2)).truncate());
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                on = ui.add(crate::theme::main_button("Switch on")).clicked();
+                later = crate::theme::btn(ui, "Not now").clicked();
+            });
+        });
+        if on {
+            if crate::project::godot::enable_plugin(&game, dir) {
+                notify(Level::Success, format!("{dir} switched on. Restart the engine in Forge to apply it"));
+            } else {
+                notify(Level::Error, format!("Could not switch {dir} on: project.godot could not be read or written"));
+            }
+        }
+        if later || window.should_close() {
+            // Remembered for this game, so saving again does not ask again.
+            self.prefs.kit_not_now.push(format!("{}|{dir}", game.display()));
+        }
+        if on || later || window.should_close() {
+            self.projects_ui.kit_ask.remove(0);
+        }
+    }
     fn export_results(&mut self, ctx: &egui::Context) {
         self.story_ready_window(ctx);
+        self.kit_window(ctx);
         for done in crate::auto_export::finished() {
             match done.result {
                 Ok(report) => {
+                    for &dir in &done.kit {
+                        let key = format!("{}|{dir}", done.game.display());
+                        let asked = self.projects_ui.kit_ask.iter().any(|(g, d)| g == &done.game && *d == dir);
+                        if !asked && !self.prefs.kit_not_now.contains(&key) && crate::project::godot::plugin_is_off(&done.game, dir) {
+                            self.projects_ui.kit_ask.push((done.game.clone(), dir));
+                        }
+                    }
                     if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story/") && p.ends_with(".tscn")) {
                         let at = sample.find("kiln_samples/").unwrap_or(0);
                         self.projects_ui.story_ready = Some(sample[at..].to_string());
-                        self.projects_ui.story_game = Some(done.game.clone());
                     }
                     if !report.written.is_empty() && done.tell {
                         notify(
@@ -561,7 +594,8 @@ impl Shell {
                 let mut tab = make_tab_id(id, &self.gpu, &self.rs);
                 let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut shared, dt: 0.0 };
                 tab.load_entries(&entries, &mut cx);
-                tab.forge_files(&stem, &mut cx)
+                // Game files only: a rebuild does not write to folders the user chose.
+                tab.export_files(true, &stem, &mut cx).into_iter().filter(|f| f.to.is_none()).collect::<Vec<_>>()
             }));
             if let Ok(more) = made {
                 files.extend(more);
@@ -576,6 +610,7 @@ impl Shell {
                 files,
                 commit_outputs,
                 tell: false,
+                kit: module.kit.to_vec(),
             });
         }
         if self.to_rebuild.is_empty() {

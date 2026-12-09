@@ -83,6 +83,7 @@ impl Shell {
                     tabs: base.tabs,
                     ext: base.ext,
                     opens: base.opens,
+                    kit: base.kit,
                     reworked: base.reworked,
                 }));
                 suite::register_instance(inst);

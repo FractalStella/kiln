@@ -31,6 +31,8 @@ pub struct Prefs {
     pub group_order: Vec<String>,
     pub shelf_of: BTreeMap<String, String>,
     pub tab_groups: Vec<tab_groups::TabGroup>,
+    /// "game path|add-on" pairs the user answered "Not now" to (`kit_window`).
+    pub kit_not_now: Vec<String>,
 }
 
 impl Prefs {

@@ -67,10 +67,13 @@ pub struct Job {
     pub files: Vec<ForgeFile>,
     pub commit_outputs: bool,
     pub tell: bool,
+    /// Add-ons the exporting modules rely on (`suite::Module::kit`), passed on to `Done`.
+    pub kit: Vec<&'static str>,
 }
 pub struct Done {
     pub game: PathBuf,
     pub tell: bool,
+    pub kit: Vec<&'static str>,
     pub name: String,
     pub result: anyhow::Result<Report>,
 }
@@ -99,7 +102,7 @@ fn run(mut job: Job) {
     }))
     .unwrap_or_else(|_| Err(anyhow::anyhow!("making the files hit an internal error")));
     if let Ok(mut f) = FINISHED.lock() {
-        f.push(Done { game: job.game.clone(), tell: job.tell, name, result });
+        f.push(Done { game: job.game.clone(), tell: job.tell, kit: std::mem::take(&mut job.kit), name, result });
     }
 }
 pub fn queue(job: Job) {
