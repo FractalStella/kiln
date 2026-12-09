@@ -93,7 +93,7 @@ fn kiln_templates_unpack_without_writing_through_hard_links() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_NET_DIR"]
 fn net_kiln_templates_download_and_export_a_game_that_runs() {
     let d = std::path::PathBuf::from(std::env::var("KILN_NET_DIR").expect("KILN_NET_DIR"));
     let said = super::install_pack(super::Pack::Desktop, &|l| eprintln!("{l}"), &|_| {}).unwrap();

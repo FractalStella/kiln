@@ -12,7 +12,7 @@ fn replies_are_matched_by_id_and_an_old_engine_still_works_in_order() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_running_game_gets_its_own_windows_and_dialogs_inside_the_view() {
     let Some(engine) = crate::lint_worker::engine_binary() else { return };
     let root = std::env::temp_dir().join(format!("kiln-windows-{}", std::process::id()));
@@ -45,7 +45,7 @@ fn e2e_a_running_game_gets_its_own_windows_and_dialogs_inside_the_view() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_compatibility_game_is_drawn_with_opengl() {
     let Some(engine) = crate::lint_worker::engine_binary() else { return };
     let root = std::env::temp_dir().join(format!("kiln-gl-{}", std::process::id()));

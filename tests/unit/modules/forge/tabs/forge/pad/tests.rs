@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "needs a game controller plugged in"]
 fn lists_the_controllers_plugged_in_right_now() {
     let g = Gilrs::new().expect("gilrs could not start");
     let names: Vec<String> = g.gamepads().map(|(_, p)| format!("{} ({:?})", p.name(), p.uuid())).collect();

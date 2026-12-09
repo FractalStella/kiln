@@ -10,7 +10,7 @@ fn saved_state_roundtrips() {
 }
 #[cfg(feature = "m-engine")]
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn brush_and_layers_work_through_the_real_tab() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut shared = Shared::default();

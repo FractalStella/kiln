@@ -1,5 +1,5 @@
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn probe_convert_a_real_script_both_ways() {
     let Ok(path) = std::env::var("KILN_CONVERT_FILE") else { return };
     let out = std::env::var("KILN_CONVERT_OUT").unwrap_or_else(|_| "/tmp".into());

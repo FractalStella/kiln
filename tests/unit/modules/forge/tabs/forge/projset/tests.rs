@@ -38,7 +38,7 @@ fn autoloads_read() {
     assert_eq!(read_autoloads(t), vec![("KilnSave".to_string(), "res://addons/kiln_save/save.gd".to_string())]);
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_sample_project() {
     let d = std::path::PathBuf::from(std::env::var("KILN_DUMP").unwrap());
     std::fs::create_dir_all(&d).unwrap();

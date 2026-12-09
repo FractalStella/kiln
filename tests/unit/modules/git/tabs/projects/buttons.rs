@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn every_projects_button_can_be_clicked_without_a_crash() {
     unsafe {
         std::env::set_var("PATH", "");

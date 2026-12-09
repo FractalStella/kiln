@@ -19,8 +19,8 @@ fn resaved_by_the_engine(folder: &Path, text: &str) -> String {
 }
 
 #[test]
-#[ignore]
-fn preset_files_survive_the_engine_both_ways() {
+#[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_preset_files_survive_the_engine_both_ways() {
     let folder: PathBuf = std::env::temp_dir().join(format!("kiln-presets-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).unwrap();

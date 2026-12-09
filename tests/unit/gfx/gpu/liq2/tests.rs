@@ -4,7 +4,7 @@ fn shared_gpu() -> Option<Gpu> {
     super::blend_test::test_gpu()
 }
 #[test]
-#[ignore]
+#[ignore = "needs KILN_SHEET_DIR and KILN_SHEET_NAMES"]
 fn contact_sheet() {
     let Some(g) = shared_gpu() else { return };
     let Ok(dir) = crate::dev_env("KILN_SHEET_DIR") else { return };

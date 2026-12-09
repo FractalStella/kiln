@@ -82,7 +82,7 @@ pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::gfx::rig2d::doc::Doc {
     doc
 }
 #[test]
-#[ignore]
+#[ignore = "needs KILN_RIG_IN and KILN_RIG_OUT"]
 fn export_rig_file() {
     let (Ok(inp), Ok(out)) = (std::env::var("KILN_RIG_IN"), std::env::var("KILN_RIG_OUT")) else { return };
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
@@ -104,7 +104,7 @@ fn export_rig_file() {
     println!("wrote {name} - {note}");
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_deform_glb() {
     use crate::{gfx::rig2d::doc::*, gfx::rig2d::model::Blend, gfx::rig2d::rig::*, gpu::*};
     let Ok(out) = std::env::var("KILN_OUT") else { return };

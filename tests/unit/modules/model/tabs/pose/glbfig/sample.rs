@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn write_sample() {
     let Ok(dir) = std::env::var("KILN_EXPORT_OUT") else { return };
     for (fig, name, hair, top, bottom, shoes) in [(1u8, "woman", 4u8, 3u8, 3u8, 2u8), (2, "man", 2, 1, 2, 1)] {

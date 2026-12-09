@@ -1,8 +1,8 @@
 use super::*;
 use crate::modules::forge::tabs::forge::host::Host;
 #[test]
-#[ignore]
-fn breakpoint_roundtrip() {
+#[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_breakpoint_roundtrip() {
     let (Ok(bin), Ok(proj)) = (std::env::var("KILN_GODOT"), std::env::var("KILN_TEST_PROJECT")) else { return };
     let (bin, proj) = (std::path::PathBuf::from(bin), std::path::PathBuf::from(proj));
     let script = proj.join("kiln_host.gd");

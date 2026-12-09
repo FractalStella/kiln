@@ -128,7 +128,7 @@ fn need_engine() -> bool {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 #[cfg(unix)]
 fn e2e_a_frozen_start_is_restarted_by_itself() {
     if !need_engine() {
@@ -155,7 +155,7 @@ fn e2e_a_frozen_start_is_restarted_by_itself() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_dump_labels() {
     if std::env::var("KILN_E2E_DUMP").is_err() {
         return;
@@ -166,7 +166,7 @@ fn e2e_dump_labels() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_new_2d_project_then_play_shows_a_frame() {
     if !need_engine() {
         return;
@@ -235,7 +235,7 @@ const BUILD: &str = "Ship";
 const PROJECT: &str = "Settings";
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_dump_stage_and_code() {
     if std::env::var("KILN_E2E_DUMP").is_err() {
         return;
@@ -286,7 +286,7 @@ fn wait_for(h: &mut H, secs: u64, f: impl Fn(&H) -> bool) -> bool {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_new_files_are_imported_before_play() {
     if !need_engine() {
         return;
@@ -302,7 +302,7 @@ fn e2e_new_files_are_imported_before_play() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_3d_project_plays() {
     if !need_engine() {
         return;
@@ -318,7 +318,7 @@ fn e2e_3d_project_plays() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_add_node_undo_and_save() {
     if !need_engine() {
         return;
@@ -343,7 +343,7 @@ fn e2e_add_node_undo_and_save() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_code_station_new_script() {
     if !need_engine() {
         return;
@@ -386,7 +386,7 @@ fn walk(d: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_build_profile_and_project_input() {
     if !need_engine() {
         return;
@@ -424,7 +424,7 @@ fn e2e_build_profile_and_project_input() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_engine_plays_twice_and_restarts() {
     if !need_engine() {
         return;
@@ -445,7 +445,7 @@ fn e2e_engine_plays_twice_and_restarts() {
 
 // Run: KILN_GODOT=<engine> KILN_GAMES=<game folder>[:<game folder>...] cargo test e2e_dogfood -- --ignored
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_dogfood_games_open_play_without_errors() {
     if !need_engine() {
         return;
@@ -485,7 +485,7 @@ fn e2e_dogfood_games_open_play_without_errors() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_from_home_shows_the_game() {
     if !need_engine() {
         return;
@@ -499,7 +499,7 @@ fn e2e_play_from_home_shows_the_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_script_output_reaches_the_engine_log_and_compile_errors_are_reported() {
     if !need_engine() {
         return;
@@ -539,7 +539,7 @@ fn e2e_script_output_reaches_the_engine_log_and_compile_errors_are_reported() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_pause_and_step() {
     if !need_engine() {
         return;
@@ -559,7 +559,7 @@ fn e2e_pause_and_step() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_keyboard_reaches_a_polling_game() {
     if !need_engine() {
         return;
@@ -604,7 +604,7 @@ fn log_count(h: &H, needle: &str) -> usize {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_can_change_and_reload_scenes() {
     if !need_engine() {
         return;
@@ -629,7 +629,7 @@ fn e2e_game_can_change_and_reload_scenes() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_mouse_clicks_reach_the_game_at_the_right_place() {
     if !need_engine() {
         return;
@@ -680,7 +680,7 @@ fn e2e_mouse_clicks_reach_the_game_at_the_right_place() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_install_all_packages_then_play_without_errors() {
     if !need_engine() {
         return;
@@ -733,7 +733,7 @@ const MOMENTS: &str = "Moments";
 const LEDGER: &str = "Ledger";
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_content_package_cast_moments_ledger() {
     if !need_engine() {
         return;
@@ -782,7 +782,7 @@ fn e2e_content_package_cast_moments_ledger() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_engine_crash_recovers_by_itself() {
     if !need_engine() {
         return;
@@ -804,7 +804,7 @@ fn e2e_engine_crash_recovers_by_itself() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ember_scripts_compile_on_play_and_errors_stop_the_game() {
     if !need_engine() {
         return;
@@ -831,7 +831,7 @@ fn e2e_ember_scripts_compile_on_play_and_errors_stop_the_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_class_name_added_after_opening_the_project_works_in_the_game() {
     if !need_engine() {
         return;
@@ -852,7 +852,7 @@ fn e2e_a_class_name_added_after_opening_the_project_works_in_the_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_dump_inspector() {
     if std::env::var("KILN_E2E_DUMP").is_err() {
         return;
@@ -875,7 +875,7 @@ fn e2e_dump_inspector() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_escape_stops_the_game_and_shift_space_restores() {
     if !need_engine() {
         return;
@@ -903,7 +903,7 @@ fn e2e_escape_stops_the_game_and_shift_space_restores() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_calling_quit_ends_the_play_session_not_the_engine() {
     if !need_engine() {
         return;
@@ -937,7 +937,7 @@ fn e2e_game_calling_quit_ends_the_play_session_not_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_games_can_use_window_mouse_and_display_apis() {
     if !need_engine() {
         return;
@@ -968,7 +968,7 @@ fn e2e_games_can_use_window_mouse_and_display_apis() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_games_can_save_and_load_user_data_and_use_threads_timers_and_tweens() {
     if !need_engine() {
         return;
@@ -999,7 +999,7 @@ fn e2e_games_can_save_and_load_user_data_and_use_threads_timers_and_tweens() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_typing_into_a_game_text_field_works() {
     if !need_engine() {
         return;
@@ -1040,7 +1040,7 @@ fn e2e_typing_into_a_game_text_field_works() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_monkey_clicks_visible_controls_without_crashing() {
     if !need_engine() {
         return;
@@ -1112,7 +1112,7 @@ fn e2e_monkey_clicks_visible_controls_without_crashing() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_edit_a_number_in_the_inspector_and_save() {
     if !need_engine() {
         return;
@@ -1145,7 +1145,7 @@ fn e2e_edit_a_number_in_the_inspector_and_save() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     if !need_engine() {
         return;
@@ -1206,7 +1206,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_content_drawer_opens_with_ctrl_space_and_closes() {
     if !need_engine() {
         return;
@@ -1231,7 +1231,7 @@ fn e2e_content_drawer_opens_with_ctrl_space_and_closes() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
     if !need_engine() {
         return;
@@ -1278,7 +1278,7 @@ fn e2e_double_click_a_picture_edits_it_in_pixel_and_saves_back() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_library_shows_folders_moves_files_and_never_overlaps_text() {
     let dir = tmp("libfolders");
     for (rel, body) in [
@@ -1364,7 +1364,7 @@ fn e2e_library_shows_folders_moves_files_and_never_overlaps_text() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_scene_saved_as_an_asset_shows_in_the_library_and_comes_back_into_another_game() {
     let root = tmp("assets");
     let a = root.join("GameA");
@@ -1456,7 +1456,7 @@ fn e2e_a_scene_saved_as_an_asset_shows_in_the_library_and_comes_back_into_anothe
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_files_changed_outside_kiln_show_up_by_themselves_without_a_hitch() {
     let dir = tmp("outside");
     std::fs::create_dir_all(dir.join("art")).unwrap();
@@ -1507,7 +1507,7 @@ fn e2e_files_changed_outside_kiln_show_up_by_themselves_without_a_hitch() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_timings_report_for_open_play_and_stop() {
     if !need_engine() {
         return;
@@ -1567,7 +1567,7 @@ fn e2e_timings_report_for_open_play_and_stop() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 // Run: KILN_GODOT=<engine> KILN_REAL_GAME=<3D game folder> cargo test e2e_a_real_3d_game -- --ignored
 fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
     if !need_engine() {
@@ -1712,7 +1712,7 @@ fn last_pixel(x: f32, y: f32) -> [u8; 4] {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_colours_reach_the_screen_unchanged_and_3d_renders() {
     if !need_engine() {
         return;
@@ -1756,7 +1756,7 @@ fn e2e_game_colours_reach_the_screen_unchanged_and_3d_renders() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look() {
     if !need_engine() {
         return;
@@ -1799,7 +1799,7 @@ fn e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_reference_window_never_overlaps_text() {
     let _ = crate::ember::docs::blocking();
     use crate::ember::docs::Target;
@@ -1840,7 +1840,7 @@ fn e2e_the_reference_window_never_overlaps_text() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
     let dir = tmp("gfxpage");
     std::fs::write(dir.join("project.godot"), "config_version=5\n\n[rendering]\n\nanti_aliasing/quality/msaa_3d=3\n").unwrap();
@@ -1876,7 +1876,7 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_restyled_panels_never_overlap_text_at_any_width() {
     let dir = tmp("overlaps");
     std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n").unwrap();
@@ -1939,7 +1939,7 @@ fn e2e_the_restyled_panels_never_overlap_text_at_any_width() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
     let root = tmp("overlaps2");
     let a = root.join("GameA");
@@ -2141,7 +2141,7 @@ fn e2e_plugin_rows_hub_profiler_and_asset_windows_never_overlap_text() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
     let dir = tmp("overlaps3");
     std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Moth\"\n").unwrap();
@@ -2286,7 +2286,7 @@ fn e2e_pictures_studio_help_settings_and_project_pages_never_overlap_text() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_one_undo_walks_back_through_scene_edits_scripts_and_files() {
     if !need_engine() {
         return;
@@ -2358,7 +2358,7 @@ fn e2e_one_undo_walks_back_through_scene_edits_scripts_and_files() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 // Run: KILN_GODOT=<engine> KILN_REAL_GAME=<3D game folder> cargo test e2e_the_scene_view -- --ignored
 fn e2e_the_scene_view_of_a_real_3d_game_fills_its_panel_and_shows_something() {
     if !need_engine() {
@@ -2413,7 +2413,7 @@ fn e2e_the_scene_view_of_a_real_3d_game_fills_its_panel_and_shows_something() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_controller_press_reaches_the_running_game() {
     let _turn = pad::TEST_TURN.lock().unwrap_or_else(|e| e.into_inner());
     if !need_engine() {
@@ -2460,7 +2460,7 @@ fn e2e_a_controller_press_reaches_the_running_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
     if !need_engine() {
         return;
@@ -2498,7 +2498,7 @@ fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
     let dir = tmp("docks");
     for (rel, body) in [("scenes/main.tscn", "[gd_scene format=3]\n"), ("art/hero.png", "x"), ("notes.txt", "x"), ("project.godot", "")] {
@@ -2684,7 +2684,7 @@ fn e2e_docks_can_be_dragged_to_any_side_or_floated_and_never_overlap_text() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_convert_to_ember_keeps_the_game_playable() {
     let dir = tmp("convert");
     std::fs::create_dir_all(&dir).unwrap();
@@ -2715,7 +2715,7 @@ fn e2e_convert_to_ember_keeps_the_game_playable() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
     if !need_engine() {
         return;
@@ -2749,7 +2749,7 @@ fn e2e_runtime_script_errors_name_the_script_and_open_it_on_click() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_run_debug_stop_stays_reachable_in_every_layout() {
     if !need_engine() {
         return;
@@ -2775,7 +2775,7 @@ fn e2e_run_debug_stop_stays_reachable_in_every_layout() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 
 fn e2e_editor_prefs_class_reference_search() {
     if !need_engine() {
@@ -2812,7 +2812,7 @@ fn e2e_editor_prefs_class_reference_search() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_scene_ops() {
     if !need_engine() {
         return;
@@ -2841,7 +2841,7 @@ fn e2e_scene_ops() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_project_settings() {
     if !need_engine() {
         return;
@@ -2881,7 +2881,7 @@ fn e2e_project_settings() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_bottom_dock_resizes_by_dragging_its_top_edge() {
     if !need_engine() {
         return;
@@ -2914,7 +2914,7 @@ fn e2e_bottom_dock_resizes_by_dragging_its_top_edge() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_scenes_show_their_first_picture_from_library_recent_and_switching() {
     if !need_engine() {
         return;
@@ -2950,7 +2950,7 @@ fn e2e_scenes_show_their_first_picture_from_library_recent_and_switching() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_main_scene_and_session_are_remembered() {
     if !need_engine() {
         return;
@@ -2993,7 +2993,7 @@ fn floating_window_only(out: &egui::FullOutput, title: &str) -> egui::FullOutput
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
     if !need_engine() {
         return;
@@ -3070,7 +3070,7 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_kiln_runs_a_game_exactly_like_plain_godot() {
     if !need_engine() {
         return;
@@ -3112,7 +3112,7 @@ fn e2e_kiln_runs_a_game_exactly_like_plain_godot() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
     if !need_engine() {
         return;
@@ -3197,7 +3197,7 @@ fn e2e_scene_view_keeps_up_while_flying_around_a_3d_scene() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_pixels_dump_for_comparison() {
     if !need_engine() {
         return;
@@ -3338,7 +3338,7 @@ fn e2e_game_pixels_dump_for_comparison() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_running_game_picks_up_a_saved_script_without_restarting() {
     if !need_engine() {
         return;
@@ -3360,7 +3360,7 @@ fn e2e_running_game_picks_up_a_saved_script_without_restarting() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_wiring_offers_the_methods_of_the_target_node() {
     if !need_engine() {
         return;
@@ -3396,7 +3396,7 @@ fn e2e_wiring_offers_the_methods_of_the_target_node() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_every_scene_of_a_real_project_opens_without_errors() {
     if !need_engine() {
         return;
@@ -3470,7 +3470,7 @@ fn e2e_every_scene_of_a_real_project_opens_without_errors() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_code_station_script_list_never_overlaps_with_long_paths() {
     if !need_engine() {
         return;
@@ -3495,7 +3495,7 @@ fn e2e_code_station_script_list_never_overlaps_with_long_paths() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_is_told_when_it_gains_and_loses_focus() {
     if !need_engine() {
         return;
@@ -3515,7 +3515,7 @@ fn e2e_game_is_told_when_it_gains_and_loses_focus() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_cursor_shape_and_custom_image_reach_kiln() {
     if !need_engine() {
         return;
@@ -3541,7 +3541,7 @@ fn e2e_game_cursor_shape_and_custom_image_reach_kiln() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_2d_gizmos_for_lights_rays_paths_and_notifiers_draw_without_errors() {
     if !need_engine() {
         return;
@@ -3571,7 +3571,7 @@ fn e2e_2d_gizmos_for_lights_rays_paths_and_notifiers_draw_without_errors() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
     if !need_engine() {
         return;
@@ -3612,7 +3612,7 @@ fn e2e_a_whole_folder_can_be_moved_into_another_and_references_follow() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_game_that_crashes_ends_play_cleanly_and_the_editor_survives() {
     if !need_engine() {
         return;
@@ -3632,7 +3632,7 @@ fn e2e_a_game_that_crashes_ends_play_cleanly_and_the_editor_survives() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_running_game_tree_and_properties_can_be_inspected_and_edited() {
     if !need_engine() {
         return;
@@ -3666,7 +3666,7 @@ fn last_pos(h: &H) -> Option<String> {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_move_tool_drags_a_part_of_the_running_game_and_undo_puts_it_back() {
     if !need_engine() {
         return;
@@ -3701,7 +3701,7 @@ fn e2e_move_tool_drags_a_part_of_the_running_game_and_undo_puts_it_back() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_profiler_watches_a_property_of_a_running_part_without_a_pause() {
     if !need_engine() {
         return;
@@ -3739,7 +3739,7 @@ fn e2e_profiler_watches_a_property_of_a_running_part_without_a_pause() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_gizmo_projected_by_kiln_matches_the_engines_own_projection() {
     if !need_engine() {
         return;
@@ -3776,7 +3776,7 @@ fn e2e_gizmo_projected_by_kiln_matches_the_engines_own_projection() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_select_mode_picks_a_part_in_the_running_game() {
     if !need_engine() {
         return;
@@ -3826,7 +3826,7 @@ fn e2e_select_mode_picks_a_part_in_the_running_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_profiler_shows_the_running_games_numbers() {
     if !need_engine() {
         return;
@@ -3845,7 +3845,7 @@ fn e2e_profiler_shows_the_running_games_numbers() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_conditional_breakpoint_stops_only_when_the_condition_is_true() {
     if !need_engine() {
         return;
@@ -3876,7 +3876,7 @@ fn e2e_conditional_breakpoint_stops_only_when_the_condition_is_true() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_every_scene_of_a_real_project_plays_and_reports_its_errors() {
     if !need_engine() {
         return;
@@ -3953,7 +3953,7 @@ fn e2e_every_scene_of_a_real_project_plays_and_reports_its_errors() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_sees_the_mouse_position_even_when_it_hides_the_cursor() {
     if !need_engine() {
         return;
@@ -3983,7 +3983,7 @@ fn e2e_game_sees_the_mouse_position_even_when_it_hides_the_cursor() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_output_is_visible_under_the_game_while_playing() {
     if !need_engine() {
         return;
@@ -4001,7 +4001,7 @@ fn e2e_output_is_visible_under_the_game_while_playing() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_scene_runs_the_chosen_scene_not_the_main_one() {
     if !need_engine() {
         return;
@@ -4021,7 +4021,7 @@ fn e2e_play_scene_runs_the_chosen_scene_not_the_main_one() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_changing_a_picture_updates_the_running_game_without_restarting() {
     if !need_engine() {
         return;
@@ -4055,7 +4055,7 @@ fn e2e_changing_a_picture_updates_the_running_game_without_restarting() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_real_project_survives_random_keys_and_mouse() {
     if !need_engine() {
         return;
@@ -4122,7 +4122,7 @@ fn e2e_a_real_project_survives_random_keys_and_mouse() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_saving_a_scene_keeps_script_exports_including_node_paths() {
     if !need_engine() {
         return;
@@ -4183,7 +4183,7 @@ fn e2e_saving_a_scene_keeps_script_exports_including_node_paths() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_dump_saved_copies_of_every_scene_for_roundtrip_comparison() {
     if !need_engine() {
         return;
@@ -4228,7 +4228,7 @@ fn e2e_dump_saved_copies_of_every_scene_for_roundtrip_comparison() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ui_frame_time_with_a_big_scene_open() {
     if !need_engine() {
         return;
@@ -4284,7 +4284,7 @@ fn e2e_ui_frame_time_with_a_big_scene_open() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
     if !need_engine() {
         return;
@@ -4331,7 +4331,7 @@ fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_many_open_scene_tabs_never_make_the_scene_view_wider_than_the_window() {
     if !need_engine() {
         return;
@@ -4364,7 +4364,7 @@ fn e2e_many_open_scene_tabs_never_make_the_scene_view_wider_than_the_window() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_middle_click_closes_scene_tabs() {
     if !need_engine() {
         return;
@@ -4397,7 +4397,7 @@ fn e2e_middle_click_closes_scene_tabs() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_inspector_widgets_never_run_past_the_window_edge() {
     if !need_engine() {
         return;
@@ -4443,7 +4443,7 @@ fn e2e_inspector_widgets_never_run_past_the_window_edge() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_project_lint_errors_on_a_real_project_are_printed() {
     if !need_engine() {
         return;
@@ -4484,7 +4484,7 @@ fn e2e_project_lint_errors_on_a_real_project_are_printed() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_script_problems_come_from_godots_own_analyzer() {
     if !need_engine() {
         return;
@@ -4540,7 +4540,7 @@ fn e2e_script_problems_come_from_godots_own_analyzer() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_is_blocked_with_a_fix_errors_popup_when_a_script_has_a_syntax_error() {
     if !need_engine() {
         return;
@@ -4562,7 +4562,7 @@ fn e2e_play_is_blocked_with_a_fix_errors_popup_when_a_script_has_a_syntax_error(
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_code_shows_problems_and_scene_shows_the_library_automatically() {
     if !need_engine() {
         return;
@@ -4578,7 +4578,7 @@ fn e2e_code_shows_problems_and_scene_shows_the_library_automatically() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ship_window_is_centred_and_not_full_width() {
     if !need_engine() {
         return;
@@ -4599,7 +4599,7 @@ fn e2e_ship_window_is_centred_and_not_full_width() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
     if !need_engine() {
         return;
@@ -4627,7 +4627,7 @@ fn e2e_animation_workspace_shows_the_scene_view_with_a_tall_timeline() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_home_lists_script_problems_and_opens_them() {
     if !need_engine() {
         return;
@@ -4660,7 +4660,7 @@ fn add_node_via_dialog(h: &mut H, class: &str) {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
     if !need_engine() {
         return;
@@ -4696,7 +4696,7 @@ fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_godot_editor_shortcuts_work() {
     if !need_engine() {
         return;
@@ -4745,7 +4745,7 @@ fn e2e_godot_editor_shortcuts_work() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_module_documents_open_in_their_own_module_tab_not_inside_the_engine() {
     if !need_engine() {
         return;
@@ -4763,7 +4763,7 @@ fn e2e_module_documents_open_in_their_own_module_tab_not_inside_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_node_tree_rows_with_long_names_never_overlap_their_icons() {
     if !need_engine() {
         return;
@@ -4785,7 +4785,7 @@ fn e2e_node_tree_rows_with_long_names_never_overlap_their_icons() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_csharp_script_completes_adds_usings_flags_mistakes_and_plays() {
     if !need_engine() || std::env::var_os("KILN_CSHARP_DATA").is_none() {
         return;
@@ -4914,7 +4914,7 @@ fn e2e_csharp_script_completes_adds_usings_flags_mistakes_and_plays() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
     let Some(setup) = std::env::var_os("KILN_CSHARP_DATA").and_then(|_| crate::csharp::setup()) else { return };
     let templates = crate::csharp::export_template_dir().expect("home");
@@ -4992,7 +4992,7 @@ fn e2e_csharp_game_exports_for_linux_and_the_export_runs() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     if !need_engine() {
         return;
@@ -5039,7 +5039,7 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_freshly_made_scene_opens_without_a_parse_error() {
     if !need_engine() {
         return;
@@ -5063,7 +5063,7 @@ fn e2e_a_freshly_made_scene_opens_without_a_parse_error() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_changes_to_a_tile_set_file_can_be_undone() {
     if !need_engine() {
         return;
@@ -5096,7 +5096,7 @@ fn e2e_changes_to_a_tile_set_file_can_be_undone() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_surface_snap_lands_on_a_csg_shape() {
     if !need_engine() {
         return;
@@ -5130,7 +5130,7 @@ fn e2e_surface_snap_lands_on_a_csg_shape() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_csharp_attaching_a_script_and_adding_an_export_shows_in_the_inspector() {
     if !need_engine() || std::env::var_os("KILN_CSHARP_DATA").is_none() {
         return;
@@ -5196,7 +5196,7 @@ fn e2e_csharp_attaching_a_script_and_adding_an_export_shows_in_the_inspector() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_editable_children_and_make_local_survive_saving_the_scene() {
     if !need_engine() {
         return;
@@ -5239,7 +5239,7 @@ fn e2e_editable_children_and_make_local_survive_saving_the_scene() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_several_picked_library_files_move_together() {
     if !need_engine() {
         return;
@@ -5260,7 +5260,7 @@ fn e2e_several_picked_library_files_move_together() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_an_event_can_be_tried_in_the_game() {
     if !need_engine() {
         return;
@@ -5282,7 +5282,7 @@ fn e2e_an_event_can_be_tried_in_the_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_editing_a_resource_file_leaves_the_scene_unchanged() {
     if !need_engine() {
         return;
@@ -5305,7 +5305,7 @@ fn e2e_editing_a_resource_file_leaves_the_scene_unchanged() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_an_instance_lists_what_it_changed_and_can_put_it_back() {
     if !need_engine() {
         return;
@@ -5337,7 +5337,7 @@ fn e2e_an_instance_lists_what_it_changed_and_can_put_it_back() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_lightmap_bake_finishes_on_a_mesh_with_a_second_uv_set() {
     if !need_engine() {
         return;
@@ -5379,7 +5379,7 @@ fn e2e_a_lightmap_bake_finishes_on_a_mesh_with_a_second_uv_set() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_running_game_reports_time_per_script_function() {
     if !need_engine() {
         return;
@@ -5422,7 +5422,7 @@ fn e2e_the_running_game_reports_time_per_script_function() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
     if !need_engine() {
         return;
@@ -5453,7 +5453,7 @@ fn e2e_a_sub_resource_can_be_read_and_changed_in_place() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_new_export_shows_in_the_inspector_after_saving_the_script() {
     if !need_engine() {
         return;
@@ -5485,7 +5485,7 @@ fn e2e_a_new_export_shows_in_the_inspector_after_saving_the_script() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_save_branch_as_scene_puts_an_instance_of_it_back() {
     if !need_engine() {
         return;
@@ -5511,7 +5511,7 @@ fn e2e_save_branch_as_scene_puts_an_instance_of_it_back() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_saves_the_open_scene_first() {
     if !need_engine() {
         return;
@@ -5534,7 +5534,7 @@ fn e2e_play_saves_the_open_scene_first() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_renaming_or_moving_a_node_keeps_node_paths_and_animation_tracks_pointing_at_it() {
     if !need_engine() {
         return;
@@ -5570,7 +5570,7 @@ fn e2e_renaming_or_moving_a_node_keeps_node_paths_and_animation_tracks_pointing_
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_duplicated_node_gets_its_own_built_in_shape() {
     if !need_engine() {
         return;
@@ -5595,7 +5595,7 @@ fn e2e_a_duplicated_node_gets_its_own_built_in_shape() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_collision_is_made_from_a_mesh_and_from_a_sprite_outline() {
     if !need_engine() {
         return;
@@ -5628,7 +5628,7 @@ fn e2e_collision_is_made_from_a_mesh_and_from_a_sprite_outline() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_tool_button_shows_and_runs_its_callable() {
     if !need_engine() {
         return;
@@ -5652,7 +5652,7 @@ fn e2e_a_tool_button_shows_and_runs_its_callable() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_every_station_with_a_real_project_never_overlaps_text() {
     if !need_engine() {
         return;
@@ -5680,7 +5680,7 @@ fn e2e_every_station_with_a_real_project_never_overlaps_text() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_play_heat_follows_the_player_and_marks_a_death_in_a_real_game() {
     if !need_engine() {
         return;
@@ -5702,7 +5702,7 @@ fn e2e_play_heat_follows_the_player_and_marks_a_death_in_a_real_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_any_module_can_be_added_as_an_editor_and_the_selection_has_a_breadcrumb() {
     if !need_engine() {
         return;
@@ -5731,7 +5731,7 @@ fn e2e_any_module_can_be_added_as_an_editor_and_the_selection_has_a_breadcrumb()
 
 #[cfg(unix)]
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
     if !need_engine() {
         return;
@@ -5764,7 +5764,7 @@ fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_audio_buses_route_and_effect_settings_change_in_the_engine() {
     if !need_engine() {
         return;
@@ -5798,7 +5798,7 @@ fn e2e_audio_buses_route_and_effect_settings_change_in_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_signals_keep_extra_values_and_scene_groups_can_be_managed() {
     if !need_engine() {
         return;
@@ -5834,7 +5834,7 @@ fn e2e_signals_keep_extra_values_and_scene_groups_can_be_managed() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_node_can_become_the_root_and_a_scene_can_be_inherited() {
     if !need_engine() {
         return;
@@ -5885,7 +5885,7 @@ fn e2e_a_node_can_become_the_root_and_a_scene_can_be_inherited() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_saved_scenes_sounds_and_resources_reload_in_the_running_game() {
     if !need_engine() {
         return;
@@ -5938,7 +5938,7 @@ fn e2e_saved_scenes_sounds_and_resources_reload_in_the_running_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_several_nodes_turn_and_grow_around_their_shared_middle() {
     if !need_engine() {
         return;
@@ -5980,7 +5980,7 @@ fn e2e_several_nodes_turn_and_grow_around_their_shared_middle() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_inspector_gets_flags_layers_ranges_lists_and_undoes_sub_resource_edits() {
     if !need_engine() {
         return;
@@ -6029,7 +6029,7 @@ fn e2e_inspector_gets_flags_layers_ranges_lists_and_undoes_sub_resource_edits() 
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_network_page_measures_a_running_multiplayer_game() {
     if !need_engine() {
         return;
@@ -6055,7 +6055,7 @@ fn e2e_network_page_measures_a_running_multiplayer_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_selecting_a_camera_shows_its_picture_in_the_corner() {
     if !need_engine() {
         return;
@@ -6082,7 +6082,7 @@ fn e2e_selecting_a_camera_shows_its_picture_in_the_corner() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_games_rumble_reaches_kiln() {
     if !need_engine() {
         return;
@@ -6108,7 +6108,7 @@ fn e2e_a_games_rumble_reaches_kiln() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_alt_dragging_a_node_onto_another_puts_it_under_that_node() {
     if !need_engine() {
         return;
@@ -6139,7 +6139,7 @@ fn e2e_alt_dragging_a_node_onto_another_puts_it_under_that_node() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_frames_come_from_separate_pictures_and_can_be_reordered() {
     if !need_engine() {
         return;
@@ -6175,7 +6175,7 @@ fn e2e_frames_come_from_separate_pictures_and_can_be_reordered() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_long_jobs_show_in_the_top_bar() {
     if !need_engine() {
         return;
@@ -6193,7 +6193,7 @@ fn e2e_long_jobs_show_in_the_top_bar() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_joints_navigation_emitters_draw_and_a_bone_turns_by_its_handle() {
     if !need_engine() {
         return;
@@ -6239,7 +6239,7 @@ fn e2e_joints_navigation_emitters_draw_and_a_bone_turns_by_its_handle() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_2d_joints_navigation_and_emitters_draw_without_errors() {
     if !need_engine() {
         return;
@@ -6270,7 +6270,7 @@ fn e2e_2d_joints_navigation_and_emitters_draw_without_errors() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_two_scripts_can_be_edited_side_by_side() {
     if !need_engine() {
         return;
@@ -6293,7 +6293,7 @@ fn e2e_two_scripts_can_be_edited_side_by_side() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_paused_values_can_be_opened_changed_and_a_function_stop_works() {
     if !need_engine() {
         return;
@@ -6351,7 +6351,7 @@ fn e2e_paused_values_can_be_opened_changed_and_a_function_stop_works() {
 
 #[cfg(unix)]
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {
     if !need_engine() {
         return;
@@ -6399,7 +6399,7 @@ fn e2e_a_built_debug_game_stops_at_kilns_breakpoints() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_watch_can_pause_the_game_when_its_value_changes() {
     if !need_engine() {
         return;
@@ -6429,7 +6429,7 @@ fn e2e_a_watch_can_pause_the_game_when_its_value_changes() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_game_tests_run_in_the_engine_and_report_failures() {
     if !need_engine() {
         return;
@@ -6454,7 +6454,7 @@ fn e2e_game_tests_run_in_the_engine_and_report_failures() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
     let _ = crate::ember::docs::blocking();
     use crate::ember::docs::Target;

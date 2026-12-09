@@ -7,7 +7,7 @@ struct W {
     sel: bool,
 }
 #[test]
-#[ignore]
+#[ignore = "needs KILN_AUDIO and KILN_TUT and KILN_TUT_OUT"]
 fn tutorial_shots() {
     let Ok(script) = crate::dev_env("KILN_TUT") else { return };
     let dir = crate::dev_env("KILN_TUT_OUT").unwrap();

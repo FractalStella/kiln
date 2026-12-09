@@ -35,7 +35,7 @@ fn ms(t: Clock) -> f64 {
 }
 
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn perf_report() {
     let root = std::env::temp_dir().join(format!("kiln-perf-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

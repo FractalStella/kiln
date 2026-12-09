@@ -11,7 +11,7 @@ fn a_property_edit_names_the_node_then_sets_it() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_live_edits_reach_a_running_game() {
     let engine: PathBuf = PathBuf::from(std::env::var("KILN_GODOT").expect("KILN_GODOT"));
     let folder: PathBuf = std::env::temp_dir().join(format!("kiln-live-{}", std::process::id()));

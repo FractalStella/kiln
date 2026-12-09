@@ -265,7 +265,7 @@ fn old_anims_and_fxdoc_load_without_new_fields() {
     assert!(serde_json::from_str::<crate::gfx::rig2d::rig::Anim>(&js).unwrap().params.contains_key("fx5.1:lx"));
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_godot_shaders() {
     let Ok(dir) = crate::dev_env("KILN_FX_DUMP") else { return };
     for t in TEMPLATES {

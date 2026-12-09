@@ -42,7 +42,7 @@ fn unsafe_access_is_hidden_by_default_and_shown_when_enabled() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_every_generated_script_compiles_in_the_engine() {
     let engine: String = std::env::var("KILN_GODOT").expect("KILN_GODOT");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

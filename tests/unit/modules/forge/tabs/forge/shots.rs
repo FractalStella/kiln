@@ -124,7 +124,7 @@ fn engine_in(projects: Vec<PathBuf>, current: Option<PathBuf>, start: bool) -> E
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn start_and_home_screenshots() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -160,7 +160,7 @@ fn start_and_home_screenshots() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn web_panel_screenshot() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -192,7 +192,7 @@ fn web_panel_screenshot() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn parts_dialog_screenshot() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -223,7 +223,7 @@ fn parts_dialog_screenshot() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn reference_window_screenshot() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -251,7 +251,7 @@ fn reference_window_screenshot() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn graphics_page_screenshot() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -274,7 +274,7 @@ fn graphics_page_screenshot() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn other_panels_screenshots() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -369,7 +369,7 @@ fn other_panels_screenshots() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn more_panels_screenshots() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -422,7 +422,7 @@ fn more_panels_screenshots() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn stage_station_screenshots() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -465,7 +465,7 @@ fn stage_station_screenshots() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn site_screenshots() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -566,7 +566,7 @@ fn site_screenshots() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn engine_missing_screenshot() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
