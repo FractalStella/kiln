@@ -220,6 +220,7 @@ func _exec(cmds: Array) -> int:
 						opts["speed"] = float(c["speed"])
 					var shown_who := who
 					opts["retranslate"] = func() -> Array: return [shown_who, _shown(body)]
+					opts["id"] = speaker_id + "|" + body
 					await ui.say(who, templates.render(shown) if templates != null else shown, opts)
 			"choice":
 				var options: Array = c.get("options", [])
@@ -680,7 +681,10 @@ func _dialogue(c: Dictionary) -> void:
 	var done := [false]
 	runner.line_shown.connect(func(speaker: Dictionary, text: String, _expression: String, portrait: Texture2D, _tags: Dictionary) -> void:
 		if ui != null:
-			await ui.say(_shown(str(speaker.get("name", ""))), _shown(text), {"portrait": portrait} if portrait != null else {})
+			var line_opts := {"id": str(speaker.get("id", speaker.get("name", ""))) + "|" + text}
+			if portrait != null:
+				line_opts["portrait"] = portrait
+			await ui.say(_shown(str(speaker.get("name", ""))), _shown(text), line_opts)
 		runner.advance())
 	runner.choices_shown.connect(func(options: Array) -> void:
 		var names := []

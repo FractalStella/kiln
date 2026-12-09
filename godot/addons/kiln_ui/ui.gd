@@ -54,6 +54,7 @@ var _auto_t := 0.0
 var _skip_t := 0.0
 var _shake := 0.0
 var _shake_left := 0.0
+var _line_seen := false
 
 
 func _ready() -> void:
@@ -228,6 +229,10 @@ func _blip_to(visible_count: int) -> void:
 
 ## Re-translates the open text box after the language changed.
 func relabel() -> void:
+	for b in _menu.get_children():
+		b.text = _t(b.name)
+	if _settings_panel != null and is_instance_valid(_settings_panel):
+		open_settings.call_deferred()
 	if _relabel_line.is_valid() and (_box.visible or (_nvl_panel != null and _nvl_panel.visible)):
 		var fresh: Array = _relabel_line.call()
 		if not backlog.is_empty():
@@ -336,7 +341,8 @@ func _build() -> void:
 	_root.add_child(_menu)
 	for item in [["Auto", "_toggle_auto"], ["Skip", "_toggle_skip"], ["Log", "open_backlog"]]:
 		var b := Button.new()
-		b.text = item[0]
+		b.name = item[0]
+		b.text = _t(item[0])
 		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(Callable(self, item[1]))
 		_menu.add_child(b)
@@ -387,6 +393,28 @@ func _save() -> Node:
 func _setting(key: String, default_value: Variant) -> Variant:
 	var s := _save()
 	return s.get_setting(key, default_value) if s != null else default_value
+
+
+## Translates a fixed label through KilnI18n when the game has it.
+func _t(text: String) -> String:
+	var i18n := get_node_or_null("/root/KilnI18n")
+	return i18n.t(text) if i18n != null else text
+
+
+func _voice_playing() -> bool:
+	var vn := get_node_or_null("/root/KilnVN")
+	return vn != null and vn.has_method("voice_playing") and vn.voice_playing()
+
+
+# Holding Ctrl (or the kiln_skip action, when the game defines it) skips like the Skip button.
+func _held_skip() -> bool:
+	if InputMap.has_action("kiln_skip"):
+		return Input.is_action_pressed("kiln_skip")
+	return Input.is_key_pressed(KEY_CTRL)
+
+
+func _may_skip() -> bool:
+	return _line_seen or bool(_setting("skip_unseen", false))
 
 
 func _toggle_auto() -> void:
@@ -440,6 +468,7 @@ func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	if backlog.size() > 500:
 		backlog.pop_front()
 	_relabel_line = opts.get("retranslate", Callable())
+	_line_seen = false
 	if nvl:
 		_nvl_add(who, text)
 		if test_mode:
@@ -468,10 +497,12 @@ func say(who: String, text: String, opts: Dictionary = {}) -> void:
 	_talk(true)
 	_waiting = false
 	_speed = float(_setting("text_speed", 40.0)) * float(opts.get("speed", 1.0))
-	var key := "line:" + str(hash(who + "|" + text))
-	var seen: bool = _save() != null and _save().was_seen(key)
-	var may_skip: bool = skip_mode and (seen or bool(_setting("skip_unseen", false)))
-	if _speed <= 0.0 or may_skip:
+	# A caller's line id keeps the read state across languages; the text is the fallback.
+	var key := "line:" + (str(opts["id"]) if opts.has("id") else str(hash(who + "|" + text)))
+	_line_seen = _save() != null and _save().was_seen(key)
+	if (skip_mode or _held_skip()) and not _may_skip():
+		skip_mode = false
+	if _speed <= 0.0 or ((skip_mode or _held_skip()) and _may_skip()):
 		_finish_typing()
 	await _wait_advance()
 	if _save() != null:
@@ -499,19 +530,24 @@ func _finish_typing() -> void:
 
 
 func _process(delta: float) -> void:
-	if _typing:
+	if _typing and _held_skip() and _may_skip():
+		_finish_typing()
+	elif _typing:
 		_shown += delta * _speed
 		_text.visible_characters = int(_shown)
 		_blip_to(_text.visible_characters)
 		if _text.visible_characters >= _text.get_total_character_count():
 			_finish_typing()
 	elif _waiting:
-		if skip_mode:
+		if (skip_mode or _held_skip()) and _may_skip():
 			_skip_t += delta
 			if _skip_t > 0.05:
 				_advance()
+		elif skip_mode:
+			skip_mode = false
 		elif auto_mode:
-			_auto_t += delta
+			if not _voice_playing():
+				_auto_t += delta
 			if _auto_t >= float(_setting("auto_delay", 1.5)):
 				_advance()
 	if _shake_left > 0.0:
@@ -534,7 +570,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_log_panel.visible = false
 			get_viewport().set_input_as_handled()
 		return
-	if not _box.visible or _choices.visible:
+	var nvl_shown := nvl and _nvl_panel != null and _nvl_panel.visible
+	if not (_box.visible or nvl_shown) or _choices.visible:
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		get_viewport().set_input_as_handled()
+		open_backlog()
 		return
 	var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
 	if event.is_action_pressed("ui_accept") or click:
@@ -694,20 +735,20 @@ func open_settings() -> void:
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Settings"
+	title.text = _t("Settings")
 	box.add_child(title)
-	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0], ["voice", "Voice volume", 0.0, 1.0, 1.0], ["music", "Music volume", 0.0, 1.0, 1.0], ["sfx", "Effects volume", 0.0, 1.0, 1.0], ["blip", "Text blip volume", 0.0, 1.0, 1.0]]
+	var rows := [["text_speed", "Text speed", 5.0, 120.0, 40.0, 1.0], ["auto_delay", "Auto wait (seconds)", 0.3, 5.0, 1.5, 0.1], ["master", "Main volume", 0.0, 1.0, 1.0, 0.01], ["voice", "Voice volume", 0.0, 1.0, 1.0, 0.01], ["music", "Music volume", 0.0, 1.0, 1.0, 0.01], ["sfx", "Effects volume", 0.0, 1.0, 1.0, 0.01], ["blip", "Text blip volume", 0.0, 1.0, 1.0, 0.01]]
 	for r in rows:
 		var row := HBoxContainer.new()
 		var l := Label.new()
-		l.text = r[1]
+		l.text = _t(r[1])
 		l.custom_minimum_size = Vector2(150, 0)
 		row.add_child(l)
 		var sl := HSlider.new()
 		sl.name = r[0]
 		sl.min_value = r[2]
 		sl.max_value = r[3]
-		sl.step = 0.01 if r[3] <= 1.0 else 1.0
+		sl.step = r[5]
 		sl.custom_minimum_size = Vector2(220, 0)
 		sl.value = float(_setting(r[0], r[4]))
 		var key: String = r[0]
@@ -722,7 +763,7 @@ func open_settings() -> void:
 	for c in checks:
 		var cb := CheckBox.new()
 		cb.name = c[0]
-		cb.text = c[1]
+		cb.text = _t(c[1])
 		cb.button_pressed = bool(_setting(c[0], c[2]))
 		var key2: String = c[0]
 		cb.toggled.connect(func(on: bool) -> void:
@@ -755,7 +796,7 @@ func open_settings() -> void:
 				save.set_setting("ui_skin", str(names[i])))
 		box.add_child(looks)
 	var close := Button.new()
-	close.text = "Close"
+	close.text = _t("Close")
 	close.pressed.connect(func() -> void:
 		if save != null:
 			save.save_settings()
@@ -765,7 +806,7 @@ func open_settings() -> void:
 	_settings_panel = panel
 
 
-## Shows a list of save slots. mode "save" writes to the chosen slot, "load" loads it. Returns the panel.
+## Shows a list of save slots with their pictures. mode "save" writes to the chosen slot (asking before overwriting), "load" loads it. Filled slots can be deleted. Returns the panel.
 func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
 	var save := _save()
 	if mode == "save" and save != null and save.thumbnails and save._next_picture == null:
@@ -778,29 +819,65 @@ func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
 	var box := VBoxContainer.new()
 	panel.add_child(box)
 	var title := Label.new()
-	title.text = "Save game" if mode == "save" else "Load game"
+	title.text = _t("Save game") if mode == "save" else _t("Load game")
 	box.add_child(title)
 	var existing := {}
 	if save != null:
 		for e in save.list_slots(count + 1):
 			existing[int(e["slot"])] = e
 	for i in range(1, count + 1):
-		var b := Button.new()
-		b.name = "Slot%d" % i
-		var info: Dictionary = existing.get(i, {})
-		b.text = "Slot %d  -  %s" % [i, Time.get_datetime_string_from_unix_time(int(info["time"])) if not info.is_empty() else "empty"]
-		b.disabled = save == null or (mode == "load" and info.is_empty())
-		var slot := i
-		b.pressed.connect(func() -> void:
-			if mode == "save":
-				save.save_game(slot, {})
-			else:
-				save.load_game(slot)
-			panel.queue_free())
-		box.add_child(b)
+		box.add_child(_slot_row(panel, save, mode, i, existing.get(i, {})))
 	var close := Button.new()
-	close.text = "Close"
-	close.pressed.connect(func() -> void: panel.queue_free())
+	close.text = _t("Close")
+	close.pressed.connect(panel.queue_free)
 	box.add_child(close)
 	add_child(panel)
 	return panel
+
+
+func _slot_row(panel: PanelContainer, save: Node, mode: String, slot: int, info: Dictionary) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Row%d" % slot
+	var picture := TextureRect.new()
+	picture.custom_minimum_size = Vector2(96, 54)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	picture.texture = info.get("thumb", null)
+	row.add_child(picture)
+	var b := Button.new()
+	b.name = "Slot%d" % slot
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var label := "%s %d  -  %s" % [_t("Slot"), slot, Time.get_datetime_string_from_unix_time(int(info["time"])) if not info.is_empty() else _t("empty")]
+	b.text = label
+	b.disabled = save == null or (mode == "load" and info.is_empty())
+	# Overwriting and deleting take a second press on the same button, so there is no extra popup.
+	var armed := [false]
+	b.pressed.connect(func() -> void:
+		if mode == "save":
+			if not info.is_empty() and not armed[0]:
+				armed[0] = true
+				b.text = _t("Overwrite this save?")
+				return
+			save.save_game(slot, {})
+		else:
+			save.load_game(slot)
+		panel.queue_free())
+	row.add_child(b)
+	if not info.is_empty() and save != null:
+		var del := Button.new()
+		del.name = "Delete%d" % slot
+		del.text = _t("Delete")
+		var del_armed := [false]
+		del.pressed.connect(func() -> void:
+			if not del_armed[0]:
+				del_armed[0] = true
+				del.text = _t("Delete for good?")
+				return
+			save.delete_slot(slot)
+			picture.texture = null
+			b.text = "%s %d  -  %s" % [_t("Slot"), slot, _t("empty")]
+			b.disabled = mode == "load"
+			info.clear()
+			del.queue_free())
+		row.add_child(del)
+	return row

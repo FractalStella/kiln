@@ -289,7 +289,7 @@ func _ready() -> void:
 	U.open_settings()
 	await get_tree().process_frame
 	var slider: HSlider = U.find_child("text_speed", true, false)
-	ok("settings screen has controls", slider != null and U.find_child("skip_unseen", true, false) != null)
+	ok("settings screen has controls", slider != null and U.find_child("skip_unseen", true, false) != null and U.find_child("auto_delay", true, false) != null and U.find_child("master", true, false) != null)
 	slider.value = 33
 	ok("settings screen writes settings", is_equal_approx(float(S.get_setting("text_speed")), 33.0))
 	var sp2 = U.open_slots("save", 3)
@@ -297,7 +297,17 @@ func _ready() -> void:
 	var sb: Button = sp2.find_child("Slot2", true, false)
 	sb.pressed.emit()
 	ok("slot screen saves into the slot", S.has_slot(2))
-	S.delete_slot(2)
+	var sp3 = U.open_slots("save", 3)
+	await get_tree().process_frame
+	var sb3: Button = sp3.find_child("Slot2", true, false)
+	sb3.pressed.emit()
+	ok("overwriting a slot asks first", is_instance_valid(sp3) and not sp3.is_queued_for_deletion())
+	var del: Button = sp3.find_child("Delete2", true, false)
+	del.pressed.emit()
+	ok("deleting a slot asks first", S.has_slot(2))
+	del.pressed.emit()
+	ok("slot screen deletes a slot", not S.has_slot(2))
+	sp3.queue_free()
 	# --- R16: i18n depth
 	var LX = get_node("/root/KilnI18n")
 	ok("plural rules en/fr/ja", LX.plural_category("en", 1) == "one" and LX.plural_category("en", 2) == "other" and LX.plural_category("fr", 0) == "one" and LX.plural_category("ja", 5) == "other")
@@ -325,7 +335,13 @@ func _ready() -> void:
 	U.set_nvl(true)
 	U.say("Mira", "First line")
 	await get_tree().process_frame
-	U.advanced.emit()
+	var went := [false]
+	U.advanced.connect(func() -> void: went[0] = true, CONNECT_ONE_SHOT)
+	var enter := InputEventAction.new()
+	enter.action = "ui_accept"
+	enter.pressed = true
+	U._unhandled_input(enter)
+	ok("nvl line advances on Enter", went[0])
 	U.say("", "Second line")
 	await get_tree().process_frame
 	var nl: RichTextLabel = U.find_child("NvlPanel", true, false).get_child(0)
@@ -334,6 +350,14 @@ func _ready() -> void:
 	U.nvl_clear()
 	ok("nvl clear empties the page", nl.text == "")
 	U.set_nvl(false)
+	S.set_setting("skip_unseen", false, false)
+	U.skip_mode = true
+	U.say("", "A line never read before", {"id": "t_unread_line"})
+	await get_tree().process_frame
+	ok("skip stops at an unread line", not U.skip_mode)
+	U._finish_typing()
+	U.advanced.emit()
+	U.hide_box()
 	var picked := [-1]
 	(func() -> void: picked[0] = await U.choose(["A", "B"], "Pick", 0.3, 1)).call()
 	await get_tree().create_timer(0.15).timeout

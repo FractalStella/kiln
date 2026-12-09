@@ -333,6 +333,11 @@ func set_voice(path: String) -> void:
 			_voice.play()
 
 
+## True while a voice line is playing. KilnUI's auto mode waits for it.
+func voice_playing() -> bool:
+	return _voice != null and _voice.playing
+
+
 ## Returns the voice file waiting for the next line and forgets it.
 func consume_voice() -> String:
 	var v := _pending_voice
