@@ -357,6 +357,21 @@ pub enum OpenAs {
     InPlace,
 }
 
+/// Runs the tab's actions whose keys were pressed this frame. The shell calls it
+/// just before drawing the tab, so a key acts on the tab the user looks at.
+pub fn run_pressed_actions(tab: &mut dyn Tab, ctx: &egui::Context, cx: &mut TabCtx) {
+    let actions = tab.actions();
+    if actions.is_empty() {
+        return;
+    }
+    let typing = ctx.egui_wants_keyboard_input();
+    for a in actions {
+        if ctx.input_mut(|i| a.pressed(i, typing)) {
+            tab.run(a, cx);
+        }
+    }
+}
+
 pub struct TabCtx<'a> {
     pub gpu: &'a Gpu,
     pub rs: &'a egui_wgpu::RenderState,
@@ -526,6 +541,17 @@ pub trait Tab {
     fn undo_restore(&mut self, entries: &std::collections::HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         self.load_entries(entries, cx)
     }
+    /// What the tab can do (`ui::actions::Action`): the shell lists them in the
+    /// command palette and F1, and runs one through `run` when its keys are pressed;
+    /// buttons take their tooltip from it. Replaces `help`, `commands` and
+    /// `run_command` at each tab's rework.
+    fn actions(&self) -> &'static [crate::ui::actions::Action] {
+        &[]
+    }
+    /// Runs one of `actions` (picked in the palette or by its keys).
+    fn run(&mut self, _action: &crate::ui::actions::Action, _cx: &mut TabCtx) {}
+    /// OLD, replaced by `actions`: free text for the F1 window, shown while a tab
+    /// has no actions.
     fn help(&self) -> &'static str {
         ""
     }
@@ -590,9 +616,11 @@ pub trait Tab {
     /// Writes every file `unsaved_files` lists. Called when the user chooses Save
     /// before closing.
     fn save_files(&mut self) {}
+    /// OLD, replaced by `actions`: (label, id) pairs for the command palette.
     fn commands(&self) -> Vec<(String, String)> {
         vec![]
     }
+    /// OLD, replaced by `run`: runs a `commands` id.
     fn run_command(&mut self, _id: &str) {}
     /// Undo (or redo) the tab's last step. Return true if the tab handled it; false lets
     /// the shell try snapshots (old) and then pass Ctrl+Z on to the focused text field.

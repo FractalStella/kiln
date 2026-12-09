@@ -60,7 +60,7 @@ Go through every method of the `Tab` trait (src/modules/mod.rs) one by one with 
 Applied: `id`, `ui`, `save_entries` and `load_entries` (kept, documented; tabs move to `project::entries` at their rework), `as_any_mut` (removed: the Library's file list moved into the shared library, and the dogfood test reads the selected stage tool from the screen), `on_show` (new), `on_hide` (was `hidden`), `while_hidden` (was `background`), `loaded` (was `ready`, test-only), `suggested_name` (was `doc_name`).
 
 Decided, still to apply:
-- `help` becomes `shortcuts()`: shortcuts as data in `src/ui/shortcuts.rs`, used for key handling, tooltips and the generated F1 window; explanations go in button tooltips or the module's docs note.
+- Actions (built: `ui::actions::Action`, `Tab::actions` and `Tab::run`): each tab lists what it can do once (id, label, keys, mouse gesture); the shell fills the command palette and F1 from it and runs an action when its keys are pressed; buttons take their tooltip from it. At each tab's rework, move `help`, `commands`, `run_command` and the tab's own key handling into actions, and explanations into button tooltips or the module's docs note; then delete the three OLD methods.
 - `placeholder` leaves the trait: the shell stores each slot as built or not built (an enum that derefs to the tab), and the `Unbuilt` stand-in with its fake `revision`/`reset` goes away. About 70 places index `tabs`, tests included.
 - At their rework: Dialogue, Shader and Brushes fill `suggested_name` with their name, and Rig 2D, Model, Paint and Pixel with the file they were imported from; slow GPU tabs fill `loaded` if their screenshots come out half-drawn; the Library uses `on_show` to refresh.
 
@@ -84,4 +84,6 @@ Applied: `assets` (kept, documented; how it fits with the shared library is part
 
 `asset_bytes`: marked OLD, see "One export on save".
 
-To review: commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
+`commands` / `run_command` / `help`: marked OLD, replaced by actions (above).
+
+To review: examples and tests (`load_example`, `make_example`, `test_scenario`).

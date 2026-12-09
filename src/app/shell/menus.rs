@@ -68,7 +68,10 @@ impl Shell {
                 }
                 tabs::set_current_tab(tab.id());
                 theme::set_accent(Some(hearth::glaze(m.id)));
-                crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();
+                crashed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
+                    tab.ui(ui, &mut cx)
+                })).is_err();
                 theme::set_accent(None);
             });
         if let Some(cur) = self.module.and_then(|_| self.tabs.get(self.cur)) {
@@ -185,6 +188,12 @@ impl Shell {
         for (n, (l, _)) in here.into_iter().enumerate() {
             cmds.push((l, "Here", Cmd::Here(n)));
         }
+        if self.module.is_some() {
+            for (n, a) in self.tabs[self.cur].actions().iter().enumerate().filter(|(_, a)| a.in_palette) {
+                let keys = a.keys_text(ctx).map_or_else(String::new, |k| format!("  ·  {k}"));
+                cmds.push((format!("{}{keys}", a.label), "Here", Cmd::Action(n)));
+            }
+        }
         let mut recent_files: Vec<PathBuf> = vec![];
         if !pal.query.trim().is_empty() {
             for (mid, list) in &self.prefs.recent_by {
@@ -295,6 +304,13 @@ impl Shell {
             Some(Cmd::Help) => self.help = true,
             Some(Cmd::Prefs) => self.show_prefs = true,
             Some(Cmd::About) => self.open_about(),
+            Some(Cmd::Action(n)) => {
+                let action = self.tabs[self.cur].actions().get(n).copied();
+                if let Some(a) = action {
+                    let mut cx = cx!(self, 0.0);
+                    self.tabs[self.cur].run(&a, &mut cx);
+                }
+            }
             Some(Cmd::Here(n)) => {
                 if let Some(id) = names.get(n) {
                     self.tabs[self.cur].run_command(id);
