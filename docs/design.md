@@ -102,7 +102,7 @@ Groups (one colour per kind of thing: node families, file types; same brightness
 A printed page (Scribe's paper, the vector page):
 - PAPER #fdfbf7, PAPER_TEXT #1c1816
 
-Transparency: `theme::a(ROLE, alpha)`. An image drawn with its own colours uses the tint `NO_TINT`. Pictures (the loading flame, the Hearth bricks, brush previews) and the user-chosen code themes Calm and High contrast keep their own colours, each in a named constant marked `// not a role: <picture|code theme>`; nothing else may write a colour.
+Transparency: `theme::a(ROLE, alpha)`. An image drawn with its own colours uses the tint `NO_TINT`. Pictures (the loading flame, the Hearth bricks, the badges of the apps brushes come from) and the user-chosen code themes Calm and High contrast keep their own colours, marked `// not a role: <picture|code theme>` on the line above their `const`, or at the end of the line; nothing else may write a colour (the `every_colour_is_a_role` test checks it).
 
 ## Spacing (proposal, to review)
 Every gap comes from this scale, by name; nothing in between.

@@ -49,7 +49,7 @@ pub fn menu_item(ui: &mut egui::Ui, glyph: &str, text: &str, tip: &str) -> egui:
         Align2::LEFT_CENTER,
         text,
         FontId::proportional(crate::theme::text::BODY),
-        if hot { theme::TEXT } else { theme::TEXT },
+        if hot { theme::TEXT } else { theme::TEXT_SECONDARY },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }

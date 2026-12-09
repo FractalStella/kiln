@@ -169,7 +169,7 @@ pub fn icon(p: &Painter, name: &str, c: egui::Pos2, col: Color32) {
 
 fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
     p.add(
-        Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(if hot { 120 } else { 90 }) }
+        Shadow { offset: [0, 3], blur: 10, spread: 0, color: crate::theme::a(crate::theme::BACKGROUND, if hot { 120 } else { 90 }) }
             .as_shape(r, radius as u8),
     );
     p.rect_filled(
@@ -185,7 +185,7 @@ fn bevel(p: &Painter, r: Rect, radius: f32, hot: bool, down: bool) {
     );
     p.line_segment(
         [r.left_top() + vec2(radius, 0.5), r.right_top() + vec2(-radius, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(if down { 6 } else { 24 })),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, if down { 6 } else { 24 })),
     );
     p.line_segment(
         [r.left_bottom() + vec2(radius, -0.5), r.right_bottom() + vec2(-radius, -0.5)],

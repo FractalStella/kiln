@@ -197,7 +197,7 @@ impl Cut {
                             egui::Align2::LEFT_CENTER,
                             label,
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::TEXT,
+                            theme::BACKGROUND, // dark text on a group-coloured fill
                         );
                         for kf in &c.keys {
                             let kx = r.left() + kf.t * pps;
@@ -217,7 +217,7 @@ impl Cut {
                                 egui::Align2::CENTER_TOP,
                                 "⋈",
                                 egui::FontId::proportional(crate::theme::text::SMALL),
-                                theme::TEXT,
+                                theme::BACKGROUND, // dark text on a group-coloured fill
                             );
                         }
                         if c.fin > 0.0 {
@@ -307,7 +307,7 @@ impl Cut {
                             egui::Align2::LEFT_CENTER,
                             fx_def(&a.fx.kind).map_or("Effect", |d| d.name),
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::TEXT,
+                            theme::BACKGROUND, // dark text on a group-coloured fill
                         );
                         if resp.clicked() {
                             pick = Some(Sel::Adjust(i));
@@ -367,7 +367,7 @@ impl Cut {
                             egui::Align2::LEFT_CENTER,
                             &t.text,
                             egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::TEXT,
+                            theme::BACKGROUND, // dark text on a group-coloured fill
                         );
                         if resp.clicked() {
                             pick = Some(Sel::Title(i));
@@ -590,7 +590,7 @@ impl Cut {
                                     "AUDIO"
                                 },
                                 egui::FontId::proportional(crate::theme::text::SMALL),
-                                theme::TEXT,
+                                theme::BACKGROUND, // dark text on a group-coloured fill
                             );
                             let c = p.with_clip_rect(Rect::from_min_max(pos2(thr.right() + 8.0, r.top()), r.max - vec2(30.0, 0.0)));
                             c.text(
@@ -1093,7 +1093,7 @@ impl Cut {
                             egui::RichText::new(if playing { "⏸" } else { "▶" }).size(crate::theme::text::ICON).color(crate::theme::TEXT),
                         )
                         .wrap_mode(egui::TextWrapMode::Extend)
-                        .fill(theme::ACCENT)
+                        .fill(theme::ACCENT_FILL)
                         .min_size(vec2(40.0, 30.0)),
                     )
                     .on_hover_text(if playing { "Pause (Space)" } else { "Play (Space)" })

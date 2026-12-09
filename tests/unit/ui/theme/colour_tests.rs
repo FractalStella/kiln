@@ -1,9 +1,21 @@
 //! Every colour Kiln draws is a role from src/ui/theme/colours.rs (docs/design.md, Colours).
-//! A written colour is allowed only after a `// not a role: <reason>` marker: on the same line,
-//! or on the line above an item (the item runs to the next line ending in `;`).
+//! A written colour is allowed only with a `// not a role: <reason>` marker: at the end of its line,
+//! or on the line above a `const` or `static` item (the item runs to the next line ending in `;`).
 
-const MAKERS: [&str; 6] =
-    ["from_rgb(", "from_rgba_unmultiplied(", "from_rgba_premultiplied(", "from_gray(", "from_black_alpha(", "from_white_alpha("];
+// Constructors that take colour numbers; a number literal as first argument is a written colour.
+const MAKERS: [&str; 9] = [
+    "Color32::from_rgb(",
+    "Color32::from_rgba_unmultiplied(",
+    "Color32::from_rgba_premultiplied(",
+    "Color32::from_gray(",
+    "Rgba::from_rgb(",
+    "Rgba::from_rgba_unmultiplied(",
+    "Rgba::from_rgba_premultiplied(",
+    "Hsva::new(",
+    "egui_util::rgb([",
+];
+// Always a written colour, whatever the argument: black or white with transparency.
+const ALWAYS: [&str; 2] = ["Color32::from_black_alpha(", "Color32::from_white_alpha("];
 // egui's named colours; TRANSPARENT stays allowed (it means no colour).
 const NAMED: [&str; 16] = [
     "WHITE",
@@ -24,16 +36,30 @@ const NAMED: [&str; 16] = [
     "LIGHT_BLUE",
 ];
 
-fn written_colour(line: &str) -> Option<String> {
-    for (at, _) in line.match_indices("Color32::") {
-        let rest = &line[at + "Color32::".len()..];
-        if let Some(maker) = MAKERS.iter().find(|m| rest.starts_with(**m)) {
+/// `code` is the line plus the next one, so a call that rustfmt broke after its `(` is still seen.
+fn written_colour(code: &str) -> Option<String> {
+    let first_line = code.lines().next().unwrap_or("");
+    for maker in ALWAYS {
+        if first_line.contains(maker) {
+            return Some(maker.to_string());
+        }
+    }
+    // A hex string literal; a hex read from data (from_hex(&text)) is not a written colour.
+    for (at, _) in first_line.match_indices("Color32::from_hex(") {
+        if code[at + "Color32::from_hex(".len()..].trim_start().starts_with('"') {
+            return Some("Color32::from_hex(".to_string());
+        }
+    }
+    for maker in MAKERS {
+        for (at, _) in first_line.match_indices(maker) {
             // Computed colours (pixels, conversions) are data; only number literals are written colours.
-            if rest[maker.len()..].trim_start().starts_with(|c: char| c.is_ascii_digit()) {
-                return Some(format!("Color32::{maker}"));
+            if code[at + maker.len()..].trim_start().starts_with(|c: char| c.is_ascii_digit()) {
+                return Some(maker.to_string());
             }
         }
-        let name: String = rest.chars().take_while(|c| c.is_ascii_uppercase() || *c == '_').collect();
+    }
+    for (at, _) in first_line.match_indices("Color32::") {
+        let name: String = first_line[at + "Color32::".len()..].chars().take_while(|c| c.is_ascii_uppercase() || *c == '_').collect();
         if NAMED.contains(&name.as_str()) {
             return Some(format!("Color32::{name}"));
         }
@@ -42,21 +68,33 @@ fn written_colour(line: &str) -> Option<String> {
 }
 
 fn off_palette(text: &str) -> Vec<(usize, String)> {
+    let lines: Vec<&str> = text.lines().collect();
     let mut off = Vec::new();
     let mut in_marked_item = false;
-    for (number, line) in text.lines().enumerate() {
-        if line.trim_start().starts_with("// not a role:") {
-            in_marked_item = true;
+    for (number, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("// not a role:") {
+            let next = lines.get(number + 1).map_or("", |l| l.trim_start());
+            let item = next.trim_start_matches("pub ").trim_start_matches("pub(crate) ").trim_start_matches("pub(super) ");
+            if item.starts_with("const ") || item.starts_with("static ") {
+                in_marked_item = true;
+            } else {
+                off.push((number + 1, "a marker above something that is not a const or static".to_string()));
+            }
             continue;
         }
         if in_marked_item {
-            in_marked_item = !line.trim_end().ends_with(';');
+            in_marked_item = !trimmed.ends_with(';');
             continue;
         }
-        if line.contains("// not a role:") {
+        if line.contains("// not a role:") || trimmed.starts_with("//") {
             continue;
         }
-        if let Some(found) = written_colour(line) {
+        let code = match lines.get(number + 1) {
+            Some(next) => format!("{line}\n{next}"),
+            None => line.to_string(),
+        };
+        if let Some(found) = written_colour(&code) {
             off.push((number + 1, found));
         }
     }
@@ -78,12 +116,30 @@ fn every_colour_is_a_role() {
 }
 
 #[test]
-fn the_guard_sees_written_colours_and_respects_markers() {
-    assert_eq!(off_palette("let c = Color32::from_rgb(1, 2, 3);").len(), 1);
-    assert_eq!(off_palette("let c = Color32::WHITE;").len(), 1);
+fn the_guard_sees_written_colours() {
+    for code in [
+        "let c = Color32::from_rgb(1, 2, 3);",
+        "let c = Color32::WHITE;",
+        "let c = Color32::from_black_alpha(if hot { 9 } else { 3 });",
+        "let c = Color32::from_hex(\"#ff0000\");",
+        "let c = egui::Rgba::from_rgb(0.5, 0.2, 0.1);",
+        "let c = egui::ecolor::Hsva::new(0.3, 0.5, 0.9, 1.0);",
+        "let c = crate::ui::egui_util::rgb([10, 20, 30]);",
+    ] {
+        assert_eq!(off_palette(code).len(), 1, "{code}");
+    }
+    // A call broken over two lines by rustfmt.
+    assert_eq!(off_palette("let c = Color32::from_rgba_unmultiplied(\n    255, 1, 2, 3,\n);").len(), 1);
+}
+
+#[test]
+fn the_guard_lets_computed_colours_and_markers_through() {
     assert!(off_palette("let c = Color32::TRANSPARENT;").is_empty());
     assert!(off_palette("let c = Color32::from_rgb(px[0], px[1], px[2]);").is_empty());
     assert!(off_palette("let c = Color32::from_rgb(1, 2, 3); // not a role: picture").is_empty());
     let marked = "// not a role: picture\nconst A: [Color32; 2] = [\n    Color32::from_rgb(1, 2, 3),\n    Color32::BLACK,\n];\nlet b = Color32::BLACK;";
     assert_eq!(off_palette(marked), vec![(6, "Color32::BLACK".to_string())]);
+    // A marker covers only a const or static, never a function that happens to follow it.
+    let stray = "// not a role: picture\nfn f() -> Color32 {\n    Color32::BLACK\n}";
+    assert_eq!(off_palette(stray).len(), 2);
 }

@@ -34,7 +34,7 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
         p.rect_filled(
             egui::Rect::from_min_size(body.min + vec2(rad * 0.7, 2.0), vec2(body.width() * 0.45, 2.5)),
             1.5,
-            Color32::from_white_alpha(a),
+            crate::theme::a(crate::theme::TEXT, a),
         );
     };
     match st {

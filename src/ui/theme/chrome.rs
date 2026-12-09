@@ -182,7 +182,7 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
                 SURFACE_RAISED.gamma_multiply(1.6)
             },
         );
-        p.rect_stroke(handle, 3.0, Stroke::new(1.0, Color32::from_white_alpha(if hot { 50 } else { 22 })), egui::StrokeKind::Inside);
+        p.rect_stroke(handle, 3.0, Stroke::new(1.0, crate::theme::a(TEXT, if hot { 50 } else { 22 })), egui::StrokeKind::Inside);
     }
     *pos != before
 }

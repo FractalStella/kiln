@@ -1252,7 +1252,7 @@ fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
     );
     p.line_segment(
         [r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(if down { 6 } else { 18 })),
+        Stroke::new(1.0, theme::a(theme::TEXT, if down { 6 } else { 18 })),
     );
     p.line_segment(
         [r.left_bottom() + vec2(8.0, -0.5), r.right_bottom() + vec2(-8.0, -0.5)],
@@ -1275,13 +1275,13 @@ fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit
         egui::Align2::LEFT_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::BODY, theme::medium()),
-        if hot || lit { theme::TEXT } else { theme::TEXT },
+        if hot || lit { theme::TEXT } else { theme::TEXT_SECONDARY },
         r.right() - well.right() - 16.0,
         false,
     );
 }
 fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: bool) {
-    p.add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(if hot { 120 } else { 90 }) }.as_shape(r, 9));
+    p.add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: theme::a(theme::BACKGROUND, if hot { 120 } else { 90 }) }.as_shape(r, 9));
     brick_face(p, r, hot, down, false);
     let g = hearth::glaze(m.id);
     p.rect_filled(Rect::from_min_size(pos2(r.left() + 9.0, r.bottom() - 3.5), vec2(r.width() - 18.0, 3.5)), 2.0, g);
@@ -1292,7 +1292,7 @@ fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: 
         egui::Align2::CENTER_CENTER,
         m.title,
         egui::FontId::new(crate::theme::text::HEADING, theme::medium()),
-        if hot { theme::TEXT } else { theme::TEXT },
+        if hot { theme::TEXT } else { theme::TEXT_SECONDARY },
         r.width() - 12.0,
         false,
     );

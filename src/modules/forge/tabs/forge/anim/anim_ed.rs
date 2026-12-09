@@ -359,7 +359,7 @@ impl Engine {
             if hit.hovered() {
                 near = Some(index);
             }
-            ui.painter().circle_filled(at, 5.5, if hit.hovered() { theme::ACCENT } else { theme::ACCENT });
+            ui.painter().circle_filled(at, 5.5, if hit.hovered() { theme::ACCENT } else { theme::ACCENT_FILL });
             theme::text_fit(
                 ui.painter(),
                 at + vec2(0.0, -12.0),

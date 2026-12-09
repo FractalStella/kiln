@@ -276,7 +276,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     }
                 }
                 if !lit {
-                    pa.rect_filled(img_rect, 6.0, Color32::from_black_alpha(if hidden { 150 } else { 90 }));
+                    pa.rect_filled(img_rect, 6.0, crate::theme::a(crate::theme::BACKGROUND, if hidden { 150 } else { 90 }));
                     pa.text(
                         img_rect.center() + vec2(0.0, 22.0),
                         egui::Align2::CENTER_CENTER,

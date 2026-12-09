@@ -348,7 +348,9 @@ pub(super) fn window(
             if ui
                 .add_enabled(
                     can,
-                    egui::Button::new(RichText::new("Create").color(crate::theme::TEXT)).fill(theme::ACCENT).min_size(vec2(96.0, 30.0)),
+                    egui::Button::new(RichText::new("Create").color(crate::theme::TEXT))
+                        .fill(theme::ACCENT_FILL)
+                        .min_size(vec2(96.0, 30.0)),
                 )
                 .on_disabled_hover_text("Pick a kind of node first")
                 .clicked()

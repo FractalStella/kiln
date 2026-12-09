@@ -993,7 +993,7 @@ impl Tiles {
                     Self::draw_guides(&p, &ts, tile, r, if (i, j) == (1, 1) { 34 } else { 18 });
                 }
                 if (i, j) != (1, 1) {
-                    p.rect_filled(r, 0.0, Color32::from_black_alpha(if self.same { 40 } else { 90 }));
+                    p.rect_filled(r, 0.0, crate::theme::a(crate::theme::BACKGROUND, if self.same { 40 } else { 90 }));
                 }
             }
         }

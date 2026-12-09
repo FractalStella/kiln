@@ -477,7 +477,7 @@ impl Music {
             let bar = (b / bpb).fract().abs() < 1e-4;
             p.line_segment(
                 [pos2(x, lanes.top()), pos2(x, lanes.bottom())],
-                egui::Stroke::new(1.0, Color32::from_white_alpha(if bar { 22 } else { 8 })),
+                egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, if bar { 22 } else { 8 })),
             );
             b += bstep;
         }

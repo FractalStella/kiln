@@ -252,7 +252,7 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         let y: f32 = plot.bottom() - plot.height() * fraction;
         painter.line_segment(
             [pos2(plot.left() + 1.0, y), pos2(plot.right() - 1.0, y)],
-            Stroke::new(1.0, Color32::from_white_alpha(if fraction == 0.5 { 14 } else { 7 })),
+            Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, if fraction == 0.5 { 14 } else { 7 })),
         );
     }
     if values.len() > 1 {

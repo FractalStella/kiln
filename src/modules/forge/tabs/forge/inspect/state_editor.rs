@@ -142,7 +142,7 @@ impl Engine {
                 }
                 let dot: Rect = Rect::from_center_size(middle, vec2(12.0, 12.0));
                 let hit: egui::Response = ui.interact(dot, egui::Id::unique(("sm_link", from, to)), egui::Sense::click());
-                painter.circle_filled(middle, 4.0, if hit.hovered() { theme::ACCENT } else { theme::ACCENT });
+                painter.circle_filled(middle, 4.0, if hit.hovered() { theme::ACCENT } else { theme::ACCENT_FILL });
                 if hit.on_hover_text("Click for this link's settings. Right-click to unlink.").clicked() {
                     acts.push(Act::PickLink(Some((from.to_string(), to.to_string()))));
                 }

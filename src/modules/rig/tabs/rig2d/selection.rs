@@ -641,7 +641,7 @@ impl Rig2d {
             } else if prim {
                 theme::ACCENT
             } else {
-                theme::ACCENT
+                theme::DECORATION
             };
             painter.rect_stroke(bb, 0.0, Stroke::new(if prim { 1.6 } else { 1.0 }, col), egui::StrokeKind::Outside);
             for c in [bb.left_top(), bb.right_top(), bb.left_bottom(), bb.right_bottom()] {

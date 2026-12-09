@@ -885,7 +885,7 @@ impl DialogueTab {
                 let hot = n.id == self.sel || g.nodes[ti].id == self.sel;
                 let stroke = Stroke::new(
                     (if hot { 3.0 } else { 2.2 }) * z.max(0.6),
-                    if hot { crate::theme::GROUP_4 } else { crate::theme::TEXT_SECONDARY },
+                    if hot { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
                 );
                 let joints = curves.len().saturating_sub(1);
                 for (stretch, pts) in curves.iter().enumerate() {
@@ -1063,7 +1063,7 @@ impl DialogueTab {
                 }
                 egui::Frame::new()
                     .fill(crate::theme::SURFACE_RAISED)
-                    .stroke(Stroke::new(2.0, crate::theme::GROUP_4))
+                    .stroke(Stroke::new(2.0, crate::theme::ACCENT))
                     .corner_radius(6.0)
                     .show(ui, |ui| {
                         ui.set_width(width);
@@ -1255,7 +1255,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     painter.rect_filled(hdr, 0.0, col);
     painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), crate::theme::BORDER), egui::StrokeKind::Inside);
     if sel {
-        painter.rect_stroke(r.expand(3.0), 0.0, Stroke::new(3.0, crate::theme::GROUP_4), egui::StrokeKind::Outside);
+        painter.rect_stroke(r.expand(3.0), 0.0, Stroke::new(3.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
     }
     let pr = 6.0 * z.max(0.5);
     if n.ty.has_input() {

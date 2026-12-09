@@ -258,7 +258,7 @@ pub fn apply(ctx: &egui::Context) {
     v.striped = false;
     v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
     let r = CornerRadius::same(3);
-    let edge = |al: u8| Stroke::new(1.0, Color32::from_white_alpha(al));
+    let edge = |al: u8| Stroke::new(1.0, a(TEXT, al));
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = SURFACE_SUNKEN;
     w.noninteractive.weak_bg_fill = SURFACE_SUNKEN;

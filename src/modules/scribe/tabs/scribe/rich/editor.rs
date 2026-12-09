@@ -1123,7 +1123,7 @@ impl Editor {
                         Deco::Check(r, on, _) => {
                             painter.rect_stroke(*r, 2.0, Stroke::new(1.2, layout::SOFT), egui::StrokeKind::Inside);
                             if *on {
-                                painter.rect_filled(r.shrink(1.0), 2.0, crate::theme::ACCENT);
+                                painter.rect_filled(r.shrink(1.0), 2.0, crate::theme::ACCENT_FILL);
                                 let c = r.center();
                                 let k = r.width() * 0.25;
                                 painter.line(

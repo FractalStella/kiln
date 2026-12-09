@@ -1237,7 +1237,7 @@ impl Rooms {
                         egui::Align2::CENTER_CENTER,
                         name,
                         egui::FontId::proportional(crate::theme::text::BODY),
-                        if hot { crate::theme::TEXT } else { theme::TEXT },
+                        if hot { crate::theme::TEXT } else { theme::TEXT_SECONDARY },
                     );
                     if resp.drag_started() {
                         self.carry = Some(k as u8);
