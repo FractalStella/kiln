@@ -1025,7 +1025,7 @@ impl eframe::App for Shell {
                     if let Some(i) = self.module.and_then(|cur| self.tabs_of(cur).first().copied()) {
                         let g = self.gpu.clone();
                         let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
-                        self.tabs[i].open_path(&path, &mut cx);
+                        self.tabs[i].open(&path, OpenAs::Other, &mut cx);
                     }
                 }
             }

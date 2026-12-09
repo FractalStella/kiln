@@ -113,7 +113,7 @@ impl Engine {
                     }
                 }
             } else {
-                tab.open_asset_file(&path, &mut cx)
+                tab.open(&path, crate::modules::OpenAs::InPlace, &mut cx)
             }
         };
         if !ok {

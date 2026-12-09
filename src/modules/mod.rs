@@ -344,6 +344,19 @@ pub mod mailbox {
     }
 }
 
+/// Why a file is handed to `Tab::open`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum OpenAs {
+    /// Dropped or opened while the user looks at this tab: the tab may add it to
+    /// the current document (a dropped picture as a new layer).
+    Here,
+    /// The tab the user looks at refused it, or the file opens in a new tab: open it
+    /// as this tab's own document.
+    Other,
+    /// A file from the asset library, edited in place: saving writes back to it.
+    InPlace,
+}
+
 pub struct TabCtx<'a> {
     pub gpu: &'a Gpu,
     pub rs: &'a egui_wgpu::RenderState,
@@ -516,9 +529,21 @@ pub trait Tab {
     fn help(&self) -> &'static str {
         ""
     }
+    /// Opens a file; `how` says why it came. Return true if the tab took it, false
+    /// if it is not for this tab (the shell then tries the next tab or module).
+    /// The default calls the OLD methods below; tabs override `open` at their rework.
+    fn open(&mut self, p: &Path, how: OpenAs, cx: &mut TabCtx) -> bool {
+        match how {
+            OpenAs::Here => self.open_path_active(p, cx),
+            OpenAs::Other => self.open_path(p, cx),
+            OpenAs::InPlace => self.open_asset_file(p, cx),
+        }
+    }
+    /// OLD, to merge into `open` (OpenAs::Here) at the tab's rework.
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         self.open_path(p, cx)
     }
+    /// OLD, to merge into `open` (OpenAs::Other) at the tab's rework.
     fn open_path(&mut self, _p: &Path, _cx: &mut TabCtx) -> bool {
         false
     }
@@ -596,6 +621,7 @@ pub trait Tab {
     fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
         None
     }
+    /// OLD, to merge into `open` (OpenAs::InPlace) at the tab's rework.
     fn open_asset_file(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
         self.open_path_active(p, cx)
     }

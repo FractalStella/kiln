@@ -124,7 +124,7 @@ impl Shell {
             }
             let taken = {
                 let mut cx = cx!(self, 0.0);
-                self.tabs[i].open_path_active(&p, &mut cx)
+                self.tabs[i].open(&p, OpenAs::Here, &mut cx)
             };
             if taken {
                 return;
@@ -134,7 +134,7 @@ impl Shell {
                     continue;
                 }
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[k].open_path(&p, &mut cx) {
+                if self.tabs[k].open(&p, OpenAs::Other, &mut cx) {
                     self.cur = k;
                     return;
                 }
@@ -156,7 +156,7 @@ impl Shell {
         }
         if {
             let mut cx = cx!(self, 0.0);
-            self.tabs[i].open_path_active(&p, &mut cx)
+            self.tabs[i].open(&p, OpenAs::Here, &mut cx)
         } {
             return;
         }
@@ -165,7 +165,7 @@ impl Shell {
                 continue;
             }
             let mut cx = cx!(self, 0.0);
-            if self.tabs[k].open_path(&p, &mut cx) {
+            if self.tabs[k].open(&p, OpenAs::Other, &mut cx) {
                 self.cur = k;
                 return;
             }
@@ -213,7 +213,7 @@ impl Shell {
             self.ensure_built(module);
             for i in self.tabs_of(module) {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path_active(&path, &mut cx) {
+                if self.tabs[i].open(&path, OpenAs::Here, &mut cx) {
                     self.cur = i;
                     return;
                 }
@@ -232,14 +232,14 @@ impl Shell {
             {
                 let i = self.cur;
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path_active(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Here, &mut cx) {
                     return;
                 }
             }
             let order: Vec<usize> = self.scope().into_iter().filter(|i| *i != self.cur).collect();
             for i in order {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Other, &mut cx) {
                     self.cur = i;
                     return;
                 }
@@ -261,7 +261,7 @@ impl Shell {
             }
             for i in self.tabs_of(m) {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Other, &mut cx) {
                     self.switch_to(Some(m));
                     self.cur = i;
                     return;

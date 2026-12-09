@@ -458,7 +458,7 @@ fn dogfood_keeper() {
         let png = root.join("assets/sprites/keeper_0.png");
         let opened = {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            r.app.tabs[i].open_path(&png, &mut cx)
+            r.app.tabs[i].open(&png, crate::modules::OpenAs::Other, &mut cx)
         };
         assert!(opened, "Rig 2D did not accept a PNG sprite");
         let t = std::time::Instant::now();
@@ -839,7 +839,7 @@ fn dogfood_planning_modules() {
         };
         for f in want.iter().copied() {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            if r.app.tabs[i].open_path_active(&tmp.join(f), &mut cx) {
+            if r.app.tabs[i].open(&tmp.join(f), crate::modules::OpenAs::Here, &mut cx) {
                 accepted.push(f);
                 r.frames(tab, 2);
                 break;
@@ -1545,7 +1545,7 @@ fn projects_keep_their_own_files_and_tabs() {
     {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-        assert!(r.app.tabs[i].open_path(&md, &mut cx));
+        assert!(r.app.tabs[i].open(&md, crate::modules::OpenAs::Other, &mut cx));
     }
     assert!(r.app.save_to(one.join("plan.kmind")));
     let saved = r.save("mind");

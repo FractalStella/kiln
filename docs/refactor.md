@@ -74,4 +74,6 @@ Applied: `unsaved_files` / `save_files` (were `unsaved_work` / `save_work`: tabs
 
 Applied: `reset` (kept, documented).
 
-To review: opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
+Opening files: `open(path, OpenAs, cx)` is new (`Here`, `Other`, `InPlace`) and the shell only calls it; its default calls the OLD `open_path_active`, `open_path` and `open_asset_file`, which each tab merges into `open` at its rework, then they are deleted.
+
+To review: opening files (`takes_drop`, the shell's `drop_targets` table); sharing (`assets`, `asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
