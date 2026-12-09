@@ -247,14 +247,25 @@ func _ready() -> void:
 		await get_tree().physics_frame
 	ok("npc walks a path and arrives", arrived[0] and npc.global_position.distance_to(Vector2(20, 20)) < 1.0)
 	var A = get_node("/root/KilnAchievements")
-	A.list = [{"id": "rich", "name": "Rich", "cond": {"var": ["gold", ">=", 5]}}, {"id": "both", "cond": {"all": [{"var": ["gold", ">=", 5]}, {"switch": "door"}]}}, {"id": "never", "cond": {"var": ["gold", ">", 1000]}}]
+	var kept_goals = A.list
+	A.list = [_goal("rich", "", 5), _goal("door", "", 0), _goal("both", "", 0, ["rich", "door"]), _goal("never", "", 0)]
+	A.reset()
+	# Kept from the old condition test: later checks may lean on this save state.
 	S.reset_data()
 	S.set_var("gold", 7)
-	var got: Array = A.check_all()
-	ok("achievement granted by a condition", got == ["rich"] and A.is_done("rich"))
-	ok("achievement not granted twice", A.check_all().is_empty())
 	S.set_switch("door", true)
-	ok("achievement with all-conditions", A.check_all() == ["both"] and not A.is_done("never") and is_equal_approx(A.percent(), 2.0 / 3.0))
+	ok("counting goal not earned below its target", not A.progress("rich", 3) and not A.is_done("rich") and A.counts["rich"] == 3)
+	ok("counting goal never goes down", not A.progress("rich", 2) and A.counts["rich"] == 3)
+	ok("counting goal earned at its target", A.add_progress("rich", 2) and A.is_done("rich"))
+	ok("goal not earned twice", not A.grant("rich"))
+	A.grant("door")
+	ok("goal with needs earned by itself", A.is_done("both") and not A.is_done("never") and is_equal_approx(A.percent(), 3.0 / 4.0))
+	var kept_state: Dictionary = A.get_state()
+	A.reset()
+	A.set_state(kept_state)
+	ok("achievements state round trip", A.is_done("both") and A.counts["rich"] == 5)
+	A.reset()
+	A.list = kept_goals
 	InputMap.add_action("t_left")
 	InputMap.add_action("t_right")
 	InputMap.add_action("t_a")
@@ -1152,12 +1163,13 @@ func _goals_saves_and_safe_area() -> void:
 	var A = get_node("/root/KilnAchievements")
 	var S = get_node("/root/KilnSave")
 	var kept = A.list
-	A.list = [{"id": "t_a", "tag": "story", "cond": {"switch": "t_never"}}, {"id": "t_b", "tag": "story", "cond": {"playtime": [">=", 0]}}, {"id": "t_c", "tag": "side", "cond": {"not": {"switch": "t_never"}}}, {"id": "t_d", "cond": {"achieved": "t_c"}}]
-	A.check_all()
-	A.check_all()
-	ok("playtime, not and achieved rules", A.is_done("t_b") and A.is_done("t_c") and A.is_done("t_d") and not A.is_done("t_a"))
+	A.list = [_goal("t_a", "story", 0), _goal("t_b", "story", 0), _goal("t_c", "side", 0), _goal("t_d", "", 0)]
+	A.reset()
+	A.grant("t_b")
+	A.grant("t_c")
 	var by_tag: Dictionary = A.percent_by_tag()
-	ok("completion per tag", is_equal_approx(A.percent("story"), 0.5) and is_equal_approx(by_tag["side"], 1.0) and is_equal_approx(A.percent(), 0.75))
+	ok("completion per tag", is_equal_approx(A.percent("story"), 0.5) and is_equal_approx(by_tag["side"], 1.0) and is_equal_approx(by_tag[""], 0.0) and is_equal_approx(A.percent(), 0.5))
+	A.reset()
 	A.list = kept
 	var mine := Image.create(8, 6, false, Image.FORMAT_RGBA8)
 	mine.fill(Color(1, 0, 0))
@@ -1194,3 +1206,12 @@ func _goals_saves_and_safe_area() -> void:
 	load("res://addons/kiln_touch/touch.gd").apply_safe_area(box, {"left": 40, "top": 20, "right": 0, "bottom": 10})
 	ok("safe area applied to a control", box.offset_left > 0.0 and box.offset_top > 0.0 and box.offset_right == 0.0 and box.offset_bottom < 0.0)
 	box.free()
+
+
+func _goal(id: String, tag: String, target: int, needs: Array = []) -> KilnGoal:
+	var g := KilnGoal.new()
+	g.id = id
+	g.tag = tag
+	g.target = target
+	g.needs = PackedStringArray(needs)
+	return g

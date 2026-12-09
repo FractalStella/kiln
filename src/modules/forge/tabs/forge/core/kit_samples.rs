@@ -41,7 +41,7 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "var people := _plugin(\"KilnRelations\")\npeople.reload()\npeople.add(\"sam\", 5)\n_say(\"Sam now has \" + str(people.points(\"sam\")) + \" points.\")",
         ),
         "achievements" => (
-            "KilnAchievements unlocks goals. They are listed in res://kiln/achievements.json.",
+            "KilnAchievements unlocks goals. They are listed in res://kiln/achievements.tres.",
             "var goals := _plugin(\"KilnAchievements\")\ngoals.load_data()\ngoals.grant(\"sample\")\n_say(\"Done: \" + str(goals.done_ids()))",
         ),
         "puzzle" => (
@@ -98,9 +98,10 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
             "kiln/relations.tres",
             "[gd_resource type=\"Resource\" script_class=\"KilnPeople\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/person.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/people.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"person_1\"]\nscript = ExtResource(\"e1\")\nid = \"sam\"\nname = \"Sam\"\nmax_points = 100\n\n[resource]\nscript = ExtResource(\"e2\")\npeople = Array[ExtResource(\"e1\")]([SubResource(\"person_1\")])\n",
         ),
-        "achievements" => {
-            ("kiln/achievements.json", "[{\"id\": \"sample\", \"name\": \"First try\", \"desc\": \"Pressed the sample button\"}]\n")
-        }
+        "achievements" => (
+            "kiln/achievements.tres",
+            "[gd_resource type=\"Resource\" script_class=\"KilnGoals\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goal.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goals.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"goal_1\"]\nscript = ExtResource(\"e1\")\nid = \"sample\"\nname = \"First try\"\ndescription = \"Pressed the sample button\"\n\n[resource]\nscript = ExtResource(\"e2\")\ngoals = Array[ExtResource(\"e1\")]([SubResource(\"goal_1\")])\n",
+        ),
         "puzzle" => ("kiln/puzzles.json", "{\"gems\": {\"width\": 8, \"height\": 8, \"colors\": 5, \"moves\": 20, \"target\": 600}}\n"),
         _ => return None,
     })

@@ -181,8 +181,9 @@ pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
             add(m["title"].as_str());
         }
     }
-    if let Some(Value::Array(a)) = read("achievements.json") {
-        for g in &a {
+    let goals = super::goals_data::read(project);
+    if !goals.is_empty() {
+        for g in &goals {
             add(g["name"].as_str());
             add(g["desc"].as_str());
         }
@@ -396,10 +397,7 @@ impl Studio {
     pub fn load(&mut self, p: &Path) {
         let kd = p.join("kiln");
         self.gacha = std::fs::read_to_string(kd.join("gacha.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
-        self.goals = std::fs::read_to_string(kd.join("achievements.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
-            .unwrap_or_default();
+        self.goals = super::goals_data::read(p);
         self.source = extract_texts(p);
         self.langs = languages(p);
         self.cover = super::po::coverage(p, &self.source, &self.langs);
@@ -488,85 +486,35 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                         }
                     });
                 }
-                let kind = ["var", "switch", "item", "unlocked_count", "completion", "playtime", "achieved"]
-                    .iter()
-                    .find(|k| g["cond"].get(**k).is_some())
-                    .copied()
-                    .unwrap_or("var");
-                row(ui, "When", |ui| {
-                    egui::ComboBox::from_id_salt(("goal_kind", i))
-                        .selected_text(match kind {
-                            "var" => "a variable",
-                            "switch" => "a switch is on",
-                            "item" => "you hold an item",
-                            "unlocked_count" => "gallery unlocks",
-                            "playtime" => "seconds played",
-                            "achieved" => "another goal is done",
-                            _ => "gallery completion",
-                        })
-                        .show_ui(ui, |ui| {
-                            for (k, l) in [
-                                ("var", "a variable"),
-                                ("switch", "a switch is on"),
-                                ("item", "you hold an item"),
-                                ("unlocked_count", "gallery unlocks"),
-                                ("completion", "gallery completion"),
-                                ("playtime", "seconds played"),
-                                ("achieved", "another goal is done"),
-                            ] {
-                                if ui.selectable_label(kind == k, l).clicked() && kind != k {
-                                    g["cond"] = match k {
-                                        "var" => json!({"var": ["gold", ">=", 100]}),
-                                        "switch" => json!({"switch": "door"}),
-                                        "item" => json!({"item": ["key", ">=", 1]}),
-                                        "unlocked_count" => json!({"unlocked_count": [">=", 5]}),
-                                        "playtime" => json!({"playtime": [">=", 3600]}),
-                                        "achieved" => json!({"achieved": "other_goal"}),
-                                        _ => json!({"completion": [">=", 0.5]}),
-                                    };
-                                    save = true;
-                                }
-                            }
-                        });
+                row(ui, "Hidden", |ui| {
+                    let mut h = g["hidden"].as_bool().unwrap_or(false);
+                    if ui.checkbox(&mut h, "").on_hover_text("Secret in lists until earned").changed() {
+                        g["hidden"] = json!(h);
+                        save = true;
+                    }
                 });
-                if matches!(kind, "switch" | "achieved") {
-                    row(ui, if kind == "switch" { "Switch" } else { "Goal id" }, |ui| {
-                        let mut s = g["cond"][kind].as_str().unwrap_or("").to_string();
-                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(160.0)).changed() {
-                            g["cond"][kind] = json!(s);
-                            save = true;
-                        }
-                    });
-                } else {
-                    let arr = g["cond"][kind].as_array().cloned().unwrap_or_default();
-                    let off = if matches!(kind, "var" | "item") { 1 } else { 0 };
-                    row(ui, "Rule", |ui| {
-                        let mut arr = arr.clone();
-                        if off == 1 {
-                            let mut n = arr.first().and_then(|x| x.as_str()).unwrap_or("").to_string();
-                            if ui.add(egui::TextEdit::singleline(&mut n).desired_width(110.0)).changed() {
-                                arr[0] = json!(n);
-                                save = true;
-                            }
-                        }
-                        let mut op = arr.get(off).and_then(|x| x.as_str()).unwrap_or(">=").to_string();
-                        egui::ComboBox::from_id_salt(("goal_op", i)).selected_text(op.clone()).width(50.0).show_ui(ui, |ui| {
-                            for o in [">=", ">", "==", "<=", "<", "!="] {
-                                if ui.selectable_label(op == o, o).clicked() {
-                                    op = o.to_string();
-                                    arr[off] = json!(o);
-                                    save = true;
-                                }
-                            }
-                        });
-                        let mut v = arr.get(off + 1).and_then(|x| x.as_f64()).unwrap_or(0.0);
-                        if ui.add(egui::DragValue::new(&mut v).speed(if kind == "completion" { 0.01 } else { 1.0 })).changed() {
-                            arr[off + 1] = if kind == "completion" { json!(v) } else { json!(v as i64) };
-                            save = true;
-                        }
-                        g["cond"][kind] = json!(arr);
-                    });
-                }
+                row(ui, "Count to", |ui| {
+                    let mut t = g["target"].as_i64().unwrap_or(0);
+                    if ui
+                        .add(egui::DragValue::new(&mut t).range(0..=i64::MAX))
+                        .on_hover_text("0: earned by grant(id). Above 0: earned when progress(id, value) reaches it")
+                        .changed()
+                    {
+                        g["target"] = json!(t);
+                        save = true;
+                    }
+                });
+                row(ui, "Needs", |ui| {
+                    let mut n = g["needs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut n).desired_width(320.0))
+                        .on_hover_text("Goal ids, separated by commas: earned once all of them are")
+                        .changed()
+                    {
+                        g["needs"] = json!(n.split(',').map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>());
+                        save = true;
+                    }
+                });
                 if theme::sbtn(ui, "Delete").clicked() {
                     del = Some(i);
                 }
@@ -588,11 +536,11 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     }
     if crate::theme::btn(ui, "+ Goal").clicked() {
         let n = st.goals.len() + 1;
-        st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "cond": {"var": ["gold", ">=", 100]}}));
+        st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "tag": "", "hidden": false, "target": 0, "needs": []}));
         save = true;
     }
-    if save {
-        super::hub::save_json(&proj.join("kiln").join("achievements.json"), &json!(st.goals));
+    if save && let Err(why) = super::goals_data::write(proj, &st.goals) {
+        notify(Level::Error, format!("Goals not saved: {why}"));
     }
 }
 

@@ -248,20 +248,9 @@ pub(super) fn scan(project: &Path) -> Vec<FlagRow> {
             walk_story(&v, &place, &mut book);
         }
     }
-    for name in ["achievements.json", "moments.json", "quests.json"] {
-        if let Some(v) = std::fs::read_to_string(project.join("kiln").join(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        {
-            let place = format!("kiln/{name}");
-            if name == "achievements.json" {
-                for g in v.as_array().into_iter().flatten() {
-                    walk(&g["cond"], &place, &mut book);
-                }
-            }
-            if name == "quests.json" {
-                for q in v.as_object().into_iter().flat_map(|o| o.values()) {
-                    walk(&q["reward"], &place, &mut book);
-                }
-            }
+    if let Some(v) = std::fs::read_to_string(project.join("kiln/quests.json")).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        for q in v.as_object().into_iter().flat_map(|o| o.values()) {
+            walk(&q["reward"], "kiln/quests.json", &mut book);
         }
     }
     book.rows.into_values().collect()

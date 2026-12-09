@@ -56,6 +56,9 @@ Characters are a `KilnPeople` resource, `res://kiln/relations.tres` (see `kiln_r
 - `points`, `level`, `next_level_at`, `add`, `set_points` (clamped to `max`), `talk` (once per KilnTime day), `gift(id, item)` (liked doubles, disliked subtracts; takes the item). Signals `changed`, `level_changed`.
 - Event command: `{"c": "relation", "who": "mira", "add": 5}` or `"set"`, `"talk": true`, `"gift": "flower"`.
 
+## KilnAchievements (achievements)
+Goals are a `KilnGoals` resource, `res://kiln/achievements.tres` (see `kiln_achievements/README.md`). The game earns them with `grant(id)`, `progress(id, value)` or `add_progress(id)`; a goal with `needs` is earned once every goal it lists is. Project Settings `kiln/achievements/scope` keeps earned goals for the player (`user://achievements.json`, default) or per save slot (KilnSave, or `get_state()` / `set_state()`). New goals are shown through a replaceable `KilnAchievementNotifier` (default: Narration's toast). Signals `achieved`, `progressed`.
+
 ## Gallery, scene options and music room (KilnHub)
 - Locked cards in `KilnGallery` show their `thumb` as a black silhouette (`silhouettes = false` for plain `???`). `show_unlock_all = true` adds an Unlock all switch (stored as the setting `gallery_unlock_all`, also `KilnHub.set_unlock_all(on)`); `unlock_everything()` and `lock_all()` change the ledger itself.
 - A moment with `"options": [{"label": "Swimsuit", "vars": {"outfit": "swim"}, "switches": {}}]` asks which version to replay and sets those variables first (`play_moment(id, option)`).

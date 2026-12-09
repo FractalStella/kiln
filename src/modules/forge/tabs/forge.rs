@@ -60,6 +60,8 @@ mod gate;
 mod git_dock;
 #[path = "forge/stage/gizmo_live.rs"]
 mod gizmo_live;
+#[path = "forge/core/goals_data.rs"]
+mod goals_data;
 #[path = "forge/inspect/graphics.rs"]
 mod graphics;
 #[path = "forge/core/history.rs"]

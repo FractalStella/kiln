@@ -32,7 +32,7 @@ fn extracts_cast_moments_goals_and_items() {
     std::fs::create_dir_all(d.join("kiln")).unwrap();
     std::fs::write(d.join("kiln/cast.json"), r#"[{"id":"a","name":"Mira","expressions":[{"label":"Smile"}]}]"#).unwrap();
     std::fs::write(d.join("kiln/moments.json"), r#"[{"id":"m","title":"Beach day"}]"#).unwrap();
-    std::fs::write(d.join("kiln/achievements.json"), r#"[{"name":"Rich","desc":"Hold gold"}]"#).unwrap();
+    super::super::goals_data::write(&d, &[json!({"id": "rich", "name": "Rich", "desc": "Hold gold"})]).unwrap();
     std::fs::write(
         d.join("kiln/gacha.json"),
         r#"{"items":{"x":{"name":"Sword"}},"banners":[{"name":"Standard"}],"currencies":{"gems":{"name":"Gems"}}}"#,

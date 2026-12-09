@@ -1,157 +1,194 @@
 extends Node
-## Kiln Kit: achievements driven by data. Autoload name: KilnAchievements. Data: res://kiln/achievements.json
-## [{"id": "rich", "name": "Rich", "desc": "Hold 100 gold", "hidden": false, "cond": {"var": ["gold", ">=", 100]}}]
-## A condition can also be {"unlocked_count": [">=", 5]}, {"completion": [">=", 0.5]}, {"playtime": [">=", 3600]} (seconds played),
-## {"achieved": "other_id"}, {"not": cond}, {"all": [cond, ...]} or {"any": [cond, ...]}. Give goals a "tag" to group them.
+## Kiln Kit: achievements. Autoload name: KilnAchievements. Goals: res://kiln/achievements.tres (a KilnGoals).
+## The game earns goals by calling grant(id), or progress(id, value) for goals with a target; goals with "needs" are
+## earned once every goal they list is. Where earned goals are kept is set by Project Settings > kiln/achievements/scope:
+## "player" (default) keeps them for the player in user://achievements.json, whatever save slot is played;
+## "save" keeps them in each save slot through the Save package (without it they last until the game closes).
 
 signal achieved(id: String)
+signal progressed(id: String, value: int, target: int)
 
-const FILE := "res://kiln/achievements.json"
+const GOALS := "res://kiln/achievements.tres"
+const PLAYER_FILE := "user://achievements.json"
 
-var list: Array = []
-var interval := 1.0
-var _t := 0.0
+var list: Array[KilnGoal] = []
+## Shows newly earned goals (see KilnAchievementNotifier). Loaded from Project Settings > kiln/achievements/notifier.
+var notifier: KilnAchievementNotifier = null
+## "player" or "save", from Project Settings > kiln/achievements/scope.
+var scope := "player"
+## Earned goal ids, as {id: true}.
+var done := {}
+## Progress of counting goals, as {id: value}.
+var counts := {}
 
 
 func _ready() -> void:
 	load_data()
+	scope = str(ProjectSettings.get_setting("kiln/achievements/scope", "player"))
+	_load_notifier()
+	if scope == "save":
+		_register.call_deferred()
+	else:
+		_read_player_file()
 
 
-## Reads the achievements file again.
+## Reads the goals file again.
 func load_data() -> void:
 	list = []
-	if FileAccess.file_exists(FILE):
-		var p = JSON.parse_string(FileAccess.get_file_as_string(FILE))
-		if p is Array:
-			list = p
+	if ResourceLoader.exists(GOALS):
+		var res: Variant = load(GOALS)
+		if res is KilnGoals:
+			list = res.goals
 
 
-func _save() -> Node:
-	return get_node_or_null("/root/KilnSave")
+func _load_notifier() -> void:
+	var path := str(ProjectSettings.get_setting("kiln/achievements/notifier", ""))
+	if path != "" and ResourceLoader.exists(path):
+		var loaded: Variant = load(path)
+		if loaded is Script:
+			loaded = loaded.new()
+		if loaded is KilnAchievementNotifier:
+			notifier = loaded
+	if notifier == null:
+		notifier = KilnAchievementNotifier.new()
 
 
-func _process(delta: float) -> void:
-	_t += delta
-	if _t >= interval:
-		_t = 0.0
-		check_all()
+func _register() -> void:
+	var save := get_node_or_null("/root/KilnSave")
+	if save != null:
+		save.register("achievements", get_state, set_state)
+
+
+func get_state() -> Dictionary:
+	return {"done": done.duplicate(), "counts": counts.duplicate()}
+
+
+func set_state(state: Dictionary) -> void:
+	done = state.get("done", {}).duplicate()
+	counts = state.get("counts", {}).duplicate()
+
+
+func _read_player_file() -> void:
+	if FileAccess.file_exists(PLAYER_FILE):
+		var p: Variant = JSON.parse_string(FileAccess.get_file_as_string(PLAYER_FILE))
+		if p is Dictionary:
+			set_state(p)
+
+
+func _changed() -> void:
+	if scope == "save":
+		return
+	# Written to a spare file first so a crash mid-write cannot wipe what the player earned.
+	var f := FileAccess.open(PLAYER_FILE + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(get_state()))
+	f.close()
+	DirAccess.rename_absolute(PLAYER_FILE + ".tmp", PLAYER_FILE)
+
+
+## The goal with this id, or null.
+func goal(id: String) -> KilnGoal:
+	for g in list:
+		if g.id == id:
+			return g
+	return null
 
 
 ## True when an achievement is already earned.
 func is_done(id: String) -> bool:
-	var s := _save()
-	return s != null and bool(s.get_flag("ach_" + id, false))
+	return done.has(id)
 
 
 ## Ids of every earned achievement.
 func done_ids() -> Array:
 	var out := []
-	for a in list:
-		if is_done(str(a["id"])):
-			out.append(a["id"])
+	for g in list:
+		if is_done(g.id):
+			out.append(g.id)
 	return out
 
 
 ## Share of achievements earned, from 0.0 to 1.0. With a tag, only goals carrying that tag count.
 func percent(tag: String = "") -> float:
 	var total := 0
-	var done := 0
-	for a in list:
-		if tag == "" or str(a.get("tag", "")) == tag:
+	var earned := 0
+	for g in list:
+		if tag == "" or g.tag == tag:
 			total += 1
-			if is_done(str(a["id"])):
-				done += 1
-	return float(done) / float(total) if total > 0 else 0.0
+			earned += int(is_done(g.id))
+	return float(earned) / float(total) if total > 0 else 0.0
 
 
 ## Share earned for every tag in use, as {tag: 0.0 to 1.0}. Goals without a tag are listed under "".
 func percent_by_tag() -> Dictionary:
 	var out := {}
-	for a in list:
-		var tag := str(a.get("tag", ""))
-		if not out.has(tag):
-			var total := 0
-			var done := 0
-			for b in list:
-				if str(b.get("tag", "")) == tag:
-					total += 1
-					done += int(is_done(str(b["id"])))
-			out[tag] = float(done) / float(total)
+	for g in list:
+		if not out.has(g.tag):
+			out[g.tag] = percent(g.tag) if g.tag != "" else _untagged()
 	return out
 
 
-func _tr(text: String) -> String:
-	return tr(text)
+func _untagged() -> float:
+	var total := 0
+	var earned := 0
+	for g in list:
+		if g.tag == "":
+			total += 1
+			earned += int(is_done(g.id))
+	return float(earned) / float(total) if total > 0 else 0.0
 
 
-## Earns an achievement by hand (for example from an event), shows a toast and emits achieved. False when it was already earned.
+## Earns an achievement, tells the player and emits achieved. False when it was already earned.
 func grant(id: String) -> bool:
-	var s := _save()
-	if s == null or is_done(id):
+	if is_done(id):
 		return false
-	s.set_flag("ach_" + id, true)
+	done[id] = true
 	achieved.emit(id)
-	var ui := get_node_or_null("/root/KilnNarration")
-	if ui != null and not ui.test_mode:
-		for a in list:
-			if a["id"] == id:
-				ui.toast("%s: %s" % [_tr("Achievement"), _tr(str(a.get("name", id)))], 3.0)
+	var g := goal(id)
+	if g != null and notifier != null:
+		notifier.show_goal(g, self)
+	_grant_dependents()
+	_changed()
 	return true
 
 
-## Checks every unearned achievement's condition and grants the ones that hold. Runs on its own every few seconds. Returns the ids granted.
-func check_all() -> Array:
-	var got := []
-	for a in list:
-		var id := str(a["id"])
-		if not is_done(id) and a.has("cond") and _eval(a["cond"]):
-			if grant(id):
-				got.append(id)
-	return got
-
-
-func _cmp(left: Variant, op: String, right: Variant) -> bool:
-	match op:
-		">=": return left >= right
-		">": return left > right
-		"<=": return left <= right
-		"<": return left < right
-		"!=": return left != right
-		_: return left == right
-
-
-func _eval(cond: Variant) -> bool:
-	if not (cond is Dictionary):
+## Sets a counting goal's progress (it only goes up) and earns it at its target. [param target] overrides the goal's own.
+## Returns true when this call earned it.
+func progress(id: String, value: int, target: int = -1) -> bool:
+	if is_done(id):
 		return false
-	if cond.has("all"):
-		for c in cond["all"]:
-			if not _eval(c):
-				return false
-		return true
-	if cond.has("any"):
-		for c in cond["any"]:
-			if _eval(c):
-				return true
+	var g := goal(id)
+	var aim := target if target > 0 else (g.target if g != null else 0)
+	if value <= int(counts.get(id, 0)):
 		return false
-	if cond.has("not"):
-		return cond["not"] is Dictionary and not _eval(cond["not"])
-	if cond.has("achieved"):
-		return is_done(str(cond["achieved"]))
-	var hub := get_node_or_null("/root/KilnHub")
-	var s := _save()
-	if cond.has("playtime") and s != null:
-		return _cmp(float(s.play_time), str(cond["playtime"][0]), float(cond["playtime"][1]))
-	if cond.has("unlocked_count") and hub != null:
-		return _cmp(hub.unlocked_ids().size(), str(cond["unlocked_count"][0]), cond["unlocked_count"][1])
-	if cond.has("completion") and hub != null:
-		return _cmp(hub.completion(), str(cond["completion"][0]), float(cond["completion"][1]))
-	if cond.has("var") and s != null:
-		var v = cond["var"]
-		return _cmp(s.get_var(str(v[0]), 0), str(v[1]), v[2])
-	if cond.has("switch") and s != null:
-		return s.get_switch(str(cond["switch"]))
-	var inventory := get_node_or_null("/root/KilnInventory")
-	if cond.has("item") and inventory != null:
-		var it = cond["item"]
-		return _cmp(inventory.count(str(it[0])), str(it[1]), int(it[2]))
+	counts[id] = value
+	progressed.emit(id, value, aim)
+	if aim > 0 and value >= aim:
+		return grant(id)
+	_changed()
 	return false
+
+
+## Adds to a counting goal's progress. Returns true when this call earned it.
+func add_progress(id: String, amount: int = 1) -> bool:
+	return progress(id, int(counts.get(id, 0)) + amount)
+
+
+func _grant_dependents() -> void:
+	for g in list:
+		if g.needs.is_empty() or is_done(g.id):
+			continue
+		var all := true
+		for other in g.needs:
+			if not is_done(other):
+				all = false
+				break
+		if all:
+			grant(g.id)
+
+
+## Forgets every earned goal and all progress.
+func reset() -> void:
+	set_state({})
+	_changed()
