@@ -5028,7 +5028,7 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     h.run_steps(5);
     assert!(h.state().eng.proj.is_none() && h.state().eng.host.is_none());
     assert!(
-        h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Import a Godot project…"),
+        h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Open a Godot game as a project…"),
         "{:?}",
         labels(&h)
     );
