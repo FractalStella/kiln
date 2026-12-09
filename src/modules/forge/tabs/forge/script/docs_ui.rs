@@ -208,9 +208,12 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
     });
     if c.origin == Origin::Kiln && !c.file.is_empty() {
         ui.label(
-            RichText::new(format!("Script: addons/kiln_kit/{}  ·  switch the plugin on in Engine > Plugins", c.file))
-                .size(12.0)
-                .color(theme::BONE3),
+            RichText::new(format!(
+                "Script: {}  ·  install it in Engine > Plugins",
+                crate::project::packages::file_res(&c.file).map_or_else(|| c.file.to_string(), |(_, res)| res)
+            ))
+            .size(12.0)
+            .color(theme::BONE3),
         );
     }
     let chain: Vec<&docs::ClassDoc> = d.chain(&c.name);

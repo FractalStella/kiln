@@ -64,7 +64,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["level"],
         ext: "klevel",
         opens: &[],
-        kit: &[],
+        kit: &["kiln_entities"],
         reworked: false,
     },
     Module {
@@ -100,7 +100,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["dialogue"],
         ext: "kstory",
         opens: &[&["ink"]],
-        kit: &["kiln_dialogue"],
+        kit: &["kiln_dialogue", "kiln_narration"],
         reworked: false,
     },
     Module {
@@ -392,6 +392,18 @@ pub const MODULES: &[Module] = &[
         reworked: false,
     },
     Module {
+        id: "translate",
+        group: "writing",
+        title: "Translate",
+        tagline: "Translate your game",
+        blurb: "Translate a game into many languages in one place. Coming: an empty placeholder for now",
+        tabs: &["translate"],
+        ext: "",
+        opens: &[],
+        kit: &[],
+        reworked: false,
+    },
+    Module {
         id: "scenes",
         group: "game",
         title: "Scenes",
@@ -400,7 +412,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["scenes"],
         ext: "kscenes",
         opens: &[],
-        kit: &[],
+        kit: &["kiln_scenes"],
         reworked: false,
     },
     Module {
@@ -452,6 +464,7 @@ pub const ALL_TABS: &[&str] = &[
     "projects",
     "engine",
     "uidesign",
+    "translate",
     "scenes",
     "library",
     "soundfx",

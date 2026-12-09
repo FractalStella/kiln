@@ -181,8 +181,9 @@ pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
             add(m["title"].as_str());
         }
     }
-    if let Some(Value::Array(a)) = read("achievements.json") {
-        for g in &a {
+    let goals = super::goals_data::read(project);
+    if !goals.is_empty() {
+        for g in &goals {
             add(g["name"].as_str());
             add(g["desc"].as_str());
         }
@@ -216,22 +217,99 @@ pub(super) fn languages(project: &Path) -> Vec<String> {
         .flatten()
         .filter_map(|e| {
             let p = e.path();
-            (p.extension().and_then(|x| x.to_str()) == Some("json")).then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
+            (p.extension().and_then(|x| x.to_str()) == Some("po")).then(|| p.file_stem().unwrap().to_string_lossy().into_owned())
         })
         .collect();
     v.sort();
     v
 }
+/// A language's translations, read from the game's `kiln/i18n/<lang>.po` (keys are `text_key` of each line).
 pub(super) fn read_table(project: &Path, lang: &str) -> BTreeMap<String, String> {
-    std::fs::read_to_string(project.join("kiln").join("i18n").join(format!("{lang}.json")))
-        .ok()
-        .and_then(|t| serde_json::from_str::<BTreeMap<String, String>>(&t).ok())
-        .unwrap_or_default()
+    let Ok(text) = std::fs::read_to_string(project.join("kiln").join("i18n").join(format!("{lang}.po"))) else { return BTreeMap::new() };
+    let mut table = BTreeMap::new();
+    super::po::import_po(&text, None, &mut table);
+    super::loc_extra::import_po_plurals(lang, &text, &mut table);
+    table
 }
-pub(super) fn write_table(project: &Path, lang: &str, t: &BTreeMap<String, String>) -> anyhow::Result<()> {
+/// Writes `kiln/i18n/<lang>.po`, the file the game reads through Godot's own translations,
+/// and lists every language's file in project.godot so Godot loads them.
+pub(super) fn write_table(
+    project: &Path,
+    lang: &str,
+    source: &BTreeMap<String, String>,
+    t: &BTreeMap<String, String>,
+) -> anyhow::Result<()> {
     let d = project.join("kiln").join("i18n");
     std::fs::create_dir_all(&d)?;
-    crate::util::files::save_file(d.join(format!("{lang}.json")), serde_json::to_string_pretty(t)? + "\n").map_err(anyhow::Error::from)
+    let pairs = super::loc_extra::plural_pairs(project, source);
+    let body = super::po::to_po_notes(lang, source, t, false, &super::loc_extra::read_map(project, "_notes.json")).replacen(
+        "\"Content-Transfer-Encoding: 8bit\\n\"\n",
+        &format!("\"Content-Transfer-Encoding: 8bit\\n\"\n{}", super::loc_extra::plural_header(lang)),
+        1,
+    ) + &super::loc_extra::po_plurals(lang, &pairs, t, false);
+    crate::util::files::save_file(d.join(format!("{lang}.po")), body)?;
+    register_translations(project);
+    Ok(())
+}
+
+/// Lists `kiln/i18n/*.po` in project.godot (Localization > Translations) and the per-language
+/// voice files as remaps: `<folder>/<lang>/<file>` or `<name>_<lang>.<ext>` next to the original.
+pub(super) fn register_translations(project: &Path) {
+    let langs = languages(project);
+    let files: Vec<String> = langs.iter().map(|l| format!("\"res://kiln/i18n/{l}.po\"")).collect();
+    let path = project.join("project.godot");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut out =
+        super::refs::ini_set(&text, "internationalization", "locale/translations", &format!("PackedStringArray({})", files.join(", ")));
+    let mut remaps = voice_remaps(project, &langs);
+    // A font per language is a remap of the project's main font (Project Settings > GUI > Theme > Custom Font).
+    let main_font = text.lines().find_map(|l| l.trim().strip_prefix("theme/custom_font=")).map(|v| v.trim().trim_matches('"').to_string());
+    if let Some(main) = main_font.filter(|m| m.starts_with("res://")) {
+        for (lang, font) in super::loc_extra::read_map(project, "_fonts.json") {
+            if langs.contains(&lang) && font.starts_with("res://") {
+                remaps.entry(main.clone()).or_default().push((font, lang));
+            }
+        }
+    }
+    if !remaps.is_empty() {
+        let entries: Vec<String> = remaps
+            .iter()
+            .map(|(from, to)| {
+                let list: Vec<String> = to.iter().map(|(file, lang)| format!("\"{file}:{lang}\"")).collect();
+                format!("\"{from}\": PackedStringArray({})", list.join(", "))
+            })
+            .collect();
+        out = super::refs::ini_set(&out, "internationalization", "locale/translation_remaps", &format!("{{{}}}", entries.join(", ")));
+    }
+    if out != text {
+        let _ = crate::util::files::save_file(&path, out);
+    }
+}
+
+/// Voice files per language found next to their original: res:// original -> [(res:// file, language)].
+pub(super) fn voice_remaps(project: &Path, langs: &[String]) -> BTreeMap<String, Vec<(String, String)>> {
+    let mut out: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let res = |p: &Path| p.strip_prefix(project).ok().map(|r| format!("res://{}", r.to_string_lossy().replace('\\', "/")));
+    let mut files = vec![];
+    crate::util::files::files_into(project, &crate::util::files::hidden, &|_| true, &mut files);
+    for p in &files {
+        let ext = p.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
+        if !["ogg", "wav", "mp3"].contains(&ext.as_str()) {
+            continue;
+        }
+        let (Some(dir), Some(name), Some(stem)) = (p.parent(), p.file_name(), p.file_stem().and_then(|s| s.to_str())) else { continue };
+        for lang in langs {
+            for candidate in [dir.join(lang).join(name), dir.join(format!("{stem}_{lang}.{ext}"))] {
+                if candidate.is_file()
+                    && let (Some(from), Some(to)) = (res(p), res(&candidate))
+                {
+                    out.entry(from).or_default().push((to, lang.clone()));
+                    break;
+                }
+            }
+        }
+    }
+    out
 }
 
 fn csv_cell(s: &str) -> String {
@@ -319,10 +397,7 @@ impl Studio {
     pub fn load(&mut self, p: &Path) {
         let kd = p.join("kiln");
         self.gacha = std::fs::read_to_string(kd.join("gacha.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
-        self.goals = std::fs::read_to_string(kd.join("achievements.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok())
-            .unwrap_or_default();
+        self.goals = super::goals_data::read(p);
         self.source = extract_texts(p);
         self.langs = languages(p);
         self.cover = super::po::coverage(p, &self.source, &self.langs);
@@ -411,85 +486,35 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                         }
                     });
                 }
-                let kind = ["var", "switch", "item", "unlocked_count", "completion", "playtime", "achieved"]
-                    .iter()
-                    .find(|k| g["cond"].get(**k).is_some())
-                    .copied()
-                    .unwrap_or("var");
-                row(ui, "When", |ui| {
-                    egui::ComboBox::from_id_salt(("goal_kind", i))
-                        .selected_text(match kind {
-                            "var" => "a variable",
-                            "switch" => "a switch is on",
-                            "item" => "you hold an item",
-                            "unlocked_count" => "gallery unlocks",
-                            "playtime" => "seconds played",
-                            "achieved" => "another goal is done",
-                            _ => "gallery completion",
-                        })
-                        .show_ui(ui, |ui| {
-                            for (k, l) in [
-                                ("var", "a variable"),
-                                ("switch", "a switch is on"),
-                                ("item", "you hold an item"),
-                                ("unlocked_count", "gallery unlocks"),
-                                ("completion", "gallery completion"),
-                                ("playtime", "seconds played"),
-                                ("achieved", "another goal is done"),
-                            ] {
-                                if ui.selectable_label(kind == k, l).clicked() && kind != k {
-                                    g["cond"] = match k {
-                                        "var" => json!({"var": ["gold", ">=", 100]}),
-                                        "switch" => json!({"switch": "door"}),
-                                        "item" => json!({"item": ["key", ">=", 1]}),
-                                        "unlocked_count" => json!({"unlocked_count": [">=", 5]}),
-                                        "playtime" => json!({"playtime": [">=", 3600]}),
-                                        "achieved" => json!({"achieved": "other_goal"}),
-                                        _ => json!({"completion": [">=", 0.5]}),
-                                    };
-                                    save = true;
-                                }
-                            }
-                        });
+                row(ui, "Hidden", |ui| {
+                    let mut h = g["hidden"].as_bool().unwrap_or(false);
+                    if ui.checkbox(&mut h, "").on_hover_text("Secret in lists until earned").changed() {
+                        g["hidden"] = json!(h);
+                        save = true;
+                    }
                 });
-                if matches!(kind, "switch" | "achieved") {
-                    row(ui, if kind == "switch" { "Switch" } else { "Goal id" }, |ui| {
-                        let mut s = g["cond"][kind].as_str().unwrap_or("").to_string();
-                        if ui.add(egui::TextEdit::singleline(&mut s).desired_width(160.0)).changed() {
-                            g["cond"][kind] = json!(s);
-                            save = true;
-                        }
-                    });
-                } else {
-                    let arr = g["cond"][kind].as_array().cloned().unwrap_or_default();
-                    let off = if matches!(kind, "var" | "item") { 1 } else { 0 };
-                    row(ui, "Rule", |ui| {
-                        let mut arr = arr.clone();
-                        if off == 1 {
-                            let mut n = arr.first().and_then(|x| x.as_str()).unwrap_or("").to_string();
-                            if ui.add(egui::TextEdit::singleline(&mut n).desired_width(110.0)).changed() {
-                                arr[0] = json!(n);
-                                save = true;
-                            }
-                        }
-                        let mut op = arr.get(off).and_then(|x| x.as_str()).unwrap_or(">=").to_string();
-                        egui::ComboBox::from_id_salt(("goal_op", i)).selected_text(op.clone()).width(50.0).show_ui(ui, |ui| {
-                            for o in [">=", ">", "==", "<=", "<", "!="] {
-                                if ui.selectable_label(op == o, o).clicked() {
-                                    op = o.to_string();
-                                    arr[off] = json!(o);
-                                    save = true;
-                                }
-                            }
-                        });
-                        let mut v = arr.get(off + 1).and_then(|x| x.as_f64()).unwrap_or(0.0);
-                        if ui.add(egui::DragValue::new(&mut v).speed(if kind == "completion" { 0.01 } else { 1.0 })).changed() {
-                            arr[off + 1] = if kind == "completion" { json!(v) } else { json!(v as i64) };
-                            save = true;
-                        }
-                        g["cond"][kind] = json!(arr);
-                    });
-                }
+                row(ui, "Count to", |ui| {
+                    let mut t = g["target"].as_i64().unwrap_or(0);
+                    if ui
+                        .add(egui::DragValue::new(&mut t).range(0..=i64::MAX))
+                        .on_hover_text("0: earned by grant(id). Above 0: earned when progress(id, value) reaches it")
+                        .changed()
+                    {
+                        g["target"] = json!(t);
+                        save = true;
+                    }
+                });
+                row(ui, "Needs", |ui| {
+                    let mut n = g["needs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+                    if ui
+                        .add(egui::TextEdit::singleline(&mut n).desired_width(320.0))
+                        .on_hover_text("Goal ids, separated by commas: earned once all of them are")
+                        .changed()
+                    {
+                        g["needs"] = json!(n.split(',').map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>());
+                        save = true;
+                    }
+                });
                 if theme::sbtn(ui, "Delete").clicked() {
                     del = Some(i);
                 }
@@ -511,11 +536,11 @@ pub(super) fn goals_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     }
     if crate::theme::btn(ui, "+ Goal").clicked() {
         let n = st.goals.len() + 1;
-        st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "cond": {"var": ["gold", ">=", 100]}}));
+        st.goals.push(json!({"id": format!("goal{n}"), "name": format!("Goal {n}"), "desc": "", "tag": "", "hidden": false, "target": 0, "needs": []}));
         save = true;
     }
-    if save {
-        super::hub::save_json(&proj.join("kiln").join("achievements.json"), &json!(st.goals));
+    if save && let Err(why) = super::goals_data::write(proj, &st.goals) {
+        notify(Level::Error, format!("Goals not saved: {why}"));
     }
 }
 
@@ -562,7 +587,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             });
         if let Some(l) = pick {
             if st.tdirty {
-                let _ = write_table(proj, &st.lang, &st.table);
+                let _ = write_table(proj, &st.lang, &st.source, &st.table);
                 st.tdirty = false;
             }
             st.table = read_table(proj, &l);
@@ -572,7 +597,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         if crate::theme::btn(ui, "+ Language").clicked() {
             let l = st.new_lang.trim().to_lowercase();
             if !l.is_empty() && !st.langs.contains(&l) {
-                let _ = write_table(proj, &l, &BTreeMap::new());
+                let _ = write_table(proj, &l, &st.source, &BTreeMap::new());
                 st.langs.push(l.clone());
                 st.langs.sort();
                 st.lang = l;
@@ -608,20 +633,6 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 Err(_) => format!("Put the CSV at {}", f.display()),
             };
         }
-        if crate::theme::btn(ui, "Export PO").on_hover_text("Standard gettext file for translators: kiln/i18n/<language>.po").clicked() {
-            let out = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang));
-            let pairs = super::loc_extra::plural_pairs(proj, &st.source);
-            let body =
-                super::po::to_po_notes(&st.lang, &st.source, &st.table, false, &super::loc_extra::read_map(proj, "_notes.json")).replacen(
-                    "\"Content-Transfer-Encoding: 8bit\\n\"\n",
-                    &format!("\"Content-Transfer-Encoding: 8bit\\n\"\n{}", super::loc_extra::plural_header(&st.lang)),
-                    1,
-                ) + &super::loc_extra::po_plurals(&st.lang, &pairs, &st.table, false);
-            st.msg = match std::fs::write(&out, body) {
-                Ok(_) => format!("Wrote {}", out.display()),
-                Err(e) => e.to_string(),
-            };
-        }
         if crate::theme::btn(ui, "Export POT")
             .on_hover_text("An empty template to hand to a new translator: kiln/i18n/template.pot")
             .clicked()
@@ -633,18 +644,6 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             st.msg = match std::fs::write(&out, body) {
                 Ok(_) => format!("Wrote {}", out.display()),
                 Err(e) => e.to_string(),
-            };
-        }
-        if crate::theme::btn(ui, "Import PO").clicked() {
-            let f = proj.join("kiln").join("i18n").join(format!("{}.po", st.lang));
-            st.msg = match std::fs::read_to_string(&f) {
-                Ok(t) => {
-                    let n = super::po::import_po(&t, &st.source, &mut st.table)
-                        + super::loc_extra::import_po_plurals(&st.lang, &t, &mut st.table);
-                    st.tdirty = true;
-                    format!("Imported {n} translation(s) from {}", f.display())
-                }
-                Err(_) => format!("Put the PO file at {}", f.display()),
             };
         }
         if ui
@@ -664,10 +663,10 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             st.table.retain(|k, _| src.contains_key(k));
             st.tdirty = true;
         }
-        if theme::primary_button(ui, "", "Save", "Write kiln/i18n").clicked()
+        if theme::primary_button(ui, "", "Save", "Write kiln/i18n/<language>.po, which the game reads").clicked()
             || st.tdirty && ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S))
         {
-            let _ = write_table(proj, &st.lang, &st.table);
+            let _ = write_table(proj, &st.lang, &st.source, &st.table);
             st.tdirty = false;
             st.cover = super::po::coverage(proj, &st.source, &st.langs);
         }
@@ -695,7 +694,9 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         }
         let mut fonts = super::loc_extra::read_map(proj, "_fonts.json");
         let mut font = fonts.get(&st.lang).cloned().unwrap_or_default();
-        ui.label("Font for this language");
+        ui.label("Font for this language").on_hover_text(
+            "Replaces the project's main font (Project Settings > GUI > Theme > Custom Font) in this language. Without a main font Godot uses the system's fonts.",
+        );
         if ui.add(egui::TextEdit::singleline(&mut font).hint_text("res://fonts/….ttf").desired_width(200.0)).changed() {
             if font.trim().is_empty() {
                 fonts.remove(&st.lang);
@@ -703,6 +704,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                 fonts.insert(st.lang.clone(), font.trim().to_string());
             }
             super::loc_extra::write_map(proj, "_fonts.json", &fonts);
+            register_translations(proj);
         }
     });
     let capacity = super::loc_extra::box_capacity(proj);

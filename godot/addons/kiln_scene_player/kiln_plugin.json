@@ -1,0 +1,14 @@
+{
+  "id": "scene_player",
+  "name": "Scene player",
+  "description": "Plays scene moments with layered animation, timed lines and voice, for adult or story scenes.",
+  "version": "1",
+  "requires": [
+    "save",
+    "narration",
+    "hub",
+    "vn",
+    "censor"
+  ],
+  "autoload": {}
+}

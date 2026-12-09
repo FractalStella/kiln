@@ -113,7 +113,7 @@ impl KitEditors {
     fn follow(&mut self, project: &Path) {
         if self.project != project {
             *self = KitEditors { project: project.to_path_buf(), stage: -1, ..Default::default() };
-            self.skins = read(&project.join("kiln/ui_skins.json"));
+            self.skins = super::narration_looks::read(project);
         }
     }
 
@@ -143,8 +143,7 @@ impl KitEditors {
                 self.skins_dirty = true;
             }
             if ui.add_enabled(self.skins_dirty, egui::Button::new("Save looks")).on_disabled_hover_text("Nothing changed").clicked() {
-                let text = serde_json::to_string_pretty(&self.skins).unwrap_or_default();
-                match crate::util::files::save_file(project.join("kiln/ui_skins.json"), text.as_bytes()) {
+                match super::narration_looks::write(project, &self.skins) {
                     Ok(()) => self.skins_dirty = false,
                     Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the looks: {why}")),
                 }

@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="KilnPeople" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://addons/kiln_relations/relation_level.gd" id="e1"]
+[ext_resource type="Script" path="res://addons/kiln_relations/person.gd" id="e2"]
+[ext_resource type="Script" path="res://addons/kiln_relations/people.gd" id="e3"]
+
+[sub_resource type="Resource" id="level_1"]
+script = ExtResource("e1")
+name = "Stranger"
+at = 0
+
+[sub_resource type="Resource" id="level_2"]
+script = ExtResource("e1")
+name = "Friend"
+at = 20
+
+[sub_resource type="Resource" id="level_3"]
+script = ExtResource("e1")
+name = "Close"
+at = 50
+
+[sub_resource type="Resource" id="person_1"]
+script = ExtResource("e2")
+id = "mira"
+name = "Mira"
+max_points = 100
+levels = Array[ExtResource("e1")]([SubResource("level_1"), SubResource("level_2"), SubResource("level_3")])
+likes = PackedStringArray("flower")
+dislikes = PackedStringArray("junk")
+gift_points = 5
+talk_points = 2
+
+[resource]
+script = ExtResource("e3")
+people = Array[ExtResource("e2")]([SubResource("person_1")])

@@ -2,6 +2,7 @@
 # Parse-checks the engine-side GDScript (godot/host/*.gd and godot/tools/*.gd) with Kiln's engine. Compile check only, not a test run.
 cd "$(dirname "$0")/.." || exit 1
 engine="${KILN_GODOT:-../godot-src/bin/godot.linuxbsd.editor.x86_64}"
+[ -x "$engine" ] || { echo "gdcheck: no engine at $engine (set KILN_GODOT); nothing checked" >&2; exit 2; }
 dir=$(mktemp -d)
 printf 'config_version=5\n\n[application]\n\nconfig/name="check"\n' > "$dir/project.godot"
 cp godot/host/*.gd godot/tools/*.gd "$dir/"

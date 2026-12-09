@@ -2,7 +2,9 @@ pub mod assets;
 pub mod auto_export;
 pub mod entries;
 pub mod godot;
+pub mod packages;
 pub mod team;
+pub mod tres;
 pub mod workspace;
 
 use anyhow::Result;

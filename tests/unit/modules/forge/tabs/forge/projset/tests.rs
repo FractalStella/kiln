@@ -34,8 +34,8 @@ fn layers_roundtrip() {
 }
 #[test]
 fn autoloads_read() {
-    let t = "[autoload]\n\nKilnSave=\"*res://addons/kiln_kit/save.gd\"\n";
-    assert_eq!(read_autoloads(t), vec![("KilnSave".to_string(), "res://addons/kiln_kit/save.gd".to_string())]);
+    let t = "[autoload]\n\nKilnSave=\"*res://addons/kiln_save/save.gd\"\n";
+    assert_eq!(read_autoloads(t), vec![("KilnSave".to_string(), "res://addons/kiln_save/save.gd".to_string())]);
 }
 #[test]
 #[ignore]

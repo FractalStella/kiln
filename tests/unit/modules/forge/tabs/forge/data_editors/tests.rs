@@ -43,7 +43,7 @@ fn every_schema_field_key_is_unique_within_its_form() {
         for f in fields {
             assert!(seen.insert(f.key), "duplicate field {}", f.key);
             match f.ty {
-                T::Objs(sub) | T::Obj(sub) | T::ListMap(sub) | T::ObjMap(_, sub) => check(sub),
+                T::Objs(sub) | T::Obj(sub) | T::ObjMap(_, sub) => check(sub),
                 _ => {}
             }
         }

@@ -11,16 +11,16 @@ fn globs_match_like_the_exporter() {
     assert!(crate::util::text::wildcard("*.kn", "scripts/a.kn"));
     assert!(!crate::util::text::wildcard("*.kn", "scripts/a.gd"));
     assert!(crate::util::text::wildcard("*_optimised/*", "cg_optimised/a.png"));
-    assert!(crate::util::text::wildcard("kiln/i18n/*.po", "kiln/i18n/es.po"));
-    assert!(!crate::util::text::wildcard("kiln/i18n/*.po", "kiln/i18n/es.json"));
+    assert!(crate::util::text::wildcard("kiln/i18n/*.csv", "kiln/i18n/es.csv"));
+    assert!(!crate::util::text::wildcard("kiln/i18n/*.csv", "kiln/i18n/es.po"));
 }
 #[test]
 fn editor_files_are_left_out_and_game_files_stay() {
     let p: Vec<String> = EDITOR_ONLY.iter().map(|s| s.to_string()).collect();
-    for f in ["kiln/stage.json", "notes.md", "scripts/a.kn", "scripts/a.gd.bak", "kiln/i18n/es.csv"] {
+    for f in ["kiln/stage.json", "notes.md", "scripts/a.kn", "scripts/a.gd.bak", "kiln/i18n/es.csv", "kiln/i18n/_notes.json"] {
         assert!(left_out(&p, f), "{f}");
     }
-    for f in ["scenes/main.tscn", "scripts/a.gd", "kiln/i18n/es.json", "kiln/items.json", "addons/kiln_kit/save.gd"] {
+    for f in ["scenes/main.tscn", "scripts/a.gd", "kiln/i18n/es.po", "kiln/items.json", "addons/kiln_save/save.gd"] {
         assert!(!left_out(&p, f), "{f}");
     }
 }

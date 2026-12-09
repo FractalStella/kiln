@@ -187,11 +187,10 @@ fn untrack(game: &Path, folders: &[&str]) {
 pub fn missing_packages(game: &Path) -> Vec<(&'static str, &'static str)> {
     let text = std::fs::read_to_string(game.join("project.godot")).unwrap_or_default();
     let mut out = vec![];
-    if text.contains("addons/kiln_kit/") && !game.join("addons/kiln_kit").is_dir() {
-        out.push(("Kiln kit (saves, items, quests and the other game packages)", "Project > Packages"));
-    }
-    if text.contains("kiln_dialogue") && !game.join("addons/kiln_dialogue").is_dir() {
-        out.push(("the Story dialogue package", "Story > Export for Godot"));
+    for p in crate::project::packages::PACKAGES {
+        if text.contains(&format!("addons/{}/", p.dir)) && !game.join("addons").join(p.dir).is_dir() {
+            out.push((p.name, "Project > Packages"));
+        }
     }
     out
 }

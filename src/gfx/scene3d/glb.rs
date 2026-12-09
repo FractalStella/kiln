@@ -977,7 +977,15 @@ pub fn engine_bundle(scene: &BuildScene, shared: &Shared, dir: &std::path::Path)
     if let Some(s) = scene.with_modifiers(true) {
         return engine_bundle(&s, shared, dir);
     }
-    godot_bundle(scene, shared, &crate::export::res_path(dir))
+    let mut files = godot_bundle(scene, shared, &crate::export::res_path(dir))?;
+    if super::entities::has_entities(scene) {
+        // The entities package goes to the game's root (res://addons/kiln_entities): climb
+        // from the export folder to the folder holding project.godot. Outside a game it
+        // lands in the export folder, to be moved to the game's root.
+        let up = dir.ancestors().position(|a| a.join("project.godot").exists()).unwrap_or(0);
+        files.extend(super::entities::package_files(&"../".repeat(up)));
+    }
+    Ok(files)
 }
 pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Vec<(String, Vec<u8>)>> {
     if let Some(s) = scene.with_modifiers(true) {
@@ -1147,9 +1155,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
     ext.extend(sprite_ext);
     {
         let (e_ext, e_nodes, e_files) = super::entities::godot(full, res, "ke");
-        if let Some(x) = e_ext {
-            ext.push(x);
-        }
+        ext.extend(e_ext);
         nodes += &e_nodes;
         files.extend(e_files);
     }

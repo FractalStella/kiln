@@ -1,0 +1,14 @@
+{
+  "id": "maps",
+  "name": "Maps and collisions",
+  "description": "Map changes with fade, spawn points, a top-down player, warps, camera limits. Uses the TileMapLayer scenes from the Tiles module.",
+  "version": "1",
+  "requires": [
+    "save",
+    "narration",
+    "events"
+  ],
+  "autoload": {
+    "KilnMaps": "maps.gd"
+  }
+}

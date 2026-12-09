@@ -21,7 +21,6 @@ pub(super) enum T {
     Objs(&'static [Fl]),
     Obj(&'static [Fl]),
     ObjMap(&'static str, &'static [Fl]),
-    ListMap(&'static [Fl]),
 }
 
 #[derive(Clone, Copy)]
@@ -66,19 +65,9 @@ const STEP: &[Fl] = &[
 const REWARD: &[Fl] = &[fl("gold", "Gold", T::Int), fl("items", "Items", T::Stats), fl("commands", "Then run", T::Cmds)];
 const LEVEL: &[Fl] = &[fl("name", "Level name", T::Text), fl("at", "From points", T::Int)];
 const MONTH: &[Fl] = &[fl("name", "Name", T::Text), fl("days", "Days", T::Int)];
-const PHASE: &[Fl] = &[fl("name", "Name", T::Text), fl("from", "From (HH:MM)", T::Text)];
+const PHASE: &[Fl] =
+    &[fl("name", "Name", T::Text), fl("from", "From (HH:MM)", T::Text), fl("tint", "Light (#rrggbb, empty: none)", T::Text)];
 const HOLIDAY: &[Fl] = &[fl("name", "Name", T::Text), fl("month", "Month number", T::Int), fl("day", "Day", T::Int)];
-const SLOT: &[Fl] = &[
-    fl("days", "Days (Mon, Tue…)", T::Tags),
-    fl("from", "From (HH:MM)", T::Text),
-    fl("to", "To (HH:MM)", T::Text),
-    fl("map", "Map", T::Text),
-    fl("spawn", "Spawn point", T::Text),
-    fl("doing", "Doing", T::Text),
-    fl("enter", "Walks in from spawn", T::Text),
-    fl("leave", "Walks out to spawn", T::Text),
-];
-const TINT: &[Fl] = &[fl("phase", "Part of the day", T::Text), fl("color", "Colour (#rrggbb)", T::Text)];
 const RECIPE: &[Fl] = &[fl("ingredients", "Ingredients", T::Stats), fl("yields", "Makes", T::Int), fl("station", "Station", T::Text)];
 
 const ACTORS: &[Fl] = &[
@@ -191,9 +180,6 @@ const TIME: &[Fl] = &[
     fl("year_start", "First year", T::Int),
     fl("phases", "Parts of the day", T::Objs(PHASE)),
     fl("holidays", "Holidays", T::Objs(HOLIDAY)),
-    fl("schedules", "Who is where", T::ListMap(SLOT)),
-    fl("tint", "Light by part of day", T::Objs(TINT)),
-    fl("clock", "Show the clock from the start", T::Bool),
 ];
 const TRACKS: &[Fl] = &[
     fl("id", "Id", T::Text),
@@ -225,16 +211,8 @@ pub(super) const MOMENT_EXTRA: &[Fl] = &[
     fl("options", "Choices before the replay", T::Objs(OPTION)),
 ];
 
-const PRONOUN_SETS: &[Fl] = &[
-    fl("she", "she / her / her / hers / herself", T::Tags),
-    fl("he", "he / him / his / his / himself", T::Tags),
-    fl("they", "they / them / their / theirs / themself", T::Tags),
-    fl("it", "it / it / its / its / itself", T::Tags),
-];
-const LANGUAGE: &[Fl] = &[fl("pronouns", "Pronouns (5 words each)", T::Obj(PRONOUN_SETS)), fl("verbs", "Verbs (singular|plural)", T::Vars)];
-
 pub(super) const DOCS: &[Doc] = &[
-    Doc { id: "items", title: "Items", file: "kiln/items.json", kit: "items", sections: &[("", "Items", Shape::List(ITEMS))] },
+    Doc { id: "items", title: "Items", file: "kiln/items.json", kit: "inventory", sections: &[("", "Items", Shape::List(ITEMS))] },
     Doc {
         id: "battle",
         title: "Battles",
@@ -252,18 +230,11 @@ pub(super) const DOCS: &[Doc] = &[
     Doc {
         id: "relations",
         title: "Relationships",
-        file: "kiln/relations.json",
+        file: super::relations_data::FILE,
         kit: "relations",
         sections: &[("", "People", Shape::Keyed(RELATIONS))],
     },
-    Doc { id: "time", title: "Time", file: "kiln/time.json", kit: "time", sections: &[("", "Calendar", Shape::Single(TIME))] },
-    Doc {
-        id: "pronouns",
-        title: "Pronouns per language",
-        file: "kiln/pronouns.json",
-        kit: "text",
-        sections: &[("", "Languages", Shape::Keyed(LANGUAGE))],
-    },
+    Doc { id: "time", title: "Time", file: super::time_data::FILE, kit: "time", sections: &[("", "Calendar", Shape::Single(TIME))] },
     Doc { id: "music", title: "Music room", file: "kiln/music.json", kit: "music_room", sections: &[("", "Tracks", Shape::List(TRACKS))] },
 ];
 
@@ -488,39 +459,6 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
                 set_or_remove(obj, fd.key, (!map.is_empty()).then(|| Value::Object(map)));
             }
         }
-        T::ListMap(fields) => {
-            ui.label(RichText::new(fd.label).size(12.0).color(theme::BONE2));
-            let mut map: serde_json::Map<String, Value> = obj[fd.key].as_object().cloned().unwrap_or_default();
-            let before = map.clone();
-            let mut remove: Option<String> = None;
-            for key in map.keys().cloned().collect::<Vec<_>>() {
-                ui.collapsing(&key, |ui| {
-                    let mut holder = json!({"entries": map[&key].clone()});
-                    let entries = Fl { key: "entries", label: "Entries", ty: T::Objs(fields) };
-                    edit_field(ui, &mut holder, &entries, files, id.with(&key));
-                    map.insert(key.clone(), holder["entries"].clone());
-                    if theme::sbtn(ui, "Remove this person").clicked() {
-                        remove = Some(key.clone());
-                    }
-                });
-            }
-            if let Some(key) = remove {
-                map.remove(&key);
-            }
-            let new_id = id.with("new_key");
-            let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
-            theme::row(ui, |ui| {
-                ui.add(egui::TextEdit::singleline(&mut name).hint_text("character id").desired_width(140.0));
-                if ui.add_enabled(!name.trim().is_empty() && !map.contains_key(name.trim()), egui::Button::new("+ Add")).clicked() {
-                    map.insert(name.trim().to_string(), json!([]));
-                    name.clear();
-                }
-            });
-            ui.data_mut(|d| d.insert_temp(new_id, name));
-            if map != before {
-                set_or_remove(obj, fd.key, (!map.is_empty()).then(|| Value::Object(map)));
-            }
-        }
     }
 }
 
@@ -680,10 +618,17 @@ impl DataEditors {
     fn load(&mut self, project: &Path) {
         let doc = &DOCS[self.doc];
         let shape = doc.sections[0].2;
-        self.data = std::fs::read_to_string(project.join(doc.file))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_else(|| root_for(shape));
+        // Relationships and Time are Godot resources (relations_data.rs, time_data.rs); the other documents are JSON.
+        self.data = if doc.id == "relations" {
+            super::relations_data::read(project)
+        } else if doc.id == "time" {
+            super::time_data::read(project)
+        } else {
+            std::fs::read_to_string(project.join(doc.file))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_else(|| root_for(shape))
+        };
         if doc.sections.len() > 1 || !matches!(shape, Shape::List(_)) {
             if !self.data.is_object() {
                 self.data = json!({});
@@ -698,7 +643,13 @@ impl DataEditors {
     }
 
     fn save(&mut self, project: &Path) {
-        let text = serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n";
+        let text = if DOCS[self.doc].id == "relations" {
+            super::relations_data::to_tres(&self.data)
+        } else if DOCS[self.doc].id == "time" {
+            super::time_data::to_tres(&self.data)
+        } else {
+            serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n"
+        };
         match crate::util::files::save_file(project.join(DOCS[self.doc].file), text.as_bytes()) {
             Ok(()) => self.dirty = false,
             Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save {}: {why}", DOCS[self.doc].file)),

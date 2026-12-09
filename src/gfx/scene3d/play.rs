@@ -539,7 +539,7 @@ impl BuildTab {
         let d = q * -Vec3::Z;
         let yaw = (-d.x).atan2(-d.z);
         let play = format!(
-            "[gd_scene load_steps=4 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{res}/{base}.tscn\" id=\"1\"]\n[ext_resource type=\"Script\" path=\"{res}/kiln_player.gd\" id=\"2\"]\n\n[sub_resource type=\"CapsuleShape3D\" id=\"cap\"]\nradius = {R}\nheight = {H}\n\n[node name=\"{base}_play\" type=\"Node3D\"]\n\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"Player\" type=\"CharacterBody3D\" parent=\".\"]\ntransform = Transform3D({}, 0, {}, 0, 1, 0, {}, 0, {}, {}, {}, {})\nscript = ExtResource(\"2\")\n\n[node name=\"Shape\" type=\"CollisionShape3D\" parent=\"Player\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, {}, 0)\nshape = SubResource(\"cap\")\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\"Player\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, {EYE}, 0)\ncurrent = true\nfov = 75.0\n",
+            "[gd_scene load_steps=4 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"{res}/{base}.tscn\" id=\"1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_player_3d/kiln_player_3d.gd\" id=\"2\"]\n\n[sub_resource type=\"CapsuleShape3D\" id=\"cap\"]\nradius = {R}\nheight = {H}\n\n[node name=\"{base}_play\" type=\"Node3D\"]\n\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"Player\" type=\"CharacterBody3D\" parent=\".\"]\ntransform = Transform3D({}, 0, {}, 0, 1, 0, {}, 0, {}, {}, {}, {})\nscript = ExtResource(\"2\")\n\n[node name=\"Shape\" type=\"CollisionShape3D\" parent=\"Player\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, {}, 0)\nshape = SubResource(\"cap\")\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\"Player\"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, {EYE}, 0)\ncurrent = true\nfov = 75.0\n",
             yaw.cos(),
             yaw.sin(),
             -yaw.sin(),
@@ -549,8 +549,10 @@ impl BuildTab {
             t.z,
             H * 0.5
         );
-        let files = vec![("kiln_player.gd".to_string(), PLAYER_GD.as_bytes().to_vec()), (format!("{base}_play.tscn"), play.into_bytes())];
-        if let Err(e) = glb::write_files(&dir, &files) {
+        let files = vec![(format!("{base}_play.tscn"), play.into_bytes())];
+        // The player comes from the 3D player package, at the game's root.
+        let package: Vec<(String, Vec<u8>)> = crate::project::packages::package("player_3d").map_or_else(Vec::new, |p| p.game_files(""));
+        if let Err(e) = glb::write_files(&dir, &files).and_then(|_| glb::write_files(&root, &package)) {
             self.toast(format!("Could not write the player scene: {e}"));
             return;
         }
@@ -607,5 +609,3 @@ pub fn remember_godot(p: &std::path::Path) {
         let _ = std::fs::write(d.join("godot_path.txt"), p.display().to_string());
     }
 }
-
-const PLAYER_GD: &str = include_str!("../../../godot/export/kiln_test_player.gd");

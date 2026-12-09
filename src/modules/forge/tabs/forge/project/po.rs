@@ -66,7 +66,8 @@ pub(super) fn to_po_notes(
         if let Some(n) = notes.get(key) {
             out.push_str(&format!("#. {n}\n"));
         }
-        out.push_str(&format!("msgctxt \"{key}\"\n"));
+        // No msgctxt: Godot's tr() finds a line by its text alone, and the key is that text's hash anyway.
+        let _ = key;
         out.push_str(&quoted("msgid", text));
         out.push_str(&quoted("msgstr", if template { "" } else { table.get(key).map(String::as_str).unwrap_or("") }));
         out.push('\n');
@@ -98,6 +99,11 @@ pub(super) fn parse_po(text: &str) -> Vec<(String, String, String)> {
             continue;
         }
         if line.starts_with('#') {
+            continue;
+        }
+        // Plural entries (msgid_plural, msgstr[n]) are read by loc_extra::import_po_plurals.
+        if line.starts_with("msgid_plural") || line.starts_with("msgstr[") {
+            part = 0;
             continue;
         }
         let value = |l: &str| -> String {
@@ -136,14 +142,16 @@ pub(super) fn parse_po(text: &str) -> Vec<(String, String, String)> {
     entries
 }
 
-pub(super) fn import_po(text: &str, source: &BTreeMap<String, String>, table: &mut BTreeMap<String, String>) -> usize {
+/// Reads a .po file's translations into `table` (keys are `text_key` of each line, or a
+/// `msgctxt` key); with `source`, only lines the project still has. Returns how many were set.
+pub(super) fn import_po(text: &str, source: Option<&BTreeMap<String, String>>, table: &mut BTreeMap<String, String>) -> usize {
     let mut n = 0;
     for (ctx, id, msg) in parse_po(text) {
         if msg.is_empty() {
             continue;
         }
-        let key = if source.contains_key(&ctx) { ctx } else { text_key(&id) };
-        if source.contains_key(&key) {
+        let key = if source.is_some_and(|s| s.contains_key(&ctx)) { ctx } else { text_key(&id) };
+        if source.is_none_or(|s| s.contains_key(&key)) {
             table.insert(key, msg);
             n += 1;
         }
@@ -198,7 +206,8 @@ pub(super) fn extract_kit_texts(project: &Path, out: &mut BTreeMap<String, Strin
             add_text(out, e["artist"].as_str());
         }
     }
-    if let Some(v) = read_json(project, "relations.json") {
+    {
+        let v = super::relations_data::read(project);
         for e in each_entry(&v) {
             add_text(out, e["name"].as_str());
             for l in e["levels"].as_array().into_iter().flatten() {
@@ -206,7 +215,8 @@ pub(super) fn extract_kit_texts(project: &Path, out: &mut BTreeMap<String, Strin
             }
         }
     }
-    if let Some(v) = read_json(project, "time.json") {
+    {
+        let v = super::time_data::read(project);
         for d in v["weekdays"].as_array().into_iter().flatten() {
             add_text(out, d.as_str());
         }

@@ -87,7 +87,7 @@ fn kiln_plugins_are_documented_from_their_own_comments() {
     let undocumented: Vec<String> = d
         .classes
         .values()
-        .filter(|c| c.origin == Origin::Kiln && ["KilnBattle", "KilnItems", "KilnQuests", "KilnSave"].contains(&c.name.as_str()))
+        .filter(|c| c.origin == Origin::Kiln && ["KilnBattle", "KilnInventory", "KilnQuests", "KilnSave"].contains(&c.name.as_str()))
         .flat_map(|c| {
             c.members
                 .iter()

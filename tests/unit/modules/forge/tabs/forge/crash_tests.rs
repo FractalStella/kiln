@@ -6,7 +6,11 @@ fn temp_project() -> PathBuf {
     std::fs::create_dir_all(d.join("kiln")).unwrap();
     std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
     std::fs::write(d.join("events/a.json"), r#"[{"c":"text","text":"Hello"},{"c":"choice","options":[{"text":"Yes"}]}]"#).unwrap();
-    std::fs::write(d.join("kiln/achievements.json"), r#"[{"id":"rich","name":"Rich","desc":"","cond":{"var":["gold",">=",100]}},{"id":"door","name":"Door","desc":"","cond":{"switch":"door"}},{"id":"g","name":"G","desc":"","cond":{"completion":[">=",0.5]}}]"#).unwrap();
+    super::goals_data::write(
+        &d,
+        &[json!({"id": "rich", "name": "Rich", "target": 100}), json!({"id": "all", "name": "All", "needs": ["rich"]})],
+    )
+    .unwrap();
     std::fs::write(d.join("kiln/gacha.json"), r#"{"banners":[{"id":"b","name":"B","cost":{"currency":"gems","amount":1},"top":"5","mid":"4","rates":{"5":0.01,"4":0.1,"3":0.89},"pool":{"5":["a"]},"featured":{},"pity":{"hard":90}}]}"#).unwrap();
     d
 }

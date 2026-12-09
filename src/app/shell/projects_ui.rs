@@ -428,6 +428,7 @@ impl Shell {
             for (what, at) in [
                 ("The conversation", format!("res://dialogue/{name}.kdlg")),
                 ("The dialogue plugin", "res://addons/kiln_dialogue/".to_string()),
+                ("The text box that shows it", "res://addons/kiln_narration/".to_string()),
                 ("A scene that plays it", format!("res://{sample}")),
             ] {
                 ui.horizontal_wrapped(|ui| {

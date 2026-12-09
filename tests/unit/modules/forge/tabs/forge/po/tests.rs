@@ -13,9 +13,9 @@ fn sample() -> (BTreeMap<String, String>, BTreeMap<String, String>) {
 fn po_roundtrips_quotes_and_line_breaks() {
     let (source, table) = sample();
     let po = to_po("es", &source, &table, false);
-    assert!(po.contains("Language: es"));
+    assert!(po.contains("Language: es") && !po.contains("msgctxt"), "Godot's tr() needs entries without a context");
     let mut back = BTreeMap::new();
-    assert_eq!(import_po(&po, &source, &mut back), 2);
+    assert_eq!(import_po(&po, Some(&source), &mut back), 2);
     assert_eq!(back, table);
 }
 #[test]
@@ -24,14 +24,14 @@ fn template_has_no_translations() {
     let pot = to_po("es", &source, &table, true);
     assert!(!pot.contains("Language:"));
     let mut back = BTreeMap::new();
-    assert_eq!(import_po(&pot, &source, &mut back), 0);
+    assert_eq!(import_po(&pot, Some(&source), &mut back), 0);
 }
 #[test]
 fn import_matches_by_text_when_the_context_is_missing() {
     let (source, _) = sample();
     let po = "msgid \"Bye\"\nmsgstr \"Adiós\"\n";
     let mut t = BTreeMap::new();
-    assert_eq!(import_po(po, &source, &mut t), 1);
+    assert_eq!(import_po(po, Some(&source), &mut t), 1);
     assert_eq!(t[&text_key("Bye")], "Adiós");
 }
 #[test]
@@ -39,7 +39,7 @@ fn import_skips_lines_that_are_not_in_the_project_and_empty_ones() {
     let (source, _) = sample();
     let po = "msgctxt \"t_nope\"\nmsgid \"Gone\"\nmsgstr \"X\"\n\nmsgctxt \"t_1\"\nmsgid \"Bye\"\nmsgstr \"\"\n";
     let mut t = BTreeMap::new();
-    assert_eq!(import_po(po, &source, &mut t), 0);
+    assert_eq!(import_po(po, Some(&source), &mut t), 0);
 }
 #[test]
 fn parser_reads_wrapped_msgstr_and_comments() {
@@ -58,8 +58,16 @@ fn kit_data_and_stories_are_extracted() {
     std::fs::write(d.join("kiln/quests.json"), r#"{"q":{"title":"Lost cat","steps":[{"id":"a","text":"Ask"}]}}"#).unwrap();
     std::fs::write(d.join("kiln/battle.json"), r#"{"actors":{"h":{"name":"Hero"}},"skills":{"f":{"name":"Fire"}},"states":{"s":{"name":"Asleep"}},"enemies":{"e":{"name":"Slime"}}}"#).unwrap();
     std::fs::write(d.join("kiln/music.json"), r#"[{"id":"t","title":"Opening","artist":"Mira"}]"#).unwrap();
-    std::fs::write(d.join("kiln/relations.json"), r#"{"m":{"name":"Mira","levels":[{"name":"Friend","at":20}]}}"#).unwrap();
-    std::fs::write(d.join("kiln/time.json"), r#"{"weekdays":["Mon"],"months":[{"name":"Spring","days":9}],"phases":[{"name":"Dawn","from":"05:00"}],"holidays":[{"name":"Fete"}]}"#).unwrap();
+    std::fs::write(
+        d.join("kiln/relations.tres"),
+        super::super::relations_data::to_tres(&serde_json::json!({"m":{"name":"Mira","levels":[{"name":"Friend","at":20}]}})),
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("kiln/time.tres"),
+        super::super::time_data::to_tres(&serde_json::json!({"weekdays":["Mon"],"months":[{"name":"Spring","days":9}],"phases":[{"name":"Dawn","from":"05:00"}],"holidays":[{"name":"Fete"}]})),
+    )
+    .unwrap();
     std::fs::write(d.join("dialogue/a.kdlg"), r#"{"characters":[{"name":"Ann"}],"graphs":[{"nodes":[{"type":"line","text":"Hi there"},{"type":"choice","options":[{"text":"Yes"}]},{"type":"set","text":"ignored"}]}]}"#).unwrap();
     let mut o = BTreeMap::new();
     extract_kit_texts(&d, &mut o);
@@ -72,4 +80,12 @@ fn kit_data_and_stories_are_extracted() {
     }
     assert!(!o.contains_key(&text_key("ignored")));
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn plural_entries_are_left_to_the_plural_reader() {
+    let po = "msgid \"apple\"\nmsgid_plural \"apples\"\nmsgstr[0] \"pomme\"\nmsgstr[1] \"pommes\"\n\nmsgid \"Bye\"\nmsgstr \"Salut\"\n";
+    let mut t = BTreeMap::new();
+    assert_eq!(import_po(po, None, &mut t), 1);
+    assert_eq!(t[&text_key("Bye")], "Salut");
 }

@@ -4,229 +4,35 @@ use eframe::egui::{Color32, RichText};
 
 pub(super) struct KitFile {
     pub kit: &'static str,
+    /// Path inside the package folder.
     pub name: &'static str,
     pub text: &'static str,
 }
-pub(super) const KIT_FILES: &[KitFile] = &[
-    KitFile { kit: "mods", name: "mods.gd", text: include_str!("../../../../../../godot/kit/mods.gd") },
-    KitFile { kit: "save", name: "save.gd", text: include_str!("../../../../../../godot/kit/save.gd") },
-    KitFile { kit: "ui", name: "ui.gd", text: include_str!("../../../../../../godot/kit/ui.gd") },
-    KitFile { kit: "events", name: "events.gd", text: include_str!("../../../../../../godot/kit/events.gd") },
-    KitFile { kit: "events", name: "event_node.gd", text: include_str!("../../../../../../godot/kit/event_node.gd") },
-    KitFile { kit: "events", name: "screen.gd", text: include_str!("../../../../../../godot/kit/screen.gd") },
-    KitFile { kit: "maps", name: "maps.gd", text: include_str!("../../../../../../godot/kit/maps.gd") },
-    KitFile { kit: "maps", name: "player.gd", text: include_str!("../../../../../../godot/kit/player.gd") },
-    KitFile { kit: "maps", name: "warp.gd", text: include_str!("../../../../../../godot/kit/warp.gd") },
-    KitFile { kit: "maps", name: "spawn.gd", text: include_str!("../../../../../../godot/kit/spawn.gd") },
-    KitFile { kit: "maps", name: "npc.gd", text: include_str!("../../../../../../godot/kit/npc.gd") },
-    KitFile { kit: "maps", name: "path.gd", text: include_str!("../../../../../../godot/kit/path.gd") },
-    KitFile { kit: "achievements", name: "achievements.gd", text: include_str!("../../../../../../godot/kit/achievements.gd") },
-    KitFile { kit: "touch", name: "touch.gd", text: include_str!("../../../../../../godot/kit/touch.gd") },
-    KitFile { kit: "hub", name: "character_creator.gd", text: include_str!("../../../../../../godot/kit/character_creator.gd") },
-    KitFile { kit: "hub", name: "hub.gd", text: include_str!("../../../../../../godot/kit/hub.gd") },
-    KitFile { kit: "hub", name: "gallery.gd", text: include_str!("../../../../../../godot/kit/gallery.gd") },
-    KitFile { kit: "hub", name: "music_room.gd", text: include_str!("../../../../../../godot/kit/music_room.gd") },
-    KitFile { kit: "vn", name: "vn.gd", text: include_str!("../../../../../../godot/kit/vn.gd") },
-    KitFile { kit: "i18n", name: "i18n.gd", text: include_str!("../../../../../../godot/kit/i18n.gd") },
-    KitFile { kit: "text", name: "text.gd", text: include_str!("../../../../../../godot/kit/text.gd") },
-    KitFile { kit: "items", name: "items.gd", text: include_str!("../../../../../../godot/kit/items.gd") },
-    KitFile { kit: "battle", name: "battle.gd", text: include_str!("../../../../../../godot/kit/battle.gd") },
-    KitFile { kit: "time", name: "time.gd", text: include_str!("../../../../../../godot/kit/time.gd") },
-    KitFile { kit: "quests", name: "quests.gd", text: include_str!("../../../../../../godot/kit/quests.gd") },
-    KitFile { kit: "relations", name: "relations.gd", text: include_str!("../../../../../../godot/kit/relations.gd") },
-    KitFile { kit: "jiggle", name: "jiggle.gd", text: include_str!("../../../../../../godot/kit/jiggle.gd") },
-    KitFile { kit: "tests", name: "test.gd", text: include_str!("../../../../../../godot/kit/test.gd") },
-    KitFile { kit: "vn", name: "lipsync.gd", text: include_str!("../../../../../../godot/kit/lipsync.gd") },
-    KitFile { kit: "cutscene", name: "cutscene.gd", text: include_str!("../../../../../../godot/kit/cutscene.gd") },
-    KitFile { kit: "report", name: "report.gd", text: include_str!("../../../../../../godot/kit/report.gd") },
-    KitFile { kit: "graphics", name: "graphics.gd", text: include_str!("../../../../../../godot/kit/graphics.gd") },
-    KitFile { kit: "censor", name: "censor.gd", text: include_str!("../../../../../../godot/kit/censor.gd") },
-    KitFile { kit: "scene_player", name: "scene_player.gd", text: include_str!("../../../../../../godot/kit/scene_player.gd") },
-    KitFile { kit: "gacha", name: "gacha.gd", text: include_str!("../../../../../../godot/kit/gacha.gd") },
-    KitFile { kit: "puzzle", name: "puzzle.gd", text: include_str!("../../../../../../godot/kit/puzzle.gd") },
-    KitFile { kit: "puzzle", name: "puzzle_board.gd", text: include_str!("../../../../../../godot/kit/puzzle_board.gd") },
-];
-const KIT_README: &str = include_str!("../../../../../../godot/kit/README.md");
-pub(super) const KITS: &[(&str, &str, &str, &[&str], Option<(&str, &str)>)] = &[
-    (
-        "mods",
-        "Mods",
-        "Players drop .zip packs in a mods folder to add items, quests, characters, music, text and scripts. Merges on top of your data, with a manager window, load order and requirements.",
-        &["save"],
-        Some(("KilnMods", "mods.gd")),
-    ),
-    (
-        "save",
-        "Saves and settings",
-        "Save slots with thumbnails, autosave, version migrations, settings, and the shared state (switches, variables, items).",
-        &[],
-        Some(("KilnSave", "save.gd")),
-    ),
-    (
-        "ui",
-        "Dialogue UI",
-        "Text box with typewriter, names, portraits, choices, backlog, auto and skip, fades, shake.",
-        &["save"],
-        Some(("KilnUI", "ui.gd")),
-    ),
-    (
-        "events",
-        "Events",
-        "RPG-style event command lists (text, choices, conditions, loops, warps, sounds) plus the KilnEvent node. Works for visual novels too and can run Story (.kdlg) dialogues.",
-        &["save", "ui"],
-        Some(("KilnEvents", "events.gd")),
-    ),
-    (
-        "maps",
-        "Maps and collisions",
-        "Map changes with fade, spawn points, a top-down player, warps, camera limits. Uses the TileMapLayer scenes from the Tiles module.",
-        &["save", "ui", "events"],
-        Some(("KilnMaps", "maps.gd")),
-    ),
-    (
-        "hub",
-        "Cast, moments and ledger",
-        "Characters, CGs and scenes as data, the unlock ledger, a gallery with silhouettes, picture pages, scene options and unlock-all, a music room, content filters and censor variants.",
-        &["save"],
-        Some(("KilnHub", "hub.gd")),
-    ),
-    (
-        "vn",
-        "Visual novel",
-        "Sprites with expressions and positions, backgrounds with transitions, voice per line with mouths that follow it, rollback, auto-read marks, skip-read, quick save/load.",
-        &["save", "ui", "events"],
-        Some(("KilnVN", "vn.gd")),
-    ),
-    (
-        "i18n",
-        "Localisation",
-        "Language tables in kiln/i18n, picked up by dialogue, choices and the UI. Switch language at run time.",
-        &["save"],
-        Some(("KilnI18n", "i18n.gd")),
-    ),
-    (
-        "text",
-        "Text templates",
-        "Lines that adapt to the game: {variables}, pronouns and verbs that agree, {if}/{else} blocks, plurals and random picks. Dialogue and choices fill them in by themselves.",
-        &["save"],
-        Some(("KilnText", "text.gd")),
-    ),
-    (
-        "items",
-        "Items and shops",
-        "An item list, money, buying and selling, equipment with stats, usable items, a shop window and a bag window. Adds the shop and inventory event commands.",
-        &["save"],
-        Some(("KilnItems", "items.gd")),
-    ),
-    (
-        "battle",
-        "Turn-based battles",
-        "Actors, enemies, skills, status effects, troops, levels, drops and a battle window. Adds the battle event command with win, lose and escape handlers.",
-        &["save"],
-        Some(("KilnBattle", "battle.gd")),
-    ),
-    (
-        "time",
-        "Clock and schedules",
-        "A game clock with days, weekdays, months, phases of the day, holidays and character schedules. KilnNPC can show up only where and when its schedule says.",
-        &["save"],
-        Some(("KilnTime", "time.gd")),
-    ),
-    (
-        "quests",
-        "Quests and journal",
-        "Quests with steps and rewards, a journal window, and the quest event command. State shows in variables for conditions.",
-        &["save"],
-        Some(("KilnQuests", "quests.gd")),
-    ),
-    (
-        "relations",
-        "Relationships",
-        "Points per character with named levels, gifts that depend on tastes, once-a-day talking and the relation event command.",
-        &["save"],
-        Some(("KilnRelations", "relations.gd")),
-    ),
-    (
-        "tests",
-        "Game tests",
-        "Test scripts for your game: files named test_*.gd whose test_ functions use check(). Run them from Project > Code tools > Tests.",
-        &[],
-        None,
-    ),
-    (
-        "jiggle",
-        "Secondary motion",
-        "Hair, tails, ears and soft parts that lag, bounce and settle: a wobble node for sprites and meshes, and one call to set up Godot's spring bones on a skeleton. Presets for hair, tail, ear, chest, skirt, cloth and jelly.",
-        &[],
-        None,
-    ),
-    (
-        "cutscene",
-        "Cutscenes",
-        "A timeline of camera and property moves, animations and poses, voice, music, subtitles and event commands, played from an event. Skippable, with the skipped end state applied.",
-        &["save"],
-        Some(("KilnCutscene", "cutscene.gd")),
-    ),
-    (
-        "report",
-        "Crash reports",
-        "Saves error reports from your shipped game. Nothing is sent unless you call it.",
-        &[],
-        Some(("KilnReport", "report.gd")),
-    ),
-    (
-        "graphics",
-        "Graphics quality",
-        "Lets players pick Low, Medium, High or Ultra in the game (the presets from Project > Graphics), remembers the choice, and warms up materials during a loading screen so the first fight does not hitch.",
-        &["save"],
-        Some(("KilnGraphics", "graphics.gd")),
-    ),
-    (
-        "censor",
-        "Censor regions",
-        "Mosaic, bars, blur or light over marked regions of a scene or CG, driven by the build's censor mode.",
-        &["hub"],
-        None,
-    ),
-    (
-        "scene_player",
-        "Scene player",
-        "Plays scene moments with layered animation, timed lines and voice, for adult or story scenes.",
-        &["save", "ui", "hub", "vn", "censor"],
-        None,
-    ),
-    (
-        "gacha",
-        "Gacha",
-        "Banners, soft and hard pity, 50/50 featured items, sparks, daily login and stamina.",
-        &["save"],
-        Some(("KilnGacha", "gacha.gd")),
-    ),
-    (
-        "achievements",
-        "Achievements",
-        "Goals defined as data (variables, switches, items, gallery completion) that unlock by themselves and toast.",
-        &["save", "ui", "hub"],
-        Some(("KilnAchievements", "achievements.gd")),
-    ),
-    (
-        "touch",
-        "Touch controls",
-        "On-screen stick and buttons for phones and tablets that press the project's input actions; safe-area helper.",
-        &["ui"],
-        None,
-    ),
-    (
-        "puzzle",
-        "Puzzle board",
-        "Match-three boards defined as data: swaps, cascades, blocked squares, hints, goals and best scores. Playable from an event.",
-        &["save"],
-        Some(("KilnPuzzle", "puzzle.gd")),
-    ),
-];
 
-pub(super) fn kit_dir(project: &Path) -> PathBuf {
-    project.join("addons").join("kiln_kit")
+// The packages Forge lists and installs, from godot/addons/<dir>/kiln_plugin.json
+// (crate::project::packages). Kept in the tuple shape the panels use.
+type Kit = (&'static str, &'static str, &'static str, &'static [&'static str], Option<(&'static str, &'static str)>);
+pub(super) static KITS: std::sync::LazyLock<Vec<Kit>> = std::sync::LazyLock::new(|| {
+    crate::project::packages::PACKAGES.iter().map(|p| (p.id, p.name, p.description, p.requires, p.autoload)).collect()
+});
+pub(super) static KIT_FILES: std::sync::LazyLock<Vec<KitFile>> = std::sync::LazyLock::new(|| {
+    crate::project::packages::PACKAGES
+        .iter()
+        .flat_map(|p| p.files.iter().map(move |(name, text)| KitFile { kit: p.id, name, text }))
+        .collect()
+});
+/// The Kit's general documentation, used for the samples' notes.
+const KIT_README: &str = include_str!("../../../../../../godot/addons/README.md");
+
+/// res:// path of a file of a package.
+pub(super) fn kit_res(kit: &str, file: &str) -> String {
+    crate::project::packages::package(kit).map_or_else(String::new, |p| p.res(file))
+}
+
+/// Where a package lives in a game: addons/<dir>/.
+pub(super) fn kit_dir(project: &Path, kit: &str) -> PathBuf {
+    let dir = crate::project::packages::package(kit).map_or("kiln_unknown", |p| p.dir);
+    project.join("addons").join(dir)
 }
 
 pub(super) fn with_deps(sel: &HashSet<&'static str>) -> HashSet<&'static str> {
@@ -234,7 +40,7 @@ pub(super) fn with_deps(sel: &HashSet<&'static str>) -> HashSet<&'static str> {
     let mut changed = true;
     while changed {
         changed = false;
-        for (id, _, _, deps, _) in KITS {
+        for (id, _, _, deps, _) in KITS.iter() {
             if out.contains(id) {
                 for d in *deps {
                     if let Some((k, ..)) = KITS.iter().find(|x| x.0 == *d) {
@@ -301,24 +107,29 @@ pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[
 /// The kits whose autoload the project already lists in project.godot (what a teammate's copy needs on this computer).
 pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
     let text = std::fs::read_to_string(project.join("project.godot")).unwrap_or_default();
-    KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&format!("kiln_kit/{file}")))).map(|k| k.0).collect()
+    KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&kit_res(k.0, file)))).map(|k| k.0).collect()
 }
 
 pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyhow::Result<()> {
     forget_kit_states();
     let sel = with_deps(sel);
-    let dir = kit_dir(project);
-    std::fs::create_dir_all(&dir)?;
-    for f in KIT_FILES {
+    for f in KIT_FILES.iter() {
         if sel.contains(f.kit) {
-            let file = dir.join(f.name);
+            let file = kit_dir(project, f.kit).join(f.name);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
             if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
                 return Err(anyhow::anyhow!("{} was changed and a copy of it could not be kept, so nothing more was updated", f.name));
             }
             crate::util::files::save_file(file, f.text)?;
         }
     }
-    std::fs::write(dir.join("README.md"), KIT_README)?;
+    for id in &sel {
+        if let Some(p) = crate::project::packages::package(id) {
+            crate::util::files::save_file(kit_dir(project, id).join("kiln_plugin.json"), p.manifest)?;
+        }
+    }
     let _ = std::fs::create_dir_all(project.join("kiln"));
     for k in KITS.iter().filter(|k| sel.contains(k.0)) {
         super::kit_samples::write(project, k.0, k.1, k.2, k.4, KIT_README)?;
@@ -331,11 +142,8 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
     }
     let pg = project.join("project.godot");
     let text = std::fs::read_to_string(&pg)?;
-    let entries: Vec<(String, String)> = KITS
-        .iter()
-        .filter(|k| sel.contains(k.0))
-        .filter_map(|k| k.4.map(|(n, f)| (n.to_string(), format!("res://addons/kiln_kit/{f}"))))
-        .collect();
+    let entries: Vec<(String, String)> =
+        KITS.iter().filter(|k| sel.contains(k.0)).filter_map(|k| k.4.map(|(n, f)| (n.to_string(), kit_res(k.0, f)))).collect();
     let new = set_autoloads(&text, &entries, &[]);
     if new != text {
         crate::util::files::save_file(&pg, new)?;
@@ -345,8 +153,8 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
 
 pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
     forget_kit_states();
-    let dir = kit_dir(project);
-    for f in KIT_FILES {
+    let dir = kit_dir(project, kit);
+    for f in KIT_FILES.iter() {
         if f.kit == kit {
             let file = dir.join(f.name);
             if std::fs::read_to_string(&file).is_ok_and(|old| old != f.text) && super::watch::keep_their_version(project, &file).is_none() {
@@ -355,9 +163,9 @@ pub(super) fn remove_kit(project: &Path, kit: &str) -> anyhow::Result<()> {
             let _ = std::fs::remove_file(file);
         }
     }
-    if !KIT_FILES.iter().any(|f| dir.join(f.name).is_file()) {
-        let _ = std::fs::remove_file(dir.join("README.md"));
-        let _ = std::fs::remove_dir(&dir);
+    if !KIT_FILES.iter().any(|f| f.kit == kit && dir.join(f.name).is_file()) {
+        let _ = std::fs::remove_file(dir.join("kiln_plugin.json"));
+        let _ = std::fs::remove_dir_all(&dir).or_else(|_| std::fs::remove_dir(&dir));
     }
     if let Some((_, _, _, _, Some((n, _)))) = KITS.iter().find(|k| k.0 == kit) {
         let pg = project.join("project.godot");
@@ -391,7 +199,7 @@ pub(super) fn kit_state(project: &Path, kit: &str) -> &'static str {
 }
 
 fn kit_state_from_disk(project: &Path, kit: &str) -> &'static str {
-    let dir = kit_dir(project);
+    let dir = kit_dir(project, kit);
     let mut any = false;
     let mut all = true;
     let mut same = true;
@@ -440,11 +248,12 @@ const fn f(key: &'static str, label: &'static str, kind: K) -> Field {
 pub(super) fn command_kit(command: &str) -> Option<&'static str> {
     match command {
         "battle" => Some("battle"),
-        "shop" | "inventory" => Some("items"),
+        "shop" => Some("shops"),
+        "inventory" => Some("inventory"),
         "quest" => Some("quests"),
         "relation" | "relations" => Some("relations"),
         "advance_time" | "set_time" | "clock" | "calendar" => Some("time"),
-        "craft" => Some("items"),
+        "craft" => Some("crafting"),
         "timer" | "background" | "tint" | "weather" | "picture" | "screen_clear" | "move_route" | "eval" => Some("events"),
         "cutscene" => Some("cutscene"),
         _ => None,
@@ -492,11 +301,9 @@ pub(super) fn unused_kits(project: &Path) -> Vec<&'static str> {
     let installed: Vec<String> = installed_kits(project);
     let mut files: Vec<PathBuf> = vec![];
     walk_files(project, project, &mut files, &["gd", "kn", "cs", "json", "tscn", "kdlg"]);
-    let skip: PathBuf = kit_dir(project);
     let mut texts: Vec<(bool, String)> = vec![];
     for file in files.iter().filter(|f| {
-        !f.starts_with(&skip)
-            && !f.starts_with(project.join("addons"))
+        !f.starts_with(project.join("addons"))
             && !f.starts_with(project.join(super::kit_samples::FOLDER))
             && *f != &project.join("events/common/hello.json")
     }) {
@@ -557,10 +364,10 @@ pub(super) fn character_scene(project: &Path, card: &Value) -> anyhow::Result<Pa
     let picture = card["portraits"]["default"].as_str().filter(|p| !p.is_empty() && project.join(p.trim_start_matches("res://")).is_file());
     let mut ext = vec![];
     if has("maps") {
-        ext.push("[ext_resource type=\"Script\" path=\"res://addons/kiln_kit/npc.gd\" id=\"npc\"]".to_string());
+        ext.push(format!("[ext_resource type=\"Script\" path=\"res://addons/kiln_maps/npc.gd\" id=\"npc\"]"));
     }
     if has("events") {
-        ext.push("[ext_resource type=\"Script\" path=\"res://addons/kiln_kit/event_node.gd\" id=\"event\"]".to_string());
+        ext.push(format!("[ext_resource type=\"Script\" path=\"res://addons/kiln_events/event_node.gd\" id=\"event\"]"));
     }
     if let Some(p) = picture {
         ext.push(format!("[ext_resource type=\"Texture2D\" path=\"{p}\" id=\"picture\"]"));
@@ -595,8 +402,10 @@ pub(super) fn character_scene(project: &Path, card: &Value) -> anyhow::Result<Pa
 }
 
 pub(super) fn installed_kits(project: &Path) -> Vec<String> {
-    let dir = kit_dir(project);
-    KITS.iter().filter(|k| KIT_FILES.iter().filter(|f| f.kit == k.0).all(|f| dir.join(f.name).is_file())).map(|k| k.0.to_string()).collect()
+    KITS.iter()
+        .filter(|k| KIT_FILES.iter().filter(|f| f.kit == k.0).all(|f| kit_dir(project, k.0).join(f.name).is_file()))
+        .map(|k| k.0.to_string())
+        .collect()
 }
 
 const CMDS: &[(&str, &str, &[Field])] = &[
@@ -1281,7 +1090,6 @@ pub(super) enum HTab {
     Project,
     Goals,
     Data,
-    Templates,
     Cutscenes,
 }
 pub(super) struct HubState {
@@ -1301,7 +1109,6 @@ pub(super) struct HubState {
     pub history: super::hub_history::EventHistory,
     pub kit: super::kit_editors::KitEditors,
     pub data: super::data_editors::DataEditors,
-    pub templates: super::text_tpl::TextTemplates,
     pub cutscenes: super::cutscene_ed::CutsceneEditor,
     pub ledger_rev: u64,
     pub staging: super::scene_def::SceneDefs,
@@ -1485,7 +1292,6 @@ impl Engine {
             history: Default::default(),
             kit: Default::default(),
             data: Default::default(),
-            templates: Default::default(),
             cutscenes: Default::default(),
             ledger_rev: 0,
             staging: Default::default(),
@@ -1562,7 +1368,6 @@ impl Engine {
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Goals, "Goals", "Achievements"),
                                 (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
-                                (HTab::Templates, "Templates", "Text templates: try lines, find problems"),
                                 (HTab::Cutscenes, "Cutscenes", "Timeline editor for cutscenes"),
                             ] {
                                 ui.selectable_value(&mut hs.tab, tab, label).on_hover_text(tip);
@@ -1577,7 +1382,7 @@ impl Engine {
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Kits, "Packages", "Optional packages for this project"),
                             ];
-                            if has("ui") {
+                            if has("narration") {
                                 tabs.push((HTab::Skins, "Text boxes", "Looks for the dialogue box"));
                             }
                             if has("scene_player") {
@@ -1589,17 +1394,12 @@ impl Engine {
                             if has("gacha") {
                                 tabs.push((HTab::Gacha, "Gacha", "Banners, pity and odds"));
                             }
-                            if has("i18n") {
-                                tabs.push((HTab::Text, "Translations", "Every line of text, per language"));
-                            }
+                            tabs.push((HTab::Text, "Translations", "Every line of text, per language (Godot .po files)"));
                             if has("achievements") {
                                 tabs.push((HTab::Goals, "Achievements", "Goals that unlock by themselves"));
                             }
                             if has("cutscene") {
                                 tabs.push((HTab::Cutscenes, "Cutscenes", "Camera, lines, sounds and poses on a timeline"));
-                            }
-                            if has("text") {
-                                tabs.push((HTab::Templates, "Text templates", "Try lines with sample values and find problems"));
                             }
                             if !super::data_editors::DataEditors::available(&proj).is_empty() {
                                 tabs.push((HTab::Data, "Game data", "Items, battles, quests, people, time, music"));
@@ -2426,7 +2226,6 @@ impl Engine {
                     super::studio::gacha_ui(ui, &mut hs.st, &proj);
                 }
                 HTab::Skins => hs.kit.skins_ui(ui, &proj),
-                HTab::Templates => hs.templates.ui(ui, &proj),
                 HTab::Cutscenes => {
                     let files = hs.files.clone();
                     hs.cutscenes.ui(ui, &proj, &files)
@@ -2766,7 +2565,6 @@ fn unreachable_hub() -> HubState {
         history: Default::default(),
         kit: Default::default(),
         data: Default::default(),
-        templates: Default::default(),
         cutscenes: Default::default(),
         ledger_rev: 0,
         staging: Default::default(),

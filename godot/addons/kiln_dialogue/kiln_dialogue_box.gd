@@ -1,0 +1,156 @@
+@tool
+class_name KilnDialogueBox
+extends Node
+## Plays a Story conversation (.kdlg) on screen through KilnNarration (package kiln_narration):
+## its text box, choices, backlog, auto and skip, and the player's settings.
+## Add it to a scene, set Dialogue File in the inspector, run the scene.
+##
+## From code:
+##   await $KilnDialogueBox.play("res://dialogue/story.kdlg", "Intro")   # returns when the conversation is over
+##   $KilnDialogueBox.finished.connect(_on_dialogue_done)                  # or listen for the signal
+## Call nodes and variables: use [member dialogue] (a KilnDialogue) like any runner.
+
+## Emitted when the conversation has ended.
+signal finished
+## Emitted when the player picks an answer (index in the list shown).
+signal choice_made(index: int)
+
+const Runner := preload("res://addons/kiln_dialogue/kiln_dialogue_runner.gd")
+const NARRATION_SCRIPT := "res://addons/kiln_narration/narration.gd"
+
+@export_file("*.kdlg") var dialogue_file: String = "":
+	set(value):
+		dialogue_file = value
+		update_configuration_warnings()
+## The conversation to start; empty starts the first one in the file.
+@export var graph_name: String = ""
+## Start the conversation as soon as the scene runs.
+@export var autostart: bool = true
+## Hide the text box when the conversation ends. Turn off to leave the last line on screen.
+@export var hide_when_finished: bool = true
+## Keep the dialogue's variables in KilnSave (when the game has it), so they are saved and other systems can read them.
+@export var share_variables: bool = false
+
+var dialogue: Runner
+var is_running := false
+var _narration: Node = null
+
+
+func _get_configuration_warnings() -> PackedStringArray:
+	var warnings := PackedStringArray()
+	if dialogue_file == "":
+		warnings.append("Dialogue File is empty. Pick a .kdlg file in the inspector or call play(path).")
+	elif not FileAccess.file_exists(dialogue_file):
+		warnings.append("Dialogue File does not exist: " + dialogue_file)
+	if not ResourceLoader.exists(NARRATION_SCRIPT):
+		warnings.append("The Narration package (addons/kiln_narration) is missing: it shows the lines. Export it from Kiln or copy it in.")
+	return warnings
+
+
+func _ready() -> void:
+	if Engine.is_editor_hint():
+		return
+	dialogue = Runner.new()
+	add_child(dialogue)
+	dialogue.line_shown.connect(_on_line)
+	dialogue.choices_shown.connect(_on_choices)
+	dialogue.dialogue_finished.connect(_on_finished)
+	if autostart and dialogue_file != "":
+		_begin(dialogue_file, graph_name)
+	elif autostart:
+		push_warning("KilnDialogueBox: no Dialogue File set. Pick one in the inspector or call play(path).")
+
+
+## Plays a conversation and returns when it is over.
+func play(file: String = "", graph: String = "") -> void:
+	var path := file if file != "" else dialogue_file
+	if not _begin(path, graph if graph != "" else graph_name):
+		return
+	await finished
+
+
+## The KilnNarration that shows the lines: the game's autoload, or one this box makes for itself.
+func narration() -> Node:
+	if _narration != null and is_instance_valid(_narration):
+		return _narration
+	_narration = get_node_or_null("/root/KilnNarration")
+	# Without the autoload the box still works: it brings its own narration layer.
+	if _narration == null and ResourceLoader.exists(NARRATION_SCRIPT):
+		_narration = load(NARRATION_SCRIPT).new()
+		_narration.name = "KilnNarration"
+		add_child(_narration)
+	return _narration
+
+
+func _begin(path: String, graph: String) -> bool:
+	if narration() == null:
+		push_error("KilnDialogueBox: the Narration package (addons/kiln_narration) is missing, nothing can show the lines.")
+		return false
+	if path == "" or not FileAccess.file_exists(path):
+		push_warning("KilnDialogueBox: dialogue file not found: " + path)
+		return false
+	if not dialogue.load_dialogue(path):
+		push_warning("KilnDialogueBox: the dialogue file could not be read: " + path)
+		return false
+	var names := dialogue.get_graph_names()
+	if names.is_empty():
+		push_warning("KilnDialogueBox: the dialogue file has no conversations in it: " + path)
+		return false
+	var start_name := graph if graph != "" else names[0]
+	if not names.has(start_name):
+		push_warning("KilnDialogueBox: no conversation called \"%s\" in %s. Found: %s" % [start_name, path, ", ".join(names)])
+		return false
+	_share_variables()
+	is_running = true
+	dialogue.start(start_name)
+	return true
+
+
+func _share_variables() -> void:
+	var save := get_node_or_null("/root/KilnSave")
+	if not share_variables or save == null:
+		return
+	for key in dialogue.variables.keys():
+		if save.data["vars"].has(str(key)):
+			dialogue.set_variable(str(key), save.get_var(str(key)))
+	if not dialogue.variable_changed.is_connected(_store_variable):
+		dialogue.variable_changed.connect(_store_variable)
+
+
+func _store_variable(variable_name: String, value: Variant) -> void:
+	var save := get_node_or_null("/root/KilnSave")
+	if save != null:
+		save.set_var(variable_name, value)
+
+
+func _shown(text: String) -> String:
+	return tr(text)
+
+
+func _on_line(speaker: Dictionary, text: String, _expression: String, portrait: Texture2D, _tags: Dictionary) -> void:
+	var who := str(speaker.get("name", ""))
+	var opts := {"id": str(speaker.get("id", who)) + "|" + text}
+	if portrait != null:
+		opts["portrait"] = portrait
+	var color := str(speaker.get("color", ""))
+	if Color.html_is_valid(color):
+		opts["color"] = Color.html(color)
+	opts["retranslate"] = func() -> Array: return [_shown(who), _shown(text)]
+	await narration().say(_shown(who), _shown(text), opts)
+	dialogue.advance()
+
+
+func _on_choices(options: Array) -> void:
+	var labels := []
+	for o in options:
+		labels.append(_shown(str((o as Dictionary).get("text", (o as Dictionary).get("label", "")))))
+	var index: int = await narration().choose(labels)
+	choice_made.emit(index)
+	dialogue.choose(index)
+
+
+func _on_finished() -> void:
+	is_running = false
+	if hide_when_finished and narration() != null:
+		narration().hide_box()
+	finished.emit()

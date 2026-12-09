@@ -308,7 +308,7 @@ func play_dialogue() -> void:
 		fail("dialogue never finished after %d lines" % lines[0])
 	print("DIALOGUE lines=", lines[0], " choices=", choices[0])
 	d.queue_free()
-	var box: Node = (load("res://addons/kiln_dialogue/example/dialogue_box.tscn") as PackedScene).instantiate()
+	var box: Node = load("res://addons/kiln_dialogue/kiln_dialogue_box.gd").new()
 	box.set("dialogue_file", "res://dialogue/story.kdlg")
 	root.add_child(box)
 	for i in 5:

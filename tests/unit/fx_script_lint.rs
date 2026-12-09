@@ -47,19 +47,24 @@ fn e2e_every_generated_script_compiles_in_the_engine() {
     let engine: String = std::env::var("KILN_GODOT").expect("KILN_GODOT");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let project = std::env::temp_dir().join(format!("kiln_script_check_{}", std::process::id()));
-    let addon = project.join("addons/kiln_dialogue");
-    std::fs::create_dir_all(addon.join("example")).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
     std::fs::write(project.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"check\"\n").unwrap();
+    // Every game package Kiln installs (godot/addons/<name>/, subfolders included) at res://addons/<name>/.
     let mut scripts: Vec<String> = vec![];
-    for (from, to) in [("godot/export", project.clone()), ("src/modules/story/tabs/dialogue/addon", addon.clone())] {
-        for entry in std::fs::read_dir(root.join(from)).unwrap().flatten() {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if !name.ends_with(".gd") {
-                continue;
+    let mut todo = vec![root.join("godot/addons")];
+    while let Some(dir) = todo.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            let target = project.join("addons").join(path.strip_prefix(root.join("godot/addons")).unwrap());
+            if path.is_dir() {
+                std::fs::create_dir_all(&target).unwrap();
+                todo.push(path);
+            } else {
+                std::fs::copy(&path, &target).unwrap();
+                if target.extension().is_some_and(|e| e == "gd") {
+                    scripts.push(format!("res://{}", target.strip_prefix(&project).unwrap().display()).replace('\\', "/"));
+                }
             }
-            let target = to.join(name.replace("__", "/"));
-            std::fs::copy(entry.path(), &target).unwrap();
-            scripts.push(format!("res://{}", target.strip_prefix(&project).unwrap().display()));
         }
     }
     std::fs::write(project.join("broken.gd"), "extends Node\nfunc f():\n\tnot_a_thing()\n").unwrap();

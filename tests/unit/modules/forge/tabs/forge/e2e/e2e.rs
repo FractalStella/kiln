@@ -1812,7 +1812,7 @@ fn e2e_the_reference_window_never_overlaps_text() {
         Some(Target::Member("CharacterBody2D".into(), "move_and_slide".into())),
         Some(Target::Class("Node2D".into())),
         Some(Target::Member("KilnBattle".into(), "run".into())),
-        Some(Target::Class("KilnItems".into())),
+        Some(Target::Class("KilnInventory".into())),
         Some(Target::Entry("cmd:battle".into())),
         Some(Target::Class("Vector2".into())),
     ];
@@ -1873,7 +1873,7 @@ fn e2e_the_graphics_page_never_overlaps_text_and_applies_a_preset() {
     h.run_steps(4);
     let t = std::fs::read_to_string(dir.join("project.godot")).unwrap();
     assert!(t.contains("msaa_3d=2") && t.contains("forward_plus"), "{t}");
-    assert!(dir.join("addons/kiln_kit/graphics.gd").is_file() || true);
+    assert!(dir.join("kiln/graphics.tres").is_file(), "the presets for KilnQuality");
 }
 
 #[test]
@@ -6438,10 +6438,10 @@ fn e2e_game_tests_run_in_the_engine_and_report_failures() {
     }
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "GameTests");
-    std::fs::create_dir_all(proj.join("addons/kiln_kit")).unwrap();
-    std::fs::write(proj.join("addons/kiln_kit/test.gd"), include_str!("../../../../../../../godot/kit/test.gd")).unwrap();
+    std::fs::create_dir_all(proj.join("addons/kiln_tests")).unwrap();
+    std::fs::write(proj.join("addons/kiln_tests/test.gd"), include_str!("../../../../../../../godot/addons/kiln_tests/test.gd")).unwrap();
     std::fs::create_dir_all(proj.join("tests")).unwrap();
-    std::fs::write(proj.join("tests/test_rules.gd"), "extends \"res://addons/kiln_kit/test.gd\"\nfunc test_adds():\n\tcheck(1 + 1 == 2)\nfunc test_wrong():\n\tcheck_equal(2 * 2, 5, \"doubling\")\n").unwrap();
+    std::fs::write(proj.join("tests/test_rules.gd"), "extends \"res://addons/kiln_tests/test.gd\"\nfunc test_adds():\n\tcheck(1 + 1 == 2)\nfunc test_wrong():\n\tcheck_equal(2 * 2, 5, \"doubling\")\n").unwrap();
     station(&mut h, STAGE);
     wait_frames(&mut h, 4);
     until(&mut h, 40, "engine ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
@@ -6465,7 +6465,7 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
     }
     let mut eng = make();
     eng.xf.x.ep.doc_open = true;
-    eng.xf.docs.go(Target::Class("KilnItems".into()));
+    eng.xf.docs.go(Target::Class("KilnInventory".into()));
     let mut h = Harness::builder()
         .with_size(egui::vec2(1100.0, 760.0))
         .with_context_setup(|ctx| theme::apply(ctx))
@@ -6478,15 +6478,15 @@ fn e2e_clicking_a_member_in_the_reference_opens_its_page_and_back_returns() {
             W { eng },
         );
     h.run_steps(4);
-    let row = h.query_all_by_label_contains("give(").next().expect("the give member row on the KilnItems page");
+    let row = h.query_all_by_label_contains("give(").next().expect("the give member row on the KilnInventory page");
     row.scroll_to_me();
     h.run_steps(8);
     h.query_all_by_label_contains("give(").next().unwrap().click();
     h.run_steps(4);
-    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Member("KilnItems".into(), "give".into())));
+    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Member("KilnInventory".into(), "give".into())));
     h.query_all_by_label_contains("Back").next().expect("a Back button").click();
     h.run_steps(4);
-    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnItems".into())));
+    assert_eq!(h.state().eng.xf.docs.cur, Some(Target::Class("KilnInventory".into())));
 }
 
 #[test]

@@ -60,6 +60,8 @@ mod gate;
 mod git_dock;
 #[path = "forge/stage/gizmo_live.rs"]
 mod gizmo_live;
+#[path = "forge/core/goals_data.rs"]
+mod goals_data;
 #[path = "forge/inspect/graphics.rs"]
 mod graphics;
 #[path = "forge/core/history.rs"]
@@ -106,6 +108,8 @@ mod map_import;
 pub(crate) mod merge;
 #[path = "forge/core/mod_tools.rs"]
 mod mod_tools;
+#[path = "forge/core/narration_looks.rs"]
+mod narration_looks;
 #[path = "forge/debug/pad.rs"]
 mod pad;
 #[path = "forge/assets/parts.rs"]
@@ -133,6 +137,8 @@ mod projset;
 mod projset_more;
 #[path = "forge/inspect/psettings.rs"]
 mod psettings;
+#[path = "forge/core/relations_data.rs"]
+mod relations_data;
 #[path = "forge/host/runtime_xform.rs"]
 mod runtime_xform;
 #[path = "forge/core/scene_def.rs"]
@@ -144,10 +150,10 @@ pub(crate) mod shots;
 mod store;
 #[path = "forge/core/studio.rs"]
 mod studio;
-#[path = "forge/core/text_tpl.rs"]
-mod text_tpl;
 #[path = "forge/stage/tile_ed.rs"]
 mod tile_ed;
+#[path = "forge/core/time_data.rs"]
+mod time_data;
 #[path = "forge/core/types.rs"]
 mod types;
 #[path = "forge/inspect/vshader.rs"]

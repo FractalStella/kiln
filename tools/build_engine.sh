@@ -26,6 +26,9 @@ if [ "$PLATFORM" = windows ]; then
 fi
 mkdir -p "platform/$PLATFORM/kiln"
 cp "$KILN"/godot/patches/kiln/* "platform/$PLATFORM/kiln/"
+# Game-side code (KilnQuality...) is a module, so export templates for every platform have it too.
+rm -rf modules/kiln
+cp -r "$KILN/godot/patches/module" modules/kiln
 scons platform="$PLATFORM" target=editor module_mono_enabled=no debug_symbols=no $ARGS ${SCONS_ARGS:-} -j${KILN_BUILD_JOBS:-12}
 printf '%s\n' "$STAMP" > bin/kiln-patches.txt
 echo "engine built from godot/patches $STAMP"

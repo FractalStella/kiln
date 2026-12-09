@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://addons/kiln_kit/spawn.gd" id="1"]
-[ext_resource type="Script" path="res://addons/kiln_kit/player.gd" id="2"]
+[ext_resource type="Script" path="res://addons/kiln_maps/spawn.gd" id="1"]
+[ext_resource type="Script" path="res://addons/kiln_maps/player.gd" id="2"]
 
 [node name="MapB" type="Node2D"]
 

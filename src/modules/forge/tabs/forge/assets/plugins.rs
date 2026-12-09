@@ -28,6 +28,8 @@ pub(super) fn scan(project: &Path) -> Vec<Plugin> {
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.join("kiln_plugin.json").is_file())
+        // Kiln's own packages are listed with the Kit, not as the user's plugins.
+        .filter(|p| !crate::project::packages::PACKAGES.iter().any(|k| p.ends_with(k.dir)))
         .collect();
     dirs.sort();
     for d in dirs {
@@ -87,7 +89,8 @@ pub(super) fn valid_id(id: &str) -> bool {
         && id.len() <= 40
         && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         && !id.starts_with(|c: char| c.is_ascii_digit())
-        && id != "kiln_kit"
+        // Kiln's own packages use these names.
+        && crate::project::packages::PACKAGES.iter().all(|p| p.dir != id && p.id != id)
 }
 
 fn class_of(id: &str) -> String {

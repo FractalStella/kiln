@@ -264,11 +264,8 @@ fn improving_the_copy_in_a_game_updates_the_saved_part_and_keeps_placeholders_em
 }
 #[test]
 fn real_scenes_parse_round_trip_and_survive_stripping() {
-    for text in [
-        include_str!("../../../../../../../tools/parity/3d/main.tscn"),
-        include_str!("../../../../../../dogfood/keeper_main.tscn"),
-        include_str!("../../../../../../../src/modules/story/tabs/dialogue/addon/example__dialogue_box.tscn"),
-    ] {
+    for text in [include_str!("../../../../../../../tools/parity/3d/main.tscn"), include_str!("../../../../../../dogfood/keeper_main.tscn")]
+    {
         let doc = parse_tscn(text);
         let n = nodes(&doc);
         assert_eq!(n.len(), text.lines().filter(|l| l.starts_with("[node ")).count());

@@ -49,10 +49,11 @@ fn applying_writes_settings_and_is_detected_afterwards() {
     assert_eq!(apply(&d, 0).unwrap(), 0);
     apply(&d, 3).unwrap();
     assert_eq!(detect(&d).map(|x| PRESETS[x.0].0), Some("Ultra"));
-    let j: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(d.join("kiln/graphics.json")).unwrap()).unwrap();
-    assert_eq!(j["presets"]["Low"]["rendering/anti_aliasing/quality/msaa_3d"], "0");
-    assert_eq!(j["presets"]["Ultra"]["rendering/scaling_3d/scale"], "1.0");
-    assert!(j["presets"]["Pixel art"]["rendering/2d/snap/snap_2d_transforms_to_pixel"] == "true");
+    let t = std::fs::read_to_string(d.join("kiln/graphics.tres")).unwrap();
+    assert!(t.starts_with("[gd_resource type=\"KilnGraphicsPresets\" format=3]"), "{t}");
+    assert!(t.contains("\"Low\": {\"rendering/anti_aliasing/quality/msaa_3d\": \"0\""), "{t}");
+    assert!(t.contains("\"rendering/2d/snap/snap_2d_transforms_to_pixel\": \"true\""), "{t}");
+    assert!(t.contains("order = PackedStringArray(\"Low\", \"Medium\""), "{t}");
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]

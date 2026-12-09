@@ -49,6 +49,9 @@ if want android && [ -z "${ANDROID_HOME:-}" ]; then
   "$SDKMANAGER" --install "platform-tools" "build-tools;35.0.0" "platforms;android-35" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
 fi
 cd "$SRC"
+# Kiln's game-side module (godot/patches/module) goes into every template, whatever build_engine.sh last built.
+rm -rf modules/kiln
+cp -r "$KILN/godot/patches/module" modules/kiln
 VERSION="$(python3 -c "import version as v; print(f'{v.major}.{v.minor}' + (f'.{v.patch}' if v.patch else '') + f'.{v.status}')")"
 OUT="$KILN/dist/templates/$VERSION"
 rm -rf "$KILN/dist/templates"; mkdir -p "$OUT"

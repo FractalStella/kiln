@@ -73,7 +73,7 @@ pub(super) fn import_tiled(project: &Path, map_file: &Path, out_file: &Path) -> 
     let mut nodes = format!("[node name={} type=\"Node2D\"]\ny_sort_enabled = true\n", q(&scene_name));
     let mut placed = 0;
     let width = map["width"].as_i64().unwrap_or(0);
-    let kit = |name: &str| format!("res://addons/kiln_kit/{name}.gd");
+    let kit = |name: &str| crate::project::packages::file_res(&format!("{name}.gd")).map_or_else(String::new, |(_, res)| res);
     let mut scripts: Vec<&str> = vec![];
     for layer in map["layers"].as_array().into_iter().flatten() {
         let name = layer["name"].as_str().unwrap_or("Layer");

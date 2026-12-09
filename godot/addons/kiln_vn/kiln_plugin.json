@@ -1,0 +1,14 @@
+{
+  "id": "vn",
+  "name": "Visual novel",
+  "description": "Sprites with expressions and positions, backgrounds with transitions, voice per line with mouths that follow it, rollback, auto-read marks, skip-read, quick save/load.",
+  "version": "1",
+  "requires": [
+    "save",
+    "narration",
+    "events"
+  ],
+  "autoload": {
+    "KilnVN": "vn.gd"
+  }
+}

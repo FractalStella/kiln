@@ -8,17 +8,25 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnSave keeps switches, variables and save slots.",
             "var save := _plugin(\"KilnSave\")\nsave.set_switch(\"sample_pressed\", true)\n_say(\"Switch 'sample_pressed' is now \" + str(save.get_switch(\"sample_pressed\")))",
         ),
-        "ui" => (
-            "KilnUI is the dialogue box.",
-            "var box := _plugin(\"KilnUI\")\nawait box.say(\"Kiln\", \"This is the dialogue box. Click to go on.\")\nvar pick: int = await box.choose([\"Yes\", \"No\"], \"Do you like it?\")\nbox.hide_box()\n_say(\"You picked answer \" + str(pick + 1))",
+        "narration" => (
+            "KilnNarration shows the story: text box, choices, backlog.",
+            "var box := _plugin(\"KilnNarration\")\nawait box.say(\"Kiln\", \"This is the dialogue box. Click to go on.\")\nvar pick: int = await box.choose([\"Yes\", \"No\"], \"Do you like it?\")\nbox.hide_box()\n_say(\"You picked answer \" + str(pick + 1))",
         ),
         "events" => (
             "KilnEvents runs lists of commands. This one is saved in res://events/common/hello.json.\nTo play a Story conversation, use the command {\"c\": \"dialogue\", \"file\": \"res://dialogue/your_story.kdlg\"}.",
             "await _plugin(\"KilnEvents\").run_file(\"res://events/common/hello.json\")\nvar stories: Array = Array(DirAccess.get_files_at(\"res://dialogue\")).filter(func(f: String) -> bool: return f.ends_with(\".kdlg\"))\nif stories.is_empty():\n\t_say(\"Event finished. Save a Story in Kiln and press again to hear it here.\")\nelse:\n\tawait _plugin(\"KilnEvents\").run([{\"c\": \"dialogue\", \"file\": \"res://dialogue/\" + str(stories[0])}])\n\t_say(\"Played \" + str(stories[0]))",
         ),
-        "items" => (
-            "KilnItems handles items, money and shops. The items are in res://kiln/items.json.",
-            "var items := _plugin(\"KilnItems\")\nitems.reload()\nitems.add_gold(20)\nitems.open_shop({\"title\": \"Sample shop\", \"stock\": [\"potion\"]})\n_say(\"You were given 20 gold. Esc closes the shop.\")",
+        "inventory" => (
+            "KilnInventory keeps the items the player carries, money and equipment. The items are in res://kiln/items.json.",
+            "var inv := _plugin(\"KilnInventory\")\ninv.reload()\ninv.give(\"potion\", 2)\nawait inv.open_inventory()\n_say(\"Bag closed.\")",
+        ),
+        "shops" => (
+            "KilnShops buys and sells the Inventory's items for money.",
+            "var inv := _plugin(\"KilnInventory\")\ninv.reload()\ninv.add_gold(20)\n_plugin(\"KilnShops\").open_shop({\"title\": \"Sample shop\", \"stock\": [\"potion\"]})\n_say(\"You were given 20 gold. Esc closes the shop.\")",
+        ),
+        "crafting" => (
+            "KilnCrafting makes items from ingredients (an item's craft recipe).",
+            "var inv := _plugin(\"KilnInventory\")\ninv.reload()\ninv.give(\"herb\", 2)\nawait _plugin(\"KilnCrafting\").open_crafting()\n_say(\"Crafting closed.\")",
         ),
         "quests" => (
             "KilnQuests keeps quests and a journal. The quests are in res://kiln/quests.json.",
@@ -29,36 +37,20 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "var clock := _plugin(\"KilnTime\")\nclock.advance(60)\n_say(\"One hour passed. It is now \" + str(clock.clock_text()))",
         ),
         "relations" => (
-            "KilnRelations keeps relationship points. The people are in res://kiln/relations.json.",
+            "KilnRelations keeps relationship points. The people are in res://kiln/relations.tres (a KilnPeople).",
             "var people := _plugin(\"KilnRelations\")\npeople.reload()\npeople.add(\"sam\", 5)\n_say(\"Sam now has \" + str(people.points(\"sam\")) + \" points.\")",
         ),
         "achievements" => (
-            "KilnAchievements unlocks goals. They are listed in res://kiln/achievements.json.",
+            "KilnAchievements unlocks goals. They are listed in res://kiln/achievements.tres.",
             "var goals := _plugin(\"KilnAchievements\")\ngoals.load_data()\ngoals.grant(\"sample\")\n_say(\"Done: \" + str(goals.done_ids()))",
         ),
         "puzzle" => (
             "KilnPuzzle is a match-three board. Boards are in res://kiln/puzzles.json.",
             "var puzzle := _plugin(\"KilnPuzzle\")\npuzzle.reload()\nvar result: String = await puzzle.run(\"gems\")\n_say(\"Result: \" + result)",
         ),
-        "text" => (
-            "KilnText fills in lines that adapt to the game.",
-            "var text := _plugin(\"KilnText\")\n_say(text.render(\"You have {gold} gold. {if gold >= 10}You are rich!{else}Keep saving.{end} {#gold:coin|coins}\", {\"gold\": 12}))",
-        ),
-        "i18n" => (
-            "KilnI18n translates text. Language tables live in res://kiln/i18n.",
-            "var lang := _plugin(\"KilnI18n\")\nlang.load_all()\n_say(\"Languages: \" + str(lang.available()) + \". 'Start' reads: \" + lang.t(\"Start\") + \". 3 apples: \" + lang.tn(\"apple\", \"apples\", 3))",
-        ),
         "gacha" => (
             "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.json.",
             "var shop := _plugin(\"KilnGacha\")\nshop.load_data()\nshop.add_currency(\"gems\", 100)\n_say(\"You now have \" + str(shop.balance(\"gems\")) + \" gems. Open banners: \" + str(shop.open_banners()))",
-        ),
-        "graphics" => (
-            "KilnGraphics switches quality presets (shadows, effects, resolution).",
-            "var gfx := _plugin(\"KilnGraphics\")\ngfx.reload()\n_say(\"Presets: \" + str(gfx.names()) + \". Now using: \" + gfx.current())",
-        ),
-        "report" => (
-            "KilnReport saves bug reports from players (with the log), ready to send.",
-            "var reports := _plugin(\"KilnReport\")\nvar where: String = reports.report(\"A sample report from the Try it button\", {\"sample\": true})\n_say(\"Saved: \" + where + \". Waiting to be sent: \" + str(reports.pending().size()))",
         ),
         "mods" => (
             "KilnMods loads .zip packs from the mods folder.",
@@ -94,15 +86,22 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
             "events/common/hello.json",
             "{\"commands\": [\n  {\"c\": \"text\", \"who\": \"\", \"text\": \"Hello! This line comes from an event file.\"},\n  {\"c\": \"choice\", \"prompt\": \"Pick one\", \"options\": [\n    {\"text\": \"Left\", \"commands\": [{\"c\": \"text\", \"who\": \"\", \"text\": \"You went left.\"}]},\n    {\"text\": \"Right\", \"commands\": [{\"c\": \"text\", \"who\": \"\", \"text\": \"You went right.\"}]}\n  ]}\n]}\n",
         ),
-        "items" => ("kiln/items.json", "[{\"id\": \"potion\", \"name\": \"Potion\", \"desc\": \"A sample item\", \"price\": 5}]\n"),
+        "inventory" | "shops" | "crafting" => (
+            "kiln/items.json",
+            "[{\"id\": \"potion\", \"name\": \"Potion\", \"desc\": \"A sample item\", \"price\": 5, \"craft\": {\"ingredients\": {\"herb\": 2}}}, {\"id\": \"herb\", \"name\": \"Herb\", \"price\": 1}]\n",
+        ),
         "quests" => (
             "kiln/quests.json",
             "{\"sample\": {\"title\": \"Sample quest\", \"desc\": \"Shows how a quest looks\", \"steps\": [{\"id\": \"look\", \"text\": \"Look at the journal\"}]}}\n",
         ),
-        "relations" => ("kiln/relations.json", "{\"sam\": {\"name\": \"Sam\", \"max\": 100}}\n"),
-        "achievements" => {
-            ("kiln/achievements.json", "[{\"id\": \"sample\", \"name\": \"First try\", \"desc\": \"Pressed the sample button\"}]\n")
-        }
+        "relations" => (
+            "kiln/relations.tres",
+            "[gd_resource type=\"Resource\" script_class=\"KilnPeople\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/person.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/people.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"person_1\"]\nscript = ExtResource(\"e1\")\nid = \"sam\"\nname = \"Sam\"\nmax_points = 100\n\n[resource]\nscript = ExtResource(\"e2\")\npeople = Array[ExtResource(\"e1\")]([SubResource(\"person_1\")])\n",
+        ),
+        "achievements" => (
+            "kiln/achievements.tres",
+            "[gd_resource type=\"Resource\" script_class=\"KilnGoals\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goal.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goals.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"goal_1\"]\nscript = ExtResource(\"e1\")\nid = \"sample\"\nname = \"First try\"\ndescription = \"Pressed the sample button\"\n\n[resource]\nscript = ExtResource(\"e2\")\ngoals = Array[ExtResource(\"e1\")]([SubResource(\"goal_1\")])\n",
+        ),
         "puzzle" => ("kiln/puzzles.json", "{\"gems\": {\"width\": 8, \"height\": 8, \"colors\": 5, \"moves\": 20, \"target\": 600}}\n"),
         _ => return None,
     })
@@ -153,10 +152,10 @@ fn setup(kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
     let mut steps = vec![];
     match autoload {
         Some((name, file)) => {
-            steps.push(format!("1. The plugin is the script res://addons/kiln_kit/{file}."));
+            steps.push(format!("1. The plugin is the script {}.", super::hub::kit_res(kit, file)));
             steps.push(format!("2. Kiln added it as the autoload “{name}” (Project settings, Autoload), so every scene can use {name}."));
         }
-        None => steps.push("1. The plugin's scripts are in res://addons/kiln_kit/. Add its nodes to your own scene.".to_string()),
+        None => steps.push(format!("1. The plugin's scripts are in {}. Add its nodes to your own scene.", super::hub::kit_res(kit, ""))),
     }
     if let Some((file, _)) = data(kit) {
         steps.push(format!("{}. Its data is the file res://{file}, shown below. Edit it to make it yours.", steps.len() + 1));
@@ -175,7 +174,7 @@ fn setup(kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
 pub(super) fn script(title: &str, about: &str, kit: &str, autoload: Option<(&str, &str)>, readme: &str) -> String {
     let (how, body) = match demo(kit) {
         Some((how, body)) => (how.to_string(), Some(body)),
-        None => (format!("{about}\n\nThe full guide is in res://addons/kiln_kit/README.md."), None),
+        None => (format!("{about}\n\nEach package's folder in res://addons/ has its own notes."), None),
     };
     let mut blocks = format!("\t_heading(box, \"How it is set up\")\n\t_add(box, \"{}\")\n", quoted(&setup(kit, autoload, readme)));
     if let Some((file, _)) = data(kit) {

@@ -36,12 +36,12 @@ fn scan_collects_sets_and_reads_across_events_and_stories() {
 #[test]
 fn problems_name_dead_and_unused_flags_but_not_kit_ones() {
     let d = project("prob");
-    std::fs::write(d.join("events/a.json"), r#"{"commands":[{"c":"set_switch","name":"lamp"},{"c":"if","cond":{"all":[{"switch":"never_set"},{"var":["time.hour",">",3]},{"var":["quest.cat","==","done"]}]},"then":[]}]}"#).unwrap();
+    std::fs::write(d.join("events/a.json"), r#"{"commands":[{"c":"set_switch","name":"lamp"},{"c":"if","cond":{"all":[{"switch":"never_set"},{"var":["time.hour",">",3]}]},"then":[]}]}"#).unwrap();
     std::fs::write(d.join("kiln/quests.json"), r#"{"cat":{"title":"Cat"}}"#).unwrap();
     let p = problems(&scan(&d)).join("\n");
     assert!(p.contains("never_set") && p.contains("nothing ever sets"));
     assert!(p.contains("lamp") && p.contains("nothing reads"));
-    assert!(!p.contains("time.hour") && !p.contains("quest.cat"));
+    assert!(!p.contains("time.hour"));
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]

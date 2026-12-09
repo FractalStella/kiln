@@ -15,11 +15,13 @@ fn files_layout() {
             && names.contains(&"dialogue/portraits/brom_angry.png")
             && names.contains(&"dialogue/portraits/mira_surprised.png")
     );
-    assert_eq!(files.len(), 8 + 1 + 6);
-    let rb = files.iter().find(|f| f.0.ends_with("README.md")).unwrap();
+    assert!(names.contains(&"addons/kiln_narration/narration.gd") && names.contains(&"addons/kiln_dialogue/kiln_dialogue_box.gd"));
+    let package_files = |id: &str| crate::project::packages::package(id).map_or(0, |p| p.files.len() + 1);
+    assert_eq!(files.len(), package_files("dialogue") + package_files("narration") + 6);
+    let rb = files.iter().find(|f| f.0 == "addons/kiln_dialogue/README.md").unwrap();
     assert!(std::str::from_utf8(&rb.1).unwrap().contains("`res://addons/kiln_dialogue/`"));
     assert!(
-        include_str!("../../../../../../../src/modules/story/tabs/dialogue/addon/kiln_dialogue_runner.gd")
+        include_str!("../../../../../../../godot/addons/kiln_dialogue/kiln_dialogue_runner.gd")
             .starts_with("class_name KilnDialogue\nextends Node")
     );
 }

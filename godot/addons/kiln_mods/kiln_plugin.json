@@ -1,0 +1,12 @@
+{
+  "id": "mods",
+  "name": "Mods",
+  "description": "Players drop .zip packs in a mods folder to add items, quests, characters, music, text and scripts. Merges on top of your data, with a manager window, load order and requirements.",
+  "version": "1",
+  "requires": [
+    "save"
+  ],
+  "autoload": {
+    "KilnMods": "mods.gd"
+  }
+}

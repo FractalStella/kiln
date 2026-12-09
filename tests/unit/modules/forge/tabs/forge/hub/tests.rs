@@ -2,17 +2,20 @@ use super::*;
 #[test]
 fn autoload_editing() {
     let t = "config_version=5\n\n[application]\n\nconfig/name=\"X\"\n\n[display]\n\nwindow/size/viewport_width=640\n";
-    let a = set_autoloads(t, &[("KilnSave".into(), "res://addons/kiln_kit/save.gd".into())], &[]);
-    assert!(a.contains("[autoload]\n\nKilnSave=\"*res://addons/kiln_kit/save.gd\""), "{a}");
+    let a = set_autoloads(t, &[("KilnSave".into(), "res://addons/kiln_save/save.gd".into())], &[]);
+    assert!(a.contains("[autoload]\n\nKilnSave=\"*res://addons/kiln_save/save.gd\""), "{a}");
     let b = set_autoloads(
         &a,
-        &[("KilnUI".into(), "res://addons/kiln_kit/ui.gd".into()), ("KilnSave".into(), "res://addons/kiln_kit/save.gd".into())],
+        &[
+            ("KilnNarration".into(), "res://addons/kiln_narration/narration.gd".into()),
+            ("KilnSave".into(), "res://addons/kiln_save/save.gd".into()),
+        ],
         &[],
     );
     assert_eq!(b.matches("KilnSave=").count(), 1);
-    assert!(b.contains("KilnUI="));
-    let c = set_autoloads(&b, &[], &["KilnUI".into()]);
-    assert!(!c.contains("KilnUI") && c.contains("KilnSave"));
+    assert!(b.contains("KilnNarration="));
+    let c = set_autoloads(&b, &[], &["KilnNarration".into()]);
+    assert!(!c.contains("KilnNarration") && c.contains("KilnSave"));
     assert!(c.contains("[display]") && c.contains("window/size/viewport_width=640"));
 }
 #[test]
@@ -22,18 +25,18 @@ fn install_and_state() {
     std::fs::create_dir_all(&d).unwrap();
     std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"T\"\n").unwrap();
     let sel: HashSet<&'static str> = ["maps"].into_iter().collect();
-    assert!(with_deps(&sel).contains("save") && with_deps(&sel).contains("ui") && with_deps(&sel).contains("events"));
+    assert!(with_deps(&sel).contains("save") && with_deps(&sel).contains("narration") && with_deps(&sel).contains("events"));
     install_kits(&d, &sel).unwrap();
-    assert!(d.join("addons/kiln_kit/maps.gd").is_file() && d.join("addons/kiln_kit/save.gd").is_file());
+    assert!(d.join("addons/kiln_maps/maps.gd").is_file() && d.join("addons/kiln_save/save.gd").is_file());
     assert_eq!(kit_state(&d, "maps"), "Installed");
     assert_eq!(kit_state(&d, "hub"), "Not installed");
     let pg = std::fs::read_to_string(d.join("project.godot")).unwrap();
-    assert!(pg.contains("KilnMaps=\"*res://addons/kiln_kit/maps.gd\"") && pg.contains("KilnEvents="));
-    std::fs::write(d.join("addons/kiln_kit/maps.gd"), "x").unwrap();
+    assert!(pg.contains("KilnMaps=\"*res://addons/kiln_maps/maps.gd\"") && pg.contains("KilnEvents="));
+    std::fs::write(d.join("addons/kiln_maps/maps.gd"), "x").unwrap();
     forget_kit_states();
     assert_eq!(kit_state(&d, "maps"), "Incomplete".replace("Incomplete", "Update available"));
     remove_kit(&d, "maps").unwrap();
-    assert!(!d.join("addons/kiln_kit/maps.gd").exists());
+    assert!(!d.join("addons/kiln_maps/maps.gd").exists());
     assert!(!std::fs::read_to_string(d.join("project.godot")).unwrap().contains("KilnMaps"));
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -92,25 +95,31 @@ fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
     sel.insert("battle");
     install_kits(&d, &sel).unwrap();
     let have = installed_kits(&d);
-    assert!(have.contains(&"battle".to_string()) && have.contains(&"save".to_string()) && !have.contains(&"items".to_string()));
+    assert!(have.contains(&"battle".to_string()) && have.contains(&"save".to_string()) && !have.contains(&"inventory".to_string()));
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
 fn every_kit_script_in_the_assets_is_installed_by_some_kit() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("godot/kit");
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
-        if name.ends_with(".gd") {
-            assert!(KIT_FILES.iter().any(|f| f.name == name), "{name} is never installed");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("godot/addons");
+    for pkg in std::fs::read_dir(&root).unwrap().flatten().filter(|e| e.path().is_dir()) {
+        let dir = pkg.file_name().to_string_lossy().into_owned();
+        for entry in std::fs::read_dir(pkg.path()).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".gd") {
+                assert!(
+                    KIT_FILES.iter().any(|f| f.name == name && kit_dir(std::path::Path::new(""), f.kit).ends_with(&dir)),
+                    "{dir}/{name} is never installed"
+                );
+            }
         }
     }
 }
 #[test]
 fn every_kit_file_has_a_kit() {
-    for f in KIT_FILES {
+    for f in KIT_FILES.iter() {
         assert!(KITS.iter().any(|k| k.0 == f.kit), "{}", f.name);
     }
-    for (_, _, _, deps, _) in KITS {
+    for (_, _, _, deps, _) in KITS.iter() {
         for d in *deps {
             assert!(KITS.iter().any(|k| k.0 == *d), "{d}");
         }
@@ -119,7 +128,7 @@ fn every_kit_file_has_a_kit() {
 
 #[test]
 fn every_command_the_kit_runs_can_be_added_in_the_editor() {
-    let kit = include_str!("../../../../../../../godot/kit/events.gd");
+    let kit = include_str!("../../../../../../../godot/addons/kiln_events/events.gd");
     let from = kit.find("func _exec(").unwrap();
     let body = &kit[from..];
     let body = &body[..body.find("\nfunc ").unwrap()];

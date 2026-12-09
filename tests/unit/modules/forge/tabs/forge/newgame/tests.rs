@@ -87,7 +87,7 @@ fn kiln_files_are_kept_out_of_git_once_and_missing_packages_are_named() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join(".git")).unwrap();
     std::fs::write(dir.join(".gitignore"), ".godot/\n").unwrap();
-    std::fs::write(dir.join("project.godot"), "[autoload]\nKilnSave=\"*res://addons/kiln_kit/save.gd\"\n").unwrap();
+    std::fs::write(dir.join("project.godot"), "[autoload]\nKilnSave=\"*res://addons/kiln_save/save.gd\"\n").unwrap();
     assert!(keep_generated_out_of_git(&dir));
     let text = std::fs::read_to_string(dir.join(".gitignore")).unwrap();
     assert!(
@@ -101,7 +101,7 @@ fn kiln_files_are_kept_out_of_git_once_and_missing_packages_are_named() {
     assert_eq!(text.matches(".godot/").count(), 1, "{text}");
     assert!(!keep_generated_out_of_git(&dir), "second call must change nothing");
     assert_eq!(missing_packages(&dir).len(), 1);
-    std::fs::create_dir_all(dir.join("addons/kiln_kit")).unwrap();
+    std::fs::create_dir_all(dir.join("addons/kiln_save")).unwrap();
     assert!(missing_packages(&dir).is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }

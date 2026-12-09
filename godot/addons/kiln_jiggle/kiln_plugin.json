@@ -1,0 +1,8 @@
+{
+  "id": "jiggle",
+  "name": "Secondary motion",
+  "description": "Hair, tails, ears and soft parts that lag, bounce and settle: a wobble node for sprites and meshes, and one call to set up Godot's spring bones on a skeleton. Presets for hair, tail, ear, chest, skirt, cloth and jelly.",
+  "version": "1",
+  "requires": [],
+  "autoload": {}
+}

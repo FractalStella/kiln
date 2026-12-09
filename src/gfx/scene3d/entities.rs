@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum FK {
@@ -497,33 +498,169 @@ pub fn records(scene: &BuildScene, node_path: &dyn Fn(ObjId) -> Option<String>, 
     }
     out
 }
-pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Option<String>, String, Vec<(String, Vec<u8>)>) {
-    if !scene.objects.iter().any(|o| class_of(o).is_some()) {
-        return (None, String::new(), vec![]);
+const PACKAGE_RES: &str = "res://addons/kiln_entities";
+
+/// The entities package's files (godot/addons/kiln_entities), each at `prefix` +
+/// `addons/kiln_entities/<file>` (prefix "" is the game root).
+pub fn package_files(prefix: &str) -> Vec<(String, Vec<u8>)> {
+    crate::project::packages::package("entities").map_or_else(Vec::new, |p| p.game_files(prefix))
+}
+
+pub fn has_entities(scene: &BuildScene) -> bool {
+    scene.objects.iter().any(|o| class_of(o).is_some())
+}
+
+/// Godot node type and script file for an entity class.
+fn node_of(cls: &str) -> (&'static str, &'static str) {
+    match cls {
+        "Trigger" => ("Area3D", "kiln_trigger.gd"),
+        "KillZone" => ("Area3D", "kiln_kill_zone.gd"),
+        "Teleport" => ("Area3D", "kiln_teleport.gd"),
+        "Ladder" => ("Area3D", "kiln_ladder.gd"),
+        "Checkpoint" => ("Area3D", "kiln_checkpoint.gd"),
+        "Pickup" => ("Area3D", "kiln_pickup.gd"),
+        "Door" => ("Node3D", "kiln_door.gd"),
+        "Platform" => ("Node3D", "kiln_platform.gd"),
+        "Button" => ("Node3D", "kiln_button.gd"),
+        "Sound" => ("AudioStreamPlayer3D", "kiln_sound.gd"),
+        "Relay" => ("Node3D", "kiln_relay.gd"),
+        "EnemySpawn" => ("Marker3D", "kiln_enemy_spawn.gd"),
+        _ => ("Marker3D", "kiln_teleport_target.gd"),
+    }
+}
+
+/// Which property each Kiln field becomes on the node (None: not written).
+fn prop_of(cls: &str, key: &str) -> Option<&'static str> {
+    Some(match (cls, key) {
+        ("Teleport", "target") => "target",
+        (_, "target") => "targets",
+        ("Button", "range") => "reach",
+        ("Sound", "range") => "max_distance",
+        ("Sound", "volume") => "volume_db",
+        ("Sound", "loop") => "loops",
+        ("Sound", "autoplay") => "plays_at_start",
+        ("Sound", "sound") => "stream",
+        ("Platform", "start") => "starts_moving",
+        (_, "event") => "event",
+        (_, "once") => "once",
+        (_, "delay") => "delay",
+        (_, "speed") => "speed",
+        (_, "move") => "move",
+        (_, "wait") => "wait",
+        (_, "auto") => "auto",
+        (_, "item") => "item",
+        (_, "amount") => "amount",
+        (_, "respawn") => "respawn",
+        (_, "radius") => "radius",
+        (_, "enemy") => "enemy",
+        (_, "count") => "count",
+        _ => return None,
+    })
+}
+
+fn godot_value(v: &Value) -> String {
+    match v {
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => {
+            let f = n.as_f64().unwrap_or(0.0);
+            if f.fract() == 0.0 { format!("{f:.1}") } else { f.to_string() }
+        }
+        Value::Array(a) if a.len() == 3 => {
+            format!("Vector3({}, {}, {})", a[0].as_f64().unwrap_or(0.0), a[1].as_f64().unwrap_or(0.0), a[2].as_f64().unwrap_or(0.0))
+        }
+        Value::String(t) => format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\"")),
+        _ => "null".into(),
+    }
+}
+
+/// The level's entities as Kiln entities nodes under one `KilnEntities` hub: (ext_resource lines,
+/// node text, extra files such as sounds). Their scripts come from the package at
+/// res://addons/kiln_entities, which the caller installs (`package_files`).
+pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Vec<String>, String, Vec<(String, Vec<u8>)>) {
+    if !has_entities(scene) {
+        return (vec![], String::new(), vec![]);
     }
     let paths = glb::godot_paths(scene);
     let mut files = vec![];
-    let recs = records(scene, &|id| paths.get(&id).map(|p| format!("../Level/{p}")), &mut files);
-    let recs: Vec<Value> = recs
-        .into_iter()
-        .map(|mut r| {
-            if let Some(s) = r["p"]["sound"].as_str().filter(|s| !s.is_empty()).map(|s| format!("{res}/{s}")) {
-                r["p"]["sound"] = json!(s);
+    let recs = records(scene, &|id| paths.get(&id).map(|p| format!("../../Level/{p}")), &mut files);
+    let mut ext: Vec<String> = vec![];
+    let script = |file: &str, ext: &mut Vec<String>| -> String {
+        let id = format!("{ext_id}_{}", file.trim_end_matches(".gd"));
+        let line = format!("[ext_resource type=\"Script\" path=\"{PACKAGE_RES}/{file}\" id=\"{id}\"]");
+        if !ext.contains(&line) {
+            ext.push(line);
+        }
+        id
+    };
+    let hub = script("kiln_entities.gd", &mut ext);
+    let mut nodes = format!("\n[node name=\"KilnEntities\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"{hub}\")\n");
+    // Godot needs unique names among siblings; targets refer to these names.
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut names: HashMap<String, String> = HashMap::new();
+    for r in &recs {
+        let want = glb::godot_name(r["name"].as_str().unwrap_or("Entity")).to_string();
+        let mut n = if want.is_empty() { "Entity".to_string() } else { want };
+        let base = n.clone();
+        let mut k = 2;
+        while !taken.insert(n.clone()) {
+            n = format!("{base}{k}");
+            k += 1;
+        }
+        names.insert(r["name"].as_str().unwrap_or_default().to_string(), n);
+    }
+    for (k, r) in recs.iter().enumerate() {
+        let cls = r["cls"].as_str().unwrap_or_default();
+        let (ty, file) = node_of(cls);
+        let sid = script(file, &mut ext);
+        let name = &names[r["name"].as_str().unwrap_or_default()];
+        nodes += &format!("\n[node name=\"{name}\" type=\"{ty}\" parent=\"KilnEntities\"]\n");
+        if let Some(m) = r["xf"].as_array().filter(|m| m.len() == 12) {
+            let v: Vec<String> = m.iter().map(|x| x.as_f64().unwrap_or(0.0).to_string()).collect();
+            nodes += &format!("transform = Transform3D({})\n", v.join(", "));
+        }
+        nodes += &format!("script = ExtResource(\"{sid}\")\n");
+        if let Some(size) = r.get("size").filter(|s| s.is_array()) {
+            nodes += &format!("size = {}\n", godot_value(size));
+        }
+        if let Some(model) = r["node"].as_str().filter(|m| !m.is_empty()) {
+            nodes += &format!("model = NodePath(\"{model}\")\n");
+        }
+        let targets: Vec<String> = r["targets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str())
+            .filter_map(|t| names.get(t))
+            .map(|t| format!("../{t}"))
+            .collect();
+        if !targets.is_empty() {
+            if cls == "Teleport" {
+                nodes += &format!("target = NodePath(\"{}\")\n", targets[0]);
+            } else {
+                let list: Vec<String> = targets.iter().map(|t| format!("NodePath(\"{t}\")")).collect();
+                nodes += &format!("targets = Array[NodePath]([{}])\n", list.join(", "));
             }
-            r
-        })
-        .collect();
-    let data = serde_json::to_string(&recs).unwrap_or_else(|_| "[]".into()).replace('\\', "\\\\").replace('"', "\\\"");
-    files.push(("kiln_entities.gd".into(), ENTITIES_GD.as_bytes().to_vec()));
-    (
-        Some(format!("[ext_resource type=\"Script\" path=\"{res}/kiln_entities.gd\" id=\"{ext_id}\"]")),
-        format!("\n[node name=\"KilnEntities\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"{ext_id}\")\ndata = \"{data}\"\n"),
-        files,
-    )
+        }
+        for (key, v) in r["p"].as_object().into_iter().flatten() {
+            let Some(prop) = prop_of(cls, key) else { continue };
+            if prop == "stream" {
+                if let Some(path) = v.as_str().filter(|p| !p.is_empty()) {
+                    let id = format!("{ext_id}_snd{k}");
+                    ext.push(format!("[ext_resource type=\"AudioStream\" path=\"{res}/{path}\" id=\"{id}\"]"));
+                    nodes += &format!("stream = ExtResource(\"{id}\")\n");
+                }
+            } else if prop == "count" {
+                nodes += &format!("count = {}\n", v.as_f64().unwrap_or(1.0).round() as i64);
+            } else {
+                nodes += &format!("{prop} = {}\n", godot_value(v));
+            }
+        }
+    }
+    (ext, nodes, files)
 }
 
-pub const ENTITIES_GD: &str = include_str!("../../../godot/export/kiln_entities.gd");
-
+/// The single-script version written next to levels exported before the package existed;
+/// kept so the old export test still compares against it. Not written by new exports.
 impl BuildTab {
     pub(super) fn level_drop(&mut self, scene: &mut BuildScene, cx: &mut TabCtx, key: &str, pl: &ops::Place) -> bool {
         if let Some(c) = key.strip_prefix("ent:").filter(|c| class(c).is_some()) {

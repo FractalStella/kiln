@@ -233,7 +233,7 @@ pub(super) fn detect(project: &Path) -> Option<(usize, f32)> {
     best.filter(|b| b.1 >= 0.85)
 }
 
-/// Scene look switches the Graphics plugin sets on every WorldEnvironment (not project settings):
+/// Scene look switches KilnQuality (Kiln's engine) sets on every WorldEnvironment (not project settings):
 /// Low, Medium, High, Ultra, Mobile, Web, Pixel art.
 pub(super) const ENV_ROWS: &[(&str, &str, [bool; 7])] = &[
     ("kiln/env/ssao", "Ambient occlusion", [false, true, true, true, false, false, false]),
@@ -276,38 +276,41 @@ pub(super) fn apply(project: &Path, preset: usize) -> anyhow::Result<usize> {
         }
     }
     crate::util::files::save_file(&f, text)?;
-    write_json(project)?;
+    write_presets(project)?;
     Ok(n)
 }
 
-/// kiln/graphics.json: every preset's settings, read by the Graphics plugin so players can pick a quality in the game.
-pub(super) fn write_json(project: &Path) -> anyhow::Result<()> {
-    let mut presets = serde_json::Map::new();
+/// kiln/graphics.tres: every preset's settings as a KilnGraphicsPresets resource, read by Kiln's engine
+/// (KilnQuality, godot/patches/module) so players can pick a quality in the game.
+pub(super) fn write_presets(project: &Path) -> anyhow::Result<()> {
+    use crate::project::tres::text;
+    let mut presets = vec![];
     for (i, (name, ..)) in PRESETS.iter().enumerate() {
-        let mut m = serde_json::Map::new();
+        let mut pairs = vec![];
         for (full, _, _, values) in ROWS {
             if !values[i].is_empty() {
-                m.insert(full.to_string(), serde_json::Value::String(values[i].trim_matches('"').to_string()));
+                pairs.push(format!("{}: {}", text(full), text(values[i].trim_matches('"'))));
             }
         }
         for (key, _, on) in ENV_ROWS {
-            m.insert(key.to_string(), serde_json::Value::String(on[i].to_string()));
+            pairs.push(format!("{}: {}", text(key), text(&on[i].to_string())));
         }
-        presets.insert(name.to_string(), serde_json::Value::Object(m));
+        presets.push(format!("{}: {{{}}}", text(name), pairs.join(", ")));
     }
+    let order: Vec<String> = PRESETS.iter().map(|p| text(p.0)).collect();
+    let body = format!(
+        "[gd_resource type=\"KilnGraphicsPresets\" format=3]\n\n[resource]\npresets = {{{}}}\norder = PackedStringArray({})\n",
+        presets.join(", "),
+        order.join(", ")
+    );
     let _ = std::fs::create_dir_all(project.join("kiln"));
-    crate::util::files::save_file(
-        project.join("kiln").join("graphics.json"),
-        serde_json::to_string_pretty(&serde_json::json!({"presets": presets})).unwrap_or_default() + "\n",
-    )
-    .map_err(anyhow::Error::from)
+    crate::util::files::save_file(project.join("kiln").join("graphics.tres"), body).map_err(anyhow::Error::from)
 }
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct GfxUi {
     pub pick: Option<usize>,
     pub msg: String,
-    pub plugin: bool,
     pub inited: bool,
 }
 
@@ -325,7 +328,6 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
     use crate::forge_ui::{self as f, Brick, Tone};
     if !st.inited {
         st.inited = true;
-        st.plugin = true;
     }
     let cur = read_current(proj);
     let detected = detect(proj);
@@ -429,11 +431,10 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         {
             f::callout(ui, Tone::Teal, "The renderer changes on the next start of the engine: use Shut down, then Start.");
         }
-        f::toggle(
+        f::callout(
             ui,
-            &mut st.plugin,
-            "Let players choose a quality in the game",
-            "Adds the Graphics plugin with every preset, so the game can offer Low, Medium, High or Ultra in its own settings screen and remember the choice.",
+            Tone::Teal,
+            "Players can pick a preset in the game: Kiln's engine reads kiln/graphics.tres (KilnQuality.apply(\"High\") from your settings screen) and remembers the choice.",
         );
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -457,14 +458,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
         ui.horizontal(|ui| {
             if theme::primary_button(ui, "", &format!("Apply {}", PRESETS[p].0), "Writes these settings into project.godot").clicked() {
                 st.msg = match apply(proj, p) {
-                    Ok(n) => {
-                        if st.plugin {
-                            let mut sel = std::collections::HashSet::new();
-                            sel.insert("graphics");
-                            let _ = super::hub::install_kits(proj, &sel);
-                        }
-                        format!("{n} setting(s) written to project.godot.")
-                    }
+                    Ok(n) => format!("{n} setting(s) written to project.godot."),
                     Err(e) => format!("{e:#}"),
                 };
             }

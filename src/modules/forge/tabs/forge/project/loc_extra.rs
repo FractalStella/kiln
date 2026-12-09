@@ -51,7 +51,7 @@ pub(super) fn po_plurals(lang: &str, pairs: &[(String, String)], table: &BTreeMa
     let mut out = String::new();
     for (one, many) in pairs {
         let key = super::studio::text_key(one);
-        out.push_str(&format!("msgctxt \"{key}#plural\"\nmsgid \"{}\"\nmsgid_plural \"{}\"\n", escape(one), escape(many)));
+        out.push_str(&format!("msgid \"{}\"\nmsgid_plural \"{}\"\n", escape(one), escape(many)));
         for (i, cat) in cats.iter().enumerate() {
             let value = if template { "" } else { table.get(&format!("{key}#{cat}")).map(String::as_str).unwrap_or("") };
             out.push_str(&format!("msgstr[{i}] \"{}\"\n", escape(value)));
@@ -74,11 +74,14 @@ fn unquote(line: &str) -> String {
 pub(super) fn import_po_plurals(lang: &str, text: &str, table: &mut BTreeMap<String, String>) -> usize {
     let (cats, _) = plural_categories(lang);
     let mut key: Option<String> = None;
+    let mut singular = String::new();
     let mut set = 0;
     for line in text.lines() {
         let l = line.trim();
-        if let Some(rest) = l.strip_prefix("msgctxt ") {
-            key = unquote(rest).strip_suffix("#plural").map(String::from);
+        if let Some(rest) = l.strip_prefix("msgid ") {
+            singular = unquote(rest);
+        } else if l.starts_with("msgid_plural ") {
+            key = Some(super::studio::text_key(&singular));
         } else if let (Some(k), Some(rest)) = (&key, l.strip_prefix("msgstr[")) {
             let Some((index, value)) = rest.split_once(']') else { continue };
             let Ok(i) = index.parse::<usize>() else { continue };
@@ -158,8 +161,7 @@ pub(super) fn box_capacity(project: &Path) -> usize {
     let read =
         |k: &str, d: f64| godot.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|v| v.trim().parse::<f64>().ok())).unwrap_or(d);
     let (vw, vh) = (read("window/size/viewport_width=", 1152.0), read("window/size/viewport_height=", 648.0));
-    let skins: Value =
-        std::fs::read_to_string(project.join("kiln/ui_skins.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let skins: Value = super::narration_looks::read(project);
     let active = skins["active"].as_str().unwrap_or("");
     let look = &skins["skins"][active];
     let num = |k: &str, d: f64| look[k].as_f64().unwrap_or(d);

@@ -3075,7 +3075,13 @@ impl Tab for BuildTab {
         let res = crate::auto_export::res_dir(&project, &game, kind);
         let (copy, textures) =
             (scene.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id, ..Default::default() });
-        vec![crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res))]
+        let mut files = vec![];
+        if super::entities::has_entities(scene) {
+            // The package the level's entity nodes use, at the game's root (kind "").
+            files.extend(super::entities::package_files("").into_iter().map(|(n, b)| crate::auto_export::ForgeFile::new("", n, b)));
+        }
+        files.push(crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res)));
+        files
     }
     fn id(&self) -> &'static str {
         match self.kind {

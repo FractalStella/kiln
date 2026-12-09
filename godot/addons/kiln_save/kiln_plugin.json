@@ -1,0 +1,10 @@
+{
+  "id": "save",
+  "name": "Saves and settings",
+  "description": "Save slots with thumbnails, autosave, version migrations, settings, the game's shared state (switches, variables, flags), and a register() hook so packages save their own state with each slot.",
+  "version": "1",
+  "requires": [],
+  "autoload": {
+    "KilnSave": "save.gd"
+  }
+}
