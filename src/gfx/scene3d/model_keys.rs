@@ -1,6 +1,6 @@
 use super::*;
 use anyhow::Context as _;
-use egui::{Align2, Color32, Pos2, pos2, vec2};
+use egui::{Align2, Pos2, pos2, vec2};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Elem {
@@ -2437,13 +2437,13 @@ impl BuildTab {
         }
         self.mk.circle = Some(radius);
         let Some(at) = at.filter(|p| rect.contains(*p)) else { return };
-        painter.circle_stroke(at, radius, egui::Stroke::new(1.5, Color32::WHITE));
+        painter.circle_stroke(at, radius, egui::Stroke::new(1.5, crate::theme::TEXT));
         painter.text(
             rect.center_top() + vec2(0.0, 32.0),
             Align2::CENTER_TOP,
             "Circle select: drag to select, middle drag removes, wheel resizes, right-click or Esc ends",
-            egui::FontId::proportional(13.0),
-            Color32::from_rgb(255, 200, 120),
+            egui::FontId::proportional(crate::theme::text::BODY),
+            crate::theme::DECORATION,
         );
         ctx.request_repaint();
         if !down {
@@ -2518,12 +2518,12 @@ impl BuildTab {
             let (a, b) = (k as f32 * std::f32::consts::FRAC_PI_4, (k as f32 + 1.0) * std::f32::consts::FRAC_PI_4);
             painter.line_segment(
                 [c + vec2(a.cos(), a.sin()) * 8.0, c + vec2(b.cos(), b.sin()) * 8.0],
-                egui::Stroke::new(1.5, if k % 2 == 0 { Color32::from_rgb(235, 70, 60) } else { Color32::WHITE }),
+                egui::Stroke::new(1.5, if k % 2 == 0 { crate::theme::DANGER } else { crate::theme::TEXT }),
             );
         }
         for d in [vec2(1.0, 0.0), vec2(0.0, 1.0)] {
-            painter.line_segment([c - d * 13.0, c - d * 5.0], egui::Stroke::new(1.0, Color32::from_gray(210)));
-            painter.line_segment([c + d * 5.0, c + d * 13.0], egui::Stroke::new(1.0, Color32::from_gray(210)));
+            painter.line_segment([c - d * 13.0, c - d * 5.0], egui::Stroke::new(1.0, crate::theme::TEXT_SECONDARY));
+            painter.line_segment([c + d * 5.0, c + d * 13.0], egui::Stroke::new(1.0, crate::theme::TEXT_SECONDARY));
         }
     }
 
@@ -2642,9 +2642,9 @@ impl BuildTab {
                                             .add_sized(
                                                 [22.0, 22.0],
                                                 egui::Button::new(egui::RichText::new(if on { "★" } else { "☆" }).color(if on {
-                                                    crate::theme::EMBER_HI
+                                                    crate::theme::ACCENT
                                                 } else {
-                                                    crate::theme::BONE3
+                                                    crate::theme::TEXT_MUTED
                                                 }))
                                                 .frame_when_inactive(false),
                                             )

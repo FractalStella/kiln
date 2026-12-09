@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, RichText};
+use eframe::egui::RichText;
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -49,8 +49,8 @@ impl Engine {
                     RichText::new(
                         "This GridMap has no tiles yet. Give it a MeshLibrary (File > Export as MeshLibrary makes one from a scene).",
                     )
-                    .size(12.0)
-                    .color(super::theme::BONE3),
+                    .size(crate::theme::text::BODY)
+                    .color(super::theme::TEXT_MUTED),
                 );
             } else {
                 ui.checkbox(&mut state.on, "Paint with the mouse in the 3D view");
@@ -81,8 +81,8 @@ impl Engine {
                 let cells: i64 = state.info["used"].as_i64().unwrap_or(0);
                 ui.label(
                     RichText::new(format!("{cells} cell{} filled", if cells == 1 { "" } else { "s" }))
-                        .size(11.0)
-                        .color(Color32::from_gray(150)),
+                        .size(crate::theme::text::SMALL)
+                        .color(crate::theme::TEXT_MUTED),
                 );
             }
         });

@@ -20,10 +20,10 @@ pub struct View {
 
 pub fn socket_colour(t: Ty) -> Color32 {
     match t {
-        Ty::Number => Color32::from_rgb(160, 160, 170),
-        Ty::Vector => Color32::from_rgb(120, 120, 230),
-        Ty::Colour => Color32::from_rgb(230, 200, 70),
-        Ty::Shape => Color32::from_rgb(60, 200, 150),
+        Ty::Number => crate::theme::TEXT_MUTED,
+        Ty::Vector => crate::theme::GROUP_7,
+        Ty::Colour => crate::theme::WARNING,
+        Ty::Shape => crate::theme::INFO,
     }
 }
 
@@ -75,7 +75,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
     let size = ui.available_size().max(vec2(320.0, 220.0));
     let (area, back) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let painter = ui.painter_at(area);
-    painter.rect_filled(area, 4.0, crate::theme::INK0);
+    painter.rect_filled(area, 4.0, crate::theme::BACKGROUND);
     if !view.framed && !graph.nodes.is_empty() {
         view.framed = true;
         let lo = graph.nodes.iter().fold([f32::MAX; 2], |a, n| [a[0].min(n.at[0]), a[1].min(n.at[1])]);
@@ -91,12 +91,12 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
     let step = 32.0;
     let mut x = area.left() + view.pan.x.rem_euclid(step);
     while x < area.right() {
-        painter.line_segment([pos2(x, area.top()), pos2(x, area.bottom())], Stroke::new(1.0, Color32::from_white_alpha(8)));
+        painter.line_segment([pos2(x, area.top()), pos2(x, area.bottom())], Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 8)));
         x += step;
     }
     let mut y = area.top() + view.pan.y.rem_euclid(step);
     while y < area.bottom() {
-        painter.line_segment([pos2(area.left(), y), pos2(area.right(), y)], Stroke::new(1.0, Color32::from_white_alpha(8)));
+        painter.line_segment([pos2(area.left(), y), pos2(area.right(), y)], Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 8)));
         y += step;
     }
     let to_screen = |p: Pos2| p + origin;
@@ -139,19 +139,25 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         if !area.intersects(frame) {
             continue;
         }
-        painter.rect_filled(frame, 6.0, crate::theme::INK2);
+        painter.rect_filled(frame, 6.0, crate::theme::SURFACE);
         let head = Rect::from_min_size(at, vec2(WIDTH, HEAD));
-        painter.rect_filled(head, 6.0, crate::theme::LINE);
+        painter.rect_filled(head, 6.0, crate::theme::BORDER);
         painter.rect_stroke(
             frame,
             6.0,
             Stroke::new(
                 if view.picked == Some(id) || view.picks.set.contains(&id) { 2.0 } else { 1.0 },
-                if view.picked == Some(id) || view.picks.set.contains(&id) { crate::theme::EMBER_HI } else { crate::theme::LINE },
+                if view.picked == Some(id) || view.picks.set.contains(&id) { crate::theme::ACCENT } else { crate::theme::BORDER },
             ),
             StrokeKind::Outside,
         );
-        painter.text(head.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, def.title, FontId::proportional(12.0), crate::theme::BONE);
+        painter.text(
+            head.left_center() + vec2(8.0, 0.0),
+            Align2::LEFT_CENTER,
+            def.title,
+            FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT,
+        );
         let grip = ui.interact(head.intersect(area), ui.scope_id().with(("node_head", id)), Sense::click_and_drag()).on_hover_text(def.tip);
         if grip.clicked() || grip.drag_started() {
             view.picked = Some(id);
@@ -172,7 +178,13 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         }
         for (k, (name, ty)) in def.outputs.iter().enumerate() {
             let socket = socket_out(graph, origin, id, k);
-            painter.text(socket - vec2(10.0, 0.0), Align2::RIGHT_CENTER, *name, FontId::proportional(11.0), crate::theme::BONE2);
+            painter.text(
+                socket - vec2(10.0, 0.0),
+                Align2::RIGHT_CENTER,
+                *name,
+                FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_SECONDARY,
+            );
             painter.circle_filled(socket, 5.0, socket_colour(*ty));
             let hit = ui.interact(
                 Rect::from_center_size(socket, vec2(16.0, 16.0)).intersect(area),
@@ -210,7 +222,13 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             let mut value = graph.value(&node, book, i);
             let before = value;
             if wired || matches!(port.edit, Edit::Wire) {
-                painter.text(row.left_center(), Align2::LEFT_CENTER, port.name, FontId::proportional(11.0), crate::theme::BONE2);
+                painter.text(
+                    row.left_center(),
+                    Align2::LEFT_CENTER,
+                    port.name,
+                    FontId::proportional(crate::theme::text::SMALL),
+                    crate::theme::TEXT_SECONDARY,
+                );
                 continue;
             }
             let name = Rect::from_min_size(row.min, vec2(84.0, ROW));
@@ -219,8 +237,8 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
                 name.left_center(),
                 Align2::LEFT_CENTER,
                 port.name,
-                FontId::proportional(11.0),
-                crate::theme::BONE2,
+                FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_SECONDARY,
             );
             ui.push_id(("node_value", id, i), |ui| match port.edit {
                 Edit::Slide { min, max, speed } => {
@@ -325,7 +343,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
     }
     if let Some((from, out)) = view.pulling {
         if let Some(p) = pointer {
-            curve(&painter, socket_out(graph, origin, from, out), p, Stroke::new(2.0, crate::theme::EMBER_HI));
+            curve(&painter, socket_out(graph, origin, from, out), p, Stroke::new(2.0, crate::theme::ACCENT));
         }
         if released {
             if let Some((to, input)) = drop_on {
@@ -398,7 +416,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
                                 group = d.group;
                                 crate::theme::section(ui, group);
                             }
-                            let colour = d.outputs.first().map_or(crate::theme::BONE3, |o| socket_colour(o.1));
+                            let colour = d.outputs.first().map_or(crate::theme::TEXT_MUTED, |o| socket_colour(o.1));
                             if nodekit::add_item(ui, d.title, d.tip, colour).clicked() {
                                 add = Some(d.key);
                             }
@@ -430,8 +448,8 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         area.left_bottom() + vec2(8.0, -6.0),
         Align2::LEFT_BOTTOM,
         "Right click or Shift A adds a node · drag from a socket to wire · Delete removes · Shift+drag selects several · Ctrl+G groups · double-click a line to bend it",
-        FontId::proportional(11.0),
-        crate::theme::BONE3,
+        FontId::proportional(crate::theme::text::SMALL),
+        crate::theme::TEXT_MUTED,
     );
     changed
 }

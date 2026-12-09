@@ -342,7 +342,7 @@ impl Rig2d {
         for (list, pin) in [(pinned, true), (skinned, false)] {
             for (id, name) in list {
                 ui.horizontal(|ui| {
-                    chrome::inline_glyph(ui, if pin { "anchor" } else { "bone" }, theme::BONE2);
+                    chrome::inline_glyph(ui, if pin { "anchor" } else { "bone" }, theme::TEXT_SECONDARY);
                     if ui
                         .link(&name)
                         .on_hover_text(if pin { "Pinned (rigid). Click to select" } else { "Skinned (bends). Click to select" })
@@ -364,7 +364,7 @@ impl Rig2d {
             return;
         }
         let list: Vec<(u32, String)> = doc.bones.iter().map(|b| (b.id, b.name.clone())).collect();
-        ui.label(egui::RichText::new("Rig the selection").strong().small().color(theme::BONE2));
+        ui.label(egui::RichText::new("Rig the selection").strong().small().color(theme::TEXT_SECONDARY));
         let t: Option<u32> = if let Some(b) = bones.first() {
             ui.label(format!("Bone: {}  (the selected bone)", self.bone_name(*b)));
             Some(*b)

@@ -351,16 +351,16 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
     crate::forge_ui::slab(ui, "Release signing", "The key the stores use to know updates come from you", "lock", |ui| {
         match &current {
             Some((path, user)) if Path::new(path).is_file() => {
-                ui.label(RichText::new(format!("Signed with {path} ({user})")).size(12.0).color(theme::MOSS));
+                ui.label(RichText::new(format!("Signed with {path} ({user})")).size(crate::theme::text::BODY).color(theme::SUCCESS));
             }
             Some((path, _)) => {
-                ui.label(RichText::new(format!("The key file is missing: {path}")).size(12.0).color(theme::DANGER));
+                ui.label(RichText::new(format!("The key file is missing: {path}")).size(crate::theme::text::BODY).color(theme::DANGER));
             }
             None => {
                 ui.label(
                     RichText::new("No release key yet. Builds are signed with a test key that stores refuse.")
-                        .size(12.0)
-                        .color(theme::BONE3),
+                        .size(crate::theme::text::BODY)
+                        .color(theme::TEXT_MUTED),
                 );
             }
         }
@@ -454,7 +454,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 super::lean::ui(ui, &rep);
             }
             None => {
-                ui.label(RichText::new("Counting what goes into the export…").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("Counting what goes into the export…").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             }
         }
         ui.add_space(6.0);
@@ -508,7 +508,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
             ed.loaded = false;
         }
         if !ed.msg.is_empty() {
-            ui.label(RichText::new(&ed.msg).size(12.0).color(theme::BONE3));
+            ui.label(RichText::new(&ed.msg).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
         }
     });
     if ed.list.is_empty() {
@@ -554,7 +554,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 }
             });
             crate::forge_ui::field(ui, "Platform", "The system this preset exports for.", |ui| {
-                ui.label(RichText::new(&p.platform).color(theme::BONE));
+                ui.label(RichText::new(&p.platform).color(theme::TEXT));
             });
             crate::forge_ui::field(
                 ui,
@@ -564,7 +564,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                     ui.label(RichText::new(if ready { "installed" } else { "missing" }).color(if ready {
                         crate::theme::SUCCESS
                     } else {
-                        crate::theme::WARN
+                        crate::theme::WARNING
                     }));
                 },
             );
@@ -586,13 +586,15 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                         .unwrap_or_default();
                     let kiln: bool = icon.is_empty() || icon.contains("kiln_icon");
                     ui.label(RichText::new(if icon.is_empty() { "none set".to_string() } else { icon }).color(if kiln {
-                        crate::theme::WARN
+                        crate::theme::WARNING
                     } else {
-                        theme::BONE
+                        theme::TEXT
                     }));
                     if kiln {
                         ui.label(
-                            RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.").size(12.0).color(theme::BONE3),
+                            RichText::new("This is Kiln's logo. Pick your game's own icon before you ship.")
+                                .size(crate::theme::text::BODY)
+                                .color(theme::TEXT_MUTED),
                         );
                     }
                 },

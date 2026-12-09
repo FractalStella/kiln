@@ -62,7 +62,7 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
         for (name, joints) in MARKERS {
             let first = joints[0];
             ui.horizontal(|ui| {
-                ui.add_sized([70.0, 20.0], egui::Label::new(egui::RichText::new(name).color(theme::BONE2)));
+                ui.add_sized([70.0, 20.0], egui::Label::new(egui::RichText::new(name).color(theme::TEXT_SECONDARY)));
                 let mut moved = at[first];
                 let mut changed = false;
                 for (axis, prefix) in ["out ", "up ", "front "].into_iter().enumerate() {
@@ -86,7 +86,7 @@ pub(super) fn marker_ui(ui: &mut egui::Ui, key: u64) {
         }
         let pending = ui.data(|d| d.get_temp::<f64>(when));
         if pending.is_some() {
-            ui.label(egui::RichText::new("The skeleton follows the markers…").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("The skeleton follows the markers…").small().color(theme::TEXT_MUTED));
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
         }
         if pending.is_some_and(|t| now - t >= 0.4 && !ui.ctx().dragged_id().is_some()) {

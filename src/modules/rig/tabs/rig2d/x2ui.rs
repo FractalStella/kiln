@@ -675,7 +675,7 @@ impl Rig2d {
                         ui.label(egui::RichText::new(&cur).color(if an.is_some() || ab.is_some() {
                             accent()
                         } else {
-                            Color32::from_gray(150)
+                            crate::theme::TEXT_MUTED
                         }));
                         if let (None, Some(i)) = (ab, an) {
                             if crate::theme::small(ui, "select").on_hover_text("Select the layer the hole is on").clicked() {
@@ -1143,8 +1143,8 @@ impl Rig2d {
     }
     pub(super) fn x2_overlay(&self, painter: &egui::Painter, origin: Pos2) {
         let s = |q: V2| self.w2s(origin, q);
-        let col = Color32::from_rgb(120, 230, 160);
-        let pc = Color32::from_rgb(255, 120, 200);
+        let col = crate::theme::GROUP_4;
+        let pc = crate::theme::GROUP_8;
         for b in self.bends_here() {
             if b.attract {
                 let Some(lv) = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)) else { continue };
@@ -1153,23 +1153,23 @@ impl Rig2d {
                 let rot = u[1].atan2(u[0]).to_degrees();
                 let poly = super::masks::ellipse_poly(lv.c, p.rx, p.ry, rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), Color32::from_rgba_unmultiplied(20, 6, 16, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let into = s([lv.c[0] + lv.n[0] * p.rx.max(18.0), lv.c[1] + lv.n[1] * p.rx.max(18.0)]);
                 painter.arrow(s(lv.c), into - s(lv.c), Stroke::new(1.5, pc));
                 for q in [lv.c, [lv.c[0] + u[0] * p.rx, lv.c[1] + u[1] * p.rx]] {
                     painter.circle_filled(s(q), 5.5, pc);
-                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, Color32::BLACK));
+                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, crate::theme::BACKGROUND));
                 }
                 let (t0, t1) = (s(lv.tip), s(lv.c));
                 let a = (60.0 + 195.0 * lv.w) as u8;
                 painter.extend(egui::Shape::dashed_line(
                     &[t0, t1],
-                    Stroke::new(1.0 + lv.w * 1.5, Color32::from_rgba_unmultiplied(255, 214, 120, a)),
+                    Stroke::new(1.0 + lv.w * 1.5, crate::theme::a(crate::theme::DECORATION, a)),
                     6.0,
                     4.0,
                 ));
-                painter.circle_stroke(t0, 6.0, Stroke::new(1.5, Color32::from_rgb(255, 214, 120)));
+                painter.circle_stroke(t0, 6.0, Stroke::new(1.5, crate::theme::DECORATION));
                 let label = if lv.w <= 0.0 {
                     "out of reach".to_string()
                 } else if Bend::depth(&lv) > 0.0 {
@@ -1181,7 +1181,7 @@ impl Rig2d {
                     t1 + vec2(p.rx * self.view.zoom + 8.0, -8.0),
                     egui::Align2::LEFT_BOTTOM,
                     label,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     pc,
                 );
                 let (link, nm) = match (p.anchor_bone, p.anchor) {
@@ -1204,7 +1204,7 @@ impl Rig2d {
                         t1 + vec2(p.rx * self.view.zoom + 8.0, 6.0),
                         egui::Align2::LEFT_TOP,
                         nm,
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         pc.gamma_multiply(0.85),
                     );
                 }
@@ -1217,24 +1217,24 @@ impl Rig2d {
             painter.add(egui::Shape::line(pts, Stroke::new(2.0, col)));
             for q in &st.path {
                 painter.circle_filled(s(*q), 4.0, col);
-                painter.circle_stroke(s(*q), 4.0, Stroke::new(1.0, Color32::BLACK));
+                painter.circle_stroke(s(*q), 4.0, Stroke::new(1.0, crate::theme::BACKGROUND));
             }
             if let Some(p) = &b.portal {
                 let poly = super::masks::ellipse_poly(p.c, p.rx, p.ry, p.rot, 48);
                 let sp: Vec<Pos2> = poly.iter().map(|q| s(*q)).collect();
-                painter.add(egui::Shape::convex_polygon(sp.clone(), Color32::from_rgba_unmultiplied(20, 6, 16, 60), Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(sp.clone(), crate::theme::a(crate::theme::BACKGROUND, 60), Stroke::NONE));
                 painter.add(egui::Shape::closed_line(sp, Stroke::new(2.0, pc)));
                 let (sn, c) = p.rot.to_radians().sin_cos();
                 for q in [p.c, [p.c[0] + p.rx * c, p.c[1] + p.rx * sn], [p.c[0] - p.ry * sn, p.c[1] + p.ry * c]] {
                     painter.circle_filled(s(q), 5.5, pc);
-                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, Color32::BLACK));
+                    painter.circle_stroke(s(q), 5.5, Stroke::new(1.0, crate::theme::BACKGROUND));
                 }
             }
             let (tp, tg) = curve.at(st.insertion);
             let tip = s(tp);
             let dir = (s([tp[0] + tg[0], tp[1] + tg[1]]) - tip).normalized();
-            let glow = Color32::from_rgb(255, 214, 120);
-            painter.circle_filled(tip, 9.0, Color32::from_rgba_unmultiplied(255, 200, 90, 70));
+            let glow = crate::theme::DECORATION;
+            painter.circle_filled(tip, 9.0, crate::theme::a(crate::theme::DECORATION, 70));
             painter.circle_stroke(tip, 7.0, Stroke::new(2.0, glow));
             let ah = tip + dir * 22.0;
             painter.line_segment([tip + dir * 8.0, ah], Stroke::new(2.0, glow));
@@ -1244,14 +1244,18 @@ impl Rig2d {
         if let Some((id, lq)) = self.jet_here().filter(|(_, l)| !l.path.is_empty()) {
             if let Some(pw) = self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|n| n.world) {
                 let arc: Vec<Pos2> = super::liquid2::arc_points(&lq, 40).iter().map(|q| s(apply(&pw, q[0], q[1]))).collect();
-                painter.add(egui::Shape::line(arc, Stroke::new(1.5, Color32::from_rgb(90, 200, 255))));
-                for (i, name, c) in
-                    [(0, "SOURCE", Color32::from_rgb(110, 230, 120)), (lq.path.len() - 1, "Target", Color32::from_rgb(255, 100, 90))]
-                {
+                painter.add(egui::Shape::line(arc, Stroke::new(1.5, crate::theme::GROUP_6)));
+                for (i, name, c) in [(0, "SOURCE", crate::theme::SUCCESS), (lq.path.len() - 1, "Target", crate::theme::DANGER)] {
                     let q = s(apply(&pw, lq.path[i][0], lq.path[i][1]));
                     painter.circle_filled(q, 7.0, c);
-                    painter.circle_stroke(q, 7.0, Stroke::new(1.0, Color32::BLACK));
-                    painter.text(q + vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM, name, egui::FontId::proportional(11.0), c);
+                    painter.circle_stroke(q, 7.0, Stroke::new(1.0, crate::theme::BACKGROUND));
+                    painter.text(
+                        q + vec2(10.0, -10.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        name,
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        c,
+                    );
                 }
             }
         }

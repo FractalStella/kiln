@@ -1,6 +1,6 @@
 use super::Code;
 use crate::ui::theme;
-use eframe::egui::{self, Color32, Rect, RichText, TextureHandle, TextureOptions, pos2, vec2};
+use eframe::egui::{self, Rect, RichText, TextureHandle, TextureOptions, pos2, vec2};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -66,14 +66,14 @@ pub fn load(ctx: &egui::Context, path: &Path, kind: Kind) -> Shown {
 
 fn checker(painter: &egui::Painter, rect: Rect) {
     let cell = 12.0;
-    painter.rect_filled(rect, 0.0, Color32::from_gray(30));
+    painter.rect_filled(rect, 0.0, theme::SURFACE);
     let (cols, rows) = ((rect.width() / cell).ceil() as i32, (rect.height() / cell).ceil() as i32);
     for y in 0..rows {
         for x in 0..cols {
             if (x + y) % 2 == 0 {
                 let r = Rect::from_min_size(pos2(rect.left() + x as f32 * cell, rect.top() + y as f32 * cell), vec2(cell, cell))
                     .intersect(rect);
-                painter.rect_filled(r, 0.0, Color32::from_gray(40));
+                painter.rect_filled(r, 0.0, theme::SURFACE);
             }
         }
     }
@@ -92,10 +92,10 @@ impl Code {
         let mut open_system = false;
         let mut reload = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&name).strong().color(theme::BONE));
-            ui.label(RichText::new(size_text(shown.bytes)).color(theme::BONE3));
+            ui.label(RichText::new(&name).strong().color(theme::TEXT));
+            ui.label(RichText::new(size_text(shown.bytes)).color(theme::TEXT_MUTED));
             if let Some([w, h]) = shown.size {
-                ui.label(RichText::new(format!("{w} x {h}")).color(theme::BONE3));
+                ui.label(RichText::new(format!("{w} x {h}")).color(theme::TEXT_MUTED));
             }
             if kind == Kind::Image {
                 if theme::quiet_button(ui, "Fit", "Fit the picture to the window").clicked() {
@@ -128,7 +128,7 @@ impl Code {
                 }
                 let size = vec2(w as f32 * scale, h as f32 * scale);
                 let target = Rect::from_center_size(rect.center(), size);
-                ui.painter_at(rect).image(tex.id(), target, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter_at(rect).image(tex.id(), target, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
             }
             _ => {
                 ui.add_space(24.0);
@@ -143,7 +143,7 @@ impl Code {
                         _ => "This file is not text.".to_string(),
                     }
                 };
-                ui.label(RichText::new(text).color(theme::BONE2));
+                ui.label(RichText::new(text).color(theme::TEXT_SECONDARY));
             }
         }
         if reload {

@@ -379,17 +379,17 @@ fn keys_strip(app: &mut Rig2d, ui: &mut egui::Ui, id: Id) {
             let short = n.trim_start_matches(&pre).to_string();
             ui.add_sized([62.0, 14.0], egui::Label::new(egui::RichText::new(short).small()).truncate());
             let (r, p) = ui.allocate_painter(vec2(width.max(40.0), 14.0), egui::Sense::click());
-            p.rect_filled(r.rect, 2.0, Color32::from_rgb(30, 24, 22));
+            p.rect_filled(r.rect, 2.0, crate::theme::SURFACE);
             let x = |t: f32| r.rect.min.x + t / a.length.max(0.1) * r.rect.width();
             for k in &a.params[n] {
                 let c = pos2(x(k.t), r.rect.center().y);
                 p.add(egui::Shape::convex_polygon(
                     vec![c + vec2(0.0, -5.0), c + vec2(5.0, 0.0), c + vec2(0.0, 5.0), c + vec2(-5.0, 0.0)],
-                    Color32::from_rgb(79, 209, 192),
-                    Stroke::new(1.0, Color32::BLACK),
+                    crate::theme::INFO,
+                    Stroke::new(1.0, crate::theme::BACKGROUND),
                 ));
             }
-            p.line_segment([pos2(x(app.t), r.rect.min.y), pos2(x(app.t), r.rect.max.y)], Stroke::new(1.5, Color32::from_rgb(255, 106, 26)));
+            p.line_segment([pos2(x(app.t), r.rect.min.y), pos2(x(app.t), r.rect.max.y)], Stroke::new(1.5, crate::theme::ACCENT));
             if r.clicked() {
                 if let Some(m) = r.interact_pointer_pos() {
                     let near = a.params[n].iter().min_by(|p, q| (x(p.t) - m.x).abs().total_cmp(&(x(q.t) - m.x).abs()));
@@ -600,7 +600,7 @@ pub fn glb_warning(app: &Rig2d, ui: &mut egui::Ui) -> Option<u8> {
         return None;
     }
     let mut run = None;
-    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(crate::theme::WARN));
+    ui.label(egui::RichText::new("Screen effects are exported as a live Godot shader inside the .glb (drag the .tscn saved next to it into your scene). Or bake the animation:").small().color(crate::theme::WARNING));
     ui.horizontal(|ui| {
         if crate::theme::small(ui, "Bake to sprite sheet").clicked() {
             run = Some(1);
@@ -668,10 +668,16 @@ pub fn light_overlay(app: &Rig2d, painter: &egui::Painter, origin: Pos2) {
     let dsz = vec2(d.width as f32, d.height as f32);
     for (_, l, label) in hs {
         let p = origin + vec2(l[0] * dsz.x, l[1] * dsz.y) * app.view.zoom;
-        let c = Color32::from_rgb(255, 230, 120);
+        let c = crate::theme::DECORATION;
         painter.circle_stroke(p, 12.0, Stroke::new(2.0, c));
         painter.circle_filled(p, 3.5, c);
-        painter.circle_stroke(p, 13.5, Stroke::new(1.0, Color32::BLACK));
-        painter.text(p + vec2(16.0, -14.0), egui::Align2::LEFT_BOTTOM, format!("{label} light"), egui::FontId::proportional(12.0), c);
+        painter.circle_stroke(p, 13.5, Stroke::new(1.0, crate::theme::BACKGROUND));
+        painter.text(
+            p + vec2(16.0, -14.0),
+            egui::Align2::LEFT_BOTTOM,
+            format!("{label} light"),
+            egui::FontId::proportional(crate::theme::text::BODY),
+            c,
+        );
     }
 }

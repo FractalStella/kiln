@@ -120,7 +120,7 @@ pub fn draw_wires(ui: &Ui, layout: &Layout, wires: &[Wire], to_screen: &dyn Fn(P
         let pts: Vec<Pos2> = path(w.a, bends, w.b).into_iter().map(to_screen).collect();
         painter.add(Shape::line(pts, w.stroke));
         for p in bends {
-            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::INK1, Stroke::new(2.0, w.stroke.color));
+            painter.circle(to_screen(pos2(p[0], p[1])), 4.5, crate::theme::SURFACE_SUNKEN, Stroke::new(2.0, w.stroke.color));
         }
     }
 }
@@ -144,7 +144,7 @@ pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rec
     for g in &layout.groups {
         let Some(r) = frame_rect(g, rect_of) else { continue };
         let s = Rect::from_min_max(to_screen(r.min), to_screen(r.max));
-        let tint = crate::theme::EMBER;
+        let tint = crate::theme::ACCENT;
         painter.rect_filled(s, 10.0, Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 18));
         painter.rect_stroke(
             s,
@@ -157,8 +157,8 @@ pub fn draw_frames(ui: &Ui, layout: &Layout, rect_of: &dyn Fn(u32) -> Option<Rec
             t.left_center() + vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
             &g.name,
-            FontId::proportional(13.0),
-            crate::theme::BONE,
+            FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT,
         );
     }
 }
@@ -323,8 +323,8 @@ pub fn interact(
             ui.painter().rect(
                 s,
                 2.0,
-                Color32::from_rgba_unmultiplied(255, 140, 50, 24),
-                Stroke::new(1.0, crate::theme::EMBER_HI),
+                crate::theme::a(crate::theme::ACCENT, 24),
+                Stroke::new(1.0, crate::theme::ACCENT),
                 egui::StrokeKind::Inside,
             );
             if r.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
@@ -359,13 +359,19 @@ pub fn add_item(ui: &mut Ui, title: &str, tip: &str, colour: Color32) -> egui::R
     let resp = resp.on_hover_text(tip);
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(r, 6.0, crate::theme::INK2);
+        p.rect_filled(r, 6.0, crate::theme::SURFACE);
     }
     p.rect_filled(Rect::from_min_size(r.min + vec2(6.0, 7.0), vec2(4.0, r.height() - 14.0)), 2.0, colour);
-    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(13.0), crate::theme::BONE);
+    p.text(r.min + vec2(18.0, 6.0), Align2::LEFT_TOP, title, FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
     if !tip.is_empty() {
         let first: String = tip.split(['.', '\n']).next().unwrap_or("").chars().take(48).collect();
-        p.with_clip_rect(r).text(r.min + vec2(18.0, 22.0), Align2::LEFT_TOP, first, FontId::proportional(11.0), crate::theme::BONE3);
+        p.with_clip_rect(r).text(
+            r.min + vec2(18.0, 22.0),
+            Align2::LEFT_TOP,
+            first,
+            FontId::proportional(crate::theme::text::SMALL),
+            crate::theme::TEXT_MUTED,
+        );
     }
     resp
 }

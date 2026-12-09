@@ -159,7 +159,7 @@ pub struct Rig2d {
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
 const UNDO_BUDGET: usize = 768 << 20;
 fn accent() -> Color32 {
-    Color32::from_rgb(255, 138, 42)
+    theme::ACCENT
 }
 
 impl Rig2d {
@@ -1040,7 +1040,7 @@ impl Rig2d {
 
         self.multi.tl_hover = false;
         self.multi.scene_hover = false;
-        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::INK0);
+        ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
         egui::Panel::top("top")
             .frame(if self.mode == Mode::Animate {
                 theme::bar_card().stroke(egui::Stroke::new(1.5, self.mode_col().gamma_multiply(0.75)))
@@ -1081,7 +1081,7 @@ impl Rig2d {
                 })
             });
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5)))
+            .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.canvas(ui));
         self.assets_window(ctx);
         self.confirm_dialog(ctx);
@@ -1341,7 +1341,7 @@ impl Rig2d {
         self.refresh_pose();
     }
     pub(super) fn mode_col(&self) -> egui::Color32 {
-        if self.mode == Mode::Animate { egui::Color32::from_rgb(225, 64, 52) } else { theme::EMBER_HI }
+        if self.mode == Mode::Animate { theme::DANGER } else { theme::ACCENT }
     }
     pub(super) fn playhead_locked(&mut self) -> bool {
         if self.mode == Mode::Setup {
@@ -1469,7 +1469,7 @@ impl Rig2d {
         self.multi.view_mid = vm;
         let dr = Rect::from_min_size(origin, dsz * self.view.zoom);
         if let Some(id) = self.tex_id {
-            painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(id, dr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         }
 
         let fx_took = fx_layers::light_interact(self, ui, &resp, origin)
@@ -1582,18 +1582,18 @@ impl Rig2d {
                     c.gamma_multiply(0.72)
                 };
                 let stroke = if sel {
-                    Stroke::new(2.0, Color32::WHITE)
+                    Stroke::new(2.0, theme::TEXT)
                 } else if rel {
-                    Stroke::new(1.6, Color32::WHITE.gamma_multiply(0.85))
+                    Stroke::new(1.6, theme::TEXT.gamma_multiply(0.85))
                 } else if quiet {
                     Stroke::new(1.0, c.gamma_multiply(if related.is_empty() { 0.55 } else { 0.25 }))
                 } else {
-                    Stroke::new(1.0, Color32::from_rgb(22, 17, 16))
+                    Stroke::new(1.0, theme::SURFACE_SUNKEN)
                 };
                 painter.add(egui::Shape::convex_polygon(vec![hs, m + nrm * wd, ts, m - nrm * wd], fill, stroke));
                 if sel {
-                    painter.circle_filled(hs, 5.0, Color32::WHITE);
-                    painter.circle_filled(ts, 5.0, Color32::WHITE);
+                    painter.circle_filled(hs, 5.0, theme::TEXT);
+                    painter.circle_filled(ts, 5.0, theme::TEXT);
                 } else {
                     painter.circle_filled(hs, 2.5, c);
                 }
@@ -1602,7 +1602,7 @@ impl Rig2d {
         let Some(doc) = &self.doc else { return };
         if let (Sel::Node(id), true) = (self.sel, self.sel_count() < 2) {
             if let Some((o, r, s)) = self.node_handles(origin, id) {
-                let col = if matches!(doc.nodes[id].kind, Kind::Group { .. }) { Color32::from_rgb(229, 140, 255) } else { accent() };
+                let col = if matches!(doc.nodes[id].kind, Kind::Group { .. }) { theme::GROUP_8 } else { accent() };
                 painter.line_segment([o - vec2(10.0, 0.0), o + vec2(10.0, 0.0)], Stroke::new(1.5, col));
                 painter.line_segment([o - vec2(0.0, 10.0), o + vec2(0.0, 10.0)], Stroke::new(1.5, col));
                 if self.tool == Tool::Select {
@@ -1639,9 +1639,9 @@ impl Rig2d {
         self.text_overlay(ui, &painter, origin);
         if let Some(Drag::Pivot { w, .. }) = &self.drag {
             let p = self.w2s(origin, *w);
-            painter.circle_stroke(p, 6.0, Stroke::new(2.0, theme::EMBER_HI));
-            painter.line_segment([p - vec2(12.0, 0.0), p + vec2(12.0, 0.0)], Stroke::new(1.5, theme::EMBER_HI));
-            painter.line_segment([p - vec2(0.0, 12.0), p + vec2(0.0, 12.0)], Stroke::new(1.5, theme::EMBER_HI));
+            painter.circle_stroke(p, 6.0, Stroke::new(2.0, theme::ACCENT));
+            painter.line_segment([p - vec2(12.0, 0.0), p + vec2(12.0, 0.0)], Stroke::new(1.5, theme::ACCENT));
+            painter.line_segment([p - vec2(0.0, 12.0), p + vec2(0.0, 12.0)], Stroke::new(1.5, theme::ACCENT));
         }
         if self.drag.is_none() && !resp.dragged() {
             self.action_bar(ui, origin, rect);

@@ -175,12 +175,11 @@ fn expected_error_lines(expected_output: &str) -> Vec<u32> {
         .collect()
 }
 
+// Run: KILN_GODOT_SRC=<Godot 4.7 checkout> cargo test kiln_against_the_whole_godot -- --ignored
 #[test]
 #[ignore]
 fn kiln_against_the_whole_godot_gdscript_test_suite() {
-    let root: PathBuf = std::env::var("KILN_GODOT_SRC")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("Projects/kiln-godot-src"));
+    let root: PathBuf = PathBuf::from(std::env::var("KILN_GODOT_SRC").expect("set KILN_GODOT_SRC to a Godot 4.7 checkout"));
     let _db: Db = db_from_json(CLASS_TABLE);
     let mut scripts: Vec<PathBuf> = Vec::new();
     collect_scripts(&root.join("modules/gdscript/tests/scripts"), &mut scripts);

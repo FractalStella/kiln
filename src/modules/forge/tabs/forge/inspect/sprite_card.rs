@@ -69,7 +69,7 @@ impl Engine {
             };
             let drop_on = |ui: &mut egui::Ui, response: &egui::Response, acts: &mut Vec<Act>| {
                 if response.dnd_hover_payload::<String>().is_some_and(|p| is_picture(&p)) {
-                    ui.painter().rect_stroke(response.rect, 4.0, Stroke::new(2.0, theme::EMBER_HI), StrokeKind::Inside);
+                    ui.painter().rect_stroke(response.rect, 4.0, Stroke::new(2.0, theme::ACCENT), StrokeKind::Inside);
                 }
                 if let Some(dropped) = response.dnd_release_payload::<String>()
                     && is_picture(&dropped)
@@ -79,7 +79,7 @@ impl Engine {
             };
             ui.horizontal(|ui| {
                 let (small, response) = ui.allocate_exact_size(vec2(34.0, 24.0), egui::Sense::click());
-                ui.painter().rect_filled(small, 3.0, theme::INK0);
+                ui.painter().rect_filled(small, 3.0, theme::BACKGROUND);
                 if let Some(t) = &shown {
                     let s = t.size_vec2();
                     let k = (small.width() / s.x).min(small.height() / s.y);
@@ -87,7 +87,7 @@ impl Engine {
                         t.id(),
                         Rect::from_center_size(small.center(), s * k),
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        egui::Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                 }
                 drop_on(ui, &response, acts);
@@ -126,31 +126,31 @@ impl Engine {
             let (area, response) = ui.allocate_exact_size(vec2(wide, size.y), egui::Sense::click());
             let view = Rect::from_center_size(area.center(), size);
             let painter = ui.painter_at(area);
-            painter.rect_filled(area, 4.0, theme::INK0);
+            painter.rect_filled(area, 4.0, theme::BACKGROUND);
             match &shown {
                 Some(t) => {
-                    painter.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+                    painter.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                     if cols * rows > 1 {
                         let cell = vec2(view.width() / cols as f32, view.height() / rows as f32);
                         for c in 1..cols {
                             let x = view.left() + c as f32 * cell.x;
                             painter.line_segment(
                                 [pos2(x, view.top()), pos2(x, view.bottom())],
-                                Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)),
+                                Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.7)),
                             );
                         }
                         for r in 1..rows {
                             let y = view.top() + r as f32 * cell.y;
                             painter.line_segment(
                                 [pos2(view.left(), y), pos2(view.right(), y)],
-                                Stroke::new(1.0, theme::EMBER.gamma_multiply(0.7)),
+                                Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.7)),
                             );
                         }
                         let at = frame.min(cols * rows - 1);
                         painter.rect_stroke(
                             Rect::from_min_size(view.min + vec2((at % cols) as f32 * cell.x, (at / cols) as f32 * cell.y), cell),
                             0.0,
-                            Stroke::new(2.0, theme::EMBER_HI),
+                            Stroke::new(2.0, theme::ACCENT),
                             StrokeKind::Inside,
                         );
                     }
@@ -160,8 +160,8 @@ impl Engine {
                         area.center(),
                         egui::Align2::CENTER_CENTER,
                         "This slot holds something that is not a picture file",
-                        egui::FontId::proportional(12.0),
-                        theme::BONE2,
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        theme::TEXT_SECONDARY,
                     );
                 }
             }
@@ -187,12 +187,12 @@ impl Engine {
                 }
                 if let Some(t) = &shown {
                     let s = t.size();
-                    ui.label(RichText::new(format!("{} × {} px", s[0], s[1])).size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new(format!("{} × {} px", s[0], s[1])).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 }
             });
             if let (Some(mut h), Some(mut v)) = (across, down) {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Sheet").size(12.0).color(theme::BONE2))
+                    ui.label(RichText::new("Sheet").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
                         .on_hover_text("A sprite sheet holds many frames in one picture. Say how many there are across and down");
                     if ui.add(egui::DragValue::new(&mut h).range(1..=256).speed(0.05).suffix(" across")).changed() {
                         set(acts, "hframes", h.to_string());
@@ -202,7 +202,11 @@ impl Engine {
                     }
                 });
                 if h * v > 1 {
-                    ui.label(RichText::new(format!("Showing frame {} of {}", frame + 1, h * v)).size(11.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new(format!("Showing frame {} of {}", frame + 1, h * v))
+                            .size(crate::theme::text::SMALL)
+                            .color(theme::TEXT_MUTED),
+                    );
                 }
             }
         });

@@ -342,7 +342,7 @@ impl Engine {
         let mut open = true;
         egui::Window::new("Changed from the original").open(&mut open).collapsible(false).default_width(520.0).show(ctx, |ui| {
             let file = found["file"].as_str().unwrap_or("").to_string();
-            ui.label(egui::RichText::new(&file).color(theme::BONE3).size(11.0));
+            ui.label(egui::RichText::new(&file).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             if crate::theme::btn(ui, "Open the original scene").clicked() {
                 acts.push(Act::OpenScene(file.clone()));
             }
@@ -365,7 +365,10 @@ impl Engine {
                             ui.vertical(|ui| {
                                 ui.label(format!("{}: {}", text("node"), text("prop")));
                                 let values = format!("{}  was  {}", text("now"), text("was"));
-                                ui.add(egui::Label::new(egui::RichText::new(values).color(theme::BONE3).size(11.0)).truncate());
+                                ui.add(
+                                    egui::Label::new(egui::RichText::new(values).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL))
+                                        .truncate(),
+                                );
                             });
                         });
                     });
@@ -392,7 +395,7 @@ impl Engine {
                 .resizable(false)
                 .show(ctx, |ui| {
                     theme::dialog_look(ui);
-                    ui.label(egui::RichText::new(&p).color(theme::BONE3).size(11.0));
+                    ui.label(egui::RichText::new(&p).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
                     ui.horizontal(|ui| {
                         if theme::primary_button(ui, "", "Save resource", "").clicked() {
                             acts.push(Act::Ops(Cmd::SaveRes));
@@ -481,7 +484,7 @@ impl Engine {
                                     p.rect_filled(rect, 6.0, theme::a(tint, 30));
                                 }
                                 let tile = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 4.0), egui::vec2(34.0, 34.0));
-                                p.rect_filled(tile, 5.0, theme::INK0);
+                                p.rect_filled(tile, 5.0, theme::BACKGROUND);
                                 let ext: String = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
                                 let is_picture: bool = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
                                 let texture = if is_picture {
@@ -495,7 +498,7 @@ impl Engine {
                                             id,
                                             tile.shrink(1.0),
                                             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                                            egui::Color32::WHITE,
+                                            crate::theme::TEXT,
                                         );
                                     }
                                     None => {
@@ -504,7 +507,7 @@ impl Engine {
                                             tile.center(),
                                             egui::Align2::CENTER_CENTER,
                                             ext.to_uppercase().chars().take(4).collect::<String>(),
-                                            egui::FontId::new(11.0, theme::semibold()),
+                                            egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
                                             tint,
                                         );
                                     }
@@ -517,15 +520,15 @@ impl Engine {
                                     rect.left_center() + egui::vec2(48.0, -8.0),
                                     egui::Align2::LEFT_CENTER,
                                     name,
-                                    egui::FontId::new(13.0, theme::semibold()),
-                                    theme::BONE,
+                                    egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                                    theme::TEXT,
                                 );
                                 p.text(
                                     rect.left_center() + egui::vec2(48.0, 9.0),
                                     egui::Align2::LEFT_CENTER,
                                     if folder.is_empty() { "project root" } else { folder },
-                                    egui::FontId::proportional(11.0),
-                                    theme::BONE3,
+                                    egui::FontId::proportional(crate::theme::text::SMALL),
+                                    theme::TEXT_MUTED,
                                 );
                                 if resp.clicked() {
                                     chosen = Some((*item).clone());
@@ -949,7 +952,7 @@ impl Engine {
                 ui.label("No groups in the project yet");
             }
             if path != self.sel {
-                ui.label(egui::RichText::new("Select the node to see its groups").size(11.0).color(theme::BONE3));
+                ui.label(egui::RichText::new("Select the node to see its groups").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             }
             for g in names {
                 let mut on = mine.contains(&g);
@@ -988,7 +991,7 @@ impl Engine {
             }
         });
         if path != self.sel {
-            ui.label(egui::RichText::new("Select the node to edit size flags").size(11.0).color(theme::BONE3));
+            ui.label(egui::RichText::new("Select the node to edit size flags").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             return;
         }
         for (axis, prop) in [("Horizontal size", "size_flags_horizontal"), ("Vertical size", "size_flags_vertical")] {

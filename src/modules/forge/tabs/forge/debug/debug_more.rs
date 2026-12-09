@@ -61,9 +61,9 @@ pub(super) fn bytes_text(bytes: i64) -> String {
 
 fn graph(ui: &mut egui::Ui, values: &VecDeque<(i64, i64)>) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 70.0), Sense::hover());
-    ui.painter().rect_filled(rect, 3.0, theme::INK0);
+    ui.painter().rect_filled(rect, 3.0, theme::BACKGROUND);
     let top: f32 = values.iter().map(|v| v.0.max(v.1)).max().unwrap_or(1).max(1) as f32;
-    for (pick, color) in [(0usize, Color32::from_rgb(90, 170, 230)), (1, theme::EMBER_HI)] {
+    for (pick, color) in [(0usize, crate::theme::GROUP_6), (1, theme::ACCENT)] {
         let points: Vec<egui::Pos2> = values
             .iter()
             .enumerate()
@@ -104,7 +104,7 @@ impl Engine {
     fn network_page(&mut self, ui: &mut egui::Ui) {
         if !self.debugger_ready() {
             self.xf.x.netdbg.network_on = false;
-            ui.label(RichText::new("Press Play to measure the multiplayer traffic of the running game.").color(theme::BONE3));
+            ui.label(RichText::new("Press Play to measure the multiplayer traffic of the running game.").color(theme::TEXT_MUTED));
         } else if !self.xf.x.netdbg.network_on {
             self.xf.x.netdbg.network_on = true;
             self.xf.x.netdbg.bandwidth.clear();
@@ -117,8 +117,8 @@ impl Engine {
         }
         let (down, up): (i64, i64) = self.xf.x.netdbg.bandwidth.back().copied().unwrap_or((0, 0));
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("In {}/s", bytes_text(down))).color(Color32::from_rgb(90, 170, 230)));
-            ui.label(RichText::new(format!("Out {}/s", bytes_text(up))).color(theme::EMBER_HI));
+            ui.label(RichText::new(format!("In {}/s", bytes_text(down))).color(crate::theme::GROUP_6));
+            ui.label(RichText::new(format!("Out {}/s", bytes_text(up))).color(theme::ACCENT));
             if crate::theme::small(ui, "Clear").clicked() {
                 self.xf.x.netdbg.bandwidth.clear();
                 self.xf.x.netdbg.rpc.clear();
@@ -127,11 +127,11 @@ impl Engine {
         graph(ui, &self.xf.x.netdbg.bandwidth);
         egui::ScrollArea::vertical().id_salt("eng_net_rpc").auto_shrink([false, false]).show(ui, |ui| {
             if self.xf.x.netdbg.rpc.is_empty() {
-                ui.label(RichText::new("No remote calls yet.").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("No remote calls yet.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             }
             egui::Grid::new("rpc_table").num_columns(5).striped(true).show(ui, |ui| {
                 for head in ["Node", "Calls in", "Size in", "Calls out", "Size out"] {
-                    ui.label(RichText::new(head).size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new(head).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 }
                 ui.end_row();
                 for (path, v) in &self.xf.x.netdbg.rpc {
@@ -162,7 +162,7 @@ impl Engine {
                 }
             }
             if !ready {
-                ui.label(RichText::new("Press Play to read the running game's video memory.").color(theme::BONE3));
+                ui.label(RichText::new("Press Play to read the running game's video memory.").color(theme::TEXT_MUTED));
             }
         });
         egui::ScrollArea::vertical().id_salt("eng_vmem").auto_shrink([false, false]).show(ui, |ui| {
@@ -170,7 +170,7 @@ impl Engine {
                 for (path, format, kind, size) in self.xf.x.netdbg.memory.iter().take(300) {
                     ui.label(bytes_text(*size));
                     ui.label(kind);
-                    ui.label(RichText::new(format).size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new(format).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                     ui.label(if path.is_empty() { "(made while running)" } else { path.as_str() });
                     ui.end_row();
                 }
@@ -180,7 +180,7 @@ impl Engine {
 
     fn audio_page(&mut self, ui: &mut egui::Ui) {
         if !self.playing || self.game_host.is_none() {
-            ui.label(RichText::new("Press Play to see the level of each audio bus.").color(theme::BONE3));
+            ui.label(RichText::new("Press Play to see the level of each audio bus.").color(theme::TEXT_MUTED));
             return;
         }
         if self.xf.x.netdbg.audio_at.is_none_or(|at| at.elapsed() > Duration::from_millis(80)) {
@@ -196,21 +196,21 @@ impl Engine {
                     ui.add_sized([110.0, 18.0], egui::Label::new(name).truncate());
                     for level in [left, right] {
                         let (rect, _) = ui.allocate_exact_size(vec2(180.0, 10.0), Sense::hover());
-                        ui.painter().rect_filled(rect, 2.0, theme::INK0);
+                        ui.painter().rect_filled(rect, 2.0, theme::BACKGROUND);
                         let filled: f32 = ((level + 60.0) / 66.0).clamp(0.0, 1.0);
                         let color: Color32 = if level > 0.0 {
-                            Color32::from_rgb(230, 90, 80)
+                            crate::theme::DANGER
                         } else if level > -6.0 {
-                            theme::EMBER_HI
+                            theme::ACCENT
                         } else {
-                            Color32::from_rgb(130, 196, 100)
+                            crate::theme::SUCCESS
                         };
                         ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rect.width() * filled, rect.height())), 2.0, color);
                     }
                     ui.label(
                         RichText::new(if left.max(right) <= -100.0 { "silent".to_string() } else { format!("{:.1} dB", left.max(right)) })
-                            .size(11.0)
-                            .color(theme::BONE3),
+                            .size(crate::theme::text::SMALL)
+                            .color(theme::TEXT_MUTED),
                     );
                 });
             }
@@ -222,7 +222,7 @@ impl Engine {
         egui::ScrollArea::vertical().id_salt("eng_clicks").auto_shrink([false, false]).show(ui, |ui| {
             for (path, class) in &self.xf.x.netdbg.clicked {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(class).color(theme::EMBER_HI));
+                    ui.label(RichText::new(class).color(theme::ACCENT));
                     ui.label(path);
                 });
             }

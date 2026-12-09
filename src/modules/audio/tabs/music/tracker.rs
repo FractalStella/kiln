@@ -21,19 +21,6 @@ const FX_ALLOWED: &str = "0124ABCDFQS";
 const SUB_X: [f32; 8] = [0.0, 4.0, 5.0, 7.0, 8.0, 10.0, 11.0, 12.0];
 const SUB_W: [f32; 8] = [3.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0];
 
-const BG: Color32 = crate::theme::PANEL_BG;
-const ALT: Color32 = crate::theme::CARD;
-const BEAT: Color32 = Color32::from_rgb(38, 30, 28);
-const BAR: Color32 = Color32::from_rgb(46, 37, 34);
-const TEXT: Color32 = crate::theme::BONE;
-const DIM: Color32 = Color32::from_rgb(99, 79, 74);
-const INST: Color32 = Color32::from_rgb(127, 214, 200);
-const VOL: Color32 = Color32::from_rgb(200, 255, 122);
-const FX: Color32 = Color32::from_rgb(255, 154, 90);
-const NOTE: Color32 = crate::theme::GOLD;
-const CUR: Color32 = Color32::from_rgb(232, 64, 12);
-const LINE: Color32 = crate::theme::LINE;
-
 pub fn note_key(k: Key) -> Option<i32> {
     use Key::*;
     Some(match k {
@@ -212,8 +199,8 @@ pub fn show(
         p.fit(t.chan.len());
     }
     st.clamp(t);
-    let font = FontId::monospace(13.0);
-    let cw = ui.painter().layout_no_wrap("0".into(), font.clone(), TEXT).size().x;
+    let font = FontId::monospace(crate::theme::text::BODY);
+    let cw = ui.painter().layout_no_wrap("0".into(), font.clone(), crate::theme::TEXT).size().x;
     let chw = (cw * 13.0 + 22.0).ceil();
     if let Some((po, _)) = play {
         if st.last_play_ord != Some(po) {
@@ -280,7 +267,7 @@ pub fn show(
         let ui_id = ui.scope_id();
         let _ = ui_id;
         let painter = ui.painter_at(rect.intersect(ui.clip_rect()));
-        painter.rect_filled(rect, 0.0, BG);
+        painter.rect_filled(rect, 0.0, crate::theme::SURFACE);
         let pat = t.patterns.get(*t.order.get(st.ord).unwrap_or(&0));
         let r0 = (((vp.min.y - HEAD) / RH).floor().max(0.0)) as usize;
         let r1 = (((vp.max.y - HEAD) / RH).ceil().max(0.0) as usize + 1).min(rows);
@@ -292,46 +279,73 @@ pub fn show(
                     band,
                     0.0,
                     if r % 16 == 0 {
-                        BAR
+                        crate::theme::SURFACE_RAISED
                     } else if r % 4 == 0 {
-                        BEAT
+                        crate::theme::SURFACE
                     } else if r % 2 == 1 {
-                        BG
+                        crate::theme::SURFACE
                     } else {
-                        ALT
+                        crate::theme::SURFACE
                     },
                 );
                 if play.is_some_and(|(_, pr)| pr == r) {
-                    painter.rect_filled(band, 0.0, Color32::from_rgba_unmultiplied(185, 227, 75, 72));
+                    painter.rect_filled(band, 0.0, crate::theme::a(crate::theme::GROUP_3, 72));
                 }
                 let cy = y + RH / 2.0;
-                painter.text(pos2(rect.min.x + 10.0, cy), Align2::LEFT_CENTER, hex2(r), font.clone(), if r % 4 == 0 { TEXT } else { DIM });
+                painter.text(
+                    pos2(rect.min.x + 10.0, cy),
+                    Align2::LEFT_CENTER,
+                    hex2(r),
+                    font.clone(),
+                    if r % 4 == 0 { crate::theme::TEXT } else { crate::theme::BORDER },
+                );
                 for c in 0..n {
                     let Some(&ce) = p.ch.get(c).and_then(|ch| ch.get(r)) else { continue };
                     let x0 = rect.min.x + ROWW + c as f32 * chw + 8.0;
                     let put = |txt: String, ox: f32, col: Color32| {
                         painter.text(pos2(x0 + ox * cw, cy), Align2::LEFT_CENTER, txt, font.clone(), col);
                     };
-                    put(ce.n.map_or("···".into(), note_name), 0.0, if ce.n.is_some() { NOTE } else { DIM });
-                    put(ce.i.map_or("··".into(), |i| hex2(i + 1)), 4.0, if ce.i.is_some() { INST } else { DIM });
-                    put(ce.v.map_or("··".into(), |v| hex2(v as usize)), 7.0, if ce.v.is_some() { VOL } else { DIM });
+                    put(
+                        ce.n.map_or("···".into(), note_name),
+                        0.0,
+                        if ce.n.is_some() { crate::theme::DECORATION } else { crate::theme::BORDER },
+                    );
+                    put(
+                        ce.i.map_or("··".into(), |i| hex2(i + 1)),
+                        4.0,
+                        if ce.i.is_some() { crate::theme::GROUP_6 } else { crate::theme::BORDER },
+                    );
+                    put(
+                        ce.v.map_or("··".into(), |v| hex2(v as usize)),
+                        7.0,
+                        if ce.v.is_some() { crate::theme::TEXT_SECONDARY } else { crate::theme::BORDER },
+                    );
                     put(
                         ce.fx.map_or("···".into(), |f| format!("{f}{}", hex2(ce.fp as usize))),
                         10.0,
-                        if ce.fx.is_some() { FX } else { DIM },
+                        if ce.fx.is_some() { crate::theme::GROUP_2 } else { crate::theme::BORDER },
                     );
                 }
             }
             for c in 0..=n {
                 let x = rect.min.x + ROWW + c as f32 * chw - 4.5;
-                painter.line_segment([pos2(x, rect.min.y + HEAD), pos2(x, rect.min.y + HEAD + rows as f32 * RH)], Stroke::new(1.0, LINE));
+                painter.line_segment(
+                    [pos2(x, rect.min.y + HEAD), pos2(x, rect.min.y + HEAD + rows as f32 * RH)],
+                    Stroke::new(1.0, crate::theme::BORDER),
+                );
             }
             let cx = rect.min.x + sub_x(cur_ch, cur_sub) - 1.0;
             let cy = rect.min.y + HEAD + cur_row as f32 * RH;
             let cr = Rect::from_min_size(pos2(cx, cy + 1.0), vec2(SUB_W[cur_sub] * cw + 2.0, RH - 2.0));
-            painter.rect_filled(cr, 0.0, if focused { CUR } else { Color32::from_rgb(120, 60, 30) });
+            painter.rect_filled(cr, 0.0, if focused { crate::theme::ACCENT } else { crate::theme::BORDER });
             if let Some(ce) = p.ch.get(cur_ch).and_then(|c| c.get(cur_row)) {
-                painter.text(pos2(cx + 1.0, cy + RH / 2.0), Align2::LEFT_CENTER, sub_text(ce, cur_sub), font.clone(), Color32::BLACK);
+                painter.text(
+                    pos2(cx + 1.0, cy + RH / 2.0),
+                    Align2::LEFT_CENTER,
+                    sub_text(ce, cur_sub),
+                    font.clone(),
+                    crate::theme::BACKGROUND,
+                );
             }
             if want_scroll {
                 ui.scroll_to_rect(
@@ -342,7 +356,7 @@ pub fn show(
         }
         let hy = rect.min.y + vp.min.y;
         let hp = ui.painter_at(Rect::from_min_size(pos2(rect.min.x + vp.min.x, hy), vec2(vp.width(), HEAD)));
-        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, Color32::from_rgb(37, 29, 27));
+        hp.rect_filled(Rect::from_min_size(pos2(rect.min.x, hy), vec2(rect.width(), HEAD)), 0.0, crate::theme::SURFACE);
         for c in 0..n {
             let x = rect.min.x + ROWW + c as f32 * chw;
             let hr = Rect::from_min_size(pos2(x - 4.0, hy), vec2(chw, HEAD));
@@ -350,8 +364,8 @@ pub fn show(
                 pos2(x + 6.0, hy + HEAD / 2.0),
                 Align2::LEFT_CENTER,
                 format!("CH {}", c + 1),
-                FontId::proportional(12.0),
-                if st.ch == c { NOTE } else { TEXT },
+                FontId::proportional(crate::theme::text::BODY),
+                if st.ch == c { crate::theme::DECORATION } else { crate::theme::TEXT },
             );
             let (m, s) = (
                 Rect::from_min_size(pos2(x + chw - 50.0, hy + 3.0), vec2(18.0, HEAD - 6.0)),
@@ -365,14 +379,14 @@ pub fn show(
                     r,
                     2.0,
                     if on {
-                        if is_m { Color32::from_rgb(200, 60, 40) } else { Color32::from_rgb(190, 160, 30) }
+                        if is_m { crate::theme::STOP } else { crate::theme::GROUP_3 }
                     } else if rs.hovered() {
-                        Color32::from_rgb(74, 59, 55)
+                        crate::theme::SURFACE_SELECTED
                     } else {
-                        Color32::from_rgb(53, 42, 40)
+                        crate::theme::SURFACE_SELECTED
                     },
                 );
-                hp.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(11.0), TEXT);
+                hp.text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(crate::theme::text::SMALL), crate::theme::TEXT);
                 if rs.clicked() {
                     if is_m {
                         t.chan[c].mute = !t.chan[c].mute

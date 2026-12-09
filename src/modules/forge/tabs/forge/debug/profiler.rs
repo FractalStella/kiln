@@ -234,25 +234,25 @@ impl Prof {
 fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32], color: Color32, size: egui::Vec2) {
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter: egui::Painter = ui.painter().clone();
-    painter.rect_filled(rect, 8.0, theme::INK1);
-    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 236, 220, 16)), egui::StrokeKind::Inside);
+    painter.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
+    painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 16)), egui::StrokeKind::Inside);
     painter.line_segment(
         [rect.left_top() + vec2(8.0, 0.5), rect.right_top() + vec2(-8.0, 0.5)],
-        Stroke::new(1.0, Color32::from_white_alpha(20)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 20)),
     );
     painter.line_segment(
         [rect.left_bottom() + vec2(8.0, -0.5), rect.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, Color32::from_black_alpha(140)),
+        Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 140)),
     );
     let top: f32 = nice_top(values);
     let plot: Rect = Rect::from_min_max(rect.min + vec2(8.0, 26.0), rect.max - vec2(8.0, 22.0));
-    painter.rect_filled(plot, 4.0, theme::INK0);
-    painter.rect_stroke(plot, 4.0, Stroke::new(1.0, Color32::from_black_alpha(150)), egui::StrokeKind::Inside);
+    painter.rect_filled(plot, 4.0, theme::BACKGROUND);
+    painter.rect_stroke(plot, 4.0, Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 150)), egui::StrokeKind::Inside);
     for fraction in [0.25_f32, 0.5, 0.75] {
         let y: f32 = plot.bottom() - plot.height() * fraction;
         painter.line_segment(
             [pos2(plot.left() + 1.0, y), pos2(plot.right() - 1.0, y)],
-            Stroke::new(1.0, Color32::from_white_alpha(if fraction == 0.5 { 14 } else { 7 })),
+            Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, if fraction == 0.5 { 14 } else { 7 })),
         );
     }
     if values.len() > 1 {
@@ -270,36 +270,48 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         painter.add(egui::Shape::line(points, Stroke::new(1.6, color)));
     }
     let latest: f32 = values.last().copied().unwrap_or(0.0);
-    painter.text(rect.left_top() + vec2(10.0, 7.0), Align2::LEFT_TOP, title, FontId::new(12.0, theme::medium()), theme::BONE);
+    painter.text(
+        rect.left_top() + vec2(10.0, 7.0),
+        Align2::LEFT_TOP,
+        title,
+        FontId::new(crate::theme::text::BODY, theme::medium()),
+        theme::TEXT,
+    );
     painter.text(
         rect.right_top() + vec2(-10.0, 7.0),
         Align2::RIGHT_TOP,
         format!("{latest:.1} {unit}").trim_end().to_string(),
-        FontId::monospace(11.0),
+        FontId::monospace(crate::theme::text::SMALL),
         color,
     );
-    painter.text(plot.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, format!("{top}"), FontId::monospace(11.0), theme::BONE3);
+    painter.text(
+        plot.right_top() + vec2(-3.0, 2.0),
+        Align2::RIGHT_TOP,
+        format!("{top}"),
+        FontId::monospace(crate::theme::text::SMALL),
+        theme::TEXT_MUTED,
+    );
     let (low, mean, high): (f32, f32, f32) = stats(values);
     painter.text(
         pos2(rect.left() + 10.0, rect.bottom() - 6.0),
         Align2::LEFT_BOTTOM,
         format!("min {low:.1}   avg {mean:.1}   max {high:.1}"),
-        FontId::monospace(11.0),
-        theme::BONE3,
+        FontId::monospace(crate::theme::text::SMALL),
+        theme::TEXT_MUTED,
     );
     if let Some(pointer) = response.hover_pos().filter(|pos| plot.contains(*pos)) {
         let fraction: f32 = (pointer.x - plot.left()) / plot.width();
         if let Some(value) = value_at(values, fraction) {
             painter.line_segment(
                 [pos2(pointer.x, plot.top()), pos2(pointer.x, plot.bottom())],
-                Stroke::new(1.0, Color32::from_white_alpha(60)),
+                Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 60)),
             );
             painter.text(
                 pos2(pointer.x, plot.bottom() - 2.0),
                 Align2::CENTER_BOTTOM,
                 format!("{value:.1} {unit}"),
-                FontId::monospace(11.0),
-                Color32::WHITE,
+                FontId::monospace(crate::theme::text::SMALL),
+                crate::theme::TEXT,
             );
         }
     } else {
@@ -394,16 +406,16 @@ impl Engine {
                                 "{} nodes, {} meshes, {} lights ({} with shadows), {} particles, {} pictures, {} sub-scenes",
                                 cost.nodes, cost.meshes, cost.lights, cost.shadow_lights, cost.particles, cost.textures, cost.sub_scenes
                             ))
-                            .size(12.0)
-                            .color(theme::BONE2),
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_SECONDARY),
                         );
                         for n in &cost.notes {
                             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, n);
                         }
                         ui.label(
                             RichText::new("An estimate from the scene file; Play and watch the charts for the real cost.")
-                                .size(11.0)
-                                .color(theme::BONE3),
+                                .size(crate::theme::text::SMALL)
+                                .color(theme::TEXT_MUTED),
                         );
                     });
             }
@@ -420,9 +432,17 @@ impl Engine {
             };
             tip(chip(ui, word, tone), word, why);
             if self.playing {
-                ui.label(RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(12.0));
+                ui.label(
+                    RichText::new(format!("{} samples", self.xf.x.prof.samples.len()))
+                        .color(theme::TEXT_MUTED)
+                        .size(crate::theme::text::BODY),
+                );
             } else {
-                ui.label(RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3).size(12.0));
+                ui.label(
+                    RichText::new("Play the game to record. Charts fill while it runs.")
+                        .color(theme::TEXT_MUTED)
+                        .size(crate::theme::text::BODY),
+                );
             }
             if tip(
                 theme::quiet_button(ui, if paused { "Resume" } else { "Pause recording" }, ""),
@@ -450,58 +470,52 @@ impl Engine {
                 "Milliseconds the CPU spends preparing and sending the picture each frame (the Visual Profiler's CPU line). High values mean too many objects, lights or draw calls.",
                 "ms",
                 prof.series(|s| s.render_cpu_ms),
-                crate::theme::WARN,
+                crate::theme::WARNING,
             ),
             (
                 "Render GPU",
                 "Milliseconds the graphics card spends drawing each frame. High values mean heavy shaders, shadows, effects or resolution.",
                 "ms",
                 prof.series(|s| s.render_gpu_ms),
-                Color32::from_rgb(230, 120, 160),
+                crate::theme::GROUP_1,
             ),
             (
                 "Frame time",
                 "Milliseconds the scripts and physics take each frame. Keep it under 16 ms for 60 frames a second.",
                 "ms",
                 prof.series(|s| s.process_ms + s.physics_ms),
-                Color32::from_rgb(232, 150, 80),
+                crate::theme::GROUP_2,
             ),
             (
                 "Draw calls",
                 "How many times the game asks the graphics card to draw something. Fewer is faster; merge meshes and share materials to lower it.",
                 "",
                 prof.series(|s| s.draws),
-                Color32::from_rgb(110, 196, 196),
+                crate::theme::GROUP_5,
             ),
-            (
-                "Nodes running",
-                "How many nodes (nodes) exist in the running game.",
-                "",
-                prof.series(|s| s.nodes),
-                Color32::from_rgb(160, 196, 116),
-            ),
+            ("Nodes running", "How many nodes (nodes) exist in the running game.", "", prof.series(|s| s.nodes), crate::theme::GROUP_3),
             (
                 "Memory",
                 "Memory the game uses, in megabytes. A line that keeps climbing is a leak.",
                 "MB",
                 prof.series(|s| s.memory_mb),
-                Color32::from_rgb(200, 150, 220),
+                crate::theme::GROUP_8,
             ),
-            ("FPS", "Frames drawn each second.", "", prof.series(|s| s.fps), Color32::from_rgb(120, 200, 120)),
-            ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), Color32::from_rgb(230, 190, 90)),
+            ("FPS", "Frames drawn each second.", "", prof.series(|s| s.fps), crate::theme::GROUP_4),
+            ("Objects drawn", "How many objects were drawn this frame.", "", prof.series(|s| s.objects), crate::theme::GROUP_7),
             (
                 "Video memory",
                 "Memory used on the graphics card by pictures, models and shaders.",
                 "MB",
                 prof.series(|s| s.video_mb),
-                Color32::from_rgb(130, 160, 230),
+                crate::theme::GROUP_6,
             ),
             (
                 "Orphan nodes",
                 "Nodes that exist but are not in the scene tree. Anything above zero that keeps growing is a leak: free them with queue_free().",
                 "",
                 prof.series(|s| s.orphans),
-                Color32::from_rgb(220, 110, 110),
+                crate::theme::DANGER,
             ),
         ];
         for row in series.chunks(cols) {
@@ -519,8 +533,8 @@ impl Engine {
         let notes = |ui: &mut egui::Ui| {
             ui.label(
                 RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s"))
-                    .size(12.0)
-                    .color(if late > 0 { crate::theme::WARN } else { theme::BONE2 }),
+                    .size(crate::theme::text::BODY)
+                    .color(if late > 0 { crate::theme::WARNING } else { theme::TEXT_SECONDARY }),
             );
             if late == 0 {
                 crate::forge_ui::callout(
@@ -535,7 +549,12 @@ impl Engine {
                     "A compile while playing is a hitch players feel, usually the first time an effect shows. Godot precompiles what a scene uses while it loads (Forward+ and Mobile); load effects with the scene instead of later. On Compatibility, show new materials once during loading.",
                 );
                 for stall in prof.stalls.iter().rev().take(5) {
-                    ui.add(egui::Label::new(RichText::new(stall.describe()).monospace().size(11.0).color(theme::BONE2)).wrap());
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(stall.describe()).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY),
+                        )
+                        .wrap(),
+                    );
                 }
             }
         };
@@ -548,7 +567,7 @@ impl Engine {
                     "Shader programs the graphics card had to build this moment. Spikes after the first seconds are hitches players feel.",
                     "",
                     &pipes,
-                    Color32::from_rgb(240, 120, 150),
+                    crate::theme::GROUP_1,
                     size,
                 );
                 ui.vertical(|ui| {
@@ -563,13 +582,13 @@ impl Engine {
                 "Shader programs the graphics card had to build this moment. Spikes after the first seconds are hitches players feel.",
                 "",
                 &pipes,
-                Color32::from_rgb(240, 120, 150),
+                crate::theme::GROUP_1,
                 size,
             );
             notes(ui);
         }
         if let Some(last) = prof.samples.back() {
-            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(11.0).color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("{:.0} fps   scripts {:.2} ms   physics {:.2} ms   {:.0} objects drawn   video memory {:.0} MB   {:.0} orphan nodes", last.fps, last.process_ms, last.physics_ms, last.objects, last.video_mb, last.orphans)).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY)).wrap());
         }
     }
 
@@ -610,11 +629,11 @@ impl Engine {
         }
         egui::Grid::new("function_times").num_columns(4).striped(true).spacing(egui::vec2(14.0, 3.0)).show(ui, |ui| {
             for title in ["Function", "Calls", "Own ms", "With children ms"] {
-                ui.label(RichText::new(title).color(theme::BONE3).size(11.0));
+                ui.label(RichText::new(title).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             }
             ui.end_row();
             for (name, spent) in rows.into_iter().take(40) {
-                ui.add(egui::Label::new(RichText::new(name).monospace().size(11.0)).truncate());
+                ui.add(egui::Label::new(RichText::new(name).monospace().size(crate::theme::text::SMALL)).truncate());
                 ui.label(spent.calls.to_string());
                 ui.label(format!("{:.2}", spent.own * 1000.0));
                 ui.label(format!("{:.2}", spent.whole * 1000.0));
@@ -626,7 +645,7 @@ impl Engine {
     pub(super) fn watches_panel(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         let _ = acts;
         ui.add_space(4.0);
-        ui.label(RichText::new("WATCHES").size(11.0).extra_letter_spacing(1.4).color(theme::EMBER_HI));
+        ui.label(RichText::new("WATCHES").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::ACCENT));
         ui.add(
             egui::Label::new(
                 RichText::new(if self.remote_sel.is_empty() {
@@ -635,8 +654,8 @@ impl Engine {
                 } else {
                     format!("Watching on {}", self.remote_sel)
                 })
-                .color(theme::BONE3)
-                .size(12.0),
+                .color(theme::TEXT_MUTED)
+                .size(crate::theme::text::BODY),
             )
             .wrap(),
         );
@@ -661,16 +680,16 @@ impl Engine {
         let mut toggled: Option<(String, bool)> = None;
         for (index, expression) in self.xf.x.prof.watches.iter().enumerate() {
             ui.horizontal(|ui| {
-                crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::BONE2);
+                crate::forge_ui::left_label(ui, expression, 240.0, theme::ROW_H, theme::TEXT_SECONDARY);
                 match self.xf.x.prof.results.get(expression) {
                     Some((true, value)) => {
                         crate::forge_ui::value(ui, value, false);
                     }
                     Some((false, error)) => {
-                        ui.add(egui::Label::new(RichText::new(error).size(11.0).color(crate::theme::DANGER)).wrap());
+                        ui.add(egui::Label::new(RichText::new(error).size(crate::theme::text::SMALL).color(crate::theme::DANGER)).wrap());
                     }
                     None => {
-                        ui.label(RichText::new("...").color(theme::BONE3));
+                        ui.label(RichText::new("...").color(theme::TEXT_MUTED));
                     }
                 };
                 let mut stop = self.xf.x.prof.stop_on_change.contains(expression);

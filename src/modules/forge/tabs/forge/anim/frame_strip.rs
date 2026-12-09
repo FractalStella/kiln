@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Align2, FontId, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 const CELL: f32 = 72.0;
 
@@ -25,7 +25,11 @@ impl Engine {
         let anims: Vec<Value> = self.xf.finfo["anims"].as_array().cloned().unwrap_or_default();
         let mut budget: u32 = 3;
         egui::ScrollArea::vertical().id_salt("eng_frames").auto_shrink([false, false]).show(ui, |ui| {
-            ui.label(RichText::new("CUT FRAMES FROM A SPRITE SHEET").font(FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+            ui.label(
+                RichText::new("CUT FRAMES FROM A SPRITE SHEET")
+                    .font(FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                    .color(theme::TEXT_MUTED),
+            );
             ui.horizontal_wrapped(|ui| {
                 self.img_combo(ui, "frames_img");
                 ui.add(egui::DragValue::new(&mut self.xf.fcols.0).range(1..=64).prefix("columns "));
@@ -70,7 +74,7 @@ impl Engine {
                 self.xf.poll_at = None;
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("or make it from separate pictures").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("or make it from separate pictures").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 if theme::quiet_button(ui, "Pick pictures…", "One picture per frame, in file name order").clicked()
                     && !self.xf.fname.trim().is_empty()
                 {
@@ -92,10 +96,10 @@ impl Engine {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new(format!("FRAMES OF {}", name.to_uppercase()))
-                            .font(FontId::new(12.0, theme::semibold()))
-                            .color(theme::EMBER_HI),
+                            .font(FontId::new(crate::theme::text::BODY, theme::semibold()))
+                            .color(theme::ACCENT),
                     );
-                    ui.label(RichText::new(format!("{total} frames")).color(theme::BONE3).size(12.0));
+                    ui.label(RichText::new(format!("{total} frames")).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                     let mut speed = item["fps"].as_f64().unwrap_or(8.0);
                     if ui.add(egui::DragValue::new(&mut speed).range(1.0..=120.0).suffix(" per second")).changed() {
                         send(acts, "fps", json!(speed));
@@ -139,8 +143,8 @@ impl Engine {
                         painter.rect(
                             rect,
                             6.0,
-                            theme::INK2,
-                            Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::EMBER } else { theme::LINE }),
+                            theme::SURFACE,
+                            Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::ACCENT } else { theme::BORDER }),
                             StrokeKind::Inside,
                         );
                         if let Some((resource, uv, aspect)) = cell_uv(cell) {
@@ -153,7 +157,7 @@ impl Engine {
                                     texture,
                                     Rect::from_center_size(pos2(rect.center().x, rect.top() + CELL * 0.5), size),
                                     uv,
-                                    Color32::WHITE,
+                                    crate::theme::TEXT,
                                 );
                             }
                         }
@@ -161,8 +165,8 @@ impl Engine {
                             pos2(rect.center().x, rect.bottom() - 9.0),
                             Align2::CENTER_CENTER,
                             format!("{}", index + 1),
-                            FontId::proportional(11.0),
-                            theme::BONE3,
+                            FontId::proportional(crate::theme::text::SMALL),
+                            theme::TEXT_MUTED,
                         );
                         let response = response.on_hover_text("Right-click to move, copy or remove this frame");
                         if response.clicked() {
@@ -199,10 +203,16 @@ impl Engine {
                         ui.painter().rect_stroke(
                             rect,
                             6.0,
-                            Stroke::new(1.0, if response.hovered() { theme::EMBER } else { theme::FRAME }),
+                            Stroke::new(1.0, if response.hovered() { theme::ACCENT } else { theme::BORDER }),
                             StrokeKind::Inside,
                         );
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, "+", FontId::proportional(22.0), theme::BONE2);
+                        ui.painter().text(
+                            rect.center(),
+                            Align2::CENTER_CENTER,
+                            "+",
+                            FontId::proportional(crate::theme::text::TITLE),
+                            theme::TEXT_SECONDARY,
+                        );
                         if response.on_hover_text("Add a copy of the picked frame, or of the last one").clicked() {
                             let at =
                                 if self.xf.x.frame_pick.0 == name { self.xf.x.frame_pick.1.min(cells.len() - 1) } else { cells.len() - 1 };

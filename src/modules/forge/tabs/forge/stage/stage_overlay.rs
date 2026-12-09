@@ -90,23 +90,23 @@ impl Engine {
 
     fn mode_pill(&mut self, ui: &mut egui::Ui, area: Rect) {
         let painter: egui::Painter = ui.painter().clone();
-        let background: Color32 = theme::INK0.gamma_multiply(0.86);
+        let background: Color32 = theme::BACKGROUND.gamma_multiply(0.86);
         let pill: Rect = Rect::from_center_size(pos2(area.center().x - 40.0, area.top() + 24.0), vec2(120.0, 30.0));
         painter.rect_filled(pill, 15.0, background);
-        painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
+        painter.rect_stroke(pill, 15.0, Stroke::new(1.0, theme::SURFACE_RAISED), egui::StrokeKind::Inside);
         for (index, (name, want_flat)) in [("3D", false), ("2D", true)].iter().enumerate() {
             let button: Rect = Rect::from_min_size(pill.min + vec2(4.0 + index as f32 * 56.0, 3.0), vec2(54.0, 24.0));
             let response: egui::Response = ui.interact(button, egui::Id::unique(("viewmode", index)), egui::Sense::click());
             let active: bool = self.xf.mode2d == *want_flat;
             if active {
-                painter.rect_filled(button, 12.0, theme::EMBER_DIM);
+                painter.rect_filled(button, 12.0, theme::ACCENT_FILL);
             }
             painter.text(
                 button.center(),
                 egui::Align2::CENTER_CENTER,
                 *name,
-                egui::FontId::proportional(12.0),
-                if active { theme::BONE } else { theme::BONE2 },
+                egui::FontId::proportional(crate::theme::text::BODY),
+                if active { theme::TEXT } else { theme::TEXT_SECONDARY },
             );
             let tip: &str = if *want_flat { "The flat layer: UI and 2D nodes of this scene" } else { "The 3D world" };
             if response.on_hover_text(tip).clicked() && !active {
@@ -126,7 +126,7 @@ impl Engine {
         let mut remove: Option<usize> = None;
         let mut save_view: bool = false;
         let view_resp =
-            toolbar_menu_icon(ui, button, "eye", Color32::from_rgb(235, 190, 90), "View: grid, gizmos, statistics, saved views and more");
+            toolbar_menu_icon(ui, button, "eye", crate::theme::DECORATION, "View: grid, gizmos, statistics, saved views and more");
         egui::Popup::menu(&view_resp).show(|ui| {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.grid, "Grid", "");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.inertia, "Smooth fly (inertia)", "");
@@ -192,7 +192,7 @@ impl Engine {
             crate::forge_ui::toggle(ui, &mut self.xf.nav.preview, "Camera preview", "A small picture in the corner: the selected camera, or the scene's first camera");
             crate::forge_ui::toggle(ui, &mut self.xf.nav.tool, "Run @tool scripts in the view", "Scripts marked @tool run here like in the Godot editor (Engine.is_editor_hint() is true). Other scripts stay switched off. Turn off if a tool script misbehaves.");
             ui.collapsing("Preview sun", |ui| {
-                ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(11.0).color(theme::BONE3));
+                ui.label(egui::RichText::new("Only for looking around; the scene's own lights replace it.").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 let mut pitch: f32 = self.xf.nav.sun[0].to_degrees();
                 let mut yaw: f32 = self.xf.nav.sun[1].to_degrees();
                 ui.add(egui::Slider::new(&mut pitch, -90.0..=90.0).text("Up and down").suffix("°"));
@@ -322,11 +322,12 @@ impl Engine {
             let skip = steps.len().saturating_sub(5);
             for (i, (name, path)) in steps.iter().enumerate().skip(skip) {
                 if i > skip {
-                    ui.label(RichText::new("›").size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new("›").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 }
                 let last = i + 1 == steps.len();
-                let text = RichText::new(name).size(12.0).color(if last { theme::EMBER_HI } else { theme::BONE2 });
-                if ui.add(egui::Button::new(text).fill(theme::INK1.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
+                let text =
+                    RichText::new(name).size(crate::theme::text::BODY).color(if last { theme::ACCENT } else { theme::TEXT_SECONDARY });
+                if ui.add(egui::Button::new(text).fill(theme::SURFACE_SUNKEN.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
                     go = Some(path.clone());
                 }
             }
@@ -398,8 +399,8 @@ impl Engine {
         }
         let end: f32 = self.toolbar_context(ui, bar_top, x + if is3d { 130.0 } else { 0.0 }, area.right() - 8.0, is3d);
         let pill: Rect = Rect::from_min_max(pos2(start, bar_top + 3.0), pos2(end.max(start + 120.0) + 4.0, bar_top + 43.0));
-        painter.set(pill_at, egui::Shape::rect_filled(pill, 10.0, theme::INK0));
-        painter.add(egui::Shape::rect_stroke(pill, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside));
+        painter.set(pill_at, egui::Shape::rect_filled(pill, 10.0, theme::BACKGROUND));
+        painter.add(egui::Shape::rect_stroke(pill, 10.0, Stroke::new(1.0, theme::SURFACE_RAISED), egui::StrokeKind::Inside));
         ctx.data_mut(|d| d.insert_temp(pill_id, pill.width()));
         if is3d {
             let cube_area: Rect = Rect::from_min_size(area.right_top() + vec2(-112.0, 52.0), vec2(104.0, 130.0));
@@ -423,7 +424,7 @@ impl Engine {
                     .fixed_pos(at + vec2(8.0, 8.0))
                     .show(ctx, |ui| {
                         egui::Frame::popup(ui.style()).show(ui, |ui| {
-                            ui.label(RichText::new("Nodes under the pointer").size(11.0).color(theme::BONE3));
+                            ui.label(RichText::new("Nodes under the pointer").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                             for path in &under {
                                 if crate::theme::btn_any(ui, if path == "." { "The scene root" } else { path.as_str() }).clicked() {
                                     chosen = Some(path.clone());
@@ -459,8 +460,8 @@ impl Engine {
                 area.left_bottom() + vec2(14.0, -32.0),
                 egui::Align2::LEFT_BOTTOM,
                 text,
-                egui::FontId::monospace(11.0),
-                theme::BONE2,
+                egui::FontId::monospace(crate::theme::text::SMALL),
+                theme::TEXT_SECONDARY,
             );
             ctx.request_repaint_after(Duration::from_millis(500));
         }
@@ -471,8 +472,8 @@ impl Engine {
                     area.center_bottom() + vec2(0.0, -44.0),
                     egui::Align2::CENTER_BOTTOM,
                     text,
-                    egui::FontId::proportional(13.0),
-                    theme::EMBER_HI,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    theme::ACCENT,
                 );
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
@@ -482,8 +483,8 @@ impl Engine {
                 area.center_top() + vec2(0.0, 58.0),
                 egui::Align2::CENTER_TOP,
                 format!("Looking through {}", self.xf.nav.look_through),
-                egui::FontId::proportional(13.0),
-                theme::EMBER_HI,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                theme::ACCENT,
             );
         }
         if self.xf.snap {
@@ -491,7 +492,7 @@ impl Engine {
             let box_rect: Rect = Rect::from_min_size(area.right_top() + vec2(-128.0, 12.0), vec2(116.0, 26.0));
             let mut snap_ui: egui::Ui = ui.new_child(egui::UiBuilder::new().max_rect(box_rect));
             snap_ui.horizontal(|ui| {
-                ui.label(RichText::new("grid").size(11.0).color(theme::BONE3));
+                ui.label(RichText::new("grid").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 if ui.add(egui::DragValue::new(&mut step).range(0.01..=1000.0).speed(0.5)).changed() {
                     self.xf.step = step;
                 }
@@ -502,14 +503,14 @@ impl Engine {
 
 fn tint(name: &str) -> Color32 {
     match name {
-        "select" | "list" | "local" => Color32::from_rgb(125, 170, 255),
-        "move" => Color32::from_rgb(235, 105, 105),
-        "rotate" | "grid" | "smart" => Color32::from_rgb(110, 205, 130),
-        "scale" | "lock" | "ruler" => Color32::from_rgb(240, 190, 80),
-        "unlock" => Color32::from_rgb(160, 190, 215),
-        "rect" | "bones" => Color32::from_rgb(175, 135, 240),
-        "pan" | "group" | "ungroup" => Color32::from_rgb(100, 205, 200),
-        _ => theme::BONE2,
+        "select" | "list" | "local" => crate::theme::GROUP_6,
+        "move" => crate::theme::DANGER,
+        "rotate" | "grid" | "smart" => crate::theme::GROUP_4,
+        "scale" | "lock" | "ruler" => crate::theme::WARNING,
+        "unlock" => crate::theme::GROUP_7,
+        "rect" | "bones" => crate::theme::GROUP_7,
+        "pan" | "group" | "ungroup" => crate::theme::INFO,
+        _ => theme::TEXT_SECONDARY,
     }
 }
 
@@ -627,8 +628,8 @@ impl Engine {
         let used_x: f32 = if sim_y > y0 { sim_x + 34.0 } else { sim_x };
         let rail: Rect = Rect::from_min_max(pos2(edge + 4.0, y0 - 4.0), pos2(used_x + 3.0, deepest + 5.0));
         let bg_at: egui::layers::ShapeIdx = painter.add(egui::Shape::Noop);
-        painter.set(bg_at, egui::Shape::rect_filled(rail, 10.0, theme::INK0));
-        painter.add(egui::Shape::rect_stroke(rail, 10.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside));
+        painter.set(bg_at, egui::Shape::rect_filled(rail, 10.0, theme::BACKGROUND));
+        painter.add(egui::Shape::rect_stroke(rail, 10.0, Stroke::new(1.0, theme::SURFACE_RAISED), egui::StrokeKind::Inside));
         ui.interact(rail, egui::Id::unique("view_rail_bg"), egui::Sense::click_and_drag());
         let mut x: (f32, f32) = (edge + 7.0, y0);
         let step = move |at: &mut (f32, f32)| {
@@ -645,12 +646,12 @@ impl Engine {
                 ui.interact(rect, egui::Id::unique(("tb", id)), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
             let p: &egui::Painter = ui.painter();
             if on {
-                p.rect_filled(rect, 7.0, theme::EMBER_DIM);
+                p.rect_filled(rect, 7.0, theme::ACCENT_FILL);
             } else if response.hovered() && enabled {
-                p.rect_filled(rect, 7.0, theme::INK2);
+                p.rect_filled(rect, 7.0, theme::SURFACE);
             }
             let col: Color32 = if !enabled {
-                theme::BONE3.gamma_multiply(0.5)
+                theme::TEXT_MUTED.gamma_multiply(0.5)
             } else if on {
                 tint(name)
             } else {
@@ -664,9 +665,9 @@ impl Engine {
             let rect: Rect = Rect::from_min_size(pos2(x.0, x.1), vec2(32.0, 32.0));
             let response: egui::Response = ui.interact(rect, egui::Id::unique(("tool", index)), egui::Sense::click());
             if active {
-                painter.rect_filled(rect, 7.0, theme::EMBER_DIM);
+                painter.rect_filled(rect, 7.0, theme::ACCENT_FILL);
             } else if response.hovered() {
-                painter.rect_filled(rect, 7.0, theme::INK2);
+                painter.rect_filled(rect, 7.0, theme::SURFACE);
             }
             let key: &str = ["select", "move", "rotate", "scale", "rect"][index];
             tool_glyph(
@@ -702,7 +703,7 @@ impl Engine {
             self.xf.x.arrange.list_at = None;
         }
         let sep = |x: &mut (f32, f32)| {
-            painter.hline((x.0 + 4.0)..=(x.0 + 28.0), x.1 + 3.0, Stroke::new(1.0, theme::INK3));
+            painter.hline((x.0 + 4.0)..=(x.0 + 28.0), x.1 + 3.0, Stroke::new(1.0, theme::SURFACE_RAISED));
             x.1 += 10.0;
         };
         sep(&mut x);
@@ -755,16 +756,16 @@ impl Engine {
         let painter: egui::Painter = ui.painter().clone();
         let targets: Vec<String> = self.arrange_targets();
         let sep = |x: &mut f32| {
-            painter.vline(*x + 3.0, (y + 4.0)..=(y + 28.0), Stroke::new(1.0, theme::INK3));
+            painter.vline(*x + 3.0, (y + 4.0)..=(y + 28.0), Stroke::new(1.0, theme::SURFACE_RAISED));
             *x += 10.0;
         };
         let class: String = self.sel_class();
         let sel: String = self.sel.clone();
         let mut later: Vec<Act> = vec![];
-        let blue = Color32::from_rgb(125, 170, 255);
-        let teal = Color32::from_rgb(100, 205, 200);
-        let pink = Color32::from_rgb(232, 120, 170);
-        let violet = Color32::from_rgb(175, 135, 240);
+        let blue = crate::theme::GROUP_6;
+        let teal = crate::theme::INFO;
+        let pink = crate::theme::GROUP_1;
+        let violet = crate::theme::GROUP_7;
         if !is3d && super::kinds::is_a(&class, "Control") && x + 48.0 < right {
             sep(&mut x);
             let flags: Vec<(&str, i64)> = [("size_flags_horizontal", 0), ("size_flags_vertical", 1)]
@@ -774,7 +775,7 @@ impl Engine {
                 })
                 .collect();
             icon_popup(ui, x, y, "anchor", blue, "Layout: where this node sticks to its parent and how it grows", |ui| {
-                ui.label(RichText::new("Stick to the parent").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("Stick to the parent").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 let grid: [[(i64, &str); 3]; 3] = [
                     [(0, "Top left"), (5, "Top centre"), (1, "Top right")],
                     [(4, "Middle left"), (8, "Centre"), (6, "Middle right")],
@@ -785,7 +786,7 @@ impl Engine {
                         for (col, (value, tip)) in line.iter().enumerate() {
                             let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 30.0), egui::Sense::click());
                             let p = ui.painter();
-                            p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::INK1 });
+                            p.rect_filled(rect, 5.0, if resp.hovered() { theme::a(blue, 50) } else { theme::SURFACE_SUNKEN });
                             p.rect_stroke(rect, 5.0, Stroke::new(1.0, theme::a(blue, 90)), egui::StrokeKind::Inside);
                             let dot = pos2(rect.left() + 7.0 + col as f32 * 13.0, rect.top() + 7.0 + row as f32 * 8.0);
                             p.circle_filled(dot, 3.0, blue);
@@ -805,7 +806,7 @@ impl Engine {
                         (12, "B", "Stretch along the bottom", pink),
                         (13, "V", "Stretch the middle row", violet),
                         (14, "H", "Stretch the middle column", violet),
-                        (15, "Fill", "Fill the whole parent", Color32::from_rgb(110, 205, 130)),
+                        (15, "Fill", "Fill the whole parent", crate::theme::GROUP_4),
                     ] {
                         let _ = label;
                         if theme::stretch_button(ui, value, col, tip).clicked() {
@@ -817,11 +818,14 @@ impl Engine {
                 ui.separator();
                 for (axis, (prop, current)) in [("Across", flags[0]), ("Down", flags[1])] {
                     ui.horizontal(|ui| {
-                        ui.add_sized([46.0, 24.0], egui::Label::new(RichText::new(axis).size(12.0).color(theme::BONE3)));
+                        ui.add_sized(
+                            [46.0, 24.0],
+                            egui::Label::new(RichText::new(axis).size(crate::theme::text::BODY).color(theme::TEXT_MUTED)),
+                        );
                         for (bit, label, tip, col) in [
-                            (1, "Fill", "Stretch to the room it is given", Color32::from_rgb(110, 205, 130)),
+                            (1, "Fill", "Stretch to the room it is given", crate::theme::GROUP_4),
                             (2, "Expand", "Take the spare room inside a container", blue),
-                            (4, "Centre", "Stay small, in the middle", Color32::from_rgb(240, 190, 80)),
+                            (4, "Centre", "Stay small, in the middle", crate::theme::WARNING),
                             (8, "End", "Stay small, at the far end", violet),
                         ] {
                             let on = current >= 0 && current & bit != 0;
@@ -835,7 +839,7 @@ impl Engine {
                                 } else if resp.hovered() {
                                     theme::a(col, 36)
                                 } else {
-                                    theme::INK1
+                                    theme::SURFACE_SUNKEN
                                 },
                             );
                             p.rect_stroke(rect, 13.0, Stroke::new(1.0, theme::a(col, if on { 220 } else { 80 })), egui::StrokeKind::Inside);
@@ -843,8 +847,8 @@ impl Engine {
                                 rect.center(),
                                 egui::Align2::CENTER_CENTER,
                                 label,
-                                egui::FontId::new(11.0, theme::semibold()),
-                                if on { theme::BONE } else { col },
+                                egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                                if on { theme::TEXT } else { col },
                             );
                             if resp.on_hover_text(tip).clicked() && current >= 0 {
                                 later.push(Act::SetProp(prop.into(), (if on { current & !bit } else { current | bit }).to_string()));

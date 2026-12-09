@@ -824,7 +824,7 @@ impl WaveEdit {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, theme::INK0);
+        p.rect_filled(rect, 0.0, theme::BACKGROUND);
         self.width = rect.width();
         let n = self.audio.len();
         if n == 0 {
@@ -833,14 +833,14 @@ impl WaveEdit {
                 theme::card().show(ui, |ui| {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(RichText::new("Edit a sound").size(16.0).strong());
+                        ui.label(RichText::new("Edit a sound").size(crate::theme::text::HEADING).strong());
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Open audio…")).clicked() {
                             self.todo.push("open");
                         }
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Record (R)")).clicked() {
                             self.todo.push("record");
                         }
-                        ui.label(RichText::new("Or drop WAV, OGG, MP3 or FLAC here").small().color(theme::BONE3));
+                        ui.label(RichText::new("Or drop WAV, OGG, MP3 or FLAC here").small().color(theme::TEXT_MUTED));
                     });
                 });
             });
@@ -923,12 +923,12 @@ impl WaveEdit {
             p.rect_filled(
                 Rect::from_min_max(pos2(x_of(a).max(rect.left()), body.top()), pos2(x_of(b).min(rect.right()), body.bottom())),
                 0.0,
-                theme::a_ember(45),
+                crate::theme::a(crate::theme::ACCENT, 45),
             );
         }
         let mid = body.center().y;
         let half = body.height() * 0.46;
-        p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, theme::LINE));
+        p.line_segment([pos2(rect.left(), mid), pos2(rect.right(), mid)], Stroke::new(1.0, theme::BORDER));
         let wide = rect.width() as usize;
         let coarse = per >= BLOCK as f64 * 2.0;
         if coarse {
@@ -939,10 +939,10 @@ impl WaveEdit {
             let points: Vec<egui::Pos2> = (first..last).map(|i| pos2(x_of(i), mid - self.audio[i] * half)).collect();
             if per < 0.15 {
                 for q in &points {
-                    p.circle_filled(*q, 2.0, theme::EMBER_HI);
+                    p.circle_filled(*q, 2.0, theme::ACCENT);
                 }
             }
-            p.add(egui::Shape::line(points, Stroke::new(1.2, theme::EMBER_HI)));
+            p.add(egui::Shape::line(points, Stroke::new(1.2, theme::ACCENT)));
         } else {
             for x in 0..wide {
                 let (i0, i1) = ((scroll + x as f64 * per) as usize, ((scroll + (x + 1) as f64 * per) as usize + 1).min(n));
@@ -958,11 +958,11 @@ impl WaveEdit {
                 let px = rect.left() + x as f32 + 0.5;
                 p.line_segment(
                     [pos2(px, mid - hi * half), pos2(px, mid - lo * half + 1.0)],
-                    Stroke::new(1.0, if hi >= 0.999 || lo <= -0.999 { theme::DANGER } else { theme::EMBER_HI }),
+                    Stroke::new(1.0, if hi >= 0.999 || lo <= -0.999 { theme::DANGER } else { theme::ACCENT }),
                 );
             }
         }
-        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::INK1);
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(rect.width(), ruler)), 0.0, theme::SURFACE_SUNKEN);
         let rate = self.rate.max(1) as f64;
         let step = [0.001, 0.005, 0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0]
             .into_iter()
@@ -972,13 +972,13 @@ impl WaveEdit {
         while x_of((t * rate) as usize) < rect.right() {
             let x = rect.left() + ((t * rate - scroll) / per) as f32;
             if x >= rect.left() - 1.0 {
-                p.line_segment([pos2(x, rect.top() + 13.0), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::BONE3));
+                p.line_segment([pos2(x, rect.top() + 13.0), pos2(x, rect.top() + ruler)], Stroke::new(1.0, theme::TEXT_MUTED));
                 p.text(
                     pos2(x + 3.0, rect.top() + 3.0),
                     egui::Align2::LEFT_TOP,
                     if step < 1.0 { format!("{t:.3}") } else { clock(t) },
-                    egui::FontId::proportional(11.0),
-                    theme::BONE3,
+                    egui::FontId::proportional(crate::theme::text::SMALL),
+                    theme::TEXT_MUTED,
                 );
             }
             t += step;
@@ -986,7 +986,7 @@ impl WaveEdit {
         let cursor = self.position().or(self.paused).unwrap_or(a);
         let cx = x_of(cursor);
         if cx >= rect.left() && cx <= rect.right() {
-            p.line_segment([pos2(cx, rect.top()), pos2(cx, rect.bottom())], Stroke::new(1.5, theme::BONE));
+            p.line_segment([pos2(cx, rect.top()), pos2(cx, rect.bottom())], Stroke::new(1.5, theme::TEXT));
         }
         if self.playing.is_some() && cx > rect.right() - 20.0 {
             self.scroll += per * rect.width() as f64 * 0.8;
@@ -1034,13 +1034,12 @@ impl Tab for WaveEdit {
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         }
         self.keys(&ctx);
-        egui::Panel::top("wave_menu").frame(egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 2))).show(
-            ui,
-            |ui| {
+        egui::Panel::top("wave_menu")
+            .frame(egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(10, 2)))
+            .show(ui, |ui| {
                 self.menus(ui);
                 self.track_bar(ui);
-            },
-        );
+            });
         egui::Panel::top("wave_transport").frame(theme::bar_card()).show(ui, |ui| {
             let mut act = vec![];
             let recording = self.rec.is_some();
@@ -1105,11 +1104,11 @@ impl Tab for WaveEdit {
                         self.rate
                     ))
                     .monospace()
-                    .color(theme::BONE3),
+                    .color(theme::TEXT_MUTED),
                 );
             });
         });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| self.wave(ui));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.wave(ui));
         if let Some((fx, mut value)) = self.ask {
             let (title, label, range, suffix): (&str, &str, std::ops::RangeInclusive<f32>, &str) = match fx {
                 Fx::Amplify => ("Amplify", "Change in loudness", -40.0..=30.0, " dB"),

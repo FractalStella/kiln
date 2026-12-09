@@ -519,12 +519,12 @@ impl BuildTab {
         if self.kind == Kind::Model && (animating || !scene.anims.is_empty()) {
             crate::theme::section(ui, "Clips in this export");
             if scene.anims.is_empty() {
-                ui.label(egui::RichText::new("No clips yet: the model exports without animation.").small().color(crate::theme::BONE3));
+                ui.label(egui::RichText::new("No clips yet: the model exports without animation.").small().color(crate::theme::TEXT_MUTED));
             }
             for a in &scene.anims {
                 ui.label(
                     egui::RichText::new(format!("{}   {:.2} s{}", a.name, a.length, if a.looped { "   loops" } else { "" }))
-                        .color(crate::theme::BONE2),
+                        .color(crate::theme::TEXT_SECONDARY),
                 );
             }
         }
@@ -563,7 +563,7 @@ impl BuildTab {
             ui.label(
                 egui::RichText::new(format!("Ready to drag into {engine}: colliders, materials, lights, clips"))
                     .small()
-                    .color(crate::theme::BONE3),
+                    .color(crate::theme::TEXT_MUTED),
             );
             r.clicked()
         };
@@ -645,7 +645,7 @@ impl BuildTab {
             .on_disabled_hover_text(format!("Export a {engine} bundle first: saving then re-exports to that folder"));
         if !self.export_msg.is_empty() {
             ui.add_space(4.0);
-            ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::BONE2));
+            ui.label(egui::RichText::new(&self.export_msg).small().color(crate::theme::TEXT_SECONDARY));
         }
     }
     fn view_menu_bar(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene) {
@@ -1501,7 +1501,7 @@ impl BuildTab {
             let r = ui.available_rect_before_wrap();
             ui.painter().line_segment(
                 [egui::pos2(r.left() + 6.0, r.top()), egui::pos2(r.left() + 57.0, r.top())],
-                egui::Stroke::new(1.0, crate::theme::LINE),
+                egui::Stroke::new(1.0, crate::theme::BORDER),
             );
             ui.add_space(5.0);
         };
@@ -1572,10 +1572,10 @@ impl BuildTab {
     }
     fn anim_badge(ui: &egui::Ui, rect: Rect) {
         let c = rect.right_top() + vec2(-9.0, 9.0);
-        ui.painter().circle_filled(c, 7.0, Color32::from_black_alpha(190));
+        ui.painter().circle_filled(c, 7.0, crate::theme::a(crate::theme::BACKGROUND, 190));
         ui.painter().add(egui::Shape::convex_polygon(
             vec![c + vec2(-2.5, -3.5), c + vec2(3.5, 0.0), c + vec2(-2.5, 3.5)],
-            Color32::from_rgb(255, 170, 70),
+            crate::theme::WARNING,
             egui::Stroke::NONE,
         ));
     }
@@ -1718,7 +1718,7 @@ impl BuildTab {
         for (id, name, tex, color) in mats {
             let (rect, r) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::click_and_drag());
             if let Some(t) = tex.and_then(|t| self.thumb(ui.ctx(), cx.shared, t)) {
-                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             } else {
                 ui.painter().rect_filled(
                     rect,
@@ -1730,11 +1730,11 @@ impl BuildTab {
             ui.painter().rect_stroke(
                 rect,
                 2.0,
-                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::EMBER } else { Color32::from_gray(60) }),
+                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::ACCENT } else { crate::theme::SURFACE_SELECTED }),
                 egui::StrokeKind::Inside,
             );
             if scene.mat(id).is_some_and(|m| m.fav) {
-                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::EMBER_HI);
+                ui.painter().circle_filled(rect.right_top() + vec2(-7.0, 7.0), 4.0, crate::theme::ACCENT);
             }
             let used = if level { format!("\nused on {} face(s)", self.uses_of(id)) } else { String::new() };
             let r = r.on_hover_text(format!(
@@ -1856,9 +1856,9 @@ impl BuildTab {
         for (tid, name) in free {
             let (rect, r) = ui.allocate_exact_size(vec2(52.0, 52.0), egui::Sense::click_and_drag());
             if let Some(t) = self.thumb(ui.ctx(), cx.shared, tid) {
-                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
-            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, Color32::from_gray(60)), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, crate::theme::SURFACE_SELECTED), egui::StrokeKind::Inside);
             let animated = crate::texgen::anim::store_has(tid);
             if animated {
                 Self::anim_badge(ui, rect);
@@ -1988,14 +1988,14 @@ impl BuildTab {
         let (rect, r) = ui.allocate_exact_size(vec2(56.0, 52.0), egui::Sense::click_and_drag());
         let p = ui.painter_at(rect);
         if ui.is_rect_visible(rect) {
-            p.rect_filled(rect, 4.0, if r.hovered() { crate::theme::INK3 } else { crate::theme::INK2 });
+            p.rect_filled(rect, 4.0, if r.hovered() { crate::theme::SURFACE_RAISED } else { crate::theme::SURFACE });
             let c = rect.center() - vec2(0.0, 6.0);
             if let Some(k) = prim {
                 for (poly, l) in shape_thumb(k) {
                     let pts: Vec<egui::Pos2> = poly.iter().map(|q| c + q.to_vec2() * 16.0).collect();
                     let (fill, st) = (
                         Color32::from_rgb((140.0 + 100.0 * l) as u8, (120.0 + 90.0 * l) as u8, (84.0 + 70.0 * l) as u8),
-                        egui::Stroke::new(0.8, Color32::from_rgb(32, 26, 24)),
+                        egui::Stroke::new(0.8, crate::theme::SURFACE),
                     );
                     if thumb_convex(&pts) {
                         p.add(egui::Shape::convex_polygon(pts, fill, st));
@@ -2018,28 +2018,28 @@ impl BuildTab {
                     icon,
                     c,
                     if icon == "trigger" {
-                        Color32::from_rgb(255, 150, 50)
+                        crate::theme::ACCENT
                     } else if icon == "entity" {
-                        Color32::from_rgb(120, 200, 255)
+                        crate::theme::GROUP_6
                     } else {
-                        crate::theme::BONE
+                        crate::theme::TEXT
                     },
                 );
             } else {
                 let col = match ent {
-                    Some("spawn") => Color32::from_rgb(126, 224, 75),
-                    Some("empty") => Color32::from_rgb(111, 168, 255),
-                    _ => Color32::from_rgb(255, 210, 63),
+                    Some("spawn") => crate::theme::SUCCESS,
+                    Some("empty") => crate::theme::GROUP_6,
+                    _ => crate::theme::WARNING,
                 };
                 p.circle_filled(c, 9.0, col);
-                p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, Color32::BLACK));
+                p.circle_stroke(c, 9.0, egui::Stroke::new(1.5, crate::theme::BACKGROUND));
             }
             p.text(
                 rect.center_bottom() - vec2(0.0, 3.0),
                 egui::Align2::CENTER_BOTTOM,
                 label,
-                egui::FontId::proportional(11.0),
-                crate::theme::BONE2,
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::TEXT_SECONDARY,
             );
         }
         let r = r.on_hover_text(format!("{label}: drag into the view, or click to drop it at the view centre"));
@@ -2072,7 +2072,7 @@ impl BuildTab {
 
     fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
-        ui.label(egui::RichText::new("OUTLINER").size(11.0).extra_letter_spacing(1.4).color(crate::theme::BONE3));
+        ui.label(egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::TEXT_MUTED));
         if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() {
             self.order = (scene.sgen, scene.ordered());
         }
@@ -2112,7 +2112,7 @@ impl BuildTab {
                         crate::theme::kind_icon(
                             ui,
                             kind,
-                            if self.sel.objs.contains(&o.id) { crate::theme::EMBER_HI } else { crate::theme::BONE3 },
+                            if self.sel.objs.contains(&o.id) { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED },
                         );
                         let on = self.sel.objs.contains(&o.id);
                         let r = ui.selectable_label(on, o.name.as_str());
@@ -2593,7 +2593,7 @@ impl BuildTab {
         crate::theme::section(ui, "Mesh");
         if let Some(st) = scene.skin_status(o) {
             let bad = !st.ends_with("OK");
-            ui.label(egui::RichText::new(st).small().color(if bad { crate::theme::WARN } else { crate::theme::BONE3 }));
+            ui.label(egui::RichText::new(st).small().color(if bad { crate::theme::WARNING } else { crate::theme::TEXT_MUTED }));
         }
         let meshes: Vec<bool> = self.sel.objs.iter().filter_map(|i| scene.obj(*i)).filter(|o| o.is_mesh()).map(|o| o.smooth).collect();
         ui.horizontal_wrapped(|ui| { ui.label("Shading");
@@ -2610,7 +2610,7 @@ impl BuildTab {
             ui.label(
                 egui::RichText::new(format!("{} selected: {}", self.sel.mode.label().to_lowercase(), self.sel.sub_count()))
                     .small()
-                    .color(crate::theme::BONE3),
+                    .color(crate::theme::TEXT_MUTED),
             );
         }
     }
@@ -2956,13 +2956,13 @@ impl BuildTab {
                 "Sky, fog and light for previews and renders."
             })
             .small()
-            .color(crate::theme::BONE3),
+            .color(crate::theme::TEXT_MUTED),
         );
         let cams: Vec<(ObjId, String)> =
             scene.objects.iter().filter(|o| o.kind == ObjKind::Camera).map(|o| (o.id, o.name.clone())).collect();
         if !cams.is_empty() {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Look through").color(crate::theme::BONE3));
+                ui.label(egui::RichText::new("Look through").color(crate::theme::TEXT_MUTED));
                 egui::ComboBox::from_id_salt("env_cam").selected_text("Camera…").width(130.0).show_ui(ui, |ui| {
                     for (id, name) in &cams {
                         if ui.selectable_label(false, name).clicked() {
@@ -3168,7 +3168,7 @@ impl Tab for BuildTab {
             .show(ui, |ui| self.strip(ui, scene, cx));
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             if self.has_options(scene) {
-                egui::Frame::new().fill(crate::theme::INK2).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
+                egui::Frame::new().fill(crate::theme::SURFACE).inner_margin(egui::Margin::symmetric(10, 5)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     self.tool_options(ui, scene);
                 });

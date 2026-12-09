@@ -333,21 +333,21 @@ impl PhotoTab {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, theme::INK0);
+        p.rect_filled(rect, 0.0, theme::BACKGROUND);
         if self.doc.is_empty() {
             let card = Rect::from_center_size(rect.center(), vec2(360.0f32.min(rect.width() - 20.0), 150.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
                 theme::card().show(ui, |ui| {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(RichText::new("Start with a picture").size(16.0).strong());
+                        ui.label(RichText::new("Start with a picture").size(crate::theme::text::HEADING).strong());
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Open a picture…")).clicked() {
                             self.todo.push("open");
                         }
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Paste a screenshot (Ctrl+V)")).clicked() {
                             self.todo.push("paste");
                         }
-                        ui.label(RichText::new("Or drop a picture here").small().color(theme::BONE3));
+                        ui.label(RichText::new("Or drop a picture here").small().color(theme::TEXT_MUTED));
                     });
                 });
             });
@@ -375,7 +375,7 @@ impl PhotoTab {
                     p.rect_filled(
                         Rect::from_min_max(pos2(x, y), pos2((x + s).min(seen.right()), (y + s).min(seen.bottom()))),
                         0.0,
-                        Color32::from_gray(54),
+                        crate::theme::SURFACE_SELECTED,
                     );
                     x += s * 2.0;
                 }
@@ -399,10 +399,10 @@ impl PhotoTab {
                 id,
                 Rect::from_min_size(to_screen(vec2(*x as f32, *y as f32)), vec2(image.width() as f32, image.height() as f32) * zoom),
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::WHITE.gamma_multiply(*opacity),
+                crate::theme::TEXT.gamma_multiply(*opacity),
             );
         }
-        p.rect_stroke(page, 0.0, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);
+        p.rect_stroke(page, 0.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Outside);
         let box_of = |k: usize, doc: &Photo| {
             doc.layers.get(k).map(|l| {
                 Rect::from_min_size(to_screen(vec2(l.x as f32, l.y as f32)), vec2(l.image.width() as f32, l.image.height() as f32) * zoom)
@@ -411,8 +411,8 @@ impl PhotoTab {
         if self.tool == Tool::Move
             && let Some(r) = box_of(self.sel, &self.doc)
         {
-            p.rect_stroke(r, 0.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Outside);
-            p.circle(r.right_bottom(), 6.0, theme::INK0, Stroke::new(2.0, theme::EMBER_HI));
+            p.rect_stroke(r, 0.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Outside);
+            p.circle(r.right_bottom(), 6.0, theme::BACKGROUND, Stroke::new(2.0, theme::ACCENT));
         }
         let pointer = resp.interact_pointer_pos();
         if resp.drag_started()
@@ -530,7 +530,7 @@ impl PhotoTab {
                             0.0,
                             Stroke::new(
                                 if self.tool == Tool::Box { (self.width * zoom).max(1.0) } else { 1.5 },
-                                if self.tool == Tool::Box { ink } else { theme::EMBER_HI },
+                                if self.tool == Tool::Box { ink } else { theme::ACCENT },
                             ),
                             StrokeKind::Middle,
                         );
@@ -538,8 +538,8 @@ impl PhotoTab {
                             y + vec2(8.0, 8.0),
                             egui::Align2::LEFT_TOP,
                             format!("{:.0} × {:.0}", (b.x - a.x).abs(), (b.y - a.y).abs()),
-                            egui::FontId::proportional(12.0),
-                            theme::BONE,
+                            egui::FontId::proportional(crate::theme::text::BODY),
+                            theme::TEXT,
                         );
                     }
                 }
@@ -559,13 +559,13 @@ impl PhotoTab {
                         let k = (size.x / r.width()).max(size.y / r.height());
                         size = r.size() * k;
                     }
-                    p.rect_stroke(Rect::from_min_size(r.min, size), 0.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Middle);
+                    p.rect_stroke(Rect::from_min_size(r.min, size), 0.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Middle);
                     p.text(
                         r.min + size + vec2(8.0, 8.0),
                         egui::Align2::LEFT_TOP,
                         format!("{:.0} × {:.0}", size.x / zoom, size.y / zoom),
-                        egui::FontId::proportional(12.0),
-                        theme::BONE,
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        theme::TEXT,
                     );
                 }
             }
@@ -605,10 +605,10 @@ impl PhotoTab {
                 Rect::from_min_max(pos2(area.right(), area.top()), pos2(seen.right(), area.bottom())),
             ] {
                 if shade.is_positive() {
-                    p.rect_filled(shade, 0.0, Color32::from_black_alpha(150));
+                    p.rect_filled(shade, 0.0, crate::theme::a(crate::theme::BACKGROUND, 150));
                 }
             }
-            p.rect_stroke(area, 0.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Middle);
+            p.rect_stroke(area, 0.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Middle);
         }
         let hint = match self.tool {
             Tool::Move => "Drag to move, round handle to resize (Shift: free shape). Empty space pans, wheel zooms",
@@ -624,8 +624,8 @@ impl PhotoTab {
             rect.left_bottom() + vec2(10.0, -12.0),
             egui::Align2::LEFT_CENTER,
             hint,
-            egui::FontId::proportional(12.0),
-            theme::BONE3,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT_MUTED,
             rect.width() - 20.0,
             false,
         );
@@ -1031,7 +1031,7 @@ impl Tab for PhotoTab {
                     if crate::theme::btn(ui, "Fit").clicked() {
                         fit = true;
                     }
-                    ui.label(RichText::new(size).color(theme::BONE3));
+                    ui.label(RichText::new(size).color(theme::TEXT_MUTED));
                 }
             },
         );
@@ -1060,7 +1060,7 @@ impl Tab for PhotoTab {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| self.canvas(ui));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.canvas(ui));
         for t in std::mem::take(&mut self.todo) {
             self.run(t);
         }

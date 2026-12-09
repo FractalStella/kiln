@@ -109,7 +109,7 @@ impl Rig2d {
                 let mid = pos2((c[0].x + c[2].x) / 2.0, (c[0].y + c[2].y) / 2.0);
                 let o: Vec<Pos2> = c.iter().map(|q| mid + (*q - mid) * 60.0).collect();
                 let mut m = egui::Mesh::default();
-                let col = Color32::from_black_alpha(120);
+                let col = theme::a(theme::BACKGROUND, 120);
                 for q in o.iter().chain(c.iter()) {
                     m.colored_vertex(*q, col);
                 }
@@ -122,11 +122,11 @@ impl Rig2d {
                 painter.add(Shape::mesh(m));
             }
             let col = if sel {
-                theme::EMBER_HI
+                theme::ACCENT
             } else if is_active {
-                Color32::from_rgb(255, 214, 90)
+                theme::WARNING
             } else {
-                theme::BONE3
+                theme::TEXT_MUTED
             };
             painter.add(Shape::closed_line(c.to_vec(), Stroke::new(if sel || is_active { 2.0 } else { 1.2 }, col)));
             if cam.safe && (is_active || sel) {
@@ -135,9 +135,15 @@ impl Rig2d {
             let label = format!("{}{}  {}x{}", doc.nodes[id].name, if is_active { "  (active)" } else { "" }, cam.w, cam.h);
             let up = (c[0] - c[3]).normalized();
             let up = if up.x.is_finite() { up } else { vec2(0.0, -1.0) };
-            painter.text(c[0] + up * 4.0, egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(12.0), col);
+            painter.text(c[0] + up * 4.0, egui::Align2::LEFT_BOTTOM, label, egui::FontId::proportional(crate::theme::text::BODY), col);
             if cam.follow.target.is_some() {
-                painter.text(c[3] - up * 4.0, egui::Align2::LEFT_TOP, "follows target", egui::FontId::proportional(11.0), theme::BONE3);
+                painter.text(
+                    c[3] - up * 4.0,
+                    egui::Align2::LEFT_TOP,
+                    "follows target",
+                    egui::FontId::proportional(crate::theme::text::SMALL),
+                    theme::TEXT_MUTED,
+                );
             }
             let sh = cam.shake_at(self.t, None);
             let _ = sh;
@@ -145,7 +151,7 @@ impl Rig2d {
     }
     pub(super) fn camera_view_canvas(&mut self, ui: &mut egui::Ui, resp: &egui::Response, painter: &Painter) {
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(11, 9, 8));
+        painter.rect_filled(rect, 0.0, theme::BACKGROUND);
         let (tw, th) = self.comp.size;
         if tw == 0 || th == 0 {
             return;
@@ -153,21 +159,21 @@ impl Rig2d {
         let s = (rect.width() / tw as f32).min(rect.height() / th as f32) * 0.96;
         let fr = Rect::from_center_size(rect.center(), vec2(tw as f32, th as f32) * s);
         if let Some(id) = self.tex_id {
-            painter.image(id, fr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(id, fr, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
         }
-        painter.rect_stroke(fr, 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside);
+        painter.rect_stroke(fr, 0.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
         let Some(doc) = &self.doc else { return };
         let Some(cid) = doc.active_camera() else { return };
         let Some(cam) = doc.ext.scene.cameras.get(&cid) else { return };
         if cam.safe {
-            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], Color32::from_rgb(255, 214, 90));
+            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], theme::WARNING);
         }
         painter.text(
             fr.left_top() + vec2(6.0, 6.0),
             egui::Align2::LEFT_TOP,
             format!("Camera view  {}  {}x{}   (Esc or the camera-view button leaves)", doc.nodes[cid].name, cam.w, cam.h),
-            egui::FontId::proportional(12.0),
-            theme::EMBER_HI,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::ACCENT,
         );
         let _ = ui;
     }
@@ -403,7 +409,7 @@ impl Rig2d {
             return;
         }
         ui.set_min_width(300.0);
-        ui.label(egui::RichText::new("Camera").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {

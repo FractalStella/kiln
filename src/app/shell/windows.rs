@@ -294,15 +294,20 @@ impl Shell {
                 for (i, t) in self.toasts.iter().enumerate() {
                     let (accent, label) = match t.level {
                         Level::Error => (theme::DANGER, "Error"),
-                        Level::Warn => (theme::WARN, "Warning"),
-                        Level::Success => (theme::MOSS, ""),
-                        Level::Info => (theme::BONE3, ""),
+                        Level::Warn => (theme::WARNING, "Warning"),
+                        Level::Success => (theme::SUCCESS, ""),
+                        Level::Info => (theme::TEXT_MUTED, ""),
                     };
                     let r = egui::Frame::new()
-                        .fill(theme::INK2)
-                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::LINE }))
+                        .fill(theme::SURFACE)
+                        .stroke(egui::Stroke::new(1.0, if t.level == Level::Error { accent } else { theme::BORDER }))
                         .corner_radius(8.0)
-                        .shadow(egui::epaint::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(90) })
+                        .shadow(egui::epaint::Shadow {
+                            offset: [0, 4],
+                            blur: 14,
+                            spread: 0,
+                            color: crate::theme::a(crate::theme::BACKGROUND, 90),
+                        })
                         .inner_margin(egui::Margin { left: 14, right: 12, top: 9, bottom: 9 })
                         .show(ui, |ui| {
                             ui.set_width(width - 28.0);
@@ -310,7 +315,7 @@ impl Shell {
                                 if !label.is_empty() {
                                     ui.label(egui::RichText::new(label).strong().color(accent));
                                 }
-                                ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::BONE)).wrap());
+                                ui.add(egui::Label::new(egui::RichText::new(&t.msg).color(theme::TEXT)).wrap());
                             });
                         })
                         .response;

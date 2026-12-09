@@ -618,7 +618,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
             "Update available" | "Incomplete" => Tone::Gold,
             _ => Tone::Plain,
         };
-        card(ui, "plug", if st == "Installed" { theme::MOSS } else { theme::BONE3 }, sel.contains(id), |ui| {
+        card(ui, "plug", if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED }, sel.contains(id), |ui| {
             theme::row(ui, |ui| {
                 let mut on = sel.contains(id);
                 if tip(ui.checkbox(&mut on, ""), "Select", "Tick it, then press Install / update selected.").changed() {
@@ -628,7 +628,7 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                         sel.remove(id);
                     }
                 }
-                ui.label(RichText::new(*name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                ui.label(RichText::new(*name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
                 tip(
                     chip(ui, st, tone),
                     st,
@@ -657,10 +657,10 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     *remove = Some(id);
                 }
             });
-            ui.add(egui::Label::new(RichText::new(*desc).color(theme::BONE2).size(12.0)).wrap());
+            ui.add(egui::Label::new(RichText::new(*desc).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)).wrap());
             if !deps.is_empty() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Needs").size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new("Needs").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                     for d in deps.iter() {
                         chip(ui, d, Tone::Teal);
                     }
@@ -693,7 +693,7 @@ fn show_val(v: &Value) -> String {
 
 fn field_ui(ui: &mut egui::Ui, obj: &mut Value, fd: &Field, files: &[String]) {
     theme::row(ui, |ui| {
-        crate::forge_ui::left_label(ui, fd.label, 150.0, theme::ROW_H, theme::BONE2);
+        crate::forge_ui::left_label(ui, fd.label, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
         match fd.kind {
             K::Bool => {
                 let mut b = obj[fd.key].as_bool().unwrap_or(true);
@@ -936,10 +936,10 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
             "label" | "jump" | "common" | "emit" => show_val(&list[i]["name"]),
             _ => String::new(),
         };
-        egui::Frame::NONE.fill(theme::INK1).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).corner_radius(4.0).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
             theme::row(ui, |ui| {
-                ui.label(RichText::new(label).color(theme::EMBER_HI).strong());
-                ui.label(RichText::new(summary).color(theme::BONE3).size(12.0));
+                ui.label(RichText::new(label).color(theme::ACCENT).strong());
+                ui.label(RichText::new(summary).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::sbtn(ui, "x").on_hover_text("Delete").clicked() {
                         del = Some(i);
@@ -973,11 +973,11 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
             }
             match id.as_str() {
                 "if" => {
-                    ui.label(RichText::new("Condition").color(theme::BONE2).size(12.0));
+                    ui.label(RichText::new("Condition").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
                     cond_ui(ui, &mut list[i]["cond"]);
-                    ui.label(RichText::new("Then").color(theme::BONE2).size(12.0));
+                    ui.label(RichText::new("Then").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
                     sub_list(ui, &mut list[i], "then", files, depth + 1);
-                    ui.label(RichText::new("Else").color(theme::BONE2).size(12.0));
+                    ui.label(RichText::new("Else").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
                     sub_list(ui, &mut list[i], "else", files, depth + 1);
                 }
                 "loop" => sub_list(ui, &mut list[i], "commands", files, depth + 1),
@@ -986,7 +986,9 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                     let mut rm: Option<usize> = None;
                     for (k, o) in opts.iter_mut().enumerate() {
                         theme::row(ui, |ui| {
-                            ui.label(RichText::new(format!("Option {}", k + 1)).color(theme::BONE2).size(12.0));
+                            ui.label(
+                                RichText::new(format!("Option {}", k + 1)).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY),
+                            );
                             let mut s = show_val(&o["text"]);
                             if ui.add(egui::TextEdit::singleline(&mut s).desired_width(240.0).hint_text("Text")).changed() {
                                 o["text"] = json!(s);
@@ -996,7 +998,7 @@ pub(super) fn cmd_list(ui: &mut egui::Ui, list: &mut Vec<Value>, files: &[String
                             }
                         });
                         theme::row(ui, |ui| {
-                            ui.label(RichText::new("only if").color(theme::BONE3).size(11.0));
+                            ui.label(RichText::new("only if").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
                             cond_ui(ui, &mut o["cond"]);
                         });
                         sub_list(ui, o, "commands", files, depth + 1);
@@ -1420,8 +1422,8 @@ impl Engine {
                             };
                             let (name, tip) = super::forge::STATIONS.iter().find(|x| x.0 == other).map(|x| (x.1, x.2)).unwrap_or(("", ""));
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(name).size(22.0).strong().color(theme::BONE));
-                                ui.label(RichText::new(tip).size(12.0).color(theme::BONE3));
+                                ui.label(RichText::new(name).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
+                                ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                             });
                         }
                     }
@@ -1520,7 +1522,7 @@ impl Engine {
                                     ("notes", "Notes"),
                                 ] {
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, l, 150.0, theme::ROW_H, theme::BONE2);
+                                        crate::forge_ui::left_label(ui, l, 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&c[k]);
                                         if ui.add(egui::TextEdit::singleline(&mut s).desired_width(260.0)).changed() {
                                             c[k] = json!(s);
@@ -1529,9 +1531,9 @@ impl Engine {
                                     });
                                 }
                                 theme::row(ui, |ui| {
-                                    crate::forge_ui::left_label(ui, "Name colour", 150.0, theme::ROW_H, theme::BONE2);
+                                    crate::forge_ui::left_label(ui, "Name colour", 150.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                     let hex = show_val(&c["color"]);
-                                    let col = Color32::from_hex(&hex).unwrap_or(theme::EMBER);
+                                    let col = Color32::from_hex(&hex).unwrap_or(theme::ACCENT);
                                     let mut rgba = col.to_array();
                                     let mut f = [rgba[0] as f32 / 255.0, rgba[1] as f32 / 255.0, rgba[2] as f32 / 255.0];
                                     if ui.color_edit_button_rgb(&mut f).changed() {
@@ -1636,7 +1638,7 @@ impl Engine {
                                     ("tier", "Patreon tier"),
                                 ] {
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::BONE2);
+                                        crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&m[k]);
                                         if ui.add(egui::TextEdit::singleline(&mut s).desired_width(240.0)).changed() {
                                             m[k] = json!(s);
@@ -1645,7 +1647,7 @@ impl Engine {
                                     });
                                 }
                                 theme::row(ui, |ui| {
-                                    crate::forge_ui::left_label(ui, "Kind", 180.0, theme::ROW_H, theme::BONE2);
+                                    crate::forge_ui::left_label(ui, "Kind", 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                     let cur = show_val(&m["kind"]);
                                     egui::ComboBox::from_id_salt("mom_kind")
                                         .selected_text(if cur.is_empty() { "scene".into() } else { cur.clone() })
@@ -1664,7 +1666,7 @@ impl Engine {
                                     ("graph", "Dialogue graph (dialogue only)"),
                                 ] {
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::BONE2);
+                                        crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&m[k]);
                                         if ui.add(egui::TextEdit::singleline(&mut s).desired_width(300.0)).changed() {
                                             m[k] = json!(s);
@@ -1684,7 +1686,7 @@ impl Engine {
                                     });
                                 }
                                 theme::row(ui, |ui| {
-                                    crate::forge_ui::left_label(ui, "Content tags (comma)", 180.0, theme::ROW_H, theme::BONE2);
+                                    crate::forge_ui::left_label(ui, "Content tags (comma)", 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                     let mut s = m["tags"]
                                         .as_array()
                                         .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
@@ -1785,9 +1787,9 @@ impl Engine {
                         }
                         ui.add_space(6.0);
                         egui::CollapsingHeader::new("The list and its problems").default_open(false).show(ui, |ui| {
-                            ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::BONE3));
+                            ui.label(RichText::new(format!("{} problem(s)", hs.ledger_problems.len())).color(theme::TEXT_MUTED));
                             for p in &hs.ledger_problems {
-                                ui.label(RichText::new(format!("▲ {p}")).color(crate::theme::WARN).size(12.0));
+                                ui.label(RichText::new(format!("▲ {p}")).color(crate::theme::WARNING).size(crate::theme::text::BODY));
                             }
                         });
                     } else {
@@ -1816,7 +1818,7 @@ impl Engine {
                                 &format!("{} problem{}", hs.ledger_problems.len(), if hs.ledger_problems.len() == 1 { "" } else { "s" }),
                             );
                             for p in &hs.ledger_problems {
-                                ui.label(RichText::new(format!("▲ {p}")).color(crate::theme::WARN).size(12.0));
+                                ui.label(RichText::new(format!("▲ {p}")).color(crate::theme::WARNING).size(crate::theme::text::BODY));
                             }
                         }
                         theme::section(ui, "Moments");
@@ -1825,17 +1827,19 @@ impl Engine {
                                 theme::row(ui, |ui| {
                                     ui.add_sized(
                                         [140.0, theme::ROW_H],
-                                        egui::Label::new(RichText::new(id).monospace().color(theme::EMBER_HI).size(12.0)),
+                                        egui::Label::new(RichText::new(id).monospace().color(theme::ACCENT).size(crate::theme::text::BODY)),
                                     );
-                                    ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(t).size(12.0)));
+                                    ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(t).size(crate::theme::text::BODY)));
                                     ui.add_sized(
                                         [150.0, theme::ROW_H],
-                                        egui::Label::new(RichText::new(tags.join(", ")).color(theme::BONE3).size(11.0)),
+                                        egui::Label::new(
+                                            RichText::new(tags.join(", ")).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL),
+                                        ),
                                     );
                                     ui.label(
                                         RichText::new(if src.is_empty() { "never unlocked".to_string() } else { src.join(", ") })
-                                            .color(if src.is_empty() { crate::theme::WARN } else { theme::BONE2 })
-                                            .size(11.0),
+                                            .color(if src.is_empty() { crate::theme::WARNING } else { theme::TEXT_SECONDARY })
+                                            .size(crate::theme::text::SMALL),
                                     );
                                 });
                             }
@@ -1889,7 +1893,7 @@ impl Engine {
                                     let mut ch = false;
                                     for (k, l) in [("name", "Profile name"), ("tier", "Patreon tier (info)")] {
                                         theme::row(ui, |ui| {
-                                            crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::BONE2);
+                                            crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                             let mut s = show_val(&p[k]);
                                             if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
                                                 p[k] = json!(s);
@@ -1898,7 +1902,7 @@ impl Engine {
                                         });
                                     }
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, "Export preset", 170.0, theme::ROW_H, theme::BONE2);
+                                        crate::forge_ui::left_label(ui, "Export preset", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let cur = show_val(&p["preset"]);
                                         egui::ComboBox::from_id_salt("fire_preset")
                                             .selected_text(if cur.is_empty() { "choose".into() } else { cur.clone() })
@@ -1915,7 +1919,7 @@ impl Engine {
                                             });
                                     });
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, "Censor mode", 170.0, theme::ROW_H, theme::BONE2);
+                                        crate::forge_ui::left_label(ui, "Censor mode", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let cur = show_val(&p["censor"]);
                                         egui::ComboBox::from_id_salt("fire_censor")
                                             .selected_text(if cur.is_empty() { "none".into() } else { cur.clone() })
@@ -1929,7 +1933,7 @@ impl Engine {
                                             });
                                     });
                                     theme::row(ui, |ui| {
-                                        crate::forge_ui::left_label(ui, "Languages (comma)", 170.0, theme::ROW_H, theme::BONE2);
+                                        crate::forge_ui::left_label(ui, "Languages (comma)", 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = p["languages"]
                                             .as_array()
                                             .map(|a| a.iter().filter_map(|t| t.as_str()).collect::<Vec<_>>().join(", "))
@@ -1948,7 +1952,7 @@ impl Engine {
                                         ("steam_depot", "Steam depot id"),
                                     ] {
                                         theme::row(ui, |ui| {
-                                            crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::BONE2);
+                                            crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                             let mut s = show_val(&p[k]);
                                             if ui.add(egui::TextEdit::singleline(&mut s).desired_width(220.0)).changed() {
                                                 p[k] = json!(s);
@@ -1996,7 +2000,9 @@ impl Engine {
                                         }
                                     });
                                     ui.label(
-                                        RichText::new("Changelog (goes into CHANGELOG.txt in the build):").color(theme::BONE2).size(12.0),
+                                        RichText::new("Changelog (goes into CHANGELOG.txt in the build):")
+                                            .color(theme::TEXT_SECONDARY)
+                                            .size(crate::theme::text::BODY),
                                     );
                                     {
                                         let mut s = show_val(&p["notes"]);
@@ -2013,8 +2019,8 @@ impl Engine {
                                                 (Some(v), false) => format!("templates for {v} missing"),
                                                 _ => "export tool not found".into(),
                                             })
-                                            .color(if ok { theme::BONE3 } else { crate::theme::WARN })
-                                            .size(12.0),
+                                            .color(if ok { theme::TEXT_MUTED } else { crate::theme::WARNING })
+                                            .size(crate::theme::text::BODY),
                                         );
                                         let mut pick = None;
                                         for pack in [super::export::Pack::Desktop, super::export::Pack::Web, super::export::Pack::Android] {
@@ -2083,7 +2089,11 @@ impl Engine {
                                             });
                                         }
                                     });
-                                    ui.label(RichText::new("Leave out moments with these tags:").color(theme::BONE2).size(12.0));
+                                    ui.label(
+                                        RichText::new("Leave out moments with these tags:")
+                                            .color(theme::TEXT_SECONDARY)
+                                            .size(crate::theme::text::BODY),
+                                    );
                                     ui.horizontal_wrapped(|ui| {
                                         let mut ex: Vec<String> = p["exclude_tags"]
                                             .as_array()
@@ -2102,7 +2112,11 @@ impl Engine {
                                             }
                                         }
                                         if tags_all.is_empty() {
-                                            ui.label(RichText::new("No tags yet: add them in Moments.").color(theme::BONE3).size(11.0));
+                                            ui.label(
+                                                RichText::new("No tags yet: add them in Moments.")
+                                                    .color(theme::TEXT_MUTED)
+                                                    .size(crate::theme::text::SMALL),
+                                            );
                                         }
                                     });
                                     theme::row(ui, |ui| {
@@ -2140,7 +2154,7 @@ impl Engine {
                             if hs.fire.is_empty() {
                                 ui.vertical(|ui| {
                             ui.add_space(6.0);
-                            ui.label(RichText::new("No build profile yet").size(16.0).color(theme::BONE));
+                            ui.label(RichText::new("No build profile yet").size(crate::theme::text::HEADING).color(theme::TEXT));
                             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Add a profile, give it an export preset, then press Build.");
                             ui.add_space(6.0);
                             if theme::primary_button(ui, "", "Add a profile", "Make the first build profile").clicked() { hs.fire.push(json!({"name": "profile1", "preset": "", "exclude_tags": [], "censor": "none", "languages": ["en"], "tier": ""})); hs.fire_sel = 0; hs.dirty = true; }
@@ -2211,10 +2225,10 @@ impl Engine {
                     }
                     egui::ScrollArea::vertical().id_salt("hub_fire_log").max_height(160.0).stick_to_bottom(true).show(ui, |ui| {
                         for l in &hs.log {
-                            ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") {
+                            ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(if l.starts_with("FAILED") {
                                 crate::theme::DANGER
                             } else {
-                                theme::BONE2
+                                theme::TEXT_SECONDARY
                             }));
                         }
                     });
@@ -2428,7 +2442,11 @@ impl Engine {
                                             let pi = hs.page.min(n.saturating_sub(1));
                                             let page = &mut hs.ev["pages"][pi];
                                             theme::row(ui, |ui| {
-                                                ui.label(RichText::new("Starts when").color(theme::BONE2).size(12.0));
+                                                ui.label(
+                                                    RichText::new("Starts when")
+                                                        .color(theme::TEXT_SECONDARY)
+                                                        .size(crate::theme::text::BODY),
+                                                );
                                                 let cur = show_val(&page["trigger"]);
                                                 egui::ComboBox::from_id_salt("ev_trigger")
                                                     .selected_text(if cur.is_empty() { "action".into() } else { cur.clone() })
@@ -2446,7 +2464,11 @@ impl Engine {
                                                     });
                                             });
                                             theme::row(ui, |ui| {
-                                                ui.label(RichText::new("Page applies when").color(theme::BONE2).size(12.0));
+                                                ui.label(
+                                                    RichText::new("Page applies when")
+                                                        .color(theme::TEXT_SECONDARY)
+                                                        .size(crate::theme::text::BODY),
+                                                );
                                                 cond_ui(ui, &mut page["conditions"]);
                                             });
                                             ui.separator();
@@ -2481,10 +2503,13 @@ impl Engine {
             }
         };
         if let Some(u) = embed {
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(16))).show(u, |ui| {
-                crate::wallpaper::draw_here(ui, ui.max_rect());
-                egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
-            });
+            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16))).show(
+                u,
+                |ui| {
+                    crate::wallpaper::draw_here(ui, ui.max_rect());
+                    egui::ScrollArea::vertical().id_salt("hub_page_scroll").auto_shrink([false, false]).show(ui, |ui| body(ui));
+                },
+            );
         } else {
             egui::Window::new("Kits & Hub").open(&mut open).default_size([860.0, 600.0]).resizable(true).show(ctx, |ui| body(ui));
         }

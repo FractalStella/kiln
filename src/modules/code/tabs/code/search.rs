@@ -119,7 +119,7 @@ impl Code {
                 replace = true;
             }
             if !self.folder.note.is_empty() {
-                ui.label(RichText::new(&self.folder.note).color(theme::BONE3));
+                ui.label(RichText::new(&self.folder.note).color(theme::TEXT_MUTED));
             }
         });
         if go {
@@ -158,7 +158,11 @@ impl Code {
             for r in &self.folder.rows {
                 let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, r.text);
                 if ui
-                    .add(egui::Label::new(RichText::new(label).size(12.0).color(theme::BONE2)).sense(egui::Sense::click()).truncate())
+                    .add(
+                        egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                            .sense(egui::Sense::click())
+                            .truncate(),
+                    )
                     .clicked()
                 {
                     jump = Some((r.file.clone(), r.line, r.col));

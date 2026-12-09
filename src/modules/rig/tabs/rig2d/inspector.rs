@@ -48,17 +48,20 @@ impl SelKind {
 }
 
 pub fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        add(ui);
-    });
+    egui::Frame::new().fill(theme::SURFACE_SUNKEN).stroke(Stroke::new(1.0, theme::BORDER)).inner_margin(egui::Margin::same(8)).show(
+        ui,
+        |ui| {
+            ui.set_width(ui.available_width());
+            add(ui);
+        },
+    );
     ui.add_space(4.0);
 }
 pub fn chip(ui: &mut egui::Ui, text: &str) {
-    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(11.0), theme::EMBER_HI);
+    let g = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), theme::ACCENT);
     let (r, _) = ui.allocate_exact_size(g.size() + vec2(10.0, 6.0), egui::Sense::hover());
-    ui.painter().rect_filled(r, 3.0, theme::a_ember(40));
-    ui.painter().galley(r.min + vec2(5.0, 3.0), g, theme::EMBER_HI);
+    ui.painter().rect_filled(r, 3.0, crate::theme::a(crate::theme::ACCENT, 40));
+    ui.painter().galley(r.min + vec2(5.0, 3.0), g, theme::ACCENT);
 }
 
 impl Rig2d {
@@ -148,15 +151,15 @@ impl Rig2d {
         let (w, h, nb, na) = (d.width, d.height, d.bones.len(), d.anims.len());
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::EMBER_HI);
+                chrome::inline_glyph(ui, "layers", theme::ACCENT);
                 chip(ui, "Document");
-                ui.label(RichText::new(format!("{w} x {h} px")).strong().color(theme::BONE));
+                ui.label(RichText::new(format!("{w} x {h} px")).strong().color(theme::TEXT));
             });
-            ui.label(RichText::new(format!("{layers} layers · {groups} groups · {nb} bones · {na} clips")).color(theme::BONE2));
+            ui.label(RichText::new(format!("{layers} layers · {groups} groups · {nb} bones · {na} clips")).color(theme::TEXT_SECONDARY));
         });
         crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a layer or bone on the canvas or in the lists.");
         ui.add_space(6.0);
-        ui.label(RichText::new("Shortcuts").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+        ui.label(RichText::new("Shortcuts").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
         ui.add_space(2.0);
         {
             let tools: &[(&str, &str)] = if self.qa.simple {
@@ -180,7 +183,7 @@ impl Rig2d {
             ]) {
                 ui.horizontal_top(|ui| {
                     crate::forge_ui::value(ui, k, true);
-                    ui.add(egui::Label::new(RichText::new(t).size(12.0).color(theme::BONE2)).wrap());
+                    ui.add(egui::Label::new(RichText::new(t).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());
                 });
             }
         }
@@ -196,7 +199,7 @@ impl Rig2d {
         let keyed = self.has_vis_keys(id);
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, kind.glyph(), theme::EMBER_HI);
+                chrome::inline_glyph(ui, kind.glyph(), theme::ACCENT);
                 chip(ui, kind.label());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, own_lock).clicked() {
@@ -207,7 +210,7 @@ impl Rig2d {
                         ui.painter().rect_filled(
                             Rect::from_center_size(r.rect.right_bottom() - vec2(3.0, 3.0), vec2(5.0, 5.0)),
                             0.0,
-                            theme::EMBER_HI,
+                            theme::ACCENT,
                         );
                     }
                     if r.on_hover_text(if self.mode == Mode::Animate {
@@ -224,7 +227,7 @@ impl Rig2d {
                         egui::TextEdit::singleline(&mut nm)
                             .id(egui::Id::unique("rig_name"))
                             .desired_width(ui.available_width())
-                            .font(egui::FontId::new(13.0, theme::semibold())),
+                            .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
                     );
                     if r.changed() {
                         if let Some(d) = self.doc.as_mut() {
@@ -321,7 +324,7 @@ impl Rig2d {
             self.mask_section(ui, id, is_layer);
         }
         if kind == SelKind::Text {
-            egui::CollapsingHeader::new(RichText::new("Advanced: mesh").color(theme::BONE2))
+            egui::CollapsingHeader::new(RichText::new("Advanced: mesh").color(theme::TEXT_SECONDARY))
                 .id_salt(("text_mesh", id))
                 .show(ui, |ui| self.mesh_section(ui, id));
         }
@@ -427,7 +430,7 @@ impl Rig2d {
                     let on = crate::forge_ui::toggle_resp(ui, &mut fx.on, "", "");
                     changed |= on.changed();
                     committed |= on.changed();
-                    ui.label(RichText::new(def.label).strong().color(theme::EMBER_HI)).on_hover_text(def.desc);
+                    ui.label(RichText::new(def.label).strong().color(theme::ACCENT)).on_hover_text(def.desc);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if theme::tool_button(ui, "delete", false, "Remove effect", "", "").clicked() {
                             remove = Some(i);
@@ -507,7 +510,7 @@ impl Rig2d {
         let locked = self.bone_locked(b);
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "bone", theme::EMBER_HI);
+                chrome::inline_glyph(ui, "bone", theme::ACCENT);
                 chip(ui, "Bone");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if theme::lock_toggle(ui, locked).clicked() {
@@ -518,7 +521,7 @@ impl Rig2d {
                         egui::TextEdit::singleline(&mut nm)
                             .id(egui::Id::unique("rig_name"))
                             .desired_width(ui.available_width())
-                            .font(egui::FontId::new(13.0, theme::semibold())),
+                            .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
                     );
                     if r.changed() {
                         if let Some(x) = self.doc.as_mut().and_then(|d| d.bones.iter_mut().find(|x| x.id == b)) {
@@ -531,7 +534,7 @@ impl Rig2d {
                 });
             });
             if let Some((o, _)) = self.mirror_of(b) {
-                ui.label(RichText::new(format!("Mirror-linked with {}", self.bone_name(o))).small().color(theme::BONE3));
+                ui.label(RichText::new(format!("Mirror-linked with {}", self.bone_name(o))).small().color(theme::TEXT_MUTED));
             }
         });
         if chrome::sec(ui, "bxf", "Transform", false) {

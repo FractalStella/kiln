@@ -90,8 +90,8 @@ impl BuildTab {
                 self.painting = true;
             }
             if let (Some(a), Some(b)) = (self.pm.from, ptr) {
-                painter.line_segment([a, b], egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 214, 140)));
-                painter.circle_filled(a, 4.0, egui::Color32::WHITE);
+                painter.line_segment([a, b], egui::Stroke::new(2.0, crate::theme::DECORATION));
+                painter.circle_filled(a, 4.0, crate::theme::TEXT);
             }
             if released || self.pm.from.is_some() && !down {
                 self.painting = false;
@@ -308,14 +308,14 @@ impl BuildTab {
                         handle,
                         screen_stencil,
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        egui::Color32::from_white_alpha(70),
+                        crate::theme::a(crate::theme::TEXT, 70),
                     );
                 }
             }
             painter.rect_stroke(
                 screen_stencil,
                 0.0,
-                egui::Stroke::new(1.0, egui::Color32::from_white_alpha(120)),
+                egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 120)),
                 egui::StrokeKind::Outside,
             );
         }
@@ -359,7 +359,7 @@ impl BuildTab {
         }
         if tool == TexTool::Gradient {
             if let (Some(a), Some(b)) = (self.pm.from, ptr) {
-                painter.line_segment([a, b], egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 214, 140)));
+                painter.line_segment([a, b], egui::Stroke::new(2.0, crate::theme::DECORATION));
             }
         }
         let finishing = released || !down;

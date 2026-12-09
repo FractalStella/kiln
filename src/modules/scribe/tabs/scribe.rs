@@ -8,7 +8,7 @@ use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
 };
-use eframe::egui::{self, Color32, RichText, vec2};
+use eframe::egui::{self, RichText, vec2};
 use rich::{convert, doc::*, docx, editor::Editor};
 use std::collections::HashMap;
 
@@ -214,7 +214,7 @@ impl Scribe {
             .response
             .on_hover_text("Paragraph style (Ctrl+Alt+0..3)");
         word::font_menu(ui, ed, &st, &mut self.font_search);
-        if ib(ui, RichText::new("−").size(16.0), false, "Smaller text (Ctrl+[)") {
+        if ib(ui, RichText::new("−").size(crate::theme::text::ICON), false, "Smaller text (Ctrl+[)") {
             ed.size_step(-1);
         }
         let size = st.size.unwrap_or(rich::layout::base(pa.kind).size);
@@ -228,31 +228,32 @@ impl Scribe {
         })
         .response
         .on_hover_text("Text size (points)");
-        if ib(ui, RichText::new("+").size(16.0), false, "Bigger text (Ctrl+])") {
+        if ib(ui, RichText::new("+").size(crate::theme::text::ICON), false, "Bigger text (Ctrl+])") {
             ed.size_step(1);
         }
         sep(ui);
         if ib(ui, RichText::new("B").font(f(14.0)), ed.is_on(|s| s.bold), "Bold (Ctrl+B)") {
             ed.toggle(|s| s.bold, |s, v| s.bold = v);
         }
-        if ib(ui, RichText::new("I").italics().size(13.0), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
+        if ib(ui, RichText::new("I").italics().size(crate::theme::text::BODY), ed.is_on(|s| s.italic), "Italic (Ctrl+I)") {
             ed.toggle(|s| s.italic, |s, v| s.italic = v);
         }
-        if ib(ui, RichText::new("U").underline().size(13.0), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") {
+        if ib(ui, RichText::new("U").underline().size(crate::theme::text::BODY), ed.is_on(|s| s.underline), "Underline (Ctrl+U)") {
             ed.toggle(|s| s.underline, |s, v| s.underline = v);
         }
-        if ib(ui, RichText::new("S").strikethrough().size(13.0), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)") {
+        if ib(ui, RichText::new("S").strikethrough().size(crate::theme::text::BODY), ed.is_on(|s| s.strike), "Strikethrough (Alt+Shift+5)")
+        {
             ed.toggle(|s| s.strike, |s, v| s.strike = v);
         }
-        if ib(ui, RichText::new("x²").size(13.0), st.script == 1, "Superscript") {
+        if ib(ui, RichText::new("x²").size(crate::theme::text::BODY), st.script == 1, "Superscript") {
             let on = st.script == 1;
             ed.style(move |s| s.script = if on { 0 } else { 1 });
         }
-        if ib(ui, RichText::new("x₂").size(13.0), st.script == -1, "Subscript") {
+        if ib(ui, RichText::new("x₂").size(crate::theme::text::BODY), st.script == -1, "Subscript") {
             let on = st.script == -1;
             ed.style(move |s| s.script = if on { 0 } else { -1 });
         }
-        let col = st.color.map_or(theme::BONE, rich::layout::rgb);
+        let col = st.color.map_or(theme::TEXT, rich::layout::rgb);
         let r = ui
             .add_sized(
                 [28.0, 26.0],
@@ -290,7 +291,7 @@ impl Scribe {
             .add_sized(
                 [28.0, 26.0],
                 egui::Button::new(
-                    RichText::new("▮").size(16.0).color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb)),
+                    RichText::new("▮").size(crate::theme::text::ICON).color(st.highlight.map_or(crate::theme::WARNING, rich::layout::rgb)),
                 )
                 .wrap_mode(egui::TextWrapMode::Extend)
                 .min_size(vec2(28.0, 26.0))
@@ -321,7 +322,7 @@ impl Scribe {
                 }
             });
         });
-        if ib(ui, RichText::new("🔗").size(13.0), st.link.is_some(), "Link (Ctrl+K)") {
+        if ib(ui, RichText::new("🔗").size(crate::theme::text::BODY), st.link.is_some(), "Link (Ctrl+K)") {
             ed.want_link = true;
         }
         sep(ui);
@@ -331,14 +332,14 @@ impl Scribe {
             (Align::Right, "➡", "Align right (Ctrl+Shift+R)"),
             (Align::Justify, "☰", "Justify (Ctrl+Shift+J)"),
         ] {
-            if ib(ui, RichText::new(g).size(13.0), pa.align == a, tip) {
+            if ib(ui, RichText::new(g).size(crate::theme::text::BODY), pa.align == a, tip) {
                 ed.para(move |p| p.align = a);
             }
         }
         let r = ui
             .add_sized(
                 [28.0, 26.0],
-                egui::Button::new(RichText::new("↕").size(13.0))
+                egui::Button::new(RichText::new("↕").size(crate::theme::text::BODY))
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .min_size(vec2(28.0, 26.0))
                     .frame_when_inactive(false),
@@ -368,19 +369,20 @@ impl Scribe {
             }
         });
         sep(ui);
-        if ib(ui, RichText::new("•≡").size(13.0), pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)") {
+        if ib(ui, RichText::new("•≡").size(crate::theme::text::BODY), pa.list == Some(ListKind::Bullet), "Bulleted list (Ctrl+Shift+8)")
+        {
             ed.toggle_list(ListKind::Bullet);
         }
-        if ib(ui, RichText::new("1≡").size(13.0), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") {
+        if ib(ui, RichText::new("1≡").size(crate::theme::text::BODY), pa.list == Some(ListKind::Number), "Numbered list (Ctrl+Shift+7)") {
             ed.toggle_list(ListKind::Number);
         }
-        if ib(ui, RichText::new("☑").size(13.0), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
+        if ib(ui, RichText::new("☑").size(crate::theme::text::BODY), pa.list == Some(ListKind::Check), "Checklist (Ctrl+Shift+9)") {
             ed.toggle_list(ListKind::Check);
         }
-        if ib(ui, RichText::new("⇤").size(13.0), false, "Decrease indent (Shift+Tab)") {
+        if ib(ui, RichText::new("⇤").size(crate::theme::text::BODY), false, "Decrease indent (Shift+Tab)") {
             ed.indent(-1);
         }
-        if ib(ui, RichText::new("⇥").size(13.0), false, "Increase indent (Tab)") {
+        if ib(ui, RichText::new("⇥").size(crate::theme::text::BODY), false, "Increase indent (Tab)") {
             ed.indent(1);
         }
         sep(ui);
@@ -413,7 +415,7 @@ impl Scribe {
         })
         .response
         .on_hover_text("Pictures, tables, links, lines, page breaks");
-        if ib(ui, RichText::new("T̸").size(13.0), false, "Clear formatting (Ctrl+\\)") {
+        if ib(ui, RichText::new("T̸").size(crate::theme::text::BODY), false, "Clear formatting (Ctrl+\\)") {
             ed.clear_format();
         }
     }
@@ -421,7 +423,7 @@ impl Scribe {
     fn find_bar(&mut self, ui: &mut egui::Ui) {
         let ed = &mut self.ed;
         let n = ed.matches().len();
-        egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+        egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let r = ui.add(egui::TextEdit::singleline(&mut ed.find.needle).hint_text("Find in document").desired_width(200.0));
                 if ed.find.focus {
@@ -433,7 +435,9 @@ impl Scribe {
                     ed.find_next(back);
                     r.request_focus();
                 }
-                ui.label(RichText::new(if ed.find.needle.is_empty() { String::new() } else { format!("{n} found") }).color(theme::BONE3));
+                ui.label(
+                    RichText::new(if ed.find.needle.is_empty() { String::new() } else { format!("{n} found") }).color(theme::TEXT_MUTED),
+                );
                 if crate::theme::icon_btn(ui, "up", "").on_hover_text("Previous (Shift+Enter)").clicked() {
                     ed.find_next(true);
                 }
@@ -549,7 +553,7 @@ impl Tab for Scribe {
                         egui::TextEdit::singleline(&mut title)
                             .hint_text("Untitled document")
                             .desired_width(240.0)
-                            .font(egui::FontId::new(16.0, theme::semibold())),
+                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     )
                     .changed();
                 ui.label(RichText::new(format!("{w} {}", if w == 1 { "word" } else { "words" }))).on_hover_text(format!("{c} characters"));
@@ -614,10 +618,10 @@ impl Tab for Scribe {
             self.ed.rev += 1;
         }
         egui::Panel::top("scribe_menu")
-            .frame(egui::Frame::new().fill(theme::INK1).inner_margin(egui::Margin::symmetric(10, 2)))
+            .frame(egui::Frame::new().fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::symmetric(10, 2)))
             .show(ui, |ui| self.menu_bar(ui));
         egui::Panel::top("scribe_format")
-            .frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
+            .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 10, right: 10, top: 4, bottom: 4 }))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| self.format_bar(ui));
             });
@@ -646,14 +650,14 @@ impl Tab for Scribe {
                             ui.label(
                                 RichText::new("Headings show up here. Pick Heading 1 in the style box to make one.")
                                     .small()
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             );
                         }
                         for (l, t, at) in heads {
                             ui.horizontal(|ui| {
                                 ui.add_space(l.saturating_sub(1) as f32 * 12.0);
                                 let txt = RichText::new(if t.trim().is_empty() { "(empty heading)".to_string() } else { t })
-                                    .color(if l <= 1 { theme::BONE } else { theme::BONE2 });
+                                    .color(if l <= 1 { theme::TEXT } else { theme::TEXT_SECONDARY });
                                 if ui
                                     .add(egui::Button::new(txt).frame_when_inactive(false).truncate())
                                     .on_hover_text("Go to this heading")
@@ -715,7 +719,7 @@ impl Tab for Scribe {
                 self.ed.want_focus = true;
             }
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             if self.ruler {
                 word::ruler(ui, &mut self.ed);
             }

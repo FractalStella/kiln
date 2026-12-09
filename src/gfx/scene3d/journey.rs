@@ -303,12 +303,12 @@ impl BuildTab {
             ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
             for (k, s) in stages.iter().enumerate() {
                 let colour = if self.journey.open == Some(k) {
-                    crate::theme::BONE
+                    crate::theme::TEXT
                 } else {
                     match s.mark {
-                        Mark::Done => crate::theme::MOSS,
-                        Mark::Fix => crate::theme::WARN,
-                        Mark::Later => crate::theme::BONE3,
+                        Mark::Done => crate::theme::SUCCESS,
+                        Mark::Fix => crate::theme::WARNING,
+                        Mark::Later => crate::theme::TEXT_MUTED,
                     }
                 };
                 let glyph = match s.mark {
@@ -320,14 +320,18 @@ impl BuildTab {
                 text.append(
                     glyph,
                     0.0,
-                    egui::TextFormat { color: colour, font_id: egui::FontId::proportional(11.0), ..Default::default() },
+                    egui::TextFormat {
+                        color: colour,
+                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
+                        ..Default::default()
+                    },
                 );
                 text.append(
                     s.name,
                     3.0,
                     egui::TextFormat {
-                        color: if self.journey.open == Some(k) { crate::theme::BONE } else { crate::theme::BONE2 },
-                        font_id: egui::FontId::proportional(11.0),
+                        color: if self.journey.open == Some(k) { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
+                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
                         ..Default::default()
                     },
                 );
@@ -341,7 +345,7 @@ impl BuildTab {
         }
         let Some(stage) = self.journey.open.and_then(|k| stages.get(k)) else { return };
         let mut chosen = None;
-        egui::Frame::new().fill(crate::theme::INK2).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
+        egui::Frame::new().fill(crate::theme::SURFACE).corner_radius(6.0).inner_margin(6.0).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             for note in &stage.notes {
                 ui.add(egui::Label::new(egui::RichText::new(note).small()).wrap());

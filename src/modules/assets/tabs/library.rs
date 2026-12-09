@@ -31,12 +31,12 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
     Box::new(Library::new(gpu, rs))
 }
 
-use crate::theme::{CARD, CARD_HOVER, CARD_SEL, DANGER, EMBER_HI, GOLD, INK0, PANEL_BG, WELL};
+use crate::theme::{ACCENT, BACKGROUND, DANGER, DECORATION, SURFACE, SURFACE_RAISED, SURFACE_SELECTED, SURFACE_SUNKEN};
 fn accent() -> Color32 {
-    EMBER_HI
+    ACCENT
 }
 fn panel_bg() -> Color32 {
-    PANEL_BG
+    SURFACE
 }
 const MAX_LIVE: usize = 96;
 const MAX_SRC: usize = 64;
@@ -326,10 +326,10 @@ impl Library {
         }
         match slot {
             Some(s) => {
-                p.image(self.atlas.id, rect, Atlas::uv(s), Color32::WHITE);
+                p.image(self.atlas.id, rect, Atlas::uv(s), crate::theme::NO_TINT);
             }
             None => {
-                p.rect_filled(rect, 2.0, WELL);
+                p.rect_filled(rect, 2.0, SURFACE_SUNKEN);
             }
         }
     }
@@ -613,7 +613,7 @@ impl Library {
             let mut set_kind = |s: &mut Self, k: Option<Kind>, label: String| {
                 ui.horizontal(|ui| {
                     let (dot, _) = ui.allocate_exact_size(vec2(8.0, 18.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 4.0, k.map_or(crate::theme::BONE3, insight::colour_of));
+                    ui.painter().circle_filled(dot.center(), 4.0, k.map_or(crate::theme::TEXT_MUTED, insight::colour_of));
                     if ui.selectable_label(s.filter.kind == k, label).clicked() {
                         s.filter.kind = k;
                         s.refilter();
@@ -657,7 +657,7 @@ impl Library {
                 String::new()
             };
             if !line.is_empty() {
-                ui.label(RichText::new(line).small().color(Color32::GRAY));
+                ui.label(RichText::new(line).small().color(crate::theme::TEXT_MUTED));
             }
         });
     }
@@ -680,8 +680,8 @@ impl Library {
                     refilter = true;
                 }
                 ui.add_space(6.0);
-                ui.label(RichText::new(title).strong().size(13.0));
-                ui.label(RichText::new(format!("{shown} shown")).color(crate::theme::BONE3));
+                ui.label(RichText::new(title).strong().size(crate::theme::text::BODY));
+                ui.label(RichText::new(format!("{shown} shown")).color(crate::theme::TEXT_MUTED));
                 ui.separator();
                 let cur = filter.sort;
                 egui::ComboBox::from_id_salt("lib_sort").width(110.0).selected_text(format!("Sort: {cur:?}")).show_ui(ui, |ui| {
@@ -691,7 +691,7 @@ impl Library {
                         }
                     }
                 });
-                ui.label(RichText::new("Size").color(crate::theme::BONE3));
+                ui.label(RichText::new("Size").color(crate::theme::TEXT_MUTED));
                 ui.add(crate::theme::slider(tile, 64.0..=192.0).show_value(false)).on_hover_text("Thumbnail size");
             },
             |ui| {
@@ -810,8 +810,8 @@ impl Library {
                     } else {
                         "Nothing matches the filter."
                     })
-                    .size(16.0)
-                    .color(Color32::GRAY),
+                    .size(crate::theme::text::BODY)
+                    .color(crate::theme::TEXT_SECONDARY),
                 );
             });
             return;
@@ -858,11 +858,11 @@ impl Library {
             rect,
             4.0,
             if sel {
-                CARD_SEL
+                SURFACE_SELECTED
             } else if hov {
-                CARD_HOVER
+                SURFACE_RAISED
             } else {
-                CARD
+                SURFACE
             },
         );
         let tr = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(self.tile, self.tile));
@@ -871,40 +871,40 @@ impl Library {
         let tint = insight::colour_of(it.kind);
         p.rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 6.0), vec2(3.0, rect.height() - 12.0)), 1.5, tint);
         let badge = Rect::from_min_size(pos2(tr.left() + 2.0, tr.bottom() - 15.0), vec2(30.0, 13.0));
-        p.rect_filled(badge, 3.0, Color32::from_black_alpha(170));
+        p.rect_filled(badge, 3.0, crate::theme::a(crate::theme::BACKGROUND, 170));
         p.rect_filled(Rect::from_min_size(badge.min, vec2(3.0, badge.height())), 1.0, tint);
         let tag = it.kind.tag();
         p.text(
             tr.left_bottom() + vec2(3.0, -2.0),
             Align2::LEFT_BOTTOM,
             tag,
-            FontId::proportional(11.0),
-            Color32::from_rgba_unmultiplied(255, 220, 140, 220),
+            FontId::proportional(crate::theme::text::SMALL),
+            crate::theme::a(crate::theme::DECORATION, 220),
         );
         if animated {
-            p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(11.0), accent());
+            p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(crate::theme::text::SMALL), accent());
         }
         p.text(
             pos2(rect.min.x + 6.0, tr.bottom() + 4.0),
             Align2::LEFT_TOP,
             &it.name,
-            FontId::proportional(12.0),
-            Color32::from_rgb(235, 225, 205),
+            FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT,
         );
         p.text(
             pos2(rect.min.x + 6.0, tr.bottom() + 19.0),
             Align2::LEFT_TOP,
-            crate::theme::elide(&p, &it.sub, &FontId::proportional(11.0), rect.width() - 12.0, false),
-            FontId::proportional(11.0),
-            Color32::GRAY,
+            crate::theme::elide(&p, &it.sub, &FontId::proportional(crate::theme::text::SMALL), rect.width() - 12.0, false),
+            FontId::proportional(crate::theme::text::SMALL),
+            crate::theme::TEXT_MUTED,
         );
         if !it.origin.is_empty() {
             p.text(
                 tr.right_bottom() + vec2(-3.0, -2.0),
                 Align2::RIGHT_BOTTOM,
                 crate::modules::origin_label(&it.origin),
-                FontId::proportional(11.0),
-                Color32::from_rgba_unmultiplied(120, 220, 200, 220),
+                FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::a(crate::theme::INFO, 220),
             );
         }
         if !it.tags.is_empty() {
@@ -912,16 +912,16 @@ impl Library {
                 tr.right_top() + vec2(-3.0, if animated { 13.0 } else { 2.0 }),
                 Align2::RIGHT_TOP,
                 format!("#{}", it.tags.join(" #")),
-                FontId::proportional(11.0),
-                GOLD,
+                FontId::proportional(crate::theme::text::SMALL),
+                DECORATION,
             );
         }
         let chk = Rect::from_min_size(tr.min + vec2(2.0, 2.0), vec2(16.0, 16.0));
         if sel || hov {
-            p.rect_filled(chk, 3.0, if sel { accent() } else { Color32::from_black_alpha(150) });
-            p.rect_stroke(chk, 3.0, Stroke::new(1.0, Color32::from_gray(200)), StrokeKind::Inside);
+            p.rect_filled(chk, 3.0, if sel { accent() } else { crate::theme::a(crate::theme::BACKGROUND, 150) });
+            p.rect_stroke(chk, 3.0, Stroke::new(1.0, crate::theme::TEXT_SECONDARY), StrokeKind::Inside);
             if sel {
-                p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(12.0), Color32::BLACK);
+                p.text(chk.center(), Align2::CENTER_CENTER, "x", FontId::proportional(crate::theme::text::BODY), crate::theme::BACKGROUND);
             }
         }
         if sel {
@@ -950,13 +950,15 @@ impl Library {
         let nsel = self.sel.len();
         let Some(it) = self.focus.and_then(|k| self.item(k)).cloned() else {
             ui.add_space(6.0);
-            ui.label(RichText::new("Details").size(16.0).strong().color(crate::theme::BONE));
-            ui.label(RichText::new("Click an asset. Ctrl or Shift click picks several.").color(crate::theme::BONE3));
+            ui.label(RichText::new("Details").size(crate::theme::text::HEADING).strong().color(crate::theme::TEXT));
+            ui.label(RichText::new("Click an asset. Ctrl or Shift click picks several.").color(crate::theme::TEXT_MUTED));
             return;
         };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
-            ui.label(RichText::new(it.kind.label().to_uppercase()).size(11.0).extra_letter_spacing(1.2).color(accent()));
+            ui.label(
+                RichText::new(it.kind.label().to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.2).color(accent()),
+            );
             if self.rename_buf.0 != Some(it.key) {
                 self.rename_buf = (Some(it.key), it.name.clone());
             }
@@ -998,7 +1000,7 @@ impl Library {
                         },
                         g.as_deref(),
                     );
-                    ui.painter().image(self.detail.1, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    ui.painter().image(self.detail.1, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                 }
                 _ => {
                     let idx = self.index[&it.key];
@@ -1008,7 +1010,7 @@ impl Library {
             }
             if it.tex.is_some() {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Tiled").color(crate::theme::BONE3));
+                    ui.label(RichText::new("Tiled").color(crate::theme::TEXT_MUTED));
                     ui.add(crate::theme::slider(&mut self.reps, 1.0..=6.0).step_by(1.0)).on_hover_text("Repeat it to check that it tiles");
                 });
             }
@@ -1016,7 +1018,7 @@ impl Library {
             crate::theme::section(ui, "Info");
             egui::Grid::new("lib_info").num_columns(2).spacing([8.0, 2.0]).show(ui, |ui| {
                 for (k, v) in &it.info {
-                    ui.label(RichText::new(k).color(Color32::GRAY));
+                    ui.label(RichText::new(k).color(crate::theme::TEXT_MUTED));
                     ui.add(egui::Label::new(v).wrap());
                     ui.end_row();
                 }
@@ -1043,7 +1045,7 @@ impl Library {
                     }
                 }
                 if home.is_none() && !matches!(it.key, Key::Tex(_)) {
-                    ui.label(RichText::new("An imported file").color(crate::theme::BONE3));
+                    ui.label(RichText::new("An imported file").color(crate::theme::TEXT_MUTED));
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -1106,7 +1108,7 @@ impl Library {
             },
         );
         if let Some(e) = EFFECTS.iter().find(|e| e.0 == q.kind) {
-            ui.label(RichText::new(e.2).small().color(Color32::GRAY));
+            ui.label(RichText::new(e.2).small().color(crate::theme::TEXT_MUTED));
         }
         let kind = q.kind.clone();
         if kind != "none" && kind != "flipbook" {
@@ -1225,8 +1227,8 @@ impl Library {
                 ui.label("loop (s)"); ui.add(crate::theme::drag_value(&mut o.seconds).range(0.25..=30.0).speed(0.05)); }); }
             { ui.horizontal(|ui| { ui.label("Godot res:// root"); ui.add(egui::TextEdit::singleline(&mut o.res).hint_text("auto: from the folder")); }); }
             crate::theme::section(ui, "Where");
-            ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(Color32::GRAY));
-            ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(Color32::GRAY));
+            ui.label(RichText::new("Into the folder you choose, laid out for Godot: textures/  materials/  shaders/  models/  audio/  dialogue/  files/  levels/  + INDEX.md").small().color(crate::theme::TEXT_MUTED));
+            ui.label(RichText::new("Models are exported as GLB; songs, sounds, shaders, dialogues and imported files are copied as-is.").small().color(crate::theme::TEXT_MUTED));
             ui.add_space(8.0);
             ui.horizontal(|ui| { if crate::theme::primary_button(ui, "export", "Choose folder and export…", "").clicked() { go = true; } if crate::theme::quiet_button(ui, "Cancel", "").clicked() { close = true; } });
         });
@@ -1246,7 +1248,7 @@ impl Library {
             ui.label(
                 RichText::new("Build materials that use a deleted texture lose it. There is no undo for this.")
                     .small()
-                    .color(Color32::GRAY),
+                    .color(crate::theme::TEXT_MUTED),
             );
             ui.horizontal(|ui| {
                 if crate::theme::btn_any(ui, RichText::new("Delete").color(DANGER)).clicked() {
@@ -1570,7 +1572,7 @@ impl Library {
             ui.label("made in");
             ui.label(
                 RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { crate::modules::origin_label(&it.origin) })
-                    .color(Color32::from_rgb(120, 220, 200)),
+                    .color(crate::theme::INFO),
             );
             ui.menu_button("change", |ui| {
                 for o in [
@@ -1600,8 +1602,8 @@ impl Library {
 }
 
 fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
-    p.rect_filled(r, 2.0, WELL);
-    let s = Stroke::new(3.0, GOLD);
+    p.rect_filled(r, 2.0, SURFACE_SUNKEN);
+    let s = Stroke::new(3.0, DECORATION);
     let c = r.center();
     let u = r.width() / 96.0;
     match kind {
@@ -1635,7 +1637,7 @@ fn glyph(p: &egui::Painter, r: Rect, kind: Kind) {
             p.rect_stroke(b, 3.0, s, StrokeKind::Middle);
             for i in 0..3 {
                 let y = b.min.y + (16.0 + i as f32 * 12.0) * u;
-                p.line_segment([pos2(b.min.x + 8.0 * u, y), pos2(b.max.x - 8.0 * u, y)], Stroke::new(2.0, GOLD));
+                p.line_segment([pos2(b.min.x + 8.0 * u, y), pos2(b.max.x - 8.0 * u, y)], Stroke::new(2.0, DECORATION));
             }
         }
     }
@@ -1707,7 +1709,7 @@ impl Tab for Library {
             .resizable(true)
             .frame(egui::Frame::new().fill(panel_bg()).inner_margin(8.0))
             .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.details(ui, cx)));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(INK0).inner_margin(8.0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BACKGROUND).inner_margin(8.0)).show(ui, |ui| {
             let n = self.sel.len();
             if n > 0 {
                 ui.horizontal(|ui| {
@@ -1730,14 +1732,20 @@ impl Tab for Library {
                 }));
                 ctx.request_repaint();
             } else if !self.status.is_empty() {
-                ui.label(RichText::new(&self.status).small().color(Color32::GRAY));
+                ui.label(RichText::new(&self.status).small().color(crate::theme::TEXT_MUTED));
             }
             ui.add_space(2.0);
             self.grid(ui, cx);
             if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
                 let r = ui.max_rect();
-                ui.painter().rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 138, 42, 40));
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "Drop to import", FontId::proportional(22.0), Color32::WHITE);
+                ui.painter().rect_filled(r, 0.0, crate::theme::a(crate::theme::ACCENT, 40));
+                ui.painter().text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    "Drop to import",
+                    FontId::proportional(crate::theme::text::TITLE),
+                    crate::theme::TEXT,
+                );
             }
         });
         self.export_dialog(&ctx, cx);

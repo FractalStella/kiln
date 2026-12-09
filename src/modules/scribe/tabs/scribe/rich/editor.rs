@@ -5,9 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub const PT: f32 = 96.0 / 72.0;
-const SEL: Color32 = Color32::from_rgba_premultiplied(66, 30, 8, 70);
-const FIND: Color32 = Color32::from_rgba_premultiplied(120, 104, 20, 90);
-const EMBER: Color32 = Color32::from_rgb(232, 112, 40);
+const SEL: Color32 = crate::theme::a(crate::theme::SURFACE_RAISED, 70);
+const FIND: Color32 = crate::theme::a(crate::theme::BORDER, 90);
 
 #[derive(Default)]
 pub struct Find {
@@ -1086,7 +1085,7 @@ impl Editor {
                 if !pr.expand(20.0).intersects(clip) {
                     continue;
                 }
-                painter.rect_filled(pr.translate(vec2(0.0, 3.0)).expand(1.0), 2.0, Color32::from_black_alpha(90));
+                painter.rect_filled(pr.translate(vec2(0.0, 3.0)).expand(1.0), 2.0, crate::theme::a(crate::theme::BACKGROUND, 90));
                 painter.rect_filled(*pr, 1.0, layout::PAPER);
                 for (_, d) in flow.decos.iter().filter(|d| d.0 == pi) {
                     if let Deco::Fill(r, c) = d {
@@ -1124,12 +1123,12 @@ impl Editor {
                         Deco::Check(r, on, _) => {
                             painter.rect_stroke(*r, 2.0, Stroke::new(1.2, layout::SOFT), egui::StrokeKind::Inside);
                             if *on {
-                                painter.rect_filled(r.shrink(1.0), 2.0, EMBER);
+                                painter.rect_filled(r.shrink(1.0), 2.0, crate::theme::ACCENT_FILL);
                                 let c = r.center();
                                 let k = r.width() * 0.25;
                                 painter.line(
                                     vec![c + vec2(-k * 1.1, 0.0), c + vec2(-k * 0.2, k * 0.9), c + vec2(k * 1.3, -k)],
-                                    Stroke::new(1.6, Color32::WHITE),
+                                    Stroke::new(1.6, crate::theme::TEXT),
                                 );
                             }
                         }
@@ -1138,7 +1137,7 @@ impl Editor {
                                 let data = im.data.clone();
                                 match self.texture(&ctx, &data) {
                                     Some(t) => {
-                                        painter.image(t, *r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                                        painter.image(t, *r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                                     }
                                     None => {
                                         painter.rect_filled(*r, 2.0, layout::CODE_BG);
@@ -1161,17 +1160,17 @@ impl Editor {
                         wave.push(pos2(x, r.bottom() + if up { 1.0 } else { -1.0 }));
                         up = !up;
                     }
-                    painter.add(egui::Shape::line(wave, Stroke::new(1.0, Color32::from_rgb(214, 60, 50))));
+                    painter.add(egui::Shape::line(wave, Stroke::new(1.0, crate::theme::DANGER)));
                 }
             }
             if let Some(b) = self.atom
                 && let Some((_, r, _)) = flow.atoms.iter().find(|a| a.0 == b)
             {
-                painter.rect_stroke(r.expand(2.0), 2.0, Stroke::new(2.0, EMBER), egui::StrokeKind::Outside);
+                painter.rect_stroke(r.expand(2.0), 2.0, Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
                 if matches!(self.doc.blocks.get(b), Some(Block::Image(_))) {
                     let h = Rect::from_center_size(r.max, egui::Vec2::splat(10.0));
-                    painter.rect_filled(h, 2.0, EMBER);
-                    painter.rect_stroke(h, 2.0, Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+                    painter.rect_filled(h, 2.0, crate::theme::ACCENT);
+                    painter.rect_stroke(h, 2.0, Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                     if let Some(p) = pointer
                         && h.expand(4.0).contains(p)
                     {
@@ -1189,7 +1188,7 @@ impl Editor {
                     egui::Align2::LEFT_TOP,
                     "Click here and start typing",
                     egui::FontId::proportional(11.0 * s),
-                    Color32::from_rgb(170, 160, 150),
+                    crate::theme::TEXT_MUTED,
                 );
             }
             if let Some(p) = ctx.input(|i| i.pointer.hover_pos())

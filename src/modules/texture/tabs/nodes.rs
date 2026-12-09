@@ -216,7 +216,7 @@ impl NodesTab {
                             key: nodekit::link_key(s, 0, n.id, port),
                             a: out_pos(g, s),
                             b: in_pos(g, n.id, port),
-                            stroke: Stroke::new(3.0, Color32::from_rgb(189, 178, 168)),
+                            stroke: Stroke::new(3.0, crate::theme::TEXT_SECONDARY),
                         });
                     }
                 }
@@ -224,7 +224,7 @@ impl NodesTab {
             nodekit::draw_frames(ui, &g.layout, &rect_of, &same);
             nodekit::draw_wires(ui, &g.layout, &wires, &same);
             if let (Some(l), Some(p)) = (&link, ptr) {
-                wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, ui::ACCENT));
+                wire(ui.painter(), out_pos(g, l.from), p, Stroke::new(3.0, crate::theme::ACCENT));
             }
             let ids: Vec<u32> = g.nodes.iter().map(|n| n.id).collect();
             let mut remove = None;
@@ -240,23 +240,23 @@ impl NodesTab {
                 };
                 let d = anim::ndef(ty);
                 let r = Rect::from_min_size(pos2(x, y), vec2(NODE_W, h));
-                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, Color32::from_black_alpha(90));
-                ui.painter().rect_filled(r, 3.0, Color32::from_rgb(38, 30, 28));
+                ui.painter().rect_filled(r.translate(vec2(3.0, 3.0)), 3.0, crate::theme::a(crate::theme::BACKGROUND, 90));
+                ui.painter().rect_filled(r, 3.0, crate::theme::SURFACE);
                 let head = Rect::from_min_size(r.min, vec2(NODE_W, HEAD));
                 ui.painter().rect_filled(head, 3.0, Color32::from_rgb(d.color[0], d.color[1], d.color[2]));
                 let lit = sel == Some(id) || self.picks.set.contains(&id);
                 ui.painter().rect_stroke(
                     r,
                     3.0,
-                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { Color32::from_rgb(140, 200, 80) } else { Color32::from_gray(15) }),
+                    Stroke::new(if lit { 3.0 } else { 1.5 }, if lit { crate::theme::SUCCESS } else { crate::theme::SURFACE_SUNKEN }),
                     egui::StrokeKind::Outside,
                 );
                 ui.painter().text(
                     head.min + vec2(10.0, HEAD / 2.0),
                     egui::Align2::LEFT_CENTER,
                     d.label,
-                    egui::FontId::proportional(11.0),
-                    Color32::WHITE,
+                    egui::FontId::proportional(crate::theme::text::SMALL),
+                    crate::theme::TEXT,
                 );
                 let hr = ui.interact(head, egui::Id::unique(("nhead", id)), egui::Sense::click_and_drag());
                 if hr.clicked() || hr.drag_started() {
@@ -279,7 +279,7 @@ impl NodesTab {
                         remove = Some(id);
                     }
                     let o = out_pos(g, id);
-                    ui.painter().circle(o, 6.5, ui::ACCENT, Stroke::new(2.0, Color32::BLACK));
+                    ui.painter().circle(o, 6.5, crate::theme::ACCENT, Stroke::new(2.0, crate::theme::BACKGROUND));
                     let or = ui.interact(Rect::from_center_size(o, vec2(18.0, 18.0)), egui::Id::unique(("nout", id)), egui::Sense::drag());
                     if or.drag_started() {
                         start = Some(id);
@@ -293,8 +293,8 @@ impl NodesTab {
                     ui.painter().circle(
                         ip,
                         6.0,
-                        if linked { Color32::from_rgb(140, 200, 80) } else { Color32::from_rgb(90, 130, 60) },
-                        Stroke::new(2.0, Color32::BLACK),
+                        if linked { crate::theme::SUCCESS } else { crate::theme::PLAY },
+                        Stroke::new(2.0, crate::theme::BACKGROUND),
                     );
                     let pr = ui.interact(
                         Rect::from_center_size(ip, vec2(18.0, 18.0)),
@@ -317,8 +317,8 @@ impl NodesTab {
                         row.min + vec2(0.0, ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         label,
-                        egui::FontId::proportional(11.0),
-                        Color32::from_gray(190),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     if !linked {
                         match idef.d {
@@ -336,8 +336,8 @@ impl NodesTab {
                                     pos2(row.right(), row_y + ROW / 2.0),
                                     egui::Align2::RIGHT_CENTER,
                                     "TIME",
-                                    egui::FontId::proportional(11.0),
-                                    Color32::from_gray(120),
+                                    egui::FontId::proportional(crate::theme::text::SMALL),
+                                    crate::theme::TEXT_MUTED,
                                 );
                             }
                             anim::Dflt::Const(c) => {
@@ -345,8 +345,8 @@ impl NodesTab {
                                     pos2(row.right(), row_y + ROW / 2.0),
                                     egui::Align2::RIGHT_CENTER,
                                     format!("{c}"),
-                                    egui::FontId::proportional(11.0),
-                                    Color32::from_gray(120),
+                                    egui::FontId::proportional(crate::theme::text::SMALL),
+                                    crate::theme::TEXT_MUTED,
                                 );
                             }
                         }
@@ -382,8 +382,8 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         pd.label,
-                        egui::FontId::proportional(11.0),
-                        Color32::from_gray(190),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     let mut v = g.node(id).unwrap().p[j];
                     let rr = Rect::from_min_size(pos2(x + NODE_W - 88.0, row_y + 2.0), vec2(76.0, ROW - 4.0));
@@ -395,7 +395,7 @@ impl NodesTab {
                 }
                 if plot {
                     let pr = Rect::from_min_size(pos2(x + 8.0, row_y + 2.0), vec2(NODE_W - 16.0, 42.0));
-                    ui.painter().rect_filled(pr, 2.0, Color32::from_rgb(22, 17, 16));
+                    ui.painter().rect_filled(pr, 2.0, crate::theme::SURFACE_SUNKEN);
                     let pts: Vec<f32> = (0..=80).map(|i| g.eval_node(id, i as f32 / 80.0 * 4.0)).collect();
                     let (mut mn, mut mx) =
                         pts.iter().filter(|v| v.is_finite()).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
@@ -408,7 +408,7 @@ impl NodesTab {
                         mx += 1.0;
                     }
                     let mut line: Vec<Pos2> = vec![];
-                    let st = Stroke::new(1.5, Color32::from_rgb(255, 106, 26));
+                    let st = Stroke::new(1.5, crate::theme::ACCENT);
                     for (i, v) in pts.iter().enumerate() {
                         if v.is_finite() {
                             line.push(pos2(
@@ -423,8 +423,7 @@ impl NodesTab {
                         ui.painter().add(egui::Shape::line(line, st));
                     }
                     let ph = pr.left() + ((t % 4.0) / 4.0) * pr.width();
-                    ui.painter()
-                        .line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, Color32::from_rgb(255, 210, 63)));
+                    ui.painter().line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, crate::theme::WARNING));
                     row_y += 48.0;
                 }
                 if ty == Ty::Out {
@@ -432,8 +431,8 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         "flipbook",
-                        egui::FontId::proportional(11.0),
-                        Color32::from_gray(190),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     let (mut c, mut rw) = (g.cols, g.rows);
                     ui.put(
@@ -454,8 +453,8 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         "glow color",
-                        egui::FontId::proportional(11.0),
-                        Color32::from_gray(190),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::TEXT_SECONDARY,
                     );
                     let mut gc = g.glow;
                     if ui
@@ -472,8 +471,8 @@ impl NodesTab {
                         pos2(x + 12.0, row_y + ROW / 2.0),
                         egui::Align2::LEFT_CENTER,
                         "cols x rows > 1 = flipbook",
-                        egui::FontId::proportional(11.0),
-                        Color32::from_gray(120),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::TEXT_MUTED,
                     );
                 }
             }
@@ -596,7 +595,7 @@ impl Tab for NodesTab {
             ui,
             "nodes",
             |ui| {
-                ui.label(egui::RichText::new("Animate").color(theme::BONE3));
+                ui.label(egui::RichText::new("Animate").color(theme::TEXT_MUTED));
                 egui::ComboBox::from_id_salt("nd_tex")
                     .width(180.0)
                     .selected_text(cur_name.as_deref().unwrap_or("- no texture -"))
@@ -612,7 +611,7 @@ impl Tab for NodesTab {
                 ui.add_space(6.0);
                 crate::theme::enabled_group(ui, has_tex, "Pick a texture first", |ui| {
                     ui.menu_button("Presets", |ui| {
-                        ui.label(egui::RichText::new("Start from").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("Start from").small().color(theme::TEXT_MUTED));
                         for (k, l) in PRESETS {
                             if crate::theme::btn_any(ui, *l).clicked() {
                                 preset = Some(k);
@@ -712,9 +711,9 @@ impl Tab for NodesTab {
                             if crate::theme::btn(ui, "Restart").clicked() {
                                 self.t = 0.0;
                             }
-                            ui.label(egui::RichText::new("speed").color(theme::BONE3));
+                            ui.label(egui::RichText::new("speed").color(theme::TEXT_MUTED));
                             ui.add(theme::drag_value(&mut self.speed).range(0.0..=8.0).speed(0.05).suffix("×"));
-                            ui.label(egui::RichText::new(format!("{:.1} s", self.t)).color(theme::BONE3));
+                            ui.label(egui::RichText::new(format!("{:.1} s", self.t)).color(theme::TEXT_MUTED));
                         });
                         if let Some(g) = &graph {
                             ui.add_space(4.0);
@@ -733,7 +732,7 @@ impl Tab for NodesTab {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::PANEL_BG)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE)).show(ui, |ui| {
             if let Some(g) = &mut graph {
                 if !ui.ctx().egui_wants_keyboard_input()
                     && ui.input(|i| i.key_pressed(egui::Key::Delete) || i.key_pressed(egui::Key::Backspace))
@@ -774,8 +773,8 @@ impl Tab for NodesTab {
                         hint.left_bottom() + vec2(8.0, -6.0),
                         egui::Align2::LEFT_BOTTOM,
                         nodekit::HINT,
-                        egui::FontId::proportional(11.0),
-                        theme::BONE3,
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        theme::TEXT_MUTED,
                     );
                 }
                 None => {

@@ -977,8 +977,10 @@ impl UiDesign {
             v
         };
         let Some(n) = self.node(id) else { return };
-        ui.label(egui::RichText::new(n.kind.label()).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
-        ui.label(egui::RichText::new(format!("Godot {}", n.kind.godot())).small().color(theme::BONE3));
+        ui.label(
+            egui::RichText::new(n.kind.label()).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
+        );
+        ui.label(egui::RichText::new(format!("Godot {}", n.kind.godot())).small().color(theme::TEXT_MUTED));
         egui::Grid::new("ui_insp").num_columns(2).spacing([8.0, 5.0]).show(ui, |ui| {
             ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut n.name).id(egui::Id::unique("ui_name"))); ui.end_row();
             ui.label("Inside"); egui::ComboBox::from_id_salt("ui_par").width(150.0).selected_text(n.parent.and_then(|p| parents.iter().find(|x| x.0 == p)).map_or("The screen".to_string(), |x| x.1.clone())).show_ui(ui, |ui| { ui.selectable_value(&mut n.parent, None, "The screen"); for (pid, pn) in &parents { ui.selectable_value(&mut n.parent, Some(*pid), pn); } }); ui.end_row();
@@ -1134,13 +1136,13 @@ impl UiDesign {
                 }
                 K::Slider => {
                     let y = r.center().y;
-                    p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, Color32::from_gray(90)));
+                    p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, crate::theme::BORDER));
                     let x = r.min.x + r.width() * n.value / 100.0;
                     p.line_segment([pos2(r.min.x, y), pos2(x, y)], Stroke::new(4.0 * z, c32(n.fg)));
-                    p.circle_filled(pos2(x, y), 9.0 * z, Color32::WHITE);
+                    p.circle_filled(pos2(x, y), 9.0 * z, crate::theme::TEXT);
                 }
                 K::Progress => {
-                    p.rect_filled(r, 4.0 * z, Color32::from_gray(50));
+                    p.rect_filled(r, 4.0 * z, crate::theme::SURFACE_SELECTED);
                     p.rect_filled(Rect::from_min_size(r.min, vec2(r.width() * n.value / 100.0, r.height())), 4.0 * z, c32(n.fg));
                 }
                 K::Image => match n.image.and_then(|im| self.tex(ctx, im)) {
@@ -1151,24 +1153,25 @@ impl UiDesign {
                             t.id(),
                             Rect::from_center_size(r.center(), sz * k),
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            Color32::WHITE,
+                            crate::theme::TEXT,
                         );
                     }
                     None => {
-                        p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::BONE3), egui::StrokeKind::Inside);
+                        p.rect_stroke(r, 0.0, Stroke::new(1.0, theme::TEXT_MUTED), egui::StrokeKind::Inside);
                         if z > 0.2 {
-                            p.text(r.center(), egui::Align2::CENTER_CENTER, "Image", egui::FontId::proportional(12.0), theme::BONE3);
+                            p.text(
+                                r.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "Image",
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                theme::TEXT_MUTED,
+                            );
                         }
                     }
                 },
                 K::VBox | K::HBox | K::Center => {
                     if !self.preview {
-                        p.rect_stroke(
-                            r,
-                            0.0,
-                            Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 200, 255, 40)),
-                            egui::StrokeKind::Inside,
-                        );
+                        p.rect_stroke(r, 0.0, Stroke::new(1.0, crate::theme::a(crate::theme::GROUP_6, 40)), egui::StrokeKind::Inside);
                     }
                 }
             }
@@ -1177,7 +1180,7 @@ impl UiDesign {
     }
     fn sizes_menu(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(220.0);
-        ui.label(egui::RichText::new("Show the screen at").color(theme::BONE3));
+        ui.label(egui::RichText::new("Show the screen at").color(theme::TEXT_MUTED));
         for (name, w, h) in SIZE_PRESETS {
             let mut on = self.doc.sizes.contains(&[w, h]);
             if ui.checkbox(&mut on, format!("{name}  {w}x{h}")).changed() {
@@ -1216,8 +1219,8 @@ impl UiDesign {
     }
     fn size_strip(&mut self, ui: &mut egui::Ui, s: &Screen, area: Rect, sizes: &[[f32; 2]]) {
         let p = ui.painter_at(area);
-        p.rect_filled(area, 0.0, theme::INK1);
-        p.line_segment([area.left_top(), area.right_top()], Stroke::new(1.0, theme::LINE));
+        p.rect_filled(area, 0.0, theme::SURFACE_SUNKEN);
+        p.line_segment([area.left_top(), area.right_top()], Stroke::new(1.0, theme::BORDER));
         let (pad, label_h, gap) = (10.0, 16.0, 14.0);
         let n = sizes.len() as f32;
         let tall = sizes.iter().map(|s| s[1]).fold(1.0, f32::max);
@@ -1232,10 +1235,10 @@ impl UiDesign {
                 pos2(cell.min.x, cell.min.y - 3.0),
                 egui::Align2::LEFT_BOTTOM,
                 size_label(*sz),
-                egui::FontId::proportional(11.0),
-                theme::BONE3,
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                theme::TEXT_MUTED,
             );
-            p.rect_filled(cell, 0.0, Color32::from_rgb(24, 22, 26));
+            p.rect_filled(cell, 0.0, crate::theme::SURFACE);
             let rects = layout_at(s, design, sz[0], sz[1]);
             let cp = p.with_clip_rect(cell.intersect(area));
             self.paint(ui.ctx(), &cp, s, &rects, cell.min, k, None, false);
@@ -1243,11 +1246,11 @@ impl UiDesign {
                 cp.rect_stroke(
                     Rect::from_min_max(cell.min + r.min.to_vec2() * k, cell.min + r.max.to_vec2() * k),
                     0.0,
-                    Stroke::new(1.5, theme::EMBER),
+                    Stroke::new(1.5, theme::ACCENT),
                     egui::StrokeKind::Inside,
                 );
             }
-            p.rect_stroke(cell, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+            p.rect_stroke(cell, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
             let resp = ui
                 .interact(cell, ui.scope_id().with(("ui_size", i)), Sense::click())
                 .on_hover_text(format!("{}: click a control to select it", size_label(*sz)));
@@ -1263,7 +1266,7 @@ impl UiDesign {
         let full = ui.available_rect_before_wrap();
         let Some(s) = self.doc.screens.get(self.scr).cloned() else {
             let _ = ui.allocate_rect(full, Sense::hover());
-            ui.painter().rect_filled(full, 0.0, theme::INK0);
+            ui.painter().rect_filled(full, 0.0, theme::BACKGROUND);
             if let Some(b) = theme::empty_state(ui, full, "Design a game menu", "", &["Title menu", "Empty screen"]) {
                 if b == 0 {
                     self.template("title");
@@ -1286,7 +1289,7 @@ impl UiDesign {
         let resp = ui.allocate_rect(area, Sense::click_and_drag());
         let painter = ui.painter_at(area);
         crate::wallpaper::exclude(area);
-        painter.rect_filled(area, 0.0, theme::INK0);
+        painter.rect_filled(area, 0.0, theme::BACKGROUND);
         if let Some(st) = strip {
             self.size_strip(ui, &s, st, &sizes);
         }
@@ -1295,8 +1298,8 @@ impl UiDesign {
         let origin = area.center() - vec2(w, h) * z / 2.0;
         let tr = |r: Rect| Rect::from_min_max(origin + r.min.to_vec2() * z, origin + r.max.to_vec2() * z);
         let screen = Rect::from_min_size(origin, vec2(w, h) * z);
-        painter.rect_filled(screen, 0.0, Color32::from_rgb(24, 22, 26));
-        painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
+        painter.rect_filled(screen, 0.0, crate::theme::SURFACE);
+        painter.rect_stroke(screen, 0.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Outside);
         let rects = layout(&s, w, h);
         let ptr = resp.hover_pos();
         let p = painter.with_clip_rect(screen.intersect(area));
@@ -1308,12 +1311,12 @@ impl UiDesign {
                     let parent = n.parent.and_then(|pp| s.nodes.iter().find(|m| m.id == pp));
                     let pr = n.parent.and_then(|pp| rects.get(&pp)).map_or(screen, |r| tr(*r));
                     if parent.is_some_and(|pp| pp.kind.container()) {
-                        painter.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::BONE3), egui::StrokeKind::Outside);
+                        painter.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::TEXT_MUTED), egui::StrokeKind::Outside);
                     } else {
                         anchor_guides(&painter, ui.visuals(), n.anchor, r, pr, z);
                     }
-                    painter.rect_stroke(r, 0.0, Stroke::new(1.5, theme::EMBER), egui::StrokeKind::Outside);
-                    painter.rect_filled(handle(r), 2.0, theme::EMBER);
+                    painter.rect_stroke(r, 0.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
+                    painter.rect_filled(handle(r), 2.0, theme::ACCENT);
                 }
             }
         }
@@ -1385,8 +1388,8 @@ impl UiDesign {
             screen.left_bottom() + vec2(0.0, 6.0),
             egui::Align2::LEFT_TOP,
             format!("{} x {}", w, h),
-            egui::FontId::proportional(11.0),
-            theme::BONE3,
+            egui::FontId::proportional(crate::theme::text::SMALL),
+            theme::TEXT_MUTED,
         );
     }
 }
@@ -1404,25 +1407,25 @@ fn hit(s: &Screen, rects: &HashMap<u32, Rect>, origin: Pos2, z: f32, q: Pos2) ->
         .map(|n| n.id)
 }
 fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr: Rect, z: f32) {
-    let shadow = Color32::from_black_alpha(150);
+    let shadow = crate::theme::a(crate::theme::BACKGROUND, 150);
     p.rect_stroke(pr, 0.0, Stroke::new(3.0, shadow), egui::StrokeKind::Middle);
-    p.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::BONE2), egui::StrokeKind::Middle);
+    p.rect_stroke(pr, 0.0, Stroke::new(1.0, theme::TEXT_SECONDARY), egui::StrokeKind::Middle);
     let (ax, ay) = anchor_pairs(anchor);
     let pts = |a: [f32; 2], p0: f32, plen: f32, i0: f32, i1: f32| -> Vec<(f32, f32)> {
         if a[0] == a[1] { vec![(p0 + a[0] * plen, i0 + a[0] * (i1 - i0))] } else { vec![(p0 + a[0] * plen, i0), (p0 + a[1] * plen, i1)] }
     };
-    let font = egui::FontId::proportional(11.0);
+    let font = egui::FontId::proportional(crate::theme::text::SMALL);
     for (px, ix) in pts(ax, pr.min.x, pr.width(), r.min.x, r.max.x) {
         for (py, iy) in pts(ay, pr.min.y, pr.height(), r.min.y, r.max.y) {
             let (a, b) = (pos2(px, py), pos2(ix, iy));
             if a.distance(b) > 3.0 {
                 p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(3.0, shadow), 5.0, 4.0));
-                p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, theme::EMBER), 5.0, 4.0));
+                p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, theme::ACCENT), 5.0, 4.0));
             }
             p.circle_stroke(b, 3.0, Stroke::new(3.0, shadow));
-            p.circle_stroke(b, 3.0, Stroke::new(1.5, theme::EMBER));
+            p.circle_stroke(b, 3.0, Stroke::new(1.5, theme::ACCENT));
             p.circle_filled(a, 5.0, shadow);
-            p.circle_filled(a, 3.5, theme::EMBER);
+            p.circle_filled(a, 3.5, theme::ACCENT);
             let (dx, dy) = (((ix - px) / z).round() as i32, ((iy - py) / z).round() as i32);
             let num = |v: i32| if v < 0 { format!("−{}", -v) } else { v.to_string() };
             let txt = [(dx != 0).then(|| format!("x {}", num(dx))), (dy != 0).then(|| format!("y {}", num(dy)))]
@@ -1437,7 +1440,7 @@ fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr
             let m = if a.distance(b) > 40.0 { a.lerp(b, 0.5) } else { b + vec2(0.0, 14.0) };
             let pill = Rect::from_center_size(m, g.size() + vec2(10.0, 4.0));
             p.rect_filled(pill, 4.0, vis.extreme_bg_color.gamma_multiply(0.94));
-            p.rect_stroke(pill, 4.0, Stroke::new(1.0, theme::EMBER_DIM), egui::StrokeKind::Inside);
+            p.rect_stroke(pill, 4.0, Stroke::new(1.0, theme::ACCENT_FILL), egui::StrokeKind::Inside);
             p.galley(pill.min + vec2(5.0, 2.0), g, vis.strong_text_color());
         }
     }
@@ -1448,8 +1451,8 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
     ui.horizontal(|ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(62.0, 62.0), Sense::hover());
         let p = ui.painter().clone();
-        p.rect_filled(rect, 4.0, theme::INK0);
-        p.rect_stroke(rect, 4.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+        p.rect_filled(rect, 4.0, theme::BACKGROUND);
+        p.rect_stroke(rect, 4.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
         let inner = rect.shrink(10.0);
         for k in 0..9u8 {
             let c = pos2(inner.min.x + (k % 3) as f32 * inner.width() / 2.0, inner.min.y + (k / 3) as f32 * inner.height() / 2.0);
@@ -1457,12 +1460,12 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
             let resp = ui.interact(hr, ui.scope_id().with(("ui_anchor", k)), Sense::click()).on_hover_text(ANCHORS[k as usize]);
             let on = *a == k;
             if resp.hovered() && !on {
-                p.circle_filled(c, 6.0, theme::INK3);
+                p.circle_filled(c, 6.0, theme::SURFACE_RAISED);
             }
             if on {
-                p.circle_filled(c, 5.0, theme::EMBER);
+                p.circle_filled(c, 5.0, theme::ACCENT);
             } else {
-                p.circle_filled(c, 3.0, if resp.hovered() { vis.strong_text_color() } else { theme::BONE3 });
+                p.circle_filled(c, 3.0, if resp.hovered() { vis.strong_text_color() } else { theme::TEXT_MUTED });
             }
             if resp.clicked() && !on {
                 *a = k;
@@ -1485,23 +1488,23 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
                             r,
                             4.0,
                             if on {
-                                theme::INK3
+                                theme::SURFACE_RAISED
                             } else if resp.hovered() {
-                                theme::INK2
+                                theme::SURFACE
                             } else {
-                                theme::INK0
+                                theme::BACKGROUND
                             },
                         );
-                        p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { theme::EMBER } else { theme::LINE }), egui::StrokeKind::Inside);
+                        p.rect_stroke(r, 4.0, Stroke::new(1.0, if on { theme::ACCENT } else { theme::BORDER }), egui::StrokeKind::Inside);
                         let b = r.shrink(6.0);
                         let col = if on {
-                            theme::EMBER
+                            theme::ACCENT
                         } else if resp.hovered() {
                             vis.strong_text_color()
                         } else {
-                            theme::BONE3
+                            theme::TEXT_MUTED
                         };
-                        p.rect_stroke(b, 1.0, Stroke::new(1.0, theme::BONE3.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+                        p.rect_stroke(b, 1.0, Stroke::new(1.0, theme::TEXT_MUTED.gamma_multiply(0.6)), egui::StrokeKind::Inside);
                         let (ax, ay) = anchor_pairs(k);
                         let t = 4.0;
                         let band = |a: [f32; 2], lo: f32, len: f32| {
@@ -1524,7 +1527,7 @@ fn anchor_picker(ui: &mut egui::Ui, a: &mut u8) -> bool {
             }
         });
     });
-    ui.label(egui::RichText::new(ANCHORS[(*a).min(15) as usize]).small().color(theme::BONE3));
+    ui.label(egui::RichText::new(ANCHORS[(*a).min(15) as usize]).small().color(theme::TEXT_MUTED));
     changed
 }
 fn retarget(n: &mut Node, old: u8, ps: [f32; 2]) {
@@ -1670,7 +1673,9 @@ impl Tab for UiDesign {
             "uidesign",
             |ui| {
                 let name = self.doc.screens.get(self.scr).map_or("No screen".to_string(), |s| s.name.clone());
-                ui.label(egui::RichText::new(name).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                ui.label(
+                    egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
+                );
                 ui.add_space(8.0);
                 theme::segmented(
                     ui,
@@ -1714,7 +1719,7 @@ impl Tab for UiDesign {
             })
         });
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::same(5)))
+            .frame(egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::same(5)))
             .show(ui, |ui| self.canvas(ui));
         if self.hist.changed(&self.doc) && !ui.input(|i| i.pointer.any_down()) {
             self.hist.record(&self.doc);

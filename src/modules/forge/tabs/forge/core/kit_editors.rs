@@ -267,28 +267,28 @@ impl KitEditors {
         }
         let touch_missing = self.target == Target::Touch && (self.scene_file.trim().is_empty() || !file.is_file());
         let Some((_, texture)) = self.shown.clone() else {
-            ui.label(RichText::new("Type the path of a picture in this game").color(theme::BONE3));
+            ui.label(RichText::new("Type the path of a picture in this game").color(theme::TEXT_MUTED));
             return;
         };
         if touch_missing {
-            ui.label(RichText::new("Type the path of an existing scene file").color(theme::BONE3));
+            ui.label(RichText::new("Type the path of an existing scene file").color(theme::TEXT_MUTED));
             return;
         }
         let Some(list) = region_list(&mut self.document, self.target, &key, self.stage) else {
-            ui.label(RichText::new("That stage is not in the scene file").color(theme::BONE3));
+            ui.label(RichText::new("That stage is not in the scene file").color(theme::TEXT_MUTED));
             return;
         };
         let size = texture.size_vec2();
         let fit = (ui.available_width().min(640.0) / size.x).min(360.0 / size.y).min(1.0);
         let (area, response) = ui.allocate_exact_size(size * fit, Sense::click_and_drag());
         let painter = ui.painter_at(area);
-        painter.image(texture.id(), area, Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)), Color32::WHITE);
+        painter.image(texture.id(), area, Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)), theme::NO_TINT);
         let screen = |r: &Value| {
             let n = |i: usize| r["rect"][i].as_f64().unwrap_or(0.0) as f32;
             Rect::from_min_size(area.min + vec2(n(0) * area.width(), n(1) * area.height()), vec2(n(2) * area.width(), n(3) * area.height()))
         };
         for (i, region) in list.iter().enumerate() {
-            let colour = if i == self.selected { theme::EMBER_HI } else { Color32::WHITE };
+            let colour = if i == self.selected { theme::ACCENT } else { theme::TEXT };
             if region["shape"] == json!("ellipse") {
                 let at = screen(region);
                 painter.add(egui::epaint::EllipseShape::stroke(at.center(), at.size() / 2.0, Stroke::new(2.0, colour)));
@@ -300,7 +300,7 @@ impl KitEditors {
             self.drag_from = ui.input(|i| i.pointer.press_origin());
         }
         if let (Some(from), Some(now)) = (self.drag_from, response.interact_pointer_pos()) {
-            painter.rect_stroke(Rect::from_two_pos(from, now), 0.0, Stroke::new(1.0, theme::EMBER_HI), StrokeKind::Inside);
+            painter.rect_stroke(Rect::from_two_pos(from, now), 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
             if response.drag_stopped() {
                 if let Some(rect) = drawn_region(from, now, area) {
                     list.push(match self.target {
@@ -360,7 +360,7 @@ impl KitEditors {
         let count = list.len();
         let mut remove = false;
         theme::row(ui, |ui| {
-            ui.label(RichText::new(format!("{count} area(s)")).color(theme::BONE3));
+            ui.label(RichText::new(format!("{count} area(s)")).color(theme::TEXT_MUTED));
             remove = ui
                 .add_enabled(self.selected < count, egui::Button::new(crate::theme::danger("Delete area")))
                 .on_disabled_hover_text("Click an area first")
@@ -382,10 +382,10 @@ impl KitEditors {
 }
 
 fn preview(ui: &mut egui::Ui, look: &Value) {
-    let colour = |key: &str, usual: &str| parse_colour(look[key].as_str().unwrap_or(usual)).unwrap_or(Color32::GRAY);
+    let colour = |key: &str, usual: &str| parse_colour(look[key].as_str().unwrap_or(usual)).unwrap_or(theme::TEXT_MUTED);
     let (area, _) = ui.allocate_exact_size(vec2(ui.available_width().min(480.0), 110.0), Sense::hover());
     let painter = ui.painter_at(area);
-    painter.rect_filled(area, 0.0, Color32::from_gray(40));
+    painter.rect_filled(area, 0.0, theme::SURFACE);
     let inner = Rect::from_min_max(area.min + vec2(12.0, 34.0), area.max - vec2(12.0, 10.0));
     let round = look["radius"].as_f64().unwrap_or(8.0) as f32;
     let width = look["border_width"].as_f64().unwrap_or(2.0) as f32;
@@ -393,7 +393,7 @@ fn preview(ui: &mut egui::Ui, look: &Value) {
     painter.rect_stroke(inner, round, Stroke::new(width, colour("border", "#ff7a2e")), StrokeKind::Inside);
     let name = Rect::from_min_size(area.min + vec2(24.0, 12.0), vec2(90.0, 24.0));
     painter.rect_filled(name, round.min(8.0), colour("name_bg", "#291f1aff"));
-    let font = egui::FontId::proportional(13.0);
+    let font = egui::FontId::proportional(crate::theme::text::BODY);
     painter.text(name.center(), egui::Align2::CENTER_CENTER, "Name", font, colour("name_color", "#ff7a2e"));
     let size = (look["font_size"].as_f64().unwrap_or(16.0) as f32).clamp(10.0, 28.0);
     let words = egui::FontId::proportional(size);

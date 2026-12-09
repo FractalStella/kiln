@@ -138,7 +138,7 @@ impl BuildTab {
                 ui.end_row();
                 if asset.is_none() {
                     ui.label("");
-                    ui.label(egui::RichText::new("This Rig asset is missing: save it again from Rig").small().color(crate::theme::WARN));
+                    ui.label(egui::RichText::new("This Rig asset is missing: save it again from Rig").small().color(crate::theme::WARNING));
                     ui.end_row();
                 }
             }
@@ -151,7 +151,7 @@ impl BuildTab {
             ui.label(
                 egui::RichText::new(format!("{:.2} x {:.2} m", s.w as f32 * s.pixel_size, s.h as f32 * s.pixel_size))
                     .small()
-                    .color(crate::theme::BONE3),
+                    .color(crate::theme::TEXT_MUTED),
             );
             ui.end_row();
             ui.label("Face camera");

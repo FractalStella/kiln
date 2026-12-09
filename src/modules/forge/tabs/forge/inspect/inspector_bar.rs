@@ -188,7 +188,7 @@ impl Engine {
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_max_width(ui.available_width());
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    ui.menu_button(egui::RichText::new(title).color(theme::BONE), |ui| {
+                    ui.menu_button(egui::RichText::new(title).color(theme::TEXT), |ui| {
                         egui::ScrollArea::vertical().max_height(320.0).min_scrolled_height(240.0).show(ui, |ui| {
                             for (path, class, depth) in &nodes {
                                 ui.horizontal(|ui| {

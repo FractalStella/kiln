@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, RichText, vec2};
+use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
 pub struct FindReplace {
@@ -87,7 +87,7 @@ impl Engine {
         egui::Window::new("Find and replace in the project").open(&mut open).default_size(vec2(620.0, 460.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
             ui.horizontal(|ui| {
-                crate::forge_ui::left_label(ui, "Find", 70.0, theme::ROW_H, theme::BONE2);
+                crate::forge_ui::left_label(ui, "Find", 70.0, theme::ROW_H, theme::TEXT_SECONDARY);
                 let r = ui.add(egui::TextEdit::singleline(&mut state.find).desired_width(300.0));
                 if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     search = true;
@@ -97,7 +97,7 @@ impl Engine {
                 }
             });
             ui.horizontal(|ui| {
-                crate::forge_ui::left_label(ui, "Replace with", 70.0, theme::ROW_H, theme::BONE2);
+                crate::forge_ui::left_label(ui, "Replace with", 70.0, theme::ROW_H, theme::TEXT_SECONDARY);
                 ui.add(egui::TextEdit::singleline(&mut state.replace).desired_width(300.0));
                 crate::theme::enabled_group(ui, !state.hits.is_empty(), "Search first: there are no matches to replace", |ui| {
                     if theme::sbtn(ui, "Replace all")
@@ -111,7 +111,7 @@ impl Engine {
             ui.horizontal(|ui| {
                 ui.checkbox(&mut state.case, "Match case");
                 ui.checkbox(&mut state.whole_word, "Whole words");
-                ui.label(RichText::new(&state.msg).size(12.0).color(theme::BONE2));
+                ui.label(RichText::new(&state.msg).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             });
             ui.separator();
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -121,7 +121,9 @@ impl Engine {
                         if ui.link(format!("{name}:{}", line + 1)).clicked() {
                             goto = Some((path.clone(), *line));
                         }
-                        ui.label(RichText::new(text.trim()).monospace().size(11.0).color(Color32::from_gray(170)));
+                        ui.label(
+                            RichText::new(text.trim()).monospace().size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY),
+                        );
                     });
                 }
                 if state.hits.len() > 500 {

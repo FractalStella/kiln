@@ -133,7 +133,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
     ui.add_space(8.0);
     crate::forge_ui::slab(ui, "Your plugins", "Folders in addons/ that Kiln can switch on and off", "setup", |ui| {
         for p in scan(proj) {
-            crate::forge_ui::card(ui, "plug", if p.enabled { theme::MOSS } else { theme::BONE3 }, p.enabled, |ui| {
+            crate::forge_ui::card(ui, "plug", if p.enabled { theme::SUCCESS } else { theme::TEXT_MUTED }, p.enabled, |ui| {
                 theme::row(ui, |ui| {
                     let mut on = p.enabled;
                     if crate::forge_ui::toggle(ui, &mut on, "", "") {
@@ -145,7 +145,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                             Err(e) => format!("{e:#}"),
                         };
                     }
-                    ui.label(RichText::new(&p.name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                    ui.label(
+                        RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT),
+                    );
                     crate::forge_ui::tip(
                         crate::forge_ui::chip(
                             ui,
@@ -160,13 +162,22 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
                         },
                     );
                 });
-                ui.label(RichText::new(format!("addons/{}  v{}", p.id, p.version)).size(11.0).color(theme::BONE3));
+                ui.label(
+                    RichText::new(format!("addons/{}  v{}", p.id, p.version)).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED),
+                );
                 if !p.description.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(&p.description).size(12.0).color(theme::BONE2)).wrap());
+                    ui.add(
+                        egui::Label::new(RichText::new(&p.description).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap(),
+                    );
                 }
                 if !p.requires.is_empty() {
                     ui.add(
-                        egui::Label::new(RichText::new(format!("Needs: {}", p.requires.join(", "))).size(11.0).color(theme::BONE3)).wrap(),
+                        egui::Label::new(
+                            RichText::new(format!("Needs: {}", p.requires.join(", ")))
+                                .size(crate::theme::text::SMALL)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .wrap(),
                     );
                 }
             });
@@ -194,7 +205,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
             }
         });
         if !st.msg.is_empty() {
-            ui.label(RichText::new(&st.msg).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
         }
     });
     changed

@@ -7,9 +7,7 @@ use super::{
 use crate::gpu::{Gpu, GpuTex};
 use crate::modules::TabCtx;
 use eframe::{egui, egui_wgpu, wgpu};
-use egui::{Color32, RichText, pos2, vec2};
-
-const ACC: Color32 = Color32::from_rgb(0xff, 0x6a, 0x3d);
+use egui::{RichText, pos2, vec2};
 
 pub trait ParamAnim {
     fn animated(&self, _uid: u32, _key: &str) -> bool {
@@ -60,7 +58,7 @@ fn key_ui(ui: &mut egui::Ui, anim: &mut dyn ParamAnim, uid: u32, key: &str, v: f
 pub fn add_menu(ui: &mut egui::Ui, stack: &mut FxStack) -> Option<u32> {
     let mut added = None;
     for g in lib::GROUPS {
-        ui.label(RichText::new(g).small().color(ACC));
+        ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
         for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
             if crate::theme::btn_any(ui, t.label).on_hover_text(t.desc).clicked() {
                 added = Some(stack.add(t.id));
@@ -113,7 +111,7 @@ pub fn stack_editor(
                 if crate::theme::disclosure(
                     ui,
                     is_open,
-                    RichText::new(t.label).strong().color(if it.on { crate::theme::BONE } else { crate::theme::BONE3 }),
+                    RichText::new(t.label).strong().color(if it.on { crate::theme::TEXT } else { crate::theme::TEXT_MUTED }),
                 )
                 .on_hover_text(format!("{}\n(click to {} the settings)", t.desc, if is_open { "hide" } else { "show" }))
                 .clicked()
@@ -135,7 +133,7 @@ pub fn stack_editor(
             if open == Some(uid) {
                 ui.scope(|ui| {
                     ui.add_space(2.0);
-                    ui.label(RichText::new(t.desc).small().color(crate::theme::BONE3));
+                    ui.label(RichText::new(t.desc).small().color(crate::theme::TEXT_MUTED));
                     ui.add_space(4.0);
                     let mut row =
                         |ui: &mut egui::Ui, label: &str, key: &str, v: &mut f32, min: f32, max: f32, ch: &mut bool, rel: &mut bool| {
@@ -397,7 +395,7 @@ impl FxLab {
         egui::ScrollArea::vertical().id_salt("fx_tpls").show(ui, |ui| {
             for g in lib::GROUPS {
                 ui.add_space(4.0);
-                ui.label(RichText::new(g).small().color(ACC));
+                ui.label(RichText::new(g).small().color(crate::theme::ACCENT));
                 for t in lib::TEMPLATES.iter().filter(|t| t.group == g) {
                     if ui
                         .add_sized([ui.available_width(), 20.0], egui::Button::new(t.label).wrap_mode(egui::TextWrapMode::Truncate))
@@ -437,7 +435,7 @@ impl FxLab {
     fn bottom(&mut self, ui: &mut egui::Ui) {
         let Some(st) = self.stacks.get(self.cur).cloned() else { return };
         ui.horizontal(|ui| {
-            ui.label(RichText::new("Godot 4 screen shader").small().color(Color32::from_rgb(0x5f, 0xa8, 0xff)));
+            ui.label(RichText::new("Godot 4 screen shader").small().color(crate::theme::GROUP_6));
             if crate::theme::btn(ui, "Export stack (.gdshader + .tres + .tscn)…")
                 .on_hover_text("One shader + ShaderMaterial per effect and a CanvasLayer scene that stacks them")
                 .clicked()
@@ -479,7 +477,11 @@ impl FxLab {
         if let Some(it) = act.get(self.show_code.min(act.len().saturating_sub(1))) {
             let code = lang::godot_shader(it.template().unwrap(), it, &st.name);
             egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-                ui.add(egui::Label::new(RichText::new(code).monospace().size(11.0)).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
+                ui.add(
+                    egui::Label::new(RichText::new(code).monospace().size(crate::theme::text::SMALL))
+                        .selectable(true)
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
             });
         } else {
             ui.weak("Enable an effect to see its generated shader.");
@@ -512,7 +514,7 @@ impl FxLab {
     fn preview(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         let rect = ui.available_rect_before_wrap();
         let resp = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-        ui.painter().rect_filled(rect, 0.0, Color32::from_rgb(0x14, 0x11, 0x0e));
+        ui.painter().rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
         self.ensure_input(cx);
         if self.play {
             self.time += cx.dt;
@@ -551,7 +553,7 @@ impl FxLab {
         let avail = rect.shrink(8.0);
         let s = (avail.width() / w as f32).min(avail.height() / h as f32);
         let img = egui::Rect::from_center_size(avail.center(), vec2(w as f32 * s, h as f32 * s));
-        ui.painter().image(out.2, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(out.2, img, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         if let Some(uid) = self.sel_light {
             if let Some(it) = self.stacks.get_mut(self.cur).and_then(|s| s.items.iter_mut().find(|i| i.uid == uid)) {
                 let l = it.light_pos();
@@ -561,14 +563,14 @@ impl FxLab {
                     it.light = Some(n);
                 }
                 let pp = ui.painter();
-                pp.circle_stroke(p, 11.0, egui::Stroke::new(2.0, Color32::from_rgb(255, 230, 120)));
-                pp.circle_filled(p, 3.0, Color32::from_rgb(255, 230, 120));
+                pp.circle_stroke(p, 11.0, egui::Stroke::new(2.0, crate::theme::DECORATION));
+                pp.circle_filled(p, 3.0, crate::theme::DECORATION);
                 pp.text(
                     p + vec2(14.0, -14.0),
                     egui::Align2::LEFT_BOTTOM,
                     "light (drag)",
-                    egui::FontId::proportional(12.0),
-                    Color32::from_rgb(255, 230, 120),
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    crate::theme::DECORATION,
                 );
             }
         }

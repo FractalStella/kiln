@@ -868,7 +868,7 @@ pub fn lag(p: &Prop, h: &Human, before: &[[f32; 3]]) -> [f32; 3] {
 pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
     fn pick(ui: &mut egui::Ui, id: &str, label: &str, names: &[&str], v: &mut u8) {
         ui.horizontal(|ui| {
-            ui.add_sized([76.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::BONE2)));
+            ui.add_sized([76.0, 20.0], egui::Label::new(egui::RichText::new(label).color(theme::TEXT_SECONDARY)));
             egui::ComboBox::from_id_salt(id).width(120.0).selected_text(names[*v as usize % names.len()]).show_ui(ui, |ui| {
                 for (i, n) in names.iter().enumerate() {
                     ui.selectable_value(v, i as u8, *n);
@@ -880,7 +880,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         egui::CollapsingHeader::new(title).id_salt(("character_part", title)).show(ui, body);
     }
     part(ui, "Presets", |ui| {
-        ui.label(egui::RichText::new("Outfit").color(theme::BONE2));
+        ui.label(egui::RichText::new("Outfit").color(theme::TEXT_SECONDARY));
         ui.horizontal_wrapped(|ui| {
             for (i, n) in OUTFITS.iter().enumerate() {
                 if crate::theme::small(ui, *n).clicked() {
@@ -888,7 +888,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
                 }
             }
         });
-        ui.label(egui::RichText::new("Age").color(theme::BONE2));
+        ui.label(egui::RichText::new("Age").color(theme::TEXT_SECONDARY));
         ui.horizontal_wrapped(|ui| {
             for (i, n) in AGES.iter().enumerate() {
                 if crate::theme::small(ui, *n).clicked() {
@@ -941,7 +941,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
         ui.checkbox(&mut l.freckles, "Freckles");
         pick(ui, "look_tattoo", "Tattoo", &TATTOOS, &mut l.tattoo);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Ink").color(theme::BONE2));
+            ui.label(egui::RichText::new("Ink").color(theme::TEXT_SECONDARY));
             ui.color_edit_button_srgb(&mut l.tattoo_col);
         });
         ui.add(theme::slider(&mut l.body_hair, 0..=3).text("Body hair"));
@@ -981,7 +981,7 @@ pub fn controls(ui: &mut egui::Ui, p: &mut Prop, todo: &mut Vec<&'static str>) {
             }
         });
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Colour").color(theme::BONE2));
+            ui.label(egui::RichText::new("Colour").color(theme::TEXT_SECONDARY));
             ui.color_edit_button_srgb(&mut l.acc_col);
         });
         crate::forge_ui::toggle(ui, &mut l.bounce, "loose parts swing", "Hair, earrings and bust lag behind while a clip plays");

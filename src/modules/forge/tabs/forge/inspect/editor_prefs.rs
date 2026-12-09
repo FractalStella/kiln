@@ -116,12 +116,8 @@ fn prefs_file() -> Option<PathBuf> {
 
 const CATS: [&str; 8] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Output", "Run", "Shortcuts"];
 const SHORTCUTS_CATEGORY: usize = 7;
-const ACCENTS: [(&str, Color32); 4] = [
-    ("Ember", Color32::from_rgb(214, 106, 48)),
-    ("Moss", Color32::from_rgb(110, 160, 84)),
-    ("Sky", Color32::from_rgb(86, 148, 214)),
-    ("Violet", Color32::from_rgb(150, 110, 210)),
-];
+const ACCENTS: [(&str, Color32); 4] =
+    [("Ember", crate::theme::ACCENT), ("Moss", crate::theme::PLAY), ("Sky", crate::theme::GROUP_6), ("Violet", crate::theme::GROUP_7)];
 
 const ITEMS: [(usize, &str, &str, &str); 30] = [
     (1, "code_theme", "Code colours", "How keywords, names, strings and comments are coloured"),
@@ -528,7 +524,7 @@ impl Engine {
                         theme::grid("ep_keys").show(ui, |ui| {
                             for (action, label, _) in super::settings::ACTIONS {
                                 theme::cell_label(ui, label);
-                                ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::EMBER_HI));
+                                ui.label(RichText::new(self.xf.x.settings.key_name(action)).monospace().color(theme::ACCENT));
                                 ui.end_row();
                             }
                         });
@@ -577,9 +573,14 @@ impl Engine {
             let mut open: bool = true;
             egui::Window::new("About Kiln").open(&mut open).collapsible(false).show(ctx, |ui| {
                 theme::dialog_look(ui);
-                ui.label(RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION"))).strong().size(16.0).color(theme::EMBER_HI));
+                ui.label(
+                    RichText::new(format!("Kiln {}", env!("CARGO_PKG_VERSION")))
+                        .strong()
+                        .size(crate::theme::text::HEADING)
+                        .color(theme::ACCENT),
+                );
                 ui.label(format!("{} {}", std::env::consts::OS, std::env::consts::ARCH));
-                ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::BONE3));
+                ui.label(RichText::new(format!("Engine: {}", self.status)).color(theme::TEXT_MUTED));
             });
             if !open {
                 self.xf.x.ep.about_open = false;

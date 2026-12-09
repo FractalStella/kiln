@@ -838,7 +838,7 @@ impl BuildTab {
         let Some(v) = o.mesh.verts.get(a as usize) else { return };
         let s = self.screen(rect, scene.world_of(id).transform_point3(emesh::v3(*v)));
         let q = egui::pos2(rect.min.x + s.x, rect.min.y + s.y);
-        let col = Color32::from_rgb(255, 200, 90);
+        let col = crate::theme::DECORATION;
         painter.line_segment([q, p], egui::Stroke::new(1.5, col));
         painter.circle_filled(q, 4.0, col);
     }

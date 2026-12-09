@@ -35,7 +35,7 @@ impl BuildTab {
             .show(ctx, |ui| {
                 match &self.geo_view.problem {
                     Some(why) => {
-                        ui.label(egui::RichText::new(why).color(crate::theme::WARN));
+                        ui.label(egui::RichText::new(why).color(crate::theme::WARNING));
                     }
                     None => {
                         ui.small("The result shows on the model as you wire. Apply the modifier to turn it into an ordinary mesh.");

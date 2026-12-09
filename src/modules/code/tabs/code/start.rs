@@ -143,13 +143,13 @@ impl Code {
                 .max_rect(egui::Rect::from_center_size(rect.center(), vec2(520.0f32.min(rect.width() - 24.0), rect.height().min(520.0)))),
             |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("Code").size(28.0).color(theme::BONE));
+                    ui.label(RichText::new("Code").size(crate::theme::text::DISPLAY).color(theme::TEXT));
                     ui.add_space(14.0);
                     ui.horizontal(|ui| {
                         if ui
                             .add(
                                 egui::Button::new(RichText::new("Open folder").strong())
-                                    .fill(theme::ACTION_FILL)
+                                    .fill(theme::ACCENT_FILL)
                                     .min_size(vec2(150.0, 32.0)),
                             )
                             .clicked()
@@ -164,7 +164,7 @@ impl Code {
                 ui.add_space(16.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     if project.is_some() || !games.is_empty() {
-                        ui.label(RichText::new("This project").size(12.0).color(theme::BONE3));
+                        ui.label(RichText::new("This project").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                         if let Some(p) = &project {
                             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                             if crate::theme::btn_any(ui, format!("{name}   (project folder)")).clicked() {
@@ -180,7 +180,7 @@ impl Code {
                         ui.add_space(10.0);
                     }
                     if !recent.is_empty() {
-                        ui.label(RichText::new("Recent").size(12.0).color(theme::BONE3));
+                        ui.label(RichText::new("Recent").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                         for p in &recent {
                             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                             let r = crate::theme::btn_any(ui, name).on_hover_text(p.display().to_string());
@@ -231,7 +231,7 @@ impl Code {
                     ui.end_row();
                     ui.label("Folder");
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(n.parent.display().to_string()).size(12.0).color(theme::BONE2));
+                        ui.label(RichText::new(n.parent.display().to_string()).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                         if theme::quiet_button(ui, "Change", "Choose where to make it").clicked() {
                             choose = true;
                         }
@@ -243,7 +243,7 @@ impl Code {
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.add(egui::Button::new(RichText::new("Create").strong()).fill(theme::ACTION_FILL)).clicked()
+                    if ui.add(egui::Button::new(RichText::new("Create").strong()).fill(theme::ACCENT_FILL)).clicked()
                         || ui.input(|i| i.key_pressed(Key::Enter))
                     {
                         make = true;

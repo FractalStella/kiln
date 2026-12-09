@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Align2, FontId, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 
 pub struct States {
     pub sel: String,
@@ -94,12 +94,12 @@ impl Engine {
         });
         let area: Rect = ui.available_rect_before_wrap();
         let (response, painter): (egui::Response, egui::Painter) = ui.allocate_painter(area.size(), egui::Sense::click_and_drag());
-        painter.rect_filled(response.rect, 6.0, theme::INK0);
+        painter.rect_filled(response.rect, 6.0, theme::BACKGROUND);
         let mut dot_y: f32 = response.rect.top() + 12.0;
         while dot_y < response.rect.bottom() {
             let mut dot_x: f32 = response.rect.left() + 12.0;
             while dot_x < response.rect.right() {
-                painter.circle_filled(pos2(dot_x, dot_y), 0.9, theme::LINE);
+                painter.circle_filled(pos2(dot_x, dot_y), 0.9, theme::BORDER);
                 dot_x += 24.0;
             }
             dot_y += 24.0;
@@ -128,8 +128,8 @@ impl Engine {
                 let along: egui::Vec2 = (b - a).normalized();
                 let aside: egui::Vec2 = if both_ways { vec2(-along.y, along.x) * 11.0 } else { egui::Vec2::ZERO };
                 let (start, end): (Pos2, Pos2) = (edge_point(a, b) + aside, edge_point(b, a) + aside);
-                painter.line_segment([start, end], Stroke::new(1.6, theme::BONE3));
-                painter.add(egui::Shape::convex_polygon(arrow_head(start, end).to_vec(), theme::BONE2, Stroke::NONE));
+                painter.line_segment([start, end], Stroke::new(1.6, theme::TEXT_MUTED));
+                painter.add(egui::Shape::convex_polygon(arrow_head(start, end).to_vec(), theme::TEXT_SECONDARY, Stroke::NONE));
                 let middle: Pos2 = pos2((start.x + end.x) * 0.5, (start.y + end.y) * 0.5);
                 if let Some(rule) = pair[2].as_str().filter(|rule| !rule.is_empty()) {
                     let outward: egui::Vec2 = if both_ways {
@@ -142,7 +142,7 @@ impl Engine {
                 }
                 let dot: Rect = Rect::from_center_size(middle, vec2(12.0, 12.0));
                 let hit: egui::Response = ui.interact(dot, egui::Id::unique(("sm_link", from, to)), egui::Sense::click());
-                painter.circle_filled(middle, 4.0, if hit.hovered() { theme::EMBER_HI } else { theme::EMBER });
+                painter.circle_filled(middle, 4.0, if hit.hovered() { theme::ACCENT } else { theme::ACCENT_FILL });
                 if hit.on_hover_text("Click for this link's settings. Right-click to unlink.").clicked() {
                     acts.push(Act::PickLink(Some((from.to_string(), to.to_string()))));
                 }
@@ -160,11 +160,11 @@ impl Engine {
             let rect: Rect = Rect::from_min_size(*at, BOX);
             let picked: bool = self.xf.x.states.sel == *name;
             let running: bool = data["now"].as_str() == Some(name.as_str());
-            painter.rect_filled(rect, 9.0, if picked { theme::CARD_SEL } else { theme::CARD });
+            painter.rect_filled(rect, 9.0, if picked { theme::SURFACE_SELECTED } else { theme::SURFACE });
             painter.rect_stroke(
                 rect,
                 9.0,
-                Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::EMBER } else { theme::FRAME }),
+                Stroke::new(if picked { 2.0 } else { 1.0 }, if picked { theme::ACCENT } else { theme::BORDER }),
                 StrokeKind::Inside,
             );
             if running {
@@ -180,8 +180,8 @@ impl Engine {
                 rect.center() + vec2(0.0, -8.0),
                 Align2::CENTER_CENTER,
                 name,
-                FontId::new(13.0, theme::semibold()),
-                theme::BONE,
+                FontId::new(crate::theme::text::BODY, theme::semibold()),
+                theme::TEXT,
                 BOX.x - 14.0,
                 true,
             );
@@ -190,18 +190,18 @@ impl Engine {
                 rect.center() + vec2(0.0, 10.0),
                 Align2::CENTER_CENTER,
                 if animation.is_empty() { "no animation" } else { animation.as_str() },
-                FontId::proportional(11.0),
-                theme::BONE2,
+                FontId::proportional(crate::theme::text::SMALL),
+                theme::TEXT_SECONDARY,
                 BOX.x - 14.0,
                 true,
             );
         }
         for (at, rule, room) in &rules {
-            let font = FontId::proportional(11.0);
+            let font = FontId::proportional(crate::theme::text::SMALL);
             let shown = theme::elide(&painter, rule, &font, *room, false);
-            let size = painter.layout_no_wrap(shown.clone(), font.clone(), theme::EMBER_HI).size();
-            painter.rect_filled(Rect::from_center_size(*at, size + vec2(8.0, 2.0)), 4.0, theme::INK0);
-            painter.text(*at, Align2::CENTER_CENTER, shown, font, theme::EMBER_HI);
+            let size = painter.layout_no_wrap(shown.clone(), font.clone(), theme::ACCENT).size();
+            painter.rect_filled(Rect::from_center_size(*at, size + vec2(8.0, 2.0)), 4.0, theme::BACKGROUND);
+            painter.text(*at, Align2::CENTER_CENTER, shown, font, theme::ACCENT);
         }
         let under = |point: Pos2| -> Option<String> {
             positions.iter().find(|entry| Rect::from_min_size(entry.1, BOX).contains(point)).map(|entry| entry.0.clone())
@@ -226,7 +226,7 @@ impl Engine {
             }
             if let (Some(from), Some(point)) = (&self.xf.x.states.link_from, pointer) {
                 if let Some(start) = centre_of(from) {
-                    painter.line_segment([start, point], Stroke::new(1.6, Color32::from_rgb(120, 220, 255)));
+                    painter.line_segment([start, point], Stroke::new(1.6, crate::theme::GROUP_6));
                 }
             }
         }

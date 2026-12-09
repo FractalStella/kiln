@@ -64,21 +64,6 @@ impl Ty {
             Ty::Comment => "Note",
         }
     }
-    pub fn color(self) -> [u8; 3] {
-        match self {
-            Ty::Start => [0x2f, 0x7d, 0x32],
-            Ty::Line => [0xe8, 0x40, 0x0c],
-            Ty::Choice => [0x1f, 0x5f, 0xd6],
-            Ty::Condition => [0x8a, 0x5c, 0xd6],
-            Ty::Set => [0xb5, 0x7a, 0x00],
-            Ty::Call => [0x0f, 0x8f, 0x8f],
-            Ty::Jump => [0x6d, 0x63, 0x4d],
-            Ty::Random => [0xc2, 0x18, 0x5b],
-            Ty::Wait => [0x4a, 0x43, 0x35],
-            Ty::End => [0xc1, 0x12, 0x1f],
-            Ty::Comment => [0xff, 0xd2, 0x3f],
-        }
-    }
     pub fn desc(self) -> &'static str {
         match self {
             Ty::Start => "Where this conversation begins.",

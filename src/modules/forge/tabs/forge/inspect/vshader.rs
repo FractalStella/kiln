@@ -187,13 +187,19 @@ impl Engine {
             }
         }
         let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
-        ui.painter().rect_filled(rect, 4.0, theme::INK0);
+        ui.painter().rect_filled(rect, 4.0, theme::BACKGROUND);
         match &self.xf.x.preview.texture {
             Some((_, handle)) => {
-                ui.painter().image(handle.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().image(handle.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             None => {
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Drawing…", FontId::proportional(12.0), theme::BONE3);
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    "Drawing…",
+                    FontId::proportional(crate::theme::text::BODY),
+                    theme::TEXT_MUTED,
+                );
             }
         }
         ui.ctx().request_repaint_after(Duration::from_millis(300));
@@ -210,7 +216,7 @@ impl Engine {
     }
 
     pub(super) fn shader_side_panel(&mut self, ui: &mut egui::Ui, code: &str, height: f32) {
-        egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
             ui.set_width(232.0);
             ui.set_height(height);
             ui.vertical(|ui| {
@@ -221,7 +227,7 @@ impl Engine {
                 let errors: Vec<String> =
                     self.visible_log().into_iter().rev().filter(|line| line.contains("SHADER ERROR")).take(3).collect();
                 for line in errors {
-                    ui.add(egui::Label::new(RichText::new(line).size(11.0).color(crate::theme::DANGER)).wrap());
+                    ui.add(egui::Label::new(RichText::new(line).size(crate::theme::text::SMALL).color(crate::theme::DANGER)).wrap());
                 }
             });
         });
@@ -279,8 +285,8 @@ impl Engine {
                         RichText::new(
                             "Right-click the board to add a node. Drag from socket to socket. Right-click a wire's input to cut it. Shift+drag selects several, Ctrl+click adds one, double-click a wire adds a bend point.",
                         )
-                        .size(11.0)
-                        .color(theme::BONE3),
+                        .size(crate::theme::text::SMALL)
+                        .color(theme::TEXT_MUTED),
                     );
                 });
                 let height: f32 = (ui.available_height() - 4.0).max(260.0);
@@ -295,7 +301,7 @@ impl Engine {
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 ui.add(
-                                    egui::Label::new(RichText::new(graph["code"].as_str().unwrap_or("")).monospace().size(12.0)).extend(),
+                                    egui::Label::new(RichText::new(graph["code"].as_str().unwrap_or("")).monospace().size(crate::theme::text::BODY)).extend(),
                                 );
                             });
                     } else {
@@ -330,7 +336,7 @@ impl Engine {
     fn shader_board(&mut self, ui: &mut egui::Ui, graph: &Value, size: Vec2, edits: &mut Vec<(&'static str, Vec<Value>)>) {
         let (board, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
         let painter: egui::Painter = ui.painter().with_clip_rect(board);
-        painter.rect_filled(board, 4.0, theme::INK0);
+        painter.rect_filled(board, 4.0, theme::BACKGROUND);
         let pan: Vec2 = self.xf.x.vs.pan;
         let nodes: Vec<Value> = graph["nodes"].as_array().cloned().unwrap_or_default();
         let find = |id: i64| nodes.iter().find(|node| node["id"].as_i64() == Some(id));
@@ -353,15 +359,15 @@ impl Engine {
                 .as_str()
                 .and_then(super::special_cards::parse_color)
                 .map(|c| Color32::from_rgba_unmultiplied((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8, 50))
-                .unwrap_or(Color32::from_white_alpha(14));
+                .unwrap_or(crate::theme::a(crate::theme::TEXT, 14));
             painter.rect_filled(rect, 8.0, tint);
-            painter.rect_stroke(rect, 8.0, Stroke::new(1.0, Color32::from_white_alpha(40)), egui::StrokeKind::Inside);
+            painter.rect_stroke(rect, 8.0, Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 40)), egui::StrokeKind::Inside);
             painter.text(
                 rect.min + vec2(10.0, 8.0),
                 egui::Align2::LEFT_TOP,
                 frame["frame"]["title"].as_str().unwrap_or("Group"),
-                egui::FontId::proportional(13.0),
-                theme::BONE2,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                theme::TEXT_SECONDARY,
             );
         }
         for link in graph["links"].as_array().into_iter().flatten() {
@@ -428,21 +434,21 @@ impl Engine {
                 }
             });
             let chosen: bool = self.xf.x.vs.selected == Some(id) || self.xf.x.vs.picks.contains(&id);
-            painter.rect_filled(rect, 5.0, theme::INK2);
+            painter.rect_filled(rect, 5.0, theme::SURFACE);
             painter.rect_stroke(
                 rect,
                 5.0,
-                Stroke::new(if chosen { 1.8 } else { 1.0 }, if chosen { theme::EMBER_HI } else { theme::LINE }),
+                Stroke::new(if chosen { 1.8 } else { 1.0 }, if chosen { theme::ACCENT } else { theme::BORDER }),
                 StrokeKind::Inside,
             );
-            painter.rect_filled(Rect::from_min_size(origin, vec2(NODE_WIDTH, HEAD)), 5.0, theme::INK3);
+            painter.rect_filled(Rect::from_min_size(origin, vec2(NODE_WIDTH, HEAD)), 5.0, theme::SURFACE_RAISED);
             theme::text_fit(
                 &painter,
                 origin + vec2(8.0, HEAD * 0.5),
                 Align2::LEFT_CENTER,
                 node["caption"].as_str().unwrap_or(""),
-                FontId::proportional(12.0),
-                theme::BONE,
+                FontId::proportional(crate::theme::text::BODY),
+                theme::TEXT,
                 NODE_WIDTH - 16.0,
                 true,
             );
@@ -458,8 +464,8 @@ impl Engine {
                         at + vec2(shift, 0.0),
                         anchor,
                         &name,
-                        FontId::proportional(11.0),
-                        theme::BONE2,
+                        FontId::proportional(crate::theme::text::SMALL),
+                        theme::TEXT_SECONDARY,
                         NODE_WIDTH - 22.0,
                         false,
                     );
@@ -498,7 +504,7 @@ impl Engine {
             if let (Some(found), Some(to)) = (find(node), pointer) {
                 let start: Pos2 = port_at(place(found, &None), found, output == 1, port as usize);
                 let (a, b) = if output == 1 { (start, to) } else { (to, start) };
-                painter.add(egui::Shape::line(wire_points(a, b), Stroke::new(1.5, theme::EMBER_HI)));
+                painter.add(egui::Shape::line(wire_points(a, b), Stroke::new(1.5, theme::ACCENT)));
             }
             if ui.input(|i| i.pointer.any_released()) {
                 if let Some((other, other_port, other_output)) = dropped_on {
@@ -523,7 +529,7 @@ impl Engine {
         }
         if let (Some(from), Some(p)) = (self.xf.x.vs.marquee, pointer) {
             let r = Rect::from_two_pos(from, p);
-            painter.rect(r, 2.0, Color32::from_rgba_unmultiplied(255, 140, 50, 24), Stroke::new(1.0, theme::EMBER_HI), StrokeKind::Inside);
+            painter.rect(r, 2.0, crate::theme::a(crate::theme::ACCENT, 24), Stroke::new(1.0, theme::ACCENT), StrokeKind::Inside);
             if !ui.input(|i| i.pointer.primary_down()) {
                 if !ui.input(|i| i.modifiers.command) {
                     self.xf.x.vs.picks.clear();
@@ -611,7 +617,7 @@ impl Engine {
 
     fn shader_node_form(&mut self, ui: &mut egui::Ui, graph: &Value, edits: &mut Vec<(&'static str, Vec<Value>)>) {
         let Some(chosen) = self.xf.x.vs.selected else {
-            ui.label(RichText::new("Click a node to change its values.").size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("Click a node to change its values.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             return;
         };
         let Some(node) = graph["nodes"].as_array().into_iter().flatten().find(|node| node["id"].as_i64() == Some(chosen)) else { return };
@@ -662,7 +668,7 @@ impl Engine {
             });
         }
         let field = |ui: &mut egui::Ui, key: String, label: String, current: &str| -> Option<String> {
-            ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let id: egui::Id = egui::Id::unique(("vs_field", chosen, key));
             let mut buffer: String = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.to_string());
             let shown = ui.add(egui::TextEdit::singleline(&mut buffer).id(id).desired_width(f32::INFINITY));
@@ -680,7 +686,7 @@ impl Engine {
             if prop["t"].as_i64() == Some(2) && prop["h"].as_i64() == Some(2) && !hint.is_empty() {
                 let options: Vec<&str> = hint.split(',').map(|part| part.split(':').next().unwrap_or(part)).collect();
                 let now: usize = current.parse().unwrap_or(0);
-                ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
+                ui.label(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                 egui::ComboBox::from_id_salt(("vs_enum", chosen, &name)).selected_text(options.get(now).copied().unwrap_or("?")).show_ui(
                     ui,
                     |ui| {
@@ -692,7 +698,7 @@ impl Engine {
                     },
                 );
             } else if name == "input_name" {
-                ui.label(RichText::new(label).size(12.0).color(theme::BONE2));
+                ui.label(RichText::new(label).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                 egui::ComboBox::from_id_salt(("vs_input", chosen)).selected_text(current.clone()).show_ui(ui, |ui| {
                     for option in INPUT_NAMES {
                         if ui.selectable_label(option == current, option).clicked() {

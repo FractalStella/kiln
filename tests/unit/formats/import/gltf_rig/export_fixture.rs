@@ -1,13 +1,16 @@
 use super::*;
 use image::ImageEncoder;
+// Needs Moho-exported glTF rigs, which cannot ship in the repo (someone's game assets).
+// Run: KILN_RIG_DIR=<folder of .gltf rigs> cargo test moho_layer_order -- --ignored
 #[test]
+#[ignore]
 fn moho_layer_order() {
-    let dir = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs");
-    for f in ["cg_witch.gltf", "cg_ghost.gltf", "cg_voodoopriestess.gltf"] {
-        let p = dir.join(f);
-        if !p.exists() {
-            continue;
-        }
+    let dir = std::path::PathBuf::from(std::env::var("KILN_RIG_DIR").expect("set KILN_RIG_DIR to a folder of Moho-exported .gltf rigs"));
+    let rigs: Vec<_> =
+        std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "gltf")).collect();
+    assert!(!rigs.is_empty(), "no .gltf rig in {}", dir.display());
+    for p in rigs {
+        let f = p.display();
         let rig = read_bytes(&std::fs::read(&p).unwrap(), p.parent(), "r").unwrap();
         let nums: Vec<u32> = rig.layers.iter().filter_map(|l| l.name.rsplit("__").next().and_then(|n| n.parse().ok())).collect();
         assert!(
@@ -17,14 +20,13 @@ fn moho_layer_order() {
         );
     }
 }
+// Run: KILN_FX_OUT=<output folder> KILN_RIG_GLTF=<rig .gltf> [KILN_DOC=<project file>] cargo test write_godot_fixture -- --ignored
 #[test]
 #[ignore]
 fn write_godot_fixture() {
     let Ok(out) = crate::dev_env("KILN_FX_OUT") else { return };
-    let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf");
-    if !p.exists() {
-        return;
-    }
+    let path = std::env::var("KILN_RIG_GLTF").expect("set KILN_RIG_GLTF to a Moho-exported .gltf rig");
+    let p = std::path::Path::new(&path);
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
     let kdoc = crate::dev_env("KILN_DOC").ok().map(|f| {
         let all = crate::project::read_zip(std::path::Path::new(&f)).unwrap();

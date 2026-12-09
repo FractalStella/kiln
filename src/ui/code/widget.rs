@@ -130,15 +130,15 @@ fn rich_tip(ui: &mut egui::Ui, text: &str) {
     let mut parts = text.split("\n\u{1}\n");
     let first = parts.next().unwrap_or("");
     if let Some(prose) = first.strip_prefix('\u{2}') {
-        ui.label(egui::RichText::new(prose).size(12.0));
+        ui.label(egui::RichText::new(prose).size(crate::theme::text::BODY));
     } else {
-        ui.label(egui::RichText::new(first).monospace().size(12.0));
+        ui.label(egui::RichText::new(first).monospace().size(crate::theme::text::BODY));
     }
     for (i, extra) in parts.enumerate() {
         ui.label(egui::RichText::new(extra).size(if i == 0 { 12.0 } else { 11.0 }).color(if i == 0 {
-            crate::theme::BONE
+            crate::theme::TEXT
         } else {
-            crate::theme::BONE3
+            crate::theme::TEXT_MUTED
         }));
     }
 }
@@ -168,7 +168,8 @@ fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, 
                 .unwrap_or(7.0);
             for k in 1..levels {
                 let x = top.x + row.pos.x + unit * (k * tab) as f32;
-                painter.line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, egui::Color32::from_white_alpha(14)));
+                painter
+                    .line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)));
             }
         }
         if row.ends_with_newline {
@@ -182,7 +183,7 @@ fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, 
 
 fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, top: egui::Pos2) {
     let clip = painter.clip_rect();
-    let ink = egui::Color32::from_white_alpha(40);
+    let ink = crate::theme::a(crate::theme::TEXT, 40);
     for row in &galley.rows {
         let y0 = top.y + row.pos.y;
         if y0 + row.height() < clip.top() || y0 > clip.bottom() {
@@ -203,7 +204,7 @@ fn paint_whitespace(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galle
 fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, offset: f32, content: f32, view: f32) -> Option<f32> {
     let (rect, resp) = ui.allocate_exact_size(vec2(MAP_W, height), egui::Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(40));
+    painter.rect_filled(rect, 0.0, crate::theme::a(crate::theme::BACKGROUND, 40));
     let lines: Vec<&str> = doc.text.split('\n').collect();
     let n = lines.len().max(1);
     let line_h = (rect.height() / n as f32).min(2.0);
@@ -216,9 +217,9 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
             let ink = if doc.diags.iter().any(|d| d.line as usize == i && !d.warn) {
                 crate::theme::DANGER
             } else if doc.diags.iter().any(|d| d.line as usize == i) {
-                crate::theme::WARN
+                crate::theme::WARNING
             } else {
-                egui::Color32::from_white_alpha(46)
+                crate::theme::a(crate::theme::TEXT, 46)
             };
             let x0 = rect.left() + 4.0 + lead * 0.6;
             let x1 = (rect.left() + 4.0 + len * 0.6).min(rect.right() - 2.0);
@@ -244,7 +245,7 @@ fn paint_minimap(ui: &mut egui::Ui, doc: &CodeDoc, id: egui::Id, height: f32, of
     if content > 0.0 {
         let a = rect.top() + offset / content * total;
         let h = (view / content * total).max(6.0);
-        painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left(), a), vec2(MAP_W, h)), 2.0, egui::Color32::from_white_alpha(18));
+        painter.rect_filled(Rect::from_min_size(egui::pos2(rect.left(), a), vec2(MAP_W, h)), 2.0, crate::theme::a(crate::theme::TEXT, 18));
     }
     let _ = id;
     if (resp.clicked() || resp.dragged()) && content > 0.0 {
@@ -491,7 +492,7 @@ pub fn code_view(
                     let at = galley.pos_from_cursor(CCursor::new(end));
                     let x = top.x + at.max.x + 24.0;
                     let y = top.y + (at.min.y + at.max.y) * 0.5;
-                    painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(12.0), *ink);
+                    painter.text(egui::pos2(x, y), egui::Align2::LEFT_CENTER, note, FontId::proportional(crate::theme::text::BODY), *ink);
                 }
                 if focused && code {
                     if let Some(pair) = super::brackets::matching(&doc.text, style, doc.cursor) {
@@ -544,10 +545,10 @@ pub fn code_view(
             if let Some(mark) = marks.iter().filter(|m| m.line < top_line).max_by_key(|m| m.line) {
                 let band = Rect::from_min_size(scrolled.inner_rect.min, vec2(scrolled.inner_rect.width(), 22.0));
                 let p = ui.painter_at(band);
-                p.rect_filled(band, 0.0, crate::theme::INK1.gamma_multiply(0.96));
+                p.rect_filled(band, 0.0, crate::theme::SURFACE_SUNKEN.gamma_multiply(0.96));
                 p.rect_filled(Rect::from_min_size(band.min, vec2(3.0, band.height())), 0.0, mark.color);
                 p.text(band.left_center() + vec2(view::GUTTER_W + 4.0, 0.0), egui::Align2::LEFT_CENTER, &mark.name, FontId::monospace(prefs.font_size), mark.color);
-                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::LINE));
+                p.hline(band.x_range(), band.bottom() - 0.5, egui::Stroke::new(1.0, crate::theme::BORDER));
             }
         }
         if map {

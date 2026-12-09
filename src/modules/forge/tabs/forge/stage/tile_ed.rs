@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TOOLS: [(&str, &str); 8] = [
     ("Paint", "Place the picked tile. Shift erases."),
@@ -140,12 +140,12 @@ impl Engine {
         let (a, b): (Pos2, Pos2) = (to_screen(from.0, from.1), to_screen(to.0, to.1));
         match self.xf.x.tiles.tool {
             1 => {
-                painter.line_segment([a, b], Stroke::new(2.0, theme::EMBER_HI));
+                painter.line_segment([a, b], Stroke::new(2.0, theme::ACCENT));
             }
             2 | 6 => {
                 let area: Rect = Rect::from_two_pos(a, b);
-                painter.rect_filled(area, 0.0, theme::EMBER.gamma_multiply(0.15));
-                painter.rect_stroke(area, 0.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Inside);
+                painter.rect_filled(area, 0.0, theme::ACCENT.gamma_multiply(0.15));
+                painter.rect_stroke(area, 0.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Inside);
             }
             _ => {}
         }
@@ -204,7 +204,11 @@ impl Engine {
             let sets: Vec<Value> = info["terrain_sets"].as_array().cloned().unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
                 if sets.is_empty() {
-                    ui.label(RichText::new("Add a terrain set on the Tile set page first.").size(12.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new("Add a terrain set on the Tile set page first.")
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_MUTED),
+                    );
                 }
                 for (set_at, set) in sets.iter().enumerate() {
                     for (terrain_at, terrain) in set["terrains"].as_array().into_iter().flatten().enumerate() {
@@ -221,7 +225,11 @@ impl Engine {
             let count: i64 = info["patterns"].as_i64().unwrap_or(0);
             ui.horizontal_wrapped(|ui| {
                 if count == 0 {
-                    ui.label(RichText::new("Use Copy on a box of tiles to make a pattern.").size(12.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new("Use Copy on a box of tiles to make a pattern.")
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_MUTED),
+                    );
                 }
                 for index in 0..count {
                     if ui.selectable_label(self.xf.x.tiles.pattern == index, format!("Pattern {}", index + 1)).clicked() {
@@ -294,7 +302,7 @@ impl Engine {
         });
         for (set_at, set) in info["terrain_sets"].as_array().into_iter().flatten().enumerate() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("Terrain set {}", set_at + 1)).color(theme::BONE2));
+                ui.label(RichText::new(format!("Terrain set {}", set_at + 1)).color(theme::TEXT_SECONDARY));
                 let mode: i64 = set["mode"].as_i64().unwrap_or(0);
                 let names: [&str; 3] = ["Corners and sides", "Corners", "Sides"];
                 egui::ComboBox::from_id_salt(("terrain_mode", set_at)).selected_text(names[(mode as usize).min(2)]).show_ui(ui, |ui| {
@@ -335,11 +343,11 @@ impl Engine {
             let natural: egui::Vec2 = texture.size_vec2();
             let size: egui::Vec2 = natural * (room.x / natural.x).min(room.y / natural.y).min(6.0);
             let (sheet, picked) = ui.allocate_exact_size(size, Sense::click());
-            ui.painter().image(texture.id(), sheet, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(texture.id(), sheet, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             let cell: egui::Vec2 = vec2(size.x / grid.0 as f32, size.y / grid.1 as f32);
             if let Some(at) = self.xf.x.tiles.chosen {
                 let marked: Rect = Rect::from_min_size(sheet.min + vec2(at.0 as f32 * cell.x, at.1 as f32 * cell.y), cell);
-                ui.painter().rect_stroke(marked, 0.0, Stroke::new(2.0, theme::EMBER_HI), StrokeKind::Inside);
+                ui.painter().rect_stroke(marked, 0.0, Stroke::new(2.0, theme::ACCENT), StrokeKind::Inside);
             }
             if let Some(pointer) = picked.interact_pointer_pos().filter(|_| picked.clicked()) {
                 let at: (i64, i64) = (
@@ -368,7 +376,7 @@ impl Engine {
             .chosen
             .filter(|at| !data.is_null() && data["coords"][0].as_i64() == Some(at.0) && data["coords"][1].as_i64() == Some(at.1))
         else {
-            ui.label(RichText::new("Click a tile on the sheet to set it up.").size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("Click a tile on the sheet to set it up.").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
             return;
         };
         let tile: (f32, f32) = (info["tile"][0].as_f64().unwrap_or(16.0) as f32, info["tile"][1].as_f64().unwrap_or(16.0) as f32);
@@ -398,7 +406,7 @@ impl Engine {
                 pos2(chosen.0 as f32 / grid.0 as f32, chosen.1 as f32 / grid.1 as f32),
                 pos2((chosen.0 + 1) as f32 / grid.0 as f32, (chosen.1 + 1) as f32 / grid.1 as f32),
             );
-            ui.painter().image(texture.id(), board, uv, Color32::WHITE);
+            ui.painter().image(texture.id(), board, uv, crate::theme::NO_TINT);
             let place =
                 |p: (f32, f32)| pos2(board.center().x + p.0 / tile.0 * board.width(), board.center().y + p.1 / tile.1 * board.height());
             for shape in data["shapes"].as_array().into_iter().flatten() {
@@ -409,15 +417,15 @@ impl Engine {
                     .map(|p| place((p[0].as_f64().unwrap_or(0.0) as f32, p[1].as_f64().unwrap_or(0.0) as f32)))
                     .collect();
                 if outline.len() > 2 {
-                    ui.painter().add(egui::Shape::closed_line(outline, Stroke::new(1.8, Color32::from_rgb(90, 230, 140))));
+                    ui.painter().add(egui::Shape::closed_line(outline, Stroke::new(1.8, crate::theme::GROUP_4)));
                 }
             }
             let own: Vec<Pos2> = self.xf.x.tiles.points.iter().map(|p| place(*p)).collect();
             for point in &own {
-                ui.painter().circle_filled(*point, 3.0, theme::EMBER_HI);
+                ui.painter().circle_filled(*point, 3.0, theme::ACCENT);
             }
             if own.len() > 1 {
-                ui.painter().add(egui::Shape::line(own, Stroke::new(1.5, theme::EMBER_HI)));
+                ui.painter().add(egui::Shape::line(own, Stroke::new(1.5, theme::ACCENT)));
             }
             if let Some(pointer) = drawn.interact_pointer_pos().filter(|_| drawn.clicked()) {
                 let x: f32 = ((pointer.x - board.center().x) / board.width() * tile.0).round().clamp(-tile.0 * 0.5, tile.0 * 0.5);
@@ -454,7 +462,7 @@ impl Engine {
                 }
             });
             if now_set >= 0 && now >= 0 {
-                ui.label(RichText::new("Neighbours that count as this terrain:").size(11.0).color(theme::BONE3));
+                ui.label(RichText::new("Neighbours that count as this terrain:").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 egui::Grid::new("terrain_bits").spacing([2.0, 2.0]).show(ui, |ui| {
                     for (index, bit) in data["bits"].as_array().into_iter().flatten().enumerate() {
                         let value: i64 = bit.as_i64().unwrap_or(-2);
@@ -519,8 +527,8 @@ impl Engine {
             let at: Pos2 = to_screen(handle["x"].as_f64().unwrap_or(0.0) as f32, handle["y"].as_f64().unwrap_or(0.0) as f32);
             let active: bool = self.xf.x.handles.active.as_deref() == handle["id"].as_str();
             let square: Rect = Rect::from_center_size(at, vec2(9.0, 9.0));
-            painter.rect_filled(square, 2.0, if active { theme::EMBER_HI } else { theme::BONE });
-            painter.rect_stroke(square, 2.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Outside);
+            painter.rect_filled(square, 2.0, if active { theme::ACCENT } else { theme::TEXT });
+            painter.rect_stroke(square, 2.0, Stroke::new(1.2, theme::ACCENT), StrokeKind::Outside);
         }
     }
 

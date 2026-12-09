@@ -74,35 +74,41 @@ impl BuildTab {
                 let tex = self.r.render(&fp);
                 let p = ui.painter_at(r);
                 if let Some(t) = tex {
-                    p.image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    p.image(t, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                 }
                 p.text(
                     r.min + vec2(8.0, 6.0),
                     Align2::LEFT_TOP,
                     self.panes[i].view.label(),
-                    egui::FontId::proportional(12.0),
-                    crate::theme::BONE3,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    crate::theme::TEXT_MUTED,
                 );
             }
             self.r.select_slot(self.pane);
             let r = rects[self.pane];
             ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| self.viewport_pane(ui, scene, cx));
             let p = ui.painter();
-            p.text(r.min + vec2(8.0, 6.0), Align2::LEFT_TOP, self.cam.view.label(), egui::FontId::proportional(12.0), crate::theme::BONE);
-            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::INK1));
-            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::INK1));
-            p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Inside);
+            p.text(
+                r.min + vec2(8.0, 6.0),
+                Align2::LEFT_TOP,
+                self.cam.view.label(),
+                egui::FontId::proportional(crate::theme::text::BODY),
+                crate::theme::TEXT,
+            );
+            p.line_segment([pos2(cx0, area.min.y), pos2(cx0, area.max.y)], egui::Stroke::new(2.0, crate::theme::SURFACE_SUNKEN));
+            p.line_segment([pos2(area.min.x, cy0), pos2(area.max.x, cy0)], egui::Stroke::new(2.0, crate::theme::SURFACE_SUNKEN));
+            p.rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
         }
         let p = ui.painter_at(bar);
-        p.rect_filled(bar, 0.0, crate::theme::INK1);
-        p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::LINE));
+        p.rect_filled(bar, 0.0, crate::theme::SURFACE_SUNKEN);
+        p.line_segment([bar.left_top(), bar.right_top()], egui::Stroke::new(1.0, crate::theme::BORDER));
         let (step, msg) = self.coach(scene);
         let g = p.text(
             bar.left_center() + vec2(10.0, 0.0),
             Align2::LEFT_CENTER,
             step,
-            egui::FontId::new(12.0, crate::theme::semibold()),
-            crate::theme::BONE,
+            egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
+            crate::theme::TEXT,
         );
         let stats = match self.sel.active().and_then(|i| scene.obj(i)).filter(|o| o.is_mesh()) {
             Some(o) => format!("{}  ·  {} verts  {} faces  {} tris", o.name, o.mesh.verts.len(), o.mesh.faces.len(), o.mesh.tri_count()),
@@ -112,26 +118,30 @@ impl BuildTab {
             bar.right_center() - vec2(10.0, 0.0),
             Align2::RIGHT_CENTER,
             stats,
-            egui::FontId::proportional(12.0),
-            crate::theme::BONE3,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT_MUTED,
         );
         let right = if self.iso.is_some() {
             p.text(
                 right.left_center() - vec2(12.0, 0.0),
                 Align2::RIGHT_CENTER,
                 "Isolated (/ to exit)",
-                egui::FontId::proportional(12.0),
-                crate::theme::EMBER_HI,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                crate::theme::ACCENT,
             )
         } else {
             right
         };
         let room = (right.left() - 12.0 - (g.right() + 10.0)).max(0.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(msg.clone(), egui::FontId::proportional(12.0), crate::theme::BONE2);
+        let mut job = egui::text::LayoutJob::simple_singleline(
+            msg.clone(),
+            egui::FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT_SECONDARY,
+        );
         job.wrap = egui::text::TextWrapping { max_width: room, max_rows: 1, break_anywhere: false, overflow_character: Some('…') };
         let galley = ui.fonts_mut(|f| f.layout_job(job));
         let cut = galley.elided;
-        p.galley(egui::pos2(g.right() + 10.0, bar.center().y - galley.size().y / 2.0), galley, crate::theme::BONE2);
+        p.galley(egui::pos2(g.right() + 10.0, bar.center().y - galley.size().y / 2.0), galley, crate::theme::TEXT_SECONDARY);
         if cut {
             ui.interact(bar, ui.scope_id().with("coach_bar"), egui::Sense::hover()).on_hover_text(msg);
         }
@@ -733,7 +743,7 @@ impl BuildTab {
         }
         let painter = ui.painter_at(rect);
         if let Some(t) = tex {
-            painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             self.rendered = true;
         }
         if let Some((org, basis)) = self.gizmo_frame(scene) {
@@ -747,10 +757,10 @@ impl BuildTab {
         self.overlay_labels(scene, rect, &painter);
         if let Some(path) = &self.mk.lasso {
             for w in path.windows(2) {
-                painter.line_segment([w[0], w[1]], egui::Stroke::new(1.5, Color32::from_rgb(255, 214, 140)));
+                painter.line_segment([w[0], w[1]], egui::Stroke::new(1.5, crate::theme::DECORATION));
             }
             if path.len() > 2 {
-                painter.line_segment([path[path.len() - 1], path[0]], egui::Stroke::new(1.0, Color32::from_white_alpha(90)));
+                painter.line_segment([path[path.len() - 1], path[0]], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 90)));
             }
         }
         if self.kind == Kind::Model {
@@ -763,7 +773,7 @@ impl BuildTab {
                     img,
                     Rect::from_center_size(p, vec2(44.0, 44.0)),
                     Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                    Color32::from_white_alpha(220),
+                    crate::theme::a(crate::theme::TEXT, 220),
                 );
             }
         }
@@ -776,8 +786,8 @@ impl BuildTab {
                 painter.rect(
                     r,
                     0.0,
-                    Color32::from_rgba_unmultiplied(255, 106, 26, 22),
-                    egui::Stroke::new(1.0, Color32::from_rgb(255, 106, 26)),
+                    crate::theme::a(crate::theme::ACCENT, 22),
+                    egui::Stroke::new(1.0, crate::theme::ACCENT),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -788,8 +798,8 @@ impl BuildTab {
                 rect.center_top() + vec2(0.0, 12.0),
                 Align2::CENTER_TOP,
                 &self.hud,
-                egui::FontId::proportional(13.0),
-                Color32::from_rgb(255, 200, 120),
+                egui::FontId::proportional(crate::theme::text::BODY),
+                crate::theme::DECORATION,
             );
         }
         self.axis_widget(ui, rect);
@@ -807,7 +817,7 @@ impl BuildTab {
                     ui.set_min_width(170.0);
                     ui.label(egui::RichText::new("Add").strong());
                     ui.separator();
-                    ui.label(egui::RichText::new("Mesh").small().color(crate::theme::BONE3));
+                    ui.label(egui::RichText::new("Mesh").small().color(crate::theme::TEXT_MUTED));
                     for (l, k) in [
                         ("Cube", "box"),
                         ("Plane", "plane"),
@@ -858,8 +868,14 @@ impl BuildTab {
         if let Some((t, at)) = &self.toast {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, Color32::from_black_alpha(200));
-                painter.text(r.center(), Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE);
+                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::BACKGROUND, 200));
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    t,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    crate::theme::TEXT,
+                );
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             } else {
                 self.toast = None;
@@ -1052,7 +1068,7 @@ impl BuildTab {
             let s = self.cam.project(w.transform_point3(p), size).0;
             pos2(rect.min.x + s.x, rect.min.y + s.y)
         };
-        let col = Color32::from_rgb(255, 200, 90);
+        let col = crate::theme::DECORATION;
         let mut prev: Option<egui::Pos2> = None;
         for p in self.knife.iter().chain(self.knife_hover.iter()) {
             let q = sc(*p);
@@ -1094,7 +1110,7 @@ impl BuildTab {
         let bg = Rect::from_center_size(c, vec2(72.0, 72.0));
         let any = ui.rect_contains_pointer(bg);
         if any {
-            p.circle_filled(c, 36.0, Color32::from_black_alpha(90));
+            p.circle_filled(c, 36.0, crate::theme::a(crate::theme::BACKGROUND, 90));
         }
         for (i, (_, off, name, view, col, front)) in items.iter().enumerate() {
             let at = c + *off;
@@ -1105,10 +1121,10 @@ impl BuildTab {
             let hot = r.hovered();
             p.circle_filled(at, if *front { 7.5 } else { 5.0 }, if *front || hot { *col } else { col.gamma_multiply(0.45) });
             if hot {
-                p.circle_stroke(at, 8.5, egui::Stroke::new(1.0, Color32::WHITE));
+                p.circle_stroke(at, 8.5, egui::Stroke::new(1.0, crate::theme::TEXT));
             }
             if !name.is_empty() {
-                p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(11.0), Color32::BLACK);
+                p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(crate::theme::text::SMALL), crate::theme::BACKGROUND);
             }
             if r.on_hover_text(view.label()).clicked() {
                 pick = Some(*view);

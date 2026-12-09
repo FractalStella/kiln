@@ -254,7 +254,7 @@ impl Vector {
     fn paint(&self, p: &egui::Painter, ctx: &egui::Context, to: &dyn Fn(Vec2) -> Pos2) {
         for s in self.art.shapes.iter().filter(|s| s.shown) {
             if let Some(t) = &s.text {
-                let colour = s.fill.or(s.stroke).map_or(Color32::BLACK, rgba);
+                let colour = s.fill.or(s.stroke).map_or(crate::theme::PAPER_TEXT, rgba);
                 let font = egui::FontId::new((t.size * self.view.zoom).clamp(1.0, 600.0), theme::medium());
                 let wide = |c: char| ctx.fonts_mut(|f| f.glyph_width(&font, c)) / self.view.zoom.max(0.001);
                 if t.path != 0
@@ -314,7 +314,7 @@ impl Vector {
         let (view, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(view);
         let p = ui.painter_at(view);
-        p.rect_filled(view, 0.0, theme::INK0);
+        p.rect_filled(view, 0.0, theme::BACKGROUND);
         if self.view.fit_pending && view.width() > 40.0 {
             self.view.fit(view, vec2(self.art.w, self.art.h), 30.0);
             self.view.zoom = self.view.zoom.min(40.0);
@@ -328,16 +328,22 @@ impl Vector {
         let snapping = self.snap;
         let snap = move |q: Vec2| if snapping { vec2((q.x / grid).round() * grid, (q.y / grid).round() * grid) } else { q };
         let page = Rect::from_min_size(origin, vec2(self.art.w, self.art.h) * zoom);
-        p.rect_filled(page, 0.0, self.art.background.map_or(Color32::from_gray(238), |b| Color32::from_rgb(b[0], b[1], b[2])));
+        p.rect_filled(page, 0.0, self.art.background.map_or(crate::theme::PAPER, |b| Color32::from_rgb(b[0], b[1], b[2])));
         if self.snap && grid * zoom >= 6.0 {
             let mut x = 0.0;
             while x <= self.art.w {
-                p.line_segment([to(vec2(x, 0.0)), to(vec2(x, self.art.h))], Stroke::new(1.0, Color32::from_black_alpha(18)));
+                p.line_segment(
+                    [to(vec2(x, 0.0)), to(vec2(x, self.art.h))],
+                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 18)),
+                );
                 x += grid;
             }
             let mut y = 0.0;
             while y <= self.art.h {
-                p.line_segment([to(vec2(0.0, y)), to(vec2(self.art.w, y))], Stroke::new(1.0, Color32::from_black_alpha(18)));
+                p.line_segment(
+                    [to(vec2(0.0, y)), to(vec2(self.art.w, y))],
+                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 18)),
+                );
                 y += grid;
             }
         }
@@ -602,21 +608,21 @@ impl Vector {
             Held::Make(from, now) => {
                 let r = Rect::from_two_pos(to(*from), to(*now));
                 if self.tool == Tool::Line {
-                    p.line_segment([to(*from), to(*now)], Stroke::new(1.5, theme::EMBER));
+                    p.line_segment([to(*from), to(*now)], Stroke::new(1.5, theme::ACCENT));
                 } else {
-                    p.rect_stroke(r, 0.0, Stroke::new(1.5, theme::EMBER), StrokeKind::Middle);
+                    p.rect_stroke(r, 0.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Middle);
                 }
                 p.text(
                     to(*now) + vec2(10.0, 10.0),
                     egui::Align2::LEFT_TOP,
                     format!("{:.0} × {:.0}", (now.x - from.x).abs(), (now.y - from.y).abs()),
-                    egui::FontId::proportional(12.0),
-                    theme::EMBER,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    theme::ACCENT,
                 );
             }
             Held::Marquee(from) => {
                 if let Some(at) = resp.interact_pointer_pos() {
-                    p.rect_stroke(Rect::from_two_pos(*from, at), 0.0, Stroke::new(1.0, theme::EMBER), StrokeKind::Middle);
+                    p.rect_stroke(Rect::from_two_pos(*from, at), 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Middle);
                 }
             }
             _ => {}
@@ -652,13 +658,13 @@ impl Vector {
                 shown.push(Anchor::corner(snap(back(at))));
             }
             let line: Vec<Pos2> = flatten(&Sub { anchors: shown, closed: false }, 24).iter().map(|q| to(*q)).collect();
-            p.add(Draw::line(line, Stroke::new(1.5, theme::EMBER)));
+            p.add(Draw::line(line, Stroke::new(1.5, theme::ACCENT)));
             for (k, x) in self.pen.iter().enumerate() {
-                p.circle(to(v(x.p)), if k == 0 { 5.5 } else { 3.5 }, Color32::WHITE, Stroke::new(1.5, theme::EMBER));
+                p.circle(to(v(x.p)), if k == 0 { 5.5 } else { 3.5 }, crate::theme::TEXT, Stroke::new(1.5, theme::ACCENT));
                 if !x.is_corner() {
-                    p.line_segment([to(v(x.i)), to(v(x.o))], Stroke::new(1.0, theme::EMBER));
-                    p.circle_filled(to(v(x.i)), 3.0, theme::EMBER);
-                    p.circle_filled(to(v(x.o)), 3.0, theme::EMBER);
+                    p.line_segment([to(v(x.i)), to(v(x.o))], Stroke::new(1.0, theme::ACCENT));
+                    p.circle_filled(to(v(x.i)), 3.0, theme::ACCENT);
+                    p.circle_filled(to(v(x.o)), 3.0, theme::ACCENT);
                 }
             }
         }
@@ -667,23 +673,23 @@ impl Vector {
                 for (si, sub) in s.subs.iter().enumerate() {
                     let line: Vec<Pos2> = flatten(sub, 24).iter().map(|q| to(*q)).collect();
                     p.add(if sub.closed {
-                        Draw::closed_line(line, Stroke::new(1.0, theme::EMBER))
+                        Draw::closed_line(line, Stroke::new(1.0, theme::ACCENT))
                     } else {
-                        Draw::line(line, Stroke::new(1.0, theme::EMBER))
+                        Draw::line(line, Stroke::new(1.0, theme::ACCENT))
                     });
                     for (k, x) in sub.anchors.iter().enumerate() {
                         if !x.is_corner() {
                             for h in [x.i, x.o] {
-                                p.line_segment([to(v(x.p)), to(v(h))], Stroke::new(1.0, theme::EMBER));
-                                p.circle(to(v(h)), 3.5, Color32::WHITE, Stroke::new(1.0, theme::EMBER));
+                                p.line_segment([to(v(x.p)), to(v(h))], Stroke::new(1.0, theme::ACCENT));
+                                p.circle(to(v(h)), 3.5, crate::theme::TEXT, Stroke::new(1.0, theme::ACCENT));
                             }
                         }
                         let on = self.point == Some((s.id, si, k));
                         p.rect(
                             Rect::from_center_size(to(v(x.p)), vec2(8.0, 8.0)),
                             1.0,
-                            if on { theme::EMBER } else { Color32::WHITE },
-                            Stroke::new(1.5, theme::EMBER),
+                            if on { theme::ACCENT } else { crate::theme::TEXT },
+                            Stroke::new(1.5, theme::ACCENT),
                             StrokeKind::Middle,
                         );
                     }
@@ -693,19 +699,19 @@ impl Vector {
             let now = self.art.bounds_of(&self.sel);
             if now.is_positive() {
                 let f = Rect::from_two_pos(to(now.min.to_vec2()), to(now.max.to_vec2())).expand(2.0);
-                p.rect_stroke(f, 0.0, Stroke::new(1.0, theme::EMBER), StrokeKind::Middle);
+                p.rect_stroke(f, 0.0, Stroke::new(1.0, theme::ACCENT), StrokeKind::Middle);
                 for c in corners(f) {
                     p.rect(
                         Rect::from_center_size(c, vec2(8.0, 8.0)),
                         1.0,
-                        Color32::WHITE,
-                        Stroke::new(1.0, theme::EMBER),
+                        crate::theme::TEXT,
+                        Stroke::new(1.0, theme::ACCENT),
                         StrokeKind::Middle,
                     );
                 }
                 let k = f.center_top() - vec2(0.0, 22.0);
-                p.line_segment([f.center_top(), k], Stroke::new(1.0, theme::EMBER));
-                p.circle(k, 5.5, Color32::WHITE, Stroke::new(1.5, theme::EMBER));
+                p.line_segment([f.center_top(), k], Stroke::new(1.0, theme::ACCENT));
+                p.circle(k, 5.5, crate::theme::TEXT, Stroke::new(1.5, theme::ACCENT));
             }
         }
         let hint = match self.tool {
@@ -723,8 +729,8 @@ impl Vector {
             view.left_bottom() + vec2(10.0, -12.0),
             egui::Align2::LEFT_CENTER,
             hint,
-            egui::FontId::proportional(12.0),
-            theme::BONE3,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT_MUTED,
             view.width() - 20.0,
             false,
         );
@@ -881,7 +887,7 @@ impl Vector {
                         }
                     }
                 });
-                ui.label(RichText::new(format!("{:.0} × {:.0}", b.width(), b.height())).color(theme::BONE3));
+                ui.label(RichText::new(format!("{:.0} × {:.0}", b.width(), b.height())).color(theme::TEXT_MUTED));
             }
             theme::section(ui, if self.sel.len() > 1 { "Align to each other" } else { "Align on the page" });
             let each = ((ui.available_width() - 2.0 * ui.spacing().item_spacing.x) / 3.0).floor();
@@ -1224,7 +1230,7 @@ impl Tab for Vector {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| self.canvas(ui));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.canvas(ui));
         if self.held == Held::None && !ctx.input(|i| i.pointer.any_down()) {
             self.remember();
         }

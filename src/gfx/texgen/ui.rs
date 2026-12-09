@@ -10,7 +10,6 @@ use egui::{Color32, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
-pub const ACCENT: Color32 = Color32::from_rgb(232, 64, 12);
 pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
 pub fn size_fits(dev: &wgpu::Device, s: u32) -> bool {
     let l = dev.limits();
@@ -130,7 +129,7 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
     let dy = if px.center().y - 26.0 - r < clip.top() { 26.0 } else { -26.0 };
     let at = px.center() + vec2(dx, dy);
     p.circle_filled(at, r, Color32::from_rgb(primary[0], primary[1], primary[2]));
-    p.circle_stroke(at, r, egui::Stroke::new(1.5, Color32::BLACK));
+    p.circle_stroke(at, r, egui::Stroke::new(1.5, crate::theme::BACKGROUND));
     let sq = egui::Rect::from_center_size(at, vec2(2.0 * s, 2.0 * s));
     let h = s / 2.0;
     for j in 0..4 {
@@ -138,12 +137,12 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
             p.rect_filled(
                 egui::Rect::from_min_size(sq.min + vec2(i as f32 * h, j as f32 * h), vec2(h, h)),
                 0.0,
-                if (i + j) & 1 == 0 { Color32::from_gray(200) } else { Color32::from_gray(120) },
+                if (i + j) & 1 == 0 { crate::theme::TEXT_SECONDARY } else { crate::theme::TEXT_MUTED },
             );
         }
     }
     p.rect_filled(sq, 0.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]));
-    p.rect_stroke(sq, 0.0, egui::Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Outside);
+    p.rect_stroke(sq, 0.0, egui::Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Outside);
 }
 pub fn hint(ui: &mut egui::Ui, s: &str) {
     ui.label(RichText::new(s).small().weak());
@@ -237,23 +236,23 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::click());
     let vis = ui.style().visuals.clone();
     if selected {
-        ui.painter().rect_filled(rect, 3.0, crate::theme::INK3);
+        ui.painter().rect_filled(rect, 3.0, crate::theme::SURFACE_RAISED);
     } else if resp.hovered() {
         ui.painter().rect_filled(rect, 3.0, vis.widgets.hovered.weak_bg_fill);
     }
     let img = egui::Rect::from_min_size(rect.min + vec2(2.0, 2.0), vec2(40.0, 40.0));
     if let Some(t) = tex {
-        ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(t, img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);
     } else {
-        ui.painter().rect_filled(img, 2.0, Color32::from_gray(30));
+        ui.painter().rect_filled(img, 2.0, crate::theme::SURFACE);
     }
-    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
     ui.painter().text(
         rect.min + vec2(50.0, 22.0),
         egui::Align2::LEFT_CENTER,
         label,
-        egui::FontId::proportional(13.0),
-        if selected { Color32::WHITE } else { vis.text_color() },
+        egui::FontId::proportional(crate::theme::text::BODY),
+        if selected { crate::theme::TEXT } else { vis.text_color() },
     );
     resp
 }
@@ -316,9 +315,14 @@ impl Preview {
             },
             graph,
         );
-        ui.painter().image(self.id.unwrap(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        ui.painter().image(
+            self.id.unwrap(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            crate::theme::NO_TINT,
+        );
         if o.guides && o.reps > 1 && o.rot == 0.0 && o.layout == 0 {
-            let st = egui::Stroke::new(1.0, Color32::from_white_alpha(46));
+            let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 46));
             for i in 1..o.reps {
                 let f = i as f32 / o.reps as f32;
                 ui.painter().line_segment([rect.min + vec2(rect.width() * f, 0.0), rect.min + vec2(rect.width() * f, rect.height())], st);
@@ -327,7 +331,7 @@ impl Preview {
             let c = o.reps as f32 / 2.0 - 0.5;
             let _ = c;
         }
-        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
         resp
     }
     #[cfg(test)]

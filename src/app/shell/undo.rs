@@ -208,12 +208,12 @@ impl Shell {
                     theme::heat_lines(ui, full, 0.5);
                     ui.painter().line_segment(
                         [full.left_bottom() - vec2(0.0, 0.5), full.right_bottom() - vec2(0.0, 0.5)],
-                        egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)),
+                        egui::Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 60)),
                     );
                     ui.horizontal_centered(|ui| {
                         let (br, _) = ui.allocate_exact_size(vec2(18.0, 12.0), egui::Sense::hover());
                         hearth::glazed_brick(ui.painter(), br.shrink(1.0), hearth::glaze(m.id), 0.8);
-                        ui.label(egui::RichText::new(m.title).strong().color(theme::BONE));
+                        ui.label(egui::RichText::new(m.title).strong().color(theme::TEXT));
                         let idx = s.tabs_of(m);
                         if idx.len() > 1 {
                             ui.add_space(10.0);
@@ -264,16 +264,20 @@ impl Shell {
                                     None => "Not saved yet".to_string(),
                                 };
                                 ui.add(
-                                    egui::Label::new(egui::RichText::new(&name).color(if dirty { theme::BONE } else { theme::BONE2 }))
-                                        .truncate(),
+                                    egui::Label::new(egui::RichText::new(&name).color(if dirty {
+                                        theme::TEXT
+                                    } else {
+                                        theme::TEXT_SECONDARY
+                                    }))
+                                    .truncate(),
                                 )
                                 .on_hover_text(tip);
                                 if dirty {
                                     let (d, _) = ui.allocate_exact_size(vec2(8.0, 8.0), egui::Sense::hover());
-                                    ui.painter().circle_filled(d.center(), 3.5, theme::EMBER_HI);
+                                    ui.painter().circle_filled(d.center(), 3.5, theme::ACCENT);
                                 }
                             } else {
-                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::BONE3));
+                                ui.label(egui::RichText::new("Saved automatically").small().color(theme::TEXT_MUTED));
                             }
                         });
                     });
@@ -286,7 +290,7 @@ impl Shell {
             {
                 let mut cx = cx!(s, dt);
                 let all = &mut s.tabs;
-                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::INK0)).show(ui, |ui| {
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
                     theme::heat_lines(ui, ui.max_rect(), 0.6);
                     match &crashed {
                         Some(msg) => card = crash_card(ui, tab_title(all[cur].id()), msg),

@@ -38,7 +38,7 @@ pub fn button(ui: &mut egui::Ui, label: &str, tip: &str, what: &str) -> bool {
     if super::ready() {
         return crate::theme::btn_any(ui, label).on_hover_text(tip).clicked();
     }
-    let dimmed = egui::Button::new(RichText::new(format!("{label}  (needs Blender)")).color(theme::BONE3));
+    let dimmed = egui::Button::new(RichText::new(format!("{label}  (needs Blender)")).color(theme::TEXT_MUTED));
     if ui.add(dimmed).on_hover_text(DIMMED_TIP).clicked() {
         ask(what);
         ui.close();
@@ -124,7 +124,7 @@ pub fn window(ctx: &egui::Context) {
                             "From download.blender.org, and checked before use. It takes about {} GB, stays in Kiln's own folder and changes nothing else on this computer. Remove it any time in Settings > Storage.",
                             get::DISK_GB
                         );
-                        ui.add(egui::Label::new(RichText::new(note).small().color(theme::BONE2)).wrap());
+                        ui.add(egui::Label::new(RichText::new(note).small().color(theme::TEXT_SECONDARY)).wrap());
                     } else if crate::theme::btn(ui, "Open Blender's download page").clicked() {
                         let _ = crate::open_target::open_target(super::DOWNLOAD_PAGE);
                     }

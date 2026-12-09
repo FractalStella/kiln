@@ -977,7 +977,7 @@ impl BuildTab {
         let (rect, resp) = ui.allocate_exact_size(avail, Sense::click_and_drag());
         self.uv.canvas = rect;
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, crate::theme::INK0);
+        painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
         if resp.hovered() {
             let sc = ui.input(|i| i.smooth_scroll_delta.y);
             if sc != 0.0 {
@@ -998,12 +998,12 @@ impl BuildTab {
                 self.uv.tex = Some((*tid, *rev, ui.ctx().load_texture("uv_editor", img, egui::TextureOptions::NEAREST)));
             }
             if let Some(t) = &self.uv.tex {
-                painter.image(t.2.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                painter.image(t.2.id(), area, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
         } else {
-            painter.rect_filled(area, 0.0, crate::theme::INK2);
+            painter.rect_filled(area, 0.0, crate::theme::SURFACE);
         }
-        painter.rect_stroke(area, 0.0, Stroke::new(1.0, crate::theme::LINE), egui::StrokeKind::Outside);
+        painter.rect_stroke(area, 0.0, Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
         let m: emesh::EMesh = {
             let o = scene.obj(id).unwrap();
             let mut c = (*o.mesh).clone();
@@ -1114,7 +1114,7 @@ impl BuildTab {
             if over == Some(*i) || selected {
                 painter.add(egui::Shape::convex_polygon(
                     p.clone(),
-                    Color32::from_rgba_unmultiplied(255, 170, 70, if selected { 56 } else { 28 }),
+                    crate::theme::a(crate::theme::WARNING, if selected { 56 } else { 28 }),
                     Stroke::NONE,
                 ));
             }
@@ -1125,7 +1125,7 @@ impl BuildTab {
             for k in 0..p.len() {
                 painter.line_segment(
                     [p[k], p[(k + 1) % p.len()]],
-                    Stroke::new(1.0, if selected { crate::theme::EMBER_HI } else { Color32::from_rgba_unmultiplied(232, 222, 196, 170) }),
+                    Stroke::new(1.0, if selected { crate::theme::ACCENT } else { crate::theme::a(crate::theme::TEXT, 170) }),
                 );
             }
         }
@@ -1140,7 +1140,7 @@ impl BuildTab {
             let c = to(self.uv.cursor);
             painter.circle_stroke(c, 6.0, Stroke::new(1.0, crate::theme::DANGER));
             for d in [vec2(10.0, 0.0), vec2(0.0, 10.0)] {
-                painter.line_segment([c - d, c + d], Stroke::new(1.0, crate::theme::BONE));
+                painter.line_segment([c - d, c + d], Stroke::new(1.0, crate::theme::TEXT));
             }
         }
         if self.uv.sync && pressed && resp.hovered() {
@@ -1151,16 +1151,16 @@ impl BuildTab {
         }
         for c in &self.uv.sel {
             if let Some(q) = faces.iter().position(|f| *f == c.0).and_then(|n| polys[n].get(c.1)) {
-                painter.circle_filled(*q, 3.0, crate::theme::EMBER_HI);
+                painter.circle_filled(*q, 3.0, crate::theme::ACCENT);
             }
         }
         if let Some(c) = near {
             if let Some(q) = faces.iter().position(|f| *f == c.0).and_then(|n| polys[n].get(c.1)) {
-                painter.circle_stroke(*q, 5.0, Stroke::new(1.0, crate::theme::BONE));
+                painter.circle_stroke(*q, 5.0, Stroke::new(1.0, crate::theme::TEXT));
             }
         }
         if let (Some(s), Some(p)) = (self.uv.boxing, ptr) {
-            painter.rect_stroke(Rect::from_two_pos(s, p), 0.0, Stroke::new(1.0, crate::theme::BONE2), egui::StrokeKind::Outside);
+            painter.rect_stroke(Rect::from_two_pos(s, p), 0.0, Stroke::new(1.0, crate::theme::TEXT_SECONDARY), egui::StrokeKind::Outside);
         }
     }
 }

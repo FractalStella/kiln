@@ -120,7 +120,7 @@ pub fn bar_ui(ui: &mut egui::Ui, bar: &mut Option<FindBar>, t: &mut Target, id: 
         if fb.q.regex && pattern(&fb.q).is_err() && !fb.q.text.is_empty() {
             ui.label(RichText::new("bad pattern").color(theme::DANGER));
         } else if !fb.q.text.is_empty() && !fb.line_mode {
-            ui.label(RichText::new(format!("{count} found")).color(theme::BONE3));
+            ui.label(RichText::new(format!("{count} found")).color(theme::TEXT_MUTED));
         }
         if crate::theme::btn(ui, "↑").on_hover_text("Shift+Enter or Shift+F3").clicked() {
             next = Some(true);

@@ -25,12 +25,12 @@ impl Default for CurveState {
 }
 fn chan_col(c: Chan) -> Color32 {
     match c {
-        Chan::X => theme::RUST,
-        Chan::Y => theme::MOSS,
-        Chan::Rot => theme::EMBER_HI,
-        Chan::Sx => theme::EMBER_HI,
-        Chan::Sy => theme::BONE,
-        Chan::Alpha => theme::BONE3,
+        Chan::X => theme::DANGER,
+        Chan::Y => theme::SUCCESS,
+        Chan::Rot => theme::ACCENT,
+        Chan::Sx => theme::ACCENT,
+        Chan::Sy => theme::TEXT,
+        Chan::Alpha => theme::TEXT_MUTED,
     }
 }
 
@@ -233,7 +233,7 @@ impl Rig2d {
         };
         let (resp, painter) = ui.allocate_painter(ui.available_size(), egui::Sense::click_and_drag());
         let rect = resp.rect;
-        painter.rect_filled(rect, 0.0, theme::INK1);
+        painter.rect_filled(rect, 0.0, theme::SURFACE_SUNKEN);
         let lm = 48.0;
         let plot = Rect::from_min_max(rect.min + vec2(lm, 0.0), rect.max);
         if self.x.cv.fit_pending {
@@ -285,13 +285,13 @@ impl Rig2d {
         let mut t = (x2t(plot.min.x) / ts).floor() * ts;
         while t <= x2t(plot.max.x) {
             let x = t2x(t);
-            pa.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::INK3));
+            pa.line_segment([pos2(x, plot.min.y), pos2(x, plot.max.y)], Stroke::new(1.0, theme::SURFACE_RAISED));
             pa.text(
                 pos2(x + 3.0, plot.max.y - 8.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{t:.2}"),
-                egui::FontId::proportional(11.0),
-                theme::BONE3,
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                theme::TEXT_MUTED,
             );
             t += ts;
         }
@@ -301,18 +301,18 @@ impl Rig2d {
             let y = v2y(v);
             painter.line_segment(
                 [pos2(plot.min.x, y), pos2(plot.max.x, y)],
-                Stroke::new(1.0, if v.abs() < vs * 0.01 { theme::LINE } else { theme::INK3 }),
+                Stroke::new(1.0, if v.abs() < vs * 0.01 { theme::BORDER } else { theme::SURFACE_RAISED }),
             );
             painter.text(
                 pos2(rect.min.x + 4.0, y),
                 egui::Align2::LEFT_CENTER,
                 format!("{v:.1}"),
-                egui::FontId::proportional(11.0),
-                theme::BONE3,
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                theme::TEXT_MUTED,
             );
             v += vs;
         }
-        pa.rect_filled(Rect::from_min_max(pos2(t2x(a.length), plot.min.y), plot.max), 0.0, Color32::from_black_alpha(80));
+        pa.rect_filled(Rect::from_min_max(pos2(t2x(a.length), plot.min.y), plot.max), 0.0, theme::a(theme::BACKGROUND, 80));
         let tr = track_of(&a, tg);
         let sel_set: std::collections::HashSet<KSel> = self.x.ksel.iter().copied().collect();
         let mut pts: Vec<(Pos2, KSel)> = vec![];
@@ -343,28 +343,28 @@ impl Rig2d {
                         if i > 0 && keys[i - 1].e == Ease::Bezier {
                             let h = pos2(t2x(k.t + hl[0]), v2y(k.v + hl[1]));
                             pa.line_segment([p, h], Stroke::new(1.0, col));
-                            pa.circle(h, 3.5, theme::INK1, Stroke::new(1.5, col));
+                            pa.circle(h, 3.5, theme::SURFACE_SUNKEN, Stroke::new(1.5, col));
                             hpts.push((h, ks, false));
                         }
                         if k.e == Ease::Bezier && i + 1 < keys.len() {
                             let h = pos2(t2x(k.t + hr[0]), v2y(k.v + hr[1]));
                             pa.line_segment([p, h], Stroke::new(1.0, col));
-                            pa.circle(h, 3.5, theme::INK1, Stroke::new(1.5, col));
+                            pa.circle(h, 3.5, theme::SURFACE_SUNKEN, Stroke::new(1.5, col));
                             hpts.push((h, ks, true));
                         }
                     }
                     pa.circle(
                         p,
                         if on { 5.0 } else { 3.5 },
-                        if on { theme::EMBER_HI } else { col },
-                        Stroke::new(1.0, if on { theme::BONE } else { Color32::BLACK }),
+                        if on { theme::ACCENT } else { col },
+                        Stroke::new(1.0, if on { theme::TEXT } else { theme::BACKGROUND }),
                     );
                     pts.push((p, ks));
                 }
             }
         }
         let px = t2x(self.t);
-        pa.line_segment([pos2(px, plot.min.y), pos2(px, plot.max.y)], Stroke::new(1.5, theme::EMBER));
+        pa.line_segment([pos2(px, plot.min.y), pos2(px, plot.max.y)], Stroke::new(1.5, theme::ACCENT));
         let (mid, sec) = ui.input(|i| (i.pointer.middle_down(), i.pointer.secondary_down()));
         let fps = a.fps;
         let snap = |t: f32| (t * fps).round() / fps;
@@ -461,8 +461,8 @@ impl Rig2d {
                         pa.rect(
                             Rect::from_two_pos(from, p),
                             0.0,
-                            Color32::from_rgba_unmultiplied(255, 138, 42, 28),
-                            Stroke::new(1.0, theme::EMBER_HI),
+                            theme::a(theme::ACCENT, 28),
+                            Stroke::new(1.0, theme::ACCENT),
                             egui::StrokeKind::Inside,
                         );
                     }

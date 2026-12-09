@@ -228,7 +228,7 @@ impl Music {
                     play = true;
                 }
                 ui.checkbox(auto, "Play after every change");
-                ui.label(egui::RichText::new("Volume").color(theme::BONE2));
+                ui.label(egui::RichText::new("Volume").color(theme::TEXT_SECONDARY));
                 ui.spacing_mut().slider_width = 90.0;
                 ui.add(egui::Slider::new(loud, 0.0..=1.0).show_value(false))
                     .on_hover_text("How loud it plays here. The saved sound does not change");
@@ -375,103 +375,106 @@ impl Music {
                 });
             })
         });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let k = self.sfx_current();
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.d.sfx[k].name)
-                        .id(egui::Id::unique("soundfx_name"))
-                        .hint_text("Name")
-                        .desired_width(280.0)
-                        .font(egui::FontId::new(16.0, theme::semibold())),
-                );
-                self.sfx_render();
-                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::click());
-                let p = ui.painter_at(r);
-                p.rect_filled(r, 6.0, theme::INK1);
-                p.line_segment([pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)], Stroke::new(1.0, theme::LINE));
-                let wide = r.width().max(1.0) as usize;
-                let step = (self.sx.wave.len() as f32 / wide as f32).max(1.0);
-                for x in 0..wide {
-                    let from = (x as f32 * step) as usize;
-                    if from >= self.sx.wave.len() {
-                        break;
-                    }
-                    let part = &self.sx.wave[from..(from + step.ceil() as usize).min(self.sx.wave.len())];
-                    let (low, high) = part.iter().fold((0.0f32, 0.0f32), |a, v| (a.0.min(*v), a.1.max(*v)));
-                    p.rect_filled(
-                        Rect::from_min_max(
-                            pos2(r.left() + x as f32, r.center().y - high * 56.0),
-                            pos2(r.left() + x as f32 + 1.0, r.center().y - low * 56.0 + 1.0),
-                        ),
-                        0.0,
-                        theme::EMBER,
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
+            ui,
+            |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    let k = self.sfx_current();
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.d.sfx[k].name)
+                            .id(egui::Id::unique("soundfx_name"))
+                            .hint_text("Name")
+                            .desired_width(280.0)
+                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                     );
-                }
-                p.text(
-                    r.right_top() + vec2(-8.0, 6.0),
-                    egui::Align2::RIGHT_TOP,
-                    format!("{:.2} s", self.sx.wave.len() as f32 / RATE as f32),
-                    egui::FontId::monospace(12.0),
-                    theme::BONE3,
-                );
-                if resp.on_hover_text("Click to play").clicked() {
-                    self.sfx_play();
-                }
-                ui.add_space(8.0);
-                let mut params = self.sfx_params_now();
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Wave").color(theme::BONE2));
-                    for (k, name) in sfx::WAVES.iter().enumerate() {
-                        if ui.selectable_label(params.wave.round() as usize == k, *name).clicked() {
-                            params.wave = k as f32;
+                    self.sfx_render();
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), egui::Sense::click());
+                    let p = ui.painter_at(r);
+                    p.rect_filled(r, 6.0, theme::SURFACE_SUNKEN);
+                    p.line_segment([pos2(r.left(), r.center().y), pos2(r.right(), r.center().y)], Stroke::new(1.0, theme::BORDER));
+                    let wide = r.width().max(1.0) as usize;
+                    let step = (self.sx.wave.len() as f32 / wide as f32).max(1.0);
+                    for x in 0..wide {
+                        let from = (x as f32 * step) as usize;
+                        if from >= self.sx.wave.len() {
+                            break;
                         }
+                        let part = &self.sx.wave[from..(from + step.ceil() as usize).min(self.sx.wave.len())];
+                        let (low, high) = part.iter().fold((0.0f32, 0.0f32), |a, v| (a.0.min(*v), a.1.max(*v)));
+                        p.rect_filled(
+                            Rect::from_min_max(
+                                pos2(r.left() + x as f32, r.center().y - high * 56.0),
+                                pos2(r.left() + x as f32 + 1.0, r.center().y - low * 56.0 + 1.0),
+                            ),
+                            0.0,
+                            theme::ACCENT,
+                        );
                     }
-                });
-                let columns = ((ui.available_width() / 370.0).floor() as usize).clamp(1, 3);
-                ui.spacing_mut().item_spacing.x = 24.0;
-                ui.columns(columns, |cols| {
-                    for (g, (title, keys)) in GROUPS.iter().enumerate() {
-                        let ui = &mut cols[g % columns];
-                        theme::section(ui, title);
-                        for key in *keys {
-                            let Some((low, high, stride, label)) = sfx::range(key) else { continue };
-                            ui.horizontal(|ui| {
-                                let mut locked = self.sx.locked.contains(key);
-                                if ui.checkbox(&mut locked, "").on_hover_text("Keep this one when rolling").changed() {
-                                    if locked {
-                                        self.sx.locked.push(key);
-                                    } else {
-                                        self.sx.locked.retain(|x| x != key);
+                    p.text(
+                        r.right_top() + vec2(-8.0, 6.0),
+                        egui::Align2::RIGHT_TOP,
+                        format!("{:.2} s", self.sx.wave.len() as f32 / RATE as f32),
+                        egui::FontId::monospace(crate::theme::text::BODY),
+                        theme::TEXT_MUTED,
+                    );
+                    if resp.on_hover_text("Click to play").clicked() {
+                        self.sfx_play();
+                    }
+                    ui.add_space(8.0);
+                    let mut params = self.sfx_params_now();
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("Wave").color(theme::TEXT_SECONDARY));
+                        for (k, name) in sfx::WAVES.iter().enumerate() {
+                            if ui.selectable_label(params.wave.round() as usize == k, *name).clicked() {
+                                params.wave = k as f32;
+                            }
+                        }
+                    });
+                    let columns = ((ui.available_width() / 370.0).floor() as usize).clamp(1, 3);
+                    ui.spacing_mut().item_spacing.x = 24.0;
+                    ui.columns(columns, |cols| {
+                        for (g, (title, keys)) in GROUPS.iter().enumerate() {
+                            let ui = &mut cols[g % columns];
+                            theme::section(ui, title);
+                            for key in *keys {
+                                let Some((low, high, stride, label)) = sfx::range(key) else { continue };
+                                ui.horizontal(|ui| {
+                                    let mut locked = self.sx.locked.contains(key);
+                                    if ui.checkbox(&mut locked, "").on_hover_text("Keep this one when rolling").changed() {
+                                        if locked {
+                                            self.sx.locked.push(key);
+                                        } else {
+                                            self.sx.locked.retain(|x| x != key);
+                                        }
                                     }
-                                }
-                                if ui
-                                    .add_sized(
-                                        [120.0, 18.0],
-                                        egui::Label::new(egui::RichText::new(label).small().color(theme::BONE2))
-                                            .truncate()
-                                            .sense(egui::Sense::click()),
-                                    )
-                                    .double_clicked()
-                                {
-                                    params.set(key, SfxParams::default().get(key));
-                                }
-                                let mut v = params.get(key);
-                                ui.spacing_mut().slider_width = (ui.available_width() - 92.0).max(40.0);
-                                if ui.add(egui::Slider::new(&mut v, low..=high).step_by(stride as f64).max_decimals(3)).changed() {
-                                    params.set(key, v);
-                                }
-                            });
+                                    if ui
+                                        .add_sized(
+                                            [120.0, 18.0],
+                                            egui::Label::new(egui::RichText::new(label).small().color(theme::TEXT_SECONDARY))
+                                                .truncate()
+                                                .sense(egui::Sense::click()),
+                                        )
+                                        .double_clicked()
+                                    {
+                                        params.set(key, SfxParams::default().get(key));
+                                    }
+                                    let mut v = params.get(key);
+                                    ui.spacing_mut().slider_width = (ui.available_width() - 92.0).max(40.0);
+                                    if ui.add(egui::Slider::new(&mut v, low..=high).step_by(stride as f64).max_decimals(3)).changed() {
+                                        params.set(key, v);
+                                    }
+                                });
+                            }
                         }
+                    });
+                    if params != self.sfx_params_now() {
+                        let held = std::mem::take(&mut self.sx.locked);
+                        self.sfx_change(params);
+                        self.sx.locked = held;
                     }
                 });
-                if params != self.sfx_params_now() {
-                    let held = std::mem::take(&mut self.sx.locked);
-                    self.sfx_change(params);
-                    self.sx.locked = held;
-                }
-            });
-        });
+            },
+        );
         if self.sx.play_soon && !ctx.input(|i| i.pointer.any_down()) {
             self.sx.play_soon = false;
             if self.sx.auto {

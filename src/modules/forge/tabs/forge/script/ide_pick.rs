@@ -80,7 +80,7 @@ pub fn picker(ui: &mut egui::Ui, template: &mut String, on_open: &mut bool) {
             *on_open = true;
         }
         if installed().is_empty() {
-            ui.label(egui::RichText::new("No other code editor was found on this computer").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("No other code editor was found on this computer").small().color(theme::TEXT_MUTED));
         }
     });
 }

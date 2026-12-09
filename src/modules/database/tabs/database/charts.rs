@@ -15,15 +15,7 @@ pub struct Chart {
     pub at: [f32; 4],
 }
 
-const COLOURS: [Color32; 7] = [
-    Color32::from_rgb(232, 132, 72),
-    Color32::from_rgb(92, 160, 232),
-    Color32::from_rgb(130, 196, 100),
-    Color32::from_rgb(214, 96, 150),
-    Color32::from_rgb(236, 186, 72),
-    Color32::from_rgb(72, 170, 180),
-    Color32::from_rgb(168, 120, 220),
-];
+const COLOURS: [Color32; 8] = theme::GROUPS;
 
 pub struct Data {
     pub labels: Vec<String>,
@@ -70,9 +62,15 @@ pub fn read(sheet: &Sheet, area: Area) -> Data {
 
 fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
     let p = ui.painter_at(rect);
-    let small = FontId::proportional(11.0);
+    let small = FontId::proportional(crate::theme::text::SMALL);
     if data.series.is_empty() || data.labels.is_empty() {
-        p.text(rect.center(), egui::Align2::CENTER_CENTER, "No numbers in these cells", FontId::proportional(12.0), theme::BONE3);
+        p.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "No numbers in these cells",
+            FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT_MUTED,
+        );
         return;
     }
     let hover = ui.rect_contains_pointer(rect).then(|| ui.input(|i| i.pointer.hover_pos())).flatten();
@@ -80,13 +78,13 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
     let names: Vec<String> = if kind == 2 { data.labels.clone() } else { data.series.iter().map(|s| s.0.clone()).collect() };
     let mut x = rect.left();
     for (k, name) in names.iter().enumerate().take(12) {
-        let g = p.layout_no_wrap(name.chars().take(18).collect(), small.clone(), theme::BONE2);
+        let g = p.layout_no_wrap(name.chars().take(18).collect(), small.clone(), theme::TEXT_SECONDARY);
         if x + g.size().x + 20.0 > rect.right() {
             break;
         }
-        p.rect_filled(Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(8.0, 8.0)), 2.0, COLOURS[k % 7]);
+        p.rect_filled(Rect::from_min_size(pos2(x, rect.top() + 3.0), vec2(8.0, 8.0)), 2.0, COLOURS[k % COLOURS.len()]);
         let w = g.size().x;
-        p.galley(pos2(x + 12.0, rect.top()), g, theme::BONE2);
+        p.galley(pos2(x + 12.0, rect.top()), g, theme::TEXT_SECONDARY);
         x += w + 24.0;
     }
     let body = Rect::from_min_max(pos2(rect.left(), rect.top() + 20.0), rect.max);
@@ -94,7 +92,13 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
         let values: Vec<f64> = data.series[0].1.iter().map(|v| v.max(0.0)).collect();
         let sum: f64 = values.iter().sum();
         if sum <= 0.0 {
-            p.text(body.center(), egui::Align2::CENTER_CENTER, "A pie needs numbers above zero", FontId::proportional(12.0), theme::BONE3);
+            p.text(
+                body.center(),
+                egui::Align2::CENTER_CENTER,
+                "A pie needs numbers above zero",
+                FontId::proportional(crate::theme::text::BODY),
+                theme::TEXT_MUTED,
+            );
             return;
         }
         let radius = body.width().min(body.height()) * 0.46;
@@ -108,7 +112,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
                 let b = start + sweep * (step + 1) as f32 / steps as f32;
                 p.add(egui::Shape::convex_polygon(
                     vec![centre, centre + vec2(a.cos(), a.sin()) * radius, centre + vec2(b.cos(), b.sin()) * radius],
-                    COLOURS[k % 7],
+                    COLOURS[k % COLOURS.len()],
                     Stroke::NONE,
                 ));
             }
@@ -135,13 +139,13 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
         let y = |v: f64| plot.bottom() - ((v - low) / span) as f32 * plot.height();
         for k in 0..=4 {
             let v = low + span * k as f64 / 4.0;
-            p.line_segment([pos2(plot.left(), y(v)), pos2(plot.right(), y(v))], Stroke::new(1.0, theme::LINE));
+            p.line_segment([pos2(plot.left(), y(v)), pos2(plot.right(), y(v))], Stroke::new(1.0, theme::BORDER));
             p.text(
                 pos2(plot.left() - 6.0, y(v)),
                 egui::Align2::RIGHT_CENTER,
                 formula::plain((v * 100.0).round() / 100.0),
                 small.clone(),
-                theme::BONE3,
+                theme::TEXT_MUTED,
             );
         }
         let n = data.labels.len();
@@ -154,7 +158,7 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
                     egui::Align2::CENTER_TOP,
                     label.chars().take(((slot * every as f32 / 6.5) as usize).max(3)).collect::<String>(),
                     small.clone(),
-                    theme::BONE3,
+                    theme::TEXT_MUTED,
                 );
             }
         }
@@ -166,16 +170,16 @@ fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
                     let w = (slot * 0.8 / data.series.len() as f32).max(1.0);
                     let x = middle - slot * 0.4 + w * k as f32;
                     let bar = Rect::from_two_pos(pos2(x, y(0.0)), pos2(x + w - 1.0, y(*v)));
-                    p.rect_filled(bar, 2.0, COLOURS[k % 7]);
+                    p.rect_filled(bar, 2.0, COLOURS[k % COLOURS.len()]);
                     if hover.is_some_and(|q| bar.expand(1.0).contains(q)) {
                         tip = Some(format!("{} · {name}: {}", data.labels[i], formula::plain(*v)));
                     }
                 } else {
                     let point = pos2(middle, y(*v));
                     if let Some(before) = last {
-                        p.line_segment([before, point], Stroke::new(2.0, COLOURS[k % 7]));
+                        p.line_segment([before, point], Stroke::new(2.0, COLOURS[k % COLOURS.len()]));
                     }
-                    p.circle_filled(point, 3.0, COLOURS[k % 7]);
+                    p.circle_filled(point, 3.0, COLOURS[k % COLOURS.len()]);
                     if hover.is_some_and(|q| q.distance(point) < 8.0) {
                         tip = Some(format!("{} · {name}: {}", data.labels[i], formula::plain(*v)));
                     }
@@ -234,12 +238,12 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
         let p = ui.painter().with_clip_rect(clip);
-        p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, Color32::from_black_alpha(90));
-        p.rect_filled(rect, 8.0, theme::INK0);
+        p.rect_filled(rect.translate(vec2(0.0, 3.0)), 8.0, theme::a(theme::BACKGROUND, 90));
+        p.rect_filled(rect, 8.0, theme::BACKGROUND);
         p.rect_stroke(
             rect,
             8.0,
-            Stroke::new(1.0, if back.hovered() || back.dragged() { theme::EMBER } else { theme::LINE }),
+            Stroke::new(1.0, if back.hovered() || back.dragged() { theme::ACCENT } else { theme::BORDER }),
             egui::StrokeKind::Inside,
         );
         let inner = rect.shrink(8.0);
@@ -276,7 +280,7 @@ pub fn float(ui: &mut egui::Ui, sheet: &mut Sheet, origin: egui::Pos2, step: (f3
         }
         for n in 1..4 {
             let off = n as f32 * 3.5;
-            child.painter().line_segment([rect.max - vec2(off, 2.0), rect.max - vec2(2.0, off)], Stroke::new(1.0, theme::BONE3));
+            child.painter().line_segment([rect.max - vec2(off, 2.0), rect.max - vec2(2.0, off)], Stroke::new(1.0, theme::TEXT_MUTED));
         }
     }
     if let Some(far) = taken.iter().copied().reduce(|a, b| a.union(b)) {

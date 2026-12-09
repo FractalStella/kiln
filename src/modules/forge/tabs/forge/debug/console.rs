@@ -182,24 +182,24 @@ fn level_mark(painter: &egui::Painter, level: Level, c: egui::Pos2) {
 
 fn level_colour(level: Level) -> Color32 {
     match level {
-        Level::Info => theme::BONE3,
-        Level::Warn => theme::GOLD,
-        Level::Error => theme::RUST,
+        Level::Info => theme::TEXT_MUTED,
+        Level::Warn => theme::DECORATION,
+        Level::Error => theme::DANGER,
     }
 }
 
 fn count_pill(ui: &mut egui::Ui, on: &mut bool, level: Level, count: usize, name: &str) {
-    let font = egui::FontId::new(12.0, theme::semibold());
+    let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
     let text = count.to_string();
-    let width = ui.painter().layout_no_wrap(text.clone(), font.clone(), theme::BONE).size().x + 36.0;
+    let width = ui.painter().layout_no_wrap(text.clone(), font.clone(), theme::TEXT).size().x + 36.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 25.0), egui::Sense::click());
     let selected = *on;
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, format!("{name} {count}")));
-    let edge = if selected && level != Level::Info && count > 0 { level_colour(level).gamma_multiply(0.7) } else { theme::LINE };
+    let edge = if selected && level != Level::Info && count > 0 { level_colour(level).gamma_multiply(0.7) } else { theme::BORDER };
     ui.painter().rect(
         rect,
         12.5,
-        if selected { theme::INK2 } else { Color32::TRANSPARENT },
+        if selected { theme::SURFACE } else { Color32::TRANSPARENT },
         egui::Stroke::new(1.0, edge),
         egui::StrokeKind::Inside,
     );
@@ -209,7 +209,7 @@ fn count_pill(ui: &mut egui::Ui, on: &mut bool, level: Level, count: usize, name
         egui::Align2::LEFT_CENTER,
         text,
         font,
-        if selected { theme::BONE } else { theme::BONE3 },
+        if selected { theme::TEXT } else { theme::TEXT_MUTED },
     );
     if response.on_hover_text(format!("{} {}", if selected { "Hide" } else { "Show" }, name.to_lowercase())).clicked() {
         *on = !*on;
@@ -312,7 +312,7 @@ impl Engine {
         if hidden > 0 {
             ui.horizontal(|ui| {
                 let words = format!("{hidden} known engine message{} hidden", if hidden == 1 { "" } else { "s" });
-                ui.label(egui::RichText::new(words).size(11.0).color(theme::BONE3));
+                ui.label(egui::RichText::new(words).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                 if ui.small_button("Show").on_hover_text("Also in Settings > Editor").clicked() {
                     self.xf.x.ep.prefs.show_known_godot_messages = true;
                 }
@@ -330,10 +330,10 @@ impl Engine {
         }
         let opened_id = ui.scope_id().with("out_open");
         let mut opened: Option<String> = ui.data(|d| d.get_temp(opened_id));
-        egui::Frame::NONE.fill(theme::INK0).corner_radius(6).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(6).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("eng_out").stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let mono = egui::FontId::monospace(12.0);
+                let mono = egui::FontId::monospace(crate::theme::text::BODY);
                 for (index, Row { lines, count, later, nth }) in rows.iter().enumerate() {
                     let level: Level = level_of(&lines[0]);
                     let key = format!("{nth}\u{2}{}", lines[0]);
@@ -345,8 +345,8 @@ impl Engine {
                     let text = plain_message(&lines[0]).to_string();
                     row.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
                     let shade = match level {
-                        Level::Error => Some(theme::a(theme::RUST, 26)),
-                        Level::Warn => Some(theme::a(theme::GOLD, 16)),
+                        Level::Error => Some(theme::a(theme::DANGER, 26)),
+                        Level::Warn => Some(theme::a(theme::DECORATION, 16)),
                         Level::Info => None,
                     };
                     if ui.is_rect_visible(rect) {
@@ -355,16 +355,16 @@ impl Engine {
                             painter.rect_filled(rect, 0.0, shade);
                         }
                         if row.hovered() {
-                            painter.rect_filled(rect, 0.0, theme::a(Color32::WHITE, 8));
+                            painter.rect_filled(rect, 0.0, theme::a(crate::theme::TEXT, 8));
                         }
-                        painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::LINE, 120)));
+                        painter.hline(rect.x_range(), rect.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::BORDER, 120)));
                         let time = super::host::stamp_of(&lines[0], *later).map(|seconds| format!("{seconds:.1}s")).unwrap_or_default();
                         painter.text(
                             egui::pos2(rect.left() + 8.0, rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             time,
-                            egui::FontId::monospace(11.0),
-                            theme::BONE3,
+                            egui::FontId::monospace(crate::theme::text::SMALL),
+                            theme::TEXT_MUTED,
                         );
                         level_mark(painter, level, egui::pos2(rect.left() + 66.0, rect.center().y));
                     }
@@ -372,7 +372,7 @@ impl Engine {
                     if let Some((path, number)) = &source {
                         let name = path.rsplit('/').next().unwrap_or(path);
                         let label = theme::elide(ui.painter(), &format!("{name} : {number}"), &mono, (rect.width() * 0.3).max(70.0), true);
-                        let width = ui.painter().layout_no_wrap(label.clone(), mono.clone(), theme::TEAL).size().x;
+                        let width = ui.painter().layout_no_wrap(label.clone(), mono.clone(), theme::INFO).size().x;
                         let spot = egui::Rect::from_min_max(egui::pos2(right - width, rect.top()), egui::pos2(right, rect.bottom()));
                         let link = ui
                             .interact(spot, ui.scope_id().with(("out_link", index)), egui::Sense::click())
@@ -383,9 +383,9 @@ impl Engine {
                             egui::Align2::RIGHT_CENTER,
                             label,
                             mono.clone(),
-                            if link.hovered() { theme::BONE } else { theme::TEAL },
+                            if link.hovered() { theme::TEXT } else { theme::INFO },
                         );
-                        ui.painter().hline(used.x_range(), used.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::TEAL, 110)));
+                        ui.painter().hline(used.x_range(), used.bottom() - 0.5, egui::Stroke::new(1.0, theme::a(theme::INFO, 110)));
                         if link.clicked() {
                             acts.push(Act::OpenAt(project.join(path.trim_start_matches("res://")), number.saturating_sub(1), 0));
                         }
@@ -397,7 +397,7 @@ impl Engine {
                             egui::Align2::RIGHT_CENTER,
                             format!("×{count}"),
                             mono.clone(),
-                            theme::EMBER_HI,
+                            theme::ACCENT,
                         );
                         right = used.left() - 12.0;
                     }
@@ -408,7 +408,7 @@ impl Engine {
                         egui::Align2::LEFT_CENTER,
                         short,
                         mono.clone(),
-                        if level == Level::Info { theme::BONE2 } else { theme::BONE },
+                        if level == Level::Info { theme::TEXT_SECONDARY } else { theme::TEXT },
                     );
                     let row = row.on_hover_text(if lines.len() > 1 {
                         format!("Click to see where it came from ({} more lines)", lines.len() - 1)
@@ -439,7 +439,7 @@ impl Engine {
                                     };
                                     let link = ui
                                         .add(
-                                            egui::Label::new(RichText::new(text).font(mono.clone()).color(theme::TEAL))
+                                            egui::Label::new(RichText::new(text).font(mono.clone()).color(theme::INFO))
                                                 .wrap()
                                                 .sense(egui::Sense::click()),
                                         )
@@ -462,7 +462,7 @@ impl Engine {
                                             line.trim_start()
                                         })
                                         .font(mono.clone())
-                                        .color(theme::BONE2),
+                                        .color(theme::TEXT_SECONDARY),
                                     )
                                     .wrap()
                                     .selectable(true),

@@ -204,9 +204,11 @@ impl Engine {
         ui.add_space(ui.available_height() * 0.18);
         ui.vertical_centered(|ui| {
             ui.set_max_width(w);
-            ui.label(RichText::new("Kiln Engine").font(egui::FontId::new(28.0, theme::display())).color(theme::BONE));
+            ui.label(
+                RichText::new("Kiln Engine").font(egui::FontId::new(crate::theme::text::DISPLAY, theme::display())).color(theme::TEXT),
+            );
             ui.add_space(4.0);
-            ui.label(RichText::new("Make games here: scenes, scripts, play and export, with Godot inside.").color(theme::BONE2));
+            ui.label(RichText::new("Make games here: scenes, scripts, play and export, with Godot inside.").color(theme::TEXT_SECONDARY));
             ui.add_space(14.0);
             let dest = crate::shell::data_dir(false).map(|d| d.join("engine"));
             match (asset_name(), state()) {
@@ -215,10 +217,10 @@ impl Engine {
                 }
                 (Some(_), Dl::Idle) => {
                     check(ui.ctx());
-                    ui.label(RichText::new("Looking for the engine...").color(theme::BONE3));
+                    ui.label(RichText::new("Looking for the engine...").color(theme::TEXT_MUTED));
                 }
                 (Some(_), Dl::Checking) => {
-                    ui.label(RichText::new("Looking for the engine...").color(theme::BONE3));
+                    ui.label(RichText::new("Looking for the engine...").color(theme::TEXT_MUTED));
                     ui.ctx().request_repaint_after(Duration::from_millis(200));
                 }
                 (Some(_), Dl::Found { ver, size }) => {

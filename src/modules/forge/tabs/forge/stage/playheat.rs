@@ -1,4 +1,4 @@
-use egui::{Color32, Painter, Pos2, Stroke, pos2, vec2};
+use egui::{Painter, Pos2, Stroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -203,12 +203,12 @@ impl PlayHeat {
         let most = cells.values().copied().max().unwrap_or(1) as f32;
         for ((x, y), count) in cells {
             let warmth = ((count as f32).ln_1p() / most.ln_1p()).clamp(0.0, 1.0);
-            let colour = Color32::from_rgba_unmultiplied(255, (90.0 + 150.0 * warmth) as u8, 30, (50.0 + 110.0 * warmth) as u8);
+            let colour = crate::theme::a(crate::theme::ACCENT.lerp_to_gamma(crate::theme::WARNING, warmth), (50.0 + 110.0 * warmth) as u8);
             painter.circle_filled(pos2((x as f32 + 0.5) * CELL, (y as f32 + 0.5) * CELL), CELL * 0.55, colour);
         }
         for at in &heat.stalls {
             if let Some(p) = place(*at) {
-                painter.circle_stroke(p, 11.0, Stroke::new(2.0, crate::theme::GOLD));
+                painter.circle_stroke(p, 11.0, Stroke::new(2.0, crate::theme::DECORATION));
             }
         }
         for at in &heat.deaths {
@@ -223,8 +223,8 @@ impl PlayHeat {
             area.left_bottom() + vec2(10.0, -10.0),
             egui::Align2::LEFT_BOTTOM,
             format!("Play heat: {} stops, {} deaths. Glow shows where the player went", heat.stalls.len(), heat.deaths.len()),
-            egui::FontId::proportional(12.0),
-            crate::theme::BONE2,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            crate::theme::TEXT_SECONDARY,
         );
     }
 }

@@ -1,15 +1,13 @@
 use super::{
-    After, Projects, RED, cloud, core,
+    After, Projects, cloud, core,
     net::{self, Repo},
     open_url,
 };
 use crate::modules::{Level, notify};
 use crate::ui::files;
 use crate::{forge_ui, theme};
-use eframe::egui::{self, Color32, Rect, vec2};
+use eframe::egui::{self, Rect, vec2};
 use std::path::PathBuf;
-
-const GITHUB_ACCENT: Color32 = Color32::from_rgb(110, 190, 190);
 
 impl Projects {
     pub(super) fn update_cloud(&mut self) {
@@ -44,7 +42,8 @@ impl Projects {
         if self.cfg.token.is_empty() {
             if !with_header {
                 ui.label(
-                    egui::RichText::new("Sign in to GitHub (More) to list repositories that are not on this computer.").color(theme::BONE3),
+                    egui::RichText::new("Sign in to GitHub (More) to list repositories that are not on this computer.")
+                        .color(theme::TEXT_MUTED),
                 );
             }
             return None;
@@ -55,7 +54,7 @@ impl Projects {
                     ui.add_space(10.0);
                     theme::section(ui, &section_title(None));
                 }
-                ui.label(egui::RichText::new("Loading GitHub repositories…").color(theme::BONE3));
+                ui.label(egui::RichText::new("Loading GitHub repositories…").color(theme::TEXT_MUTED));
                 None
             }
             Some(Err(message)) => {
@@ -63,7 +62,7 @@ impl Projects {
                     ui.add_space(10.0);
                     theme::section(ui, &section_title(None));
                 }
-                ui.label(egui::RichText::new(format!("{message:#}")).color(RED));
+                ui.label(egui::RichText::new(format!("{message:#}")).color(crate::theme::DANGER));
                 None
             }
             Some(Ok(_)) => {
@@ -74,7 +73,7 @@ impl Projects {
                         } else {
                             "No matching repositories."
                         };
-                        ui.label(egui::RichText::new(text).color(theme::BONE3));
+                        ui.label(egui::RichText::new(text).color(theme::TEXT_MUTED));
                     }
                     return None;
                 }
@@ -99,17 +98,17 @@ impl Projects {
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, repo.full.clone()));
         let painter: &egui::Painter = ui.painter();
         if selected || response.hovered() {
-            painter.rect_filled(rect, 4.0, if selected { theme::INK3 } else { theme::INK2 });
+            painter.rect_filled(rect, 4.0, if selected { theme::SURFACE_RAISED } else { theme::SURFACE });
         }
-        painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, theme::BONE3);
+        painter.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, theme::TEXT_MUTED);
         let text_width: f32 = rect.width() - 20.0;
         theme::text_fit(
             painter,
             rect.min + vec2(12.0, 14.0),
             egui::Align2::LEFT_CENTER,
             &repo.full,
-            egui::FontId::proportional(13.0),
-            theme::BONE,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT,
             text_width,
             true,
         );
@@ -119,8 +118,8 @@ impl Projects {
             rect.min + vec2(12.0, 32.0),
             egui::Align2::LEFT_CENTER,
             &subtitle,
-            egui::FontId::proportional(12.0),
-            theme::BONE3,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT_MUTED,
             text_width,
             false,
         );
@@ -159,7 +158,7 @@ impl Projects {
             egui::ScrollArea::vertical().id_salt("cloud_detail").auto_shrink([false, false]).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.heading(folder_name.clone());
-                    ui.label(egui::RichText::new("GitHub").color(GITHUB_ACCENT));
+                    ui.label(egui::RichText::new("GitHub").color(theme::INFO));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         crate::theme::enabled_group(
                             ui,
@@ -191,14 +190,14 @@ impl Projects {
                         }
                     });
                 });
-                ui.label(egui::RichText::new(&repo.full).color(theme::BONE3).size(12.0));
+                ui.label(egui::RichText::new(&repo.full).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                 ui.label(
                     egui::RichText::new(format!("Not cloned  ·  {}  ·  Updated {}", cloud::visibility_label(repo), repo.updated))
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                 );
                 if !repo.desc.is_empty() {
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new(&repo.desc).color(theme::BONE));
+                    ui.label(egui::RichText::new(&repo.desc).color(theme::TEXT));
                 }
                 ui.add_space(10.0);
                 forge_ui::callout(
@@ -207,7 +206,9 @@ impl Projects {
                     &format!("This repository is not on this computer. Clone downloads it into {}.", destination.display()),
                 );
                 if let Some(error) = &name_error {
-                    ui.label(egui::RichText::new(format!("The folder name {folder_name} cannot be used. {error}")).color(RED));
+                    ui.label(
+                        egui::RichText::new(format!("The folder name {folder_name} cannot be used. {error}")).color(crate::theme::DANGER),
+                    );
                 }
             });
         });

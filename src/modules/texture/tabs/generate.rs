@@ -407,24 +407,33 @@ impl GenerateTab {
 }
 
 pub(super) fn stage_frame() -> egui::Frame {
-    egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6))
+    egui::Frame::NONE.fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(12, 6))
 }
 pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
-    ui.add(egui::TextEdit::singleline(name).desired_width(170.0).hint_text("name").font(egui::FontId::new(13.0, theme::semibold())))
-        .on_hover_text("Name of the texture: used for exported files and in the project");
+    ui.add(
+        egui::TextEdit::singleline(name)
+            .desired_width(170.0)
+            .hint_text("name")
+            .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
+    )
+    .on_hover_text("Name of the texture: used for exported files and in the project");
 }
 pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
     let Some(l) = linked else { return };
-    ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(12.0).color(if live { theme::MOSS } else { theme::BONE3 }))
-        .on_hover_text(if live {
-            "Changes update this project texture when you let go of a slider"
-        } else {
-            "Linked to this project texture. Export > Update sends changes"
-        });
+    ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(crate::theme::text::BODY).color(if live {
+        theme::SUCCESS
+    } else {
+        theme::TEXT_MUTED
+    }))
+    .on_hover_text(if live {
+        "Changes update this project texture when you let go of a slider"
+    } else {
+        "Linked to this project texture. Export > Update sends changes"
+    });
 }
 pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) {
     ui.add_space(2.0);
-    ui.label(egui::RichText::new(t).size(16.0).color(theme::BONE).family(theme::semibold()));
+    ui.label(egui::RichText::new(t).size(crate::theme::text::HEADING).color(theme::TEXT).family(theme::semibold()));
 }
 pub(super) fn toggle(ui: &mut egui::Ui, on: &mut bool, text: &str, tip: &str) -> egui::Response {
     let r = ui.add(egui::Button::selectable(*on, text).min_size(egui::vec2(0.0, 24.0))).on_hover_text(tip);
@@ -443,7 +452,7 @@ pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info
             left(ui);
         },
         |ui| {
-            ui.label(egui::RichText::new(info).size(12.0).color(theme::BONE3));
+            ui.label(egui::RichText::new(info).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
         },
     );
     ui.add_space(4.0);
@@ -572,7 +581,7 @@ pub(super) fn anim_ui(ui: &mut egui::Ui, a: &mut AnimPanel) {
             if crate::theme::btn(ui, "Restart").clicked() {
                 a.t = 0.0;
             }
-            ui.label(egui::RichText::new(format!("{:.1} s", a.t)).color(theme::BONE3));
+            ui.label(egui::RichText::new(format!("{:.1} s", a.t)).color(theme::TEXT_MUTED));
         });
         if a.target.is_none() {
             ui::hint(ui, "Attached to the texture when you add it to the project (Export).");

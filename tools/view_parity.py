@@ -10,7 +10,7 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ENGINE = os.environ.get("KILN_GODOT") or os.path.expanduser("~/Projects/base/godot-src/bin/godot.linuxbsd.editor.x86_64")
+ENGINE = os.environ.get("KILN_GODOT") or sys.exit("set KILN_GODOT to the engine binary (tools/build_engine_linux.sh builds it)")
 WIDTH, HEIGHT = 640, 360
 SHOT = """extends Node
 var n := 0

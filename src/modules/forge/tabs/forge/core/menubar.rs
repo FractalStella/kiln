@@ -141,28 +141,29 @@ impl Engine {
     pub(super) fn transport(&mut self, ui: &mut egui::Ui, ready: bool, cmds: &mut Transport, compact: bool) {
         crate::theme::enabled_group(ui, ready, "The engine is still starting", |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            let white: Color32 = Color32::WHITE;
+            let white: Color32 = crate::theme::TEXT;
             if self.playing {
-                if play_chip(ui, "stop", "Stop", "Stop the game (Esc)", theme::STOP_FILL, white, compact).clicked() {
+                if play_chip(ui, "stop", "Stop", "Stop the game (Esc)", theme::STOP, white, compact).clicked() {
                     cmds.stop = true;
                 }
                 let paused = self.xf.paused_game;
                 let (glyph, label, tip) =
                     if paused { ("play", "Resume", "Carry on (F7)") } else { ("pause", "Pause", "Freeze the game (F7)") };
-                if play_chip(ui, glyph, label, tip, theme::INK3, if paused { theme::MOSS } else { theme::WARN }, compact).clicked() {
+                if play_chip(ui, glyph, label, tip, theme::SURFACE_RAISED, if paused { theme::SUCCESS } else { theme::WARNING }, compact)
+                    .clicked()
+                {
                     cmds.pause = true;
                 }
-                if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::INK3, theme::BONE, compact).clicked() {
+                if play_chip(ui, "step_frame", "Step", "Run one frame (F8)", theme::SURFACE_RAISED, theme::TEXT, compact).clicked() {
                     cmds.step = true;
                 }
                 if self.xf.station != forge::Station::Anvil
-                    && play_chip(ui, "eye", "Game", "Show the running game", theme::INK3, theme::MOSS, compact).clicked()
+                    && play_chip(ui, "eye", "Game", "Show the running game", theme::SURFACE_RAISED, theme::SUCCESS, compact).clicked()
                 {
                     cmds.show_game = true;
                 }
             } else {
-                if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY_FILL, white, compact).clicked()
-                {
+                if play_chip(ui, "play", "Play", "Play the game: the project's main scene (F5)", theme::PLAY, white, compact).clicked() {
                     cmds.play = true;
                 }
                 if play_chip(
@@ -170,8 +171,8 @@ impl Engine {
                     "play_scene",
                     "Play scene",
                     "Play only the scene that is open (F6)",
-                    theme::PLAY_FILL.gamma_multiply(0.45),
-                    Color32::from_rgb(170, 220, 150),
+                    theme::PLAY.gamma_multiply(0.45),
+                    crate::theme::TEXT_SECONDARY,
                     compact,
                 )
                 .clicked()
@@ -210,16 +211,16 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     let on = ui.is_enabled();
     let fill = if !on {
-        theme::INK2
+        theme::SURFACE
     } else if glyph == "play" || glyph == "stop" {
-        let base = if glyph == "play" { theme::PLAY_FILL } else { theme::STOP_FILL };
+        let base = if glyph == "play" { theme::PLAY } else { theme::STOP };
         if resp.hovered() { base.gamma_multiply(1.25) } else { base }
     } else if primary {
-        if resp.hovered() { theme::EMBER } else { theme::ACTION_FILL }
+        if resp.hovered() { theme::ACCENT } else { theme::ACCENT_FILL }
     } else if resp.hovered() {
-        theme::INK3
+        theme::SURFACE_RAISED
     } else {
-        theme::INK2
+        theme::SURFACE
     };
     ui.painter().rect_filled(rect, 6.0, fill);
     theme::glyph(
@@ -227,14 +228,14 @@ pub(super) fn transport_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip:
         glyph,
         rect.center(),
         if !on {
-            theme::BONE3
+            theme::TEXT_MUTED
         } else if primary || glyph == "play" || glyph == "stop" {
-            egui::Color32::WHITE
+            crate::theme::TEXT
         } else {
             match glyph {
-                "play_scene" => theme::MOSS,
-                "pause" => theme::WARN,
-                _ => theme::BONE,
+                "play_scene" => theme::SUCCESS,
+                "pause" => theme::WARNING,
+                _ => theme::TEXT,
             }
         },
     );
@@ -251,11 +252,11 @@ pub(super) fn play_chip(
     compact: bool,
 ) -> egui::Response {
     let on: bool = ui.is_enabled();
-    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(13.0), fg);
+    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::proportional(crate::theme::text::BODY), fg);
     let (rect, resp) = ui.allocate_exact_size(vec2(if compact { 34.0 } else { galley.size().x + 40.0 }, 26.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, label));
     let shade: Color32 = if !on {
-        theme::INK2
+        theme::SURFACE
     } else if resp.hovered() {
         fill.gamma_multiply(1.25)
     } else {
@@ -263,10 +264,14 @@ pub(super) fn play_chip(
     };
     ui.painter().rect_filled(rect, 6.0, shade);
     if compact {
-        theme::glyph(ui.painter(), glyph_id, rect.center(), if on { fg } else { theme::BONE3 });
+        theme::glyph(ui.painter(), glyph_id, rect.center(), if on { fg } else { theme::TEXT_MUTED });
     } else {
-        theme::glyph(ui.painter(), glyph_id, pos2(rect.left() + 15.0, rect.center().y), if on { fg } else { theme::BONE3 });
-        ui.painter().galley(pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0), galley, if on { fg } else { theme::BONE3 });
+        theme::glyph(ui.painter(), glyph_id, pos2(rect.left() + 15.0, rect.center().y), if on { fg } else { theme::TEXT_MUTED });
+        ui.painter().galley(
+            pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0),
+            galley,
+            if on { fg } else { theme::TEXT_MUTED },
+        );
     }
     resp.on_hover_text(tip)
 }

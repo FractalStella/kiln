@@ -140,7 +140,8 @@ fn parse_list(html: &str) -> anyhow::Result<Vec<Listed>> {
         .unwrap_or_default())
 }
 fn hue_col(h: f32) -> Color32 {
-    egui::ecolor::Hsva::new((h / 360.0).rem_euclid(1.0), 0.55, 0.85, 1.0).into()
+    // The groups run around the colour wheel, so a hue picks the group nearest to it.
+    crate::theme::GROUPS[((h / 360.0).rem_euclid(1.0) * 8.0).round() as usize % 8]
 }
 fn length(l: &Listed) -> i64 {
     if l.start > 0 && l.end > l.start { l.end - l.start } else { 0 }
@@ -160,22 +161,22 @@ fn fits_length(secs: i64, min_days: f32, max_days: f32) -> bool {
 }
 fn nsfw_badge(l: &Listed, info: Option<&Info>) -> (String, Color32, u8) {
     let col = |v: u8| match v {
-        1 => theme::MOSS,
-        2 => theme::GOLD,
+        1 => theme::SUCCESS,
+        2 => theme::DECORATION,
         3 => theme::DANGER,
-        _ => theme::BONE3,
+        _ => theme::TEXT_MUTED,
     };
     match info.filter(|i| i.checked > 0) {
         Some(i) if i.nsfw != 0 => (format!("NSFW: {}", NSFW[i.nsfw as usize % 4]), col(i.nsfw), if i.nsfw == 3 { 3 } else { 1 }),
-        Some(_) => ("NSFW: not mentioned".into(), theme::BONE3, 0),
+        Some(_) => ("NSFW: not mentioned".into(), theme::TEXT_MUTED, 0),
         None => match guess_nsfw(&format!("{}. {}", l.title, l.short)) {
             Some((v, _)) if v != 0 => (format!("NSFW: {} (from title)", NSFW[v as usize % 4]), col(v), if v == 3 { 3 } else { 1 }),
-            _ => ("NSFW: not checked".into(), theme::BONE3, 0),
+            _ => ("NSFW: not checked".into(), theme::TEXT_MUTED, 0),
         },
     }
 }
 fn chip(p: &egui::Painter, at: egui::Pos2, t: &str, c: Color32) -> f32 {
-    let g = p.layout_no_wrap(t.to_string(), egui::FontId::proportional(11.0), c);
+    let g = p.layout_no_wrap(t.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
     let r = Rect::from_min_size(at, g.size() + vec2(12.0, 4.0));
     p.rect_filled(r, 8.0, c.gamma_multiply(0.18));
     p.galley(r.min + vec2(6.0, 2.0), g, c);
@@ -433,9 +434,9 @@ impl Browse {
                 let (_, m, dd) = crate::util::time::civil(day);
                 let weekend = (day + 3).rem_euclid(7) >= 5;
                 if weekend {
-                    p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::INK1);
+                    p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(DAY, size.y)), 0.0, theme::SURFACE_SUNKEN);
                 }
-                p.line_segment([pos2(x, r.min.y), pos2(x, r.max.y)], Stroke::new(1.0, theme::LINE.gamma_multiply(0.5)));
+                p.line_segment([pos2(x, r.min.y), pos2(x, r.max.y)], Stroke::new(1.0, theme::BORDER.gamma_multiply(0.5)));
                 let _ = (m, dd);
             }
             for (k, lane, a, z) in &placed {
@@ -452,15 +453,15 @@ impl Browse {
                 let col = hue_col(l.hue);
                 p.rect_filled(bar, 5.0, col.gamma_multiply(if resp.hovered() || on { 0.75 } else { 0.45 }));
                 if on || mine.contains(&l.url) {
-                    p.rect_stroke(bar, 5.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+                    p.rect_stroke(bar, 5.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                 }
                 let label_from = bar.left().max(ui.clip_rect().left()) + 6.0;
                 p.with_clip_rect(bar.intersect(ui.clip_rect())).text(
                     pos2(label_from, bar.center().y),
                     egui::Align2::LEFT_CENTER,
                     &l.title,
-                    egui::FontId::proportional(12.0),
-                    Color32::WHITE,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    crate::theme::TEXT,
                 );
                 if resp
                     .on_hover_text(format!(
@@ -478,8 +479,8 @@ impl Browse {
                 }
             }
             let nx = r.min.x + at(now_at);
-            p.line_segment([pos2(nx, r.min.y), pos2(nx, r.max.y)], Stroke::new(2.0, theme::EMBER));
-            p.rect_filled(Rect::from_min_size(pos2(r.min.x, head_y), vec2(width, HEAD - 6.0)), 0.0, theme::INK0);
+            p.line_segment([pos2(nx, r.min.y), pos2(nx, r.max.y)], Stroke::new(2.0, theme::ACCENT));
+            p.rect_filled(Rect::from_min_size(pos2(r.min.x, head_y), vec2(width, HEAD - 6.0)), 0.0, theme::BACKGROUND);
             for d in 0..(BACK + AHEAD) {
                 let x = r.min.x + d as f32 * DAY + DAY * 0.5;
                 let day = first + d;
@@ -489,16 +490,16 @@ impl Browse {
                         pos2(x - DAY * 0.4, head_y + 2.0),
                         egui::Align2::LEFT_TOP,
                         ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m as usize).clamp(1, 12) - 1],
-                        egui::FontId::new(11.0, theme::semibold()),
-                        theme::BONE2,
+                        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                        theme::TEXT_SECONDARY,
                     );
                 }
                 p.text(
                     pos2(x, head_y + 16.0),
                     egui::Align2::CENTER_TOP,
                     dd.to_string(),
-                    egui::FontId::proportional(11.0),
-                    if day == today { theme::EMBER_HI } else { theme::BONE3 },
+                    egui::FontId::proportional(crate::theme::text::SMALL),
+                    if day == today { theme::ACCENT } else { theme::TEXT_MUTED },
                 );
             }
         });
@@ -602,8 +603,11 @@ impl Browse {
                 egui::Panel::right("browse_detail").default_size(360.0).size_range(300.0..=520.0).frame(theme::card()).show(ui, |ui| {
                     theme::fixed_panel(ui, |ui| {
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            let head =
-                                |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
+                            let head = |s: &str| {
+                                egui::RichText::new(s)
+                                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                                    .color(theme::TEXT_MUTED)
+                            };
                             if let Some(tex) = self.thumbs.get(&u).and_then(|m| m.tex.clone()) {
                                 let w = ui.available_width();
                                 let sz = tex.size_vec2();
@@ -615,7 +619,11 @@ impl Browse {
                                 );
                             }
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(&l.title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                                ui.label(
+                                    egui::RichText::new(&l.title)
+                                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                                        .color(theme::TEXT),
+                                );
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                                     if crate::theme::icon_btn(ui, "close", "Remove").clicked() {
                                         self.sel = None;
@@ -624,11 +632,11 @@ impl Browse {
                             });
                             if let Some(i) = &info {
                                 if !i.host.is_empty() {
-                                    ui.label(egui::RichText::new(format!("Hosted by {}", i.host)).small().color(theme::BONE3));
+                                    ui.label(egui::RichText::new(format!("Hosted by {}", i.host)).small().color(theme::TEXT_MUTED));
                                 }
                             }
                             if !l.short.is_empty() {
-                                ui.label(egui::RichText::new(&l.short).color(theme::BONE2));
+                                ui.label(egui::RichText::new(&l.short).color(theme::TEXT_SECONDARY));
                             }
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
@@ -637,8 +645,8 @@ impl Browse {
                                         .on_disabled_hover_text("It is already in My jams");
                                 } else if ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new("Add to My jams").color(Color32::WHITE))
-                                            .fill(theme::ACTION_FILL),
+                                        egui::Button::new(egui::RichText::new("Add to My jams").color(crate::theme::TEXT))
+                                            .fill(theme::ACCENT_FILL),
                                     )
                                     .clicked()
                                 {
@@ -657,15 +665,15 @@ impl Browse {
                             egui::Grid::new("br_dates").num_columns(2).spacing(vec2(10.0, 4.0)).show(ui, |ui| {
                                 for (k, v) in [("Starts", l.start), ("Submissions close", l.end), ("Voting ends", l.voting)] {
                                     if v > 0 {
-                                        ui.label(egui::RichText::new(k).color(theme::BONE2));
+                                        ui.label(egui::RichText::new(k).color(theme::TEXT_SECONDARY));
                                         ui.label(nice(v));
                                         ui.end_row();
                                     }
                                 }
-                                ui.label(egui::RichText::new("Length").color(theme::BONE2));
+                                ui.label(egui::RichText::new("Length").color(theme::TEXT_SECONDARY));
                                 ui.label(length_text(length(&l)));
                                 ui.end_row();
-                                ui.label(egui::RichText::new("Joined").color(theme::BONE2));
+                                ui.label(egui::RichText::new("Joined").color(theme::TEXT_SECONDARY));
                                 ui.label(l.joined.to_string());
                                 ui.end_row();
                             });
@@ -676,12 +684,12 @@ impl Browse {
                             if loading {
                                 ui.horizontal(|ui| {
                                     ui.spinner();
-                                    ui.label(egui::RichText::new("Reading the jam page…").small().color(theme::BONE3));
+                                    ui.label(egui::RichText::new("Reading the jam page…").small().color(theme::TEXT_MUTED));
                                 });
                             }
                             if let Some(i) = &info {
                                 if !i.nsfw_hint.is_empty() {
-                                    ui.label(egui::RichText::new(format!("“{}”", i.nsfw_hint)).small().italics().color(theme::BONE3));
+                                    ui.label(egui::RichText::new(format!("“{}”", i.nsfw_hint)).small().italics().color(theme::TEXT_MUTED));
                                 }
                                 let th = match (i.theme.is_empty(), i.theme_optional) {
                                     (true, false) => "Theme: not out yet / not found".to_string(),
@@ -689,23 +697,23 @@ impl Browse {
                                     (false, false) => format!("Theme: {}", i.theme),
                                     (false, true) => format!("Optional theme: {}", i.theme),
                                 };
-                                ui.label(egui::RichText::new(th).color(theme::TEAL));
+                                ui.label(egui::RichText::new(th).color(theme::INFO));
                             }
                             ui.horizontal_wrapped(|ui| {
                                 if l.ranked {
-                                    ui.label(egui::RichText::new("Ranked").small().color(theme::GOLD));
+                                    ui.label(egui::RichText::new("Ranked").small().color(theme::DECORATION));
                                 }
                                 if l.no_ai {
-                                    ui.label(egui::RichText::new("No generative AI").small().color(theme::BONE2));
+                                    ui.label(egui::RichText::new("No generative AI").small().color(theme::TEXT_SECONDARY));
                                 }
                                 if l.featured {
-                                    ui.label(egui::RichText::new("Featured").small().color(theme::EMBER_HI));
+                                    ui.label(egui::RichText::new("Featured").small().color(theme::ACCENT));
                                 }
                             });
                             ui.label(
                                 egui::RichText::new("NSFW and theme are read from the rules text; check the page before you submit")
                                     .small()
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             );
                             if let Some(i) = &info {
                                 if crate::theme::small(ui, "Read the page again").clicked() {
@@ -717,12 +725,16 @@ impl Browse {
                                         .default_open(true)
                                         .show(ui, |ui| {
                                             egui::Frame::new()
-                                                .fill(theme::INK0)
+                                                .fill(theme::BACKGROUND)
                                                 .corner_radius(6.0)
                                                 .inner_margin(egui::Margin::same(8))
                                                 .show(ui, |ui| {
                                                     ui.set_width(ui.available_width());
-                                                    ui.label(egui::RichText::new(&i.rules).size(12.0).color(theme::BONE2));
+                                                    ui.label(
+                                                        egui::RichText::new(&i.rules)
+                                                            .size(crate::theme::text::BODY)
+                                                            .color(theme::TEXT_SECONDARY),
+                                                    );
                                                 });
                                         });
                                 }
@@ -732,187 +744,191 @@ impl Browse {
                 });
             }
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
-            if self.cache.list.is_empty() {
-                ui.add_space(60.0);
-                ui.vertical_centered(|ui| {
-                    if self.list_rx.is_some() {
-                        ui.spinner();
-                        ui.label("Reading the jam calendar from itch.io…");
-                    } else {
-                        crate::forge_ui::empty(ui, "plus", "No jams loaded", "Press Reload.");
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
+            ui,
+            |ui| {
+                if self.cache.list.is_empty() {
+                    ui.add_space(60.0);
+                    ui.vertical_centered(|ui| {
+                        if self.list_rx.is_some() {
+                            ui.spinner();
+                            ui.label("Reading the jam calendar from itch.io…");
+                        } else {
+                            crate::forge_ui::empty(ui, "plus", "No jams loaded", "Press Reload.");
+                        }
+                    });
+                    return;
+                }
+                if self.look == 1 {
+                    ui.label(egui::RichText::new(format!("{} jams", rows.len())).small().color(theme::TEXT_MUTED));
+                    ui.add_space(4.0);
+                    self.calendar(ui, &rows, t, mine);
+                    return;
+                }
+                ui.label(
+                    egui::RichText::new(format!("{} jams  ·  bar = the next 4 weeks, orange line = now", rows.len()))
+                        .small()
+                        .color(theme::TEXT_MUTED),
+                );
+                ui.add_space(4.0);
+                let rh = 70.0;
+                let span_w = 200.0f32;
+                let horizon = 28 * 86400;
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
+                    for k in &rows[range] {
+                        let l = &self.cache.list[*k];
+                        let info = self.cache.info.get(&l.url);
+                        let w = ui.available_width();
+                        let (r, resp) = ui.allocate_exact_size(vec2(w, rh - 6.0), egui::Sense::click());
+                        let on = self.sel.as_deref() == Some(&l.url);
+                        let p = ui.painter_at(r);
+                        p.rect_filled(
+                            r,
+                            8.0,
+                            if on {
+                                theme::SURFACE_SELECTED
+                            } else if resp.hovered() {
+                                theme::SURFACE
+                            } else {
+                                theme::SURFACE_SUNKEN
+                            },
+                        );
+                        p.rect_filled(
+                            Rect::from_min_size(r.min, vec2(4.0, r.height())),
+                            egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 },
+                            hue_col(l.hue),
+                        );
+                        let x0 = r.min.x + 14.0;
+                        let text_w = (w - span_w - 40.0 - 120.0).max(120.0);
+                        let mut tx = x0;
+                        if let Some(tex) = self.thumbs.get(&l.url).and_then(|m| m.tex.as_ref()) {
+                            let tr = Rect::from_min_size(pos2(x0, r.min.y + 7.0), vec2(88.0, rh - 20.0));
+                            let sz = tex.size_vec2();
+                            let a = sz.x / sz.y.max(1.0);
+                            let ta = tr.width() / tr.height();
+                            let uv = if a > ta {
+                                let f = ta / a;
+                                Rect::from_min_max(pos2(0.5 - f / 2.0, 0.0), pos2(0.5 + f / 2.0, 1.0))
+                            } else {
+                                let f = a / ta;
+                                Rect::from_min_max(pos2(0.0, 0.5 - f / 2.0), pos2(1.0, 0.5 + f / 2.0))
+                            };
+                            p.image(tex.id(), tr, uv, crate::theme::NO_TINT);
+                            tx += 98.0;
+                        }
+                        let tw = text_w - (tx - x0);
+                        let tf = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
+                        p.text(pos2(tx, r.min.y + 8.0), egui::Align2::LEFT_TOP, elide(ui, &l.title, &tf, tw), tf, theme::TEXT);
+                        let sf = egui::FontId::proportional(crate::theme::text::BODY);
+                        let host =
+                            info.map(|i| i.host.as_str()).filter(|h| !h.is_empty()).map(|h| format!("by {h}  ·  ")).unwrap_or_default();
+                        p.text(
+                            pos2(tx, r.min.y + 27.0),
+                            egui::Align2::LEFT_TOP,
+                            elide(ui, &format!("{host}{}", l.short), &sf, tw),
+                            sf,
+                            theme::TEXT_MUTED,
+                        );
+                        let mut cx = tx;
+                        let cy = r.min.y + 45.0;
+                        cx += chip(&p, pos2(cx, cy), &length_text(length(l)), theme::TEXT_SECONDARY);
+                        cx += chip(&p, pos2(cx, cy), &format!("{} joined", l.joined), theme::TEXT_SECONDARY);
+                        let (nt, nc, _) = nsfw_badge(l, info);
+                        cx += chip(&p, pos2(cx, cy), &nt, nc);
+                        if let Some(i) = info {
+                            if !i.theme.is_empty() || i.theme_optional {
+                                let th = if i.theme.is_empty() {
+                                    "Optional theme".to_string()
+                                } else {
+                                    format!(
+                                        "{}{}",
+                                        if i.theme_optional { "Optional: " } else { "Theme: " },
+                                        i.theme.chars().take(24).collect::<String>()
+                                    )
+                                };
+                                cx += chip(&p, pos2(cx, cy), &th, theme::INFO);
+                            }
+                        }
+                        if l.ranked {
+                            cx += chip(&p, pos2(cx, cy), "Ranked", theme::DECORATION);
+                        }
+                        if l.no_ai {
+                            cx += chip(&p, pos2(cx, cy), "No AI", theme::TEXT_SECONDARY);
+                        }
+                        if mine.contains(&l.url) {
+                            chip(&p, pos2(cx, cy), "In My jams ✓", theme::ACCENT);
+                        }
+                        let sx = r.max.x - span_w - 14.0;
+                        let (st, sc) = if l.start > t {
+                            (format!("Starts in {}", span(l.start - t)), theme::TEXT_SECONDARY)
+                        } else {
+                            let left = l.end - t;
+                            (
+                                format!("{} left", span(left)),
+                                if left < 86400 {
+                                    theme::DANGER
+                                } else if left < 3 * 86400 {
+                                    theme::ACCENT
+                                } else {
+                                    theme::DECORATION
+                                },
+                            )
+                        };
+                        p.text(
+                            pos2(r.max.x - 14.0, r.min.y + 9.0),
+                            egui::Align2::RIGHT_TOP,
+                            &st,
+                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                            sc,
+                        );
+                        p.text(
+                            pos2(r.max.x - 14.0, r.min.y + 27.0),
+                            egui::Align2::RIGHT_TOP,
+                            format!("ends {}", nice(l.end)),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
+                            theme::TEXT_MUTED,
+                        );
+                        let br = Rect::from_min_size(pos2(sx, r.min.y + 48.0), vec2(span_w, 8.0));
+                        p.rect_filled(br, 4.0, theme::BACKGROUND);
+                        let fx = |s: i64| br.min.x + ((s - t) as f32 / horizon as f32).clamp(0.0, 1.0) * br.width();
+                        let a = fx(l.start.max(t));
+                        let b = fx(l.end);
+                        if b > a {
+                            p.rect_filled(Rect::from_min_max(pos2(a, br.min.y), pos2(b.max(a + 2.0), br.max.y)), 4.0, hue_col(l.hue));
+                        }
+                        if l.voting > l.end {
+                            let c = fx(l.voting);
+                            if c > b {
+                                p.rect_filled(
+                                    Rect::from_min_max(pos2(b, br.min.y + 2.0), pos2(c, br.max.y - 2.0)),
+                                    3.0,
+                                    crate::theme::GROUP_7.gamma_multiply(0.5),
+                                );
+                            }
+                        }
+                        p.line_segment([pos2(br.min.x, br.min.y - 3.0), pos2(br.min.x, br.max.y + 3.0)], Stroke::new(2.0, theme::ACCENT));
+                        let resp = resp.on_hover_text(format!(
+                            "{}\nStarts {}\nSubmissions close {}\nVoting ends {}",
+                            l.title,
+                            nice(l.start),
+                            nice(l.end),
+                            nice(l.voting)
+                        ));
+                        if resp.clicked() {
+                            self.sel = Some(l.url.clone());
+                        }
+                        if resp.double_clicked() && !mine.contains(&l.url) {
+                            pick = Some(Pick {
+                                banner: self.thumbs.get(&l.url).map(|m| (m.w, m.h, m.rgba.clone(), m.png.clone())),
+                                info: info.cloned(),
+                                l: l.clone(),
+                            });
+                        }
+                        ui.add_space(6.0);
                     }
                 });
-                return;
-            }
-            if self.look == 1 {
-                ui.label(egui::RichText::new(format!("{} jams", rows.len())).small().color(theme::BONE3));
-                ui.add_space(4.0);
-                self.calendar(ui, &rows, t, mine);
-                return;
-            }
-            ui.label(
-                egui::RichText::new(format!("{} jams  ·  bar = the next 4 weeks, orange line = now", rows.len()))
-                    .small()
-                    .color(theme::BONE3),
-            );
-            ui.add_space(4.0);
-            let rh = 70.0;
-            let span_w = 200.0f32;
-            let horizon = 28 * 86400;
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, rh, rows.len(), |ui, range| {
-                for k in &rows[range] {
-                    let l = &self.cache.list[*k];
-                    let info = self.cache.info.get(&l.url);
-                    let w = ui.available_width();
-                    let (r, resp) = ui.allocate_exact_size(vec2(w, rh - 6.0), egui::Sense::click());
-                    let on = self.sel.as_deref() == Some(&l.url);
-                    let p = ui.painter_at(r);
-                    p.rect_filled(
-                        r,
-                        8.0,
-                        if on {
-                            theme::CARD_SEL
-                        } else if resp.hovered() {
-                            theme::INK2
-                        } else {
-                            theme::INK1
-                        },
-                    );
-                    p.rect_filled(
-                        Rect::from_min_size(r.min, vec2(4.0, r.height())),
-                        egui::CornerRadius { nw: 8, sw: 8, ne: 0, se: 0 },
-                        hue_col(l.hue),
-                    );
-                    let x0 = r.min.x + 14.0;
-                    let text_w = (w - span_w - 40.0 - 120.0).max(120.0);
-                    let mut tx = x0;
-                    if let Some(tex) = self.thumbs.get(&l.url).and_then(|m| m.tex.as_ref()) {
-                        let tr = Rect::from_min_size(pos2(x0, r.min.y + 7.0), vec2(88.0, rh - 20.0));
-                        let sz = tex.size_vec2();
-                        let a = sz.x / sz.y.max(1.0);
-                        let ta = tr.width() / tr.height();
-                        let uv = if a > ta {
-                            let f = ta / a;
-                            Rect::from_min_max(pos2(0.5 - f / 2.0, 0.0), pos2(0.5 + f / 2.0, 1.0))
-                        } else {
-                            let f = a / ta;
-                            Rect::from_min_max(pos2(0.0, 0.5 - f / 2.0), pos2(1.0, 0.5 + f / 2.0))
-                        };
-                        p.image(tex.id(), tr, uv, Color32::WHITE);
-                        tx += 98.0;
-                    }
-                    let tw = text_w - (tx - x0);
-                    let tf = egui::FontId::new(13.0, theme::semibold());
-                    p.text(pos2(tx, r.min.y + 8.0), egui::Align2::LEFT_TOP, elide(ui, &l.title, &tf, tw), tf, theme::BONE);
-                    let sf = egui::FontId::proportional(12.0);
-                    let host = info.map(|i| i.host.as_str()).filter(|h| !h.is_empty()).map(|h| format!("by {h}  ·  ")).unwrap_or_default();
-                    p.text(
-                        pos2(tx, r.min.y + 27.0),
-                        egui::Align2::LEFT_TOP,
-                        elide(ui, &format!("{host}{}", l.short), &sf, tw),
-                        sf,
-                        theme::BONE3,
-                    );
-                    let mut cx = tx;
-                    let cy = r.min.y + 45.0;
-                    cx += chip(&p, pos2(cx, cy), &length_text(length(l)), theme::BONE2);
-                    cx += chip(&p, pos2(cx, cy), &format!("{} joined", l.joined), theme::BONE2);
-                    let (nt, nc, _) = nsfw_badge(l, info);
-                    cx += chip(&p, pos2(cx, cy), &nt, nc);
-                    if let Some(i) = info {
-                        if !i.theme.is_empty() || i.theme_optional {
-                            let th = if i.theme.is_empty() {
-                                "Optional theme".to_string()
-                            } else {
-                                format!(
-                                    "{}{}",
-                                    if i.theme_optional { "Optional: " } else { "Theme: " },
-                                    i.theme.chars().take(24).collect::<String>()
-                                )
-                            };
-                            cx += chip(&p, pos2(cx, cy), &th, theme::TEAL);
-                        }
-                    }
-                    if l.ranked {
-                        cx += chip(&p, pos2(cx, cy), "Ranked", theme::GOLD);
-                    }
-                    if l.no_ai {
-                        cx += chip(&p, pos2(cx, cy), "No AI", theme::BONE2);
-                    }
-                    if mine.contains(&l.url) {
-                        chip(&p, pos2(cx, cy), "In My jams ✓", theme::EMBER_HI);
-                    }
-                    let sx = r.max.x - span_w - 14.0;
-                    let (st, sc) = if l.start > t {
-                        (format!("Starts in {}", span(l.start - t)), theme::BONE2)
-                    } else {
-                        let left = l.end - t;
-                        (
-                            format!("{} left", span(left)),
-                            if left < 86400 {
-                                theme::DANGER
-                            } else if left < 3 * 86400 {
-                                theme::EMBER_HI
-                            } else {
-                                theme::GOLD
-                            },
-                        )
-                    };
-                    p.text(
-                        pos2(r.max.x - 14.0, r.min.y + 9.0),
-                        egui::Align2::RIGHT_TOP,
-                        &st,
-                        egui::FontId::new(13.0, theme::semibold()),
-                        sc,
-                    );
-                    p.text(
-                        pos2(r.max.x - 14.0, r.min.y + 27.0),
-                        egui::Align2::RIGHT_TOP,
-                        format!("ends {}", nice(l.end)),
-                        egui::FontId::proportional(11.0),
-                        theme::BONE3,
-                    );
-                    let br = Rect::from_min_size(pos2(sx, r.min.y + 48.0), vec2(span_w, 8.0));
-                    p.rect_filled(br, 4.0, theme::INK0);
-                    let fx = |s: i64| br.min.x + ((s - t) as f32 / horizon as f32).clamp(0.0, 1.0) * br.width();
-                    let a = fx(l.start.max(t));
-                    let b = fx(l.end);
-                    if b > a {
-                        p.rect_filled(Rect::from_min_max(pos2(a, br.min.y), pos2(b.max(a + 2.0), br.max.y)), 4.0, hue_col(l.hue));
-                    }
-                    if l.voting > l.end {
-                        let c = fx(l.voting);
-                        if c > b {
-                            p.rect_filled(
-                                Rect::from_min_max(pos2(b, br.min.y + 2.0), pos2(c, br.max.y - 2.0)),
-                                3.0,
-                                Color32::from_rgb(168, 120, 220).gamma_multiply(0.5),
-                            );
-                        }
-                    }
-                    p.line_segment([pos2(br.min.x, br.min.y - 3.0), pos2(br.min.x, br.max.y + 3.0)], Stroke::new(2.0, theme::EMBER));
-                    let resp = resp.on_hover_text(format!(
-                        "{}\nStarts {}\nSubmissions close {}\nVoting ends {}",
-                        l.title,
-                        nice(l.start),
-                        nice(l.end),
-                        nice(l.voting)
-                    ));
-                    if resp.clicked() {
-                        self.sel = Some(l.url.clone());
-                    }
-                    if resp.double_clicked() && !mine.contains(&l.url) {
-                        pick = Some(Pick {
-                            banner: self.thumbs.get(&l.url).map(|m| (m.w, m.h, m.rgba.clone(), m.png.clone())),
-                            info: info.cloned(),
-                            l: l.clone(),
-                        });
-                    }
-                    ui.add_space(6.0);
-                }
-            });
-        });
+            },
+        );
         if self.list_rx.is_some() || self.check_rx.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(300));
         }

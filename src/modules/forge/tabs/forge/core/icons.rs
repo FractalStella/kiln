@@ -72,25 +72,26 @@ pub(super) const FOLDER_PALETTE: &[(&str, [u8; 3])] = &[
 /// The colour a folder gets by itself from what it holds: scenes orange, pictures pink, models blue, sounds green.
 pub(super) fn icon_color(icon: &str) -> Option<Color32> {
     Some(match icon {
-        "PackedScene" => Color32::from_rgb(236, 122, 62),
-        "ImageTexture" | "Sprite2D" => Color32::from_rgb(222, 108, 156),
-        "MeshInstance3D" | "Camera3D" => Color32::from_rgb(96, 166, 236),
-        "AudioStreamPlayer" => Color32::from_rgb(132, 200, 104),
-        "GDScript" => Color32::from_rgb(78, 176, 186),
-        "Shader" | "Theme" => Color32::from_rgb(190, 124, 226),
-        "Font" | "Key" => Color32::from_rgb(236, 192, 88),
-        "Control" => Color32::from_rgb(110, 190, 230),
-        "Animation" | "Skeleton3D" => Color32::from_rgb(150, 210, 96),
-        "TileMapLayer" => Color32::from_rgb(190, 150, 100),
-        "CharacterBody2D" => Color32::from_rgb(232, 108, 104),
-        "GPUParticles2D" => Color32::from_rgb(244, 160, 80),
-        "Environment" => Color32::from_rgb(120, 200, 190),
-        "Tools" => Color32::from_rgb(160, 165, 178),
+        "PackedScene" => crate::theme::GROUP_2,
+        "ImageTexture" | "Sprite2D" => crate::theme::GROUP_1,
+        "MeshInstance3D" | "Camera3D" => crate::theme::GROUP_6,
+        "AudioStreamPlayer" => crate::theme::GROUP_4,
+        "GDScript" => crate::theme::GROUP_5,
+        "Shader" | "Theme" => crate::theme::GROUP_8,
+        "Font" | "Key" => crate::theme::GROUP_3,
+        "Control" => crate::theme::GROUP_7,
+        "Animation" | "Skeleton3D" => crate::theme::GROUP_4,
+        "TileMapLayer" => crate::theme::GROUP_2,
+        "CharacterBody2D" => crate::theme::GROUP_1,
+        "GPUParticles2D" => crate::theme::GROUP_8,
+        "Environment" => crate::theme::GROUP_5,
+        "Tools" => crate::theme::TEXT_MUTED,
         _ => return None,
     })
 }
 
-pub(super) const FOLDER_DEFAULT: Color32 = Color32::from_rgb(170, 195, 235);
+// A plain folder: neutral, so coloured folders stand out.
+pub(super) const FOLDER_DEFAULT: Color32 = crate::theme::TEXT_SECONDARY;
 
 pub(super) fn palette_color(name: &str) -> Option<Color32> {
     FOLDER_PALETTE.iter().find(|p| p.0 == name).map(|p| Color32::from_rgb(p.1[0], p.1[1], p.1[2]))

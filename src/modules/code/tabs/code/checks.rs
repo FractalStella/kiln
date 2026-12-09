@@ -113,7 +113,7 @@ impl Code {
             if let Some((file, line)) = &t.spot {
                 if *file == path {
                     let (text, ink) = if t.skipped {
-                        ("skipped".to_string(), theme::BONE3)
+                        ("skipped".to_string(), theme::TEXT_MUTED)
                     } else if t.passed {
                         ("passed".to_string(), theme::SUCCESS)
                     } else {
@@ -132,7 +132,7 @@ impl Code {
             let dirty = d.git.contains_key(&(line as u32));
             if let Some(b) = self.checks.blames.get(&path).and_then(|m| m.get(&(line as u32))).filter(|_| !dirty) {
                 let when = git::ago(b.when, super::now_unix());
-                notes.entry(line as u32).or_insert((format!("{}, {when}: {}", b.author, b.summary), theme::BONE3));
+                notes.entry(line as u32).or_insert((format!("{}, {when}: {}", b.author, b.summary), theme::TEXT_MUTED));
             }
         }
         if let Some(d) = self.docs.get_mut(self.cur) {
@@ -219,7 +219,7 @@ impl Code {
         let mut run = false;
         ui.horizontal(|ui| {
             if self.checks.testing.is_some() {
-                ui.label(RichText::new("Running tests").color(theme::BONE3));
+                ui.label(RichText::new("Running tests").color(theme::TEXT_MUTED));
             } else if crate::theme::btn(ui, "Run tests").clicked() {
                 run = true;
             }
@@ -227,7 +227,7 @@ impl Code {
             let passed = self.checks.tests.iter().filter(|t| t.passed).count();
             if !self.checks.tests.is_empty() {
                 ui.label(RichText::new(format!("{passed} passed")).color(theme::SUCCESS));
-                ui.label(RichText::new(format!("{failed} failed")).color(if failed > 0 { theme::DANGER } else { theme::BONE3 }));
+                ui.label(RichText::new(format!("{failed} failed")).color(if failed > 0 { theme::DANGER } else { theme::TEXT_MUTED }));
             }
         });
         if run {
@@ -240,7 +240,7 @@ impl Code {
             list.sort_by_key(|t| (t.passed, t.skipped));
             for t in list {
                 let (mark, ink) = if t.skipped {
-                    ("-", theme::BONE3)
+                    ("-", theme::TEXT_MUTED)
                 } else if t.passed {
                     ("ok", theme::SUCCESS)
                 } else {
@@ -248,7 +248,8 @@ impl Code {
                 };
                 let place = t.spot.as_ref().map(|(p, l)| format!("  {}:{}", tree::relative(&root, p), l + 1)).unwrap_or_default();
                 let r = ui.add(
-                    egui::Label::new(RichText::new(format!("{mark}  {}{place}", t.name)).size(12.0).color(ink)).sense(egui::Sense::click()),
+                    egui::Label::new(RichText::new(format!("{mark}  {}{place}", t.name)).size(crate::theme::text::BODY).color(ink))
+                        .sense(egui::Sense::click()),
                 );
                 let r = if t.message.is_empty() { r } else { r.on_hover_text(&t.message) };
                 if r.clicked() {

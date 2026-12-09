@@ -23,18 +23,19 @@
 #
 # Needs:
 #   gh signed in (gh auth login) with write access to kiln-releases.
-#   llvm-mingw for the Windows build (~/Projects/base/toolchains/llvm-mingw-*, or set LLVM_MINGW).
+#   LLVM_MINGW set to the llvm-mingw folder, for the Windows builds.
 #   For engine builds: scons and the Godot build libraries (see tools/build_engine_linux.sh); for the templates also
-#   Java 17; Emscripten and the Android SDK are fetched into ../toolchains the first time (see tools/build_templates.sh).
+#   Java 17; Emscripten and the Android SDK are fetched into ../toolchains the first time (see tools/build_templates.sh);
+#   for the C# pack the .NET SDK (see tools/build_csharp.sh).
 #
-# After it, by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal) and, when
-# needed, the C# pack (tools/package_csharp.sh, needs ../godot-mono-src).
+# After it, by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal).
 #
 # Must keep: every release carries kiln-blender-scripts.zip under that exact name (the updater and the Windows setup
 # download it by name). Kiln looks for the engine and the templates in the last 12 kiln-releases releases, so rebuild
 # them (--engine) at least every 12 releases.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+: "${LLVM_MINGW:?set LLVM_MINGW to the llvm-mingw folder (the Windows builds need it)}"
 
 RELEASES_REPO=FractalStella/kiln-releases
 version="${1:-}"
@@ -107,7 +108,8 @@ grep -q "^version = \"$version\"" Cargo.toml || { echo "Could not set the versio
 mkdir -p dist
 rm -f dist/kiln-linux-x86_64 dist/kiln-windows-x86_64.exe dist/kiln-setup-windows-x86_64.exe \
       dist/kiln-blender-scripts.zip dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz \
-      dist/kiln-templates-desktop.zip dist/kiln-templates-web.zip dist/kiln-templates-android.zip dist/SHA256SUMS.txt
+      dist/kiln-templates-desktop.zip dist/kiln-templates-web.zip dist/kiln-templates-android.zip \
+      dist/kiln-csharp-linux-x86_64.tar.gz dist/kiln-csharp-windows-x86_64.tar.gz dist/SHA256SUMS.txt
 
 echo "== Linux"
 nice -n 19 cargo build --profile dist
@@ -122,7 +124,7 @@ if [ "$engine" = yes ]; then
     echo "== Engine, Linux"
     tools/build_engine_linux.sh
     echo "== Engine, Windows"
-    TC="${LLVM_MINGW:-$(ls -d "$HOME"/Projects/base/toolchains/llvm-mingw-*/ | tail -1)}"
+    TC="$LLVM_MINGW"
     PATH="$TC/bin:$PATH" SCONS_ARGS="use_mingw=yes use_llvm=yes ${SCONS_ARGS:-}" tools/build_engine_windows.sh
     files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/kiln-templates-desktop.zip)
     if [ "$templates" = all ]; then
@@ -142,6 +144,9 @@ if [ "$engine" = yes ]; then
             zip -q -r ../kiln-templates-web.zip "$v/version.txt" "$v"/web_* \
             && zip -q -r ../kiln-templates-android.zip "$v/version.txt" "$v"/android_*
         fi)
+    echo "== C# pack, Linux and Windows"
+    tools/build_csharp.sh
+    files+=(dist/kiln-csharp-linux-x86_64.tar.gz dist/kiln-csharp-windows-x86_64.tar.gz)
 fi
 
 for f in "${files[@]}"; do [ -s "$f" ] || { echo "Missing or empty: $f"; false; }; done
@@ -171,4 +176,4 @@ done
 gh release edit "v$version" --repo "$RELEASES_REPO" --draft=false --latest
 
 echo "Published: https://github.com/$RELEASES_REPO/releases/tag/v$version"
-echo "Still by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal), and the C# pack if it changed (tools/package_csharp.sh)."
+echo "Still by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal)."

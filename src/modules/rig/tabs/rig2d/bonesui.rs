@@ -135,11 +135,11 @@ impl Rig2d {
         let q = self.multi.bone_q.trim().to_lowercase();
         let mut drop: Option<(u32, Option<u32>)> = None;
         let root = ui.add(
-            egui::Label::new(egui::RichText::new("(root) - drop a bone here to unparent").small().color(theme::BONE3))
+            egui::Label::new(egui::RichText::new("(root) - drop a bone here to unparent").small().color(theme::TEXT_MUTED))
                 .sense(egui::Sense::hover()),
         );
         if root.dnd_hover_payload::<u32>().is_some() {
-            ui.painter().rect_stroke(root.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside);
+            ui.painter().rect_stroke(root.rect, 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
         }
         if let Some(p) = root.dnd_release_payload::<u32>() {
             drop = Some((*p, None));
@@ -182,9 +182,9 @@ impl Rig2d {
                             if ui
                                 .add(
                                     egui::Button::new(egui::RichText::new(format!("{title}  ({})", members.len())).color(if all {
-                                        theme::EMBER_HI
+                                        theme::ACCENT
                                     } else {
-                                        theme::BONE
+                                        theme::TEXT
                                     }))
                                     .selected(all)
                                     .frame(all),
@@ -220,9 +220,13 @@ impl Rig2d {
                                 let sel = sb.contains(b);
                                 if ui
                                     .add(
-                                        egui::Button::new(egui::RichText::new(n).color(if sel { theme::EMBER_HI } else { theme::BONE2 }))
-                                            .selected(sel)
-                                            .frame(sel),
+                                        egui::Button::new(egui::RichText::new(n).color(if sel {
+                                            theme::ACCENT
+                                        } else {
+                                            theme::TEXT_SECONDARY
+                                        }))
+                                        .selected(sel)
+                                        .frame(sel),
                                     )
                                     .clicked()
                                 {
@@ -254,21 +258,21 @@ impl Rig2d {
                     walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order);
                     continue;
                 }
-                ui.horizontal(|ui| { let d = if q.is_empty() { depth } else { 0 }; ui.add_space(d.min(6) as f32 * 14.0); if d > 6 { ui.label(egui::RichText::new(format!("{d}")).small().color(theme::BONE3)); } ui.spacing_mut().item_spacing.x = 3.0;
-                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if d > 0 { ui.label(egui::RichText::new("└").color(theme::BONE3)); }
-                    let nb = app.bound_count(*id); let sel = sb.contains(id); let tint = if sel { theme::EMBER_HI } else { theme::BONE2 };
-                    { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, Color32::WHITE)); } }
+                ui.horizontal(|ui| { let d = if q.is_empty() { depth } else { 0 }; ui.add_space(d.min(6) as f32 * 14.0); if d > 6 { ui.label(egui::RichText::new(format!("{d}")).small().color(theme::TEXT_MUTED)); } ui.spacing_mut().item_spacing.x = 3.0;
+                    let locked = app.bone_locked(*id); if theme::lock_toggle(ui, locked).clicked() { app.toggle_lock_row(Sel::Bone(*id)); } if d > 0 { ui.label(egui::RichText::new("└").color(theme::TEXT_MUTED)); }
+                    let nb = app.bound_count(*id); let sel = sb.contains(id); let tint = if sel { theme::ACCENT } else { theme::TEXT_SECONDARY };
+                    { let (rr, _) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::hover()); ui.painter().circle_filled(rr.center(), 5.0, super::images::bone_color(*id)); if sel { ui.painter().circle_stroke(rr.center(), 5.5, Stroke::new(1.5, theme::TEXT)); } }
                     chrome::inline_glyph(ui, "bone", tint);
                     let r = ui.add(egui::Button::new(egui::RichText::new(name).color(tint)).selected(sel).frame(sel).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select. Drag onto another bone to make it the parent; drop on '(root)' to unparent. Right-click for actions.");
-                    if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::EMBER_HI); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }
-                    if let Some((o, _)) = app.mirror_of(*id) { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "mirror", rr.center(), theme::BONE3); h.on_hover_text(format!("Mirror-linked with {}", app.bone_name(o))); }
+                    if *ph { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "physics", rr.center(), theme::ACCENT); h.on_hover_text("Physics on (jiggle / gravity / wind)"); }
+                    if let Some((o, _)) = app.mirror_of(*id) { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "mirror", rr.center(), theme::TEXT_MUTED); h.on_hover_text(format!("Mirror-linked with {}", app.bone_name(o))); }
                     let lay = app.layers_of_bone(*id); let nb = nb.max(lay.len());
-                    if nb > 0 { let (rr, h) = ui.allocate_exact_size(vec2(30.0, 18.0), egui::Sense::click()); let c = if h.hovered() { super::images::bone_color(*id) } else { theme::BONE3 }; theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(11.0), c);
+                    if nb > 0 { let (rr, h) = ui.allocate_exact_size(vec2(30.0, 18.0), egui::Sense::click()); let c = if h.hovered() { super::images::bone_color(*id) } else { theme::TEXT_MUTED }; theme::glyph(ui.painter(), "box", rr.center() - vec2(6.0, 0.0), c); ui.painter().text(rr.right_center(), egui::Align2::RIGHT_CENTER, nb.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
                         let names: Vec<String> = app.doc.as_ref().map(|d| lay.iter().take(12).map(|i| d.nodes[*i].name.clone()).collect()).unwrap_or_default();
                         if h.on_hover_text(crate::pl(format!("{nb} layer(s) move with this bone: {}{}\nClick to select them.", names.join(", "), if lay.len() > 12 { ", …" } else { "" }))).clicked() { let last = lay.last().copied(); app.set_items(lay, vec![], last.map(Sel::Node)); } }
                     if r.clicked() { app.list_click(Sel::Bone(*id), order); } if r.secondary_clicked() && !sb.contains(id) { app.sel_only(Sel::Bone(*id)); } r.context_menu(|ui| app.row_menu(ui));
                     r.dnd_set_drag_payload(*id);
-                    if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); } }
+                    if let Some(dragged) = r.dnd_hover_payload::<u32>() { if *dragged != *id { ui.painter().rect_stroke(r.rect, 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside); } }
                     if let Some(dragged) = r.dnd_release_payload::<u32>() { *drop = Some((*dragged, Some(*id))); } });
                 walk(app, ui, bones, Some(*id), depth + 1, drop, sb, order);
             }

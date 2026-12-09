@@ -2,7 +2,7 @@ use super::View2D;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 pub fn checker(p: &Painter, area: Rect, cell: f32) {
-    checker_with(p, area, cell, Color32::from_gray(52), Color32::from_gray(66));
+    checker_with(p, area, cell, crate::theme::SURFACE_SELECTED, crate::theme::SURFACE_SELECTED);
 }
 
 pub fn checker_with(p: &Painter, area: Rect, cell: f32, a: Color32, b: Color32) {
@@ -55,7 +55,7 @@ pub fn marquee(p: &Painter, a: Pos2, b: Pos2, color: Color32) {
 }
 
 pub fn ruler_h(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Color32) {
-    p.rect_filled(strip, 0.0, Color32::from_black_alpha(120));
+    p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
     let step = nice_step(view.zoom);
     let first = ((strip.left() - content.left()) / view.zoom / step).floor() as i32;
     let last = ((strip.right() - content.left()) / view.zoom / step).ceil() as i32;
@@ -69,14 +69,14 @@ pub fn ruler_h(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Co
             pos2(x + 2.0, strip.top() + 1.0),
             eframe::egui::Align2::LEFT_TOP,
             format!("{}", (i as f32 * step) as i32),
-            eframe::egui::FontId::monospace(11.0),
+            eframe::egui::FontId::monospace(crate::theme::text::SMALL),
             color,
         );
     }
 }
 
 pub fn ruler_v(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Color32) {
-    p.rect_filled(strip, 0.0, Color32::from_black_alpha(120));
+    p.rect_filled(strip, 0.0, crate::theme::a(crate::theme::BACKGROUND, 120));
     let step = nice_step(view.zoom);
     let first = ((strip.top() - content.top()) / view.zoom / step).floor() as i32;
     let last = ((strip.bottom() - content.top()) / view.zoom / step).ceil() as i32;
@@ -90,7 +90,7 @@ pub fn ruler_v(p: &Painter, strip: Rect, view: &View2D, content: Rect, color: Co
             pos2(strip.left() + 1.0, y + 1.0),
             eframe::egui::Align2::LEFT_TOP,
             format!("{}", (i as f32 * step) as i32),
-            eframe::egui::FontId::monospace(11.0),
+            eframe::egui::FontId::monospace(crate::theme::text::SMALL),
             color,
         );
     }

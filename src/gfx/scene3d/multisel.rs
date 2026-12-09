@@ -1,5 +1,5 @@
 use super::{camera::Cam, model::*};
-use eframe::egui::{self, Color32, Modifiers, Pos2, Rect, Stroke};
+use eframe::egui::{self, Modifiers, Pos2, Rect, Stroke};
 use glam::Vec2;
 
 pub fn click_ids(cur: &[ObjId], hit: Option<ObjId>, m: Modifiers) -> Vec<ObjId> {
@@ -54,8 +54,8 @@ pub fn box_ids(scene: &BuildScene, cam: &Cam, size: Vec2, r: Rect, accept: &dyn 
 }
 pub fn draw_marquee(p: &egui::Painter, a: Pos2, b: Pos2) {
     let r = Rect::from_two_pos(a, b);
-    p.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(255, 140, 50, 30));
-    p.rect_stroke(r, 0.0, Stroke::new(1.0, Color32::from_rgb(255, 160, 70)), egui::StrokeKind::Inside);
+    p.rect_filled(r, 0.0, crate::theme::a(crate::theme::ACCENT, 30));
+    p.rect_stroke(r, 0.0, Stroke::new(1.0, crate::theme::WARNING), egui::StrokeKind::Inside);
 }
 pub fn merge(cur: &[ObjId], ids: Vec<ObjId>, additive: bool) -> Vec<ObjId> {
     let mut all = if additive { cur.to_vec() } else { vec![] };

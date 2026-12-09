@@ -491,21 +491,21 @@ impl BuildTab {
                 }
                 let plan = g.edit.clone().unwrap_or(plan);
                 let p = ui.painter();
-                p.rect_filled(r, 4.0, crate::theme::INK0);
+                p.rect_filled(r, 4.0, crate::theme::BACKGROUND);
                 for z in 0..plan.h {
                     for x in 0..plan.w {
                         if plan.f[z][x] {
                             p.rect_filled(
                                 egui::Rect::from_min_size(r.min + egui::vec2(x as f32 * k, z as f32 * k), egui::vec2(k + 0.4, k + 0.4)),
                                 0.0,
-                                crate::theme::BONE2,
+                                crate::theme::TEXT_SECONDARY,
                             );
                         }
                     }
                 }
                 for q in &plan.rooms {
                     let c = r.min + egui::vec2((q.0 as f32 + q.2 as f32 * 0.5) * k, (q.1 as f32 + q.3 as f32 * 0.5) * k);
-                    p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::EMBER_HI);
+                    p.circle_filled(c, (k * 0.45).max(2.0), crate::theme::ACCENT);
                 }
                 let n = plan.f.iter().flatten().filter(|b| **b).count();
                 ui.horizontal(|ui| {
@@ -533,7 +533,7 @@ impl BuildTab {
                         plan.rooms.len()
                     ))
                     .small()
-                    .color(crate::theme::BONE3),
+                    .color(crate::theme::TEXT_MUTED),
                 );
             });
         });

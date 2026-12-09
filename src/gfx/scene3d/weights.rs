@@ -770,9 +770,9 @@ impl BuildTab {
                     if ui
                         .add(egui::Button::selectable(current == Some(k), name).right_text(
                             egui::RichText::new(counts[k].to_string()).color(if current == Some(k) {
-                                crate::theme::BONE
+                                crate::theme::TEXT
                             } else {
-                                crate::theme::BONE3
+                                crate::theme::TEXT_MUTED
                             }),
                         ))
                         .on_hover_text("Paint this bone. The number is how many corners it moves. Alt+click a bone in the view picks it")

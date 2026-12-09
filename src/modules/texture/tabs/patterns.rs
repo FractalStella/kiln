@@ -1704,7 +1704,7 @@ impl PatternsTab {
         anim_export(ui, &mut self.anim_d, cx, &self.lab, src, &nm);
     }
     fn canvas(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
-        use egui::{Color32, Rect, pos2, vec2};
+        use egui::{Rect, pos2, vec2};
         let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         crate::wallpaper::exclude(rect);
@@ -1724,7 +1724,7 @@ impl PatternsTab {
         let origin = d.view.origin(rect, vec2(nf, nf));
         let ts = nf * z;
         let cs = 24.0;
-        let (c0, c1) = (Color32::from_rgb(46, 37, 34), Color32::from_rgb(56, 44, 41));
+        let (c0, c1) = (crate::theme::SURFACE_RAISED, crate::theme::SURFACE_SELECTED);
         let (gx0, gy0) = (((rect.min.x - origin.x) / cs).floor() as i32, ((rect.min.y - origin.y) / cs).floor() as i32);
         for j in gy0..=gy0 + (rect.height() / cs) as i32 + 1 {
             for i in gx0..=gx0 + (rect.width() / cs) as i32 + 1 {
@@ -1760,7 +1760,7 @@ impl PatternsTab {
                             (r.left_bottom(), (0.0, 1.0)),
                         ] {
                             let (su, sv) = tuv(t, u, v);
-                            mesh.vertices.push(egui::epaint::Vertex { pos: p, uv: pos2(su, sv), color: Color32::WHITE });
+                            mesh.vertices.push(egui::epaint::Vertex { pos: p, uv: pos2(su, sv), color: crate::theme::NO_TINT });
                         }
                         mesh.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
                     }
@@ -1770,7 +1770,7 @@ impl PatternsTab {
         }
         if d.grid {
             if z >= 6.0 {
-                let st = egui::Stroke::new(1.0, Color32::from_white_alpha(18));
+                let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 18));
                 let (x0, x1) = (((rect.min.x - origin.x) / z).floor() as i32, ((rect.max.x - origin.x) / z).ceil() as i32);
                 for x in x0..=x1 {
                     let sx = origin.x + x as f32 * z;
@@ -1783,7 +1783,7 @@ impl PatternsTab {
                 }
             }
             if ts >= 24.0 {
-                let st = egui::Stroke::new(1.0, Color32::from_white_alpha(40));
+                let st = egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 40));
                 for j in j0..=j1 {
                     for i in i0..=i1 {
                         painter.rect_stroke(tile(i, j), 0.0, st, egui::StrokeKind::Inside);
@@ -1792,7 +1792,7 @@ impl PatternsTab {
             }
         }
         let home = tile(0, 0);
-        let g = egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 210, 63, 150));
+        let g = egui::Stroke::new(1.0, crate::theme::a(crate::theme::WARNING, 150));
         let s = SYMS[d.sym].0;
         let (mx, my) = (home.center().x, home.center().y);
         if ["mx", "pmm", "p4m"].contains(&s) {
@@ -1807,17 +1807,17 @@ impl PatternsTab {
         if s.starts_with("kal") || s.starts_with("p4") {
             painter.circle_stroke(home.center(), 3.0, g);
         }
-        painter.rect_stroke(home, 0.0, egui::Stroke::new(1.5, ui::ACCENT.gamma_multiply(0.8)), egui::StrokeKind::Outside);
+        painter.rect_stroke(home, 0.0, egui::Stroke::new(1.5, crate::theme::ACCENT.gamma_multiply(0.8)), egui::StrokeKind::Outside);
         if d.show_out {
             let k = d.bake_k();
             let out = Rect::from_min_size(origin, vec2((k * n) as f32 * z, (k * n) as f32 * z));
-            let c = Color32::from_rgb(99, 210, 255);
+            let c = crate::theme::GROUP_6;
             painter.rect_stroke(out, 0.0, egui::Stroke::new(1.5, c), egui::StrokeKind::Outside);
             painter.text(
                 out.left_top() + vec2(0.0, -4.0),
                 egui::Align2::LEFT_BOTTOM,
                 format!("output {0} x {0} px  ({1} x {1} tiles)", k * n, k),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 c,
             );
         }
@@ -1838,8 +1838,8 @@ impl PatternsTab {
                     sp.1 += dy * k;
                 }
                 let (a, b) = (pos2(origin.x + sp.0 * z, origin.y + sp.1 * z), pos2(origin.x + f.0 * z, origin.y + f.1 * z));
-                painter.line_segment([a, b], egui::Stroke::new(1.0, Color32::from_white_alpha(120)));
-                painter.circle_filled(a, 3.0, ui::ACCENT);
+                painter.line_segment([a, b], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 120)));
+                painter.circle_filled(a, 3.0, crate::theme::ACCENT);
                 Some((sp.0.floor() as i32, sp.1.floor() as i32))
             } else {
                 hover
@@ -1872,9 +1872,9 @@ impl PatternsTab {
                     vec2(r as f32 * z, r as f32 * z),
                 );
                 if (d.round && r > 2) || d.tool == Tool::Spray {
-                    painter.circle_stroke(br.center(), br.width() / 2.0, egui::Stroke::new(1.0, Color32::WHITE));
+                    painter.circle_stroke(br.center(), br.width() / 2.0, egui::Stroke::new(1.0, crate::theme::TEXT));
                 } else {
-                    painter.rect_stroke(br, 0.0, egui::Stroke::new(1.0, Color32::WHITE), egui::StrokeKind::Inside);
+                    painter.rect_stroke(br, 0.0, egui::Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                 }
             }
         }
@@ -2208,7 +2208,7 @@ impl PatternsTab {
             view_bar(
                 ui,
                 |ui| {
-                    ui.label(egui::RichText::new("Repeat").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Repeat").color(theme::TEXT_MUTED));
                     egui::ComboBox::from_id_salt("pg_tiles").width(56.0).selected_text(format!("{0}×{0}", self.g.tiles)).show_ui(
                         ui,
                         |ui| {
@@ -2227,7 +2227,7 @@ impl PatternsTab {
                         })
                         .response
                         .on_hover_text("How the tiles sit next to each other in the preview");
-                    ui.label(egui::RichText::new("Turn").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Turn").color(theme::TEXT_MUTED));
                     ui.add(theme::drag_value(&mut self.g.rot).range(0.0..=359.0).max_decimals(0).suffix("°"))
                         .on_hover_text("Turn the preview");
                     toggle(ui, &mut self.cube_on, "3D cube", "Show it on a cube (drag to turn)");
@@ -2711,7 +2711,7 @@ fn swatch_strip(ui: &mut egui::Ui, cols: &[[u8; 3]], w: f32) -> egui::Response {
         );
     }
     if resp.hovered() {
-        ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, egui::Color32::WHITE), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Outside);
     }
     resp
 }

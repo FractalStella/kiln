@@ -98,7 +98,7 @@ fn drag(ui: &mut egui::Ui, label: &str, v: &mut f32, speed: f32, range: std::ops
 pub fn env_ui(ui: &mut egui::Ui, scene: &mut BuildScene, shared: &mut Shared) -> bool {
     let mut ch = false;
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Preset").color(crate::theme::BONE3));
+        ui.label(RichText::new("Preset").color(crate::theme::TEXT_MUTED));
         egui::ComboBox::from_id_salt("world_preset")
             .selected_text("Choose a look…")
             .width(160.0)

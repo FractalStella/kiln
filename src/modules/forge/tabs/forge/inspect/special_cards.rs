@@ -67,7 +67,10 @@ impl Engine {
                 return;
             }
             theme::row(ui, |ui| {
-                ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new("Colour").color(theme::BONE2).size(12.0)));
+                ui.add_sized(
+                    [84.0, theme::ROW_H],
+                    egui::Label::new(RichText::new("Colour").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
+                );
                 let mut colour: Color32 =
                     to_color32(self.material_value("albedo_color").and_then(|text| parse_color(&text)).unwrap_or([1.0, 1.0, 1.0, 1.0]));
                 if ui.color_edit_button_srgba(&mut colour).changed() {
@@ -78,7 +81,10 @@ impl Engine {
                 let mut value: f32 = self.material_value(name).and_then(|text| text.parse().ok()).unwrap_or(0.0);
                 let top: f32 = if name == "emission_energy_multiplier" { 8.0 } else { 1.0 };
                 theme::row(ui, |ui| {
-                    ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
+                    ui.add_sized(
+                        [84.0, theme::ROW_H],
+                        egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
+                    );
                     if ui.add(egui::Slider::new(&mut value, 0.0..=top).show_value(true)).changed() {
                         self.set_material(acts, name, format!("{value:.3}"));
                         if name == "emission_energy_multiplier" {
@@ -87,7 +93,7 @@ impl Engine {
                     }
                 });
             }
-            ui.label(RichText::new("Pictures").color(theme::BONE3).size(11.0));
+            ui.label(RichText::new("Pictures").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             let pictures: Vec<String> = self
                 .project()
                 .map(|p| {
@@ -111,7 +117,10 @@ impl Engine {
             ] {
                 let current: String = self.material_value(name).filter(|v| v.starts_with("res://")).unwrap_or_default();
                 theme::row(ui, |ui| {
-                    ui.add_sized([96.0, theme::ROW_H], egui::Label::new(RichText::new(label).color(theme::BONE2).size(12.0)));
+                    ui.add_sized(
+                        [96.0, theme::ROW_H],
+                        egui::Label::new(RichText::new(label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)),
+                    );
                     let shown = if current.is_empty() { "none".to_string() } else { current.rsplit('/').next().unwrap_or("").to_string() };
                     ui.menu_button(shown, |ui| {
                         if crate::theme::btn(ui, "None").clicked() {
@@ -130,7 +139,7 @@ impl Engine {
                             }
                         });
                     });
-                    let drop = ui.label(RichText::new("drop here").size(11.0).color(theme::BONE3));
+                    let drop = ui.label(RichText::new("drop here").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                     if let Some(path) = drop.dnd_release_payload::<String>() {
                         if path.starts_with("res://") {
                             self.set_material(acts, name, (*path).clone());
@@ -179,8 +188,8 @@ impl Engine {
                     for (preset, tip) in row {
                         let (rect, response) = ui.allocate_exact_size(vec2(26.0, 20.0), egui::Sense::click());
                         let painter: egui::Painter = ui.painter().clone();
-                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::INK3 } else { theme::INK1 });
-                        painter.circle_filled(rect.center(), 3.0, theme::EMBER_HI);
+                        painter.rect_filled(rect, 4.0, if response.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE_SUNKEN });
+                        painter.circle_filled(rect.center(), 3.0, theme::ACCENT);
                         if response.on_hover_text(tip).clicked() {
                             acts.push(Act::Call("anchors", json!([self.sel.clone(), preset]), Rk::Mut));
                         }
@@ -190,10 +199,10 @@ impl Engine {
             ui.horizontal_wrapped(|ui| {
                 for (preset, label, tip) in ANCHOR_WIDE {
                     let colour: Color32 = match preset {
-                        9 | 11 => Color32::from_rgb(100, 205, 200),
-                        10 | 12 => Color32::from_rgb(232, 120, 170),
-                        13 | 14 => Color32::from_rgb(175, 135, 240),
-                        _ => Color32::from_rgb(110, 205, 130),
+                        9 | 11 => crate::theme::INFO,
+                        10 | 12 => crate::theme::GROUP_1,
+                        13 | 14 => crate::theme::GROUP_7,
+                        _ => crate::theme::GROUP_4,
                     };
                     let _ = label;
                     if theme::stretch_button(ui, preset, colour, tip).clicked() {
@@ -223,7 +232,12 @@ impl Engine {
                     theme::row(ui, |ui| {
                         ui.add_sized(
                             [84.0, theme::ROW_H],
-                            egui::Label::new(RichText::new(bone["n"].as_str().unwrap_or("bone")).color(theme::BONE2).size(12.0)).truncate(),
+                            egui::Label::new(
+                                RichText::new(bone["n"].as_str().unwrap_or("bone"))
+                                    .color(theme::TEXT_SECONDARY)
+                                    .size(crate::theme::text::BODY),
+                            )
+                            .truncate(),
                         );
                         let mut changed: bool = false;
                         for angle in angles.iter_mut() {
@@ -236,7 +250,10 @@ impl Engine {
                     if let Some(at) = bone["t"].as_array().filter(|t| t.len() == 3) {
                         let mut place: [f32; 3] = [0, 1, 2].map(|i| at[i].as_f64().unwrap_or(0.0) as f32);
                         theme::row(ui, |ui| {
-                            ui.add_sized([84.0, theme::ROW_H], egui::Label::new(RichText::new("  place").color(theme::BONE3).size(11.0)));
+                            ui.add_sized(
+                                [84.0, theme::ROW_H],
+                                egui::Label::new(RichText::new("  place").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL)),
+                            );
                             let mut moved = false;
                             for v in place.iter_mut() {
                                 moved |= ui.add(egui::DragValue::new(v).speed(0.005).max_decimals(3)).changed();

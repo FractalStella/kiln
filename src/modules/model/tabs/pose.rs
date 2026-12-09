@@ -371,7 +371,7 @@ impl Tab for Pose {
                     for (i, (s, l)) in SIZES.iter().zip(["wide", "wide", "wide", "portrait", "phone"]).enumerate() {
                         ui.selectable_value(&mut size, i as u8, format!("{} x {}   ({l})", s.0, s.1));
                     }
-                    ui.label(egui::RichText::new("The frame in the view follows the size").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("The frame in the view follows the size").small().color(theme::TEXT_MUTED));
                     ui.add_space(4.0);
                     ui.add_enabled(guides_on, egui::Checkbox::new(&mut guides_file, "Also save the perspective guides"))
                         .on_disabled_hover_text("Turn Guides on first")
@@ -396,7 +396,7 @@ impl Tab for Pose {
                         ui.close();
                     }
                     ui.separator();
-                    ui.label(egui::RichText::new("Fly speed (hold the right button, WASD)").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("Fly speed (hold the right button, WASD)").small().color(theme::TEXT_MUTED));
                     ui.add(theme::slider(&mut speed, 0.3..=12.0).show_value(false));
                 });
             },
@@ -434,618 +434,633 @@ impl Tab for Pose {
                 })
             },
         );
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(12))).show(ui, |ui| {
-            let area = ui.max_rect();
-            let area = Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - 18.0));
-            let (sw, sh) = SIZES[self.doc.size as usize % SIZES.len()];
-            let aspect = sw as f32 / sh as f32;
-            let vw = area.width().min(area.height() * aspect);
-            let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
-            let busy = self.drag.is_some() || self.flying || ctx.input(|i| i.pointer.any_down());
-            let ppp = ctx.pixels_per_point();
-            let pw = (((vw * ppp) as usize) / if busy { 2 } else { 1 }).clamp(64, 1400);
-            let ph = ((pw as f32 / aspect) as usize).max(16);
-            let key = (self.rev, pw, self.sel, self.joint);
-            if self.tex.as_ref().is_none_or(|t| t.1 != key) {
-                let sel_id = match (self.sel, self.joint) {
-                    (Some(p), Some(j)) => ((p as u32 + 1) << 5) | (j as u32 + 1),
-                    _ => 0,
-                };
-                let (px, ids) = render(self.sc(), &self.meshes, pw, ph, self.sel, sel_id);
-                self.ids = ids;
-                let img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &px);
-                match &mut self.tex {
-                    Some(t) => {
-                        t.0.set(img, egui::TextureOptions::LINEAR);
-                        t.1 = key;
-                    }
-                    None => self.tex = Some((ctx.load_texture("pose_view", img, egui::TextureOptions::LINEAR), key)),
-                }
-            }
-            crate::wallpaper::exclude(rect);
-            if let Some(t) = &self.tex {
-                ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-            }
-            let cam = cam_of(&self.sc().view);
-            let painter = ui.painter_at(rect);
-            if self.sc().guides {
-                for (a, b, c) in rooms::guides_cam(&cam, rect.width(), rect.height()) {
-                    painter.line_segment(
-                        [rect.min + vec2(a[0], a[1]), rect.min + vec2(b[0], b[1])],
-                        egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])),
-                    );
-                }
-            }
-            let to_screen = |p: Vec3| -> Option<egui::Pos2> {
-                let v = cam.view(p);
-                (v.z > 0.05).then(|| {
-                    pos2(
-                        rect.left() + (v.x / v.z * cam.f / aspect * 0.5 + 0.5) * rect.width(),
-                        rect.top() + (0.5 - v.y / v.z * cam.f * 0.5) * rect.height(),
-                    )
-                })
-            };
-            let mut dots: Vec<(usize, egui::Pos2)> = vec![];
-            if let Some(p) = self.sel.and_then(|k| self.sc().props.get(k)).filter(|p| is_mann(p)) {
-                let w = fk(p);
-                for j in 0..17 {
-                    let at = if j == 4 { w[4].transform_point3(Vec3::new(0.0, 0.1, 0.0)) } else { joint_pos(&w, j) };
-                    if let Some(q) = to_screen(at) {
-                        dots.push((j, q));
-                    }
-                }
-                for (j, q) in &dots {
-                    let on = self.joint == Some(*j);
-                    painter.circle(
-                        *q,
-                        if on {
-                            6.0
-                        } else if ENDS.contains(j) {
-                            5.0
-                        } else {
-                            4.0
-                        },
-                        if on {
-                            theme::EMBER_HI
-                        } else if ENDS.contains(j) {
-                            Color32::from_rgb(120, 190, 230)
-                        } else {
-                            theme::BONE
-                        },
-                        egui::Stroke::new(1.5, theme::INK0),
-                    );
-                }
-            }
-            let gframe = |s: &Pose| -> Option<(usize, Option<usize>, Vec3, [Vec3; 3])> {
-                let si = s.sel?;
-                let p = s.sc().props.get(si)?;
-                if s.gizmo == 2 {
-                    return None;
-                }
-                if s.gizmo == 1 && is_mann(p) {
-                    if let Some(j) = s.joint.filter(|j| *j > 0) {
-                        let w = fk(p);
-                        let r = w[j].to_scale_rotation_translation().1;
-                        return Some((si, Some(j), joint_pos(&w, j), [r * Vec3::X, r * Vec3::Y, r * Vec3::Z]));
-                    }
-                }
-                Some((si, None, Vec3::from(p.pos) + Vec3::Y * 0.02, [Vec3::X, Vec3::Y, Vec3::Z]))
-            };
-            let gf = gframe(self);
-            let hover_q = ctx.input(|i| i.pointer.hover_pos());
-            let mut handles: Vec<(Vec3, Vec<egui::Pos2>)> = vec![];
-            if let Some((_, _, o, axes)) = gf {
-                let len = (o - cam.eye).length() * 0.16;
-                for a in axes {
-                    let pts: Vec<egui::Pos2> = if self.gizmo == 0 {
-                        [o, o + a * len].iter().filter_map(|q| to_screen(*q)).collect()
-                    } else {
-                        let u = nz(a.cross(if a.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }), Vec3::X);
-                        let v = a.cross(u);
-                        (0..=48)
-                            .filter_map(|k| {
-                                let t = k as f32 / 48.0 * std::f32::consts::TAU;
-                                to_screen(o + (u * t.cos() + v * t.sin()) * len * 0.85)
-                            })
-                            .collect()
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(12))).show(
+            ui,
+            |ui| {
+                let area = ui.max_rect();
+                let area = Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - 18.0));
+                let (sw, sh) = SIZES[self.doc.size as usize % SIZES.len()];
+                let aspect = sw as f32 / sh as f32;
+                let vw = area.width().min(area.height() * aspect);
+                let rect = Rect::from_center_size(area.center(), vec2(vw, vw / aspect));
+                let busy = self.drag.is_some() || self.flying || ctx.input(|i| i.pointer.any_down());
+                let ppp = ctx.pixels_per_point();
+                let pw = (((vw * ppp) as usize) / if busy { 2 } else { 1 }).clamp(64, 1400);
+                let ph = ((pw as f32 / aspect) as usize).max(16);
+                let key = (self.rev, pw, self.sel, self.joint);
+                if self.tex.as_ref().is_none_or(|t| t.1 != key) {
+                    let sel_id = match (self.sel, self.joint) {
+                        (Some(p), Some(j)) => ((p as u32 + 1) << 5) | (j as u32 + 1),
+                        _ => 0,
                     };
-                    if pts.len() >= 2 {
-                        handles.push((a, pts));
+                    let (px, ids) = render(self.sc(), &self.meshes, pw, ph, self.sel, sel_id);
+                    self.ids = ids;
+                    let img = egui::ColorImage::from_rgba_unmultiplied([pw, ph], &px);
+                    match &mut self.tex {
+                        Some(t) => {
+                            t.0.set(img, egui::TextureOptions::LINEAR);
+                            t.1 = key;
+                        }
+                        None => self.tex = Some((ctx.load_texture("pose_view", img, egui::TextureOptions::LINEAR), key)),
                     }
                 }
-            }
-            let mut pads: Vec<(Pad, Vec<egui::Pos2>)> = vec![];
-            if let Some((_, _, o, axes)) = gf {
-                let len = (o - cam.eye).length() * 0.16;
-                match self.gizmo {
-                    0 => {
-                        for k in 0..3 {
-                            let (a, b) = (axes[(k + 1) % 3], axes[(k + 2) % 3]);
-                            let q: Vec<egui::Pos2> = [(0.28, 0.28), (0.52, 0.28), (0.52, 0.52), (0.28, 0.52)]
-                                .iter()
-                                .filter_map(|(u, v)| to_screen(o + (a * *u + b * *v) * len))
-                                .collect();
-                            if q.len() == 4 {
-                                pads.push((Pad::Plane(k), q));
+                crate::wallpaper::exclude(rect);
+                if let Some(t) = &self.tex {
+                    ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+                }
+                let cam = cam_of(&self.sc().view);
+                let painter = ui.painter_at(rect);
+                if self.sc().guides {
+                    for (a, b, c) in rooms::guides_cam(&cam, rect.width(), rect.height()) {
+                        painter.line_segment(
+                            [rect.min + vec2(a[0], a[1]), rect.min + vec2(b[0], b[1])],
+                            egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3])),
+                        );
+                    }
+                }
+                let to_screen = |p: Vec3| -> Option<egui::Pos2> {
+                    let v = cam.view(p);
+                    (v.z > 0.05).then(|| {
+                        pos2(
+                            rect.left() + (v.x / v.z * cam.f / aspect * 0.5 + 0.5) * rect.width(),
+                            rect.top() + (0.5 - v.y / v.z * cam.f * 0.5) * rect.height(),
+                        )
+                    })
+                };
+                let mut dots: Vec<(usize, egui::Pos2)> = vec![];
+                if let Some(p) = self.sel.and_then(|k| self.sc().props.get(k)).filter(|p| is_mann(p)) {
+                    let w = fk(p);
+                    for j in 0..17 {
+                        let at = if j == 4 { w[4].transform_point3(Vec3::new(0.0, 0.1, 0.0)) } else { joint_pos(&w, j) };
+                        if let Some(q) = to_screen(at) {
+                            dots.push((j, q));
+                        }
+                    }
+                    for (j, q) in &dots {
+                        let on = self.joint == Some(*j);
+                        painter.circle(
+                            *q,
+                            if on {
+                                6.0
+                            } else if ENDS.contains(j) {
+                                5.0
+                            } else {
+                                4.0
+                            },
+                            if on {
+                                theme::ACCENT
+                            } else if ENDS.contains(j) {
+                                crate::theme::GROUP_6
+                            } else {
+                                theme::TEXT
+                            },
+                            egui::Stroke::new(1.5, theme::BACKGROUND),
+                        );
+                    }
+                }
+                let gframe = |s: &Pose| -> Option<(usize, Option<usize>, Vec3, [Vec3; 3])> {
+                    let si = s.sel?;
+                    let p = s.sc().props.get(si)?;
+                    if s.gizmo == 2 {
+                        return None;
+                    }
+                    if s.gizmo == 1 && is_mann(p) {
+                        if let Some(j) = s.joint.filter(|j| *j > 0) {
+                            let w = fk(p);
+                            let r = w[j].to_scale_rotation_translation().1;
+                            return Some((si, Some(j), joint_pos(&w, j), [r * Vec3::X, r * Vec3::Y, r * Vec3::Z]));
+                        }
+                    }
+                    Some((si, None, Vec3::from(p.pos) + Vec3::Y * 0.02, [Vec3::X, Vec3::Y, Vec3::Z]))
+                };
+                let gf = gframe(self);
+                let hover_q = ctx.input(|i| i.pointer.hover_pos());
+                let mut handles: Vec<(Vec3, Vec<egui::Pos2>)> = vec![];
+                if let Some((_, _, o, axes)) = gf {
+                    let len = (o - cam.eye).length() * 0.16;
+                    for a in axes {
+                        let pts: Vec<egui::Pos2> = if self.gizmo == 0 {
+                            [o, o + a * len].iter().filter_map(|q| to_screen(*q)).collect()
+                        } else {
+                            let u = nz(a.cross(if a.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }), Vec3::X);
+                            let v = a.cross(u);
+                            (0..=48)
+                                .filter_map(|k| {
+                                    let t = k as f32 / 48.0 * std::f32::consts::TAU;
+                                    to_screen(o + (u * t.cos() + v * t.sin()) * len * 0.85)
+                                })
+                                .collect()
+                        };
+                        if pts.len() >= 2 {
+                            handles.push((a, pts));
+                        }
+                    }
+                }
+                let mut pads: Vec<(Pad, Vec<egui::Pos2>)> = vec![];
+                if let Some((_, _, o, axes)) = gf {
+                    let len = (o - cam.eye).length() * 0.16;
+                    match self.gizmo {
+                        0 => {
+                            for k in 0..3 {
+                                let (a, b) = (axes[(k + 1) % 3], axes[(k + 2) % 3]);
+                                let q: Vec<egui::Pos2> = [(0.28, 0.28), (0.52, 0.28), (0.52, 0.52), (0.28, 0.52)]
+                                    .iter()
+                                    .filter_map(|(u, v)| to_screen(o + (a * *u + b * *v) * len))
+                                    .collect();
+                                if q.len() == 4 {
+                                    pads.push((Pad::Plane(k), q));
+                                }
+                            }
+                            if let Some(c) = to_screen(o) {
+                                pads.push((Pad::Free, vec![c]));
                             }
                         }
-                        if let Some(c) = to_screen(o) {
-                            pads.push((Pad::Free, vec![c]));
+                        1 => {
+                            let face = (cam.eye - o).normalize_or_zero();
+                            let u = nz(face.cross(if face.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }), Vec3::X);
+                            let v = face.cross(u);
+                            let q: Vec<egui::Pos2> = (0..=64)
+                                .filter_map(|k| {
+                                    let t = k as f32 / 64.0 * std::f32::consts::TAU;
+                                    to_screen(o + (u * t.cos() + v * t.sin()) * len * 1.08)
+                                })
+                                .collect();
+                            if q.len() > 2 {
+                                pads.push((Pad::View, q));
+                            }
                         }
-                    }
-                    1 => {
-                        let face = (cam.eye - o).normalize_or_zero();
-                        let u = nz(face.cross(if face.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }), Vec3::X);
-                        let v = face.cross(u);
-                        let q: Vec<egui::Pos2> = (0..=64)
-                            .filter_map(|k| {
-                                let t = k as f32 / 64.0 * std::f32::consts::TAU;
-                                to_screen(o + (u * t.cos() + v * t.sin()) * len * 1.08)
-                            })
-                            .collect();
-                        if q.len() > 2 {
-                            pads.push((Pad::View, q));
-                        }
-                    }
-                    _ => {
-                        if let Some(c) = to_screen(o) {
-                            pads.push((Pad::Uniform, vec![c]));
+                        _ => {
+                            if let Some(c) = to_screen(o) {
+                                pads.push((Pad::Uniform, vec![c]));
+                            }
                         }
                     }
                 }
-            }
-            let near = |q: egui::Pos2, pts: &[egui::Pos2]| {
-                pts.windows(2)
-                    .map(|w| {
-                        let (a, b) = (w[0], w[1]);
-                        let ab = b - a;
-                        let t = ((q - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
-                        (a + ab * t - q).length()
+                let near = |q: egui::Pos2, pts: &[egui::Pos2]| {
+                    pts.windows(2)
+                        .map(|w| {
+                            let (a, b) = (w[0], w[1]);
+                            let ab = b - a;
+                            let t = ((q - a).dot(ab) / ab.length_sq().max(1e-6)).clamp(0.0, 1.0);
+                            (a + ab * t - q).length()
+                        })
+                        .fold(f32::MAX, f32::min)
+                };
+                let ghit = |q: egui::Pos2| {
+                    handles
+                        .iter()
+                        .enumerate()
+                        .map(|(k, h)| (k, near(q, &h.1)))
+                        .filter(|x| x.1 < 8.0)
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .map(|x| x.0)
+                };
+                let pad_hit = |q: egui::Pos2| -> Option<usize> {
+                    pads.iter().position(|(k, pts)| match k {
+                        Pad::Plane(_) => inside_quad(q, pts),
+                        Pad::Free | Pad::Uniform => pts[0].distance(q) < 9.0,
+                        Pad::View => near(q, pts) < 6.0,
                     })
-                    .fold(f32::MAX, f32::min)
-            };
-            let ghit = |q: egui::Pos2| {
-                handles
-                    .iter()
-                    .enumerate()
-                    .map(|(k, h)| (k, near(q, &h.1)))
-                    .filter(|x| x.1 < 8.0)
-                    .min_by(|a, b| a.1.total_cmp(&b.1))
-                    .map(|x| x.0)
-            };
-            let pad_hit = |q: egui::Pos2| -> Option<usize> {
-                pads.iter().position(|(k, pts)| match k {
-                    Pad::Plane(_) => inside_quad(q, pts),
-                    Pad::Free | Pad::Uniform => pts[0].distance(q) < 9.0,
-                    Pad::View => near(q, pts) < 6.0,
-                })
-            };
-            let hot_pad = hover_q.and_then(pad_hit);
-            let hot = hover_q.filter(|_| hot_pad.is_none()).and_then(ghit);
-            let active = match self.drag {
-                Some(Drag::GMove(_, a)) | Some(Drag::GTurn(_, _, a, _)) => Some(a),
-                _ => None,
-            };
-            let axis_colour = [Color32::from_rgb(235, 80, 70), Color32::from_rgb(90, 200, 120), Color32::from_rgb(80, 140, 240)];
-            for (n, (kind, pts)) in pads.iter().enumerate() {
-                let on = hot_pad == Some(n);
-                match kind {
-                    Pad::Plane(k) => {
-                        let c = if on { theme::EMBER_HI } else { axis_colour[*k] };
-                        painter.add(egui::Shape::convex_polygon(
-                            pts.clone(),
-                            c.gamma_multiply(if on { 0.8 } else { 0.35 }),
-                            egui::Stroke::new(1.5, c),
-                        ));
-                    }
-                    Pad::Free => {
-                        painter.circle(
-                            pts[0],
-                            if on { 8.0 } else { 6.5 },
-                            if on { theme::EMBER_HI } else { theme::BONE },
-                            egui::Stroke::new(1.5, theme::INK0),
-                        );
-                    }
-                    Pad::View => {
-                        painter.add(egui::Shape::line(
-                            pts.clone(),
-                            egui::Stroke::new(
-                                if on { 3.0 } else { 1.5 },
-                                if on { theme::EMBER_HI } else { Color32::from_white_alpha(150) },
-                            ),
-                        ));
-                    }
-                    Pad::Uniform => {
-                        let r = Rect::from_center_size(pts[0], egui::Vec2::splat(if on { 14.0 } else { 11.0 }));
-                        painter.rect(
-                            r,
-                            2.0,
-                            if on { theme::EMBER_HI } else { theme::BONE },
-                            egui::Stroke::new(1.5, theme::INK0),
-                            egui::StrokeKind::Outside,
-                        );
-                    }
-                }
-            }
-            for (k, (a, pts)) in handles.iter().enumerate() {
-                let base = [Color32::from_rgb(235, 80, 70), Color32::from_rgb(90, 200, 120), Color32::from_rgb(80, 140, 240)][k.min(2)];
-                let on = hot == Some(k) || active == Some(*a);
-                let c = if on { theme::EMBER_HI } else { base };
-                let st = egui::Stroke::new(if on { 3.5 } else { 2.5 }, c);
-                painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(st.width + 2.0, Color32::from_black_alpha(110))));
-                painter.add(egui::Shape::line(pts.clone(), st));
-                if self.gizmo == 0 {
-                    if let Some(tipq) = pts.last() {
-                        painter.circle(*tipq, if on { 7.0 } else { 5.5 }, c, egui::Stroke::new(1.5, theme::INK0));
-                    }
-                }
-                if self.gizmo == 3 {
-                    if let Some(tipq) = pts.last() {
-                        painter.rect(
-                            Rect::from_center_size(*tipq, egui::Vec2::splat(if on { 13.0 } else { 10.0 })),
-                            1.0,
-                            c,
-                            egui::Stroke::new(1.5, theme::INK0),
-                            egui::StrokeKind::Outside,
-                        );
-                    }
-                }
-            }
-            let resp = ui.interact(rect, ui.scope_id().with("pose_view"), egui::Sense::click_and_drag());
-            if let Some(q) = hover_q {
-                let readout = match self.drag {
-                    Some(Drag::GMove(pi, _) | Drag::GPlane(pi, _)) => self.sc().props.get(pi).map(|p| {
-                        let m = [0, 1, 2].map(|k| p.pos[k] - self.grabbed.pos[k]);
-                        format!("moved x {:.2}  y {:.2}  z {:.2} m", m[0], m[1], m[2])
-                    }),
-                    Some(Drag::GTurn(..)) => Some(format!("turned {:.0}°", self.grabbed.applied.to_degrees())),
-                    Some(Drag::GScale(pi, _)) => self.sc().props.get(pi).map(|p| {
-                        if is_mann(p) {
-                            format!("height {:.2} m", p.height)
-                        } else {
-                            format!("size {:.2} × {:.2} × {:.2}", p.size[0], p.size[1], p.size[2])
-                        }
-                    }),
+                };
+                let hot_pad = hover_q.and_then(pad_hit);
+                let hot = hover_q.filter(|_| hot_pad.is_none()).and_then(ghit);
+                let active = match self.drag {
+                    Some(Drag::GMove(_, a)) | Some(Drag::GTurn(_, _, a, _)) => Some(a),
                     _ => None,
                 };
-                if let Some(text) = readout {
-                    let g = painter.layout_no_wrap(format!("{text}   (Ctrl snaps)"), egui::FontId::proportional(12.0), theme::BONE);
-                    let at = pos2((q.x + 16.0).min(rect.right() - g.size().x - 8.0), (q.y + 18.0).min(rect.bottom() - g.size().y - 8.0));
-                    painter.rect_filled(Rect::from_min_size(at, g.size()).expand(5.0), 4.0, Color32::from_black_alpha(190));
-                    painter.galley(at, g, theme::BONE);
-                }
-            }
-            let (sel0, ids) = (self.sel, std::mem::take(&mut self.ids));
-            let pick = |q: egui::Pos2| -> Option<(usize, Option<usize>)> {
-                if let Some((j, _)) =
-                    dots.iter().filter(|(_, d)| d.distance(q) < 9.0).min_by(|a, b| a.1.distance(q).total_cmp(&b.1.distance(q)))
-                {
-                    return sel0.map(|s| (s, Some(*j)));
-                }
-                let (u, v) = ((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height());
-                if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
-                    return None;
-                }
-                let id = *ids.get((v * ph as f32) as usize * pw + (u * pw as f32) as usize)?;
-                if id == 0 {
-                    return None;
-                }
-                Some(((id >> 5) as usize - 1, (id & 31).checked_sub(1).map(|j| j as usize)))
-            };
-            let ray_y = |q: egui::Pos2, y: f32| -> Option<Vec3> {
-                let d = cam.ray((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height(), aspect);
-                ((d.y.abs() > 1e-3) && ((y - cam.eye.y) / d.y) > 0.0).then(|| cam.eye + d * ((y - cam.eye.y) / d.y))
-            };
-            let per_pt = |p: Vec3| cam.view(p).z.max(0.05) / (cam.f * rect.height() * 0.5);
-            let (mods, dt) = ctx.input(|i| (i.modifiers, i.stable_dt.min(0.1)));
-            if resp.hovered() && ctx.input(|i| i.pointer.button_pressed(PointerButton::Secondary)) {
-                self.flying = true;
-            }
-            if self.flying {
-                if !ctx.input(|i| i.pointer.secondary_down()) {
-                    self.flying = false;
-                } else {
-                    let (d, keys, sc) = ctx.input(|i| {
-                        use egui::Key;
-                        (
-                            i.pointer.delta(),
-                            [Key::W, Key::S, Key::A, Key::D, Key::Q, Key::E].map(|k| i.key_down(k)),
-                            i.smooth_scroll_delta.y,
-                        )
-                    });
-                    if sc != 0.0 {
-                        self.speed = (self.speed * (1.0 + sc * 0.003)).clamp(0.3, 12.0);
+                let axis_colour = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z];
+                for (n, (kind, pts)) in pads.iter().enumerate() {
+                    let on = hot_pad == Some(n);
+                    match kind {
+                        Pad::Plane(k) => {
+                            let c = if on { theme::ACCENT } else { axis_colour[*k] };
+                            painter.add(egui::Shape::convex_polygon(
+                                pts.clone(),
+                                c.gamma_multiply(if on { 0.8 } else { 0.35 }),
+                                egui::Stroke::new(1.5, c),
+                            ));
+                        }
+                        Pad::Free => {
+                            painter.circle(
+                                pts[0],
+                                if on { 8.0 } else { 6.5 },
+                                if on { theme::ACCENT } else { theme::TEXT },
+                                egui::Stroke::new(1.5, theme::BACKGROUND),
+                            );
+                        }
+                        Pad::View => {
+                            painter.add(egui::Shape::line(
+                                pts.clone(),
+                                egui::Stroke::new(
+                                    if on { 3.0 } else { 1.5 },
+                                    if on { theme::ACCENT } else { crate::theme::a(crate::theme::TEXT, 150) },
+                                ),
+                            ));
+                        }
+                        Pad::Uniform => {
+                            let r = Rect::from_center_size(pts[0], egui::Vec2::splat(if on { 14.0 } else { 11.0 }));
+                            painter.rect(
+                                r,
+                                2.0,
+                                if on { theme::ACCENT } else { theme::TEXT },
+                                egui::Stroke::new(1.5, theme::BACKGROUND),
+                                egui::StrokeKind::Outside,
+                            );
+                        }
                     }
-                    let sp = self.speed * if mods.shift { 3.0 } else { 1.0 } * dt;
-                    let flat = Vec3::new(cam.fwd.x, 0.0, cam.fwd.z).normalize_or_zero();
-                    let mv = (cam.fwd * (keys[0] as i32 - keys[1] as i32) as f32
-                        + cam.right * (keys[3] as i32 - keys[2] as i32) as f32
-                        + Vec3::Y * (keys[5] as i32 - keys[4] as i32) as f32)
-                        * sp;
-                    let _ = flat;
-                    let v = &mut self.sc_mut().view;
-                    v.yaw += d.x * 0.25;
-                    v.pitch = (v.pitch - d.y * 0.25).clamp(-89.0, 89.0);
-                    v.pos = (Vec3::from(v.pos) + mv).into();
-                    ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-                    ctx.request_repaint();
                 }
-            }
-            if let Some(q) = resp.interact_pointer_pos().or(resp.hover_pos()) {
-                if resp.drag_started_by(PointerButton::Primary) {
-                    let q0 = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
-                    let pad = pad_hit(q0).and_then(|n| Some((pads.get(n)?.0, gf?)));
-                    let gh = ghit(q0).filter(|_| pad.is_none()).and_then(|k| Some((k, handles.get(k)?.0, gf?)));
-                    if let Some((si, _, o, _)) = gf
-                        && let Some(p) = self.sc().props.get(si)
+                for (k, (a, pts)) in handles.iter().enumerate() {
+                    let base = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z][k.min(2)];
+                    let on = hot == Some(k) || active == Some(*a);
+                    let c = if on { theme::ACCENT } else { base };
+                    let st = egui::Stroke::new(if on { 3.5 } else { 2.5 }, c);
+                    painter.add(egui::Shape::line(
+                        pts.clone(),
+                        egui::Stroke::new(st.width + 2.0, crate::theme::a(crate::theme::BACKGROUND, 110)),
+                    ));
+                    painter.add(egui::Shape::line(pts.clone(), st));
+                    if self.gizmo == 0 {
+                        if let Some(tipq) = pts.last() {
+                            painter.circle(*tipq, if on { 7.0 } else { 5.5 }, c, egui::Stroke::new(1.5, theme::BACKGROUND));
+                        }
+                    }
+                    if self.gizmo == 3 {
+                        if let Some(tipq) = pts.last() {
+                            painter.rect(
+                                Rect::from_center_size(*tipq, egui::Vec2::splat(if on { 13.0 } else { 10.0 })),
+                                1.0,
+                                c,
+                                egui::Stroke::new(1.5, theme::BACKGROUND),
+                                egui::StrokeKind::Outside,
+                            );
+                        }
+                    }
+                }
+                let resp = ui.interact(rect, ui.scope_id().with("pose_view"), egui::Sense::click_and_drag());
+                if let Some(q) = hover_q {
+                    let readout = match self.drag {
+                        Some(Drag::GMove(pi, _) | Drag::GPlane(pi, _)) => self.sc().props.get(pi).map(|p| {
+                            let m = [0, 1, 2].map(|k| p.pos[k] - self.grabbed.pos[k]);
+                            format!("moved x {:.2}  y {:.2}  z {:.2} m", m[0], m[1], m[2])
+                        }),
+                        Some(Drag::GTurn(..)) => Some(format!("turned {:.0}°", self.grabbed.applied.to_degrees())),
+                        Some(Drag::GScale(pi, _)) => self.sc().props.get(pi).map(|p| {
+                            if is_mann(p) {
+                                format!("height {:.2} m", p.height)
+                            } else {
+                                format!("size {:.2} × {:.2} × {:.2}", p.size[0], p.size[1], p.size[2])
+                            }
+                        }),
+                        _ => None,
+                    };
+                    if let Some(text) = readout {
+                        let g = painter.layout_no_wrap(
+                            format!("{text}   (Ctrl snaps)"),
+                            egui::FontId::proportional(crate::theme::text::BODY),
+                            theme::TEXT,
+                        );
+                        let at =
+                            pos2((q.x + 16.0).min(rect.right() - g.size().x - 8.0), (q.y + 18.0).min(rect.bottom() - g.size().y - 8.0));
+                        painter.rect_filled(
+                            Rect::from_min_size(at, g.size()).expand(5.0),
+                            4.0,
+                            crate::theme::a(crate::theme::BACKGROUND, 190),
+                        );
+                        painter.galley(at, g, theme::TEXT);
+                    }
+                }
+                let (sel0, ids) = (self.sel, std::mem::take(&mut self.ids));
+                let pick = |q: egui::Pos2| -> Option<(usize, Option<usize>)> {
+                    if let Some((j, _)) =
+                        dots.iter().filter(|(_, d)| d.distance(q) < 9.0).min_by(|a, b| a.1.distance(q).total_cmp(&b.1.distance(q)))
                     {
-                        self.grabbed = Grabbed { pos: p.pos, size: p.size, height: p.height, turned: 0.0, applied: 0.0, centre: o };
+                        return sel0.map(|s| (s, Some(*j)));
                     }
-                    let turn_from = |o: Vec3| {
-                        let c = to_screen(o).unwrap_or(q0);
-                        (q0.y - c.y).atan2(q0.x - c.x)
-                    };
-                    self.drag = if let Some((kind, (si, j, o, axes))) = pad {
-                        Some(match kind {
-                            Pad::Plane(k) => Drag::GPlane(si, axes[k]),
-                            Pad::Free => Drag::GPlane(si, cam.fwd),
-                            Pad::View => Drag::GTurn(si, j, (cam.eye - o).normalize_or_zero(), turn_from(o)),
-                            Pad::Uniform => Drag::GScale(si, None),
-                        })
-                    } else if let Some((k, axis, (si, j, o, _))) = gh {
-                        Some(match self.gizmo {
-                            0 => Drag::GMove(si, axis),
-                            3 => Drag::GScale(si, Some(k)),
-                            _ => Drag::GTurn(si, j, axis, turn_from(o)),
-                        })
-                    } else if mods.alt {
-                        Some(Drag::Orbit(self.focus()))
+                    let (u, v) = ((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height());
+                    if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                        return None;
+                    }
+                    let id = *ids.get((v * ph as f32) as usize * pw + (u * pw as f32) as usize)?;
+                    if id == 0 {
+                        return None;
+                    }
+                    Some(((id >> 5) as usize - 1, (id & 31).checked_sub(1).map(|j| j as usize)))
+                };
+                let ray_y = |q: egui::Pos2, y: f32| -> Option<Vec3> {
+                    let d = cam.ray((q.x - rect.left()) / rect.width(), (q.y - rect.top()) / rect.height(), aspect);
+                    ((d.y.abs() > 1e-3) && ((y - cam.eye.y) / d.y) > 0.0).then(|| cam.eye + d * ((y - cam.eye.y) / d.y))
+                };
+                let per_pt = |p: Vec3| cam.view(p).z.max(0.05) / (cam.f * rect.height() * 0.5);
+                let (mods, dt) = ctx.input(|i| (i.modifiers, i.stable_dt.min(0.1)));
+                if resp.hovered() && ctx.input(|i| i.pointer.button_pressed(PointerButton::Secondary)) {
+                    self.flying = true;
+                }
+                if self.flying {
+                    if !ctx.input(|i| i.pointer.secondary_down()) {
+                        self.flying = false;
                     } else {
-                        match pick(q0) {
-                            Some((pi, Some(j))) if j > 0 && self.sc().props.get(pi).is_some_and(is_mann) => {
-                                self.sel = Some(pi);
-                                self.joint = Some(j);
-                                let w = fk(&self.sc().props[pi]);
-                                Some(if mods.command {
-                                    Drag::Twist(pi, j)
-                                } else if ENDS.contains(&j) && !mods.shift {
-                                    Drag::Reach(pi, j, joint_pos(&w, j))
-                                } else {
-                                    Drag::Joint(pi, j)
-                                })
-                            }
-                            Some((pi, _)) => {
-                                self.sel = Some(pi);
-                                self.joint = self.sc().props.get(pi).filter(|p| is_mann(p)).map(|_| 0);
-                                let p = &self.sc().props[pi];
-                                Some(if mods.command {
-                                    Drag::Turn(pi)
-                                } else if mods.shift {
-                                    Drag::Lift(pi)
-                                } else {
-                                    let f = ray_y(q0, p.pos[1]).unwrap_or(Vec3::from(p.pos));
-                                    Drag::Move(pi, Vec2::new(p.pos[0] - f.x, p.pos[2] - f.z))
-                                })
-                            }
-                            None => Some(Drag::Orbit(self.focus())),
+                        let (d, keys, sc) = ctx.input(|i| {
+                            use egui::Key;
+                            (
+                                i.pointer.delta(),
+                                [Key::W, Key::S, Key::A, Key::D, Key::Q, Key::E].map(|k| i.key_down(k)),
+                                i.smooth_scroll_delta.y,
+                            )
+                        });
+                        if sc != 0.0 {
+                            self.speed = (self.speed * (1.0 + sc * 0.003)).clamp(0.3, 12.0);
                         }
-                    };
-                }
-                if resp.drag_started_by(PointerButton::Middle) {
-                    self.drag = Some(Drag::Pan);
-                }
-                if resp.clicked() {
-                    match pick(q) {
-                        Some((pi, j)) => {
-                            self.sel = Some(pi);
-                            self.joint = if self.sc().props.get(pi).is_some_and(is_mann) { j } else { None };
-                        }
-                        None => {
-                            self.sel = None;
-                            self.joint = None;
-                        }
+                        let sp = self.speed * if mods.shift { 3.0 } else { 1.0 } * dt;
+                        let flat = Vec3::new(cam.fwd.x, 0.0, cam.fwd.z).normalize_or_zero();
+                        let mv = (cam.fwd * (keys[0] as i32 - keys[1] as i32) as f32
+                            + cam.right * (keys[3] as i32 - keys[2] as i32) as f32
+                            + Vec3::Y * (keys[5] as i32 - keys[4] as i32) as f32)
+                            * sp;
+                        let _ = flat;
+                        let v = &mut self.sc_mut().view;
+                        v.yaw += d.x * 0.25;
+                        v.pitch = (v.pitch - d.y * 0.25).clamp(-89.0, 89.0);
+                        v.pos = (Vec3::from(v.pos) + mv).into();
+                        ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                        ctx.request_repaint();
                     }
                 }
-                let d = resp.drag_delta();
-                if resp.dragged() && d != egui::Vec2::ZERO {
-                    match self.drag {
-                        Some(Drag::GMove(pi, axis)) => {
-                            let o = self.grabbed.centre;
-                            let len = (o - cam.eye).length() * 0.16;
-                            if let (Some(a), Some(b)) = (to_screen(o), to_screen(o + axis * len)) {
-                                let dir = b - a;
-                                let l = dir.length();
-                                if l > 2.0 {
-                                    let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
-                                    let mut amt = (q - from).dot(dir / l) * len / l;
-                                    if mods.command {
-                                        amt = snap(amt, 0.1);
+                if let Some(q) = resp.interact_pointer_pos().or(resp.hover_pos()) {
+                    if resp.drag_started_by(PointerButton::Primary) {
+                        let q0 = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
+                        let pad = pad_hit(q0).and_then(|n| Some((pads.get(n)?.0, gf?)));
+                        let gh = ghit(q0).filter(|_| pad.is_none()).and_then(|k| Some((k, handles.get(k)?.0, gf?)));
+                        if let Some((si, _, o, _)) = gf
+                            && let Some(p) = self.sc().props.get(si)
+                        {
+                            self.grabbed = Grabbed { pos: p.pos, size: p.size, height: p.height, turned: 0.0, applied: 0.0, centre: o };
+                        }
+                        let turn_from = |o: Vec3| {
+                            let c = to_screen(o).unwrap_or(q0);
+                            (q0.y - c.y).atan2(q0.x - c.x)
+                        };
+                        self.drag = if let Some((kind, (si, j, o, axes))) = pad {
+                            Some(match kind {
+                                Pad::Plane(k) => Drag::GPlane(si, axes[k]),
+                                Pad::Free => Drag::GPlane(si, cam.fwd),
+                                Pad::View => Drag::GTurn(si, j, (cam.eye - o).normalize_or_zero(), turn_from(o)),
+                                Pad::Uniform => Drag::GScale(si, None),
+                            })
+                        } else if let Some((k, axis, (si, j, o, _))) = gh {
+                            Some(match self.gizmo {
+                                0 => Drag::GMove(si, axis),
+                                3 => Drag::GScale(si, Some(k)),
+                                _ => Drag::GTurn(si, j, axis, turn_from(o)),
+                            })
+                        } else if mods.alt {
+                            Some(Drag::Orbit(self.focus()))
+                        } else {
+                            match pick(q0) {
+                                Some((pi, Some(j))) if j > 0 && self.sc().props.get(pi).is_some_and(is_mann) => {
+                                    self.sel = Some(pi);
+                                    self.joint = Some(j);
+                                    let w = fk(&self.sc().props[pi]);
+                                    Some(if mods.command {
+                                        Drag::Twist(pi, j)
+                                    } else if ENDS.contains(&j) && !mods.shift {
+                                        Drag::Reach(pi, j, joint_pos(&w, j))
+                                    } else {
+                                        Drag::Joint(pi, j)
+                                    })
+                                }
+                                Some((pi, _)) => {
+                                    self.sel = Some(pi);
+                                    self.joint = self.sc().props.get(pi).filter(|p| is_mann(p)).map(|_| 0);
+                                    let p = &self.sc().props[pi];
+                                    Some(if mods.command {
+                                        Drag::Turn(pi)
+                                    } else if mods.shift {
+                                        Drag::Lift(pi)
+                                    } else {
+                                        let f = ray_y(q0, p.pos[1]).unwrap_or(Vec3::from(p.pos));
+                                        Drag::Move(pi, Vec2::new(p.pos[0] - f.x, p.pos[2] - f.z))
+                                    })
+                                }
+                                None => Some(Drag::Orbit(self.focus())),
+                            }
+                        };
+                    }
+                    if resp.drag_started_by(PointerButton::Middle) {
+                        self.drag = Some(Drag::Pan);
+                    }
+                    if resp.clicked() {
+                        match pick(q) {
+                            Some((pi, j)) => {
+                                self.sel = Some(pi);
+                                self.joint = if self.sc().props.get(pi).is_some_and(is_mann) { j } else { None };
+                            }
+                            None => {
+                                self.sel = None;
+                                self.joint = None;
+                            }
+                        }
+                    }
+                    let d = resp.drag_delta();
+                    if resp.dragged() && d != egui::Vec2::ZERO {
+                        match self.drag {
+                            Some(Drag::GMove(pi, axis)) => {
+                                let o = self.grabbed.centre;
+                                let len = (o - cam.eye).length() * 0.16;
+                                if let (Some(a), Some(b)) = (to_screen(o), to_screen(o + axis * len)) {
+                                    let dir = b - a;
+                                    let l = dir.length();
+                                    if l > 2.0 {
+                                        let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
+                                        let mut amt = (q - from).dot(dir / l) * len / l;
+                                        if mods.command {
+                                            amt = snap(amt, 0.1);
+                                        }
+                                        let start = self.grabbed.pos;
+                                        let p = &mut self.sc_mut().props[pi];
+                                        for k in 0..3 {
+                                            p.pos[k] = start[k] + axis[k] * amt;
+                                        }
                                     }
+                                }
+                            }
+                            Some(Drag::GPlane(pi, normal)) => {
+                                let o = self.grabbed.centre;
+                                let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
+                                let hit = |at: egui::Pos2| {
+                                    plane_hit(
+                                        cam.eye,
+                                        cam.ray((at.x - rect.left()) / rect.width(), (at.y - rect.top()) / rect.height(), aspect),
+                                        o,
+                                        normal,
+                                    )
+                                };
+                                if let (Some(a), Some(b)) = (hit(from), hit(q)) {
                                     let start = self.grabbed.pos;
                                     let p = &mut self.sc_mut().props[pi];
                                     for k in 0..3 {
-                                        p.pos[k] = start[k] + axis[k] * amt;
+                                        let moved = (b - a)[k];
+                                        p.pos[k] = start[k] + if mods.command { snap(moved, 0.1) } else { moved };
                                     }
                                 }
                             }
-                        }
-                        Some(Drag::GPlane(pi, normal)) => {
-                            let o = self.grabbed.centre;
-                            let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
-                            let hit = |at: egui::Pos2| {
-                                plane_hit(
-                                    cam.eye,
-                                    cam.ray((at.x - rect.left()) / rect.width(), (at.y - rect.top()) / rect.height(), aspect),
-                                    o,
-                                    normal,
-                                )
-                            };
-                            if let (Some(a), Some(b)) = (hit(from), hit(q)) {
-                                let start = self.grabbed.pos;
-                                let p = &mut self.sc_mut().props[pi];
-                                for k in 0..3 {
-                                    let moved = (b - a)[k];
-                                    p.pos[k] = start[k] + if mods.command { snap(moved, 0.1) } else { moved };
-                                }
-                            }
-                        }
-                        Some(Drag::GScale(pi, axis)) => {
-                            let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
-                            let o = self.grabbed.centre;
-                            if let Some(c) = to_screen(o) {
-                                let mut k = scale_by(c, from, q);
-                                if mods.command {
-                                    k = snap(k, 0.1).max(0.1);
-                                }
-                                let g = self.grabbed;
-                                let p = &mut self.sc_mut().props[pi];
-                                if is_mann(p) {
-                                    p.height = (g.height * k).clamp(0.5, 2.5);
-                                } else {
-                                    for a in 0..3 {
-                                        if axis.is_none_or(|x| x == a) {
-                                            p.size[a] = (g.size[a] * k).clamp(0.05, 20.0);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Some(Drag::GTurn(pi, j, axis, last)) => {
-                            if let Some((_, _, o, _)) = gf {
+                            Some(Drag::GScale(pi, axis)) => {
+                                let from = ctx.input(|i| i.pointer.press_origin()).unwrap_or(q);
+                                let o = self.grabbed.centre;
                                 if let Some(c) = to_screen(o) {
-                                    let ang = (q.y - c.y).atan2(q.x - c.x);
-                                    let mut da = ang - last;
-                                    if da > std::f32::consts::PI {
-                                        da -= std::f32::consts::TAU;
+                                    let mut k = scale_by(c, from, q);
+                                    if mods.command {
+                                        k = snap(k, 0.1).max(0.1);
                                     }
-                                    if da < -std::f32::consts::PI {
-                                        da += std::f32::consts::TAU;
-                                    }
-                                    self.grabbed.turned += if axis.dot(cam.eye - o) > 0.0 { -da } else { da };
-                                    let want =
-                                        if mods.command { snap(self.grabbed.turned, 15f32.to_radians()) } else { self.grabbed.turned };
-                                    let world = want - self.grabbed.applied;
-                                    self.grabbed.applied = want;
-                                    let dq = Quat::from_axis_angle(axis, world);
+                                    let g = self.grabbed;
                                     let p = &mut self.sc_mut().props[pi];
-                                    match j {
-                                        Some(j) => {
-                                            let w = fk(p);
-                                            let pw = parent_rot(p, &w, j);
-                                            let nq = (pw.inverse() * dq * pw) * jq(p, j);
-                                            set_jq(p, j, nq);
-                                        }
-                                        None => {
-                                            let (a, b, cc) = (dq * prop_rot(p)).to_euler(EulerRot::YXZ);
-                                            p.rot = [a.to_degrees().rem_euclid(360.0), b.to_degrees(), cc.to_degrees()];
+                                    if is_mann(p) {
+                                        p.height = (g.height * k).clamp(0.5, 2.5);
+                                    } else {
+                                        for a in 0..3 {
+                                            if axis.is_none_or(|x| x == a) {
+                                                p.size[a] = (g.size[a] * k).clamp(0.05, 20.0);
+                                            }
                                         }
                                     }
-                                    self.drag = Some(Drag::GTurn(pi, j, axis, ang));
                                 }
                             }
-                        }
-                        Some(Drag::Move(pi, off)) => {
-                            let y = self.sc().props[pi].pos[1];
-                            if let Some(f) = ray_y(q, y) {
+                            Some(Drag::GTurn(pi, j, axis, last)) => {
+                                if let Some((_, _, o, _)) = gf {
+                                    if let Some(c) = to_screen(o) {
+                                        let ang = (q.y - c.y).atan2(q.x - c.x);
+                                        let mut da = ang - last;
+                                        if da > std::f32::consts::PI {
+                                            da -= std::f32::consts::TAU;
+                                        }
+                                        if da < -std::f32::consts::PI {
+                                            da += std::f32::consts::TAU;
+                                        }
+                                        self.grabbed.turned += if axis.dot(cam.eye - o) > 0.0 { -da } else { da };
+                                        let want =
+                                            if mods.command { snap(self.grabbed.turned, 15f32.to_radians()) } else { self.grabbed.turned };
+                                        let world = want - self.grabbed.applied;
+                                        self.grabbed.applied = want;
+                                        let dq = Quat::from_axis_angle(axis, world);
+                                        let p = &mut self.sc_mut().props[pi];
+                                        match j {
+                                            Some(j) => {
+                                                let w = fk(p);
+                                                let pw = parent_rot(p, &w, j);
+                                                let nq = (pw.inverse() * dq * pw) * jq(p, j);
+                                                set_jq(p, j, nq);
+                                            }
+                                            None => {
+                                                let (a, b, cc) = (dq * prop_rot(p)).to_euler(EulerRot::YXZ);
+                                                p.rot = [a.to_degrees().rem_euclid(360.0), b.to_degrees(), cc.to_degrees()];
+                                            }
+                                        }
+                                        self.drag = Some(Drag::GTurn(pi, j, axis, ang));
+                                    }
+                                }
+                            }
+                            Some(Drag::Move(pi, off)) => {
+                                let y = self.sc().props[pi].pos[1];
+                                if let Some(f) = ray_y(q, y) {
+                                    let p = &mut self.sc_mut().props[pi];
+                                    p.pos[0] = f.x + off.x;
+                                    p.pos[2] = f.z + off.y;
+                                }
+                                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+                            }
+                            Some(Drag::Lift(pi)) => {
+                                let k = per_pt(Vec3::from(self.sc().props[pi].pos));
+                                self.sc_mut().props[pi].pos[1] -= d.y * k;
+                            }
+                            Some(Drag::Turn(pi)) => {
                                 let p = &mut self.sc_mut().props[pi];
-                                p.pos[0] = f.x + off.x;
-                                p.pos[2] = f.z + off.y;
+                                p.rot[0] = (p.rot[0] + d.x * 0.5).rem_euclid(360.0);
                             }
-                            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                        }
-                        Some(Drag::Lift(pi)) => {
-                            let k = per_pt(Vec3::from(self.sc().props[pi].pos));
-                            self.sc_mut().props[pi].pos[1] -= d.y * k;
-                        }
-                        Some(Drag::Turn(pi)) => {
-                            let p = &mut self.sc_mut().props[pi];
-                            p.rot[0] = (p.rot[0] + d.x * 0.5).rem_euclid(360.0);
-                        }
-                        Some(Drag::Joint(pi, j)) => {
-                            let p = &mut self.sc_mut().props[pi];
-                            let w = fk(p);
-                            let o = joint_pos(&w, j);
-                            let tip = tip_of(p, &w, j);
-                            let k = per_pt(tip);
-                            aim(p, j, tip - o, tip + (cam.right * d.x - cam.up * d.y) * k - o);
-                        }
-                        Some(Drag::Twist(pi, j)) => {
-                            let p = &mut self.sc_mut().props[pi];
-                            let q = jq(p, j) * Quat::from_rotation_y(d.x * 0.012);
-                            set_jq(p, j, q);
-                        }
-                        Some(Drag::Reach(pi, j, t)) => {
-                            let t = t + (cam.right * d.x - cam.up * d.y) * per_pt(t);
-                            self.drag = Some(Drag::Reach(pi, j, t));
-                            let prop = &mut self.sc_mut().props[pi];
-                            reach(prop, j, t);
-                            if prop.pins.iter().any(|q| q.0 as usize == j) {
-                                pin(prop, j);
+                            Some(Drag::Joint(pi, j)) => {
+                                let p = &mut self.sc_mut().props[pi];
+                                let w = fk(p);
+                                let o = joint_pos(&w, j);
+                                let tip = tip_of(p, &w, j);
+                                let k = per_pt(tip);
+                                aim(p, j, tip - o, tip + (cam.right * d.x - cam.up * d.y) * k - o);
                             }
+                            Some(Drag::Twist(pi, j)) => {
+                                let p = &mut self.sc_mut().props[pi];
+                                let q = jq(p, j) * Quat::from_rotation_y(d.x * 0.012);
+                                set_jq(p, j, q);
+                            }
+                            Some(Drag::Reach(pi, j, t)) => {
+                                let t = t + (cam.right * d.x - cam.up * d.y) * per_pt(t);
+                                self.drag = Some(Drag::Reach(pi, j, t));
+                                let prop = &mut self.sc_mut().props[pi];
+                                reach(prop, j, t);
+                                if prop.pins.iter().any(|q| q.0 as usize == j) {
+                                    pin(prop, j);
+                                }
+                            }
+                            Some(Drag::Orbit(f)) => {
+                                let v = &mut self.sc_mut().view;
+                                let dist = (Vec3::from(v.pos) - f).length().max(0.2);
+                                v.yaw += d.x * 0.3;
+                                v.pitch = (v.pitch - d.y * 0.3).clamp(-89.0, 89.0);
+                                let c = cam_of(v);
+                                v.pos = (f - c.fwd * dist).into();
+                            }
+                            Some(Drag::Pan) => {
+                                let k = per_pt(self.focus());
+                                let v = &mut self.sc_mut().view;
+                                v.pos = (Vec3::from(v.pos) - cam.right * d.x * k + cam.up * d.y * k).into();
+                            }
+                            None => {}
                         }
-                        Some(Drag::Orbit(f)) => {
+                    }
+                    if resp.hovered() && !self.flying {
+                        let sc = ctx.input(|i| i.smooth_scroll_delta.y);
+                        if sc != 0.0 {
                             let v = &mut self.sc_mut().view;
-                            let dist = (Vec3::from(v.pos) - f).length().max(0.2);
-                            v.yaw += d.x * 0.3;
-                            v.pitch = (v.pitch - d.y * 0.3).clamp(-89.0, 89.0);
-                            let c = cam_of(v);
-                            v.pos = (f - c.fwd * dist).into();
+                            v.pos = (Vec3::from(v.pos) + cam.fwd * sc * 0.006).into();
                         }
-                        Some(Drag::Pan) => {
-                            let k = per_pt(self.focus());
-                            let v = &mut self.sc_mut().view;
-                            v.pos = (Vec3::from(v.pos) - cam.right * d.x * k + cam.up * d.y * k).into();
+                    }
+                    if let Some(c) = self.carry {
+                        if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) {
+                            let at = ray_y(q, 0.0).filter(|p| (*p - cam.eye).length() < 30.0).unwrap_or_else(|| self.spot());
+                            self.add(c, at);
+                            self.carry = None;
                         }
-                        None => {}
                     }
                 }
-                if resp.hovered() && !self.flying {
-                    let sc = ctx.input(|i| i.smooth_scroll_delta.y);
-                    if sc != 0.0 {
-                        let v = &mut self.sc_mut().view;
-                        v.pos = (Vec3::from(v.pos) + cam.fwd * sc * 0.006).into();
+                if resp.drag_stopped() || !ctx.input(|i| i.pointer.any_down()) {
+                    self.drag = None;
+                }
+                for k in 0..self.sc().props.len() {
+                    if !self.sc().props[k].pins.is_empty() {
+                        let mut held = self.sc().props[k].clone();
+                        if hold_pins(&mut held) {
+                            self.sc_mut().props[k] = held;
+                        }
                     }
                 }
-                if let Some(c) = self.carry {
-                    if ctx.input(|i| i.pointer.any_released()) && rect.contains(q) {
-                        let at = ray_y(q, 0.0).filter(|p| (*p - cam.eye).length() < 30.0).unwrap_or_else(|| self.spot());
-                        self.add(c, at);
-                        self.carry = None;
-                    }
+                self.ids = ids;
+                if let (Some(c), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) {
+                    let n = match c {
+                        Carry::Prop(k) => PROPS[k as usize].to_string(),
+                        Carry::Figure(f) => FIGS[f as usize].to_string(),
+                        Carry::Custom(k) => self.figures.get(k).map_or_else(String::new, |f| f.1.name.clone()),
+                        Carry::Mesh(m) => self.meshes.get(m).map_or_else(String::new, |m| m.name.clone()),
+                    };
+                    ui.painter().text(
+                        q + vec2(14.0, 4.0),
+                        egui::Align2::LEFT_CENTER,
+                        n,
+                        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                        theme::ACCENT,
+                    );
+                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 }
-            }
-            if resp.drag_stopped() || !ctx.input(|i| i.pointer.any_down()) {
-                self.drag = None;
-            }
-            for k in 0..self.sc().props.len() {
-                if !self.sc().props[k].pins.is_empty() {
-                    let mut held = self.sc().props[k].clone();
-                    if hold_pins(&mut held) {
-                        self.sc_mut().props[k] = held;
-                    }
+                if ctx.input(|i| i.pointer.any_released()) {
+                    self.carry = None;
                 }
-            }
-            self.ids = ids;
-            if let (Some(c), Some(q)) = (self.carry, ctx.input(|i| i.pointer.hover_pos())) {
-                let n = match c {
-                    Carry::Prop(k) => PROPS[k as usize].to_string(),
-                    Carry::Figure(f) => FIGS[f as usize].to_string(),
-                    Carry::Custom(k) => self.figures.get(k).map_or_else(String::new, |f| f.1.name.clone()),
-                    Carry::Mesh(m) => self.meshes.get(m).map_or_else(String::new, |m| m.name.clone()),
-                };
-                ui.painter().text(
-                    q + vec2(14.0, 4.0),
-                    egui::Align2::LEFT_CENTER,
-                    n,
-                    egui::FontId::new(13.0, theme::semibold()),
-                    theme::EMBER_HI,
-                );
-                ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-            }
-            if ctx.input(|i| i.pointer.any_released()) {
-                self.carry = None;
-            }
-        });
+            },
+        );
         if !self.flying && !ctx.text_edit_focused() {
             ctx.input_mut(|i| {
                 use egui::{Key, Modifiers};

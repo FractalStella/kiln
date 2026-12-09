@@ -157,7 +157,7 @@ pub fn ui(ui: &mut egui::Ui, p: &Prop) {
                 if clicked {
                     pick(path.clone());
                 }
-                ui.add(egui::Label::new(egui::RichText::new(&stem).small().color(theme::BONE2)).truncate());
+                ui.add(egui::Label::new(egui::RichText::new(&stem).small().color(theme::TEXT_SECONDARY)).truncate());
             });
         }
     });

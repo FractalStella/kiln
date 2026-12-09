@@ -382,7 +382,7 @@ impl Rig2d {
         self.status = "Source file unlinked: the rig no longer follows it".into();
     }
     pub(super) fn source_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("Live source file").small().color(crate::theme::BONE3));
+        ui.label(egui::RichText::new("Live source file").small().color(crate::theme::TEXT_MUTED));
         let Some(doc) = &self.doc else {
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Open a .clip or .psd: Kiln follows it while you paint");
             return;
@@ -401,7 +401,7 @@ impl Rig2d {
                         "Saving it in your painting app updates the layers here (bones, weights and keys stay)"
                     })
                     .small()
-                    .color(if missing { crate::theme::EMBER_HI } else { crate::theme::BONE3 }),
+                    .color(if missing { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED }),
                 );
                 ui.horizontal(|ui| {
                     if crate::theme::btn(ui, "Change…").clicked() {

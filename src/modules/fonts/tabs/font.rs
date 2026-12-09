@@ -370,19 +370,19 @@ fn progress(ui: &mut egui::Ui, done: usize, total: usize) {
         pos2(rect.left(), rect.top() + 4.0),
         egui::Align2::LEFT_TOP,
         format!("{done} / {total} drawn"),
-        egui::FontId::proportional(12.0),
-        theme::BONE2,
+        egui::FontId::proportional(crate::theme::text::BODY),
+        theme::TEXT_SECONDARY,
     );
     let bar = Rect::from_min_size(pos2(rect.left(), rect.bottom() - 7.0), vec2(rect.width(), 3.0));
-    p.rect_filled(bar, 1.5, theme::INK3);
+    p.rect_filled(bar, 1.5, theme::SURFACE_RAISED);
     if total > 0 {
-        p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, bar.height())), 1.5, theme::EMBER_HI);
+        p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done as f32 / total as f32, bar.height())), 1.5, theme::ACCENT);
     }
     resp.on_hover_text("Characters drawn, of all the characters the font covers");
 }
 fn metric(ui: &mut egui::Ui, label: &str, v: &mut i16, range: std::ops::RangeInclusive<i16>, tip: &str) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(label).color(theme::BONE2));
+        ui.label(egui::RichText::new(label).color(theme::TEXT_SECONDARY));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add(theme::drag_value(v).range(range).speed(2.0)).on_hover_text(tip);
         });
@@ -1030,7 +1030,7 @@ impl FontTab {
                 egui::TextEdit::singleline(&mut self.doc.name)
                     .hint_text("Font name")
                     .desired_width(150.0)
-                    .font(egui::FontId::new(16.0, theme::semibold())),
+                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
             )
             .on_hover_text("The font's name, as it will show in font menus");
             theme::segmented(
@@ -1095,18 +1095,20 @@ impl FontTab {
     }
     fn export_sheet(&mut self, ui: &mut egui::Ui) {
         ui.set_width(310.0);
-        ui.label(egui::RichText::new("Export font").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+        ui.label(
+            egui::RichText::new("Export font").font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT),
+        );
         let n = self.masks.len();
         ui.label(
             egui::RichText::new(format!("{}.ttf · {n} drawn {}", slug(&self.doc.name), if n == 1 { "character" } else { "characters" }))
-                .color(theme::BONE2),
+                .color(theme::TEXT_SECONDARY),
         );
         theme::section(ui, "Designer");
         ui.add(egui::TextEdit::singleline(&mut self.doc.author).hint_text("Your name (optional)").desired_width(f32::INFINITY));
         theme::section(ui, "Outlines");
         let mut s = self.doc.smooth as i32;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Smoothing").color(theme::BONE2));
+            ui.label(egui::RichText::new("Smoothing").color(theme::TEXT_SECONDARY));
             if ui
                 .add(theme::slider(&mut s, 0..=4))
                 .on_hover_text("How much the traced outlines are smoothed. 0 keeps every wobble, 4 irons scans out")
@@ -1136,11 +1138,11 @@ impl FontTab {
                 "Built-in (Inter, Noto Emoji)".to_string()
             };
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(shown).color(theme::BONE2)).on_hover_text(if own { self.doc.fallback_font.as_str() } else { "Inter for letters and symbols, Noto Emoji for emoji" });
+                ui.label(egui::RichText::new(shown).color(theme::TEXT_SECONDARY)).on_hover_text(if own { self.doc.fallback_font.as_str() } else { "Inter for letters and symbols, Noto Emoji for emoji" });
                 if crate::theme::small(ui, "Choose…").on_hover_text("Use a .ttf or .otf of your own first; anything it lacks still comes from the built-in one. Colour emoji fonts made of pictures cannot be used").clicked() { self.todo.push("fallback"); }
                 if own && crate::theme::small(ui, "Built-in").clicked() { self.doc.fallback_font.clear(); }
             });
-            ui.label(egui::RichText::new("Borrowed letters keep their font's licence. Inter and Noto Emoji use the SIL Open Font License, which then also covers your font.").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("Borrowed letters keep their font's licence. Inter and Noto Emoji use the SIL Open Font License, which then also covers your font.").small().color(theme::TEXT_MUTED));
         }
         ui.add_space(10.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1182,7 +1184,7 @@ impl FontTab {
                 ui.label(
                     egui::RichText::new("1000 units = the font size. The guide lines show in the drawing area and on printed templates.")
                         .small()
-                        .color(theme::BONE3),
+                        .color(theme::TEXT_MUTED),
                 );
             });
         self.info_open = open;
@@ -1204,8 +1206,8 @@ impl FontTab {
                 let id = ui.make_persistent_id(("font_group", gi));
                 egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, gi == 0)
                     .show_header(ui, |ui| {
-                        ui.label(egui::RichText::new(*group).color(theme::BONE));
-                        ui.label(egui::RichText::new(format!("{on}/{}", in_group.len())).small().color(theme::BONE3));
+                        ui.label(egui::RichText::new(*group).color(theme::TEXT));
+                        ui.label(egui::RichText::new(format!("{on}/{}", in_group.len())).small().color(theme::TEXT_MUTED));
                     })
                     .body(|ui| {
                         ui.horizontal(|ui| {
@@ -1221,8 +1223,16 @@ impl FontTab {
                             let n = s.chars.chars().count();
                             let mut job = egui::text::LayoutJob::default();
                             job.wrap.max_width = ui.available_width() - 26.0;
-                            job.append(s.name, 0.0, egui::TextFormat::simple(egui::FontId::proportional(13.0), theme::BONE2));
-                            job.append(&format!("  {n}"), 0.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
+                            job.append(
+                                s.name,
+                                0.0,
+                                egui::TextFormat::simple(egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_SECONDARY),
+                            );
+                            job.append(
+                                &format!("  {n}"),
+                                0.0,
+                                egui::TextFormat::simple(egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT_MUTED),
+                            );
                             if ui.checkbox(&mut on, job).on_hover_text(s.chars).changed() {
                                 if on {
                                     self.doc.sets.push(s.id.to_string());
@@ -1242,13 +1252,13 @@ impl FontTab {
                 }
             }
             ui.add_space(4.0);
-            ui.label(egui::RichText::new("Extra characters").color(theme::BONE2));
+            ui.label(egui::RichText::new("Extra characters").color(theme::TEXT_SECONDARY));
             ui.add(egui::TextEdit::singleline(&mut self.doc.custom).hint_text("Type or paste any others").desired_width(f32::INFINITY))
                 .on_hover_text("Anything not covered above: other alphabets, more emoji, game icons mapped to a character");
 
             theme::section(ui, "Ligatures");
             ui.label(
-                egui::RichText::new("Letters that become one drawing when typed together, like fi or ->.").small().color(theme::BONE3),
+                egui::RichText::new("Letters that become one drawing when typed together, like fi or ->.").small().color(theme::TEXT_MUTED),
             );
             ui.horizontal(|ui| {
                 let r = ui.add(egui::TextEdit::singleline(&mut self.lig_new).hint_text("fi").desired_width(56.0));
@@ -1274,7 +1284,7 @@ impl FontTab {
                     if ui
                         .selectable_label(
                             self.sel == l.cp,
-                            egui::RichText::new(&l.seq).color(if done { theme::BONE } else { theme::BONE3 }),
+                            egui::RichText::new(&l.seq).color(if done { theme::TEXT } else { theme::TEXT_MUTED }),
                         )
                         .on_hover_text(if done { "Drawn. Click to edit" } else { "Not drawn yet. Click to draw it" })
                         .clicked()
@@ -1306,14 +1316,16 @@ impl FontTab {
                             "{n} accented {} can be put together from letters and marks you drew.",
                             if n == 1 { "letter" } else { "letters" }
                         ))
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                     );
                     if crate::theme::btn_any(ui, format!("Build {n} accented {}", if n == 1 { "letter" } else { "letters" })).clicked() {
                         self.todo.push("accents");
                     }
                 } else {
                     ui.label(
-                        egui::RichText::new("With Accent marks on, é, ñ and ü are built from your letters.").small().color(theme::BONE3),
+                        egui::RichText::new("With Accent marks on, é, ñ and ü are built from your letters.")
+                            .small()
+                            .color(theme::TEXT_MUTED),
                     );
                 }
             }
@@ -1354,9 +1366,13 @@ impl FontTab {
         ui.add_space(6.0);
         if done == 0 {
             let mut go: Option<View> = None;
-            theme::card().fill(theme::INK2).corner_radius(8.0).show(ui, |ui| {
+            theme::card().fill(theme::SURFACE).corner_radius(8.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(egui::RichText::new("Start your font").font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                ui.label(
+                    egui::RichText::new("Start your font")
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                        .color(theme::TEXT),
+                );
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     let first = self.list.first().copied().unwrap_or('A');
@@ -1394,8 +1410,10 @@ impl FontTab {
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
-                    ui.label(egui::RichText::new(format!("{} of {} drawn", self.drawn(chars), chars.len())).color(theme::BONE3));
+                    ui.label(
+                        egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT),
+                    );
+                    ui.label(egui::RichText::new(format!("{} of {} drawn", self.drawn(chars), chars.len())).color(theme::TEXT_MUTED));
                 });
                 ui.add_space(2.0);
                 for row in shown.chunks(cols) {
@@ -1436,12 +1454,12 @@ impl FontTab {
         let has = self.thumbs.contains_key(&c);
         let pic = Rect::from_min_size(rect.min, vec2(size, size));
         let foot = Rect::from_min_max(pos2(rect.min.x, pic.max.y), rect.max);
-        p.rect_filled(rect, 6.0, if resp.hovered() { theme::CARD_HOVER } else { theme::CARD });
-        p.rect_filled(foot, egui::CornerRadius { nw: 0, ne: 0, sw: 6, se: 6 }, theme::INK0);
+        p.rect_filled(rect, 6.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+        p.rect_filled(foot, egui::CornerRadius { nw: 0, ne: 0, sw: 6, se: 6 }, theme::BACKGROUND);
         match self.thumbs.get(&c) {
             Some(t) => {
                 let cx = ((t.ink.0 + t.ink.2 + 1) as f32 * 0.5 / CELL as f32).clamp(0.39, 0.61);
-                p.image(t.tex.id(), pic.shrink(4.0), Rect::from_min_max(pos2(cx - 0.39, 0.07), pos2(cx + 0.39, 0.85)), theme::BONE);
+                p.image(t.tex.id(), pic.shrink(4.0), Rect::from_min_max(pos2(cx - 0.39, 0.07), pos2(cx + 0.39, 0.85)), theme::TEXT);
             }
             None => {
                 let l = self.label(c);
@@ -1451,7 +1469,7 @@ impl FontTab {
                     egui::Align2::CENTER_CENTER,
                     l,
                     egui::FontId::proportional((size * 0.42).min(size * 1.1 / n)),
-                    theme::BONE3.gamma_multiply(0.22),
+                    theme::TEXT_MUTED.gamma_multiply(0.22),
                 );
             }
         }
@@ -1460,16 +1478,16 @@ impl FontTab {
             foot.center(),
             egui::Align2::CENTER_CENTER,
             name,
-            egui::FontId::proportional(11.0),
-            if has { theme::BONE2 } else { theme::BONE3 },
+            egui::FontId::proportional(crate::theme::text::SMALL),
+            if has { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED },
         );
         if has {
-            p.circle_filled(pos2(foot.right() - 8.0, foot.center().y), 2.5, theme::MOSS);
+            p.circle_filled(pos2(foot.right() - 8.0, foot.center().y), 2.5, theme::SUCCESS);
         }
         if sel {
-            p.rect_stroke(rect, 6.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Inside);
+            p.rect_stroke(rect, 6.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Inside);
         } else if resp.hovered() {
-            p.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::LINE), StrokeKind::Inside);
+            p.rect_stroke(rect, 6.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Inside);
         }
         let mut out = None;
         if resp.clicked() {
@@ -1531,7 +1549,11 @@ impl FontTab {
                     self.sel = self.list[i - 1];
                 }
             }
-            ui.label(egui::RichText::new(self.label(self.sel)).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+            ui.label(
+                egui::RichText::new(self.label(self.sel))
+                    .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold()))
+                    .color(theme::TEXT),
+            );
             if ui
                 .add_enabled(at.is_some_and(|i| i + 1 < self.list.len()), egui::Button::new("›"))
                 .on_disabled_hover_text("This is the last one")
@@ -1544,19 +1566,19 @@ impl FontTab {
             }
             ui.separator();
             let (_, _, title, _, desc) = TOOLS.iter().find(|t| t.0 == self.tool).copied().unwrap_or(TOOLS[0]);
-            ui.label(egui::RichText::new(title).color(theme::BONE));
+            ui.label(egui::RichText::new(title).color(theme::TEXT));
             if matches!(self.tool, Tool::Fill | Tool::Move) {
-                ui.label(egui::RichText::new(desc).color(theme::BONE3));
+                ui.label(egui::RichText::new(desc).color(theme::TEXT_MUTED));
             } else {
-                ui.label(egui::RichText::new("Size").color(theme::BONE2));
+                ui.label(egui::RichText::new("Size").color(theme::TEXT_SECONDARY));
                 ui.add(theme::slider(&mut self.size, 4.0..=160.0).logarithmic(true).fixed_decimals(0))
                     .on_hover_text("Stroke width. [ and ] change it");
                 if self.tool == Tool::Nib {
-                    ui.label(egui::RichText::new("Angle").color(theme::BONE2));
+                    ui.label(egui::RichText::new("Angle").color(theme::TEXT_SECONDARY));
                     ui.add(theme::slider(&mut self.nib_deg, 0.0..=90.0).fixed_decimals(0).suffix("°"))
                         .on_hover_text("How the flat nib is held: 0 is flat, 90 is upright");
                 }
-                ui.label(egui::RichText::new("Steady").color(theme::BONE2));
+                ui.label(egui::RichText::new("Steady").color(theme::TEXT_SECONDARY));
                 ui.add(theme::slider(&mut self.steady, 0.0..=0.9).show_value(false))
                     .on_hover_text("Smooths a shaky hand: the line follows the pointer more slowly");
             }
@@ -1574,14 +1596,15 @@ impl FontTab {
         let c = self.sel;
         let has = self.masks.contains_key(&c);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(self.label(c)).size(34.0).color(theme::BONE));
+            // A preview of the font being made, not interface text: its size is written.
+            ui.label(egui::RichText::new(self.label(c)).size(34.0).color(theme::TEXT));
             ui.vertical(|ui| {
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(chars::code(c)).monospace().color(theme::BONE2));
+                ui.label(egui::RichText::new(chars::code(c)).monospace().color(theme::TEXT_SECONDARY));
                 ui.label(egui::RichText::new(if has { "Drawn" } else { "Not drawn yet" }).small().color(if has {
-                    theme::MOSS
+                    theme::SUCCESS
                 } else {
-                    theme::BONE3
+                    theme::TEXT_MUTED
                 }));
             });
         });
@@ -1624,7 +1647,7 @@ impl FontTab {
                     self.doc.adj.insert(c, a);
                 }
             }
-            ui.label(egui::RichText::new("The teal lines show the width it takes in text.").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("The teal lines show the width it takes in text.").small().color(theme::TEXT_MUTED));
         }
         theme::section(ui, "Characters");
         let mut pick = None;
@@ -1636,7 +1659,7 @@ impl FontTab {
             let size = ((w - gap * (cols as f32 - 1.0)) / cols as f32).floor().min(48.0);
             for (title, chars) in &sections {
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(format!("{title}   {}/{}", self.drawn(chars), chars.len())).small().color(theme::BONE3));
+                ui.label(egui::RichText::new(format!("{title}   {}/{}", self.drawn(chars), chars.len())).small().color(theme::TEXT_MUTED));
                 for row in chars.chunks(cols) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing = vec2(gap, gap);
@@ -1662,17 +1685,17 @@ impl FontTab {
             rect,
             4.0,
             if sel {
-                theme::CARD_SEL
+                theme::SURFACE_SELECTED
             } else if resp.hovered() {
-                theme::CARD_HOVER
+                theme::SURFACE_RAISED
             } else {
-                theme::CARD
+                theme::SURFACE
             },
         );
         match self.thumbs.get(&c) {
             Some(t) => {
                 let cx = ((t.ink.0 + t.ink.2 + 1) as f32 * 0.5 / CELL as f32).clamp(0.39, 0.61);
-                p.image(t.tex.id(), rect.shrink(2.0), Rect::from_min_max(pos2(cx - 0.39, 0.07), pos2(cx + 0.39, 0.85)), theme::BONE);
+                p.image(t.tex.id(), rect.shrink(2.0), Rect::from_min_max(pos2(cx - 0.39, 0.07), pos2(cx + 0.39, 0.85)), theme::TEXT);
             }
             None => {
                 let l = self.label(c);
@@ -1682,12 +1705,12 @@ impl FontTab {
                     egui::Align2::CENTER_CENTER,
                     l,
                     egui::FontId::proportional((size * 0.45).min(size * 1.1 / n)),
-                    theme::BONE3.gamma_multiply(0.6),
+                    theme::TEXT_MUTED.gamma_multiply(0.6),
                 );
             }
         }
         if sel {
-            p.rect_stroke(rect, 4.0, Stroke::new(1.5, theme::EMBER_HI), StrokeKind::Inside);
+            p.rect_stroke(rect, 4.0, Stroke::new(1.5, theme::ACCENT), StrokeKind::Inside);
         }
         let clicked = resp.clicked();
         resp.on_hover_text(format!("{}   {}", self.label(c), chars::code(c)));
@@ -1700,7 +1723,7 @@ impl FontTab {
           let pad = ((ui.available_width() - 1280.0) / 2.0).max(0.0);
           ui.horizontal_top(|ui| { ui.add_space(pad); ui.vertical(|ui| { ui.set_max_width(ui.available_width() - pad);
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(22.0, theme::semibold())).color(theme::BONE));
+            ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::TEXT));
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Print the boxes, fill them in, then scan or photograph them.");
             ui.add_space(12.0);
             let gap = 12.0; let w = ui.available_width(); let wide = w >= 840.0; let cw = if wide { ((w - 2.0 * gap) / 3.0).floor() } else { w };
@@ -1709,9 +1732,9 @@ impl FontTab {
                     theme::card().corner_radius(10.0).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
                         ui.set_width(cw - 32.0); if wide { ui.set_min_height(card_h - 32.0); }
                         ui.horizontal(|ui| {
-                            let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, theme::a_ember(40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::EMBER));
-                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI);
-                            ui.label(egui::RichText::new(title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
+                            let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, crate::theme::a(crate::theme::ACCENT, 40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::ACCENT));
+                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::ACCENT);
+                            ui.label(egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())).color(theme::TEXT));
                         });
                         ui.add_space(8.0); body(ui);
                     });
@@ -1734,12 +1757,12 @@ impl FontTab {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Scan or photograph the filled pages (flat, in good light), then import them. Dropping the files on the window works too.");
                     ui.add_space(12.0);
                     if ui.add_enabled(has_layouts, egui::Button::new(egui::RichText::new("Import filled pages…").strong()).min_size(vec2(0.0, 30.0))).on_hover_text("Scans, photos or edited PNGs of pages saved from this project").on_disabled_hover_text("Save template pages first (step 2)").clicked() { want = Some("import"); }
-                    if !has_layouts { ui.label(egui::RichText::new("Available once you saved template pages.").small().color(theme::BONE3)); }
+                    if !has_layouts { ui.label(egui::RichText::new("Available once you saved template pages.").small().color(theme::TEXT_MUTED)); }
                     ui.add_space(12.0);
-                    ui.label(egui::RichText::new("Pick up faint ink").color(theme::BONE2));
+                    ui.label(egui::RichText::new("Pick up faint ink").color(theme::TEXT_SECONDARY));
                     ui.add(theme::slider(&mut threshold, 0.3..=0.7).show_value(false)).on_hover_text("Raise it for pencil or a pale scan; lower it if smudges and paper texture come through");
                     ui.add_space(8.0);
-                    ui.label(egui::RichText::new("Afterwards, check every character in Characters and touch it up in Draw. Ctrl+Z undoes an import.").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("Afterwards, check every character in Characters and touch it up in Draw. Ctrl+Z undoes an import.").small().color(theme::TEXT_MUTED));
                 });
             });
             self.threshold = threshold; if let Some(w) = want { self.todo.push(w); }
@@ -1748,13 +1771,13 @@ impl FontTab {
     }
     fn paper_step_pages(&mut self, ui: &mut egui::Ui, max_h: f32) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Paper").color(theme::BONE2));
+            ui.label(egui::RichText::new("Paper").color(theme::TEXT_SECONDARY));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 theme::segmented(ui, &mut self.doc.paper, &[(0, "A4", "A4 paper"), (1, "US Letter", "US Letter paper")]);
             });
         });
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Boxes").color(theme::BONE2));
+            ui.label(egui::RichText::new("Boxes").color(theme::TEXT_SECONDARY));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 theme::segmented(
                     ui,
@@ -1782,7 +1805,7 @@ impl FontTab {
                 list.len(),
                 if pages == 1 { "page" } else { "pages" }
             ))
-            .color(theme::BONE),
+            .color(theme::TEXT),
         );
         ui.add_space(6.0);
         let h = (ui.available_width() * g.h as f32 / g.w as f32).min(max_h.max(140.0));
@@ -1791,36 +1814,36 @@ impl FontTab {
         let page = Rect::from_center_size(r.center(), vec2(w, h));
         let p = ui.painter();
         let k = w / g.w as f32;
-        p.rect_filled(page, 2.0, Color32::from_rgb(244, 238, 228));
+        p.rect_filled(page, 2.0, theme::TEXT);
         for i in 0..per.min(list.len().max(1)) {
             let (x, y) = g.at(i);
             let b = Rect::from_min_size(page.min + vec2(x as f32 * k, y as f32 * k), vec2(g.cell as f32 * k, g.cell as f32 * k));
-            p.rect_stroke(b, 0.0, Stroke::new(0.8, Color32::from_rgb(120, 110, 100)), StrokeKind::Inside);
+            p.rect_stroke(b, 0.0, Stroke::new(0.8, theme::TEXT_MUTED), StrokeKind::Inside);
             if let Some(c) = list.get(i) {
                 p.text(
                     b.center_top() - vec2(0.0, 1.0),
                     egui::Align2::CENTER_BOTTOM,
                     self.label(*c),
                     egui::FontId::proportional((b.height() * 0.22).clamp(5.0, 9.0)),
-                    Color32::from_rgb(90, 80, 72),
+                    theme::BORDER,
                 );
             }
         }
         for (cx, cy) in [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
             let c = pos2(page.min.x + (100.0 + cx * (g.w as f32 - 200.0)) * k, page.min.y + (100.0 + cy * (g.h as f32 - 200.0)) * k);
-            p.rect_filled(Rect::from_center_size(c, vec2(64.0 * k, 64.0 * k).max(vec2(2.0, 2.0))), 0.0, Color32::BLACK);
+            p.rect_filled(Rect::from_center_size(c, vec2(64.0 * k, 64.0 * k).max(vec2(2.0, 2.0))), 0.0, theme::BACKGROUND);
         }
     }
 
     fn preview_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Type test").color(theme::BONE2));
+            ui.label(egui::RichText::new("Type test").color(theme::TEXT_SECONDARY));
             ui.add(theme::slider(&mut self.preview_px, 20.0..=120.0).show_value(false)).on_hover_text("Text size");
             ui.add(egui::TextEdit::singleline(&mut self.preview).hint_text("Type to try the font").desired_width(f32::INFINITY));
         });
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ui.available_height().max(40.0)), Sense::hover());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 6.0, theme::INK0);
+        p.rect_filled(rect, 6.0, theme::BACKGROUND);
         let k = self.preview_px / 400.0;
         let d = &self.doc;
         let line = (d.asc + d.desc + d.line_gap) as f32 / UNIT * k;
@@ -1847,7 +1870,7 @@ impl FontTab {
                             vec2(CELL as f32 * k, CELL as f32 * k),
                         ),
                         uv,
-                        theme::BONE,
+                        theme::TEXT,
                     );
                     x += w;
                 }
@@ -1855,14 +1878,14 @@ impl FontTab {
                     let g = p.layout_no_wrap(
                         c.to_string(),
                         egui::FontId::proportional(self.preview_px * 0.72),
-                        theme::BONE3.gamma_multiply(0.6),
+                        theme::TEXT_MUTED.gamma_multiply(0.6),
                     );
                     if x + g.size().x > right && x > left {
                         x = left;
                         base += line;
                     }
                     let w = g.size().x;
-                    p.galley(pos2(x, base - g.size().y * 0.8), g, Color32::WHITE);
+                    p.galley(pos2(x, base - g.size().y * 0.8), g, theme::TEXT);
                     x += w + 1.0;
                 }
             }
@@ -1883,22 +1906,22 @@ impl FontTab {
         let panning = self.cam.input(ui, &resp, area);
         let rect = self.cam.content_rect(area, cell);
         let k = self.cam.zoom;
-        p.rect_filled(rect, 8.0, theme::INK1);
-        p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::LINE), StrokeKind::Outside);
+        p.rect_filled(rect, 8.0, theme::SURFACE_SUNKEN);
+        p.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::BORDER), StrokeKind::Outside);
         let names = ["ascender", "capitals", "x-height", "baseline", "descender"];
         for (i, gy) in self.guides().iter().enumerate() {
             let y = rect.top() + gy * k;
             if y < rect.top() + 2.0 || y > rect.bottom() - 2.0 {
                 continue;
             }
-            let col = if i == 3 { theme::EMBER_HI.gamma_multiply(0.55) } else { theme::BONE3.gamma_multiply(0.38) };
+            let col = if i == 3 { theme::ACCENT.gamma_multiply(0.55) } else { theme::TEXT_MUTED.gamma_multiply(0.38) };
             p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0, col));
             p.text(
                 pos2(rect.left() + 8.0, y - 2.0),
                 egui::Align2::LEFT_BOTTOM,
                 names[i],
-                egui::FontId::proportional(11.0),
-                theme::BONE3.gamma_multiply(0.8),
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                theme::TEXT_MUTED.gamma_multiply(0.8),
             );
         }
         let cap_px = (self.doc.cap as f32 / UNIT * k).max(8.0);
@@ -1909,7 +1932,7 @@ impl FontTab {
                 egui::Align2::CENTER_BOTTOM,
                 self.label(self.sel),
                 egui::FontId::proportional(size),
-                theme::BONE.gamma_multiply(0.07),
+                theme::TEXT.gamma_multiply(0.07),
             );
         }
         if let Some(t) = self.thumbs.get(&self.sel) {
@@ -1920,21 +1943,21 @@ impl FontTab {
                 if x > rect.left() && x < rect.right() {
                     p.line_segment(
                         [pos2(x, rect.top() + 6.0), pos2(x, rect.bottom() - 6.0)],
-                        Stroke::new(1.0, theme::TEAL.gamma_multiply(0.45)),
+                        Stroke::new(1.0, theme::INFO.gamma_multiply(0.45)),
                     );
                 }
             }
         }
         if let Some(t) = &self.canvas {
-            p.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::BONE);
+            p.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::TEXT);
         }
         if !self.masks.contains_key(&self.sel) && self.pen.is_none() {
             p.text(
                 pos2(rect.center().x, rect.bottom() - 14.0),
                 egui::Align2::CENTER_BOTTOM,
                 "Draw the character here, sitting on the baseline",
-                egui::FontId::proportional(12.0),
-                theme::BONE3,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                theme::TEXT_MUTED,
             );
         }
 
@@ -2001,8 +2024,8 @@ impl FontTab {
                         _ => {
                             ctx.set_cursor_icon(egui::CursorIcon::None);
                             let r = (self.size * 0.5 * k).max(1.5);
-                            p.circle_stroke(q, r, Stroke::new(1.0, Color32::from_black_alpha(160)));
-                            p.circle_stroke(q, r + 1.0, Stroke::new(1.0, Color32::from_white_alpha(170)));
+                            p.circle_stroke(q, r, Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
+                            p.circle_stroke(q, r + 1.0, Stroke::new(1.0, theme::a(theme::TEXT, 170)));
                         }
                     }
                 }
@@ -2094,7 +2117,7 @@ impl Tab for FontTab {
                     .resizable(true)
                     .frame(theme::card())
                     .show(ui, |ui| self.preview_panel(ui));
-                egui::Panel::top("font_opts").frame(theme::bar_card().fill(theme::INK0)).show(ui, |ui| self.tool_options(ui));
+                egui::Panel::top("font_opts").frame(theme::bar_card().fill(theme::BACKGROUND)).show(ui, |ui| self.tool_options(ui));
                 egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui));
             }
             View::Paper => {

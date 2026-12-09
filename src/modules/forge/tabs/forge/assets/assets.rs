@@ -392,7 +392,8 @@ pub fn copy_into_project(files: &[PathBuf], destination: &Path) -> Vec<PathBuf> 
 fn param_row(ui: &mut egui::Ui, param: &Param, text: &str, updated: &mut String) {
     let current: String = read_value(text, param.key).unwrap_or_default();
     let label = |ui: &mut egui::Ui| {
-        ui.add(egui::Label::new(RichText::new(param.label).color(theme::BONE2).size(12.0)).truncate()).on_hover_text(param.tip);
+        ui.add(egui::Label::new(RichText::new(param.label).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY)).truncate())
+            .on_hover_text(param.tip);
     };
     ui.add_space(2.0);
     match &param.kind {
@@ -448,14 +449,14 @@ impl Engine {
         };
         let params: &'static [Param] = params_for(&path);
         let name: String = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        ui.label(RichText::new(&name).strong().color(theme::BONE));
+        ui.label(RichText::new(&name).strong().color(theme::TEXT));
         if params.is_empty() {
             crate::forge_ui::empty(ui, "setup", "No import settings", "");
             return;
         }
         let side: PathBuf = sidecar(&path);
         let Ok(text) = std::fs::read_to_string(&side) else {
-            ui.label(RichText::new("Not imported yet. Run Import first.").color(theme::BONE3).size(12.0));
+            ui.label(RichText::new("Not imported yet. Run Import first.").color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
             if theme::quiet_button(ui, "Import", "Import new files").clicked() {
                 acts.push(Act::Reimport);
             }
@@ -477,7 +478,7 @@ impl Engine {
         let mut reimport: bool = false;
         if is_image(&path) {
             ui.vertical(|ui| {
-                ui.label(RichText::new("Preset").color(theme::BONE2).size(12.0));
+                ui.label(RichText::new("Preset").color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY));
                 egui::ComboBox::from_id_salt("import_preset")
                     .selected_text("Choose...")
                     .width((ui.available_width() - 30.0).max(60.0))
@@ -542,7 +543,7 @@ impl Engine {
 
     pub(super) fn import_defaults_page(&mut self, ui: &mut egui::Ui) {
         let Some(project) = self.project() else {
-            ui.label(RichText::new("Open a project first.").color(theme::BONE3));
+            ui.label(RichText::new("Open a project first.").color(theme::TEXT_MUTED));
             return;
         };
         let path: PathBuf = project.join("project.godot");

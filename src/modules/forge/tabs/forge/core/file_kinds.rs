@@ -56,18 +56,18 @@ pub fn tint(path: &Path) -> Color32 {
         return crate::hearth::glaze(m);
     }
     match ext(path).as_str() {
-        "tscn" | "scn" => Color32::from_rgb(236, 122, 62),
-        "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => Color32::from_rgb(214, 96, 150),
-        "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => Color32::from_rgb(92, 160, 232),
-        "ogg" | "wav" | "mp3" => Color32::from_rgb(130, 196, 100),
-        "gd" => Color32::from_rgb(72, 170, 180),
-        "kn" => Color32::from_rgb(236, 186, 72),
-        "cs" => Color32::from_rgb(168, 120, 220),
-        "gdshader" | "gdshaderinc" | "shader" => Color32::from_rgb(220, 100, 190),
-        "md" | "markdown" | "txt" => Color32::from_rgb(214, 204, 190),
-        "tres" | "res" | "material" => Color32::from_rgb(120, 200, 170),
-        "ttf" | "otf" => Color32::from_rgb(180, 160, 230),
-        _ => Color32::from_rgb(150, 140, 132),
+        "tscn" | "scn" => crate::theme::GROUP_2,
+        "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga" | "exr" | "hdr" => crate::theme::GROUP_1,
+        "glb" | "gltf" | "fbx" | "obj" | "dae" | "vrm" => crate::theme::GROUP_6,
+        "ogg" | "wav" | "mp3" => crate::theme::GROUP_4,
+        "gd" => crate::theme::GROUP_5,
+        "kn" => crate::theme::GROUP_2,
+        "cs" => crate::theme::GROUP_7,
+        "gdshader" | "gdshaderinc" | "shader" => crate::theme::GROUP_8,
+        "md" | "markdown" | "txt" => crate::theme::TEXT_SECONDARY,
+        "tres" | "res" | "material" => crate::theme::GROUP_5,
+        "ttf" | "otf" => crate::theme::GROUP_7,
+        _ => crate::theme::TEXT_MUTED,
     }
 }
 
@@ -100,8 +100,11 @@ pub fn hover_preview(ui: &mut egui::Ui, path: &Path) {
         return;
     }
     if let Some(text) = head(ui.ctx(), path, 16).filter(|t| !t.trim().is_empty()) {
-        egui::Frame::NONE.fill(theme::INK0).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-            ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(11.0).color(theme::BONE2)).extend());
+        egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+            ui.add(
+                egui::Label::new(egui::RichText::new(text).monospace().size(crate::theme::text::SMALL).color(theme::TEXT_SECONDARY))
+                    .extend(),
+            );
         });
     }
 }

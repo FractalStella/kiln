@@ -53,14 +53,14 @@ pub(super) fn card(ui: &mut egui::Ui, title: &str, glyph: Glyph, add_rows: impl 
     ui.add_space(6.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::hover());
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, theme::INK1);
-    kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::BONE2);
+    painter.rect_filled(rect, 2.0, theme::SURFACE_SUNKEN);
+    kind_glyphs::paint(painter, rect.left_center() + vec2(14.0, 0.0), glyph, theme::TEXT_SECONDARY);
     painter.text(
         rect.left_center() + vec2(28.0, 0.0),
         egui::Align2::LEFT_CENTER,
         title,
-        egui::FontId::new(12.0, theme::semibold()),
-        theme::BONE2,
+        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+        theme::TEXT_SECONDARY,
     );
     ui.add_space(4.0);
     egui::Frame::NONE.inner_margin(egui::Margin { left: 8, right: 0, top: 0, bottom: 2 }).show(ui, |ui| {
@@ -77,7 +77,7 @@ impl Engine {
         let file = self.project().map(|p| p.join(rp.trim_start_matches("res://"))).unwrap_or_default();
         let tint = super::file_kinds::tint(&file);
         let p = ui.painter();
-        p.rect_filled(tile, 4.0, theme::INK0);
+        p.rect_filled(tile, 4.0, theme::BACKGROUND);
         let is_picture = matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg" | "bmp" | "tga");
         let texture = match (is_picture, self.project()) {
             (true, Some(project)) => crate::modules::forge::tabs::forge::library::thumb(ui.ctx(), &project, rp, &mut 1),
@@ -91,7 +91,7 @@ impl Engine {
                     rp,
                     tile.shrink(1.0),
                 );
-                p.image(id, shown, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+                p.image(id, shown, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), crate::theme::NO_TINT);
             }
             None => {
                 p.rect_stroke(tile, 4.0, egui::Stroke::new(1.0, tint.gamma_multiply(0.6)), egui::StrokeKind::Inside);
@@ -99,7 +99,7 @@ impl Engine {
                     tile.center(),
                     egui::Align2::CENTER_CENTER,
                     ext.to_uppercase().chars().take(3).collect::<String>(),
-                    egui::FontId::new(11.0, theme::semibold()),
+                    egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
                     tint,
                 );
             }
@@ -140,15 +140,15 @@ impl Engine {
                 let ink = if old_note.is_some() {
                     theme::DANGER
                 } else if changed {
-                    theme::EMBER_HI
+                    theme::ACCENT
                 } else {
-                    theme::BONE2
+                    theme::TEXT_SECONDARY
                 };
                 let label = ui
                     .allocate_ui_with_layout(vec2(room, theme::ROW_H), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.set_min_width(room);
                         ui.add(
-                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(12.0))
+                            egui::Label::new(RichText::new(shown_name(ui, &item.n)).color(ink).size(crate::theme::text::BODY))
                                 .truncate()
                                 .sense(egui::Sense::click()),
                         )
@@ -195,14 +195,18 @@ impl Engine {
                     let spot = egui::Rect::from_center_size(egui::pos2(column.left() + width - 13.0, column.center().y), vec2(22.0, 20.0));
                     let hit = ui.interact(spot, id.with("toggle"), egui::Sense::click());
                     if linked || hit.hovered() {
-                        ui.painter().rect_filled(spot, 4.0, if linked { theme::EMBER.gamma_multiply(0.25) } else { theme::INK3 });
+                        ui.painter().rect_filled(
+                            spot,
+                            4.0,
+                            if linked { theme::ACCENT.gamma_multiply(0.25) } else { theme::SURFACE_RAISED },
+                        );
                     }
                     ui.painter().text(
                         spot.center(),
                         egui::Align2::CENTER_CENTER,
                         "⇔",
-                        egui::FontId::proportional(12.0),
-                        if linked { theme::EMBER_HI } else { theme::BONE3 },
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        if linked { theme::ACCENT } else { theme::TEXT_MUTED },
                     );
                     if hit
                         .on_hover_text(if linked {
@@ -230,7 +234,8 @@ impl Engine {
                 && ui
                     .add_sized(
                         [24.0, 24.0],
-                        egui::Button::new(RichText::new("◆").size(11.0).color(theme::EMBER_HI)).min_size(vec2(24.0, 24.0)),
+                        egui::Button::new(RichText::new("◆").size(crate::theme::text::SMALL).color(theme::ACCENT))
+                            .min_size(vec2(24.0, 24.0)),
                     )
                     .on_hover_text(format!("Key {} at {:.2} s in {}", item.n, self.anim_time, self.anim_cur))
                     .clicked()
@@ -334,12 +339,7 @@ impl Engine {
                 let hovering = (takes_file && spot.dnd_hover_payload::<String>().is_some_and(|p| file_fits(&p)))
                     || (takes_node && spot.dnd_hover_payload::<super::types::NodeDrop>().is_some());
                 if hovering {
-                    ui.painter().rect_stroke(
-                        spot.rect.expand(1.0),
-                        3.0,
-                        egui::Stroke::new(1.5, theme::EMBER_HI),
-                        egui::StrokeKind::Outside,
-                    );
+                    ui.painter().rect_stroke(spot.rect.expand(1.0), 3.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
                 }
                 if takes_file
                     && let Some(dropped) = spot.dnd_release_payload::<String>()
@@ -442,7 +442,7 @@ impl Engine {
         let mut deeper = self.sub.clone();
         deeper.push(item.n.clone());
         let Some(found) = self.xf.x.inline.get(&key) else {
-            ui.label(RichText::new("Loading…").color(theme::BONE3).size(11.0));
+            ui.label(RichText::new("Loading…").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             let asked = egui::Id::unique(("inline_asked", &key));
             let now = ui.input(|i| i.time);
             if ui.data(|d| d.get_temp::<f64>(asked)).is_none_or(|at| now - at > 1.0) {
@@ -473,12 +473,18 @@ impl Engine {
         {
             let (band, _) = ui.allocate_exact_size(vec2((edge - left).max(40.0), 22.0), egui::Sense::hover());
             let band = egui::Rect::from_min_max(egui::pos2(left + 12.0, band.top()), egui::pos2(edge, band.bottom()));
-            ui.painter().rect_filled(band, 2.0, theme::INK2);
+            ui.painter().rect_filled(band, 2.0, theme::SURFACE);
             let class = if item.res.is_empty() { "Resource" } else { item.res.as_str() };
-            ui.painter().text(band.center(), egui::Align2::CENTER_CENTER, class, egui::FontId::new(12.0, theme::semibold()), theme::BONE2);
+            ui.painter().text(
+                band.center(),
+                egui::Align2::CENTER_CENTER,
+                class,
+                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                theme::TEXT_SECONDARY,
+            );
         }
         if rows.is_empty() {
-            ui.label(RichText::new("Nothing to set here").color(theme::BONE3).size(11.0));
+            ui.label(RichText::new("Nothing to set here").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
         }
         let outer_prefix: Option<String> = ui.data_mut(|d| d.remove_temp::<String>(egui::Id::unique("insp_prefix")));
         let mut shown_group = String::new();
@@ -516,7 +522,12 @@ impl Engine {
                     ui.scope_builder(
                         egui::UiBuilder::new().max_rect(cell).layout(egui::Layout::left_to_right(egui::Align::Center)),
                         |ui| {
-                            ui.add(egui::Label::new(RichText::new(shown_name(ui, &value.n)).size(12.0).color(theme::BONE2)).truncate());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(shown_name(ui, &value.n)).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY),
+                                )
+                                .truncate(),
+                            );
                         },
                     );
                     let value_width = (edge - ui.cursor().left()).max(40.0);
@@ -548,6 +559,6 @@ impl Engine {
         });
         let bottom = ui.cursor().top();
         ui.painter()
-            .line_segment([egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)], egui::Stroke::new(1.0, theme::LINE));
+            .line_segment([egui::pos2(left + 4.0, top + 2.0), egui::pos2(left + 4.0, bottom - 2.0)], egui::Stroke::new(1.0, theme::BORDER));
     }
 }

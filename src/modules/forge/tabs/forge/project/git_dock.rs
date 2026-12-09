@@ -102,7 +102,10 @@ impl Engine {
             }
             if let Some((_, text)) = &self.xf.x.gitv.blame {
                 egui::ScrollArea::both().id_salt("eng_git_blame").auto_shrink([false, false]).show(ui, |ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(text).monospace().size(12.0).color(theme::BONE2)).extend());
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                            .extend(),
+                    );
                 });
             }
             return;

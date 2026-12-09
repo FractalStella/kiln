@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, Pos2, Rect, Stroke, pos2, vec2};
+use eframe::egui::{Pos2, Rect, Stroke, pos2, vec2};
 
 pub const FIT_PROJECT: usize = 8;
 pub const ASPECTS: [(&str, Option<(f32, f32)>, Option<(u32, u32)>); 9] = [
@@ -230,7 +230,7 @@ impl Engine {
                 self.xf.x.game.maximized = false;
                 self.xf.x.game.focused_once = false;
             }
-            ui.label(egui::RichText::new("Esc stops the game").size(11.0).color(theme::BONE3));
+            ui.label(egui::RichText::new("Esc stops the game").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         });
     }
 
@@ -345,27 +345,27 @@ impl Engine {
         let response: egui::Response = ui.interact(rect, game_pane_id(), sense);
         let painter: egui::Painter = ui.painter_at(rect);
         crate::modules::raw_key_owner(response.id);
-        painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
+        painter.rect_filled(response.rect, 0.0, crate::theme::BACKGROUND);
         let Some(texture) = self.xf.x.game.tex.clone() else {
             let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();
             let name: String = self.project().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
             if let Some(top) = self.paused.as_ref().and_then(|p| p.frames.first()) {
-                painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 11, 10));
+                painter.rect_filled(response.rect, 0.0, crate::theme::BACKGROUND);
                 let c = response.rect.center();
                 let place = format!("{}:{}", top.0.trim_start_matches("res://"), top.1);
                 painter.text(
                     c + vec2(0.0, -14.0),
                     egui::Align2::CENTER_CENTER,
                     "Stopped at a breakpoint",
-                    egui::FontId::new(22.0, theme::semibold()),
-                    theme::BONE,
+                    egui::FontId::new(crate::theme::text::TITLE, theme::semibold()),
+                    theme::TEXT,
                 );
                 painter.text(
                     c + vec2(0.0, 14.0),
                     egui::Align2::CENTER_CENTER,
                     format!("{place} - the game starts when you continue"),
-                    egui::FontId::proportional(13.0),
-                    theme::BONE2,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    theme::TEXT_SECONDARY,
                 );
                 return;
             }
@@ -378,7 +378,7 @@ impl Engine {
         let image: Rect = Rect::from_center_size(response.rect.center(), vec2(frame_w * scale, frame_h * scale));
         let k: f32 = scale / ppp;
         crate::wallpaper::exclude(response.rect);
-        painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         let to_view = |point: Pos2| -> (f32, f32) { ((point.x - image.left()) / k, (point.y - image.top()) / k) };
         let viewport: egui::ViewportId = ctx.viewport_id();
         if response.clicked()
@@ -432,8 +432,8 @@ impl Engine {
                     self.remote_sel.clone()
                 }
             ),
-            egui::FontId::proportional(12.0),
-            theme::EMBER_HI,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::ACCENT,
         );
         if response.clicked() && self.game_host.is_none() {
             if let Some(point) = response.interact_pointer_pos() {
@@ -514,7 +514,7 @@ impl Engine {
                         texture.id(),
                         rect,
                         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                        Color32::WHITE,
+                        crate::theme::TEXT,
                     );
                     ctx.request_repaint();
                 }
@@ -838,11 +838,17 @@ pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
 mod native_size_tests;
 
 pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, project: &str, waited: u64) {
-    painter.rect_filled(rect, 0.0, Color32::from_rgb(14, 11, 10));
+    painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
     crate::wallpaper::draw_on(painter, &painter.ctx().clone(), rect, "loading");
     let c = rect.center();
     theme::kiln_mark(painter, c + vec2(0.0, -58.0), 1.5, ((time as f32 * 4.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0));
-    painter.text(c + vec2(0.0, -6.0), egui::Align2::CENTER_CENTER, "KILN", egui::FontId::new(28.0, theme::logo_font()), theme::BONE);
+    painter.text(
+        c + vec2(0.0, -6.0),
+        egui::Align2::CENTER_CENTER,
+        "KILN",
+        egui::FontId::new(crate::theme::text::DISPLAY, theme::logo_font()),
+        theme::TEXT,
+    );
     let text: String = if waited >= 45 {
         "The game is taking very long to start. Look at the Output panel for a script or asset error.".to_string()
     } else if project.is_empty() {
@@ -850,13 +856,19 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
     } else {
         format!("Loading {project}")
     };
-    painter.text(c + vec2(0.0, 28.0), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(13.0), theme::BONE2);
+    painter.text(
+        c + vec2(0.0, 28.0),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(crate::theme::text::BODY),
+        theme::TEXT_SECONDARY,
+    );
     let bar = Rect::from_center_size(c + vec2(0.0, 56.0), vec2(260.0, 6.0));
-    painter.rect_filled(bar, 3.0, theme::INK2);
+    painter.rect_filled(bar, 3.0, theme::SURFACE);
     let t: f32 = ((time * 0.8).fract()) as f32;
     let w: f32 = 90.0;
     let x: f32 = bar.left() - w + t * (bar.width() + w * 2.0);
-    painter.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), 3.0, theme::EMBER);
+    painter.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(w, bar.height())), 3.0, theme::ACCENT);
 }
 
 impl Engine {

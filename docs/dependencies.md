@@ -83,7 +83,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 |---|---|---|---|---|---|---|
 | Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases | SHA256 from GitHub |
 | Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (three downloads, each only when first exporting to it: Linux, Windows and slim 2D; web; Android) | exporting games | kiln-releases | SHA256 from GitHub |
-| C# pack | 0.30.0 (Godot 4.7 .NET) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
+| C# pack | built with each engine release (Godot 4.7 .NET, Kiln's patches) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
 | Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | SHA256 |
 | .NET SDK | 10.0.404 | MIT | Microsoft's C# compiler and runtime | building and running C# (own copy in Kiln's data folder) | Microsoft | SHA512 |
 | netcoredbg | 3.2.0-1092 | MIT | Samsung's .NET debugger | C# debugger in the Code module (Microsoft's vsdbg may not be used outside its products) | GitHub | SHA256 |

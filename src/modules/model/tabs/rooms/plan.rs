@@ -717,7 +717,7 @@ impl Rooms {
             },
         );
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::INK0))
+            .frame(egui::Frame::new().fill(theme::BACKGROUND))
             .show(ui, |ui| if self.pu.three_d { self.plan_orbit(ui) } else { self.plan_canvas(ui) });
         let typing = ui.ctx().memory(|m| m.focused().is_some());
         if !typing {
@@ -816,7 +816,7 @@ impl Rooms {
         theme::section(ui, "Rooms");
         let (order, problems) = self.doc.plan.walk();
         if self.doc.plan.areas.is_empty() {
-            ui.label(egui::RichText::new("None yet").color(theme::BONE3));
+            ui.label(egui::RichText::new("None yet").color(theme::TEXT_MUTED));
         }
         let listed: Vec<u32> =
             order.iter().copied().chain(self.doc.plan.areas.iter().map(|a| a.id).filter(|id| !order.contains(id))).collect();
@@ -841,7 +841,7 @@ impl Rooms {
         if !self.doc.plan.areas.is_empty() {
             theme::section(ui, "Level check");
             if problems.is_empty() {
-                ui.label(egui::RichText::new("Every room can be reached").color(theme::MOSS));
+                ui.label(egui::RichText::new("Every room can be reached").color(theme::SUCCESS));
             }
             for p in problems {
                 ui.add(egui::Label::new(egui::RichText::new(p).color(theme::DANGER)).wrap());
@@ -852,11 +852,11 @@ impl Rooms {
         let names: Vec<(u32, String)> = self.doc.plan.areas.iter().map(|a| (a.id, a.name.clone())).collect();
         let name_of = |id: u32| names.iter().find(|n| n.0 == id).map_or_else(|| "?".to_string(), |n| n.1.clone());
         let Some(pick) = self.pu.pick else {
-            ui.label(egui::RichText::new("Nothing picked").size(16.0).color(theme::BONE));
+            ui.label(egui::RichText::new("Nothing picked").size(crate::theme::text::HEADING).color(theme::TEXT));
             ui.add(
                 egui::Label::new(
                     egui::RichText::new("Select a room, door or box. The level check uses room contents and door locks.")
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                 )
                 .wrap(),
             );
@@ -876,11 +876,11 @@ impl Rooms {
         let mut furnish = None;
         let mut corner = None;
         let field = |ui: &mut egui::Ui, label: &str, text: &mut String, hint: &str| {
-            ui.label(egui::RichText::new(label).color(theme::BONE2));
+            ui.label(egui::RichText::new(label).color(theme::TEXT_SECONDARY));
             ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY).hint_text(hint));
         };
         let textures = |ui: &mut egui::Ui, value: &mut u8| {
-            ui.label(egui::RichText::new("Prototype texture").color(theme::BONE2));
+            ui.label(egui::RichText::new("Prototype texture").color(theme::TEXT_SECONDARY));
             ui.horizontal_wrapped(|ui| {
                 for (k, t) in TEXTURES.iter().enumerate() {
                     ui.selectable_value(value, k as u8, *t);
@@ -898,10 +898,12 @@ impl Rooms {
                     egui::TextEdit::singleline(&mut a.name)
                         .id(egui::Id::unique("rooms_name"))
                         .desired_width(f32::INFINITY)
-                        .font(egui::FontId::new(16.0, theme::semibold())),
+                        .font(egui::FontId::new(crate::theme::text::HEADING, theme::semibold())),
                 );
-                ui.label(egui::RichText::new(format!("{:.1} m²  ·  {} walls", surface(&a.points), a.points.len())).color(theme::BONE3));
-                ui.label(egui::RichText::new("Purpose").color(theme::BONE2));
+                ui.label(
+                    egui::RichText::new(format!("{:.1} m²  ·  {} walls", surface(&a.points), a.points.len())).color(theme::TEXT_MUTED),
+                );
+                ui.label(egui::RichText::new("Purpose").color(theme::TEXT_SECONDARY));
                 ui.horizontal_wrapped(|ui| {
                     for (k, p) in PURPOSES.iter().enumerate() {
                         ui.selectable_value(&mut a.purpose, k as u8, p.0);
@@ -914,14 +916,14 @@ impl Rooms {
                 textures(ui, &mut a.texture);
                 theme::section(ui, "Level planning");
                 field(ui, "The player finds here", &mut a.gives, "red key, lever (separate with commas)");
-                ui.label(egui::RichText::new("What happens").color(theme::BONE2));
+                ui.label(egui::RichText::new("What happens").color(theme::TEXT_SECONDARY));
                 ui.add(
                     egui::TextEdit::multiline(&mut a.notes)
                         .desired_rows(3)
                         .desired_width(f32::INFINITY)
                         .hint_text("Enemies, dialogue, the idea of the room"),
                 );
-                ui.label(egui::RichText::new("To build").color(theme::BONE2));
+                ui.label(egui::RichText::new("To build").color(theme::TEXT_SECONDARY));
                 let mut drop = None;
                 for (k, b) in a.beats.iter_mut().enumerate() {
                     ui.horizontal(|ui| {
@@ -971,7 +973,7 @@ impl Rooms {
                     self.pu.pick = None;
                     return;
                 };
-                ui.label(egui::RichText::new(if o.window { "Window" } else { "Door" }).size(16.0).strong());
+                ui.label(egui::RichText::new(if o.window { "Window" } else { "Door" }).size(crate::theme::text::HEADING).strong());
                 ui.horizontal(|ui| {
                     ui.label("Width");
                     ui.add(theme::drag_value(&mut o.width).range(0.3..=20.0).speed(0.02).suffix(" m"));
@@ -983,7 +985,7 @@ impl Rooms {
                             Some(b) => format!("Joins {} and {}", name_of(o.area), name_of(b)),
                             None => format!("Leads out of {}. Put it on a wall two rooms share to join them", name_of(o.area)),
                         })
-                        .color(theme::BONE3),
+                        .color(theme::TEXT_MUTED),
                     );
                     field(ui, "Locked: needs", &mut o.needs, "empty means open");
                 }
@@ -1024,7 +1026,9 @@ impl Rooms {
                     self.pu.pick = None;
                     return;
                 };
-                ui.label(egui::RichText::new(format!("{} → {}", name_of(l.from), name_of(l.to))).size(16.0).strong());
+                ui.label(
+                    egui::RichText::new(format!("{} → {}", name_of(l.from), name_of(l.to))).size(crate::theme::text::HEADING).strong(),
+                );
                 field(ui, "Label", &mut l.label, "Stairs, lift, after the boss…");
                 field(ui, "Locked: needs", &mut l.needs, "empty means open");
                 ui.checkbox(&mut l.one_way, "One way only");
@@ -1099,21 +1103,21 @@ impl Rooms {
             self.pu.tex = Some((ui.ctx().load_texture("plan_3d", img, egui::TextureOptions::LINEAR), key));
         }
         if let Some(t) = &self.pu.tex {
-            ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(t.0.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         }
         ui.painter().text(
             rect.left_bottom() + vec2(10.0, -8.0),
             egui::Align2::LEFT_BOTTOM,
             "Drag to turn, wheel to move closer",
-            egui::FontId::proportional(12.0),
-            theme::BONE3,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT_MUTED,
         );
     }
     pub(super) fn plan_canvas(&mut self, ui: &mut egui::Ui) {
         let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(rect);
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, theme::INK0);
+        p.rect_filled(rect, 0.0, theme::BACKGROUND);
         let pointer = resp.interact_pointer_pos().or(resp.hover_pos());
         if resp.hovered() {
             let (scroll, at) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos()));
@@ -1137,7 +1141,7 @@ impl Rooms {
         while s(Vec2::new(x, 0.0)).x < rect.right() {
             p.line_segment(
                 [pos2(s(Vec2::new(x, 0.0)).x, rect.top()), pos2(s(Vec2::new(x, 0.0)).x, rect.bottom())],
-                Stroke::new(1.0, theme::LINE.gamma_multiply(if x.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
+                Stroke::new(1.0, theme::BORDER.gamma_multiply(if x.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
             );
             x += every;
         }
@@ -1145,7 +1149,7 @@ impl Rooms {
         while s(Vec2::new(0.0, y)).y < rect.bottom() {
             p.line_segment(
                 [pos2(rect.left(), s(Vec2::new(0.0, y)).y), pos2(rect.right(), s(Vec2::new(0.0, y)).y)],
-                Stroke::new(1.0, theme::LINE.gamma_multiply(if y.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
+                Stroke::new(1.0, theme::BORDER.gamma_multiply(if y.rem_euclid(5.0) < 0.5 { 0.9 } else { 0.4 })),
             );
             y += every;
         }
@@ -1356,18 +1360,18 @@ impl Rooms {
                 Held::Rect(from) | Held::Block(from) => {
                     let to = snap(q);
                     let r = Rect::from_two_pos(s(*from), s(to));
-                    p.rect_stroke(r, 0.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Middle);
+                    p.rect_stroke(r, 0.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Middle);
                     p.text(
                         r.center(),
                         egui::Align2::CENTER_CENTER,
                         format!("{:.2} × {:.2} m", (to.x - from.x).abs(), (to.y - from.y).abs()),
-                        egui::FontId::proportional(12.0),
-                        theme::BONE,
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        theme::TEXT,
                     );
                 }
                 Held::Link(from) => {
                     if let Some(a) = self.doc.plan.area(*from) {
-                        p.line_segment([s(centre(&a.points)), at], Stroke::new(2.0, theme::EMBER_HI));
+                        p.line_segment([s(centre(&a.points)), at], Stroke::new(2.0, theme::ACCENT));
                     }
                 }
             }
@@ -1405,9 +1409,9 @@ impl Rooms {
             if let Some(at) = resp.hover_pos() {
                 pts.push(s(snap(back(at))));
             }
-            p.add(egui::Shape::line(pts, Stroke::new(2.0, theme::EMBER_HI)));
+            p.add(egui::Shape::line(pts, Stroke::new(2.0, theme::ACCENT)));
             for q in &self.pu.draft {
-                p.circle_filled(s(v(*q)), 4.0, theme::EMBER_HI);
+                p.circle_filled(s(v(*q)), 4.0, theme::ACCENT);
             }
         }
         if self.doc.plan.is_empty() && self.pu.draft.is_empty() && self.pu.held.is_none() {
@@ -1416,7 +1420,7 @@ impl Rooms {
                 theme::card().show(ui, |ui| {
                     ui.set_width(card.width() - 24.0);
                     ui.vertical_centered(|ui| {
-                        ui.label(egui::RichText::new("Start your floor plan").size(16.0).strong());
+                        ui.label(egui::RichText::new("Start your floor plan").size(crate::theme::text::HEADING).strong());
                         if ui.add_sized([240.0, 28.0], egui::Button::new("Draw a square room (drag)")).clicked() {
                             self.pu.tool = Tool::Rect;
                         }
@@ -1444,8 +1448,8 @@ impl Rooms {
             rect.left_bottom() + vec2(10.0, -12.0),
             egui::Align2::LEFT_CENTER,
             hint,
-            egui::FontId::proportional(12.0),
-            theme::BONE3,
+            egui::FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT_MUTED,
             rect.width() - 20.0,
             false,
         );
@@ -1474,7 +1478,7 @@ impl Rooms {
                 let (x, y) = (v(a.points[i]), v(a.points[(i + 1) % n]));
                 let mut from = 0.0;
                 let width = (0.14 * zoom).clamp(3.0, 12.0);
-                let col = if on { theme::EMBER_HI } else { theme::BONE };
+                let col = if on { theme::ACCENT } else { theme::TEXT };
                 for (t0, t1, _) in plan.cuts(x, y) {
                     if t0 > from {
                         p.line_segment([s(x.lerp(y, from)), s(x.lerp(y, t0))], Stroke::new(width, col));
@@ -1497,14 +1501,14 @@ impl Rooms {
                         at,
                         egui::Align2::CENTER_CENTER,
                         format!("{len:.2}"),
-                        egui::FontId::proportional(11.0),
-                        if on { theme::EMBER_HI } else { theme::BONE3 },
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        if on { theme::ACCENT } else { theme::TEXT_MUTED },
                     );
                 }
             }
             if on {
                 for q in &a.points {
-                    p.circle(s(v(*q)), 5.5, theme::INK0, Stroke::new(2.0, theme::EMBER_HI));
+                    p.circle(s(v(*q)), 5.5, theme::BACKGROUND, Stroke::new(2.0, theme::ACCENT));
                 }
             }
         }
@@ -1517,14 +1521,14 @@ impl Rooms {
                     for k in [-0.05, 0.05] {
                         p.line_segment(
                             [s(a + side * k), s(b + side * k)],
-                            Stroke::new(2.0, if on { theme::EMBER_HI } else { Color32::from_rgb(111, 183, 232) }),
+                            Stroke::new(2.0, if on { theme::ACCENT } else { crate::theme::GROUP_6 }),
                         );
                     }
                 } else {
                     let col = if on {
-                        theme::EMBER_HI
+                        theme::ACCENT
                     } else if o.needs.trim().is_empty() {
-                        theme::BONE2
+                        theme::TEXT_SECONDARY
                     } else {
                         theme::DANGER
                     };
@@ -1542,7 +1546,7 @@ impl Rooms {
                             s((a + b) * 0.5) + vec2(0.0, -12.0),
                             egui::Align2::CENTER_BOTTOM,
                             format!("needs {}", o.needs.trim()),
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
                             theme::DANGER,
                         );
                     }
@@ -1554,21 +1558,21 @@ impl Rooms {
             let c = Color32::from_rgb(b.color[0], b.color[1], b.color[2]);
             let on = pick == Some(Pick::Block(b.id));
             p.rect_filled(r, 2.0, c.gamma_multiply(0.55));
-            p.rect_stroke(r, 2.0, Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { c }), egui::StrokeKind::Inside);
+            p.rect_stroke(r, 2.0, Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::ACCENT } else { c }), egui::StrokeKind::Inside);
             if r.width() > 26.0 && r.height() > 14.0 {
                 theme::text_fit(
                     p,
                     r.center(),
                     egui::Align2::CENTER_CENTER,
                     &b.label,
-                    egui::FontId::proportional(12.0),
-                    theme::BONE,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    theme::TEXT,
                     r.width() - 6.0,
                     false,
                 );
             }
             if on {
-                p.circle(r.right_bottom(), 5.5, theme::INK0, Stroke::new(2.0, theme::EMBER_HI));
+                p.circle(r.right_bottom(), 5.5, theme::BACKGROUND, Stroke::new(2.0, theme::ACCENT));
             }
         }
         for l in &plan.links {
@@ -1576,9 +1580,9 @@ impl Rooms {
                 let (x, y) = (s(centre(&a.points)), s(centre(&b.points)));
                 let on = pick == Some(Pick::Link(l.id));
                 let col = if on {
-                    theme::EMBER_HI
+                    theme::ACCENT
                 } else if l.needs.trim().is_empty() {
-                    theme::EMBER
+                    theme::ACCENT
                 } else {
                     theme::DANGER
                 };
@@ -1598,7 +1602,13 @@ impl Rooms {
                     format!("{} (needs {})", l.label, l.needs.trim())
                 };
                 if !text.is_empty() {
-                    p.text(x.lerp(y, 0.5) + vec2(0.0, -8.0), egui::Align2::CENTER_BOTTOM, text, egui::FontId::proportional(12.0), col);
+                    p.text(
+                        x.lerp(y, 0.5) + vec2(0.0, -8.0),
+                        egui::Align2::CENTER_BOTTOM,
+                        text,
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        col,
+                    );
                 }
             }
         }
@@ -1615,8 +1625,8 @@ impl Rooms {
                 at,
                 egui::Align2::CENTER_CENTER,
                 &format!("{step}{}", a.name),
-                egui::FontId::new(13.0, theme::semibold()),
-                theme::BONE,
+                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                theme::TEXT,
                 wide - 12.0,
                 false,
             );
@@ -1631,8 +1641,8 @@ impl Rooms {
                 at + vec2(0.0, 17.0),
                 egui::Align2::CENTER_CENTER,
                 &sub,
-                egui::FontId::proportional(12.0),
-                theme::BONE3,
+                egui::FontId::proportional(crate::theme::text::BODY),
+                theme::TEXT_MUTED,
                 wide - 12.0,
                 false,
             );

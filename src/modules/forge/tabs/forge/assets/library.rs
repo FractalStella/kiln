@@ -239,12 +239,12 @@ fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color:
     painter.rect_filled(
         Rect::from_min_max(body.left_top(), pos2(body.right(), body.top() + side * 0.07)),
         2.0,
-        Color32::from_white_alpha(28),
+        crate::theme::a(crate::theme::TEXT, 28),
     );
     if emblem != "Folder" {
         let at: Rect = Rect::from_center_size(body.center() + vec2(0.0, side * 0.04), vec2(side * 0.42, side * 0.42));
-        painter.circle_filled(at.center(), at.width() * 0.62, Color32::from_black_alpha(110));
-        super::icons::paint(ctx, painter, at, emblem, Color32::WHITE);
+        painter.circle_filled(at.center(), at.width() * 0.62, crate::theme::a(crate::theme::BACKGROUND, 110));
+        super::icons::paint(ctx, painter, at, emblem, crate::theme::TEXT);
     }
 }
 
@@ -330,7 +330,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
         }
     });
     ui.separator();
-    ui.label(RichText::new("Colour").small().color(theme::BONE3));
+    ui.label(RichText::new("Colour").small().color(theme::TEXT_MUTED));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         for (name, rgb) in super::icons::FOLDER_PALETTE {
@@ -338,7 +338,7 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
             let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
             ui.painter().rect_filled(rect, 5.0, color);
             if response.hovered() {
-                ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.6, Color32::WHITE), StrokeKind::Outside);
+                ui.painter().rect_stroke(rect, 5.0, Stroke::new(1.6, crate::theme::TEXT), StrokeKind::Outside);
             }
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder colour {name}")));
             if response.on_hover_text(*name).clicked() {
@@ -352,16 +352,16 @@ fn folder_menu(ui: &mut egui::Ui, path: &Path, has_color: bool, has_icon: bool, 
         ui.close();
     }
     ui.separator();
-    ui.label(RichText::new("Icon").small().color(theme::BONE3));
+    ui.label(RichText::new("Icon").small().color(theme::TEXT_MUTED));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         for (name, label) in super::icons::FOLDER_ICONS {
             let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(28.0, 28.0), egui::Sense::click());
             let on: bool = *name == current_icon;
             if on || response.hovered() {
-                ui.painter().rect_filled(rect, 6.0, if on { theme::EMBER_DIM } else { theme::INK3 });
+                ui.painter().rect_filled(rect, 6.0, if on { theme::ACCENT_FILL } else { theme::SURFACE_RAISED });
             }
-            super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, Color32::WHITE);
+            super::icons::paint(ui.ctx(), ui.painter(), Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), name, crate::theme::TEXT);
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Folder icon {label}")));
             if response.on_hover_text(*label).clicked() {
                 *cmd = Some(FolderCmd::Icon(path.to_path_buf(), Some(name.to_string())));
@@ -409,17 +409,17 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
     let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let dragging: bool = response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://"));
     if row.current {
-        painter.rect_filled(rect, 5.0, theme::CARD_SEL);
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::EMBER);
+        painter.rect_filled(rect, 5.0, theme::SURFACE_SELECTED);
+        painter.rect_filled(Rect::from_min_size(rect.min, vec2(3.0, rect.height())), 0.0, theme::ACCENT);
     } else if response.hovered() || dragging {
-        painter.rect_filled(rect, 5.0, theme::INK2);
+        painter.rect_filled(rect, 5.0, theme::SURFACE);
     }
     if dragging {
-        painter.rect_stroke(rect, 5.0, Stroke::new(1.4, theme::EMBER), StrokeKind::Inside);
+        painter.rect_stroke(rect, 5.0, Stroke::new(1.4, theme::ACCENT), StrokeKind::Inside);
     }
     let indent: f32 = 6.0 + row.depth as f32 * 14.0;
     let caret: Rect = Rect::from_min_size(rect.left_top() + vec2(indent, 0.0), vec2(16.0, rect.height()));
-    let color: Color32 = if row.current { theme::BONE } else { theme::BONE2 };
+    let color: Color32 = if row.current { theme::TEXT } else { theme::TEXT_SECONDARY };
     if row.kids {
         let c: egui::Pos2 = caret.center();
         let points: Vec<egui::Pos2> = if row.open {
@@ -433,7 +433,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
     if row.file {
         if !super::library_bar::module_badge(&painter, glyph_at, 7.0, row.path) {
             let class = file_class(row.path);
-            kind_glyphs::paint(&painter, glyph_at, glyph_for(class), theme::BONE3);
+            kind_glyphs::paint(&painter, glyph_at, glyph_for(class), theme::TEXT_MUTED);
         }
     } else {
         kind_glyphs::paint(&painter, glyph_at, Glyph::Folder, row.tint);
@@ -445,7 +445,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
             &painter,
             Rect::from_center_size(pos2(glyph_at.x + 18.0, glyph_at.y), vec2(14.0, 14.0)),
             row.icon,
-            Color32::WHITE,
+            crate::theme::TEXT,
         );
         text_x += 18.0;
     }
@@ -454,7 +454,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
         pos2(text_x, rect.center().y),
         Align2::LEFT_CENTER,
         row.label,
-        FontId::proportional(12.0),
+        FontId::proportional(crate::theme::text::BODY),
         color,
         rect.right() - text_x - 6.0,
         true,
@@ -893,16 +893,22 @@ impl Engine {
             ui.spacing_mut().item_spacing.y = 1.0;
             let (head, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
             if response.hovered() {
-                ui.painter().rect_filled(head, 5.0, theme::INK2);
+                ui.painter().rect_filled(head, 5.0, theme::SURFACE);
             }
-            ui.painter().text(head.left_center() + vec2(12.0, 0.0), Align2::CENTER_CENTER, "★", FontId::proportional(12.0), theme::GOLD);
+            ui.painter().text(
+                head.left_center() + vec2(12.0, 0.0),
+                Align2::CENTER_CENTER,
+                "★",
+                FontId::proportional(crate::theme::text::BODY),
+                theme::DECORATION,
+            );
             theme::text_fit(
                 ui.painter(),
                 head.left_center() + vec2(26.0, 0.0),
                 Align2::LEFT_CENTER,
                 "Favourites",
-                FontId::proportional(12.0),
-                theme::BONE2,
+                FontId::proportional(crate::theme::text::BODY),
+                theme::TEXT_SECONDARY,
                 head.width() - 32.0,
                 true,
             );
@@ -912,12 +918,19 @@ impl Engine {
             }
             if self.xf.x.lib_favs_open {
                 if favorites.is_empty() {
-                    ui.add(egui::Label::new(RichText::new("Right-click a file or folder to add it").size(11.0).color(theme::BONE3)).wrap());
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new("Right-click a file or folder to add it")
+                                .size(crate::theme::text::SMALL)
+                                .color(theme::TEXT_MUTED),
+                        )
+                        .wrap(),
+                    );
                 }
                 for resource in &favorites {
                     let (row, hit): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
                     if hit.hovered() {
-                        ui.painter().rect_filled(row, 4.0, theme::INK2);
+                        ui.painter().rect_filled(row, 4.0, theme::SURFACE);
                     }
                     let name: &str = resource.trim_start_matches("res://").rsplit('/').next().unwrap_or(resource);
                     theme::text_fit(
@@ -925,8 +938,8 @@ impl Engine {
                         row.left_center() + vec2(26.0, 0.0),
                         Align2::LEFT_CENTER,
                         name,
-                        FontId::proportional(12.0),
-                        theme::BONE2,
+                        FontId::proportional(crate::theme::text::BODY),
+                        theme::TEXT_SECONDARY,
                         row.width() - 32.0,
                         true,
                     );
@@ -1029,14 +1042,18 @@ impl Engine {
             let last: usize = crumbs.len() - 1;
             for (index, (name, target)) in crumbs.iter().enumerate() {
                 if index > 0 {
-                    ui.label(RichText::new("›").color(theme::BONE3));
+                    ui.label(RichText::new("›").color(theme::TEXT_MUTED));
                 }
                 let response: egui::Response = ui.add(
-                    egui::Button::new(RichText::new(name).color(if index == last { theme::BONE } else { theme::BONE2 }).size(12.0))
-                        .frame(false),
+                    egui::Button::new(
+                        RichText::new(name)
+                            .color(if index == last { theme::TEXT } else { theme::TEXT_SECONDARY })
+                            .size(crate::theme::text::BODY),
+                    )
+                    .frame(false),
                 );
                 if response.hovered() && response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://")) {
-                    ui.painter().rect_stroke(response.rect, 4.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Inside);
+                    ui.painter().rect_stroke(response.rect, 4.0, Stroke::new(1.2, theme::ACCENT), StrokeKind::Inside);
                 }
                 if let Some(payload) = response.dnd_release_payload::<String>() {
                     if payload.starts_with("res://") {
@@ -1073,7 +1090,7 @@ impl Engine {
             egui::Panel::left(ui.scope_id().with("lib_tree"))
                 .default_size(180.0)
                 .size_range(120.0..=320.0)
-                .frame(egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::same(4)))
+                .frame(egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(6).inner_margin(egui::Margin::same(4)))
                 .show(ui, |ui| {
                     self.library_tree(ui, &project, acts, &mut tree_cmd);
                 });
@@ -1099,7 +1116,7 @@ impl Engine {
                 egui::Panel::right(ui.scope_id().with("lib_details"))
                     .resizable(false)
                     .exact_size(if narrow { 200.0 } else { 250.0 })
-                    .frame(egui::Frame::NONE.fill(theme::INK0).corner_radius(6).inner_margin(egui::Margin::same(10)))
+                    .frame(egui::Frame::NONE.fill(theme::BACKGROUND).corner_radius(6).inner_margin(egui::Margin::same(10)))
                     .show(ui, |ui| {
                         self.library_details(ui, acts, &project, &path, texture, shape, class_label(class));
                     });
@@ -1114,7 +1131,7 @@ impl Engine {
             } else {
                 "This folder is empty. Drag files here from another folder, or use + New."
             };
-            ui.label(RichText::new(text).color(theme::BONE3));
+            ui.label(RichText::new(text).color(theme::TEXT_MUTED));
             return;
         }
         let grid: bool = self.xf.lib_view == 0;
@@ -1158,18 +1175,18 @@ impl Engine {
                             let many: bool = self.xf.x.lib.picked.contains(&entry.payload);
                             let is_selected: bool = if self.xf.x.lib.picked.is_empty() { is_selected } else { many };
                             let fill: Color32 = if is_selected || drop_here {
-                                theme::CARD_SEL
+                                theme::SURFACE_SELECTED
                             } else if response.hovered() {
-                                theme::INK2
+                                theme::SURFACE
                             } else {
                                 Color32::TRANSPARENT
                             };
                             painter.rect_filled(rect, 6.0, fill);
                             if is_selected {
-                                painter.rect_stroke(rect, 6.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Inside);
+                                painter.rect_stroke(rect, 6.0, Stroke::new(1.2, theme::ACCENT), StrokeKind::Inside);
                             }
                             if drop_here {
-                                painter.rect_stroke(rect, 6.0, Stroke::new(1.6, theme::EMBER), StrokeKind::Inside);
+                                painter.rect_stroke(rect, 6.0, Stroke::new(1.6, theme::ACCENT), StrokeKind::Inside);
                             }
                             let tint: Color32 = entry
                                 .path
@@ -1182,7 +1199,7 @@ impl Engine {
                                 }
                             }
                             if is_folder && self.xf.x.files_focus && self.xf.x.files_cursor == entry.path {
-                                painter.rect_stroke(rect, 6.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Inside);
+                                painter.rect_stroke(rect, 6.0, Stroke::new(1.2, theme::ACCENT), StrokeKind::Inside);
                             }
                             let folder_tint: Color32 = if is_folder {
                                 entry.path.as_ref().map(|dir| self.fcol.color_of(&project, dir)).unwrap_or(tint)
@@ -1204,11 +1221,11 @@ impl Engine {
                                                 .as_ref()
                                                 .map_or(picture.shrink(1.0), |r| fitted(&ctx, &project, r, picture.shrink(1.0))),
                                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                            Color32::WHITE,
+                                            crate::theme::TEXT,
                                         );
                                     }
                                     None if is_folder => {
-                                        painter.rect_filled(picture, 4.0, theme::INK0);
+                                        painter.rect_filled(picture, 4.0, theme::BACKGROUND);
                                         paint_folder(
                                             &ctx,
                                             &painter,
@@ -1222,7 +1239,7 @@ impl Engine {
                                         .as_deref()
                                         .is_some_and(|p| super::previews::paint_tile(&ctx, &painter, picture, p, tint)) => {}
                                     None => {
-                                        painter.rect_filled(picture, 4.0, theme::INK0);
+                                        painter.rect_filled(picture, 4.0, theme::BACKGROUND);
                                         match entry
                                             .path
                                             .as_deref()
@@ -1242,7 +1259,7 @@ impl Engine {
                                                             if row == 0 {
                                                                 tint.gamma_multiply(0.8)
                                                             } else {
-                                                                theme::BONE3.gamma_multiply(0.7)
+                                                                theme::TEXT_MUTED.gamma_multiply(0.7)
                                                             },
                                                         );
                                                     }
@@ -1267,8 +1284,8 @@ impl Engine {
                                     rect.center_bottom() + vec2(0.0, -21.0),
                                     Align2::CENTER_CENTER,
                                     &entry.title,
-                                    FontId::proportional(12.0),
-                                    theme::BONE,
+                                    FontId::proportional(crate::theme::text::BODY),
+                                    theme::TEXT,
                                     room,
                                     true,
                                 );
@@ -1278,8 +1295,8 @@ impl Engine {
                                         rect.center_bottom() + vec2(0.0, -9.0),
                                         Align2::CENTER_CENTER,
                                         &entry.sub,
-                                        FontId::proportional(11.0),
-                                        theme::BONE3,
+                                        FontId::proportional(crate::theme::text::SMALL),
+                                        theme::TEXT_MUTED,
                                         room,
                                         false,
                                     );
@@ -1294,7 +1311,7 @@ impl Engine {
                                             &painter,
                                             Rect::from_center_size(rect.left_center() + vec2(34.0, 0.0), vec2(14.0, 14.0)),
                                             emblem,
-                                            Color32::WHITE,
+                                            crate::theme::TEXT,
                                         );
                                     }
                                 } else {
@@ -1315,23 +1332,23 @@ impl Engine {
                                                 id,
                                                 entry.thumb.as_ref().map_or(slot, |r| fitted(&ctx, &project, r, slot)),
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                Color32::WHITE,
+                                                crate::theme::TEXT,
                                             );
                                         }
                                         None => kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint),
                                     }
                                 }
-                                let sub_font: FontId = FontId::proportional(11.0);
+                                let sub_font: FontId = FontId::proportional(crate::theme::text::SMALL);
                                 let sub_text: String =
                                     theme::elide(&painter, &entry.sub, &sub_font, (rect.width() * 0.4).min(240.0), false);
-                                let sub_width: f32 = painter.layout_no_wrap(sub_text.clone(), sub_font.clone(), theme::BONE3).size().x;
+                                let sub_width: f32 = painter.layout_no_wrap(sub_text.clone(), sub_font.clone(), theme::TEXT_MUTED).size().x;
                                 let dot_room: f32 = if entry.hot { 14.0 } else { 0.0 };
                                 painter.text(
                                     rect.right_center() + vec2(-8.0 - dot_room, 0.0),
                                     Align2::RIGHT_CENTER,
                                     sub_text,
                                     sub_font,
-                                    theme::BONE3,
+                                    theme::TEXT_MUTED,
                                 );
                                 theme::text_fit(
                                     &painter,
@@ -1346,8 +1363,8 @@ impl Engine {
                                         ),
                                     Align2::LEFT_CENTER,
                                     &entry.title,
-                                    FontId::proportional(12.0),
-                                    theme::BONE,
+                                    FontId::proportional(crate::theme::text::BODY),
+                                    theme::TEXT,
                                     rect.width() - 50.0 - sub_width - dot_room - 22.0,
                                     true,
                                 );
@@ -1355,11 +1372,11 @@ impl Engine {
                             if entry.hot {
                                 let dot: Pos2 =
                                     if grid { rect.right_top() + vec2(-8.0, 8.0) } else { rect.right_center() + vec2(-9.0, 0.0) };
-                                painter.circle_filled(dot, 3.5, theme::EMBER);
+                                painter.circle_filled(dot, 3.5, theme::ACCENT);
                             }
                             if entry.nested {
                                 let x: f32 = rect.left() + 2.0;
-                                let stroke = egui::Stroke::new(1.2, theme::BONE3);
+                                let stroke = egui::Stroke::new(1.2, theme::TEXT_MUTED);
                                 painter.line_segment([pos2(x, rect.top() + 2.0), pos2(x, rect.center().y)], stroke);
                                 painter.line_segment([pos2(x, rect.center().y), pos2(x + 5.0, rect.center().y)], stroke);
                             }
@@ -1367,8 +1384,14 @@ impl Engine {
                                 let at: Pos2 = if grid {
                                     rect.left_top() + vec2(12.0, 12.0)
                                 } else {
-                                    let sub_w: f32 =
-                                        painter.layout_no_wrap(entry.sub.clone(), FontId::proportional(11.0), theme::BONE3).size().x;
+                                    let sub_w: f32 = painter
+                                        .layout_no_wrap(
+                                            entry.sub.clone(),
+                                            FontId::proportional(crate::theme::text::SMALL),
+                                            theme::TEXT_MUTED,
+                                        )
+                                        .size()
+                                        .x;
                                     rect.right_center()
                                         + vec2(
                                             -8.0 - (rect.width() * 0.4).min(240.0).min(sub_w) - 16.0 - if entry.hot { 14.0 } else { 0.0 },
@@ -1385,14 +1408,14 @@ impl Engine {
                                         "Show the generated files (.gd made from this script)"
                                     });
                                 if arrow.hovered() {
-                                    painter.rect_filled(ar, 4.0, theme::INK3);
+                                    painter.rect_filled(ar, 4.0, theme::SURFACE_RAISED);
                                 }
                                 super::icons::paint(
                                     &ctx,
                                     &painter,
                                     ar.shrink(1.0),
                                     if open_now { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" },
-                                    theme::BONE2,
+                                    theme::TEXT_SECONDARY,
                                 );
                                 if arrow.clicked() {
                                     if let Some(p) = &entry.path {
@@ -1506,7 +1529,7 @@ Double-click to open. Drop files on it to move them in.",
                                                 id,
                                                 shown,
                                                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                                                Color32::WHITE,
+                                                crate::theme::TEXT,
                                             );
                                         }
                                     } else {

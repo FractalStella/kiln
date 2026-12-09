@@ -49,11 +49,11 @@ impl Rig2d {
                 if theme::lock_toggle(ui, locked).clicked() { if own_lock || !locked { self.toggle_lock_row(Sel::Node(id)); } else { self.status = "Locked by a parent group: unlock the group to unlock this layer".into(); } }
                 self.tree_opacity(ui, id, selected, sn);
                 ui.add_space(depth as f32 * 12.0);
-                if is_group { let (r, resp) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::click()); let c = r.center(); let col = if resp.hovered() { theme::EMBER_HI } else { theme::BONE3 };
+                if is_group { let (r, resp) = ui.allocate_exact_size(vec2(12.0, 18.0), egui::Sense::click()); let c = r.center(); let col = if resp.hovered() { theme::ACCENT } else { theme::TEXT_MUTED };
                     let tri = if open { vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)] } else { vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)] };
                     ui.painter().add(egui::Shape::convex_polygon(tri, col, Stroke::NONE)); if resp.on_hover_text(if open { "Fold" } else { "Unfold" }).clicked() { ui.data_mut(|d| d.insert_persisted(open_key, !open)); } }
                 else { ui.add_space(12.0); }
-                let tint = if hidden { theme::BONE3 } else if selected { theme::EMBER_HI } else { theme::BONE2 };
+                let tint = if hidden { theme::TEXT_MUTED } else if selected { theme::ACCENT } else { theme::TEXT_SECONDARY };
                 if is_sw { theme::switch_icon(ui, tint); } else { chrome::inline_glyph(ui, if is_cam { "camera" } else if is_group { "group" } else if is_fx { "fxlayer" } else if is_liq { "liquid" } else if is_text { "text" } else { "box" }, tint); }
                 if renaming {
                     let shown = crate::gfx::rig2d::rig::display_name(&name).to_string();
@@ -65,10 +65,10 @@ impl Rig2d {
                     if r.lost_focus() || esc || away { if !esc && !buf.trim().is_empty() && buf != shown { if let Some(d) = self.doc.as_mut() { d.nodes[id].name = buf.trim().to_string(); } self.commit(); } ui.data_mut(|d| { d.remove::<Id>(rename_key); d.remove::<String>(rename_key.with("buf")); }); }
                     else { ui.data_mut(|d| d.insert_temp(rename_key.with("buf"), buf)); }
                 } else {
-                    let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::BONE3) } else if selected { text.color(theme::EMBER_HI) } else { text };
+                    let text = egui::RichText::new(&label); let text = if is_group { text.strong() } else { text }; let text = if hidden || locked { text.color(theme::TEXT_MUTED) } else if selected { text.color(theme::ACCENT) } else { text };
                     let trail = 14.0 * (2 + pinned.is_some() as usize + blended as usize) as f32 + if is_group { 0.0 } else { 38.0 };
                     let nw = (ui.available_width() - trail).max(40.0);
-                    let r = ui.add_sized([nw.min(ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), egui::FontId::proportional(13.0), theme::BONE).size().x) + 14.0), 20.0], egui::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
+                    let r = ui.add_sized([nw.min(ui.fonts_mut(|f| f.layout_no_wrap(label.clone(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT).size().x) + 14.0), 20.0], egui::Button::new(text).truncate().selected(selected).frame(selected).sense(egui::Sense::click_and_drag())).on_hover_text("Click to select (Shift / Ctrl for several). Double-click to rename. Drag to reorder or drop onto a group. Right-click for actions.");
                     if !is_group { self.bound_icon(ui, id, tint); }
                     if let Some(b) = &pinned { let col = doc_pin.map_or(tint, images::bone_color); let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "anchor", rr.center(), col); h.on_hover_text(format!("Pinned to bone '{b}' (moves rigidly with it)")); }
                     if blended { let (rr, h) = ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover()); theme::glyph(ui.painter(), "blend", rr.center(), tint.gamma_multiply(0.8)); h.on_hover_text("Uses a blend mode"); }
@@ -98,7 +98,7 @@ impl Rig2d {
                         let y = ui.input(|i| i.pointer.hover_pos()).map_or(r.center().y, |p| p.y);
                         let f = (y - r.min.y) / r.height().max(1.0);
                         let into = is_group && !is_cam && f > 0.3 && f < 0.7;
-                        let st = Stroke::new(2.0, theme::EMBER_HI);
+                        let st = Stroke::new(2.0, theme::ACCENT);
                         if into {
                             ui.painter().rect_stroke(r, 2.0, st, egui::StrokeKind::Outside);
                         } else {
@@ -230,7 +230,7 @@ impl Rig2d {
     pub(super) fn row_menu(&mut self, ui: &mut egui::Ui) {
         let (nodes, bones) = self.sel_items();
         let n = nodes.len() + bones.len();
-        ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::BONE3));
+        ui.label(egui::RichText::new(format!("{n} selected")).small().color(theme::TEXT_MUTED));
         if let ([id], true) = (&nodes[..], bones.is_empty()) {
             let id = *id;
             if crate::theme::btn(ui, "Rename").clicked() {
@@ -349,7 +349,7 @@ impl Rig2d {
             let mut pick: Option<Option<u32>> = None;
             if !blist.is_empty() {
                 ui.menu_button("Pin to bone", |ui| {
-                    ui.label(egui::RichText::new("Rigid, no bending").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("Rigid, no bending").small().color(theme::TEXT_MUTED));
                     if crate::theme::btn(ui, "(none)  free").clicked() {
                         pick = Some(None);
                         ui.close();
@@ -443,9 +443,9 @@ impl Rig2d {
         };
         inspector::card(ui, |ui| {
             ui.horizontal(|ui| {
-                chrome::inline_glyph(ui, "layers", theme::EMBER_HI);
+                chrome::inline_glyph(ui, "layers", theme::ACCENT);
                 inspector::chip(ui, "Selection");
-                ui.label(egui::RichText::new(&summary).strong().color(theme::BONE));
+                ui.label(egui::RichText::new(&summary).strong().color(theme::TEXT));
             });
             ui.horizontal(|ui| {
                 if !nodes.is_empty() {

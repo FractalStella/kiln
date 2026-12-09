@@ -1,6 +1,17 @@
 use crate::theme;
 use eframe::egui::{self, Color32, FontId, Rect, Shape, Stroke, pos2, vec2};
 
+// not a role: picture (the loading kiln)
+const MOUTH: Color32 = Color32::from_rgb(20, 8, 4);
+// not a role: picture
+const MOUTH_EDGE: Color32 = Color32::from_rgb(96, 52, 36);
+// not a role: picture
+const FLAME_OUTER: Color32 = Color32::from_rgb(226, 84, 40);
+// not a role: picture
+const FLAME_INNER: Color32 = Color32::from_rgb(255, 214, 130);
+// not a role: picture
+const SPARK: Color32 = Color32::from_rgb(255, 170, 80);
+
 fn flame(painter: &egui::Painter, base: egui::Pos2, height: f32, width: f32, phase: f32, colour: Color32) {
     let mut left = vec![];
     let mut right = vec![];
@@ -52,27 +63,23 @@ pub fn kiln(painter: &egui::Painter, centre: egui::Pos2, time: f64) {
             x += 25.0;
         }
     }
-    painter.rect_filled(mouth, egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 }, Color32::from_rgb(20, 8, 4));
+    painter.rect_filled(mouth, egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 }, MOUTH);
     let inside = painter.with_clip_rect(mouth.shrink(2.0).intersect(painter.clip_rect()));
     let floor = pos2(mouth.center().x, mouth.bottom() - 1.0);
-    flame(&inside, floor, 34.0 + 3.0 * (t * 6.3).sin(), 36.0, t, Color32::from_rgb(226, 84, 40));
-    flame(&inside, floor, 25.0 + 3.0 * (t * 7.9 + 1.0).sin(), 25.0, t + 1.3, theme::EMBER);
-    flame(&inside, floor, 15.0 + 2.0 * (t * 9.1 + 2.0).sin(), 13.0, t + 2.6, Color32::from_rgb(255, 214, 130));
+    flame(&inside, floor, 34.0 + 3.0 * (t * 6.3).sin(), 36.0, t, FLAME_OUTER);
+    flame(&inside, floor, 25.0 + 3.0 * (t * 7.9 + 1.0).sin(), 25.0, t + 1.3, theme::ACCENT);
+    flame(&inside, floor, 15.0 + 2.0 * (t * 9.1 + 2.0).sin(), 13.0, t + 2.6, FLAME_INNER);
     painter.rect_stroke(
         mouth,
         egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 },
-        Stroke::new(1.5, Color32::from_rgb(96, 52, 36)),
+        Stroke::new(1.5, MOUTH_EDGE),
         egui::StrokeKind::Outside,
     );
     for k in 0..7 {
         let life = (t * (0.32 + k as f32 * 0.021) + k as f32 * 0.173).fract();
         let x = centre.x + ((k as f32 * 2.39).sin() * 15.0) + (t * 2.0 + k as f32).sin() * 5.0 * life;
         let y = body.top() + 4.0 - life * 44.0;
-        painter.circle_filled(
-            pos2(x, y),
-            1.8 * (1.0 - life) + 0.4,
-            Color32::from_rgba_unmultiplied(255, 170, 80, (220.0 * (1.0 - life)) as u8),
-        );
+        painter.circle_filled(pos2(x, y), 1.8 * (1.0 - life) + 0.4, theme::a(SPARK, (220.0 * (1.0 - life)) as u8));
     }
 }
 
@@ -98,28 +105,28 @@ pub fn paint(ui: &egui::Ui, rect: Rect, title: &str, detail: &str) {
     painter.text(
         title_at,
         egui::Align2::CENTER_CENTER,
-        theme::elide(&painter, title, &FontId::new(16.0, theme::semibold()), room, false),
-        FontId::new(16.0, theme::semibold()),
-        theme::BONE,
+        theme::elide(&painter, title, &FontId::new(crate::theme::text::HEADING, theme::semibold()), room, false),
+        FontId::new(crate::theme::text::HEADING, theme::semibold()),
+        theme::TEXT,
     );
     let wide = room.min(240.0);
     let track = Rect::from_center_size(title_at + vec2(0.0, 24.0), vec2(wide, 4.0));
-    painter.rect_filled(track, 2.0, theme::INK3);
+    painter.rect_filled(track, 2.0, theme::SURFACE_RAISED);
     let (from, to) = stripe(time, wide);
     if to > from {
         painter.rect_filled(
             Rect::from_min_max(pos2(track.left() + from, track.top()), pos2(track.left() + to, track.bottom())),
             2.0,
-            theme::EMBER,
+            theme::ACCENT,
         );
     }
     if !detail.is_empty() {
         painter.text(
             title_at + vec2(0.0, 46.0),
             egui::Align2::CENTER_CENTER,
-            theme::elide(&painter, detail, &FontId::proportional(12.0), room, false),
-            FontId::proportional(12.0),
-            theme::BONE3,
+            theme::elide(&painter, detail, &FontId::proportional(crate::theme::text::BODY), room, false),
+            FontId::proportional(crate::theme::text::BODY),
+            theme::TEXT_MUTED,
         );
     }
 }

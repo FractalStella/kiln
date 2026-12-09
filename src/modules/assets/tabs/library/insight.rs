@@ -51,13 +51,13 @@ pub(super) fn made_in(origin: &str, kind: Kind) -> Option<(&'static str, &'stati
 
 pub(super) fn colour_of(kind: Kind) -> Color32 {
     match kind {
-        Kind::Tex => Color32::from_rgb(232, 140, 70),
-        Kind::Material => Color32::from_rgb(214, 96, 150),
-        Kind::Model => Color32::from_rgb(92, 160, 232),
-        Kind::Shader => Color32::from_rgb(168, 120, 220),
-        Kind::Audio => Color32::from_rgb(86, 190, 150),
-        Kind::Dialogue => Color32::from_rgb(236, 186, 72),
-        Kind::Other => Color32::from_rgb(158, 148, 140),
+        Kind::Tex => crate::theme::GROUP_2,
+        Kind::Material => crate::theme::GROUP_1,
+        Kind::Model => crate::theme::GROUP_6,
+        Kind::Shader => crate::theme::GROUP_7,
+        Kind::Audio => crate::theme::GROUP_4,
+        Kind::Dialogue => crate::theme::WARNING,
+        Kind::Other => crate::theme::TEXT_MUTED,
     }
 }
 
@@ -164,16 +164,16 @@ impl Library {
                 badge(
                     ui,
                     if p.power_of_two { "Power of two" } else { "Not power of two" },
-                    if p.power_of_two { crate::theme::MOSS } else { crate::theme::GOLD },
+                    if p.power_of_two { crate::theme::SUCCESS } else { crate::theme::DECORATION },
                     "Older graphics cards and some compression want sides such as 64, 128 or 256",
                 );
-                badge(ui, if p.square { "Square" } else { "Not square" }, crate::theme::BONE3, "");
+                badge(ui, if p.square { "Square" } else { "Not square" }, crate::theme::TEXT_MUTED, "");
                 if p.see_through > 0.001 {
                     badge(ui, &format!("{:.0}% see-through", p.see_through * 100.0), accent(), "");
                 } else if p.soft_edges {
                     badge(ui, "Part see-through", accent(), "");
                 } else {
-                    badge(ui, "Solid", crate::theme::BONE3, "");
+                    badge(ui, "Solid", crate::theme::TEXT_MUTED, "");
                 }
             });
         }
@@ -181,7 +181,7 @@ impl Library {
             crate::theme::section(ui, "Listen");
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
             let p = ui.painter_at(r);
-            p.rect_filled(r, 4.0, WELL);
+            p.rect_filled(r, 4.0, SURFACE_SUNKEN);
             let wide = r.width() / s.wave.len().max(1) as f32;
             for (k, (lo, hi)) in s.wave.iter().enumerate() {
                 let x = r.left() + k as f32 * wide;
@@ -200,8 +200,8 @@ impl Library {
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                badge(ui, &format!("{:.2} s", s.seconds), crate::theme::BONE3, "");
-                badge(ui, &format!("{} Hz", s.rate), crate::theme::BONE3, "");
+                badge(ui, &format!("{:.2} s", s.seconds), crate::theme::TEXT_MUTED, "");
+                badge(ui, &format!("{} Hz", s.rate), crate::theme::TEXT_MUTED, "");
                 badge(
                     ui,
                     if s.loudest >= 0.999 {
@@ -211,7 +211,7 @@ impl Library {
                     } else {
                         "Good level"
                     },
-                    if s.loudest >= 0.999 || s.loudest < 0.2 { crate::theme::GOLD } else { crate::theme::MOSS },
+                    if s.loudest >= 0.999 || s.loudest < 0.2 { crate::theme::DECORATION } else { crate::theme::SUCCESS },
                     &format!("Loudest point: {:.0}% of full", s.loudest * 100.0),
                 );
             });
@@ -221,12 +221,12 @@ impl Library {
 
 fn badge(ui: &mut egui::Ui, text: &str, colour: Color32, tip: &str) {
     let r = egui::Frame::new()
-        .fill(WELL)
+        .fill(SURFACE_SUNKEN)
         .stroke(Stroke::new(1.0, colour.gamma_multiply(0.7)))
         .corner_radius(8.0)
         .inner_margin(egui::Margin::symmetric(7, 2))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).size(11.0).color(colour));
+            ui.label(RichText::new(text).size(crate::theme::text::SMALL).color(colour));
         })
         .response;
     if !tip.is_empty() {

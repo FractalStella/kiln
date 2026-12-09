@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, Rect, Stroke, pos2, vec2};
+use eframe::egui::{Rect, Stroke, pos2, vec2};
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -56,7 +56,7 @@ impl Engine {
                 (state.data["min"].as_f64().unwrap_or(0.0) as f32, state.data["max"].as_f64().unwrap_or(1.0) as f32);
             let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width().max(160.0), 150.0), egui::Sense::click_and_drag());
             let painter = ui.painter();
-            painter.rect_filled(rect, 3.0, theme::INK0);
+            painter.rect_filled(rect, 3.0, theme::BACKGROUND);
             let inner: Rect = rect.shrink(8.0);
             let to_screen = |x: f32, y: f32| {
                 pos2(
@@ -74,11 +74,11 @@ impl Engine {
                 let t: f32 = step as f32 / 4.0;
                 painter.line_segment(
                     [pos2(inner.left(), inner.top() + t * inner.height()), pos2(inner.right(), inner.top() + t * inner.height())],
-                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
                 );
                 painter.line_segment(
                     [pos2(inner.left() + t * inner.width(), inner.top()), pos2(inner.left() + t * inner.width(), inner.bottom())],
-                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
                 );
             }
             if line.len() > 1 {
@@ -87,7 +87,7 @@ impl Engine {
                     .enumerate()
                     .map(|(i, v)| to_screen(min_x + (max_x - min_x) * i as f32 / (line.len() - 1) as f32, *v))
                     .collect();
-                painter.add(egui::Shape::line(shape, Stroke::new(2.0, theme::EMBER_HI)));
+                painter.add(egui::Shape::line(shape, Stroke::new(2.0, theme::ACCENT)));
             }
             let id: egui::Id = ui.scope_id().with("curve_drag");
             let mut dragging: Option<usize> = ui.data_mut(|d| d.get_temp::<Option<usize>>(id)).flatten();
@@ -130,7 +130,7 @@ impl Engine {
             }
             for (i, (x, y)) in points.iter().enumerate() {
                 let on: bool = dragging == Some(i);
-                painter.circle_filled(to_screen(*x, *y), if on { 6.0 } else { 4.5 }, if on { theme::EMBER_HI } else { Color32::WHITE });
+                painter.circle_filled(to_screen(*x, *y), if on { 6.0 } else { 4.5 }, if on { theme::ACCENT } else { crate::theme::TEXT });
             }
             ui.data_mut(|d| d.insert_temp(id, dragging));
         });

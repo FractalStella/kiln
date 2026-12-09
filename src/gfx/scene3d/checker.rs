@@ -335,15 +335,15 @@ impl BuildTab {
             });
             ui.separator();
             if self.lv.check.items.is_empty() {
-                ui.label(egui::RichText::new("No problems found.").color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("No problems found.").color(crate::theme::TEXT_SECONDARY));
             }
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 for pr in &self.lv.check.items {
                     ui.horizontal_wrapped(|ui| {
                         let c = match pr.level {
-                            2 => Color32::from_rgb(232, 84, 64),
-                            1 => Color32::from_rgb(240, 180, 70),
-                            _ => crate::theme::BONE3,
+                            2 => crate::theme::DANGER,
+                            1 => crate::theme::WARNING,
+                            _ => crate::theme::TEXT_MUTED,
                         };
                         let (r, _) = ui.allocate_exact_size(vec2(10.0, 14.0), egui::Sense::hover());
                         ui.painter().circle_filled(r.center(), 4.0, c);

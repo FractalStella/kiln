@@ -95,7 +95,7 @@ impl Engine {
         if !self.poly_active() {
             return;
         }
-        let line: Color32 = Color32::from_rgb(120, 220, 255);
+        let line: Color32 = crate::theme::GROUP_6;
         if let Some(affine) = self.poly_affine() {
             let screen: Vec<egui::Pos2> = self
                 .xf
@@ -120,12 +120,12 @@ impl Engine {
                 painter.rect_filled(
                     Rect::from_center_size(*point, vec2(9.0, 9.0)),
                     2.0,
-                    if active { theme::EMBER_HI } else { Color32::WHITE },
+                    if active { theme::ACCENT } else { crate::theme::TEXT },
                 );
                 painter.rect_stroke(
                     Rect::from_center_size(*point, vec2(9.0, 9.0)),
                     2.0,
-                    Stroke::new(1.0, theme::INK0),
+                    Stroke::new(1.0, theme::BACKGROUND),
                     egui::StrokeKind::Inside,
                 );
             }
@@ -134,8 +134,8 @@ impl Engine {
             for (_, (x, y)) in self.shape_handles() {
                 let (vx, vy): (f32, f32) = affine.apply(x, y);
                 let point: egui::Pos2 = to_screen(vx, vy);
-                painter.circle_filled(point, 5.5, theme::EMBER_HI);
-                painter.circle_stroke(point, 5.5, Stroke::new(1.0, theme::INK0));
+                painter.circle_filled(point, 5.5, theme::ACCENT);
+                painter.circle_stroke(point, 5.5, Stroke::new(1.0, theme::BACKGROUND));
             }
         }
     }

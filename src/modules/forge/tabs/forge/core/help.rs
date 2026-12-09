@@ -52,7 +52,7 @@ impl Engine {
                     egui::Grid::new("help_mouse").num_columns(2).spacing([16.0, 5.0]).show(ui, |ui| {
                         for (what, how) in mouse_lines(self.xf.x.settings.style) {
                             ui.label(what);
-                            ui.label(RichText::new(how).color(theme::BONE2));
+                            ui.label(RichText::new(how).color(theme::TEXT_SECONDARY));
                             ui.end_row();
                         }
                     });
@@ -105,7 +105,12 @@ impl Engine {
                         for known in kinds::search(&self.xf.x.help_query) {
                             ui.horizontal(|ui| {
                                 crate::forge_ui::chip(ui, known.name, crate::forge_ui::Tone::Ember);
-                                ui.add(egui::Label::new(RichText::new(known.blurb).color(theme::BONE2).size(12.0)).truncate());
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(known.blurb).color(theme::TEXT_SECONDARY).size(crate::theme::text::BODY),
+                                    )
+                                    .truncate(),
+                                );
                             });
                         }
                     });

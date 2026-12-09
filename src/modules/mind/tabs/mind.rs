@@ -2,7 +2,7 @@ use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
 };
-use eframe::egui::{self, Color32, Pos2, Rect, Stroke, Vec2, pos2, vec2};
+use eframe::egui::{self, Pos2, Rect, Stroke, Vec2, pos2, vec2};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -317,7 +317,8 @@ impl Mind {
                 let k = (max / area.width().max(area.height())).min(2.0);
                 let (w, h) = ((area.width() * k).ceil() as u32, (area.height() * k).ceil() as u32);
                 let v = View { org: pos2(0.0, 0.0) - area.min.to_vec2() * k, zoom: k };
-                let mut sh = vec![egui::Shape::rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32)), 0.0, theme::INK0)];
+                let mut sh =
+                    vec![egui::Shape::rect_filled(Rect::from_min_size(Pos2::ZERO, vec2(w as f32, h as f32)), 0.0, theme::BACKGROUND)];
                 sh.extend(self.shapes(&p, &v, only.as_ref(), None));
                 match render::rgba(ctx, cx.rs, sh, w, h, false)
                     .and_then(|px| crate::imgfmt::png(w, h, &px, image::ExtendedColorType::Rgba8).ok())
@@ -350,7 +351,7 @@ impl Mind {
                     if ui
                         .add_sized(
                             [38.0, 34.0],
-                            egui::Button::new(egui::RichText::new(g).size(16.0))
+                            egui::Button::new(egui::RichText::new(g).size(crate::theme::text::ICON))
                                 .wrap_mode(egui::TextWrapMode::Extend)
                                 .selected(*cur == t)
                                 .min_size(vec2(38.0, 34.0)),
@@ -370,7 +371,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("◆").size(16.0))
+                        egui::Button::new(egui::RichText::new("◆").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .selected(shape_on)
                             .min_size(vec2(38.0, 34.0)),
@@ -409,7 +410,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("▣").size(16.0))
+                        egui::Button::new(egui::RichText::new("▣").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .min_size(vec2(38.0, 34.0)),
                     )
@@ -421,7 +422,7 @@ impl Mind {
                 let r = ui
                     .add_sized(
                         [38.0, 34.0],
-                        egui::Button::new(egui::RichText::new("⊞").size(16.0))
+                        egui::Button::new(egui::RichText::new("⊞").size(crate::theme::text::ICON))
                             .wrap_mode(egui::TextWrapMode::Extend)
                             .min_size(vec2(38.0, 34.0)),
                     )
@@ -531,8 +532,8 @@ impl Mind {
         {
             let mr = Rect::from_min_size(zr.min - vec2(0.0, 132.0), vec2(200.0, 124.0));
             let p = ui.painter().with_clip_rect(mr);
-            p.rect_filled(mr, 8.0, theme::INK1);
-            p.rect_stroke(mr, 8.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+            p.rect_filled(mr, 8.0, theme::SURFACE_SUNKEN);
+            p.rect_stroke(mr, 8.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
             let view_b = Rect::from_min_max(self.view().b(self.canvas.min), self.view().b(self.canvas.max));
             let world = all.union(view_b).expand(40.0);
             let k = ((mr.width() - 12.0) / world.width()).min((mr.height() - 12.0) / world.height());
@@ -542,15 +543,10 @@ impl Mind {
                 p.rect_filled(
                     Rect::from_min_max(m(o.aabb().min), m(o.aabb().max)),
                     1.0,
-                    if o.kind == Kind::Frame { theme::INK2 } else { draw::c32(o.fill).gamma_multiply(0.9) },
+                    if o.kind == Kind::Frame { theme::SURFACE } else { draw::c32(o.fill).gamma_multiply(0.9) },
                 );
             }
-            p.rect_stroke(
-                Rect::from_min_max(m(view_b.min), m(view_b.max)),
-                2.0,
-                Stroke::new(1.5, theme::EMBER_HI),
-                egui::StrokeKind::Inside,
-            );
+            p.rect_stroke(Rect::from_min_max(m(view_b.min), m(view_b.max)), 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
             let resp = ui.interact(mr, egui::Id::unique("mind_minimap"), egui::Sense::click_and_drag());
             if (resp.clicked() || resp.dragged())
                 && let Some(q) = resp.interact_pointer_pos()
@@ -791,7 +787,7 @@ impl Mind {
         }
         let resp = ui.interact(rect, egui::Id::unique("mind_board"), egui::Sense::click_and_drag());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, 0.0, theme::INK0);
+        p.rect_filled(rect, 0.0, theme::BACKGROUND);
         theme::heat_lines(ui, rect, 0.3);
         let v = self.view();
         let mut grid = vec![];
@@ -938,12 +934,12 @@ impl Mind {
                 }
                 Drag::Marquee { from } => {
                     let r = Rect::from_two_pos(v.s(*from), q);
-                    p.rect_filled(r, 2.0, theme::EMBER.gamma_multiply(0.08));
-                    p.rect_stroke(r, 2.0, Stroke::new(1.0, theme::EMBER_HI), egui::StrokeKind::Inside);
+                    p.rect_filled(r, 2.0, theme::ACCENT.gamma_multiply(0.08));
+                    p.rect_stroke(r, 2.0, Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
                 }
                 Drag::Make { from } => {
                     let r = Rect::from_two_pos(v.s(*from), q);
-                    p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+                    p.rect_stroke(r, 4.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                 }
                 Drag::Stroke(pts) => {
                     if pts.last().is_none_or(|l| l.distance(bp) > 1.5 / self.zoom) {
@@ -960,8 +956,8 @@ impl Mind {
                 Drag::Link { from, side } => {
                     if let Some(o) = self.doc.get(*from) {
                         let a = if *side == Side::Auto { o.anchor(o.facing(bp)).0 } else { o.anchor(*side).0 };
-                        p.line_segment([v.s(a), q], Stroke::new(2.0, theme::EMBER_HI));
-                        p.circle_filled(q, 4.0, theme::EMBER_HI);
+                        p.line_segment([v.s(a), q], Stroke::new(2.0, theme::ACCENT));
+                        p.circle_filled(q, 4.0, theme::ACCENT);
                     }
                 }
                 Drag::Erase => {
@@ -970,7 +966,7 @@ impl Mind {
                     if !hit.is_empty() {
                         self.doc.remove(&hit);
                     }
-                    p.circle_stroke(q, 8.0, Stroke::new(1.0, theme::BONE2));
+                    p.circle_stroke(q, 8.0, Stroke::new(1.0, theme::TEXT_SECONDARY));
                 }
                 Drag::None => {}
             }
@@ -1122,16 +1118,16 @@ impl Mind {
                 self.edit = Some(id);
             }
         }
-        let ember = theme::EMBER_HI;
+        let ember = theme::ACCENT;
         for id in &self.sel {
             if let Some(o) = self.doc.get(*id) {
                 let c: Vec<Pos2> = o.corners().iter().map(|x| v.s(*x)).collect();
-                p.add(egui::Shape::closed_line(c, Stroke::new(1.5, if o.locked { theme::BONE3 } else { ember })));
+                p.add(egui::Shape::closed_line(c, Stroke::new(1.5, if o.locked { theme::TEXT_MUTED } else { ember })));
             }
         }
         if self.edit.is_none() && matches!(self.drag, Drag::None | Drag::Resize { .. } | Drag::Rotate { .. }) {
             for c in &corners {
-                p.rect_filled(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, Color32::WHITE);
+                p.rect_filled(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, crate::theme::TEXT);
                 p.rect_stroke(Rect::from_center_size(*c, vec2(9.0, 9.0)), 2.0, Stroke::new(1.0, ember), egui::StrokeKind::Inside);
             }
             if let Some(k) = knob {
@@ -1140,7 +1136,7 @@ impl Mind {
             for (_, a) in &anchors {
                 let hot = resp.hover_pos().is_some_and(|q| a.distance(q) < 15.0);
                 let r = if hot { 10.0 } else { 7.0 };
-                p.circle_filled(*a, r, if hot { ember } else { theme::INK1 });
+                p.circle_filled(*a, r, if hot { ember } else { theme::SURFACE_SUNKEN });
                 p.circle_stroke(*a, r, Stroke::new(2.0, ember));
                 if hot {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
@@ -1205,10 +1201,10 @@ impl Mind {
                 m.h = h;
             }
             if let Some(g) = grip {
-                p.rect_filled(g, 9.0, theme::INK2);
-                p.rect_stroke(g, 9.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+                p.rect_filled(g, 9.0, theme::SURFACE);
+                p.rect_stroke(g, 9.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
                 for dx in [-10.0, 0.0, 10.0] {
-                    p.circle_filled(g.center() + vec2(dx, 0.0), 2.0, theme::BONE);
+                    p.circle_filled(g.center() + vec2(dx, 0.0), 2.0, theme::TEXT);
                 }
                 if resp.hover_pos().is_some_and(|q| g.contains(q)) {
                     ctx.set_cursor_icon(egui::CursorIcon::Grab);
@@ -1446,7 +1442,7 @@ impl Tab for Mind {
                         Tool::Select => "",
                         _ => "Click or drag on the board",
                     })
-                    .color(theme::BONE3),
+                    .color(theme::TEXT_MUTED),
                 );
             },
             |ui| {

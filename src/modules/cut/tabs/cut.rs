@@ -364,9 +364,11 @@ impl Cut {
         let ready = self.doc.clips.iter().any(|c| c.track == 0);
         let m = egui::Modal::new(egui::Id::unique("cut_export")).show(ctx, |ui| {
             ui.set_width(400.0);
-            ui.label(egui::RichText::new("Export video").size(16.0).strong());
+            ui.label(egui::RichText::new("Export video").size(crate::theme::text::HEADING).strong());
             ui.add_space(4.0);
-            ui.label(egui::RichText::new(format!("MP4 (H.264 video, AAC sound), {} long.", clock(self.doc.end()))).color(theme::BONE2));
+            ui.label(
+                egui::RichText::new(format!("MP4 (H.264 video, AAC sound), {} long.", clock(self.doc.end()))).color(theme::TEXT_SECONDARY),
+            );
             theme::section(ui, "Format");
             ui.horizontal(|ui| {
                 ui.add_sized([80.0, 20.0], egui::Label::new("Size"));
@@ -400,10 +402,10 @@ impl Cut {
                     "The size also sets the shape of the viewer. Needs the ffmpeg program; exporting runs in the background.",
                 )
                 .small()
-                .color(theme::BONE3),
+                .color(theme::TEXT_MUTED),
             );
             if !ready {
-                ui.colored_label(theme::WARN, "Put at least one clip on the video track first.");
+                ui.colored_label(theme::WARNING, "Put at least one clip on the video track first.");
             }
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -19,9 +19,12 @@
 - Text sizes, one per role:
   - Small, 11: secondary details (shortcut keys, hints, metadata).
   - Body, 13: most text (buttons, labels, lists).
-  - Title, 22: screen and section titles.
+  - Heading, 16: headings inside panels and cards, and the question on a start screen.
+  - Icon, 16: symbols drawn as text that act as icons (+, −, ▶).
+  - Title, 22: screen titles and full-page section titles.
   - Display, 28: large headings, rare (the home page).
-  Labels in sentence case; no small spaced-out capital letters for section titles. (12 and 16 are still used in the code; mapping them to a role is a refactor task.)
+  In code: `theme::text::SMALL`, `BODY`, `HEADING`, `TITLE`, `DISPLAY`, `ICON`, never a written number.
+  Labels in sentence case; no small spaced-out capital letters for section titles.
 - Every control's name says what it does and to what ("Apply to layer", not "Apply"; "Delete 12 files", not "Clean up"). An icon-only button always has a tooltip.
 - One way to do each action: no two buttons for the same thing in different places.
 - Each module has one main action (Export, Record, Render...), at the right of its top bar; everything about it sits behind that button.
@@ -61,8 +64,8 @@ A module may add its own keys, never give one of these another meaning.
 | F1 | Help for this module |
 | Shift while dragging | Constrain (straight lines, keep proportions) |
 
-## Colours (proposal, to review)
-Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Preview: generated 2026-12-06 with contrast checks (light text on ACCENT_FILL 4.9:1, TEXT_MUTED on SURFACE_RAISED 4.5:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
+## Colours
+Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09. Contrast checks (light text on ACCENT_FILL 4.9:1, TEXT_MUTED on SURFACE_RAISED 4.5:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
 
 Surfaces, darkest to lightest (warm, like coal and copper):
 - BACKGROUND #100908: the window's back
@@ -92,6 +95,14 @@ States:
 
 Groups (one colour per kind of thing: node families, file types; same brightness so none looks more important):
 - GROUP_1 #ed8b8b, GROUP_2 #df9a53, GROUP_3 #afb151, GROUP_4 #6fc082, GROUP_5 #25c2c2, GROUP_6 #5cb4ef, GROUP_7 #a3a0f3, GROUP_8 #d58ecf
+
+3D axes (red, green, blue, as in other 3D tools):
+- AXIS_X #eb4e42, AXIS_Y #6ecd50, AXIS_Z #508cf5
+
+A printed page (Scribe's paper, the vector page):
+- PAPER #fdfbf7, PAPER_TEXT #1c1816
+
+Transparency: `theme::a(ROLE, alpha)`. An image drawn with its own colours uses the tint `NO_TINT`. Pictures (the loading flame, the Hearth bricks, the badges of the apps brushes come from) and the user-chosen code themes Calm and High contrast keep their own colours, marked `// not a role: <picture|code theme>` on the line above their `const`, or at the end of the line; nothing else may write a colour (the `every_colour_is_a_role` test checks it).
 
 ## Spacing (proposal, to review)
 Every gap comes from this scale, by name; nothing in between.

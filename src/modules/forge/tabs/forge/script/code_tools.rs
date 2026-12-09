@@ -241,7 +241,7 @@ impl Engine {
         for (i, task) in tasks.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&task.name).strong());
-                ui.label(RichText::new(&task.command).monospace().size(12.0).color(theme::BONE3));
+                ui.label(RichText::new(&task.command).monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 if theme::sbtn(ui, "Run").clicked() {
                     run = Some(task.clone());
                 }
@@ -280,7 +280,7 @@ impl Engine {
         ui.separator();
         egui::ScrollArea::vertical().id_salt("task_output").max_height(220.0).stick_to_bottom(true).show(ui, |ui| {
             for line in &self.xf.x.tools.output {
-                ui.label(RichText::new(line).monospace().size(12.0));
+                ui.label(RichText::new(line).monospace().size(crate::theme::text::BODY));
             }
         });
     }
@@ -292,8 +292,8 @@ impl Engine {
                 "{} test scripts (files named test_*.gd with test_ functions; extend KilnTest for check())",
                 scripts.len()
             ))
-            .size(12.0)
-            .color(theme::BONE3),
+            .size(crate::theme::text::BODY)
+            .color(theme::TEXT_MUTED),
         );
         let ready = self.host.as_ref().is_some_and(|h| h.is_ready()) && !scripts.is_empty() && self.xf.x.tools.waiting_tests.is_none();
         if ui
@@ -309,7 +309,7 @@ impl Engine {
         if !tests.is_empty() {
             let failed = tests.iter().filter(|t| !t.problems.is_empty()).count();
             ui.label(RichText::new(format!("{} passed, {failed} failed", tests.len() - failed)).color(if failed == 0 {
-                theme::MOSS
+                theme::SUCCESS
             } else {
                 theme::DANGER
             }));
@@ -318,14 +318,14 @@ impl Engine {
             for t in tests {
                 ui.horizontal(|ui| {
                     ui.label(if t.problems.is_empty() {
-                        RichText::new("✓").color(theme::MOSS)
+                        RichText::new("✓").color(theme::SUCCESS)
                     } else {
                         RichText::new("✗").color(theme::DANGER)
                     });
                     ui.label(format!("{}  {}", t.script.trim_start_matches("res://"), t.test));
                 });
                 for p in &t.problems {
-                    ui.label(RichText::new(format!("    {p}")).size(12.0).color(theme::DANGER));
+                    ui.label(RichText::new(format!("    {p}")).size(crate::theme::text::BODY).color(theme::DANGER));
                 }
             }
         });
@@ -338,7 +338,7 @@ impl Engine {
         for (i, s) in snippets.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&s.word).strong());
-                ui.label(RichText::new(s.body.replace('\n', " ⏎ ")).monospace().size(12.0).color(theme::BONE3));
+                ui.label(RichText::new(s.body.replace('\n', " ⏎ ")).monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 if theme::sbtn(ui, "×").clicked() {
                     remove = Some(i);
                 }
@@ -350,8 +350,8 @@ impl Engine {
         }
         ui.label(
             RichText::new("Type the word at the start of a line, then pick it from the list. Use Tab for indents.")
-                .size(12.0)
-                .color(theme::BONE3),
+                .size(crate::theme::text::BODY)
+                .color(theme::TEXT_MUTED),
         );
         ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.0).hint_text("word").desired_width(120.0));
         ui.add(
@@ -393,11 +393,11 @@ fn stats_tab(ui: &mut egui::Ui, project: &Path) {
         })
         .collect();
     let total: usize = all.iter().map(|a| a.1.code).sum();
-    ui.label(RichText::new(format!("{} scripts, {total} lines of code", all.len())).color(theme::BONE2));
+    ui.label(RichText::new(format!("{} scripts, {total} lines of code", all.len())).color(theme::TEXT_SECONDARY));
     egui::ScrollArea::vertical().id_salt("code_stats").max_height(300.0).show(ui, |ui| {
         egui::Grid::new("code_stats_grid").striped(true).num_columns(5).show(ui, |ui| {
             for head in ["Script", "Code", "Functions", "Longest function", "Branches"] {
-                ui.label(RichText::new(head).size(11.0).color(theme::BONE3));
+                ui.label(RichText::new(head).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             }
             ui.end_row();
             for (name, m) in &all {

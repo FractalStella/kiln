@@ -490,15 +490,17 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
                     }
                 });
             }
-            ui.label(RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(12.0).color(theme::BONE3));
+            ui.label(
+                RichText::new(format!("Result: {}_optimised", st.folder.trim())).size(crate::theme::text::BODY).color(theme::TEXT_MUTED),
+            );
         });
     });
     f::slab(ui, "2. Thumbnails for the gallery", "Gives every gallery picture that has no thumbnail a small one", "grid", |ui| {
         ui.add(
             egui::Label::new(
                 RichText::new("Makes a 320×200 thumbnail for each moment without one. Ignores the folder above.")
-                    .size(12.0)
-                    .color(theme::BONE2),
+                    .size(crate::theme::text::BODY)
+                    .color(theme::TEXT_SECONDARY),
             )
             .wrap(),
         );
@@ -553,7 +555,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             },
         );
         ui.add(
-            egui::Label::new(RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.").size(11.0).color(theme::BONE3)).wrap(),
+            egui::Label::new(
+                RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.")
+                    .size(crate::theme::text::SMALL)
+                    .color(theme::TEXT_MUTED),
+            )
+            .wrap(),
         );
         if theme::primary_button(ui, "", "Apply to the folder", "Edits the .import file of each picture in the folder").clicked() {
             let n = batch_import_value(proj, &folder, st.key.trim(), st.value.trim());

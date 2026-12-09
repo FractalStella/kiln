@@ -239,7 +239,7 @@ impl Engine {
         let project: PathBuf = self.project().unwrap_or_default();
         let entries: Vec<super::scripts::ScriptEntry> =
             super::scripts::user_scripts(&project, super::scripts::script_entries(&self.files), self.xf.x.code.addons);
-        egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
+        egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(4)).show(ui, |ui| {
             ui.set_width(180.0);
             ui.set_height(height);
             ui.vertical(|ui| {
@@ -255,7 +255,10 @@ impl Engine {
                         }
                         let name: String = entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         if ui
-                            .add(egui::Button::selectable(entry.path == current, RichText::new(name).size(12.0)).truncate())
+                            .add(
+                                egui::Button::selectable(entry.path == current, RichText::new(name).size(crate::theme::text::BODY))
+                                    .truncate(),
+                            )
                             .on_hover_text(relative)
                             .clicked()
                         {

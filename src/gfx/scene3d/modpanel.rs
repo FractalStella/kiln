@@ -12,13 +12,13 @@ fn num<N: egui::emath::Numeric>(
     tip: &str,
 ) {
     ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::BONE2)));
+        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
         ui.add(crate::theme::drag_value(v).speed(speed).range(range).suffix(suffix).max_decimals(4)).on_hover_text(tip);
     });
 }
 fn axes(ui: &mut egui::Ui, label: &str, a: &mut [bool; 3]) {
     ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::BONE2)));
+        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
         let z_up = super::model_keys::z_up(ui);
         for shown in 0..3 {
             let (k, _, l) = super::model_keys::shown_axis(z_up, shown);
@@ -34,7 +34,7 @@ fn self_problem(g: &super::graph::Graph) -> Option<String> {
 }
 fn pick_axis(ui: &mut egui::Ui, label: &str, axis: &mut u8) {
     ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::BONE2)));
+        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
         let up = super::model_keys::z_up(ui);
         for k in if up { [0u8, 2, 1] } else { [0u8, 1, 2] } {
             ui.selectable_value(axis, k, super::model_keys::axis_name(up, k as usize));
@@ -43,7 +43,7 @@ fn pick_axis(ui: &mut egui::Ui, label: &str, axis: &mut u8) {
 }
 fn vec3(ui: &mut egui::Ui, label: &str, v: &mut [f32; 3], tip: &str) {
     ui.horizontal(|ui| {
-        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::BONE2)));
+        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
         for x in v.iter_mut() {
             ui.add(crate::theme::drag_value(x).speed(0.01).max_decimals(3)).on_hover_text(tip);
         }
@@ -99,7 +99,7 @@ impl BuildTab {
         let n = mods.len();
         for (i, m) in mods.iter_mut().enumerate() {
             ui.add_space(4.0);
-            egui::Frame::new().fill(crate::theme::INK2).corner_radius(6).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+            egui::Frame::new().fill(crate::theme::SURFACE).corner_radius(6).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let st = egui::collapsing_header::CollapsingState::load_with_default_open(
                     ui.ctx(),
@@ -156,7 +156,7 @@ impl BuildTab {
                             ui.small(format!("{count} node(s)"));
                         });
                         if let Some(why) = m.graph.as_ref().and_then(|g| self_problem(g)) {
-                            ui.small(egui::RichText::new(why).color(crate::theme::WARN));
+                            ui.small(egui::RichText::new(why).color(crate::theme::WARNING));
                         }
                     }
                 });
@@ -215,7 +215,7 @@ impl BuildTab {
             let fits: Vec<&(ObjId, String, bool)> = others.iter().filter(|o| !lattice || o.2).collect();
             let shown = held.and_then(|t| others.iter().find(|o| o.0 == t)).map_or("Choose an object", |o| o.1.as_str());
             ui.horizontal(|ui| {
-                ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::BONE2)));
+                ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new(label).color(crate::theme::TEXT_SECONDARY)));
                 egui::ComboBox::from_id_salt(("mod_target", key, second)).selected_text(shown).width(130.0).show_ui(ui, |ui| {
                     if ui.selectable_label(held.is_none(), "None").clicked() {
                         *held = None;
@@ -240,7 +240,7 @@ impl BuildTab {
                 return;
             }
             ui.horizontal(|ui| {
-                ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Vertex group").color(crate::theme::BONE2)));
+                ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Vertex group").color(crate::theme::TEXT_SECONDARY)));
                 egui::ComboBox::from_id_salt(("mod_group", key))
                     .selected_text(if m.group.is_empty() { "Whole mesh" } else { m.group.as_str() })
                     .width(130.0)
@@ -282,7 +282,7 @@ impl BuildTab {
             ModKind::Solidify { thickness, offset, even, rim } => {
                 num(ui, "Thickness", thickness, 0.002, -10.0..=10.0, " m", "How thick the shell is");
                 ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Offset").color(crate::theme::BONE2)));
+                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Offset").color(crate::theme::TEXT_SECONDARY)));
                     ui.add(crate::theme::slider(offset, -1.0..=1.0))
                         .on_hover_text("-1: grows inward, 1: outward, 0: centred on the surface");
                 });
@@ -318,7 +318,7 @@ impl BuildTab {
                     num(ui, "Angle", angle, 0.2, 0.0..=90.0, "°", "Faces closer than this are merged")
                 } else {
                     ui.horizontal(|ui| {
-                        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Ratio").color(crate::theme::BONE2)));
+                        ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Ratio").color(crate::theme::TEXT_SECONDARY)));
                         ui.add(crate::theme::slider(ratio, 0.01..=1.0)).on_hover_text("Share of triangles to keep");
                     });
                 }
@@ -340,7 +340,7 @@ impl BuildTab {
                     num(ui, "Factor", factor, 0.01, -10.0..=10.0, "", "How strong the change is")
                 }
                 ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Axis").color(crate::theme::BONE2)));
+                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Axis").color(crate::theme::TEXT_SECONDARY)));
                     let up = super::model_keys::z_up(ui);
                     for k in if up { [0u8, 2, 1] } else { [0u8, 1, 2] } {
                         ui.selectable_value(axis, k, super::model_keys::axis_name(up, k as usize));
@@ -418,7 +418,7 @@ impl BuildTab {
             ModKind::Mask { threshold } => num(ui, "Threshold", threshold, 0.01, 0.0..=1.0, "", "Vertices with at least this weight stay"),
             ModKind::Build { factor, random, seed } => {
                 ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Built").color(crate::theme::BONE2)));
+                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Built").color(crate::theme::TEXT_SECONDARY)));
                     ui.add(crate::theme::slider(factor, 0.0..=1.0));
                 });
                 ui.checkbox(random, "Random order");
@@ -464,13 +464,13 @@ impl BuildTab {
             ModKind::UvProject { scale } => num(ui, "Size", scale, 0.01, 0.001..=1000.0, " m", "How big one copy of the picture is"),
             ModKind::UvWarp { offset, scale, rotation } => {
                 ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Offset").color(crate::theme::BONE2)));
+                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Offset").color(crate::theme::TEXT_SECONDARY)));
                     for x in offset.iter_mut() {
                         ui.add(crate::theme::drag_value(x).speed(0.005).max_decimals(3));
                     }
                 });
                 ui.horizontal(|ui| {
-                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Scale").color(crate::theme::BONE2)));
+                    ui.add_sized([96.0, 18.0], egui::Label::new(RichText::new("Scale").color(crate::theme::TEXT_SECONDARY)));
                     for x in scale.iter_mut() {
                         ui.add(crate::theme::drag_value(x).speed(0.01).max_decimals(3));
                     }

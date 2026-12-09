@@ -6,7 +6,7 @@ impl Pose {
         let mut pick = None;
         let n = self.sc().props.len();
         if n == 0 {
-            ui.label(egui::RichText::new("Nothing yet: add a figure below").small().color(theme::BONE3));
+            ui.label(egui::RichText::new("Nothing yet: add a figure below").small().color(theme::TEXT_MUTED));
         }
         for i in 0..n {
             let p = &self.sc().props[i];
@@ -16,23 +16,23 @@ impl Pose {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
             let pt = ui.painter();
             if on {
-                pt.rect_filled(r, 5.0, theme::a_ember(40));
-                pt.rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 1.0, theme::EMBER);
+                pt.rect_filled(r, 5.0, crate::theme::a(crate::theme::ACCENT, 40));
+                pt.rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), 1.0, theme::ACCENT);
             } else if resp.hovered() {
-                pt.rect_filled(r, 5.0, theme::INK2);
+                pt.rect_filled(r, 5.0, theme::SURFACE);
             }
             theme::glyph(
                 pt,
                 if mann { "pose" } else { "cube" },
                 pos2(r.left() + 14.0, r.center().y),
-                if on { theme::EMBER_HI } else { theme::BONE2 },
+                if on { theme::ACCENT } else { theme::TEXT_SECONDARY },
             );
             pt.text(
                 pos2(r.left() + 28.0, r.center().y),
                 egui::Align2::LEFT_CENTER,
                 &name,
-                egui::FontId::proportional(13.0),
-                if on { Color32::WHITE } else { theme::BONE },
+                egui::FontId::proportional(crate::theme::text::BODY),
+                if on { crate::theme::TEXT } else { theme::TEXT_SECONDARY },
             );
             if resp.clicked() {
                 pick = Some(i);
@@ -45,21 +45,21 @@ impl Pose {
         let row = |ui: &mut egui::Ui, name: &str, c: [u8; 3], hot: bool| -> egui::Response {
             let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click_and_drag());
             if hot || resp.hovered() {
-                ui.painter().rect_filled(r, 5.0, theme::INK2);
+                ui.painter().rect_filled(r, 5.0, theme::SURFACE);
             }
             ui.painter().rect_filled(
                 Rect::from_center_size(pos2(r.left() + 12.0, r.center().y), vec2(12.0, 12.0)),
                 3.0,
                 Color32::from_rgb(c[0], c[1], c[2]),
             );
-            let font = egui::FontId::proportional(13.0);
+            let font = egui::FontId::proportional(crate::theme::text::BODY);
             let shown = theme::elide(ui.painter(), name, &font, r.width() - 30.0, false);
-            ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
+            ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::TEXT);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
             resp.on_hover_text(name).on_hover_cursor(egui::CursorIcon::Grab)
         };
         theme::section(ui, "Add a figure");
-        ui.label(egui::RichText::new("Click to add, or drag into the view").small().color(theme::BONE3));
+        ui.label(egui::RichText::new("Click to add, or drag into the view").small().color(theme::TEXT_MUTED));
         for (f, name) in FIGS.iter().enumerate() {
             let c = if f == 0 { [214, 184, 146] } else { SKIN };
             let resp = row(ui, name, c, self.carry == Some(Carry::Figure(f as u8)));
@@ -82,13 +82,15 @@ impl Pose {
                 self.add(Carry::Custom(k), at);
             }
         }
-        if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::BONE3)); }); }
+        if self.pending.is_some() { ui.horizontal(|ui| { ui.spinner(); ui.label(egui::RichText::new("Reading the figure…").small().color(theme::TEXT_MUTED)); }); }
         else if crate::theme::btn(ui, "Import figure…").on_hover_text("Your own character to pose: .glb, .gltf, .obj, or .fbx / .blend (.blend is read through Blender). It should stand in a T- or A-pose").clicked() {
             crate::ui::files::pick("pose_fig", || crate::ui::files::Dialog::new().for_module(Some("pose")).set_title("A character to pose (standing in a T- or A-pose)").add_filter("Characters", &["glb", "gltf", "vrm", "obj", "fbx", "blend"])); }
         if !crate::platform::blender::ready() {
             ui.add(
                 egui::Label::new(
-                    egui::RichText::new(".blend figures need Blender. .glb, .gltf and .obj work without it.").small().color(theme::BONE3),
+                    egui::RichText::new(".blend figures need Blender. .glb, .gltf and .obj work without it.")
+                        .small()
+                        .color(theme::TEXT_MUTED),
                 )
                 .wrap(),
             );
@@ -131,7 +133,7 @@ impl Pose {
                     .map(|o| (o.id, o.name.clone()))
                     .collect();
                 if roots.is_empty() {
-                    ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("The Model tab is empty").small().color(theme::TEXT_MUTED));
                 } else {
                     let mut pick = None;
                     if crate::theme::small(ui, "Everything as one").clicked() {
@@ -171,7 +173,7 @@ impl Pose {
     pub(super) fn props_panel(&mut self, ui: &mut egui::Ui) {
         fn row(ui: &mut egui::Ui, l: &str, f: impl FnOnce(&mut egui::Ui)) {
             ui.horizontal(|ui| {
-                ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2)));
+                ui.add_sized([62.0, 20.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
                 f(ui);
             });
         }
@@ -188,7 +190,10 @@ impl Pose {
                 let mut preset_i = None;
                 let mut insp = self.insp;
                 ui.horizontal(|ui| {
-                    ui.add(egui::Label::new(egui::RichText::new(&name).size(16.0).strong().color(theme::BONE)).truncate());
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(&name).size(crate::theme::text::HEADING).strong().color(theme::TEXT))
+                            .truncate(),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         if theme::tool_button(ui, "delete", false, "Delete", "Del", "Take it out of the scene").clicked() {
@@ -215,7 +220,8 @@ impl Pose {
                     let bw = ((ui.available_width() - gap * 2.0) / 3.0).floor();
                     ui.horizontal_wrapped(|ui| {
                         for (i, n) in PRESETS.iter().enumerate() {
-                            if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(12.0))).clicked() {
+                            if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY))).clicked()
+                            {
                                 preset_i = Some(i);
                             }
                         }
@@ -347,7 +353,7 @@ impl Pose {
                         let mut kdel: Option<usize> = None;
                         for (i, (t, pose)) in st.keys.clone().iter().enumerate() {
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(12.0));
+                                ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(crate::theme::text::BODY));
                                 if crate::theme::small(ui, "Go").on_hover_text("Show this key").clicked() {
                                     p.pose = pose.clone();
                                 }
@@ -445,7 +451,7 @@ impl Pose {
                                 "Adds a capsule the engine turns into a collision shape",
                             );
                             ui.separator();
-                            ui.label(egui::RichText::new("VRM details").small().color(theme::BONE3));
+                            ui.label(egui::RichText::new("VRM details").small().color(theme::TEXT_MUTED));
                             ui.horizontal(|ui| {
                                 ui.label("Author");
                                 ui.add(egui::TextEdit::singleline(&mut o.author).desired_width(140.0));
@@ -493,7 +499,7 @@ impl Pose {
                             todo.push("clip_animate");
                         }
                         if !st.msg.is_empty() {
-                            ui.label(egui::RichText::new(&st.msg).small().color(theme::BONE3));
+                            ui.label(egui::RichText::new(&st.msg).small().color(theme::TEXT_MUTED));
                         }
                         if let Ok(mut g) = clips::STATE.lock() {
                             *g = Some(st);
@@ -533,13 +539,15 @@ impl Pose {
                         }
                     } else {
                         ui.label(
-                            egui::RichText::new("Click a body part (or a dot) in the view to pick a joint").small().color(theme::BONE3),
+                            egui::RichText::new("Click a body part (or a dot) in the view to pick a joint")
+                                .small()
+                                .color(theme::TEXT_MUTED),
                         );
                     }
                     let mut unpin = None;
                     for (k, (j, at)) in p.pins.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(JN[*j as usize % 17]).color(theme::BONE2));
+                            ui.label(egui::RichText::new(JN[*j as usize % 17]).color(theme::TEXT_SECONDARY));
                             for (axis, name) in ["x ", "y ", "z "].into_iter().enumerate() {
                                 ui.add(theme::drag_value(&mut at[axis]).speed(0.01).prefix(name));
                             }
@@ -621,7 +629,7 @@ impl Pose {
                         ("Feet", &mut b.feet, 0.6..=1.6),
                     ] {
                         ui.horizontal(|ui| {
-                            ui.add_sized([74.0, 18.0], egui::Label::new(egui::RichText::new(l).color(theme::BONE2)));
+                            ui.add_sized([74.0, 18.0], egui::Label::new(egui::RichText::new(l).color(theme::TEXT_SECONDARY)));
                             ui.add(theme::slider(v, r).max_decimals(2));
                         });
                     }
@@ -647,7 +655,7 @@ impl Pose {
                     }
                     look::ui(ui, p, &mut todo);
                 } else if mann && insp == 2 {
-                    ui.label(egui::RichText::new("The mannequin has no clothes or hair.").small().color(theme::BONE3));
+                    ui.label(egui::RichText::new("The mannequin has no clothes or hair.").small().color(theme::TEXT_MUTED));
                 }
                 if insp == 3 {
                     theme::section(ui, "Place");
@@ -658,7 +666,7 @@ impl Pose {
                     });
                     row(ui, "Turn", |ui| {
                         dv(ui, &mut p.rot[0], 1.0, "°");
-                        ui.label(egui::RichText::new("tilt").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("tilt").small().color(theme::TEXT_MUTED));
                         dv(ui, &mut p.rot[1], 1.0, "°");
                         dv(ui, &mut p.rot[2], 1.0, "°");
                     });
@@ -708,8 +716,8 @@ impl Pose {
             }
             None => {
                 let s = self.sc_mut();
-                ui.label(egui::RichText::new("Scene").size(16.0).strong().color(theme::BONE));
-                ui.label(egui::RichText::new("Click something in the view to pose or move it").small().color(theme::BONE3));
+                ui.label(egui::RichText::new("Scene").size(crate::theme::text::HEADING).strong().color(theme::TEXT));
+                ui.label(egui::RichText::new("Click something in the view to pose or move it").small().color(theme::TEXT_MUTED));
                 theme::section(ui, "Scene");
                 row(ui, "Name", |ui| {
                     ui.add(
@@ -725,7 +733,7 @@ impl Pose {
                 });
                 row(ui, "Floor", |ui| {
                     ui.color_edit_button_srgb(&mut s.floor);
-                    ui.label(egui::RichText::new("walls").color(theme::BONE2));
+                    ui.label(egui::RichText::new("walls").color(theme::TEXT_SECONDARY));
                     ui.color_edit_button_srgb(&mut s.walls);
                 });
                 ui.horizontal(|ui| {

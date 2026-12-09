@@ -406,7 +406,7 @@ impl Engine {
                 .resizable(false)
                 .exact_size(size);
                 let frame = if dock == Dock::Traits {
-                    theme::card().fill(theme::DEEP).inner_margin(egui::Margin { left: 0, right: 0, top: 6, bottom: 0 })
+                    theme::card().fill(theme::BACKGROUND).inner_margin(egui::Margin { left: 0, right: 0, top: 6, bottom: 0 })
                 } else {
                     theme::card()
                 };
@@ -463,7 +463,7 @@ impl Engine {
                     ui.painter().rect_filled(
                         strip.shrink2(if side == Side::Bottom { vec2(40.0, 2.0) } else { vec2(2.0, 40.0) }),
                         2.0,
-                        if handle.dragged() { theme::EMBER } else { theme::EMBER_DIM },
+                        if handle.dragged() { theme::ACCENT } else { theme::ACCENT_FILL },
                     );
                 }
                 if handle.dragged() {
@@ -550,7 +550,7 @@ impl Engine {
             self.xf.x.layout.tabbed[side] ^= true;
             self.xf.x.layout.front[side] = dock.index();
         }
-        ui.painter().rect_stroke(grip.rect, 4.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(grip.rect, 4.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
     }
 
     fn dock_grip(&mut self, ui: &mut egui::Ui, dock: Dock) {
@@ -560,14 +560,14 @@ impl Engine {
         let dragging: bool = self.xf.x.dock_drag == Some(dock);
         let painter: egui::Painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
         if response.hovered() || dragging {
-            painter.rect_filled(rect, 4.0, if dragging { theme::EMBER_DIM } else { theme::INK2 });
+            painter.rect_filled(rect, 4.0, if dragging { theme::ACCENT_FILL } else { theme::SURFACE });
         }
         let color: egui::Color32 = if dragging {
-            theme::EMBER_HI
+            theme::ACCENT
         } else if response.hovered() {
-            theme::BONE2
+            theme::TEXT_SECONDARY
         } else {
-            theme::BONE3.gamma_multiply(0.45)
+            theme::TEXT_MUTED.gamma_multiply(0.45)
         };
         for column in 0..5 {
             for row in 0..2 {
@@ -669,11 +669,11 @@ impl Engine {
         let painter: egui::Painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("kiln_dock_overlay")));
         for (zone, rect) in zone_rects(area) {
             let on: bool = zone == hot;
-            painter.rect_filled(rect.shrink(4.0), 10.0, theme::EMBER.gamma_multiply(if on { 0.38 } else { 0.12 }));
+            painter.rect_filled(rect.shrink(4.0), 10.0, theme::ACCENT.gamma_multiply(if on { 0.38 } else { 0.12 }));
             painter.rect_stroke(
                 rect.shrink(4.0),
                 10.0,
-                egui::Stroke::new(if on { 2.0 } else { 1.0 }, theme::EMBER.gamma_multiply(if on { 1.0 } else { 0.5 })),
+                egui::Stroke::new(if on { 2.0 } else { 1.0 }, theme::ACCENT.gamma_multiply(if on { 1.0 } else { 0.5 })),
                 egui::StrokeKind::Inside,
             );
             let label: &str = match zone {
@@ -685,18 +685,18 @@ impl Engine {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 label,
-                egui::FontId::proportional(16.0),
-                if on { egui::Color32::WHITE } else { theme::BONE2 },
+                egui::FontId::proportional(crate::theme::text::HEADING),
+                if on { crate::theme::TEXT } else { theme::TEXT_SECONDARY },
             );
         }
         if let Some(point) = pointer {
             let text: String =
                 format!("{}  {}", dock.title(), if hot == Zone::Float { "(release to float)" } else { "(release to dock here)" });
-            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(12.0), theme::BONE);
+            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT);
             let at: Rect = Rect::from_min_size(point + vec2(14.0, 14.0), galley.size() + vec2(16.0, 10.0));
-            painter.rect_filled(at, 8.0, theme::INK1);
-            painter.rect_stroke(at, 8.0, egui::Stroke::new(1.0, theme::EMBER), egui::StrokeKind::Inside);
-            painter.galley(at.min + vec2(8.0, 5.0), galley, theme::BONE);
+            painter.rect_filled(at, 8.0, theme::SURFACE_SUNKEN);
+            painter.rect_stroke(at, 8.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
+            painter.galley(at.min + vec2(8.0, 5.0), galley, theme::TEXT);
         }
         ctx.request_repaint();
     }
@@ -769,7 +769,7 @@ impl Engine {
 pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::collections::BTreeMap<String, Layout>) -> Option<String> {
     let mut command: Option<String> = None;
     ui.menu_button("Layout", |ui| {
-        ui.label(egui::RichText::new("Panels").color(theme::BONE3).size(11.0));
+        ui.label(egui::RichText::new("Panels").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
         for dock in Dock::ALL {
             ui.horizontal(|ui| {
                 ui.add_sized([110.0, 18.0], egui::Label::new(dock.title()));
@@ -780,7 +780,10 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
                 }
             });
             ui.horizontal(|ui| {
-                ui.add_sized([110.0, 18.0], egui::Label::new(egui::RichText::new("   side").color(theme::BONE3).size(11.0)));
+                ui.add_sized(
+                    [110.0, 18.0],
+                    egui::Label::new(egui::RichText::new("   side").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL)),
+                );
                 for side in [Side::Left, Side::Right, Side::Bottom] {
                     if ui.selectable_label(layout.mode(dock) == Mode::Docked && layout.side(dock) == side, side.name()).clicked() {
                         command = Some(format!("{}:side-{}", dock.key(), side.name()));
@@ -789,7 +792,7 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
             });
         }
         ui.separator();
-        ui.label(egui::RichText::new("Workspaces").color(theme::BONE3).size(11.0));
+        ui.label(egui::RichText::new("Workspaces").color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
         for (name, tip) in PRESETS {
             if crate::theme::btn_any(ui, name).on_hover_text(tip).clicked() {
                 command = Some(format!("preset:{name}"));

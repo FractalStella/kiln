@@ -113,8 +113,8 @@ impl Rig2d {
             .show(ctx, |ui| {
                 let (rect, _) = ui.allocate_exact_size(disp, egui::Sense::hover());
                 let r = Rect::from_center_size(rect.center(), vec2(dw_, dh_));
-                ui.painter().rect_filled(rect, 0.0, Color32::from_gray(12));
-                ui.painter().image(tex, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                ui.painter().rect_filled(rect, 0.0, crate::theme::BACKGROUND);
+                ui.painter().image(tex, r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
                 let grip = Rect::from_min_size(rect.right_bottom() - vec2(16.0, 16.0), vec2(16.0, 16.0));
                 let g = ui.interact(grip, egui::Id::unique("rig2d_minipv_grip"), egui::Sense::drag());
                 if g.dragged() {
@@ -123,7 +123,7 @@ impl Rig2d {
                 if g.hovered() || g.dragged() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeNwSe);
                 }
-                let gc = if g.hovered() || g.dragged() { Color32::WHITE } else { Color32::from_gray(150) };
+                let gc = if g.hovered() || g.dragged() { crate::theme::TEXT } else { crate::theme::TEXT_MUTED };
                 for k in 0..3 {
                     let o = 4.0 + k as f32 * 4.0;
                     ui.painter()

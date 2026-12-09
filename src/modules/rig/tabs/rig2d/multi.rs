@@ -49,11 +49,17 @@ impl Rig2d {
         let p = ui.painter();
         for (k, b) in bones.iter().take(n).enumerate() {
             let c = pos2(r.min.x + 6.0 + k as f32 * 7.0, r.center().y);
-            p.circle_filled(c, 4.6, Color32::from_rgb(17, 13, 12));
+            p.circle_filled(c, 4.6, crate::theme::SURFACE_SUNKEN);
             p.circle_filled(c, 3.6, super::images::bone_color(*b));
         }
         if more > 0 {
-            p.text(pos2(r.max.x, r.center().y), egui::Align2::RIGHT_CENTER, format!("+{more}"), egui::FontId::proportional(11.0), tint);
+            p.text(
+                pos2(r.max.x, r.center().y),
+                egui::Align2::RIGHT_CENTER,
+                format!("+{more}"),
+                egui::FontId::proportional(crate::theme::text::SMALL),
+                tint,
+            );
         }
         let names: Vec<String> = bones.iter().map(|b| self.bone_name(*b)).collect();
         resp.on_hover_text(format!(

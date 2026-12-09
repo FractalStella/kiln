@@ -76,12 +76,12 @@ pub(super) fn open(family: Family, current: Bottom, last: &[Bottom; 2]) -> Botto
 
 fn family_tint(family: Family) -> Color32 {
     match family {
-        Family::Files => Color32::from_rgb(240, 190, 80),
-        Family::Animate => Color32::from_rgb(110, 205, 130),
-        Family::Tiles => Color32::from_rgb(175, 135, 240),
-        Family::Audio => Color32::from_rgb(100, 205, 200),
-        Family::Output => Color32::from_rgb(125, 170, 255),
-        Family::Changes => Color32::from_rgb(235, 140, 90),
+        Family::Files => crate::theme::WARNING,
+        Family::Animate => crate::theme::GROUP_4,
+        Family::Tiles => crate::theme::GROUP_7,
+        Family::Audio => crate::theme::INFO,
+        Family::Output => crate::theme::GROUP_6,
+        Family::Changes => crate::theme::GROUP_2,
     }
 }
 
@@ -146,12 +146,12 @@ impl Engine {
     pub(super) fn dock_tabs(&mut self, ui: &mut egui::Ui) {
         let errors = self.error_count();
         let active = family_of(self.bottom);
-        let font = FontId::new(12.0, theme::semibold());
+        let font = FontId::new(crate::theme::text::BODY, theme::semibold());
         let mut picked: Option<Family> = None;
         let widths: Vec<f32> = FAMILIES
             .iter()
             .map(|(family, text, _)| {
-                ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::BONE).size().x
+                ui.painter().layout_no_wrap(text.to_string(), font.clone(), theme::TEXT).size().x
                     + 40.0
                     + if *family == Family::Output && errors > 0 { 24.0 } else { 0.0 }
             })
@@ -166,17 +166,17 @@ impl Engine {
                 response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, *text));
                 let painter = ui.painter();
                 if on {
-                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::INK2);
+                    painter.rect_filled(rect, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, theme::SURFACE);
                     painter.hline(rect.left() + 4.0..=rect.right() - 4.0, rect.top() + 1.0, Stroke::new(2.0, family_tint(*family)));
                 } else if response.hovered() {
-                    painter.rect_filled(rect, 6.0, theme::INK1);
+                    painter.rect_filled(rect, 6.0, theme::SURFACE_SUNKEN);
                 }
                 let colour = if on {
-                    theme::BONE
+                    theme::TEXT
                 } else if response.hovered() {
-                    Color32::WHITE
+                    crate::theme::TEXT
                 } else {
-                    theme::BONE2
+                    theme::TEXT_SECONDARY
                 };
                 let mut x = rect.left() + 10.0;
                 if with_icons {
@@ -191,13 +191,13 @@ impl Engine {
                 let used = painter.text(egui::pos2(x, rect.center().y), egui::Align2::LEFT_CENTER, *text, font.clone(), colour);
                 if *family == Family::Output && errors > 0 {
                     let badge = Rect::from_center_size(egui::pos2(used.right() + 14.0, rect.center().y), Vec2::new(18.0, 15.0));
-                    painter.rect_filled(badge, 7.5, theme::RUST);
+                    painter.rect_filled(badge, 7.5, theme::DANGER);
                     painter.text(
                         badge.center(),
                         egui::Align2::CENTER_CENTER,
                         if errors > 99 { "99".to_string() } else { errors.to_string() },
-                        FontId::new(11.0, theme::semibold()),
-                        theme::INK0,
+                        FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                        theme::BACKGROUND,
                     );
                 }
                 if response.on_hover_text(*tip).clicked() {
@@ -215,7 +215,7 @@ impl Engine {
             }
         });
         let line = ui.cursor().top() - 1.0;
-        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::LINE));
+        ui.painter().hline(ui.max_rect().x_range(), line, Stroke::new(1.0, theme::BORDER));
         ui.add_space(4.0);
         if let Some(family) = picked {
             self.bottom = open(family, self.bottom, &self.xf.x.dock_last);

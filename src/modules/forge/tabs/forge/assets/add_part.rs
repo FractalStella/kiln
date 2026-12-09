@@ -21,7 +21,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
         let (title, tip): (&str, &str) =
             kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| (entry.1, entry.2)).unwrap_or(("", ""));
         ui.menu_button(title, |ui| {
-            ui.label(RichText::new(tip).color(theme::BONE3).size(11.0));
+            ui.label(RichText::new(tip).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
             for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
                 if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
                     acts.push(create(parent, known));
@@ -105,36 +105,36 @@ fn class_row(
     let (rect, response): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
     let painter: egui::Painter = ui.painter().clone();
     if selected {
-        painter.rect_filled(rect, 4.0, theme::EMBER_DIM);
+        painter.rect_filled(rect, 4.0, theme::ACCENT_FILL);
     } else if response.hovered() {
-        painter.rect_filled(rect, 4.0, theme::INK2);
+        painter.rect_filled(rect, 4.0, theme::SURFACE);
     }
     let x: f32 = rect.left() + 6.0 + depth as f32 * 16.0;
     let mut arrow_hit: bool = false;
     if has_kids {
         let arrow: Rect = Rect::from_center_size(pos2(x + 6.0, rect.center().y), vec2(16.0, 16.0));
-        super::icons::paint(ui.ctx(), &painter, arrow, if open { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" }, theme::BONE2);
+        super::icons::paint(ui.ctx(), &painter, arrow, if open { "GuiTreeArrowDown" } else { "GuiTreeArrowRight" }, theme::TEXT_SECONDARY);
         arrow_hit = response.clicked() && response.interact_pointer_pos().is_some_and(|p| p.x < x + 16.0);
     }
     super::kind_glyphs::paint(
         &painter,
         pos2(x + 28.0, rect.center().y),
         kinds::glyph_of(class),
-        if instantiable { kinds::family_color(kinds::family(class)) } else { theme::BONE3 },
+        if instantiable { kinds::family_color(kinds::family(class)) } else { theme::TEXT_MUTED },
     );
     let colour: Color32 = if selected {
-        Color32::WHITE
+        crate::theme::TEXT
     } else if instantiable {
-        theme::BONE
+        theme::TEXT
     } else {
-        theme::BONE3
+        theme::TEXT_MUTED
     };
     theme::text_fit(
         &painter,
         pos2(x + 44.0, rect.center().y),
         Align2::LEFT_CENTER,
         class,
-        FontId::proportional(12.0),
+        FontId::proportional(crate::theme::text::BODY),
         colour,
         rect.right() - x - 52.0,
         false,
@@ -182,8 +182,8 @@ pub(super) fn window(
         ui.set_width((screen.x - 60.0).min(760.0));
         ui.label(
             RichText::new(format!("Adds a node under {}", if parent == "." { "the root".to_string() } else { parent.to_string() }))
-                .color(theme::BONE3)
-                .size(12.0),
+                .color(theme::TEXT_MUTED)
+                .size(crate::theme::text::BODY),
         );
         ui.add_space(4.0);
         let height: f32 = (screen.y - 300.0).min(410.0).max(180.0);
@@ -193,7 +193,7 @@ pub(super) fn window(
                 ui.set_width(190.0);
                 theme::section(ui, "Recent");
                 if recent.is_empty() {
-                    ui.label(RichText::new("Nothing yet").size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new("Nothing yet").size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 }
                 for class in recent.iter().take(8) {
                     let (resp, _) = class_row(ui, class, true, 0, false, false, selected == class);
@@ -310,24 +310,34 @@ pub(super) fn window(
         });
         ui.add_space(6.0);
         egui::Frame::NONE
-            .fill(theme::INK1)
-            .stroke(Stroke::new(1.0, theme::INK3))
+            .fill(theme::SURFACE_SUNKEN)
+            .stroke(Stroke::new(1.0, theme::SURFACE_RAISED))
             .corner_radius(8.0)
             .inner_margin(egui::Margin::same(10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height(70.0);
                 if selected.is_empty() {
-                    ui.label(RichText::new("Pick a node on the left or search. Double click to create it.").color(theme::BONE3).size(12.0));
+                    ui.label(
+                        RichText::new("Pick a node on the left or search. Double click to create it.")
+                            .color(theme::TEXT_MUTED)
+                            .size(crate::theme::text::BODY),
+                    );
                 } else {
-                    ui.label(RichText::new(selected.as_str()).size(16.0).strong().color(theme::BONE));
-                    ui.label(RichText::new(format!("Inherits: {}", chain(tree, selected).join(" → "))).size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new(selected.as_str()).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
+                    ui.label(
+                        RichText::new(format!("Inherits: {}", chain(tree, selected).join(" → ")))
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_MUTED),
+                    );
                     if let Some(kind) = kinds::KINDS.iter().find(|k| k.class == selected.as_str()) {
-                        ui.label(RichText::new(kind.blurb).size(12.0).color(theme::BONE2));
+                        ui.label(RichText::new(kind.blurb).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                     }
                     if !info(selected) {
                         ui.label(
-                            RichText::new("This is an abstract class. Pick one of the nodes under it.").size(12.0).color(theme::EMBER_HI),
+                            RichText::new("This is an abstract class. Pick one of the nodes under it.")
+                                .size(crate::theme::text::BODY)
+                                .color(theme::ACCENT),
                         );
                     }
                 }
@@ -338,7 +348,9 @@ pub(super) fn window(
             if ui
                 .add_enabled(
                     can,
-                    egui::Button::new(RichText::new("Create").color(Color32::WHITE)).fill(theme::EMBER).min_size(vec2(96.0, 30.0)),
+                    egui::Button::new(RichText::new("Create").color(crate::theme::TEXT))
+                        .fill(theme::ACCENT_FILL)
+                        .min_size(vec2(96.0, 30.0)),
                 )
                 .on_disabled_hover_text("Pick a kind of node first")
                 .clicked()

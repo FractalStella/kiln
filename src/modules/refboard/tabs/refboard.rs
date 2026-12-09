@@ -539,33 +539,33 @@ impl Tab for RefBoard {
         if !self.loading.is_empty() {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
             let (rect, bg) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag()); crate::wallpaper::exclude(rect); let p = ui.painter_at(rect); let org = rect.min;
-            let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::INK3); x += step; } y += step; } }
-            if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(13.0), theme::BONE3); }
+            let step = 40.0 * self.zoom; if step > 8.0 { let off = vec2(self.pan.x.rem_euclid(step), self.pan.y.rem_euclid(step)); let mut y = rect.top() + off.y; while y < rect.bottom() { let mut x = rect.left() + off.x; while x < rect.right() { p.circle_filled(pos2(x, y), 1.0, theme::SURFACE_RAISED); x += step; } y += step; } }
+            if self.doc.items.is_empty() { p.text(rect.center(), egui::Align2::CENTER_CENTER, "Drop pictures here, paste one with Ctrl+V, or use Add pictures.\nScroll to zoom, drag the empty board to move around, right-click for everything else.", egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_MUTED); }
             let idle: bool = !ctx.text_edit_focused(); let (pointer, picking) = ctx.input(|i| (i.pointer.hover_pos(), i.key_down(egui::Key::I) && idle));
             if bg.hovered() { let (scroll, at) = ctx.input(|i| (i.smooth_scroll_delta.y, i.pointer.hover_pos())); if scroll != 0.0 { if let Some(at) = at { let z = (self.zoom * (1.0 + scroll * 0.0022)).clamp(0.05, 8.0); self.pan = crate::ui::canvas2d::zoom_about(self.pan, at - org, self.zoom, z); self.zoom = z; } } }
             let mut hit: Option<(u32, bool)> = None; let mut hovered_comment: Option<String> = None;
             for it in &self.doc.items {
                 let r = Rect::from_min_max(self.to_screen(org, it.rect().min), self.to_screen(org, it.rect().max)); if !r.expand(r.size().max_elem()).intersects(rect) { continue; }
                 let (sn, cs) = it.angle.to_radians().sin_cos(); let mid = r.center(); let rotp = |q: Pos2| mid + vec2((q.x - mid.x) * cs - (q.y - mid.y) * sn, (q.x - mid.x) * sn + (q.y - mid.y) * cs); let corners = [rotp(r.left_top()), rotp(r.right_top()), rotp(r.right_bottom()), rotp(r.left_bottom())];
-                if it.w == 0 { if it.angle == 0.0 { p.rect_filled(r, 6.0, Color32::from_rgb(232, 206, 128)); } else { p.add(egui::Shape::convex_polygon(corners.to_vec(), Color32::from_rgb(232, 206, 128), Stroke::NONE)); } if self.editing != Some(it.id) { p.text(r.min + vec2(10.0, 8.0) * self.zoom, egui::Align2::LEFT_TOP, &it.text, egui::FontId::proportional(15.0 * it.scale * self.zoom), hearth_ink()); } }
+                if it.w == 0 { if it.angle == 0.0 { p.rect_filled(r, 6.0, crate::theme::DECORATION); } else { p.add(egui::Shape::convex_polygon(corners.to_vec(), crate::theme::DECORATION, Stroke::NONE)); } if self.editing != Some(it.id) { p.text(r.min + vec2(10.0, 8.0) * self.zoom, egui::Align2::LEFT_TOP, &it.text, egui::FontId::proportional(15.0 * it.scale * self.zoom), hearth_ink()); } }
                 else if let Some(pic) = self.pics.get_mut(&it.id) {
                     let size = [it.w as usize, it.h as usize]; let rgba = pic.rgba.clone();
                     let tex = if it.grey { pic.grey.get_or_insert_with(|| { let g: Vec<u8> = rgba.chunks_exact(4).flat_map(|c| { let l = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) as u8; [l, l, l, c[3]] }).collect(); crate::ui::texture::upload(&ctx, format!("ref_g{}", it.id), size, &g, egui::TextureOptions::LINEAR) }) }
                         else { pic.tex.get_or_insert_with(|| crate::ui::texture::upload(&ctx, format!("ref_{}", it.id), size, &rgba, egui::TextureOptions::LINEAR)) };
                     let mut uv = [pos2(it.crop[0], it.crop[1]), pos2(it.crop[2], it.crop[1]), pos2(it.crop[2], it.crop[3]), pos2(it.crop[0], it.crop[3])]; if it.flip { uv.swap(0, 1); uv.swap(2, 3); } uv.rotate_left((4 - it.turn as usize % 4) % 4);
-                    let tint = Color32::WHITE.gamma_multiply(it.opacity);
+                    let tint = crate::theme::NO_TINT.gamma_multiply(it.opacity);
                     let mut mesh = egui::Mesh::with_texture(tex.id());
                     for (c, u) in corners.iter().zip(uv) { mesh.vertices.push(egui::epaint::Vertex { pos: *c, uv: u, color: tint }); } mesh.add_triangle(0, 1, 2); mesh.add_triangle(0, 2, 3); p.add(mesh);
                 }
-                if self.sel == Some(it.id) { if it.angle == 0.0 { p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside); } else { p.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.5, theme::EMBER_HI))); } if !it.locked { p.rect_filled(Rect::from_center_size(corners[2], vec2(10.0, 10.0)), 2.0, theme::EMBER_HI); } }
+                if self.sel == Some(it.id) { if it.angle == 0.0 { p.rect_stroke(r.expand(2.0), 2.0, Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside); } else { p.add(egui::Shape::closed_line(corners.to_vec(), Stroke::new(1.5, theme::ACCENT))); } if !it.locked { p.rect_filled(Rect::from_center_size(corners[2], vec2(10.0, 10.0)), 2.0, theme::ACCENT); } }
                 if let Some(q) = pointer { let back = mid + vec2((q.x - mid.x) * cs + (q.y - mid.y) * sn, -(q.x - mid.x) * sn + (q.y - mid.y) * cs); if r.contains(back) { hit = Some((it.id, false)); if !it.comment.is_empty() { hovered_comment = Some(it.comment.clone()); } } if self.sel == Some(it.id) && Rect::from_center_size(corners[2], vec2(16.0, 16.0)).contains(q) && !it.locked { hit = Some((it.id, true)); } }
             }
             if let Some(c) = hovered_comment { let _ = bg.clone().on_hover_text(c); }
             if picking { if let Some(q) = pointer { let b = self.to_board(org, q); let c = self.doc.items.iter().rev().filter(|i| i.w > 0).find_map(|i| self.sample(i, b));
-                if let Some(c) = c { let col = Color32::from_rgb(c[0], c[1], c[2]); p.circle_filled(q + vec2(26.0, -26.0), 16.0, col); p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::BONE));
-                    p.text(q + vec2(46.0, -26.0), egui::Align2::LEFT_CENTER, format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), egui::FontId::monospace(12.0), theme::BONE);
+                if let Some(c) = c { let col = Color32::from_rgb(c[0], c[1], c[2]); p.circle_filled(q + vec2(26.0, -26.0), 16.0, col); p.circle_stroke(q + vec2(26.0, -26.0), 16.0, Stroke::new(2.0, theme::TEXT));
+                    p.text(q + vec2(46.0, -26.0), egui::Align2::LEFT_CENTER, format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), egui::FontId::monospace(crate::theme::text::BODY), theme::TEXT);
                     if ctx.input(|i| i.pointer.primary_clicked()) { ctx.copy_text(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])); self.doc.picks.retain(|x| *x != c); self.doc.picks.push(c); if self.doc.picks.len() > 16 { self.doc.picks.remove(0); } notify(Level::Success, format!("Copied #{:02X}{:02X}{:02X}", c[0], c[1], c[2])); } }
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair); } }
             else if bg.drag_started() { self.drag = hit.and_then(|(id, corner)| self.doc.items.iter().find(|i| i.id == id && !i.locked).map(|_| (id, corner, pointer.unwrap_or_default()))); if let Some((id, _)) = hit { self.sel = Some(id); } }
@@ -580,7 +580,7 @@ impl Tab for RefBoard {
             if bg.secondary_clicked() { self.sel = hit.map(|h| h.0); }
             let k = self.sel.and_then(|id| self.doc.items.iter().position(|i| i.id == id));
             bg.context_menu(|ui| { ui.set_min_width(210.0); self.board_menu(ui, k); });
-            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::INK1).stroke(Stroke::new(1.0, theme::LINE)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; add(ui); })); };
+            let pill = |ui: &mut egui::Ui, add: &mut dyn FnMut(&mut egui::Ui)| { egui::Frame::new().fill(theme::SURFACE_SUNKEN).stroke(Stroke::new(1.0, theme::BORDER)).corner_radius(10.0).inner_margin(egui::Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| { ui.spacing_mut().item_spacing.x = 6.0; add(ui); })); };
             let mut want: Option<&'static str> = None; let on_top = self.on_top;
             egui::Area::new(egui::Id::unique("ref_bar")).order(egui::Order::Middle).pivot(egui::Align2::RIGHT_TOP).fixed_pos(pos2(rect.right() - 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
                 let mut ot = on_top; if ui.checkbox(&mut ot, "Keep on top").on_hover_text("Kiln stays above other windows, so the board floats over the program you draw in").clicked() { want = Some("ontop"); }
@@ -597,13 +597,13 @@ impl Tab for RefBoard {
                 egui::Area::new(egui::Id::unique("ref_sel")).order(egui::Order::Middle).fixed_pos(pos2(rect.left() + 12.0, rect.top() + 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
                     let it = &self.doc.items[k];
                     for (l, id, tip, on) in [("Flip", "flip", "Mirror left to right (H)", it.flip), ("Turn", "turn", "Quarter turn (R)", it.turn != 0), ("Grey", "grey", "Show in greyscale, to judge values (G)", it.grey), ("Lock", "lock", "Locked pictures cannot be moved", it.locked)] { if ui.selectable_label(on, l).on_hover_text(tip).clicked() { want = Some(id); } }
-                    ui.label(egui::RichText::new("Opacity").color(theme::BONE3)); ui.spacing_mut().slider_width = 80.0; ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false));
+                    ui.label(egui::RichText::new("Opacity").color(theme::TEXT_MUTED)); ui.spacing_mut().slider_width = 80.0; ui.add(theme::slider(&mut self.doc.items[k].opacity, 0.1..=1.0).show_value(false));
                     if theme::tool_button(ui, "delete", false, "Remove from the board", "Del", "").clicked() { want = Some("delete"); }
                 }));
             }
             if !self.doc.picks.is_empty() {
                 egui::Area::new(egui::Id::unique("ref_picks")).order(egui::Order::Middle).pivot(egui::Align2::LEFT_BOTTOM).fixed_pos(pos2(rect.left() + 12.0, rect.bottom() - 12.0)).show(&ctx, |ui| pill(ui, &mut |ui| {
-                    ui.label(egui::RichText::new("Picked").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Picked").color(theme::TEXT_MUTED));
                     for c in self.doc.picks.iter().rev().take(12) { let (r, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::click()); ui.painter().rect_filled(r, 4.0, Color32::from_rgb(c[0], c[1], c[2])); let hex = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]); if resp.on_hover_text(format!("{hex} - click to copy")).clicked() { ctx.copy_text(hex); } }
                 }));
             }

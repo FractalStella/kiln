@@ -264,7 +264,7 @@ impl Notes {
                 }
                 let a = n.text[..at].char_indices().rev().nth(24).map_or(0, |x| x.0);
                 let snip: String = n.text[a..].chars().take(70).collect();
-                ui.label(egui::RichText::new(snip.replace('\n', " ")).small().color(theme::BONE3));
+                ui.label(egui::RichText::new(snip.replace('\n', " ")).small().color(theme::TEXT_MUTED));
             }
         }
     }
@@ -507,7 +507,7 @@ impl Tab for Notes {
                 });
                 ui.label(
                     egui::RichText::new(format!("{} note{}", self.doc.notes.len(), if self.doc.notes.len() == 1 { "" } else { "s" }))
-                        .color(theme::BONE3),
+                        .color(theme::TEXT_MUTED),
                 );
             },
         );
@@ -567,7 +567,7 @@ impl Tab for Notes {
                     let mut gone: Option<String> = None;
                     let pinned: Vec<usize> = shown.iter().copied().filter(|i| self.doc.notes[*i].pinned).collect();
                     if !pinned.is_empty() {
-                        ui.label(egui::RichText::new("Pinned").small().color(theme::BONE3));
+                        ui.label(egui::RichText::new("Pinned").small().color(theme::TEXT_MUTED));
                         for i in &pinned {
                             self.row(ui, *i, &f);
                         }
@@ -582,21 +582,22 @@ impl Tab for Notes {
                         if inside.is_empty() && filtering {
                             continue;
                         }
-                        let head =
-                            egui::CollapsingHeader::new(egui::RichText::new(format!("{folder}  {}", inside.len())).color(theme::BONE2))
-                                .id_salt(("notes_folder", &folder))
-                                .default_open(true)
-                                .show(ui, |ui| {
-                                    for i in &inside {
-                                        self.row(ui, *i, &f);
-                                    }
-                                    if inside.is_empty() {
-                                        ui.label(egui::RichText::new("Drag notes here").small().color(theme::BONE3));
-                                    }
-                                });
+                        let head = egui::CollapsingHeader::new(
+                            egui::RichText::new(format!("{folder}  {}", inside.len())).color(theme::TEXT_SECONDARY),
+                        )
+                        .id_salt(("notes_folder", &folder))
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            for i in &inside {
+                                self.row(ui, *i, &f);
+                            }
+                            if inside.is_empty() {
+                                ui.label(egui::RichText::new("Drag notes here").small().color(theme::TEXT_MUTED));
+                            }
+                        });
                         let r = head.header_response;
                         if r.dnd_hover_payload::<NoteDrag>().is_some() {
-                            ui.painter().rect_stroke(r.rect, 4.0, egui::Stroke::new(1.5, theme::EMBER_HI), egui::StrokeKind::Outside);
+                            ui.painter().rect_stroke(r.rect, 4.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
                         }
                         if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
                             moved = Some((d.0, folder.clone()));
@@ -622,14 +623,10 @@ impl Tab for Notes {
                         .copied()
                         .filter(|i| !self.doc.notes[*i].pinned && self.doc.notes[*i].folder.trim().is_empty())
                         .collect();
-                    let r = ui.add(egui::Label::new(egui::RichText::new("Notes").small().color(theme::BONE3)).sense(egui::Sense::hover()));
+                    let r =
+                        ui.add(egui::Label::new(egui::RichText::new("Notes").small().color(theme::TEXT_MUTED)).sense(egui::Sense::hover()));
                     if r.dnd_hover_payload::<NoteDrag>().is_some() {
-                        ui.painter().rect_stroke(
-                            r.rect.expand(3.0),
-                            4.0,
-                            egui::Stroke::new(1.5, theme::EMBER_HI),
-                            egui::StrokeKind::Outside,
-                        );
+                        ui.painter().rect_stroke(r.rect.expand(3.0), 4.0, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Outside);
                     }
                     if let Some(d) = r.dnd_release_payload::<NoteDrag>() {
                         moved = Some((d.0, String::new()));
@@ -654,7 +651,7 @@ impl Tab for Notes {
             })
         });
         if self.doc.notes.is_empty() {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0)).show(ui, |ui| {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
                 let r = ui.max_rect();
                 match theme::empty_state(ui, r, "No notes yet", "Link notes with [[Note name]].", &["Import a folder…"]) {
                     Some(_) => self.todo.push("import"),
@@ -671,21 +668,25 @@ impl Tab for Notes {
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                             let head = |ui: &mut egui::Ui, t: &str| {
                                 ui.add_space(8.0);
-                                ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                                ui.label(
+                                    egui::RichText::new(t)
+                                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                                        .color(theme::TEXT),
+                                );
                             };
                             let n = &mut self.doc.notes[self.cur];
                             theme::section(ui, "Properties");
-                            ui.label(egui::RichText::new("Folder").color(theme::BONE2));
+                            ui.label(egui::RichText::new("Folder").color(theme::TEXT_SECONDARY));
                             ui.add(egui::TextEdit::singleline(&mut n.folder).hint_text("None").desired_width(f32::INFINITY));
                             crate::forge_ui::toggle(ui, &mut n.pinned, "Pinned to the top", "");
                             head(ui, "Links from this note");
                             if out.is_empty() {
-                                ui.label(egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::BONE3));
+                                ui.label(egui::RichText::new("Write [[Another note]] to link to it.").small().color(theme::TEXT_MUTED));
                             }
                             for l in &out {
                                 let exists = self.find(l).is_some();
                                 if ui
-                                    .link(egui::RichText::new(l).color(if exists { theme::EMBER_HI } else { theme::BONE2 }))
+                                    .link(egui::RichText::new(l).color(if exists { theme::ACCENT } else { theme::TEXT_SECONDARY }))
                                     .on_hover_text(if exists { "Open" } else { "Not written yet: click to create it" })
                                     .clicked()
                                 {
@@ -694,7 +695,7 @@ impl Tab for Notes {
                             }
                             head(ui, "Mentioned in");
                             if back.is_empty() {
-                                ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::BONE3));
+                                ui.label(egui::RichText::new("No other note links here yet.").small().color(theme::TEXT_MUTED));
                             }
                             for i in &back {
                                 let t = self.doc.notes[*i].title.clone();
@@ -716,16 +717,16 @@ impl Tab for Notes {
                     })
                 });
             }
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::symmetric(16, 10))).show(
-                ui,
-                |ui| {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::symmetric(16, 10)))
+                .show(ui, |ui| {
                     ui.add(
                         egui::TextEdit::singleline(&mut self.doc.notes[self.cur].title)
                             .id(egui::Id::unique("notes_title"))
                             .hint_text("Title")
                             .desired_width(f32::INFINITY)
                             .frame(egui::Frame::NONE)
-                            .font(egui::FontId::new(22.0, theme::semibold())),
+                            .font(egui::FontId::new(crate::theme::text::TITLE, theme::semibold())),
                     );
                     ui.separator();
                     let cur = self.cur;
@@ -736,7 +737,7 @@ impl Tab for Notes {
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(26)
                                 .frame(egui::Frame::NONE)
-                                .font(egui::FontId::monospace(13.0))
+                                .font(egui::FontId::monospace(crate::theme::text::BODY))
                                 .hint_text("Markdown. [[Another note]] links, #tag tags")
                                 .show(ui);
                             if out.response.changed()
@@ -764,10 +765,10 @@ impl Tab for Notes {
                                 &md::parse(&t),
                                 &crate::ui::markdown::Look {
                                     size: 14.0,
-                                    ink: theme::BONE,
-                                    soft: theme::LINE,
-                                    accent: theme::EMBER_HI,
-                                    panel: theme::INK2,
+                                    ink: theme::TEXT,
+                                    soft: theme::BORDER,
+                                    accent: theme::ACCENT,
+                                    panel: theme::SURFACE,
                                 },
                                 &mut |src| Notes::texture(&ctx, imgs, tex, src),
                             ) {
@@ -786,8 +787,7 @@ impl Tab for Notes {
                             });
                         }
                     }
-                },
-            );
+                });
         }
         ui.data_mut(|d| d.insert_temp(details_id, details));
         if let Some(t) = go {

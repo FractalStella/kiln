@@ -143,13 +143,13 @@ impl Storage {
         let ours = get::installed().is_some();
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("Blender").strong().color(theme::BONE));
+            ui.label(RichText::new("Blender").strong().color(theme::TEXT));
             let about = "An optional free program, not part of Kiln. USD and Alembic files, .blend figures and normal map baking need it.";
-            ui.add(egui::Label::new(RichText::new(about).color(theme::BONE2)).wrap());
+            ui.add(egui::Label::new(RichText::new(about).color(theme::TEXT_SECONDARY)).wrap());
             match blender::ready_version() {
                 Some(version) if ours => ui.label(format!("{version}, downloaded by Kiln")),
                 Some(version) => ui.label(format!("{version}, your own copy")),
-                None => ui.label(RichText::new("Not set up").color(theme::BONE3)),
+                None => ui.label(RichText::new("Not set up").color(theme::TEXT_MUTED)),
             };
             ui.horizontal(|ui| {
                 if crate::theme::btn(ui, "Set up Blender…").clicked() {
@@ -193,17 +193,17 @@ impl Storage {
         theme::card().show(ui, |ui| {
             ui.set_width(ui.available_width().min(760.0));
             ui.horizontal(|ui| {
-                ui.label(RichText::new("C# for Forge").strong().color(theme::BONE));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(if setup.ready() { "installed" } else if have > 0 { "partly installed" } else { "not installed" }).color(theme::EMBER_HI)); });
+                ui.label(RichText::new("C# for Forge").strong().color(theme::TEXT));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| { ui.label(RichText::new(if setup.ready() { "installed" } else if have > 0 { "partly installed" } else { "not installed" }).color(theme::ACCENT)); });
             });
-            ui.add(egui::Label::new(RichText::new("An extra download, not part of Kiln: write game scripts in real C# with Unity-style completion and error checking. It takes about 1 GB. C# games cannot be exported to the web.").small().color(theme::BONE3)).wrap());
-            if have > 0 && !setup.ready() { for (name, there) in parts { ui.label(RichText::new(format!("{}  {name}", if there { "✓" } else { "·" })).small().color(if there { theme::BONE2 } else { theme::BONE3 })); } }
+            ui.add(egui::Label::new(RichText::new("An extra download, not part of Kiln: write game scripts in real C# with Unity-style completion and error checking. It takes about 1 GB. C# games cannot be exported to the web.").small().color(theme::TEXT_MUTED)).wrap());
+            if have > 0 && !setup.ready() { for (name, there) in parts { ui.label(RichText::new(format!("{}  {name}", if there { "✓" } else { "·" })).small().color(if there { theme::TEXT_SECONDARY } else { theme::TEXT_MUTED })); } }
             match &job {
                 Job::Working(step) => { ui.add(egui::ProgressBar::new(install::fraction()).text(step.clone())); ui.ctx().request_repaint_after(std::time::Duration::from_millis(200)); }
-                Job::Failed(why) => { ui.add(egui::Label::new(RichText::new(why).color(theme::WARN)).wrap()); }
+                Job::Failed(why) => { ui.add(egui::Label::new(RichText::new(why).color(theme::WARNING)).wrap()); }
                 _ => {}
             }
-            if !install::supported() { ui.add(egui::Label::new(RichText::new("C# support is made for 64-bit Windows and Linux.").color(theme::BONE3)).wrap()); return; }
+            if !install::supported() { ui.add(egui::Label::new(RichText::new("C# support is made for 64-bit Windows and Linux.").color(theme::TEXT_MUTED)).wrap()); return; }
             ui.horizontal_wrapped(|ui| {
                 if !setup.ready() && !working {
                     if crate::theme::btn(ui, "Download C#").on_hover_text(format!("The C# engine from Kiln's download page, the .NET SDK ({} MB, from Microsoft) and the C# checker ({} MB, from nuget.org)", install::SDK_MB, install::ROSLYN_MB)).clicked() { let wake = ui.ctx().clone(); install::start(setup.clone(), None, move || wake.request_repaint()); self.csharp_busy = true; }
@@ -257,8 +257,8 @@ impl Storage {
                     } else {
                         format!("Kiln uses {} on this computer", human(total))
                     })
-                    .size(16.0)
-                    .color(theme::BONE),
+                    .size(crate::theme::text::BODY)
+                    .color(theme::TEXT),
                 );
                 if self.loading.is_none() && crate::theme::btn(ui, "Measure again").clicked() {
                     let ctx = ui.ctx().clone();
@@ -272,22 +272,22 @@ impl Storage {
                 theme::card().show(ui, |ui| {
                     ui.set_width(ui.available_width().min(760.0));
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(shelf.title).strong().color(theme::BONE));
+                        ui.label(RichText::new(shelf.title).strong().color(theme::TEXT));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(
                                 RichText::new(if shelf.paths.is_empty() { "nothing yet".to_string() } else { human(shelf.bytes) })
-                                    .color(theme::EMBER_HI),
+                                    .color(theme::ACCENT),
                             );
                         });
                     });
-                    ui.add(egui::Label::new(RichText::new(shelf.about).small().color(theme::BONE3)).wrap());
+                    ui.add(egui::Label::new(RichText::new(shelf.about).small().color(theme::TEXT_MUTED)).wrap());
                     if shelf.bytes > 0 {
                         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r, 2.0, theme::INK0);
+                        ui.painter().rect_filled(r, 2.0, theme::BACKGROUND);
                         ui.painter().rect_filled(
                             egui::Rect::from_min_size(r.min, vec2((r.width() * shelf.bytes as f32 / total.max(1) as f32).max(2.0), 4.0)),
                             2.0,
-                            theme::EMBER,
+                            theme::ACCENT,
                         );
                     }
                     if let Some(first) = shelf.paths.first() {
@@ -321,8 +321,8 @@ impl Storage {
                                 if shelf.removable && crate::theme::small(ui, crate::theme::danger("Remove…")).clicked() {
                                     self.asked = Some(item.clone());
                                 }
-                                ui.label(RichText::new(human(item.bytes)).monospace().color(theme::BONE3));
-                                ui.add(egui::Label::new(RichText::new(&item.name).color(theme::BONE2)).truncate());
+                                ui.label(RichText::new(human(item.bytes)).monospace().color(theme::TEXT_MUTED));
+                                ui.add(egui::Label::new(RichText::new(&item.name).color(theme::TEXT_SECONDARY)).truncate());
                             });
                         }
                     }

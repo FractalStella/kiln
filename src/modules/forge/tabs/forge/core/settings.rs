@@ -248,9 +248,9 @@ impl Engine {
                                 NavStyle::Blender => "rotate",
                             },
                             glaze: match st {
-                                NavStyle::Unity => theme::TEAL,
-                                NavStyle::Godot => theme::MOSS,
-                                NavStyle::Blender => theme::GOLD,
+                                NavStyle::Unity => theme::INFO,
+                                NavStyle::Godot => theme::SUCCESS,
+                                NavStyle::Blender => theme::DECORATION,
                             },
                             tip_title: st.name(),
                             tip_body: st.blurb(),

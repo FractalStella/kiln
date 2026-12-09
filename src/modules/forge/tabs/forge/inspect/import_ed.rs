@@ -1,6 +1,6 @@
 use super::assets;
 use super::*;
-use eframe::egui::{Color32, RichText, vec2};
+use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
 pub struct ImportEd {
@@ -46,8 +46,8 @@ impl Engine {
         let importer: String = pcfg::get(&text, "remap/importer").map(|v| pcfg::unquote(&v)).unwrap_or_default();
         egui::Window::new("Import settings").open(&mut open).default_size(vec2(520.0, 520.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
-            ui.label(RichText::new(&res).size(12.0).color(theme::BONE3));
-            ui.label(RichText::new(format!("Importer: {importer}")).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(&res).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
+            ui.label(RichText::new(format!("Importer: {importer}")).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
             let rows: Vec<(String, String)> = pcfg::section(&text, "params");
             if rows.is_empty() {
                 ui.label("This file has no import settings.");
@@ -56,7 +56,7 @@ impl Engine {
             let known: Vec<&assets::Param> = assets::params_for(&source).iter().chain(assets::advanced_for(&source)).collect();
             if assets::is_image(&source) {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("Preset").color(theme::BONE3));
+                    ui.label(RichText::new("Preset").color(theme::TEXT_MUTED));
                     for (name, values) in assets::IMAGE_PRESETS {
                         if crate::theme::btn_any(ui, *name).clicked() {
                             for (key, value) in values.iter() {
@@ -86,7 +86,7 @@ impl Engine {
                                         .map(|p| p.label.to_string())
                                         .unwrap_or_else(|| nice(key.split_once('/').map(|parts| parts.1).unwrap_or(&key)));
                                     let tip: String = param.map(|p| format!("{}\n{key}", p.tip)).unwrap_or_else(|| key.clone());
-                                    crate::forge_ui::left_label(ui, &label, 200.0, theme::ROW_H, theme::BONE2).on_hover_text(tip);
+                                    crate::forge_ui::left_label(ui, &label, 200.0, theme::ROW_H, theme::TEXT_SECONDARY).on_hover_text(tip);
                                     let name: String = format!("params/{key}");
                                     if let Some(assets::Kind::Choice(options)) = param.map(|p| &p.kind) {
                                         if let Ok(current) = value.parse::<usize>() {
@@ -125,7 +125,10 @@ impl Engine {
                                         }
                                     } else {
                                         ui.label(
-                                            RichText::new(value.replace('\n', " ")).monospace().size(11.0).color(Color32::from_gray(160)),
+                                            RichText::new(value.replace('\n', " "))
+                                                .monospace()
+                                                .size(crate::theme::text::SMALL)
+                                                .color(crate::theme::TEXT_MUTED),
                                         );
                                     }
                                 });
@@ -154,7 +157,7 @@ impl Engine {
                     default_wanted = true;
                 }
                 if !msg.is_empty() {
-                    ui.label(RichText::new(&msg).size(12.0).color(theme::BONE2));
+                    ui.label(RichText::new(&msg).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                 }
             });
         });

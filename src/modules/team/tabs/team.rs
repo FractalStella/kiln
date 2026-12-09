@@ -126,7 +126,7 @@ impl Tab for TeamTab {
                         Some(_) => "People on this project",
                         None => "Your contacts",
                     })
-                    .color(theme::BONE2),
+                    .color(theme::TEXT_SECONDARY),
                 );
                 theme::enabled_group(ui, !busy, "Asking GitHub…", |ui| {
                     if theme::quiet_button(ui, "Connect GitHub", "Fills in your own name, e-mail and handle, and marks that person as you")
@@ -210,16 +210,16 @@ impl Tab for TeamTab {
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     for (k, m) in self.team.members.iter().enumerate() {
                         ui.horizontal(|ui| {
-                            ui.visuals_mut().selection.bg_fill = theme::INK3;
-                            ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::BONE);
+                            ui.visuals_mut().selection.bg_fill = theme::SURFACE_RAISED;
+                            ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::TEXT);
                             let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
                             ui.painter().circle_filled(r.center(), 10.0, egui::Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
                             ui.painter().text(
                                 r.center(),
                                 egui::Align2::CENTER_CENTER,
                                 m.name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase(),
-                                egui::FontId::new(11.0, theme::semibold()),
-                                egui::Color32::WHITE,
+                                egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+                                crate::theme::TEXT,
                             );
                             let label = if m.name.trim().is_empty() { "New person".to_string() } else { m.name.clone() };
                             if ui
@@ -240,156 +240,162 @@ impl Tab for TeamTab {
                 });
             })
         });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::INK0).inner_margin(egui::Margin::same(16))).show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                let Some(m) = self.team.members.get_mut(self.sel) else {
-                    let r = ui.max_rect();
-                    let shown = if self.slug.1.is_some() {
-                        &["Add people from GitHub", "Add person"][..]
-                    } else {
-                        &["Connect GitHub", "Add person"][..]
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND).inner_margin(egui::Margin::same(16))).show(
+            ui,
+            |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    let Some(m) = self.team.members.get_mut(self.sel) else {
+                        let r = ui.max_rect();
+                        let shown = if self.slug.1.is_some() {
+                            &["Add people from GitHub", "Add person"][..]
+                        } else {
+                            &["Connect GitHub", "Add person"][..]
+                        };
+                        match theme::empty_state(
+                            ui,
+                            r,
+                            "Nobody here yet",
+                            "Add yourself and your teammates so cards, commits and files show whose work they are.",
+                            shown,
+                        ) {
+                            Some(0) => {
+                                ui.data_mut(|d| d.insert_temp(egui::Id::unique("team_github"), true));
+                            }
+                            Some(_) => {
+                                ui.data_mut(|d| d.insert_temp(egui::Id::unique("team_add"), true));
+                            }
+                            None => {}
+                        }
+                        return;
                     };
-                    match theme::empty_state(
-                        ui,
-                        r,
-                        "Nobody here yet",
-                        "Add yourself and your teammates so cards, commits and files show whose work they are.",
-                        shown,
-                    ) {
-                        Some(0) => {
-                            ui.data_mut(|d| d.insert_temp(egui::Id::unique("team_github"), true));
+                    egui::Grid::new("team_person").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
+                        let was = m.name.clone();
+                        for (label, value, hint) in [
+                            ("Name", &mut m.name, "As you want it on cards"),
+                            ("Role", &mut m.role, "Art, code, sound…"),
+                            ("E-mail", &mut m.email, "The address on their commits"),
+                            ("GitHub", &mut m.github, "@handle"),
+                        ] {
+                            ui.label(egui::RichText::new(label).color(theme::TEXT_SECONDARY));
+                            ui.add(
+                                egui::TextEdit::singleline(value)
+                                    .id(egui::Id::unique(("team_field", label)))
+                                    .hint_text(hint)
+                                    .desired_width(320.0),
+                            );
+                            ui.end_row();
                         }
-                        Some(_) => {
-                            ui.data_mut(|d| d.insert_temp(egui::Id::unique("team_add"), true));
+                        if m.name != was && self.team.me == was {
+                            self.team.me = m.name.clone();
                         }
-                        None => {}
-                    }
-                    return;
-                };
-                egui::Grid::new("team_person").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
-                    let was = m.name.clone();
-                    for (label, value, hint) in [
-                        ("Name", &mut m.name, "As you want it on cards"),
-                        ("Role", &mut m.role, "Art, code, sound…"),
-                        ("E-mail", &mut m.email, "The address on their commits"),
-                        ("GitHub", &mut m.github, "@handle"),
-                    ] {
-                        ui.label(egui::RichText::new(label).color(theme::BONE2));
-                        ui.add(
-                            egui::TextEdit::singleline(value)
-                                .id(egui::Id::unique(("team_field", label)))
-                                .hint_text(hint)
-                                .desired_width(320.0),
-                        );
+                        ui.label(egui::RichText::new("Colour").color(theme::TEXT_SECONDARY));
+                        ui.horizontal(|ui| {
+                            for c in team::COLOURS {
+                                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
+                                ui.painter().circle_filled(r.center(), 8.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
+                                if m.colour == c {
+                                    ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT));
+                                }
+                                if resp.clicked() {
+                                    m.colour = c;
+                                }
+                            }
+                        });
                         ui.end_row();
-                    }
-                    if m.name != was && self.team.me == was {
-                        self.team.me = m.name.clone();
-                    }
-                    ui.label(egui::RichText::new("Colour").color(theme::BONE2));
-                    ui.horizontal(|ui| {
-                        for c in team::COLOURS {
-                            let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
-                            ui.painter().circle_filled(r.center(), 8.0, egui::Color32::from_rgb(c[0], c[1], c[2]));
-                            if m.colour == c {
-                                ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::BONE));
-                            }
-                            if resp.clicked() {
-                                m.colour = c;
-                            }
-                        }
+                        ui.label(egui::RichText::new("Notes").color(theme::TEXT_SECONDARY));
+                        ui.add(egui::TextEdit::multiline(&mut m.notes).desired_rows(3).desired_width(320.0));
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label(egui::RichText::new("Notes").color(theme::BONE2));
-                    ui.add(egui::TextEdit::multiline(&mut m.notes).desired_rows(3).desired_width(320.0));
-                    ui.end_row();
-                });
-                ui.add_space(10.0);
-                if !m.name.trim().is_empty() && self.team.me != m.name {
-                    if crate::theme::primary_button(
-                        ui,
-                        "",
-                        "This is me",
-                        "Cards and commits with this name, e-mail or GitHub handle count as yours",
-                    )
-                    .clicked()
-                    {
-                        claim = Some(m.name.clone());
-                    }
-                } else if !m.name.trim().is_empty() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(egui::RichText::new("✔ This is you").color(theme::MOSS));
-                        if crate::theme::btn(ui, "Not me").clicked() {
-                            claim = Some(String::new());
+                    ui.add_space(10.0);
+                    if !m.name.trim().is_empty() && self.team.me != m.name {
+                        if crate::theme::primary_button(
+                            ui,
+                            "",
+                            "This is me",
+                            "Cards and commits with this name, e-mail or GitHub handle count as yours",
+                        )
+                        .clicked()
+                        {
+                            claim = Some(m.name.clone());
                         }
-                    });
-                }
-                if !m.name.trim().is_empty()
-                    && let Some(folder) = crate::workspace::current_folder()
-                {
-                    let id = egui::Id::unique(("team_work", &folder));
-                    let now = ui.input(|i| i.time);
-                    type Slot = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<crate::overview::Data>>>>;
-                    let mut held: (f64, Slot, std::sync::Arc<crate::overview::Data>) =
-                        ui.data(|d| d.get_temp(id)).unwrap_or((f64::NEG_INFINITY, Default::default(), Default::default()));
-                    if let Some(fresh) = held.1.lock().ok().and_then(|mut s| s.take()) {
-                        held.2 = fresh;
-                    }
-                    if now - held.0 > 20.0 {
-                        held.0 = now;
-                        let (slot, folder, ctx) = (held.1.clone(), folder.clone(), ui.ctx().clone());
-                        std::thread::spawn(move || {
-                            let made = std::sync::Arc::new(crate::overview::gather(&folder, ""));
-                            if let Ok(mut s) = slot.lock() {
-                                *s = Some(made);
+                    } else if !m.name.trim().is_empty() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(egui::RichText::new("✔ This is you").color(theme::SUCCESS));
+                            if crate::theme::btn(ui, "Not me").clicked() {
+                                claim = Some(String::new());
                             }
-                            ctx.request_repaint();
                         });
                     }
-                    ui.data_mut(|d| d.insert_temp(id, held.clone()));
-                    let data = held.2;
-                    let you = self.team.me == m.name;
-                    let first = m.name.split_whitespace().next().unwrap_or(&m.name).to_string();
-                    let whose = if you { "Your".to_string() } else { format!("{first}'s") };
-                    let person = Team { members: vec![m.clone()], me: m.name.clone() };
-                    let cards: Vec<&crate::overview::Task> =
-                        data.tasks.iter().filter(|t| crate::overview::mine(&person, &t.who, "")).collect();
-                    ui.add_space(8.0);
-                    theme::section(ui, &format!("{whose} open cards in this project: {}", cards.len()));
-                    if cards.is_empty() {
-                        ui.label(egui::RichText::new("None. Give them a card on the Board to make the work theirs.").color(theme::BONE3));
-                    }
-                    for t in cards.iter().take(12) {
-                        ui.label(format!("• {}  ({})", t.title, t.column));
-                    }
-                    if let Some(git) = &data.git {
-                        let own: Vec<&crate::overview::Commit> =
-                            git.commits.iter().filter(|c| crate::overview::mine(&person, &c.who, &c.email)).collect();
-                        theme::section(ui, &format!("{whose} recent commits: {}", own.len()));
-                        if own.is_empty() && m.email.trim().is_empty() {
+                    if !m.name.trim().is_empty()
+                        && let Some(folder) = crate::workspace::current_folder()
+                    {
+                        let id = egui::Id::unique(("team_work", &folder));
+                        let now = ui.input(|i| i.time);
+                        type Slot = std::sync::Arc<std::sync::Mutex<Option<std::sync::Arc<crate::overview::Data>>>>;
+                        let mut held: (f64, Slot, std::sync::Arc<crate::overview::Data>) =
+                            ui.data(|d| d.get_temp(id)).unwrap_or((f64::NEG_INFINITY, Default::default(), Default::default()));
+                        if let Some(fresh) = held.1.lock().ok().and_then(|mut s| s.take()) {
+                            held.2 = fresh;
+                        }
+                        if now - held.0 > 20.0 {
+                            held.0 = now;
+                            let (slot, folder, ctx) = (held.1.clone(), folder.clone(), ui.ctx().clone());
+                            std::thread::spawn(move || {
+                                let made = std::sync::Arc::new(crate::overview::gather(&folder, ""));
+                                if let Ok(mut s) = slot.lock() {
+                                    *s = Some(made);
+                                }
+                                ctx.request_repaint();
+                            });
+                        }
+                        ui.data_mut(|d| d.insert_temp(id, held.clone()));
+                        let data = held.2;
+                        let you = self.team.me == m.name;
+                        let first = m.name.split_whitespace().next().unwrap_or(&m.name).to_string();
+                        let whose = if you { "Your".to_string() } else { format!("{first}'s") };
+                        let person = Team { members: vec![m.clone()], me: m.name.clone() };
+                        let cards: Vec<&crate::overview::Task> =
+                            data.tasks.iter().filter(|t| crate::overview::mine(&person, &t.who, "")).collect();
+                        ui.add_space(8.0);
+                        theme::section(ui, &format!("{whose} open cards in this project: {}", cards.len()));
+                        if cards.is_empty() {
                             ui.label(
-                                egui::RichText::new("Add the e-mail their commits use, or Connect GitHub, to match their commits.")
-                                    .color(theme::BONE3),
+                                egui::RichText::new("None. Give them a card on the Board to make the work theirs.")
+                                    .color(theme::TEXT_MUTED),
                             );
                         }
-                        for c in own.iter().take(10) {
-                            ui.label(format!("• {}", c.summary));
+                        for t in cards.iter().take(12) {
+                            ui.label(format!("• {}  ({})", t.title, t.column));
+                        }
+                        if let Some(git) = &data.git {
+                            let own: Vec<&crate::overview::Commit> =
+                                git.commits.iter().filter(|c| crate::overview::mine(&person, &c.who, &c.email)).collect();
+                            theme::section(ui, &format!("{whose} recent commits: {}", own.len()));
+                            if own.is_empty() && m.email.trim().is_empty() {
+                                ui.label(
+                                    egui::RichText::new("Add the e-mail their commits use, or Connect GitHub, to match their commits.")
+                                        .color(theme::TEXT_MUTED),
+                                );
+                            }
+                            for c in own.iter().take(10) {
+                                ui.label(format!("• {}", c.summary));
+                            }
                         }
                     }
-                }
-                ui.add_space(10.0);
-                if ui
-                    .button(egui::RichText::new("Remove from the team").color(theme::DANGER))
-                    .on_hover_text("Cards they own keep their name")
-                    .clicked()
-                {
-                    remove = Some(self.sel);
-                }
-                if !self.error.is_empty() {
-                    ui.colored_label(theme::DANGER, &self.error);
-                }
-            });
-        });
+                    ui.add_space(10.0);
+                    if ui
+                        .button(egui::RichText::new("Remove from the team").color(theme::DANGER))
+                        .on_hover_text("Cards they own keep their name")
+                        .clicked()
+                    {
+                        remove = Some(self.sel);
+                    }
+                    if !self.error.is_empty() {
+                        ui.colored_label(theme::DANGER, &self.error);
+                    }
+                });
+            },
+        );
         if let Some(name) = claim {
             self.team.me = name;
             self.error = team::set_identity(self.team.mine()).err().map(|e| format!("{e:#}")).unwrap_or_default();

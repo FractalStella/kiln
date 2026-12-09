@@ -747,8 +747,8 @@ impl Animator {
             rect.left_top() + vec2(10.0, 8.0),
             egui::Align2::LEFT_TOP,
             hud,
-            egui::FontId::monospace(12.0),
-            Color32::from_rgb(255, 200, 120),
+            egui::FontId::monospace(crate::theme::text::BODY),
+            crate::theme::DECORATION,
         );
         for w in render::take_warnings() {
             self.toast(w);
@@ -757,8 +757,14 @@ impl Animator {
         if let Some((t, at)) = &self.toast {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 30.0), vec2(7.5 * t.len() as f32 + 24.0, 26.0));
-                painter.rect_filled(r, 5.0, Color32::from_black_alpha(200));
-                painter.text(r.center(), egui::Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE);
+                painter.rect_filled(r, 5.0, crate::theme::a(crate::theme::BACKGROUND, 200));
+                painter.text(
+                    r.center(),
+                    egui::Align2::CENTER_CENTER,
+                    t,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    crate::theme::TEXT,
+                );
             }
         }
         let _ = down;
@@ -767,7 +773,9 @@ impl Animator {
     fn outliner(&mut self, ui: &mut egui::Ui, real: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("OUTLINER").size(11.0).extra_letter_spacing(1.4).color(crate::theme::BONE3));
+            ui.label(
+                egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::TEXT_MUTED),
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));
             });
@@ -780,7 +788,8 @@ impl Animator {
         if real.objects.is_empty() {
             ui.add_space(12.0);
             ui.label(
-                egui::RichText::new("Nothing to animate yet. Objects you make while modelling appear here.").color(crate::theme::BONE2),
+                egui::RichText::new("Nothing to animate yet. Objects you make while modelling appear here.")
+                    .color(crate::theme::TEXT_SECONDARY),
             );
             if crate::theme::btn(ui, "Back to modelling").clicked() {
                 self.leave = true;
@@ -814,10 +823,10 @@ impl Animator {
                         if filt.is_empty() {
                             ui.add_space(d as f32 * 12.0);
                         }
-                        crate::theme::kind_icon(ui, kind, if on { crate::theme::EMBER_HI } else { crate::theme::BONE3 });
+                        crate::theme::kind_icon(ui, kind, if on { crate::theme::ACCENT } else { crate::theme::TEXT_MUTED });
                         let mut txt = egui::RichText::new(o.name.as_str());
                         if animated.contains(&o.id) {
-                            txt = txt.color(crate::theme::GOLD);
+                            txt = txt.color(crate::theme::DECORATION);
                         }
                         let r = ui.selectable_label(on, txt);
                         let r = if animated.contains(&o.id) { r.on_hover_text("Has keys in this clip") } else { r };
@@ -838,7 +847,7 @@ impl Animator {
         let Some(id) = self.sel.active() else {
             ui.add_space(16.0);
             ui.vertical_centered(|ui| {
-                ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::BONE2));
+                ui.label(egui::RichText::new("Nothing selected").strong().color(crate::theme::TEXT_SECONDARY));
             });
             return;
         };
@@ -853,7 +862,7 @@ impl Animator {
         for (c, label) in [(Chan::Pos, "position"), (Chan::Rot, "rotation"), (Chan::Scl, "scale")] {
             let has = animated.as_ref().is_some_and(|t| t.chan(&c).is_some_and(|k| !k.is_empty()));
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(label).color(if has { crate::theme::GOLD } else { crate::theme::BONE2 }));
+                ui.label(egui::RichText::new(label).color(if has { crate::theme::DECORATION } else { crate::theme::TEXT_SECONDARY }));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if key_dot(ui, has, &format!("Key {label} at the playhead")).clicked() {
                         key = Some(c.clone());
@@ -890,8 +899,12 @@ impl Animator {
                 ui.horizontal(|ui| {
                     ui.add_sized(
                         [66.0, 18.0],
-                        egui::Label::new(egui::RichText::new(&m.name).color(if has { crate::theme::GOLD } else { crate::theme::BONE2 }))
-                            .truncate(),
+                        egui::Label::new(egui::RichText::new(&m.name).color(if has {
+                            crate::theme::DECORATION
+                        } else {
+                            crate::theme::TEXT_SECONDARY
+                        }))
+                        .truncate(),
                     );
                     let mut w = m.weight;
                     if ui.add(crate::theme::slider(&mut w, 0.0..=1.0)).changed() {
@@ -961,7 +974,7 @@ impl Animator {
     pub(crate) fn bar_left(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
         let names: Vec<(u32, String)> = real.anims.iter().map(|a| (a.id, a.name.clone())).collect();
         let curname = self.anim(real).map(|a| a.name.clone()).unwrap_or_else(|| "No clip".into());
-        ui.label(egui::RichText::new("Clip").color(crate::theme::BONE3));
+        ui.label(egui::RichText::new("Clip").color(crate::theme::TEXT_MUTED));
         if let Some(r) = &mut self.rename {
             let r2 = ui.add(egui::TextEdit::singleline(r).desired_width(140.0));
             if r2.lost_focus() {
@@ -1149,7 +1162,7 @@ impl Animator {
                     crate::pl(format!("{nk} key(s) selected"))
                 })
                 .small()
-                .color(crate::theme::BONE3),
+                .color(crate::theme::TEXT_MUTED),
             );
             if ui
                 .add_enabled(nk > 0, egui::Button::new("Copy").shortcut_text("Ctrl+C"))
@@ -1177,7 +1190,7 @@ impl Animator {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("New keys").small().color(crate::theme::BONE3));
+                ui.label(egui::RichText::new("New keys").small().color(crate::theme::TEXT_MUTED));
                 egui::ComboBox::from_id_salt("anim_new_ease")
                     .selected_text(self.new_ease.label())
                     .show_ui(ui, |ui| {
@@ -1189,7 +1202,7 @@ impl Animator {
                     .on_hover_text("How keys you add from now on move to the next one. Auto curve moves smoothly through every key");
             });
             ui.separator();
-            ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::BONE3));
+            ui.label(egui::RichText::new("Easing into the selected keys").small().color(crate::theme::TEXT_MUTED));
             for e in Ease::ALL {
                 if ui
                     .add_enabled(nk > 0, egui::Button::new(e.label()))
@@ -1213,9 +1226,9 @@ impl Animator {
             ch |= right.checkbox(&mut a.looped, "Loop").on_hover_text("The clip loops in the engine").changed();
             ch |= right.add(crate::theme::drag_value(&mut a.fps).speed(0.5).range(1.0..=240.0).max_decimals(0)).changed();
             a.fps = a.fps.round().max(1.0);
-            right.label(egui::RichText::new("FPS").color(crate::theme::BONE3));
+            right.label(egui::RichText::new("FPS").color(crate::theme::TEXT_MUTED));
             ch |= right.add(crate::theme::drag_value(&mut a.length).speed(0.05).range(0.1..=600.0).max_decimals(2).suffix(" s")).changed();
-            right.label(egui::RichText::new("Length").color(crate::theme::BONE3));
+            right.label(egui::RichText::new("Length").color(crate::theme::TEXT_MUTED));
         }
         if ch {
             self.touch(real);
@@ -1270,7 +1283,7 @@ impl Animator {
                 self.time = (f as f32 / fps).clamp(0.0, len);
                 self.playing = false;
             }
-            ui.label(egui::RichText::new(format!("{:.2} s", self.time)).monospace().color(crate::theme::BONE3));
+            ui.label(egui::RichText::new(format!("{:.2} s", self.time)).monospace().color(crate::theme::TEXT_MUTED));
         });
     }
     fn curves(&mut self, ui: &mut egui::Ui, real: &mut BuildScene) {
@@ -1297,7 +1310,7 @@ impl Animator {
         let (rect, resp) = ui.allocate_exact_size(avail, egui::Sense::click_and_drag());
         let painter = ui.painter_at(rect);
         let ctx = ui.ctx().clone();
-        painter.rect_filled(rect, 0.0, Color32::from_rgb(20, 16, 15));
+        painter.rect_filled(rect, 0.0, crate::theme::SURFACE_SUNKEN);
         let Some(a) = self.anim(real).cloned() else {
             if crate::theme::empty_state(ui, rect, "No clip yet", "", &["New clip"]) == Some(0) {
                 let n = format!("clip{}", real.anims.len() + 1);
@@ -1337,28 +1350,25 @@ impl Animator {
         let t2x = |t: f32| x0 + (t - sc0) * pps;
         let x2t = |x: f32| (x - x0) / pps + sc0;
         let row_y = |i: usize| rect.top() + TOP + i as f32 * RH;
-        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, Color32::from_rgb(29, 23, 21));
+        painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + TOP)), 0.0, crate::theme::SURFACE);
         painter.rect_filled(
             Rect::from_min_max(pos2(t2x(a.length).min(rect.right()), rect.top() + TOP), rect.max),
             0.0,
-            Color32::from_rgba_unmultiplied(255, 106, 26, 18),
+            crate::theme::a(crate::theme::ACCENT, 18),
         );
         let step = [0.05f32, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0].into_iter().find(|s| s * pps >= 56.0).unwrap_or(60.0);
         let mut t = (self.tl_scroll / step).floor() * step;
         while t <= a.length + step {
             let x = t2x(t);
             if x > rect.left() + LW && x < rect.right() {
-                painter.line_segment(
-                    [pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())],
-                    Stroke::new(1.0, Color32::from_rgb(41, 33, 31)),
-                );
+                painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, crate::theme::SURFACE));
                 if x + 36.0 < rect.right() && (x + 3.0 > t2x(self.time) + 22.0 || x + 36.0 < t2x(self.time) - 22.0) {
                     painter.text(
                         pos2(x + 3.0, rect.top() + 4.0),
                         egui::Align2::LEFT_TOP,
                         format!("{t:.2}s"),
-                        egui::FontId::monospace(11.0),
-                        Color32::from_gray(170),
+                        egui::FontId::monospace(crate::theme::text::SMALL),
+                        crate::theme::TEXT_SECONDARY,
                     );
                 }
             }
@@ -1373,9 +1383,9 @@ impl Animator {
             let Some(o) = real.obj(*id) else { continue };
             let rr = Rect::from_min_size(pos2(rect.left(), y), vec2(rect.width(), RH));
             if ch.is_none() {
-                painter.rect_filled(rr, 0.0, Color32::from_rgb(39, 31, 29));
+                painter.rect_filled(rr, 0.0, crate::theme::SURFACE);
             }
-            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, Color32::from_rgb(44, 35, 33)));
+            painter.line_segment([pos2(rect.left(), y + RH), pos2(rect.right(), y + RH)], Stroke::new(1.0, crate::theme::SURFACE));
             let lab = painter.with_clip_rect(Rect::from_min_size(pos2(rect.left(), y), vec2(LW, RH)));
             match ch {
                 None => {
@@ -1383,8 +1393,8 @@ impl Animator {
                         pos2(rect.left() + 8.0, y + RH / 2.0),
                         egui::Align2::LEFT_CENTER,
                         &o.name,
-                        egui::FontId::monospace(11.0),
-                        if sel_objs.contains(id) { Color32::from_rgb(255, 106, 26) } else { Color32::from_rgb(232, 222, 196) },
+                        egui::FontId::monospace(crate::theme::text::SMALL),
+                        if sel_objs.contains(id) { crate::theme::ACCENT } else { crate::theme::TEXT },
                     );
                 }
                 Some(c) => {
@@ -1392,8 +1402,8 @@ impl Animator {
                         pos2(rect.left() + 22.0, y + RH / 2.0),
                         egui::Align2::LEFT_CENTER,
                         c.label(),
-                        egui::FontId::monospace(11.0),
-                        Color32::from_gray(140),
+                        egui::FontId::monospace(crate::theme::text::SMALL),
+                        crate::theme::TEXT_MUTED,
                     );
                 }
             }
@@ -1415,34 +1425,40 @@ impl Animator {
                 let on = self.selkeys.contains(&kid);
                 let p = pos2(x, y + RH / 2.0);
                 let col = if on {
-                    Color32::from_rgb(185, 227, 75)
+                    crate::theme::GROUP_3
                 } else if ch.is_none() {
-                    Color32::from_rgb(168, 68, 15)
+                    crate::theme::ACCENT_FILL
                 } else if k.e == Ease::Step {
-                    Color32::from_rgb(110, 170, 240)
+                    crate::theme::GROUP_6
                 } else {
-                    Color32::from_rgb(255, 106, 26)
+                    crate::theme::ACCENT
                 };
                 painter.add(egui::Shape::convex_polygon(
                     vec![p + vec2(0.0, -5.5), p + vec2(5.5, 0.0), p + vec2(0.0, 5.5), p + vec2(-5.5, 0.0)],
                     col,
-                    Stroke::new(1.0, Color32::from_black_alpha(160)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::BACKGROUND, 160)),
                 ));
                 key_px.push((p, ri, kid));
             }
         }
-        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, Color32::from_rgb(29, 23, 21));
-        painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "TRACKS", egui::FontId::monospace(11.0), Color32::from_gray(120));
+        painter.rect_filled(Rect::from_min_size(rect.min, vec2(LW, TOP)), 0.0, crate::theme::SURFACE);
+        painter.text(
+            rect.min + vec2(8.0, 6.0),
+            egui::Align2::LEFT_TOP,
+            "TRACKS",
+            egui::FontId::monospace(crate::theme::text::SMALL),
+            crate::theme::TEXT_MUTED,
+        );
         let px = t2x(self.time);
         if px >= rect.left() + LW - 1.0 && px <= rect.right() {
-            painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75)));
-            painter.rect_filled(Rect::from_center_size(pos2(px, rect.top() + 8.0), vec2(40.0, 14.0)), 2.0, Color32::from_rgb(185, 227, 75));
+            painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, crate::theme::GROUP_3));
+            painter.rect_filled(Rect::from_center_size(pos2(px, rect.top() + 8.0), vec2(40.0, 14.0)), 2.0, crate::theme::GROUP_3);
             painter.text(
                 pos2(px, rect.top() + 8.0),
                 egui::Align2::CENTER_CENTER,
                 format!("{:.2}", self.time),
-                egui::FontId::monospace(11.0),
-                Color32::BLACK,
+                egui::FontId::monospace(crate::theme::text::SMALL),
+                crate::theme::BACKGROUND,
             );
         }
         {
@@ -1471,7 +1487,7 @@ impl Animator {
             if x > rect.left() + LW && x < rect.right() {
                 painter.line_segment(
                     [pos2(x, rect.top() + TOP), pos2(x, rect.bottom() - lane_h)],
-                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(235, 190, 80, 60)),
+                    Stroke::new(1.0, crate::theme::a(crate::theme::DECORATION, 60)),
                 );
             }
         }
@@ -1484,21 +1500,17 @@ impl Animator {
             let hot = (over_end && resp.hovered()) || matches!(self.tl_drag, Some(TlDrag::Length { .. }));
             painter.line_segment(
                 [pos2(end_x, rect.top()), pos2(end_x, rect.bottom() - lane_h)],
-                Stroke::new(if hot { 3.0 } else { 2.0 }, Color32::from_rgb(255, 106, 26)),
+                Stroke::new(if hot { 3.0 } else { 2.0 }, crate::theme::ACCENT),
             );
-            painter.rect_filled(
-                Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)),
-                2.0,
-                Color32::from_rgb(255, 106, 26),
-            );
+            painter.rect_filled(Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)), 2.0, crate::theme::ACCENT);
             if hot {
                 ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                 painter.text(
                     pos2(end_x - 8.0, rect.top() + TOP + 4.0),
                     egui::Align2::RIGHT_TOP,
                     format!("ends at {:.2} s", a.length),
-                    egui::FontId::monospace(11.0),
-                    Color32::WHITE,
+                    egui::FontId::monospace(crate::theme::text::SMALL),
+                    crate::theme::TEXT,
                 );
             }
         }
@@ -1599,8 +1611,8 @@ impl Animator {
                         painter.rect(
                             r,
                             0.0,
-                            Color32::from_rgba_unmultiplied(255, 106, 26, 30),
-                            Stroke::new(1.0, Color32::from_rgb(255, 106, 26)),
+                            crate::theme::a(crate::theme::ACCENT, 30),
+                            Stroke::new(1.0, crate::theme::ACCENT),
                             egui::StrokeKind::Inside,
                         );
                     }
@@ -1680,21 +1692,21 @@ fn transport_btn(ui: &mut egui::Ui, kind: u8, on: bool, tip: &str) -> egui::Resp
     let en = ui.is_enabled();
     let hot = resp.hovered() && en;
     if on {
-        p.rect_filled(rect, 6.0, crate::theme::a_ember(30));
-        p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a_ember(110)), egui::StrokeKind::Inside);
+        p.rect_filled(rect, 6.0, crate::theme::a(crate::theme::ACCENT, 30));
+        p.rect_stroke(rect, 6.0, Stroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 110)), egui::StrokeKind::Inside);
     } else if resp.is_pointer_button_down_on() && en {
-        p.rect_filled(rect, 6.0, Color32::from_rgb(91, 72, 67));
+        p.rect_filled(rect, 6.0, crate::theme::BORDER);
     } else if hot {
-        p.rect_filled(rect, 6.0, crate::theme::INK3);
+        p.rect_filled(rect, 6.0, crate::theme::SURFACE_RAISED);
     }
     let col = if !en {
-        crate::theme::BONE3
+        crate::theme::TEXT_MUTED
     } else if on || kind == 3 {
-        crate::theme::EMBER_HI
+        crate::theme::ACCENT
     } else if hot {
-        Color32::WHITE
+        crate::theme::TEXT
     } else {
-        crate::theme::BONE2
+        crate::theme::TEXT_SECONDARY
     };
     let c = rect.center();
     let tri = |x: f32, s: f32, right: bool| {
@@ -1755,11 +1767,11 @@ fn key_dot(ui: &mut egui::Ui, has: bool, tip: &str) -> egui::Response {
     let hot = resp.hovered();
     let pts = vec![pos2(c.x, c.y - 5.5), pos2(c.x + 5.5, c.y), pos2(c.x, c.y + 5.5), pos2(c.x - 5.5, c.y)];
     let col = if hot {
-        Color32::WHITE
+        crate::theme::TEXT
     } else if has {
-        crate::theme::GOLD
+        crate::theme::DECORATION
     } else {
-        crate::theme::BONE3
+        crate::theme::TEXT_MUTED
     };
     if has {
         p.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));

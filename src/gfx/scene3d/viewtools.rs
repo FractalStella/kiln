@@ -173,9 +173,9 @@ impl BuildTab {
             if !rect.contains(at) {
                 return;
             }
-            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(11.0), colour);
+            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(crate::theme::text::SMALL), colour);
             let area = Align2::CENTER_CENTER.anchor_size(at, galley.size());
-            painter.rect_filled(area.expand(2.0), 3.0, Color32::from_black_alpha(170));
+            painter.rect_filled(area.expand(2.0), 3.0, crate::theme::a(crate::theme::BACKGROUND, 170));
             painter.galley(area.min, galley, colour);
         };
         if (o.edge_len || o.face_area) && self.sel.mode != Mode::Object {
@@ -193,7 +193,7 @@ impl BuildTab {
                     for e in edges.into_iter().take(200) {
                         let (a, b) =
                             (w.transform_point3(Vec3::from(m.verts[e.0 as usize])), w.transform_point3(Vec3::from(m.verts[e.1 as usize])));
-                        label(self, (a + b) * 0.5, format!("{:.3} m", a.distance(b)), Color32::from_rgb(255, 214, 140));
+                        label(self, (a + b) * 0.5, format!("{:.3} m", a.distance(b)), crate::theme::DECORATION);
                     }
                 }
                 if o.face_area {
@@ -211,7 +211,7 @@ impl BuildTab {
                             self,
                             p.iter().sum::<Vec3>() / p.len() as f32,
                             format!("{:.3} m²", area.length() * 0.5),
-                            Color32::from_rgb(160, 225, 200),
+                            crate::theme::TEXT_SECONDARY,
                         );
                     }
                 }
@@ -221,13 +221,13 @@ impl BuildTab {
             let lines = counts(scene, &self.sel);
             for (i, line) in lines.iter().enumerate() {
                 let at = pos2(rect.min.x + 12.0, rect.min.y + 34.0 + i as f32 * 16.0);
-                let galley = painter.layout_no_wrap(line.clone(), egui::FontId::proportional(12.0), crate::theme::BONE);
+                let galley = painter.layout_no_wrap(line.clone(), egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT);
                 painter.rect_filled(
                     Rect::from_min_size(at, galley.size()).expand2(egui::vec2(4.0, 1.0)),
                     3.0,
-                    Color32::from_black_alpha(140),
+                    crate::theme::a(crate::theme::BACKGROUND, 140),
                 );
-                painter.galley(at, galley, crate::theme::BONE);
+                painter.galley(at, galley, crate::theme::TEXT);
             }
         }
     }

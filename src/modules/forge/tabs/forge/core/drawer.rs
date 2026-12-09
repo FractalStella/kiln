@@ -29,16 +29,21 @@ impl Engine {
             .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -14.0))
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(theme::INK1)
-                    .stroke(Stroke::new(1.0, theme::EMBER_DIM))
+                    .fill(theme::SURFACE_SUNKEN)
+                    .stroke(Stroke::new(1.0, theme::ACCENT_FILL))
                     .corner_radius(12)
                     .inner_margin(Margin::same(12))
-                    .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 2, color: egui::Color32::from_black_alpha(160) })
+                    .shadow(egui::epaint::Shadow {
+                        offset: [0, 6],
+                        blur: 24,
+                        spread: 2,
+                        color: crate::theme::a(crate::theme::BACKGROUND, 160),
+                    })
                     .show(ui, |ui| {
                         ui.set_width(width);
                         ui.set_height(height);
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Content drawer").size(13.0).strong().color(theme::BONE));
+                            ui.label(egui::RichText::new("Content drawer").size(crate::theme::text::BODY).strong().color(theme::TEXT));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if theme::quiet_button(ui, "Close drawer", "Esc").clicked() {
                                     close = true;

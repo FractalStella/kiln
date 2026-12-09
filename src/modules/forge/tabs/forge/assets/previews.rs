@@ -144,13 +144,13 @@ pub(super) fn paint_bars(painter: &egui::Painter, area: Rect, bars: &[f32], colo
 pub(super) fn paint_tile(ctx: &egui::Context, painter: &egui::Painter, area: Rect, path: &Path, colour: Color32) -> bool {
     if is_sound(path) {
         if let Some(bars) = waveform(ctx, path) {
-            painter.rect_filled(area, 4.0, crate::theme::INK0);
+            painter.rect_filled(area, 4.0, crate::theme::BACKGROUND);
             paint_bars(painter, area.shrink2(vec2(8.0, 14.0)), &bars, colour.gamma_multiply(0.9));
             return true;
         }
     } else if is_font(path) {
         if let Some((id, size)) = font_sample(ctx, path) {
-            painter.rect_filled(area, 4.0, crate::theme::INK0);
+            painter.rect_filled(area, 4.0, crate::theme::BACKGROUND);
             let inner = area.shrink(6.0);
             let scale = (inner.width() / size.x).min(inner.height() / size.y);
             painter.image(
@@ -171,14 +171,14 @@ pub(super) fn hover(ui: &mut egui::Ui, path: &Path, colour: Color32) -> bool {
     if is_sound(path) {
         if let Some(bars) = waveform(ui.ctx(), path) {
             let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            ui.painter().rect_filled(rect, 4.0, crate::theme::INK0);
+            ui.painter().rect_filled(rect, 4.0, crate::theme::BACKGROUND);
             paint_bars(ui.painter(), rect.shrink2(vec2(6.0, 8.0)), &bars, colour);
             return true;
         }
     } else if is_font(path) {
         if let Some((id, s)) = font_sample(ui.ctx(), path) {
             let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            ui.painter().rect_filled(rect, 4.0, crate::theme::INK0);
+            ui.painter().rect_filled(rect, 4.0, crate::theme::BACKGROUND);
             let scale = ((rect.width() - 10.0) / s.x).min((rect.height() - 10.0) / s.y);
             ui.painter().image(
                 id,

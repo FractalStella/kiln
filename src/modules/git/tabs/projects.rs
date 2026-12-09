@@ -412,7 +412,7 @@ impl Projects {
         let window = egui::Modal::new(egui::Id::unique("projects_invite")).show(ctx, |ui| {
             ui.set_width(380.0);
             ui.heading("Add a collaborator");
-            ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::BONE2));
+            ui.label(egui::RichText::new(format!("They will be able to push to {slug}.")).color(theme::TEXT_SECONDARY));
             let field = ui.add(egui::TextEdit::singleline(&mut name).hint_text("Their GitHub username").desired_width(f32::INFINITY));
             crate::theme::autofocus(&field);
             ui.add_space(8.0);
@@ -476,24 +476,16 @@ impl Projects {
 
 fn kind_col(k: Kind) -> Color32 {
     match k {
-        Kind::Godot => Color32::from_rgb(92, 160, 232),
+        Kind::Godot => crate::theme::GROUP_6,
         Kind::Web => crate::theme::SUCCESS,
-        Kind::Software => crate::theme::WARN,
-        Kind::Blender => Color32::from_rgb(232, 140, 60),
-        Kind::Other => theme::BONE3,
+        Kind::Software => crate::theme::WARNING,
+        Kind::Blender => crate::theme::GROUP_2,
+        Kind::Other => theme::TEXT_MUTED,
     }
 }
 fn lane_col(i: usize) -> Color32 {
-    [
-        theme::EMBER,
-        Color32::from_rgb(92, 160, 232),
-        crate::theme::SUCCESS,
-        Color32::from_rgb(168, 120, 220),
-        crate::theme::WARN,
-        Color32::from_rgb(110, 190, 190),
-    ][i % 6]
+    [theme::ACCENT, crate::theme::GROUP_6, crate::theme::SUCCESS, crate::theme::GROUP_7, crate::theme::WARNING, crate::theme::INFO][i % 6]
 }
-const RED: Color32 = Color32::from_rgb(220, 90, 80);
 
 impl Tab for Projects {
     fn id(&self) -> &'static str {
@@ -560,7 +552,9 @@ impl Tab for Projects {
             "projects",
             |ui| {
                 if let Some(name) = &scoped {
-                    ui.label(egui::RichText::new(name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                    ui.label(
+                        egui::RichText::new(name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT),
+                    );
                     if theme::quiet_button(ui, "See every project on this computer", "Leave this project's history and list all of them")
                         .clicked()
                     {
@@ -679,7 +673,7 @@ impl Tab for Projects {
                         },
                     );
                     if self.rx.is_some() {
-                        ui.label(egui::RichText::new("Scanning…").color(theme::BONE3));
+                        ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
                     }
                     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                         for &i in &shown {
@@ -688,30 +682,30 @@ impl Tab for Projects {
                             let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), egui::Sense::click());
                             let pa = ui.painter();
                             if on || resp.hovered() {
-                                pa.rect_filled(rect, 4.0, if on { theme::INK3 } else { theme::INK2 });
+                                pa.rect_filled(rect, 4.0, if on { theme::SURFACE_RAISED } else { theme::SURFACE });
                             }
                             pa.rect_filled(Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(3.0, 34.0)), 1.5, kind_col(p.kind));
                             pa.text(
                                 rect.min + vec2(12.0, 14.0),
                                 egui::Align2::LEFT_CENTER,
                                 p.name(),
-                                egui::FontId::proportional(13.0),
-                                theme::BONE,
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                theme::TEXT,
                             );
                             let st = if !p.is_git {
-                                theme::BONE3
+                                theme::TEXT_MUTED
                             } else if p.dirty > 0 {
-                                crate::theme::WARN
+                                crate::theme::WARNING
                             } else if p.ahead > 0 {
-                                theme::EMBER_HI
+                                theme::ACCENT
                             } else {
-                                theme::BONE2
+                                theme::TEXT_SECONDARY
                             };
                             pa.text(
                                 rect.min + vec2(12.0, 32.0),
                                 egui::Align2::LEFT_CENTER,
                                 format!("{} · {}", p.label(), p.status()),
-                                egui::FontId::proportional(12.0),
+                                egui::FontId::proportional(crate::theme::text::BODY),
                                 st,
                             );
                             if resp.clicked() {
@@ -747,7 +741,7 @@ impl Tab for Projects {
                     });
                     egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                         for l in self.log.iter().rev().take(400).rev() {
-                            ui.label(egui::RichText::new(l).monospace().size(12.0).color(theme::BONE2));
+                            ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                         }
                     });
                 })
@@ -771,7 +765,7 @@ impl Tab for Projects {
             let r = ui.max_rect();
             if self.rx.is_some() {
                 ui.centered_and_justified(|ui| {
-                    ui.label(egui::RichText::new("Scanning…").color(theme::BONE3));
+                    ui.label(egui::RichText::new("Scanning…").color(theme::TEXT_MUTED));
                 });
             } else if theme::empty_state(ui, r, "No projects found", "Clone one or change the folder in the menu.", &["New project"])
                 .is_some()
@@ -843,7 +837,10 @@ impl Tab for Projects {
                         acts.push(Act::Open);
                     }
                 });
-                ui.add(egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(12.0)).truncate());
+                ui.add(
+                    egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::TEXT_MUTED).size(crate::theme::text::BODY))
+                        .truncate(),
+                );
                 if p.is_git {
                     ui.label(
                         egui::RichText::new(format!(
@@ -852,7 +849,7 @@ impl Tab for Projects {
                             p.status(),
                             if p.remote.is_empty() { String::new() } else { format!("  ·  {}", p.remote) }
                         ))
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                     );
                 }
                 ui.add_space(6.0);
@@ -913,7 +910,7 @@ impl Tab for Projects {
                                 continue;
                             }
                             if hit.hovered() {
-                                ui.painter().rect_filled(rect, 4.0, theme::INK2);
+                                ui.painter().rect_filled(rect, 4.0, theme::SURFACE);
                             }
                             hit.context_menu(|ui| {
                                 if crate::theme::btn(ui, "Revert this commit…")
@@ -956,10 +953,10 @@ impl Tab for Projects {
                             pa.circle_filled(pos2(x(r.col), mid), 4.0, lane_col(r.col));
                             let mut tx = rect.left() + gw;
                             for n in &r.refs {
-                                let g = pa.layout_no_wrap(n.clone(), egui::FontId::proportional(11.0), theme::BONE);
+                                let g = pa.layout_no_wrap(n.clone(), egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT);
                                 let br = Rect::from_min_size(pos2(tx, mid - 9.0), g.size() + vec2(10.0, 4.0));
-                                pa.rect_filled(br, 3.0, theme::EMBER_DIM);
-                                pa.galley(br.min + vec2(5.0, 2.0), g, theme::BONE);
+                                pa.rect_filled(br, 3.0, theme::ACCENT_FILL);
+                                pa.galley(br.min + vec2(5.0, 2.0), g, theme::TEXT);
                                 tx = br.right() + 5.0;
                             }
                             let person = team.who(&r.email).or_else(|| team.who(&r.author));
@@ -968,13 +965,22 @@ impl Tab for Projects {
                                 Some(m) => m.name.as_str(),
                                 None => r.author.as_str(),
                             };
-                            let who =
-                                pa.layout_no_wrap(format!("{name} · {} · {}", r.when, r.hash), egui::FontId::monospace(11.0), theme::BONE3);
+                            let who = pa.layout_no_wrap(
+                                format!("{name} · {} · {}", r.when, r.hash),
+                                egui::FontId::monospace(crate::theme::text::SMALL),
+                                theme::TEXT_MUTED,
+                            );
                             let left = rect.right() - 6.0 - who.size().x;
                             let room = (left - 20.0 - tx).max(30.0);
-                            let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(13.0), room, false);
-                            pa.text(pos2(tx, mid), egui::Align2::LEFT_CENTER, subject, egui::FontId::proportional(13.0), theme::BONE);
-                            pa.galley(pos2(left, mid - who.size().y / 2.0), who, theme::BONE3);
+                            let subject = theme::elide(pa, &r.subject, &egui::FontId::proportional(crate::theme::text::BODY), room, false);
+                            pa.text(
+                                pos2(tx, mid),
+                                egui::Align2::LEFT_CENTER,
+                                subject,
+                                egui::FontId::proportional(crate::theme::text::BODY),
+                                theme::TEXT,
+                            );
+                            pa.galley(pos2(left, mid - who.size().y / 2.0), who, theme::TEXT_MUTED);
                             if let Some(m) = person {
                                 pa.circle_filled(pos2(left - 9.0, mid), 4.5, Color32::from_rgb(m.colour[0], m.colour[1], m.colour[2]));
                             }
@@ -988,9 +994,9 @@ impl Tab for Projects {
                         theme::section(ui, "Branches");
                         for (b, cur) in &self.branches {
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(b).color(if *cur { theme::EMBER_HI } else { theme::BONE }));
+                                ui.label(egui::RichText::new(b).color(if *cur { theme::ACCENT } else { theme::TEXT }));
                                 if *cur {
-                                    ui.label(egui::RichText::new("current").color(theme::BONE3));
+                                    ui.label(egui::RichText::new("current").color(theme::TEXT_MUTED));
                                 } else if theme::quiet_button(ui, "Switch", "Check this branch out").clicked() {
                                     acts.push(Act::Checkout(b.clone()));
                                 }
@@ -1007,7 +1013,7 @@ impl Tab for Projects {
                         });
                         ui.add_space(6.0);
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(egui::RichText::new("To bring a branch into this one:").color(theme::BONE2));
+                            ui.label(egui::RichText::new("To bring a branch into this one:").color(theme::TEXT_SECONDARY));
                             if crate::theme::btn(ui, "Merge a branch…").clicked() {
                                 self.tools.open_at(tools::TTab::Merge);
                             }
@@ -1020,10 +1026,10 @@ impl Tab for Projects {
                         }
                         match &self.issues {
                             None => {
-                                ui.label(egui::RichText::new("Loading…").color(theme::BONE3));
+                                ui.label(egui::RichText::new("Loading…").color(theme::TEXT_MUTED));
                             }
                             Some(Err(e)) => {
-                                ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
+                                ui.label(egui::RichText::new(format!("{e:#}")).color(crate::theme::DANGER));
                             }
                             Some(Ok(v)) => {
                                 if v.is_empty() {
@@ -1032,14 +1038,14 @@ impl Tab for Projects {
                                 for i in v {
                                     ui.horizontal(|ui| {
                                         ui.label(egui::RichText::new(if i.pr { "PR" } else { "Issue" }).color(if i.pr {
-                                            Color32::from_rgb(168, 120, 220)
+                                            crate::theme::GROUP_7
                                         } else {
                                             crate::theme::SUCCESS
                                         }));
                                         if ui.link(format!("#{} {}", i.number, i.title)).clicked() {
                                             acts.push(Act::Url(i.url.clone()));
                                         }
-                                        ui.label(egui::RichText::new(&i.user).color(theme::BONE3));
+                                        ui.label(egui::RichText::new(&i.user).color(theme::TEXT_MUTED));
                                     });
                                 }
                             }
@@ -1049,7 +1055,7 @@ impl Tab for Projects {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 egui::RichText::new("Only you see these, on this computer. For work the team shares, use the Board.")
-                                    .color(theme::BONE3),
+                                    .color(theme::TEXT_MUTED),
                             );
                             if crate::theme::btn(ui, "Open Board").clicked() {
                                 crate::modules::mailbox::post("workspace", "module", "board".to_string());
@@ -1064,7 +1070,7 @@ impl Tab for Projects {
                             for (i, t) in list.iter_mut().enumerate() {
                                 ui.horizontal(|ui| {
                                     crate::forge_ui::toggle(ui, &mut t.done, "", "");
-                                    ui.label(egui::RichText::new(&t.text).color(if t.done { theme::BONE3 } else { theme::BONE }));
+                                    ui.label(egui::RichText::new(&t.text).color(if t.done { theme::TEXT_MUTED } else { theme::TEXT }));
                                     if crate::theme::small(ui, "x").clicked() {
                                         del = Some(i);
                                     }
@@ -1100,8 +1106,8 @@ impl Tab for Projects {
                             let slug = release::slug(&pr.name);
                             let built = pc.last_build.get(&slug).cloned();
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(&pr.name).color(theme::BONE));
-                                ui.label(egui::RichText::new(&pr.platform).color(theme::BONE3));
+                                ui.label(egui::RichText::new(&pr.name).color(theme::TEXT));
+                                ui.label(egui::RichText::new(&pr.platform).color(theme::TEXT_MUTED));
                                 crate::theme::enabled_group(ui, !busy, "Another task is still running", |ui| {
                                     if theme::quiet_button(ui, "Build", "Export this preset with Godot").clicked() {
                                         acts.push(Act::Build(i));
@@ -1119,7 +1125,7 @@ impl Tab for Projects {
                                     });
                                 });
                                 if let Some(b) = built {
-                                    ui.label(egui::RichText::new(b).color(theme::BONE3).size(11.0));
+                                    ui.label(egui::RichText::new(b).color(theme::TEXT_MUTED).size(crate::theme::text::SMALL));
                                 }
                             });
                         }
@@ -1127,7 +1133,11 @@ impl Tab for Projects {
                         ui.horizontal(|ui| {
                             ui.label("itch.io target");
                             ui.add(egui::TextEdit::singleline(&mut pc.itch).hint_text("user/game").desired_width(200.0));
-                            ui.label(egui::RichText::new("butler downloads itself on first push").color(theme::BONE3).size(11.0));
+                            ui.label(
+                                egui::RichText::new("butler downloads itself on first push")
+                                    .color(theme::TEXT_MUTED)
+                                    .size(crate::theme::text::SMALL),
+                            );
                         });
                         ui.add_space(10.0);
                         theme::section(ui, "Steam");
@@ -1157,7 +1167,7 @@ impl Tab for Projects {
                             &format!("Changelog since {}", if self.changelog.0.is_empty() { "the start" } else { &self.changelog.0 }),
                         );
                         for l in self.changelog.1.iter().take(20) {
-                            ui.label(egui::RichText::new(l).color(theme::BONE2));
+                            ui.label(egui::RichText::new(l).color(theme::TEXT_SECONDARY));
                         }
                         if self.changelog.1.is_empty() {
                             crate::forge_ui::empty(ui, "plus", "No commits yet", "Tick files on the Changes page and commit them.");
@@ -1342,9 +1352,13 @@ impl Projects {
                             ui.selectable_value(&mut f.template, i, t.1);
                         }
                     });
-                    ui.label(egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(12.0));
+                    ui.label(
+                        egui::RichText::new(format!("Goes in {}", self.root.display()))
+                            .color(theme::TEXT_MUTED)
+                            .size(crate::theme::text::BODY),
+                    );
                     if let (Some(e), false) = (&err, f.name.is_empty()) {
-                        ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
+                        ui.label(egui::RichText::new(format!("{e:#}")).color(crate::theme::DANGER));
                     }
                     ui.horizontal(|ui| {
                         crate::theme::enabled_group(ui, err.is_none(), "Fix the problem shown above first", |ui| {
@@ -1393,10 +1407,10 @@ impl Projects {
                             );
                         }
                         None => {
-                            ui.label(egui::RichText::new("Loading your repositories…").color(theme::BONE3));
+                            ui.label(egui::RichText::new("Loading your repositories…").color(theme::TEXT_MUTED));
                         }
                         Some(Err(e)) => {
-                            ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
+                            ui.label(egui::RichText::new(format!("{e:#}")).color(crate::theme::DANGER));
                         }
                         Some(Ok(v)) => {
                             egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
@@ -1404,7 +1418,7 @@ impl Projects {
                                     let exists = self.root.join(net::repo_name(&r.url)).exists();
                                     let txt = format!("{}{}  {}", r.full, if r.private { "  (private)" } else { "" }, r.updated);
                                     if ui
-                                        .add_enabled(!exists, egui::Button::new(egui::RichText::new(txt).color(theme::BONE)).frame(false))
+                                        .add_enabled(!exists, egui::Button::new(egui::RichText::new(txt).color(theme::TEXT)).frame(false))
                                         .on_disabled_hover_text("A folder with that name is already there")
                                         .on_hover_text(if r.desc.is_empty() { "" } else { &r.desc })
                                         .clicked()
@@ -1443,7 +1457,7 @@ impl Projects {
                         };
                         if let Some(e) = &err {
                             if !f.url.is_empty() {
-                                ui.label(egui::RichText::new(e).color(RED));
+                                ui.label(egui::RichText::new(e).color(crate::theme::DANGER));
                             }
                         }
                         if err.is_none() && !busy && (theme::submitted(ui, &url_box) || theme::submitted(ui, &name_box)) {

@@ -96,34 +96,37 @@ impl Engine {
         let Some((_, b)) = self.xf.x.budget.clone() else { return };
         theme::card().show(ui, |ui| {
             theme::row(ui, |ui| {
-                ui.label(RichText::new("Budget").strong().size(13.0).color(theme::BONE));
+                ui.label(RichText::new("Budget").strong().size(crate::theme::text::BODY).color(theme::TEXT));
                 ui.label(
                     RichText::new(format!("{} in the project; the exported program adds about 73 MB", mb(b.total)))
-                        .size(12.0)
-                        .color(theme::BONE3),
+                        .size(crate::theme::text::BODY)
+                        .color(theme::TEXT_MUTED),
                 );
             });
             let width = ui.available_width().min(560.0);
             let total = b.total.max(1) as f32;
             for (name, size) in &b.kinds {
                 theme::row(ui, |ui| {
-                    ui.add_sized([150.0, theme::ROW_H], egui::Label::new(RichText::new(*name).size(12.0).color(theme::BONE2)));
+                    ui.add_sized(
+                        [150.0, theme::ROW_H],
+                        egui::Label::new(RichText::new(*name).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)),
+                    );
                     let (rect, _) = ui.allocate_exact_size(vec2(width - 230.0, 10.0), egui::Sense::hover());
-                    ui.painter().rect_filled(rect, 3.0, theme::INK0);
+                    ui.painter().rect_filled(rect, 3.0, theme::BACKGROUND);
                     let w = rect.width() * (*size as f32 / total);
-                    ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::EMBER);
-                    ui.label(RichText::new(mb(*size)).size(12.0).color(theme::BONE3));
+                    ui.painter().rect_filled(egui::Rect::from_min_size(rect.min, vec2(w.max(2.0), rect.height())), 3.0, theme::ACCENT);
+                    ui.label(RichText::new(mb(*size)).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 });
             }
             if !b.biggest.is_empty() {
                 ui.add_space(4.0);
-                ui.label(RichText::new("Biggest files").size(12.0).color(theme::BONE2));
+                ui.label(RichText::new("Biggest files").size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY));
                 for (name, size) in &b.biggest {
-                    ui.label(RichText::new(format!("{name}   {}", mb(*size))).size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new(format!("{name}   {}", mb(*size))).size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                 }
             }
             for w in &b.warnings {
-                ui.label(RichText::new(format!("• {w}")).size(12.0).color(theme::WARN));
+                ui.label(RichText::new(format!("• {w}")).size(crate::theme::text::BODY).color(theme::WARNING));
             }
         });
         ui.add_space(8.0);

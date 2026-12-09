@@ -139,15 +139,15 @@ impl widget::Surround for ForgeAround<'_> {
                 egui::ScrollArea::vertical().id_salt("ide_outline").auto_shrink([false, false]).show(ui, |ui| {
                     for m in &s.members {
                         let (g, c) = match m.kind {
-                            ide::SymKind::Func => ("ƒ", Color32::from_rgb(235, 220, 170)),
-                            ide::SymKind::Signal => ("⚡", Color32::from_rgb(190, 150, 230)),
-                            ide::SymKind::Class | ide::SymKind::Enum => ("◇", Color32::from_rgb(110, 175, 240)),
-                            ide::SymKind::Const | ide::SymKind::EnumVal => ("c", theme::BONE2),
-                            _ => ("v", theme::BONE),
+                            ide::SymKind::Func => ("ƒ", crate::theme::TEXT_SECONDARY),
+                            ide::SymKind::Signal => ("⚡", crate::theme::GROUP_7),
+                            ide::SymKind::Class | ide::SymKind::Enum => ("◇", crate::theme::GROUP_6),
+                            ide::SymKind::Const | ide::SymKind::EnumVal => ("c", theme::TEXT_SECONDARY),
+                            _ => ("v", theme::TEXT),
                         };
                         if ui
                             .add(
-                                egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(12.0))
+                                egui::Label::new(egui::RichText::new(format!("{g}  {}", m.name)).color(c).size(crate::theme::text::BODY))
                                     .sense(egui::Sense::click()),
                             )
                             .clicked()
@@ -694,8 +694,8 @@ impl Engine {
             columns[1].horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(side.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
-                        .size(12.0)
-                        .color(theme::BONE2),
+                        .size(crate::theme::text::BODY)
+                        .color(theme::TEXT_SECONDARY),
                 );
                 if theme::sbtn(ui, "×").on_hover_text("Close the side view").clicked() {
                     self.xf.x.code.split = None;
@@ -755,18 +755,20 @@ impl Engine {
         let paused = self.paused.is_some();
         egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(egui::RichText::new(&res).color(theme::BONE3));
+                ui.label(egui::RichText::new(&res).color(theme::TEXT_MUTED));
                 let badge = match f.kind {
                     FKind::Gd => "GDScript".to_string(),
                     FKind::Kn => format!("Ember · {}", if style == Style::Cs { "C#-like" } else { "GDScript-like" }),
                     FKind::Cs => "C#".to_string(),
                     FKind::Plain => "text".into(),
                 };
-                ui.label(egui::RichText::new(badge).color(theme::EMBER_HI).size(12.0));
+                ui.label(egui::RichText::new(badge).color(theme::ACCENT).size(crate::theme::text::BODY));
                 if f.read_only {
                     let from: String =
                         f.path.with_extension("kn").file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    ui.label(egui::RichText::new(format!("read-only, made from {from}")).color(theme::BONE3).size(12.0));
+                    ui.label(
+                        egui::RichText::new(format!("read-only, made from {from}")).color(theme::TEXT_MUTED).size(crate::theme::text::BODY),
+                    );
                 }
                 let unsaved = f.text != f.saved;
                 if theme::quiet_button(ui, if unsaved { "Save •" } else { "Save" }, "Ctrl+S").clicked() {
@@ -780,7 +782,7 @@ impl Engine {
                         self.cs_fixes(f);
                     }
                     let status = self.cs_status();
-                    ui.label(egui::RichText::new(status).color(theme::BONE3).size(12.0));
+                    ui.label(egui::RichText::new(status).color(theme::TEXT_MUTED).size(crate::theme::text::BODY));
                 }
                 if code && !cs {
                     if theme::quiet_button(ui, "Format", "Re-lay the code out (Shift+Alt+F)").clicked() {
@@ -836,8 +838,8 @@ impl Engine {
                         warns,
                         if warns == 1 { "" } else { "s" }
                     ))
-                    .color(if errs > 0 { crate::theme::DANGER } else { theme::BONE3 })
-                    .size(12.0),
+                    .color(if errs > 0 { crate::theme::DANGER } else { theme::TEXT_MUTED })
+                    .size(crate::theme::text::BODY),
                 );
             });
         });
@@ -881,7 +883,7 @@ impl Engine {
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(format!("Paused{}", if p.error.is_empty() { String::new() } else { format!(": {}", p.error) }))
-                            .color(theme::EMBER_HI),
+                            .color(theme::ACCENT),
                     );
                     for (glyph, label, keys, what) in super::menubar::DEBUG_STEPS {
                         if super::menubar::transport_button(ui, glyph, label, &format!("{label} ({keys})"), what == "continue").clicked() {
@@ -914,7 +916,7 @@ impl Engine {
             && let Some(hint) = self.cs_signature(f)
         {
             float_hint(&ctx, &f.path, |ui| {
-                ui.label(egui::RichText::new(hint.replace('\n', "    ")).monospace().size(12.0).color(theme::EMBER_HI));
+                ui.label(egui::RichText::new(hint.replace('\n', "    ")).monospace().size(crate::theme::text::BODY).color(theme::ACCENT));
             });
         }
         if code && !cs && !selecting && ctx.memory(|m| m.has_focus(egui::Id::unique(("ide_edit", &f.path)))) {
@@ -940,22 +942,27 @@ impl Engine {
             } else if let Some(sg) = sig {
                 float_hint(&ctx, &f.path, |ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    ui.label(egui::RichText::new(format!("{}(", sg.name)).monospace().size(12.0).color(theme::BONE2));
+                    ui.label(
+                        egui::RichText::new(format!("{}(", sg.name))
+                            .monospace()
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_SECONDARY),
+                    );
                     for (i, p) in sg.params.iter().enumerate() {
                         if i > 0 {
-                            ui.label(egui::RichText::new(", ").monospace().size(12.0).color(theme::BONE3));
+                            ui.label(egui::RichText::new(", ").monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
                         }
-                        ui.label(egui::RichText::new(p).monospace().size(12.0).strong().color(if i == sg.active {
-                            theme::EMBER_HI
+                        ui.label(egui::RichText::new(p).monospace().size(crate::theme::text::BODY).strong().color(if i == sg.active {
+                            theme::ACCENT
                         } else {
-                            theme::BONE3
+                            theme::TEXT_MUTED
                         }));
                     }
                     ui.label(
                         egui::RichText::new(format!("){}", if sg.ret.is_empty() { String::new() } else { format!(" -> {}", sg.ret) }))
                             .monospace()
-                            .size(12.0)
-                            .color(theme::BONE2),
+                            .size(crate::theme::text::BODY)
+                            .color(theme::TEXT_SECONDARY),
                     );
                 });
             }
@@ -1308,7 +1315,7 @@ impl Engine {
             };
             let named = word.is_some();
             if let Some(w) = &word {
-                ui.label(egui::RichText::new(w).monospace().color(theme::EMBER_HI));
+                ui.label(egui::RichText::new(w).monospace().color(theme::ACCENT));
                 ui.separator();
             }
             row(ui, named, "Go to definition", "F12  or  Ctrl+click", EditorAct::Definition);

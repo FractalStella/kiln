@@ -182,20 +182,20 @@ pub fn tokenize(src: &str) -> Vec<(Tok, std::ops::Range<usize>)> {
 
 pub fn color(t: Tok) -> Color32 {
     match t {
-        Tok::Plain => Color32::from_rgb(0xe6, 0xdf, 0xc8),
-        Tok::Comment => Color32::from_rgb(0x8a, 0x82, 0x6a),
-        Tok::Keyword => Color32::from_rgb(0xff, 0x6a, 0x3d),
-        Tok::Type => Color32::from_rgb(0x5f, 0xa8, 0xff),
-        Tok::Builtin => Color32::from_rgb(0xff, 0xd2, 0x3f),
-        Tok::Hint => Color32::from_rgb(0xd9, 0xa4, 0x41),
-        Tok::Number => Color32::from_rgb(0xe5, 0x8c, 0xff),
-        Tok::Func => Color32::from_rgb(0x8f, 0xc7, 0xff),
+        Tok::Plain => crate::theme::TEXT,
+        Tok::Comment => crate::theme::TEXT_MUTED,
+        Tok::Keyword => crate::theme::ACCENT,
+        Tok::Type => crate::theme::GROUP_6,
+        Tok::Builtin => crate::theme::WARNING,
+        Tok::Hint => crate::theme::GROUP_2,
+        Tok::Number => crate::theme::GROUP_8,
+        Tok::Func => crate::theme::GROUP_7,
     }
 }
 
 pub fn layout_job(src: &str) -> LayoutJob {
     let mut job = LayoutJob::default();
-    let font = FontId::monospace(12.0);
+    let font = FontId::monospace(crate::theme::text::BODY);
     for (t, r) in tokenize(src) {
         job.append(&src[r], 0.0, TextFormat { font_id: font.clone(), color: color(t), ..Default::default() });
     }

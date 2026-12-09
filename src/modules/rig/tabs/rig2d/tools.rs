@@ -549,7 +549,7 @@ impl Rig2d {
     pub(super) fn ext_overlay(&self, painter: &egui::Painter, origin: Pos2, hover: Option<Pos2>) {
         let Some(doc) = &self.doc else { return };
         let s = |q: V2| self.w2s(origin, q);
-        let col = Color32::from_rgb(90, 200, 255);
+        let col = crate::theme::GROUP_6;
         let accent = accent();
         if let Some(id) = self.sel_node() {
             if self.tool == Tool::Liquid {
@@ -559,7 +559,7 @@ impl Rig2d {
                     painter.add(egui::Shape::line(pts.clone(), Stroke::new(1.5, accent)));
                     for q in pts {
                         painter.circle_filled(q, 6.0, accent);
-                        painter.circle_stroke(q, 6.0, Stroke::new(1.0, Color32::BLACK));
+                        painter.circle_stroke(q, 6.0, Stroke::new(1.0, crate::theme::BACKGROUND));
                     }
                 }
             }
@@ -567,9 +567,9 @@ impl Rig2d {
                 for m in doc.ext.masks.iter().filter(|m| m.target == id) {
                     let sel = Some(m.id) == self.ext_ui.sel_mask;
                     let c = if !m.enabled {
-                        Color32::from_gray(110)
+                        crate::theme::TEXT_MUTED
                     } else if m.mode == MaskMode::Subtract {
-                        Color32::from_rgb(255, 110, 110)
+                        crate::theme::GROUP_1
                     } else {
                         col
                     };
@@ -595,11 +595,11 @@ impl Rig2d {
                     }
                     if sel && self.tool == Tool::Mask {
                         for q in self.mask_handles(m) {
-                            painter.rect_filled(Rect::from_center_size(s(q), vec2(9.0, 9.0)), 0.0, Color32::WHITE);
+                            painter.rect_filled(Rect::from_center_size(s(q), vec2(9.0, 9.0)), 0.0, crate::theme::TEXT);
                             painter.rect_stroke(
                                 Rect::from_center_size(s(q), vec2(9.0, 9.0)),
                                 0.0,
-                                Stroke::new(1.0, Color32::BLACK),
+                                Stroke::new(1.0, crate::theme::BACKGROUND),
                                 egui::StrokeKind::Middle,
                             );
                         }
@@ -627,8 +627,8 @@ impl Rig2d {
                 let poly = masks::ellipse_poly(c, r, r * 0.35, rot.to_degrees(), 40);
                 painter.add(egui::Shape::convex_polygon(
                     poly.iter().map(|q| s(*q)).collect(),
-                    Color32::from_rgba_unmultiplied(20, 6, 16, 170),
-                    Stroke::new(2.0, Color32::from_rgb(255, 120, 200)),
+                    crate::theme::a(crate::theme::BACKGROUND, 170),
+                    Stroke::new(2.0, crate::theme::GROUP_8),
                 ));
             }
         }
@@ -662,7 +662,7 @@ impl Rig2d {
                     if !u.mask_draft.is_empty() {
                         painter.add(egui::Shape::line(
                             u.mask_draft.iter().map(|q| s(*q)).collect(),
-                            Stroke::new((u.brush_r * 2.0 * self.view.zoom).max(1.0), Color32::from_rgba_unmultiplied(255, 138, 42, 90)),
+                            Stroke::new((u.brush_r * 2.0 * self.view.zoom).max(1.0), crate::theme::a(crate::theme::ACCENT, 90)),
                         ));
                     }
                     if let Some(h) = hover {
@@ -754,7 +754,7 @@ impl Rig2d {
         let Some(pv) = self.doc.as_ref().and_then(|d| d.layer(id)).map(|l| l.pivot) else { return };
         let (rect, resp) = ui.allocate_exact_size(vec2(54.0, 40.0), egui::Sense::click());
         let p = ui.painter();
-        p.rect_stroke(rect.shrink(4.0), 1.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+        p.rect_stroke(rect.shrink(4.0), 1.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
         let at = |x: f32, y: f32| pos2(rect.min.x + 6.0 + x * (rect.width() - 12.0), rect.max.y - 6.0 - y * (rect.height() - 12.0));
         let hov = resp.hover_pos();
         let mut pick = None;
@@ -764,9 +764,9 @@ impl Rig2d {
                 let on = (pv[0] - x).abs() < 0.02 && (pv[1] - y).abs() < 0.02;
                 let hot = hov.is_some_and(|h| (h - c).length() < 7.0);
                 if on {
-                    p.circle_filled(c, 4.0, theme::EMBER_HI);
+                    p.circle_filled(c, 4.0, theme::ACCENT);
                 } else {
-                    p.circle_stroke(c, 3.0, Stroke::new(1.2, if hot { Color32::WHITE } else { theme::BONE3 }));
+                    p.circle_stroke(c, 3.0, Stroke::new(1.2, if hot { crate::theme::TEXT } else { theme::TEXT_MUTED }));
                 }
                 if hot && resp.clicked() {
                     pick = Some((x, y));
@@ -1048,7 +1048,7 @@ impl Rig2d {
         for mut m in list {
             let before = m.clone();
             let sel = self.ext_ui.sel_mask == Some(m.id);
-            crate::theme::group().fill(if sel { Color32::from_rgb(39, 31, 29) } else { Color32::TRANSPARENT }).show(ui, |ui| {
+            crate::theme::group().fill(if sel { crate::theme::SURFACE } else { Color32::TRANSPARENT }).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if crate::forge_ui::toggle(ui, &mut m.enabled, "", "") {
                         commit = true;

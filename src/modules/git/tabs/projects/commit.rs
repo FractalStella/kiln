@@ -101,12 +101,12 @@ pub(super) fn diff_rows(lines: &[String]) -> Vec<DiffRow> {
 }
 
 fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
-    let font = egui::FontId::monospace(12.0);
+    let font = egui::FontId::monospace(crate::theme::text::BODY);
     let (fill, ink) = match row.kind {
-        '+' => (theme::a(theme::SUCCESS, 30), theme::BONE),
-        '-' => (theme::a(theme::DANGER, 30), theme::BONE),
-        '@' => (theme::INK2, theme::BONE3),
-        _ => (Color32::TRANSPARENT, theme::BONE2),
+        '+' => (theme::a(theme::SUCCESS, 30), theme::TEXT),
+        '-' => (theme::a(theme::DANGER, 30), theme::TEXT),
+        '@' => (theme::SURFACE, theme::TEXT_MUTED),
+        _ => (Color32::TRANSPARENT, theme::TEXT_SECONDARY),
     };
     let text = ui.painter().layout_no_wrap(row.text.clone(), font.clone(), ink);
     let gutter = 84.0;
@@ -127,7 +127,13 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
     }
     for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
         if let Some(n) = n {
-            paint.text(rect.left_center() + vec2(x, 0.0), egui::Align2::RIGHT_CENTER, n, egui::FontId::monospace(11.0), theme::BONE3);
+            paint.text(
+                rect.left_center() + vec2(x, 0.0),
+                egui::Align2::RIGHT_CENTER,
+                n,
+                egui::FontId::monospace(crate::theme::text::SMALL),
+                theme::TEXT_MUTED,
+            );
         }
     }
     paint.galley(rect.left_top() + vec2(gutter, (17.0 - text.size().y) / 2.0), text, ink);
@@ -141,8 +147,8 @@ pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
         r.center(),
         egui::Align2::CENTER_CENTER,
         initials.to_uppercase(),
-        egui::FontId::new(11.0, theme::semibold()),
-        Color32::WHITE,
+        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
+        crate::theme::TEXT,
     );
 }
 
@@ -350,19 +356,19 @@ impl Commit {
     fn conflict_panel(&mut self, ui: &mut egui::Ui) {
         let clashing: Vec<String> = self.files.iter().filter(|f| f.conflicted).map(|f| f.path.clone()).collect();
         let mut fixed = None;
-        egui::Frame::new().stroke(egui::Stroke::new(1.5, theme::WARN)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+        egui::Frame::new().stroke(egui::Stroke::new(1.5, theme::WARNING)).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             if clashing.is_empty() {
                 ui.label(RichText::new("All conflicts are solved. Write a summary and commit to finish the merge.").color(theme::SUCCESS));
             } else {
-                ui.label(RichText::new("You and a teammate changed the same files").strong().color(theme::WARN));
+                ui.label(RichText::new("You and a teammate changed the same files").strong().color(theme::WARNING));
                 ui.label(
                     RichText::new("Pick whose version wins where you both changed the same spot (everything else from both of you is kept), or fix it by hand. Both versions are saved in .git/kiln-rescue.")
-                        .color(theme::BONE2),
+                        .color(theme::TEXT_SECONDARY),
                 );
                 egui::ScrollArea::vertical().id_salt("commit_conflicts").max_height(150.0).show(ui, |ui| {
                     for file in &clashing {
-                        ui.add(egui::Label::new(RichText::new(file).color(theme::BONE)).truncate()).on_hover_text(file);
+                        ui.add(egui::Label::new(RichText::new(file).color(theme::TEXT)).truncate()).on_hover_text(file);
                         // Text with conflict markers can be fixed in Code; art and other binary files only by picking a side.
                         let text = std::fs::read(self.project.join(file)).ok().filter(|b| vcs::is_text(b)).map(|b| String::from_utf8_lossy(&b).into_owned());
                         ui.horizontal(|ui| {
@@ -439,9 +445,9 @@ impl Commit {
             }
             let count = self.files.len();
             ui.label(RichText::new(format!("{count} changed file{}", if count == 1 { "" } else { "s" })).strong().color(if count == 0 {
-                theme::BONE2
+                theme::TEXT_SECONDARY
             } else {
-                theme::WARN
+                theme::WARNING
             }));
             if !self.files.is_empty()
                 && !merging
@@ -462,8 +468,8 @@ impl Commit {
             .show_rows(ui, 24.0, self.files.len(), |ui, range| {
                 for f in &self.files[range] {
                     ui.horizontal(|ui| {
-                        ui.visuals_mut().selection.bg_fill = theme::INK3;
-                        ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::BONE);
+                        ui.visuals_mut().selection.bg_fill = theme::SURFACE_RAISED;
+                        ui.visuals_mut().selection.stroke = egui::Stroke::new(1.0, theme::TEXT);
                         let mut on = !self.skip.contains(&f.path);
                         if ui
                             .add_enabled(!merging, egui::Checkbox::new(&mut on, ""))
@@ -481,16 +487,20 @@ impl Commit {
                             'A' => ('+', "New file", theme::SUCCESS),
                             'D' => ('−', "Deleted", theme::DANGER),
                             '!' => ('!', "Conflict: both sides changed it", theme::DANGER),
-                            'R' => ('→', "Renamed", theme::WARN),
-                            _ => ('•', "Changed", theme::WARN),
+                            'R' => ('→', "Renamed", theme::WARNING),
+                            _ => ('•', "Changed", theme::WARNING),
                         };
                         ui.label(RichText::new(c.to_string()).monospace().strong().color(colour)).on_hover_text(word);
                         let (folder, name) = f.path.rsplit_once('/').map_or(("", f.path.as_str()), |(a, b)| (a, b));
                         let mut text = egui::text::LayoutJob::default();
                         let font = egui::TextStyle::Button.resolve(ui.style());
-                        text.append(name, 0.0, egui::TextFormat::simple(font.clone(), theme::BONE));
+                        text.append(name, 0.0, egui::TextFormat::simple(font.clone(), theme::TEXT));
                         if !folder.is_empty() {
-                            text.append(folder, 8.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
+                            text.append(
+                                folder,
+                                8.0,
+                                egui::TextFormat::simple(egui::FontId::proportional(crate::theme::text::SMALL), theme::TEXT_MUTED),
+                            );
                         }
                         let row = ui
                             .add(egui::Button::selectable(self.picked.as_deref() == Some(f.path.as_str()), text).truncate())
@@ -633,9 +643,9 @@ impl Commit {
             let label = match &mine {
                 Some(m) => {
                     dot(ui, m);
-                    RichText::new(format!("Committing as {}", m.name)).color(theme::BONE)
+                    RichText::new(format!("Committing as {}", m.name)).color(theme::TEXT)
                 }
-                None => RichText::new("Who are you?").color(theme::WARN).strong(),
+                None => RichText::new("Who are you?").color(theme::WARNING).strong(),
             };
             ui.menu_button(label, |ui| {
                 for m in team.members.iter().filter(|m| !m.name.trim().is_empty()) {
@@ -688,14 +698,14 @@ impl Commit {
 
     fn look_at(&mut self, ui: &mut egui::Ui, height: f32) {
         let file = self.picked.as_ref().and_then(|p| self.files.iter().find(|f| &f.path == p)).cloned();
-        egui::Frame::new().fill(theme::INK0).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
+        egui::Frame::new().fill(theme::BACKGROUND).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.set_min_height(height - 18.0);
             let Some(file) = file else {
                 ui.add_space(height * 0.3);
                 ui.vertical_centered(|ui| {
-                    ui.label(RichText::new("No changes").heading().color(theme::BONE));
-                    ui.label(RichText::new("Everything is committed. Edit something and it shows up here.").color(theme::BONE3));
+                    ui.label(RichText::new("No changes").heading().color(theme::TEXT));
+                    ui.label(RichText::new("Everything is committed. Edit something and it shows up here.").color(theme::TEXT_MUTED));
                 });
                 return;
             };
@@ -713,7 +723,7 @@ impl Commit {
                     ui.label(RichText::new(format!("{added} added")).color(theme::SUCCESS));
                     ui.label(RichText::new(format!("{removed} removed")).color(theme::DANGER));
                 }
-                ui.add(egui::Label::new(RichText::new(&file.path).strong().color(theme::BONE)).truncate());
+                ui.add(egui::Label::new(RichText::new(&file.path).strong().color(theme::TEXT)).truncate());
             });
             ui.separator();
             let room = height - 70.0;
@@ -722,7 +732,7 @@ impl Commit {
                     let s = t.size_vec2();
                     let k = (ui.available_width() / s.x).min(room / s.y).min(1.0);
                     ui.add(egui::Image::new(t).fit_to_exact_size(vec2(s.x * k, s.y * k)));
-                    ui.label(RichText::new(format!("{} × {} px", size[0], size[1])).small().color(theme::BONE3));
+                    ui.label(RichText::new(format!("{} × {} px", size[0], size[1])).small().color(theme::TEXT_MUTED));
                 }
                 Some(Preview::Diff(_)) => {
                     egui::ScrollArea::both().id_salt("commit_diff").max_height(room).auto_shrink([false, false]).show_rows(
@@ -739,11 +749,14 @@ impl Commit {
                 }
                 Some(Preview::Text(text)) => {
                     egui::ScrollArea::both().id_salt("commit_text").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
-                        ui.add(egui::Label::new(RichText::new(text).monospace().size(12.0).color(theme::BONE2)).extend());
+                        ui.add(
+                            egui::Label::new(RichText::new(text).monospace().size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY))
+                                .extend(),
+                        );
                     });
                 }
                 Some(Preview::Note(note)) => {
-                    ui.label(RichText::new(note).color(theme::BONE3));
+                    ui.label(RichText::new(note).color(theme::TEXT_MUTED));
                 }
                 None => {}
             }
@@ -776,7 +789,7 @@ impl Commit {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 if ui
-                    .button(RichText::new(button).color(if matches!(danger, Danger::Revert { .. }) { theme::BONE } else { theme::DANGER }))
+                    .button(RichText::new(button).color(if matches!(danger, Danger::Revert { .. }) { theme::TEXT } else { theme::DANGER }))
                     .clicked()
                 {
                     go = true;
