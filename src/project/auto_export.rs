@@ -138,13 +138,13 @@ pub fn write_to_folders(files: Vec<ForgeFile>, tell: bool) {
         use crate::modules::{Level, notify};
         let files = match ForgeFile::expand(files) {
             Ok(f) => f,
-            Err(e) => return notify(Level::Error, format!("Export after save failed: {e:#}")),
+            Err(e) => return notify(Level::Error, format!("The export after saving failed: {e:#}. Your work is saved; save again to retry")),
         };
         let mut done: Vec<PathBuf> = vec![];
         for mut f in files {
             let Some(dir) = f.to.clone() else { continue };
             if !dir.is_dir() {
-                notify(Level::Warn, format!("Export skipped: {} no longer exists. Choose the folder again", dir.display()));
+                notify(Level::Warn, format!("Export skipped: {} no longer exists. Choose the folder again in the module's export settings", dir.display()));
                 continue;
             }
             f.make();
@@ -154,7 +154,7 @@ pub fn write_to_folders(files: Vec<ForgeFile>, tell: bool) {
                         done.push(dir);
                     }
                 }
-                Err(e) => notify(Level::Error, format!("Could not export {} to {}: {e:#}", f.name, dir.display())),
+                Err(e) => notify(Level::Error, format!("Could not export {} to {}: {e:#}. Check the folder can be written to, then save again", f.name, dir.display())),
             }
         }
         if tell {

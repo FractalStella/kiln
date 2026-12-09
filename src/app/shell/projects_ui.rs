@@ -23,6 +23,8 @@ pub(super) struct ProjectUi {
     pub(super) story_ready: Option<String>,
     /// Add-ons to ask about (game, addons folder), see `kit_window`.
     pub(super) kit_ask: Vec<(std::path::PathBuf, &'static str)>,
+    /// Add-ons answered "Not now" in this run.
+    pub(super) kit_later: Vec<(std::path::PathBuf, &'static str)>,
 }
 
 impl Shell {
@@ -456,16 +458,13 @@ impl Shell {
         }
         let Some((game, dir)) = self.projects_ui.kit_ask.first().cloned() else { return };
         let who: Vec<&str> = suite::MODULES.iter().filter(|m| m.kit.contains(&dir)).map(|m| m.title).collect();
+        let name = crate::project::godot::plugin_name(&game, dir);
         let (mut on, mut later) = (false, false);
         let window = egui::Modal::new(egui::Id::unique("kiln_kit_ask")).show(ctx, |ui| {
             theme::window_heat(ui);
-            ui.set_width(440.0f32.min(ui.ctx().content_rect().width() - 60.0));
-            ui.heading("Switch on a plugin?");
-            ui.label(format!(
-                "{} uses the {dir} plugin to play what it puts in your game. The plugin is in the game but switched off. Switch it on? Forge restarts the engine to apply it.",
-                who.join(", ")
-            ));
-            ui.add(egui::Label::new(egui::RichText::new(game.display().to_string()).monospace().color(theme::BONE2)).truncate());
+            ui.set_width(420.0f32.min(ui.ctx().content_rect().width() - 60.0));
+            ui.heading(format!("Switch on the {name} plugin?"));
+            ui.label(format!("{} needs it to play what it puts in your game.", who.join(", ")));
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 on = ui.add(crate::theme::main_button("Switch on")).clicked();
@@ -474,14 +473,18 @@ impl Shell {
         });
         if on {
             if crate::project::godot::enable_plugin(&game, dir) {
-                notify(Level::Success, format!("{dir} switched on. Restart the engine in Forge to apply it"));
+                notify(Level::Success, format!("{name} plugin switched on. Restart the engine in Forge to use it"));
             } else {
-                notify(Level::Error, format!("Could not switch {dir} on: project.godot could not be read or written"));
+                notify(
+                    Level::Error,
+                    format!("Could not switch the {name} plugin on: the game's project file could not be changed. Check it is not read-only, then save again"),
+                );
             }
         }
-        if later || window.should_close() {
-            // Remembered for this game, so saving again does not ask again.
-            self.prefs.kit_not_now.push(format!("{}|{dir}", game.display()));
+        if later {
+            // Only for this run: the next export after restarting Kiln asks again, so
+            // switching it on from Kiln stays possible.
+            self.projects_ui.kit_later.push((game.clone(), dir));
         }
         if on || later || window.should_close() {
             self.projects_ui.kit_ask.remove(0);
@@ -494,9 +497,9 @@ impl Shell {
             match done.result {
                 Ok(report) => {
                     for &dir in &done.kit {
-                        let key = format!("{}|{dir}", done.game.display());
-                        let asked = self.projects_ui.kit_ask.iter().any(|(g, d)| g == &done.game && *d == dir);
-                        if !asked && !self.prefs.kit_not_now.contains(&key) && crate::project::godot::plugin_is_off(&done.game, dir) {
+                        let pair = (done.game.clone(), dir);
+                        let asked = self.projects_ui.kit_ask.contains(&pair) || self.projects_ui.kit_later.contains(&pair);
+                        if !asked && crate::project::godot::plugin_is_off(&done.game, dir) {
                             self.projects_ui.kit_ask.push((done.game.clone(), dir));
                         }
                     }

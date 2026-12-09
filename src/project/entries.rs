@@ -46,7 +46,7 @@ impl Entries {
 }
 
 fn failed(name: &str, why: &str) {
-    crate::modules::notify(crate::modules::Level::Error, format!("Part of this document ({name}) could not be saved: {why}. The rest was saved"));
+    crate::modules::notify(crate::modules::Level::Error, format!("Part of this document could not be saved ({why}); the rest was saved. Save again, or use Save as to keep a copy elsewhere. Part: {name}"));
 }
 
 /// Reads a tab's save entries back. A missing entry is `None`; an entry that is

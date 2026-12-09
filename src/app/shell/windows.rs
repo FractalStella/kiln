@@ -25,7 +25,10 @@ impl Shell {
                     let rows: Vec<(String, &str)> = self.tabs[i]
                         .actions()
                         .iter()
-                        .filter_map(|a| a.keys_text(ctx).or(a.mouse.map(str::to_string)).map(|k| (k, a.label)))
+                        .filter_map(|a| {
+                            let how: Vec<String> = a.keys_text(ctx).into_iter().chain(a.mouse.map(str::to_string)).collect();
+                            (!how.is_empty()).then(|| (how.join(" or "), a.label))
+                        })
                         .collect();
                     if !rows.is_empty() {
                         egui::Grid::new(("help_keys", i)).num_columns(2).spacing([16.0, 2.0]).show(ui, |ui| {
@@ -166,14 +169,14 @@ impl Shell {
                     ui.label(format!("{here} has changes that are not saved. Save them {what}?"));
                 }
                 // Tabs that edit files in place (Code, Forge) name the files.
-                let shown = match act {
-                    Act::CloseTab(id) => suite::module(id),
-                    _ => self.module,
+                let covered: Vec<&'static Module> = match act {
+                    Act::CloseTab(id) => suite::module(id).into_iter().collect(),
+                    Act::Close | Act::Recover(_) | Act::Project(_) => suite::MODULES.iter().collect(),
+                    _ => self.module.into_iter().collect(),
                 };
-                let files: Vec<String> = shown
-                    .map(|m| self.tabs_of(m))
-                    .unwrap_or_default()
+                let files: Vec<String> = covered
                     .into_iter()
+                    .flat_map(|m| self.tabs_of(m))
                     .flat_map(|i| self.tabs[i].unsaved_files())
                     .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
                     .collect();

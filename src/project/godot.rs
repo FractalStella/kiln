@@ -6,6 +6,18 @@ pub fn plugin_cfg(dir: &str) -> String {
     format!("res://addons/{dir}/plugin.cfg")
 }
 
+/// The plugin's name as its `plugin.cfg` gives it, or its folder name made readable
+/// ("kiln_dialogue" becomes "Dialogue").
+pub fn plugin_name(game: &Path, dir: &str) -> String {
+    let cfg = std::fs::read_to_string(game.join("addons").join(dir).join("plugin.cfg")).unwrap_or_default();
+    let named = cfg.lines().find_map(|l| l.trim().strip_prefix("name=")).map(|v| v.trim().trim_matches('"').to_string());
+    named.filter(|n| !n.is_empty()).unwrap_or_else(|| {
+        let words = dir.trim_start_matches("kiln_").replace('_', " ");
+        let mut c = words.chars();
+        c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
+    })
+}
+
 /// True when the plugin is in the game but not switched on in project.godot.
 pub fn plugin_is_off(game: &Path, dir: &str) -> bool {
     game.join("addons").join(dir).join("plugin.cfg").is_file()

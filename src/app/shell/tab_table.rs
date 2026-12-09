@@ -15,7 +15,7 @@ pub(super) const TABS: &[TabDef] = &[
         id: "rig2d",
         title: "Rig 2D",
         needs: Some("rig"),
-        blurb: "2D character rigging and animation (PSD / CLIP layers, bones, meshes, timeline), Moho / Spine style",
+        blurb: "Rig and animate 2D characters from layered pictures: bones, meshes and a timeline",
         make: |g, rs| Box::new(crate::modules::rig::tabs::rig2d::Rig2d::new(g, rs)),
     },
     TabDef {
@@ -32,7 +32,7 @@ pub(super) const TABS: &[TabDef] = &[
         blurb: "Brush level editor: blocks, rooms, face textures, colliders, fog, lights",
         make: |g, rs| crate::modules::level::tabs::level::new(g, rs),
     },
-    TabDef { id: "paint", title: "Paint", needs: Some("paint"), blurb: "Paint textures", make: crate::modules::paint::tabs::paint::new },
+    TabDef { id: "paint", title: "Paint", needs: Some("paint"), blurb: "Paint layered pictures and textures with brushes", make: crate::modules::paint::tabs::paint::new },
     TabDef {
         id: "generate",
         title: "Generate",
@@ -178,7 +178,7 @@ pub(super) const TABS: &[TabDef] = &[
         id: "uidesign",
         title: "UI",
         needs: None,
-        blurb: "Game menus and HUDs, exported as Godot Control scenes",
+        blurb: "Game menus and HUDs, exported as game scenes",
         make: |_, _| crate::modules::uidesign::tabs::uidesign::new(),
     },
     TabDef {
@@ -208,7 +208,7 @@ pub(super) const TABS: &[TabDef] = &[
         id: "wavedit",
         title: "Edit",
         needs: None,
-        blurb: "Edit sounds like in Audacity",
+        blurb: "Cut, trim and clean up recorded sounds",
         make: |_, _| crate::modules::audio::tabs::wavedit::new(),
     },
     #[cfg(feature = "m-engine")]
