@@ -146,7 +146,7 @@ impl Engine {
     pub(super) fn dock_tabs(&mut self, ui: &mut egui::Ui) {
         let errors = self.error_count();
         let active = family_of(self.bottom);
-        let font = FontId::new(12.0, theme::semibold());
+        let font = FontId::new(crate::theme::text::BODY, theme::semibold());
         let mut picked: Option<Family> = None;
         let widths: Vec<f32> = FAMILIES
             .iter()

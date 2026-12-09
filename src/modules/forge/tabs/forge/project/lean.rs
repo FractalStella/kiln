@@ -162,7 +162,7 @@ pub(super) fn ui(ui: &mut egui::Ui, r: &Report) {
     slab(ui, "Lean report", "What goes into the exported game and what stays out", "setup", |ui| {
         let line = |ui: &mut egui::Ui, label: &str, tip: &str, text: String| {
             field(ui, label, tip, |ui| {
-                ui.add(egui::Label::new(RichText::new(text).size(12.0).color(theme::BONE)).wrap());
+                ui.add(egui::Label::new(RichText::new(text).size(crate::theme::text::BODY).color(theme::BONE)).wrap());
             });
         };
         line(ui, "In the game", "The size of your files that are exported", mb(r.kept));

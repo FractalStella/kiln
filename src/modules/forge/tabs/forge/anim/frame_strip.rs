@@ -74,7 +74,7 @@ impl Engine {
                 self.xf.poll_at = None;
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("or make it from separate pictures").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("or make it from separate pictures").size(crate::theme::text::BODY).color(theme::BONE3));
                 if theme::quiet_button(ui, "Pick pictures…", "One picture per frame, in file name order").clicked()
                     && !self.xf.fname.trim().is_empty()
                 {
@@ -96,10 +96,10 @@ impl Engine {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(
                         RichText::new(format!("FRAMES OF {}", name.to_uppercase()))
-                            .font(FontId::new(12.0, theme::semibold()))
+                            .font(FontId::new(crate::theme::text::BODY, theme::semibold()))
                             .color(theme::EMBER_HI),
                     );
-                    ui.label(RichText::new(format!("{total} frames")).color(theme::BONE3).size(12.0));
+                    ui.label(RichText::new(format!("{total} frames")).color(theme::BONE3).size(crate::theme::text::BODY));
                     let mut speed = item["fps"].as_f64().unwrap_or(8.0);
                     if ui.add(egui::DragValue::new(&mut speed).range(1.0..=120.0).suffix(" per second")).changed() {
                         send(acts, "fps", json!(speed));

@@ -17,7 +17,13 @@ pub fn sec(ui: &mut egui::Ui, id: &str, title: &str, default_open: bool) -> bool
         vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)]
     };
     p.add(egui::Shape::convex_polygon(tri, col, Stroke::NONE));
-    p.text(pos2(rect.min.x + 24.0, rect.center().y), Align2::LEFT_CENTER, title, FontId::new(12.0, theme::semibold()), theme::BONE);
+    p.text(
+        pos2(rect.min.x + 24.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::new(crate::theme::text::BODY, theme::semibold()),
+        theme::BONE,
+    );
     if resp.clicked() {
         open = !open;
         ui.data_mut(|d| d.insert_persisted(key, open));
@@ -292,7 +298,11 @@ impl Rig2d {
                             {
                                 self.open_dialog(ui.ctx());
                             }
-                            ui.label(egui::RichText::new("or drop a PSD, CLIP or PNG on this window").size(12.0).color(theme::BONE3));
+                            ui.label(
+                                egui::RichText::new("or drop a PSD, CLIP or PNG on this window")
+                                    .size(crate::theme::text::BODY)
+                                    .color(theme::BONE3),
+                            );
                         });
                     }
                     ui.add_space(12.0);

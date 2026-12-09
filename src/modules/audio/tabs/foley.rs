@@ -566,7 +566,7 @@ impl Foley {
                         s.len - s.trim[0] - s.trim[1],
                         if s.tags.is_empty() { String::new() } else { format!(" · {}", s.tags.join(", ")) }
                     ),
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::BONE3,
                 );
                 if s.rating > 0 {

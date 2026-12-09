@@ -714,7 +714,7 @@ fn even_rows(widths: &mut [f32], wrapped: &[(usize, f32, usize)], room: f32) -> 
     out
 }
 pub fn segmented<T: PartialEq + Copy>(ui: &mut egui::Ui, value: &mut T, items: &[(T, &str, &str)]) -> bool {
-    let font = FontId::new(12.0, semibold());
+    let font = FontId::new(crate::theme::text::BODY, semibold());
     let natural: Vec<f32> =
         items.iter().map(|(_, t, _)| ui.painter().layout_no_wrap(t.to_string(), font.clone(), BONE).size().x + 22.0).collect();
     let avail: f32 = ui.available_width();

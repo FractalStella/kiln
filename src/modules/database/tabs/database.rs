@@ -959,7 +959,7 @@ impl Database {
                                         rect.left_center() + vec2(6.0, 0.0),
                                         egui::Align2::LEFT_CENTER,
                                         if s.cols[c].is_empty() { col_name(c) } else { format!("{}  {}", col_name(c), s.cols[c]) },
-                                        egui::FontId::new(12.0, theme::semibold()),
+                                        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                                         if on { theme::EMBER_HI } else { theme::BONE2 },
                                     );
                                     if resp.clicked() {
@@ -1007,7 +1007,7 @@ impl Database {
                                 nrect.right_center() - vec2(8.0, 0.0),
                                 egui::Align2::RIGHT_CENTER,
                                 r + 1,
-                                egui::FontId::proportional(12.0),
+                                egui::FontId::proportional(crate::theme::text::BODY),
                                 if r >= selection.0.0 && r <= selection.1.0 { theme::EMBER_HI } else { theme::BONE3 },
                             );
                             if nresp.clicked() {

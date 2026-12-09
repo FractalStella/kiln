@@ -747,7 +747,7 @@ impl Animator {
             rect.left_top() + vec2(10.0, 8.0),
             egui::Align2::LEFT_TOP,
             hud,
-            egui::FontId::monospace(12.0),
+            egui::FontId::monospace(crate::theme::text::BODY),
             Color32::from_rgb(255, 200, 120),
         );
         for w in render::take_warnings() {

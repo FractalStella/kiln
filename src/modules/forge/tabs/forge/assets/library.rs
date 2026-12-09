@@ -454,7 +454,7 @@ fn tree_row(ui: &mut egui::Ui, row: &TreeRow, target: &str, acts: &mut Vec<Act>,
         pos2(text_x, rect.center().y),
         Align2::LEFT_CENTER,
         row.label,
-        FontId::proportional(12.0),
+        FontId::proportional(crate::theme::text::BODY),
         color,
         rect.right() - text_x - 6.0,
         true,
@@ -895,13 +895,19 @@ impl Engine {
             if response.hovered() {
                 ui.painter().rect_filled(head, 5.0, theme::INK2);
             }
-            ui.painter().text(head.left_center() + vec2(12.0, 0.0), Align2::CENTER_CENTER, "★", FontId::proportional(12.0), theme::GOLD);
+            ui.painter().text(
+                head.left_center() + vec2(12.0, 0.0),
+                Align2::CENTER_CENTER,
+                "★",
+                FontId::proportional(crate::theme::text::BODY),
+                theme::GOLD,
+            );
             theme::text_fit(
                 ui.painter(),
                 head.left_center() + vec2(26.0, 0.0),
                 Align2::LEFT_CENTER,
                 "Favourites",
-                FontId::proportional(12.0),
+                FontId::proportional(crate::theme::text::BODY),
                 theme::BONE2,
                 head.width() - 32.0,
                 true,
@@ -930,7 +936,7 @@ impl Engine {
                         row.left_center() + vec2(26.0, 0.0),
                         Align2::LEFT_CENTER,
                         name,
-                        FontId::proportional(12.0),
+                        FontId::proportional(crate::theme::text::BODY),
                         theme::BONE2,
                         row.width() - 32.0,
                         true,
@@ -1037,8 +1043,10 @@ impl Engine {
                     ui.label(RichText::new("›").color(theme::BONE3));
                 }
                 let response: egui::Response = ui.add(
-                    egui::Button::new(RichText::new(name).color(if index == last { theme::BONE } else { theme::BONE2 }).size(12.0))
-                        .frame(false),
+                    egui::Button::new(
+                        RichText::new(name).color(if index == last { theme::BONE } else { theme::BONE2 }).size(crate::theme::text::BODY),
+                    )
+                    .frame(false),
                 );
                 if response.hovered() && response.dnd_hover_payload::<String>().is_some_and(|payload| payload.starts_with("res://")) {
                     ui.painter().rect_stroke(response.rect, 4.0, Stroke::new(1.2, theme::EMBER), StrokeKind::Inside);
@@ -1272,7 +1280,7 @@ impl Engine {
                                     rect.center_bottom() + vec2(0.0, -21.0),
                                     Align2::CENTER_CENTER,
                                     &entry.title,
-                                    FontId::proportional(12.0),
+                                    FontId::proportional(crate::theme::text::BODY),
                                     theme::BONE,
                                     room,
                                     true,
@@ -1351,7 +1359,7 @@ impl Engine {
                                         ),
                                     Align2::LEFT_CENTER,
                                     &entry.title,
-                                    FontId::proportional(12.0),
+                                    FontId::proportional(crate::theme::text::BODY),
                                     theme::BONE,
                                     rect.width() - 50.0 - sub_width - dot_room - 22.0,
                                     true,

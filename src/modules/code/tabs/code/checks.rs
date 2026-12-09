@@ -248,7 +248,8 @@ impl Code {
                 };
                 let place = t.spot.as_ref().map(|(p, l)| format!("  {}:{}", tree::relative(&root, p), l + 1)).unwrap_or_default();
                 let r = ui.add(
-                    egui::Label::new(RichText::new(format!("{mark}  {}{place}", t.name)).size(12.0).color(ink)).sense(egui::Sense::click()),
+                    egui::Label::new(RichText::new(format!("{mark}  {}{place}", t.name)).size(crate::theme::text::BODY).color(ink))
+                        .sense(egui::Sense::click()),
                 );
                 let r = if t.message.is_empty() { r } else { r.on_hover_text(&t.message) };
                 if r.clicked() {

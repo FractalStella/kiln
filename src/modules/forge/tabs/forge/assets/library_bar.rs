@@ -191,9 +191,10 @@ impl Engine {
     }
 
     fn library_new(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, here: &Path) {
-        let button = egui::Button::new(RichText::new("+ New").font(FontId::new(12.0, theme::semibold())).color(theme::BONE))
-            .fill(theme::INK3)
-            .min_size(vec2(0.0, 26.0));
+        let button =
+            egui::Button::new(RichText::new("+ New").font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE))
+                .fill(theme::INK3)
+                .min_size(vec2(0.0, 26.0));
         egui::containers::menu::MenuButton::from_button(button).ui(ui, |ui| {
             super::library::new_scene_menu(ui, here, acts);
             ui.separator();
@@ -347,11 +348,14 @@ impl Engine {
                 Some((w, h)) => format!("{w} × {h} · {weight}"),
                 None => format!("{class_name} · {weight}"),
             };
-            ui.label(RichText::new(facts).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(facts).size(crate::theme::text::BODY).color(theme::BONE2));
             ui.add_space(2.0);
             let wide = |ui: &mut egui::Ui, text: &str, tip: &str, primary: bool| -> bool {
-                let rich =
-                    RichText::new(text).font(FontId::new(12.0, theme::semibold())).color(if primary { theme::INK0 } else { theme::BONE });
+                let rich = RichText::new(text).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(if primary {
+                    theme::INK0
+                } else {
+                    theme::BONE
+                });
                 ui.add_sized(
                     vec2(ui.available_width(), 27.0),
                     egui::Button::new(rich).fill(if primary { theme::EMBER } else { theme::INK2 }).truncate(),
@@ -412,7 +416,7 @@ impl Engine {
                 n => format!("Used in {}, {} and {} more", uses[0], uses[1], n - 2),
             };
             if ui
-                .add(egui::Label::new(RichText::new(used).size(12.0).color(theme::BONE3)).wrap().sense(Sense::click()))
+                .add(egui::Label::new(RichText::new(used).size(crate::theme::text::BODY).color(theme::BONE3)).wrap().sense(Sense::click()))
                 .on_hover_text("Click to see every place")
                 .clicked()
             {

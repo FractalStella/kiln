@@ -436,7 +436,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
         T::Stats => stats_field(ui, obj, fd, id, false),
         T::Vars => stats_field(ui, obj, fd, id, true),
         T::Cmds => {
-            ui.label(RichText::new(fd.label).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::BONE2));
             let mut list: Vec<Value> = obj[fd.key].as_array().cloned().unwrap_or_default();
             let before = list.clone();
             super::hub::cmd_list(ui, &mut list, files, 0);
@@ -457,7 +457,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
             });
         }
         T::ObjMap(hint, fields) => {
-            ui.label(RichText::new(fd.label).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::BONE2));
             let mut map: serde_json::Map<String, Value> = obj[fd.key].as_object().cloned().unwrap_or_default();
             let before = map.clone();
             let mut remove: Option<String> = None;
@@ -489,7 +489,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
             }
         }
         T::ListMap(fields) => {
-            ui.label(RichText::new(fd.label).size(12.0).color(theme::BONE2));
+            ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::BONE2));
             let mut map: serde_json::Map<String, Value> = obj[fd.key].as_object().cloned().unwrap_or_default();
             let before = map.clone();
             let mut remove: Option<String> = None;
@@ -525,7 +525,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
 }
 
 fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: bool) {
-    ui.label(RichText::new(fd.label).size(12.0).color(theme::BONE2));
+    ui.label(RichText::new(fd.label).size(crate::theme::text::BODY).color(theme::BONE2));
     let mut map: serde_json::Map<String, Value> = obj[fd.key].as_object().cloned().unwrap_or_default();
     let before = map.clone();
     let mut remove: Option<String> = None;

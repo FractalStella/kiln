@@ -412,7 +412,7 @@ impl Music {
                     r.right_top() + vec2(-8.0, 6.0),
                     egui::Align2::RIGHT_TOP,
                     format!("{:.2} s", self.sx.wave.len() as f32 / RATE as f32),
-                    egui::FontId::monospace(12.0),
+                    egui::FontId::monospace(crate::theme::text::BODY),
                     theme::BONE3,
                 );
                 if resp.on_hover_text("Click to play").clicked() {

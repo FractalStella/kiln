@@ -112,7 +112,7 @@ impl Engine {
                 "Drag a picture, a model or a scene from the Library into the view to place it.",
                 "Ctrl+Space opens the Library, Ctrl+K searches every command, Shift+Space gives the view the whole window.",
             ] {
-                ui.label(RichText::new(tip).size(12.0).color(theme::BONE2));
+                ui.label(RichText::new(tip).size(crate::theme::text::BODY).color(theme::BONE2));
             }
         });
     }

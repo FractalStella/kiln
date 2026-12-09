@@ -117,8 +117,8 @@ pub fn paint(ui: &egui::Ui, rect: Rect, title: &str, detail: &str) {
         painter.text(
             title_at + vec2(0.0, 46.0),
             egui::Align2::CENTER_CENTER,
-            theme::elide(&painter, detail, &FontId::proportional(12.0), room, false),
-            FontId::proportional(12.0),
+            theme::elide(&painter, detail, &FontId::proportional(crate::theme::text::BODY), room, false),
+            FontId::proportional(crate::theme::text::BODY),
             theme::BONE3,
         );
     }

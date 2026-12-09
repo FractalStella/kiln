@@ -420,12 +420,16 @@ pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
 }
 pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
     let Some(l) = linked else { return };
-    ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(12.0).color(if live { theme::MOSS } else { theme::BONE3 }))
-        .on_hover_text(if live {
-            "Changes update this project texture when you let go of a slider"
-        } else {
-            "Linked to this project texture. Export > Update sends changes"
-        });
+    ui.label(egui::RichText::new(format!("●  In project as \"{l}\"")).size(crate::theme::text::BODY).color(if live {
+        theme::MOSS
+    } else {
+        theme::BONE3
+    }))
+    .on_hover_text(if live {
+        "Changes update this project texture when you let go of a slider"
+    } else {
+        "Linked to this project texture. Export > Update sends changes"
+    });
 }
 pub(super) fn inspector_title(ui: &mut egui::Ui, t: &str) {
     ui.add_space(2.0);
@@ -448,7 +452,7 @@ pub(super) fn view_bar(ui: &mut egui::Ui, left: impl FnOnce(&mut egui::Ui), info
             left(ui);
         },
         |ui| {
-            ui.label(egui::RichText::new(info).size(12.0).color(theme::BONE3));
+            ui.label(egui::RichText::new(info).size(crate::theme::text::BODY).color(theme::BONE3));
         },
     );
     ui.add_space(4.0);

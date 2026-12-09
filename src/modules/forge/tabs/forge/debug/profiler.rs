@@ -270,7 +270,13 @@ fn chart(ui: &mut egui::Ui, title: &str, about: &str, unit: &str, values: &[f32]
         painter.add(egui::Shape::line(points, Stroke::new(1.6, color)));
     }
     let latest: f32 = values.last().copied().unwrap_or(0.0);
-    painter.text(rect.left_top() + vec2(10.0, 7.0), Align2::LEFT_TOP, title, FontId::new(12.0, theme::medium()), theme::BONE);
+    painter.text(
+        rect.left_top() + vec2(10.0, 7.0),
+        Align2::LEFT_TOP,
+        title,
+        FontId::new(crate::theme::text::BODY, theme::medium()),
+        theme::BONE,
+    );
     painter.text(
         rect.right_top() + vec2(-10.0, 7.0),
         Align2::RIGHT_TOP,
@@ -400,7 +406,7 @@ impl Engine {
                                 "{} nodes, {} meshes, {} lights ({} with shadows), {} particles, {} pictures, {} sub-scenes",
                                 cost.nodes, cost.meshes, cost.lights, cost.shadow_lights, cost.particles, cost.textures, cost.sub_scenes
                             ))
-                            .size(12.0)
+                            .size(crate::theme::text::BODY)
                             .color(theme::BONE2),
                         );
                         for n in &cost.notes {
@@ -426,9 +432,13 @@ impl Engine {
             };
             tip(chip(ui, word, tone), word, why);
             if self.playing {
-                ui.label(RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(12.0));
+                ui.label(
+                    RichText::new(format!("{} samples", self.xf.x.prof.samples.len())).color(theme::BONE3).size(crate::theme::text::BODY),
+                );
             } else {
-                ui.label(RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3).size(12.0));
+                ui.label(
+                    RichText::new("Play the game to record. Charts fill while it runs.").color(theme::BONE3).size(crate::theme::text::BODY),
+                );
             }
             if tip(
                 theme::quiet_button(ui, if paused { "Resume" } else { "Pause recording" }, ""),
@@ -525,7 +535,7 @@ impl Engine {
         let notes = |ui: &mut egui::Ui| {
             ui.label(
                 RichText::new(format!("{total:.0} pipelines compiled in this run, {late} after the first {LOADING_SECONDS:.0} s"))
-                    .size(12.0)
+                    .size(crate::theme::text::BODY)
                     .color(if late > 0 { crate::theme::WARN } else { theme::BONE2 }),
             );
             if late == 0 {
@@ -645,7 +655,7 @@ impl Engine {
                     format!("Watching on {}", self.remote_sel)
                 })
                 .color(theme::BONE3)
-                .size(12.0),
+                .size(crate::theme::text::BODY),
             )
             .wrap(),
         );

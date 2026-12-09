@@ -204,7 +204,9 @@ impl Engine {
             let sets: Vec<Value> = info["terrain_sets"].as_array().cloned().unwrap_or_default();
             ui.horizontal_wrapped(|ui| {
                 if sets.is_empty() {
-                    ui.label(RichText::new("Add a terrain set on the Tile set page first.").size(12.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new("Add a terrain set on the Tile set page first.").size(crate::theme::text::BODY).color(theme::BONE3),
+                    );
                 }
                 for (set_at, set) in sets.iter().enumerate() {
                     for (terrain_at, terrain) in set["terrains"].as_array().into_iter().flatten().enumerate() {
@@ -221,7 +223,9 @@ impl Engine {
             let count: i64 = info["patterns"].as_i64().unwrap_or(0);
             ui.horizontal_wrapped(|ui| {
                 if count == 0 {
-                    ui.label(RichText::new("Use Copy on a box of tiles to make a pattern.").size(12.0).color(theme::BONE3));
+                    ui.label(
+                        RichText::new("Use Copy on a box of tiles to make a pattern.").size(crate::theme::text::BODY).color(theme::BONE3),
+                    );
                 }
                 for index in 0..count {
                     if ui.selectable_label(self.xf.x.tiles.pattern == index, format!("Pattern {}", index + 1)).clicked() {
@@ -368,7 +372,7 @@ impl Engine {
             .chosen
             .filter(|at| !data.is_null() && data["coords"][0].as_i64() == Some(at.0) && data["coords"][1].as_i64() == Some(at.1))
         else {
-            ui.label(RichText::new("Click a tile on the sheet to set it up.").size(12.0).color(theme::BONE3));
+            ui.label(RichText::new("Click a tile on the sheet to set it up.").size(crate::theme::text::BODY).color(theme::BONE3));
             return;
         };
         let tile: (f32, f32) = (info["tile"][0].as_f64().unwrap_or(16.0) as f32, info["tile"][1].as_f64().unwrap_or(16.0) as f32);

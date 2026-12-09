@@ -180,7 +180,7 @@ impl Rig2d {
             ]) {
                 ui.horizontal_top(|ui| {
                     crate::forge_ui::value(ui, k, true);
-                    ui.add(egui::Label::new(RichText::new(t).size(12.0).color(theme::BONE2)).wrap());
+                    ui.add(egui::Label::new(RichText::new(t).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
                 });
             }
         }

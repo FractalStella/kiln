@@ -617,7 +617,7 @@ impl Tab for ShadersTab {
                         ui.add_space(8.0);
                         ui.label(RichText::new(n).size(crate::theme::text::BODY).family(theme::semibold()).color(theme::BONE));
                         if *custom {
-                            ui.label(RichText::new("custom code").size(12.0).color(theme::EMBER_HI));
+                            ui.label(RichText::new("custom code").size(crate::theme::text::BODY).color(theme::EMBER_HI));
                         }
                     }
                 }

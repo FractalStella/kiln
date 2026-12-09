@@ -377,8 +377,8 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             theme::section(ui, "Test the odds"); crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Runs this banner's rules many times in Kiln. The game rolls its own random numbers, so this is the long-run odds.");
             theme::row(ui, |ui| { ui.add(egui::DragValue::new(&mut st.sim_n).range(1_000..=5_000_000).speed(1000.0).prefix("pulls: ")); if theme::primary_button(ui, "", "Simulate", "Run the pity rules this many times").clicked() { st.sim = Some(simulate(&st.gacha["banners"][sel], st.sim_n, 7)); } if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete banner").color(crate::theme::DANGER)).clicked() { del = true; } });
             if let Some(s) = &st.sim { let n = s.pulls.max(1) as f64;
-                ui.label(RichText::new(format!("Top rarity: {:.3}% ({} pulls on average, worst streak {}).  Mid: {:.2}%.  Featured wins: {:.1}% of top pulls ({} lost 50/50s).", s.top as f64 / n * 100.0, s.avg_gap.round(), s.max_gap, s.mid as f64 / n * 100.0, if s.top > 0 { s.featured as f64 / s.top as f64 * 100.0 } else { 0.0 }, s.lost_5050)).size(12.0).color(theme::BONE));
-                ui.label(RichText::new(s.counts.iter().map(|(k, c)| format!("{k}-star {:.2}%", *c as f64 / n * 100.0)).collect::<Vec<_>>().join("   ")).size(12.0).color(theme::BONE3)); }
+                ui.label(RichText::new(format!("Top rarity: {:.3}% ({} pulls on average, worst streak {}).  Mid: {:.2}%.  Featured wins: {:.1}% of top pulls ({} lost 50/50s).", s.top as f64 / n * 100.0, s.avg_gap.round(), s.max_gap, s.mid as f64 / n * 100.0, if s.top > 0 { s.featured as f64 / s.top as f64 * 100.0 } else { 0.0 }, s.lost_5050)).size(crate::theme::text::BODY).color(theme::BONE));
+                ui.label(RichText::new(s.counts.iter().map(|(k, c)| format!("{k}-star {:.2}%", *c as f64 / n * 100.0)).collect::<Vec<_>>().join("   ")).size(crate::theme::text::BODY).color(theme::BONE3)); }
             if del { if let Some(a) = st.gacha["banners"].as_array_mut() { a.remove(sel); } st.gsel = 0; st.sim = None; ch = true; }
             if ch { save = true; } });
         } else {
@@ -547,7 +547,7 @@ fn export_for_steam(project: &Path, goals: &[Value]) -> anyhow::Result<PathBuf> 
 
 pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
     theme::row(ui, |ui| {
-        ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(12.0));
+        ui.label(RichText::new(format!("{} lines", st.source.len())).color(theme::BONE2).size(crate::theme::text::BODY));
         ui.separator();
         let cur = st.lang.clone();
         let mut pick: Option<String> = None;
@@ -718,13 +718,13 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         );
     }
     if !st.msg.is_empty() {
-        ui.label(RichText::new(&st.msg).size(12.0).color(theme::BONE3));
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::BONE3));
     }
     if st.cover.len() > 1 {
         ui.horizontal_wrapped(|ui| {
             for (l, n) in &st.cover {
                 let pct = (*n as f32 / total as f32 * 100.0).round();
-                ui.label(RichText::new(format!("{l} {pct}%")).size(12.0).color(if *n == st.source.len() {
+                ui.label(RichText::new(format!("{l} {pct}%")).size(crate::theme::text::BODY).color(if *n == st.source.len() {
                     theme::BONE
                 } else {
                     theme::BONE3
@@ -745,7 +745,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
             theme::row(ui, |ui| {
                 ui.add_sized(
                     [300.0, theme::ROW_H],
-                    egui::Label::new(RichText::new(&st.source[&k]).size(12.0).color(theme::BONE2)).truncate(),
+                    egui::Label::new(RichText::new(&st.source[&k]).size(crate::theme::text::BODY).color(theme::BONE2)).truncate(),
                 );
                 let mut t = st.table.get(&k).cloned().unwrap_or_default();
                 let edit = ui.add(egui::TextEdit::singleline(&mut t).desired_width(320.0));

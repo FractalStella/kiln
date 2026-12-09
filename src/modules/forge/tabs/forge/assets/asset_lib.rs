@@ -227,7 +227,11 @@ impl Engine {
         let mut do_install: bool = false;
         egui::Window::new("Asset library").open(&mut open).default_size(vec2(780.0, 540.0)).show(ctx, |ui| {
             theme::dialog_look(ui);
-            ui.label(RichText::new("Community add-ons. Check the licence and code before you trust one.").size(12.0).color(theme::BONE3));
+            ui.label(
+                RichText::new("Community add-ons. Check the licence and code before you trust one.")
+                    .size(crate::theme::text::BODY)
+                    .color(theme::BONE3),
+            );
             ui.horizontal_wrapped(|ui| {
                 let field =
                     ui.add(egui::TextEdit::singleline(&mut self.xf.x.assets.query).hint_text("Search add-ons").desired_width(240.0));
@@ -270,7 +274,9 @@ impl Engine {
             if let Some(plan) = self.xf.x.assets.plan.as_mut() {
                 ui.label(RichText::new(format!("Install “{}” into this project", plan.title)).strong());
                 ui.label(
-                    RichText::new("Ticked files are written. Files that already exist start unticked.").size(12.0).color(theme::BONE3),
+                    RichText::new("Ticked files are written. Files that already exist start unticked.")
+                        .size(crate::theme::text::BODY)
+                        .color(theme::BONE3),
                 );
                 egui::ScrollArea::vertical().max_height((ui.available_height() - 40.0).max(120.0)).auto_shrink([false, false]).show(
                     ui,
@@ -324,7 +330,7 @@ impl Engine {
                             "by {} · licence {} · version {}",
                             found.item.author, found.item.license, found.item.version
                         ))
-                        .size(12.0)
+                        .size(crate::theme::text::BODY)
                         .color(theme::BONE2),
                     );
                     ui.horizontal(|ui| {
@@ -340,7 +346,7 @@ impl Engine {
                         }
                     });
                     ui.add_space(6.0);
-                    ui.add(egui::Label::new(RichText::new(&found.description).size(12.0).color(theme::BONE2)).wrap());
+                    ui.add(egui::Label::new(RichText::new(&found.description).size(crate::theme::text::BODY).color(theme::BONE2)).wrap());
                 });
             });
         });

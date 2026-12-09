@@ -530,7 +530,7 @@ impl Code {
                     settings = true;
                 }
                 if let Some(status) = &cs_status {
-                    ui.label(RichText::new(status).size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new(status).size(crate::theme::text::BODY).color(theme::BONE3));
                 }
             },
             |ui| {
@@ -830,7 +830,7 @@ impl Code {
                             rect.left_center() + vec2(2.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             line,
-                            egui::FontId::monospace(12.0),
+                            egui::FontId::monospace(crate::theme::text::BODY),
                             ink,
                         );
                         if spot.is_some() {
@@ -842,7 +842,7 @@ impl Code {
                     }
                     ui.add_space(total.saturating_sub(last) as f32 * row_h);
                     if !waiting_text.is_empty() {
-                        ui.label(RichText::new(waiting_text.as_str()).monospace().size(12.0).color(theme::MOSS));
+                        ui.label(RichText::new(waiting_text.as_str()).monospace().size(crate::theme::text::BODY).color(theme::MOSS));
                     }
                 }
                 Bottom::Problems | Bottom::Found => {
@@ -858,7 +858,11 @@ impl Code {
                         };
                         let label = format!("{}:{}  {}", tree::relative(&root, &r.file), r.line + 1, r.text);
                         if ui
-                            .add(egui::Label::new(RichText::new(label).size(12.0).color(ink)).sense(egui::Sense::click()).truncate())
+                            .add(
+                                egui::Label::new(RichText::new(label).size(crate::theme::text::BODY).color(ink))
+                                    .sense(egui::Sense::click())
+                                    .truncate(),
+                            )
                             .clicked()
                         {
                             jump = Some((r.file.clone(), r.line, r.col));

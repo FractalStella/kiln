@@ -148,7 +148,7 @@ impl Cut {
                             pos2(rect.left() + 6.0, r.center().y),
                             egui::Align2::LEFT_CENTER,
                             n,
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE3,
                         );
                     }
@@ -196,7 +196,7 @@ impl Cut {
                             r.left_center() + vec2(6.0 + c.trans.as_ref().map_or(0.0, |tr| (tr.dur * pps).max(6.0)), -4.0),
                             egui::Align2::LEFT_CENTER,
                             label,
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE,
                         );
                         for kf in &c.keys {
@@ -306,7 +306,7 @@ impl Cut {
                             r.left_center() + vec2(6.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             fx_def(&a.fx.kind).map_or("Effect", |d| d.name),
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE,
                         );
                         if resp.clicked() {
@@ -366,7 +366,7 @@ impl Cut {
                             r.left_center() + vec2(6.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             &t.text,
-                            egui::FontId::proportional(12.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             theme::BONE,
                         );
                         if resp.clicked() {
@@ -603,7 +603,7 @@ impl Cut {
                                 pos2(thr.right() + 8.0, r.top() + 14.0),
                                 egui::Align2::LEFT_CENTER,
                                 name(m),
-                                egui::FontId::new(12.0, theme::semibold()),
+                                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                                 theme::BONE,
                             );
                             c.text(
@@ -1333,7 +1333,13 @@ impl Cut {
                         vec2(f[2] * r.width(), f[3] * r.height()),
                     );
                     p.rect_stroke(rr, 0.0, Stroke::new(2.0, col), egui::StrokeKind::Inside);
-                    p.text(rr.left_top() + vec2(4.0, 4.0), egui::Align2::LEFT_TOP, t, egui::FontId::proportional(12.0), col);
+                    p.text(
+                        rr.left_top() + vec2(4.0, 4.0),
+                        egui::Align2::LEFT_TOP,
+                        t,
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        col,
+                    );
                 };
                 if let Some(s) = self.kb_start {
                     show(s, theme::MOSS, "Start");

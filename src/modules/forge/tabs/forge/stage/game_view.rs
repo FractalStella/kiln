@@ -432,7 +432,7 @@ impl Engine {
                     self.remote_sel.clone()
                 }
             ),
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::EMBER_HI,
         );
         if response.clicked() && self.game_host.is_none() {

@@ -967,7 +967,7 @@ impl DialogueTab {
                     });
                     ui.horizontal(|ui| {
                         egui::ComboBox::from_id_salt(("vty", i)).width(70.0).selected_text(&v.ty).show_ui(ui, |ui| { for t in ["int", "float", "bool", "string"] { if ui.selectable_value(&mut v.ty, t.to_string(), t).changed() { ch = true; } } });
-                        ui.label(RichText::new("start").size(12.0).color(DIM));
+                        ui.label(RichText::new("start").size(crate::theme::text::BODY).color(DIM));
                         ch |= ui.add(egui::TextEdit::singleline(&mut v.default).desired_width((ui.available_width() - 6.0).max(36.0)).hint_text("default")).changed();
                     });
                 }); }
@@ -1253,7 +1253,7 @@ impl DialogueTab {
         let c = ty.color();
         ui.horizontal_wrapped(|ui| {
             crate::forge_ui::chip_color(ui, ty.label(), Color32::from_rgb(c[0], c[1], c[2]));
-            ui.label(RichText::new(ty.desc()).size(12.0).color(DIM));
+            ui.label(RichText::new(ty.desc()).size(crate::theme::text::BODY).color(DIM));
         });
         match ty {
             Ty::Line => {

@@ -105,7 +105,7 @@ impl Engine {
                 button.center(),
                 egui::Align2::CENTER_CENTER,
                 *name,
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 if active { theme::BONE } else { theme::BONE2 },
             );
             let tip: &str = if *want_flat { "The flat layer: UI and 2D nodes of this scene" } else { "The 3D world" };
@@ -322,10 +322,10 @@ impl Engine {
             let skip = steps.len().saturating_sub(5);
             for (i, (name, path)) in steps.iter().enumerate().skip(skip) {
                 if i > skip {
-                    ui.label(RichText::new("›").size(12.0).color(theme::BONE3));
+                    ui.label(RichText::new("›").size(crate::theme::text::BODY).color(theme::BONE3));
                 }
                 let last = i + 1 == steps.len();
-                let text = RichText::new(name).size(12.0).color(if last { theme::EMBER_HI } else { theme::BONE2 });
+                let text = RichText::new(name).size(crate::theme::text::BODY).color(if last { theme::EMBER_HI } else { theme::BONE2 });
                 if ui.add(egui::Button::new(text).fill(theme::INK1.gamma_multiply(0.9))).on_hover_text("Select").clicked() {
                     go = Some(path.clone());
                 }
@@ -771,7 +771,7 @@ impl Engine {
                 })
                 .collect();
             icon_popup(ui, x, y, "anchor", blue, "Layout: where this node sticks to its parent and how it grows", |ui| {
-                ui.label(RichText::new("Stick to the parent").size(12.0).color(theme::BONE3));
+                ui.label(RichText::new("Stick to the parent").size(crate::theme::text::BODY).color(theme::BONE3));
                 let grid: [[(i64, &str); 3]; 3] = [
                     [(0, "Top left"), (5, "Top centre"), (1, "Top right")],
                     [(4, "Middle left"), (8, "Centre"), (6, "Middle right")],
@@ -814,7 +814,10 @@ impl Engine {
                 ui.separator();
                 for (axis, (prop, current)) in [("Across", flags[0]), ("Down", flags[1])] {
                     ui.horizontal(|ui| {
-                        ui.add_sized([46.0, 24.0], egui::Label::new(RichText::new(axis).size(12.0).color(theme::BONE3)));
+                        ui.add_sized(
+                            [46.0, 24.0],
+                            egui::Label::new(RichText::new(axis).size(crate::theme::text::BODY).color(theme::BONE3)),
+                        );
                         for (bit, label, tip, col) in [
                             (1, "Fill", "Stretch to the room it is given", Color32::from_rgb(110, 205, 130)),
                             (2, "Expand", "Take the spare room inside a container", blue),

@@ -1015,7 +1015,7 @@ impl Tiles {
             pos2(block.left(), block.top() - 8.0),
             egui::Align2::LEFT_BOTTOM,
             format!("Tile {}  ·  column {}, row {}", self.edit + 1, c + 1, r + 1),
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE2,
         );
         p.text(
@@ -1026,7 +1026,7 @@ impl Tiles {
             } else {
                 "The ring shows its neighbours in the sheet: you can draw on them too"
             },
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE3,
         );
         let to_v = move |q: Pos2| (((q.x - o.x) / k).floor() as i32, ((q.y - o.y) / k).floor() as i32);
@@ -2001,7 +2001,7 @@ impl Tab for Tiles {
             }
             p.rect_stroke(map_r, 0.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Outside);
             let note = |p: &egui::Painter, t: String| {
-                let g = p.layout_no_wrap(t, egui::FontId::proportional(12.0), theme::BONE2);
+                let g = p.layout_no_wrap(t, egui::FontId::proportional(crate::theme::text::BODY), theme::BONE2);
                 let r = Rect::from_min_size(rect.left_bottom() + vec2(8.0, -8.0 - g.size().y - 6.0), g.size() + vec2(12.0, 6.0));
                 p.rect_filled(r, 4.0, Color32::from_black_alpha(170));
                 p.galley(r.min + vec2(6.0, 3.0), g, theme::BONE2);

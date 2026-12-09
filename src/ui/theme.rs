@@ -218,8 +218,8 @@ pub fn apply(ctx: &egui::Context) {
         (TextStyle::Heading, FontId::new(text::BODY, semibold())),
         (TextStyle::Body, FontId::new(text::BODY, FontFamily::Proportional)),
         (TextStyle::Button, FontId::new(text::BODY, FontFamily::Name("medium".into()))),
-        (TextStyle::Small, FontId::new(12.0, FontFamily::Proportional)),
-        (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
+        (TextStyle::Small, FontId::new(text::SMALL, FontFamily::Proportional)),
+        (TextStyle::Monospace, FontId::new(text::BODY, FontFamily::Monospace)),
     ]
     .into();
     spacing_rules(&mut style);
@@ -369,7 +369,7 @@ pub fn terminal(ui: &mut egui::Ui, id: &str, lines: &[String], height: f32) {
                 } else {
                     BONE2
                 };
-                ui.add(egui::Label::new(egui::RichText::new(line).monospace().size(12.0).color(colour)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(line).monospace().size(text::BODY).color(colour)).wrap());
             }
         });
     });

@@ -610,7 +610,7 @@ impl Vector {
                     to(*now) + vec2(10.0, 10.0),
                     egui::Align2::LEFT_TOP,
                     format!("{:.0} × {:.0}", (now.x - from.x).abs(), (now.y - from.y).abs()),
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::EMBER,
                 );
             }
@@ -723,7 +723,7 @@ impl Vector {
             view.left_bottom() + vec2(10.0, -12.0),
             egui::Align2::LEFT_CENTER,
             hint,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::BONE3,
             view.width() - 20.0,
             false,

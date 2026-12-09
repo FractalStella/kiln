@@ -630,7 +630,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
             st.load(proj);
         }
         if st.restart_needed {
-            ui.label(RichText::new("Saved. Restart the engine to apply").size(12.0).color(crate::theme::MOSS));
+            ui.label(RichText::new("Saved. Restart the engine to apply").size(crate::theme::text::BODY).color(crate::theme::MOSS));
             if theme::primary_button(ui, "", "Restart the engine", "Reload every script and setting").clicked() {
                 st.restart = true;
                 st.restart_needed = false;
@@ -644,12 +644,12 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
             } else {
                 "Start the engine to see every setting. Showing the common ones."
             })
-            .size(12.0)
+            .size(crate::theme::text::BODY)
             .color(theme::BONE3),
         );
     }
     if !st.msg.is_empty() {
-        ui.label(RichText::new(&st.msg).size(12.0).color(theme::EMBER_HI));
+        ui.label(RichText::new(&st.msg).size(crate::theme::text::BODY).color(theme::EMBER_HI));
     }
     let q = st.search.trim().to_lowercase();
     let adv = st.adv;

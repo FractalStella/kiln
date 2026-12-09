@@ -915,11 +915,11 @@ impl Tab for Playtest {
                                         },
                                         if r.sent { " · on Board" } else { "" }
                                     ) + &r.tags.iter().map(|t| format!(" #{t}")).collect::<String>()),
-                                    &egui::FontId::proportional(12.0),
+                                    &egui::FontId::proportional(crate::theme::text::BODY),
                                     rect.width() - 24.0,
                                     false,
                                 ),
-                                egui::FontId::proportional(12.0),
+                                egui::FontId::proportional(crate::theme::text::BODY),
                                 theme::BONE3,
                             );
                             if resp.clicked() {

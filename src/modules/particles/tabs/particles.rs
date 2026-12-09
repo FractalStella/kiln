@@ -884,7 +884,7 @@ impl Tab for Particles {
                         self.fx.emitters.len(),
                         if self.fx.emitters.len() == 1 { "" } else { "s" }
                     ))
-                    .size(12.0)
+                    .size(crate::theme::text::BODY)
                     .color(theme::BONE3),
                 );
             },
@@ -987,7 +987,7 @@ impl Tab for Particles {
                                 LOOKS[(e.look as usize).min(5)],
                                 8.0,
                                 egui::TextFormat::simple(
-                                    egui::FontId::proportional(12.0),
+                                    egui::FontId::proportional(crate::theme::text::BODY),
                                     if i == self.cur { theme::BONE2 } else { theme::BONE3 },
                                 ),
                             );
@@ -1102,7 +1102,7 @@ impl Tab for Particles {
                                     pos2(rect.min.x + 2.0, img.max.y + 10.0),
                                     egui::Align2::LEFT_CENTER,
                                     *name,
-                                    egui::FontId::proportional(12.0),
+                                    egui::FontId::proportional(crate::theme::text::BODY),
                                     if r.hovered() { theme::BONE } else { theme::BONE2 },
                                 );
                                 if r.clicked() {

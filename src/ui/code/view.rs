@@ -120,7 +120,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                 pos2(gx + 50.0, y + row.height() * 0.5),
                 egui::Align2::RIGHT_CENTER,
                 (line + 1).to_string(),
-                FontId::monospace(12.0),
+                FontId::monospace(crate::theme::text::BODY),
                 if line as usize == g.cur_line { theme::BONE } else { theme::BONE3 },
             );
         }
@@ -216,7 +216,7 @@ pub fn paint_diags(
             lens.insert(d.line, d);
         }
     }
-    let lens_font = egui::FontId::proportional(12.0);
+    let lens_font = egui::FontId::proportional(crate::theme::text::BODY);
     for (line, d) in lens {
         let end = char_idx(text, line as usize, usize::MAX);
         let at = galley.pos_from_cursor(CCursor::new(end));

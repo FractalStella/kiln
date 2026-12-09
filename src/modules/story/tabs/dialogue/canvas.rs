@@ -917,7 +917,7 @@ impl DialogueTab {
             painter.rect_stroke(r.expand(6.0), 8.0, Stroke::new(3.5, EMBER), egui::StrokeKind::Outside);
             let tag = Rect::from_min_size(r.min - vec2(6.0, 30.0), vec2(86.0, 20.0));
             painter.rect_filled(tag, 6.0, EMBER);
-            painter.text(tag.center(), Align2::CENTER_CENTER, "▶ playing", FontId::proportional(12.0), Color32::BLACK);
+            painter.text(tag.center(), Align2::CENTER_CENTER, "▶ playing", FontId::proportional(crate::theme::text::BODY), Color32::BLACK);
         }
         if let (Drag::Marquee { from }, Some(p)) = (&self.cv.drag, ptr) {
             let area = Rect::from_two_pos(w2s(*from), p);

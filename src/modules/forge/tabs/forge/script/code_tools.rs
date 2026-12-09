@@ -241,7 +241,7 @@ impl Engine {
         for (i, task) in tasks.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&task.name).strong());
-                ui.label(RichText::new(&task.command).monospace().size(12.0).color(theme::BONE3));
+                ui.label(RichText::new(&task.command).monospace().size(crate::theme::text::BODY).color(theme::BONE3));
                 if theme::sbtn(ui, "Run").clicked() {
                     run = Some(task.clone());
                 }
@@ -280,7 +280,7 @@ impl Engine {
         ui.separator();
         egui::ScrollArea::vertical().id_salt("task_output").max_height(220.0).stick_to_bottom(true).show(ui, |ui| {
             for line in &self.xf.x.tools.output {
-                ui.label(RichText::new(line).monospace().size(12.0));
+                ui.label(RichText::new(line).monospace().size(crate::theme::text::BODY));
             }
         });
     }
@@ -292,7 +292,7 @@ impl Engine {
                 "{} test scripts (files named test_*.gd with test_ functions; extend KilnTest for check())",
                 scripts.len()
             ))
-            .size(12.0)
+            .size(crate::theme::text::BODY)
             .color(theme::BONE3),
         );
         let ready = self.host.as_ref().is_some_and(|h| h.is_ready()) && !scripts.is_empty() && self.xf.x.tools.waiting_tests.is_none();
@@ -325,7 +325,7 @@ impl Engine {
                     ui.label(format!("{}  {}", t.script.trim_start_matches("res://"), t.test));
                 });
                 for p in &t.problems {
-                    ui.label(RichText::new(format!("    {p}")).size(12.0).color(theme::DANGER));
+                    ui.label(RichText::new(format!("    {p}")).size(crate::theme::text::BODY).color(theme::DANGER));
                 }
             }
         });
@@ -338,7 +338,7 @@ impl Engine {
         for (i, s) in snippets.iter().enumerate() {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&s.word).strong());
-                ui.label(RichText::new(s.body.replace('\n', " ⏎ ")).monospace().size(12.0).color(theme::BONE3));
+                ui.label(RichText::new(s.body.replace('\n', " ⏎ ")).monospace().size(crate::theme::text::BODY).color(theme::BONE3));
                 if theme::sbtn(ui, "×").clicked() {
                     remove = Some(i);
                 }
@@ -350,7 +350,7 @@ impl Engine {
         }
         ui.label(
             RichText::new("Type the word at the start of a line, then pick it from the list. Use Tab for indents.")
-                .size(12.0)
+                .size(crate::theme::text::BODY)
                 .color(theme::BONE3),
         );
         ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.0).hint_text("word").desired_width(120.0));

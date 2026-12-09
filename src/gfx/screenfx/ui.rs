@@ -571,7 +571,7 @@ impl FxLab {
                     p + vec2(14.0, -14.0),
                     egui::Align2::LEFT_BOTTOM,
                     "light (drag)",
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     Color32::from_rgb(255, 230, 120),
                 );
             }

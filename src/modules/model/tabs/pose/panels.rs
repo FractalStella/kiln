@@ -215,7 +215,8 @@ impl Pose {
                     let bw = ((ui.available_width() - gap * 2.0) / 3.0).floor();
                     ui.horizontal_wrapped(|ui| {
                         for (i, n) in PRESETS.iter().enumerate() {
-                            if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(12.0))).clicked() {
+                            if ui.add_sized([bw, 24.0], egui::Button::new(egui::RichText::new(*n).size(crate::theme::text::BODY))).clicked()
+                            {
                                 preset_i = Some(i);
                             }
                         }
@@ -347,7 +348,7 @@ impl Pose {
                         let mut kdel: Option<usize> = None;
                         for (i, (t, pose)) in st.keys.clone().iter().enumerate() {
                             ui.horizontal(|ui| {
-                                ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(12.0));
+                                ui.label(egui::RichText::new(format!("{t:.2} s")).monospace().size(crate::theme::text::BODY));
                                 if crate::theme::small(ui, "Go").on_hover_text("Show this key").clicked() {
                                     p.pose = pose.clone();
                                 }

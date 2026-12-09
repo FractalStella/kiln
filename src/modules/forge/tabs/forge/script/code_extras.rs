@@ -255,7 +255,10 @@ impl Engine {
                         }
                         let name: String = entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         if ui
-                            .add(egui::Button::selectable(entry.path == current, RichText::new(name).size(12.0)).truncate())
+                            .add(
+                                egui::Button::selectable(entry.path == current, RichText::new(name).size(crate::theme::text::BODY))
+                                    .truncate(),
+                            )
                             .on_hover_text(relative)
                             .clicked()
                         {

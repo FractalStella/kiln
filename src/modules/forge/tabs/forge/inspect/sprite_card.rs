@@ -160,7 +160,7 @@ impl Engine {
                         area.center(),
                         egui::Align2::CENTER_CENTER,
                         "This slot holds something that is not a picture file",
-                        egui::FontId::proportional(12.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         theme::BONE2,
                     );
                 }
@@ -192,7 +192,7 @@ impl Engine {
             });
             if let (Some(mut h), Some(mut v)) = (across, down) {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("Sheet").size(12.0).color(theme::BONE2))
+                    ui.label(RichText::new("Sheet").size(crate::theme::text::BODY).color(theme::BONE2))
                         .on_hover_text("A sprite sheet holds many frames in one picture. Say how many there are across and down");
                     if ui.add(egui::DragValue::new(&mut h).range(1..=256).speed(0.05).suffix(" across")).changed() {
                         set(acts, "hframes", h.to_string());

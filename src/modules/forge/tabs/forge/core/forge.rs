@@ -197,7 +197,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
         }
         if !hs.fire.is_empty() {
             ui.separator();
-            ui.label(RichText::new("as a player of").color(theme::BONE3).size(12.0));
+            ui.label(RichText::new("as a player of").color(theme::BONE3).size(crate::theme::text::BODY));
             egui::ComboBox::from_id_salt("wall_profile")
                 .selected_text(if profile == 0 {
                     "everything".to_string()
@@ -233,7 +233,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
     ui.label(
         RichText::new(format!("{} of {} lit: the rest have no event that unlocks them", lit_n, hs.ledger.len()))
             .color(theme::BONE3)
-            .size(12.0),
+            .size(crate::theme::text::BODY),
     );
     ui.add_space(4.0);
     egui::ScrollArea::vertical().id_salt("wall_scroll").auto_shrink([false, false]).show(ui, |ui| {
@@ -295,7 +295,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     rect.left_bottom() + vec2(8.0, -22.0),
                     egui::Align2::LEFT_CENTER,
                     title,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     if lit { theme::BONE } else { theme::BONE3 },
                 );
                 let mut x = rect.left() + 8.0;
@@ -659,7 +659,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
             r.left_center() + vec2(19.0, 0.0),
             egui::Align2::LEFT_CENTER,
             &n.name,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             if n.file.is_some() || n.kind != 1 { theme::BONE } else { theme::BONE3 },
         );
         if over && resp.clicked() {
@@ -757,7 +757,7 @@ impl Engine {
                 .frame(egui::Frame::NONE.fill(theme::INK1).inner_margin(egui::Margin::symmetric(8, 4)))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Output").size(12.0).color(theme::BONE2));
+                        ui.label(RichText::new("Output").size(crate::theme::text::BODY).color(theme::BONE2));
                     });
                     self.output_panel(ui, acts);
                 });

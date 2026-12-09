@@ -208,7 +208,7 @@ impl Rig2d {
                 tris.len() / 3,
                 if soft > 0.0 { "soft select on" } else { "soft radius 0: single vertex" }
             ),
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             theme::EMBER_HI,
         );
     }

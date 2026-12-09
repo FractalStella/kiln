@@ -49,7 +49,7 @@ impl Engine {
                     RichText::new(
                         "This GridMap has no tiles yet. Give it a MeshLibrary (File > Export as MeshLibrary makes one from a scene).",
                     )
-                    .size(12.0)
+                    .size(crate::theme::text::BODY)
                     .color(super::theme::BONE3),
                 );
             } else {

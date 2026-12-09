@@ -713,7 +713,7 @@ impl Tab for Projects {
                                 rect.min + vec2(12.0, 32.0),
                                 egui::Align2::LEFT_CENTER,
                                 format!("{} · {}", p.label(), p.status()),
-                                egui::FontId::proportional(12.0),
+                                egui::FontId::proportional(crate::theme::text::BODY),
                                 st,
                             );
                             if resp.clicked() {
@@ -749,7 +749,7 @@ impl Tab for Projects {
                     });
                     egui::ScrollArea::vertical().stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                         for l in self.log.iter().rev().take(400).rev() {
-                            ui.label(egui::RichText::new(l).monospace().size(12.0).color(theme::BONE2));
+                            ui.label(egui::RichText::new(l).monospace().size(crate::theme::text::BODY).color(theme::BONE2));
                         }
                     });
                 })
@@ -845,7 +845,10 @@ impl Tab for Projects {
                         acts.push(Act::Open);
                     }
                 });
-                ui.add(egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(12.0)).truncate());
+                ui.add(
+                    egui::Label::new(egui::RichText::new(p.path.to_string_lossy()).color(theme::BONE3).size(crate::theme::text::BODY))
+                        .truncate(),
+                );
                 if p.is_git {
                     ui.label(
                         egui::RichText::new(format!(
@@ -1357,7 +1360,9 @@ impl Projects {
                             ui.selectable_value(&mut f.template, i, t.1);
                         }
                     });
-                    ui.label(egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(12.0));
+                    ui.label(
+                        egui::RichText::new(format!("Goes in {}", self.root.display())).color(theme::BONE3).size(crate::theme::text::BODY),
+                    );
                     if let (Some(e), false) = (&err, f.name.is_empty()) {
                         ui.label(egui::RichText::new(format!("{e:#}")).color(RED));
                     }

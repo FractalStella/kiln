@@ -350,7 +350,7 @@ pub fn show(
                 pos2(x + 6.0, hy + HEAD / 2.0),
                 Align2::LEFT_CENTER,
                 format!("CH {}", c + 1),
-                FontId::proportional(12.0),
+                FontId::proportional(crate::theme::text::BODY),
                 if st.ch == c { NOTE } else { TEXT },
             );
             let (m, s) = (
