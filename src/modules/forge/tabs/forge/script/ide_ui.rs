@@ -223,7 +223,7 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/ide_ui/typing_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/ide_ui/typing_tests.rs"]
 mod typing_tests;
 
 impl Engine {
@@ -1706,7 +1706,7 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/ide_ui/save_safety_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/ide_ui/save_safety_tests.rs"]
 mod save_safety_tests;
 
 fn float_hint(ctx: &egui::Context, path: &Path, add: impl FnOnce(&mut egui::Ui)) {

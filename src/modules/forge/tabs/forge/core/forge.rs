@@ -675,7 +675,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/forge/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/forge/tests.rs"]
 mod tests;
 
 impl Engine {

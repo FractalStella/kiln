@@ -401,5 +401,5 @@ fn preview(ui: &mut egui::Ui, look: &Value) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/kit_editors/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/kit_editors/tests.rs"]
 mod tests;

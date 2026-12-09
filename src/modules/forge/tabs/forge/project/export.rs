@@ -383,8 +383,8 @@ fn copy_reporting(from: &mut dyn Read, to: &mut dyn std::io::Write, total: u64, 
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/export/dump.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/export/dump.rs"]
 mod dump;
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/export/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/export/tests.rs"]
 mod tests;

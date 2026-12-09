@@ -2848,9 +2848,9 @@ fn ship(project: &Path, stage: &Path, out: &Path, profile: &Value, log: &(dyn Fn
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/hub/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/hub/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/hub/save_report_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/hub/save_report_tests.rs"]
 mod save_report_tests;

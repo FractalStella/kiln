@@ -799,5 +799,5 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/psettings/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/psettings/tests.rs"]
 mod tests;

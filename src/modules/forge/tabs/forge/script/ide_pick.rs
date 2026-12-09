@@ -86,5 +86,5 @@ pub fn picker(ui: &mut egui::Ui, template: &mut String, on_open: &mut bool) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/ide_pick/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/ide_pick/tests.rs"]
 mod tests;

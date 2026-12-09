@@ -596,5 +596,5 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/pictures/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/pictures/tests.rs"]
 mod tests;

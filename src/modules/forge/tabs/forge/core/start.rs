@@ -285,5 +285,5 @@ pub(super) fn project_kind(path: &Path) -> &'static str {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/start/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/start/tests.rs"]
 mod tests;

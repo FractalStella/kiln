@@ -128,7 +128,7 @@ fn every_kit_file_has_a_kit() {
 
 #[test]
 fn every_command_the_kit_runs_can_be_added_in_the_editor() {
-    let kit = include_str!("../../../../../../../godot/addons/kiln_events/events.gd");
+    let kit = include_str!("../../../../../../../../godot/addons/kiln_events/events.gd");
     let from = kit.find("func _exec(").unwrap();
     let body = &kit[from..];
     let body = &body[..body.find("\nfunc ").unwrap()];

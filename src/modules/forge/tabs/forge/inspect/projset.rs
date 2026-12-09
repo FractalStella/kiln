@@ -1334,13 +1334,13 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/projset/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/projset/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/projset/more_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/projset/more_tests.rs"]
 mod more_tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/projset/e2e_keyboard.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/projset/e2e_keyboard.rs"]
 mod e2e_keyboard;

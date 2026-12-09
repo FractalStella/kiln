@@ -852,5 +852,5 @@ fn entry_title(entry: &Value, index: usize) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/data_editors/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/data_editors/tests.rs"]
 mod tests;

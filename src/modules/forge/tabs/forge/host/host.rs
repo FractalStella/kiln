@@ -777,13 +777,13 @@ pub fn display_hz() -> u32 {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/uid_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/host/uid_tests.rs"]
 mod uid_tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/stamp_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/host/stamp_tests.rs"]
 mod stamp_tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/protocol_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/host/protocol_tests.rs"]
 mod protocol_tests;

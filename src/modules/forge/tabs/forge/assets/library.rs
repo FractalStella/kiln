@@ -1854,5 +1854,5 @@ fn class_label(class: FileClass) -> &'static str {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/library/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/assets/library/tests.rs"]
 mod tests;

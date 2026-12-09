@@ -229,5 +229,5 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/android_setup/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/android_setup/tests.rs"]
 mod tests;

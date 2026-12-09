@@ -660,5 +660,5 @@ fn line_start_index(text: &str, line: usize) -> usize {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/engine_complete/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/engine_complete/tests.rs"]
 mod tests;

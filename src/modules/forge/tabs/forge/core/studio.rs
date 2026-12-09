@@ -777,5 +777,5 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/studio/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/studio/tests.rs"]
 mod tests;

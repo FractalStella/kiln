@@ -376,5 +376,5 @@ pub(super) fn window(
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/add_part/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/assets/add_part/tests.rs"]
 mod tests;

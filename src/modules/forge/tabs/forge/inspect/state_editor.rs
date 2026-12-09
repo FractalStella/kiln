@@ -251,5 +251,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/state_editor/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/state_editor/tests.rs"]
 mod tests;

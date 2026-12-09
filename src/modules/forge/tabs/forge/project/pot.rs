@@ -189,5 +189,5 @@ pub fn generate(project: &Path) -> (String, usize) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/pot/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/pot/tests.rs"]
 mod tests;

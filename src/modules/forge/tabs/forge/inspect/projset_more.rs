@@ -299,5 +299,5 @@ pub(super) fn remaps_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> O
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/projset_more/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/projset_more/tests.rs"]
 mod tests;

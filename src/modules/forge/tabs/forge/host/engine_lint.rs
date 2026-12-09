@@ -224,7 +224,7 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/engine_lint/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/engine_lint/tests.rs"]
 mod tests;
 
 /// Input actions the project defines in project.godot ([input] section).

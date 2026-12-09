@@ -63,5 +63,5 @@ pub(crate) fn to_check(scripts: &[Script<'_>], before: &HashMap<String, Seen>) -
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/lint_scope/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/lint_scope/tests.rs"]
 mod tests;
