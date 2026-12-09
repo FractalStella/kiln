@@ -639,6 +639,7 @@ pub trait Tab {
     fn loaded(&self) -> bool {
         true
     }
+    /// OLD, to merge into `example` at the tab's rework: sample content for the tab.
     fn test_scenario(&mut self, _cx: &mut TabCtx) {}
     fn placeholder(&self) -> bool {
         false
@@ -680,13 +681,16 @@ pub trait Tab {
     fn catches_drop(&self, _p: &Path) -> bool {
         false
     }
-    // Examples are built on the fly (no example files ship): the default is test_scenario; modules with richer examples override this.
+    /// Fills the tab with its example, built in code (no example files ship). The
+    /// same content serves users (the Example menu), tests and the windowless
+    /// screenshots, so tests check what users see. The default calls the OLD methods.
+    fn example(&mut self, cx: &mut TabCtx) {
+        self.load_example(cx);
+    }
+    /// OLD, to merge into `example` at the tab's rework: a richer example than
+    /// `test_scenario` (6 tabs).
     fn load_example(&mut self, cx: &mut TabCtx) {
         self.test_scenario(cx);
-    }
-    #[cfg(test)]
-    fn make_example(&mut self, cx: &mut TabCtx) {
-        self.load_example(cx);
     }
 }
 

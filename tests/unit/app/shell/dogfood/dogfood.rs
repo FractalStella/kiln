@@ -867,7 +867,7 @@ fn dogfood_planning_modules() {
         let g = r.app.gpu.clone();
         {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].example(&mut cx)));
         }
         r.frames(tab, 2);
         let saved = r.save(tab);
@@ -956,7 +956,7 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
         {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].example(&mut cx)));
         }
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let mut h = Harness::builder()
@@ -1370,7 +1370,7 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
             let t = &mut r.app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
         }
         for (w, h) in [(1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0), (1100.0, 700.0), (960.0, 600.0), (900.0, 600.0)] {
             let mut here = vec![];
@@ -1512,7 +1512,7 @@ fn screenshot_every_module() {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
             let t = &mut r.app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
         }
         shoot_png(&mut r, &mut frame, w, h, &dir, &id);
     }
@@ -1619,7 +1619,7 @@ fn nothing_follows_you_into_another_project() {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
         let tab = &mut r.app.tabs[i];
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
         r.app.shared.sync_events();
         r.app.touched = false;
     }

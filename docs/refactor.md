@@ -86,4 +86,6 @@ Applied: `assets` (kept, documented; how it fits with the shared library is part
 
 `commands` / `run_command` / `help`: marked OLD, replaced by actions (above).
 
-To review: examples and tests (`load_example`, `make_example`, `test_scenario`).
+Examples: `example` is new and the shell, screenshots and tests call it; `make_example` is deleted (nothing overrode it); `test_scenario` and `load_example` are marked OLD and each tab merges them into `example` at its rework. Two audit tests still call `test_scenario` after `example`, as before; drop those calls when the last tab has merged.
+
+All methods are reviewed. Still to apply from the decisions above: `placeholder` (shell slots), and each tab's move to the new methods at its rework.

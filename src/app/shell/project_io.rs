@@ -12,7 +12,7 @@ impl Shell {
         self.forget_last_file(m.id);
         let i = self.cur;
         let mut cx = cx!(self, 0.0);
-        self.tabs[i].load_example(&mut cx);
+        self.tabs[i].example(&mut cx);
         self.project_path = None;
         self.mark_clean_soon();
         notify(Level::Info, "This is an example: change anything you like, and save it only if you want to keep it");

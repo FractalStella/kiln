@@ -1064,7 +1064,7 @@ impl eframe::App for Shell {
                 if self.input_frame == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() {
                     self.scenario_done = true;
                     let mut cx = cx!(self, 0.0);
-                    self.tabs[self.cur].test_scenario(&mut cx);
+                    self.tabs[self.cur].example(&mut cx);
                 }
                 if self.input_frame == self.shot_frame && self.ready {
                     shoot(path.clone(), true);
@@ -1081,7 +1081,7 @@ impl eframe::App for Shell {
             if *frames == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() {
                 self.scenario_done = true;
                 let mut cx = cx!(self, 0.0);
-                self.tabs[self.cur].test_scenario(&mut cx);
+                self.tabs[self.cur].example(&mut cx);
             }
             if *frames == 10 {
                 shoot(path.clone(), true);

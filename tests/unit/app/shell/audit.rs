@@ -30,7 +30,8 @@ fn undo_gives_back_exactly_what_it_took() {
         let g = app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
         let tab = &mut app.tabs[i];
-        tab.make_example(&mut cx);
+        tab.example(&mut cx);
+        // Then the old test content too, as before the example methods were merged.
         tab.test_scenario(&mut cx);
         let first = tab.undo_entries(&mut cx);
         if first.is_empty() {
@@ -212,7 +213,7 @@ fn monkey() {
             let g = app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
             let tb = &mut app.tabs[t];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.example(&mut cx)));
         }
         if id == "rig2d" {
             let dir = std::env::temp_dir().join(format!("kiln_monkey_{}", std::process::id()));
@@ -379,7 +380,7 @@ fn hostile_files() {
         let g = app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
         let tb = &mut app.tabs[t];
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx)));
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.example(&mut cx)));
     }
     let mut good = None;
     {
@@ -655,7 +656,7 @@ fn small_click_targets() {
                 let g = app.gpu.clone();
                 let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
                 let tab = &mut app.tabs[t];
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
             }
             let mut last = None;
             for f in 0..5 {
@@ -701,7 +702,7 @@ fn project_round_trip() {
         let g = app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
         let tb = &mut app.tabs[t];
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.test_scenario(&mut cx)));
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tb.example(&mut cx)));
     }
     for f in 0..3 {
         let input = egui::RawInput {
@@ -778,7 +779,7 @@ fn top_bar_and_text_size_hold_on_every_screen() {
                 let g = app.gpu.clone();
                 let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
                 let tab = &mut app.tabs[t];
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
             }
             for width in [900.0, 1100.0, 1366.0, 1920.0] {
                 let mut out = None;
@@ -836,7 +837,7 @@ fn lists_that_shrink_to_nothing_never_crash() {
             let g = app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
             let tab = &mut app.tabs[t];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
         }
         for size in [egui::vec2(520.0, 380.0), egui::vec2(900.0, 560.0)] {
             let mut step = |app: &mut Shell, events: Vec<egui::Event>| {
@@ -929,7 +930,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
         }
         let gpu = app.gpu.clone();
         let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
-        app.tabs[i].make_example(&mut cx);
+        app.tabs[i].example(&mut cx);
         if app.tabs[i].forge_files("proof", &mut cx).is_empty() {
             app.tabs[i].test_scenario(&mut cx);
         }
@@ -991,7 +992,7 @@ fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
         {
             let gpu = app.gpu.clone();
             let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
-            app.tabs[t].test_scenario(&mut cx);
+            app.tabs[t].example(&mut cx);
         }
         let mut step = |app: &mut Shell, events: Vec<egui::Event>| {
             when += 0.05;
@@ -1127,7 +1128,7 @@ fn text_inside_open_menus_and_popups_never_overlaps() {
             let gpu = app.gpu.clone();
             let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut app.shared, dt: 0.016 };
             let tab = &mut app.tabs[t];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
         }
         let mut step = |app: &mut Shell, events: Vec<egui::Event>| {
             when += 0.25;

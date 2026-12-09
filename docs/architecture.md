@@ -96,7 +96,7 @@ Moving out of modules, because several modules use them (decided 2026-12-07): fd
 - `kiln_host.gd` (6,939 lines, now `godot/host/`) to be split by job later.
 
 ## Module interface `Tab`
-`src/modules/mod.rs` `Tab`: reviewed method by method with the user; decisions and what is left are in docs/refactor.md ("Review the Tab trait", "One undo", "One export on save"). Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
+`src/modules/mod.rs` `Tab`: reviewed method by method with the user; decisions and what is left are in docs/refactor.md ("Review the Tab trait", "One undo", "One export on save"). Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
 - Modules never call each other directly: they go through the shell (`tabs::request_tab` to switch module, `tabs::mailbox` to pass data, `Shared` events to follow the shared library).
 
 ## Web export pages, next task
