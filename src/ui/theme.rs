@@ -7,11 +7,13 @@ pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
 pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, kind_icon, lock_toggle, radio_eye, switch_icon, tab_bar};
+mod colours;
+pub use colours::*;
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    ACTION_FILL, CARD, CARD_HOVER, CARD_SEL, DANGER, EXPORT_WIDTH, FRAME, GOLD, PANEL_BG, PLAY_FILL, STOP_FILL, SUCCESS, WARN, WELL,
+    EXPORT_WIDTH,
     a_ember, accent, bar_row, btn, btn_any, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value,
     editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, infer_glyph, main_button,
     menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent,
@@ -56,21 +58,6 @@ pub use spacing::{
     pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,
 };
 
-pub const DEEP: Color32 = Color32::from_rgb(11, 8, 8);
-pub const INK0: Color32 = Color32::from_rgb(9, 7, 6);
-pub const INK1: Color32 = Color32::from_rgb(17, 13, 12);
-pub const INK2: Color32 = Color32::from_rgb(27, 21, 19);
-pub const INK3: Color32 = Color32::from_rgb(43, 33, 30);
-pub const LINE: Color32 = Color32::from_rgb(52, 40, 35);
-pub const BONE: Color32 = Color32::from_rgb(246, 236, 224);
-pub const BONE2: Color32 = Color32::from_rgb(206, 189, 175);
-pub const BONE3: Color32 = Color32::from_rgb(160, 140, 128);
-pub const EMBER: Color32 = Color32::from_rgb(255, 122, 46);
-pub const EMBER_HI: Color32 = Color32::from_rgb(255, 166, 92);
-pub const EMBER_DIM: Color32 = Color32::from_rgb(150, 60, 24);
-pub const TEAL: Color32 = Color32::from_rgb(63, 196, 178);
-pub const MOSS: Color32 = Color32::from_rgb(150, 214, 110);
-pub const RUST: Color32 = Color32::from_rgb(226, 84, 60);
 
 pub fn a(c: Color32, alpha: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)

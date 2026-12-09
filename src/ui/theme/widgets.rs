@@ -84,32 +84,6 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
-pub const PANEL_BG: Color32 = Color32::from_rgb(14, 11, 10);
-
-pub const CARD: Color32 = Color32::from_rgb(22, 17, 16);
-
-pub const CARD_HOVER: Color32 = Color32::from_rgb(33, 26, 24);
-
-pub const CARD_SEL: Color32 = Color32::from_rgb(62, 35, 22);
-
-pub const WELL: Color32 = Color32::from_rgb(27, 21, 20);
-
-pub const FRAME: Color32 = Color32::from_rgb(86, 67, 59);
-
-pub const GOLD: Color32 = Color32::from_rgb(232, 182, 94);
-
-pub const DANGER: Color32 = Color32::from_rgb(240, 96, 74);
-
-pub const WARN: Color32 = Color32::from_rgb(240, 184, 64);
-
-pub const SUCCESS: Color32 = Color32::from_rgb(136, 200, 104);
-
-pub const PLAY_FILL: Color32 = Color32::from_rgb(74, 128, 62);
-
-pub const STOP_FILL: Color32 = Color32::from_rgb(166, 62, 48);
-
-pub const ACTION_FILL: Color32 = Color32::from_rgb(220, 92, 32);
-
 pub fn parse_number(text: &str) -> Option<f64> {
     let t: String = text
         .chars()
@@ -859,14 +833,14 @@ pub fn group() -> egui::Frame {
     egui::Frame::new().fill(INK2).corner_radius(3).inner_margin(egui::Margin { left: 12, right: 10, top: 8, bottom: 10 })
 }
 
-pub(super) static ACCENT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub(super) static ACCENT_OVERRIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub fn set_accent(colour: Option<Color32>) {
-    ACCENT.store(colour.map_or(0, |c| u32::from_be_bytes([255, c.r(), c.g(), c.b()])), std::sync::atomic::Ordering::Relaxed);
+    ACCENT_OVERRIDE.store(colour.map_or(0, |c| u32::from_be_bytes([255, c.r(), c.g(), c.b()])), std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn accent() -> Color32 {
-    let [on, r, g, b] = ACCENT.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes();
+    let [on, r, g, b] = ACCENT_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed).to_be_bytes();
     if on == 0 { EMBER } else { Color32::from_rgb(r, g, b) }
 }
 

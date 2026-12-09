@@ -32,7 +32,7 @@ impl GView<'_> {
     }
 }
 pub fn axis_color(i: usize) -> Color32 {
-    [Color32::from_rgb(235, 78, 66), Color32::from_rgb(110, 205, 80), Color32::from_rgb(80, 140, 245)][i]
+    [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z][i]
 }
 fn dist_seg(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     crate::geom::segment_distance(p.to_array(), a.to_array(), b.to_array())
