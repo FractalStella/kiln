@@ -38,7 +38,7 @@ func _save() -> Node:
 
 
 func _ui() -> Node:
-	return get_node_or_null("/root/KilnUI")
+	return get_node_or_null("/root/KilnNarration")
 
 
 func _hub() -> Node:
@@ -670,43 +670,17 @@ func _shown(text: String) -> String:
 
 
 func _dialogue(c: Dictionary) -> void:
-	var path := "res://addons/kiln_dialogue/kiln_dialogue_runner.gd"
+	var path := "res://addons/kiln_dialogue/kiln_dialogue_box.gd"
 	if not ResourceLoader.exists(path):
 		push_warning("KilnEvents: the Kiln Dialogue add-on is not in this project (export it from the Story module)")
 		return
-	var ui := _ui()
-	var runner: Node = load(path).new()
-	runner.set("dialogue_file", str(c.get("file", "")))
-	add_child(runner)
-	var done := [false]
-	runner.line_shown.connect(func(speaker: Dictionary, text: String, _expression: String, portrait: Texture2D, _tags: Dictionary) -> void:
-		if ui != null:
-			var line_opts := {"id": str(speaker.get("id", speaker.get("name", ""))) + "|" + text}
-			if portrait != null:
-				line_opts["portrait"] = portrait
-			await ui.say(_shown(str(speaker.get("name", ""))), _shown(text), line_opts)
-		runner.advance())
-	runner.choices_shown.connect(func(options: Array) -> void:
-		var names := []
-		for o in options:
-			names.append(_shown(str(o.get("text", o.get("label", "")))))
-		var idx := 0
-		if ui != null:
-			idx = await ui.choose(names)
-		runner.choose(idx))
-	var shared: bool = bool(c.get("share_vars", true))
-	if shared:
-		for key in runner.variables.keys():
-			if _has_var(str(key)):
-				runner.set_variable(str(key), _save().get_var(str(key)))
-		runner.variable_changed.connect(func(var_name: String, value: Variant) -> void: _save().set_var(var_name, value))
+	# KilnDialogueBox plays the conversation through KilnNarration, the same text box as the say command.
+	var box: Node = load(path).new()
+	box.autostart = false
+	box.share_variables = bool(c.get("share_vars", true))
+	add_child(box)
 	var story_file := str(c.get("file", ""))
-	if runner.has_signal("node_entered"):
-		runner.node_entered.connect(func(graph_id: String, node_id: String) -> void: _note_story(story_file, graph_id, node_id))
-	runner.dialogue_finished.connect(func() -> void: done[0] = true)
-	runner.start(str(c.get("graph", "")))
-	var guard := 0
-	while not done[0] and guard < 1000000:
-		guard += 1
-		await get_tree().process_frame
-	runner.queue_free()
+	if box.dialogue.has_signal("node_entered"):
+		box.dialogue.node_entered.connect(func(graph_id: String, node_id: String) -> void: _note_story(story_file, graph_id, node_id))
+	await box.play(story_file, str(c.get("graph", "")))
+	box.queue_free()

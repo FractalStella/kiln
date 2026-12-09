@@ -1,3 +1,4 @@
+use crate::project::tres::{Tres, color, num, text};
 use crate::{
     modules::{Level, Tab, TabCtx, notify},
     rigasset, theme,
@@ -373,7 +374,7 @@ impl Scenes {
         };
         // The scenes become a KilnSceneBook resource (godot/addons/kiln_scenes), which the
         // package's KilnSceneMenu plays; the package is written at the game's root.
-        let mut tres = Tres::default();
+        let mut tres = Tres::new(SCENES_RES);
         let mut rigs: HashMap<String, String> = HashMap::new();
         let mut scene_ids = vec![];
         for (si, s) in self.g.scenes.iter().enumerate() {
@@ -450,7 +451,7 @@ impl Scenes {
             ("back_label", text(&g.back_label)),
             ("menu_label", text(&g.menu_label)),
         ];
-        files.push((format!("{pre}scenes.tres"), tres.finish(book).into_bytes()));
+        files.push((format!("{pre}scenes.tres"), tres.finish("KilnSceneBook", "kiln_scene_book.gd", book).into_bytes()));
         files.push((
             format!("{pre}menu.tscn"),
             format!(
@@ -1394,77 +1395,6 @@ impl Tab for Scenes {
 }
 
 const SCENES_RES: &str = "res://addons/kiln_scenes";
-
-/// Builds a Godot text resource (.tres) whose sub-resources use the scenes package's scripts.
-#[derive(Default)]
-struct Tres {
-    ext: Vec<(String, String, String)>,
-    subs: String,
-    n_subs: usize,
-}
-
-impl Tres {
-    /// An external resource by its res:// path; "null" for an empty path.
-    fn ext(&mut self, ty: &str, path: &str) -> String {
-        if path.is_empty() {
-            return "null".into();
-        }
-        let id = match self.ext.iter().find(|e| e.1 == path) {
-            Some(e) => e.2.clone(),
-            None => {
-                let id = format!("e{}", self.ext.len() + 1);
-                self.ext.push((ty.to_string(), path.to_string(), id.clone()));
-                id
-            }
-        };
-        format!("ExtResource(\"{id}\")")
-    }
-    fn script(&mut self, file: &str) -> String {
-        self.ext("Script", &format!("{SCENES_RES}/{file}"))
-    }
-    /// A sub-resource with a package script; returns its id. Sub-resources are written
-    /// before the ones that use them, as Godot needs.
-    fn sub(&mut self, id: &str, script: &str, props: Vec<(&str, String)>) -> String {
-        let script = self.script(script);
-        self.subs += &format!("[sub_resource type=\"Resource\" id=\"{id}\"]\nscript = {script}\n");
-        for (k, v) in props {
-            self.subs += &format!("{k} = {v}\n");
-        }
-        self.subs += "\n";
-        self.n_subs += 1;
-        id.to_string()
-    }
-    /// A typed array of sub-resources, as Godot writes it.
-    fn list(&mut self, script: &str, ids: &[String]) -> String {
-        let script = self.script(script);
-        let items: Vec<String> = ids.iter().map(|i| format!("SubResource(\"{i}\")")).collect();
-        format!("Array[{script}]([{}])", items.join(", "))
-    }
-    fn finish(mut self, props: Vec<(&str, String)>) -> String {
-        let book = self.script("kiln_scene_book.gd");
-        let ext: Vec<String> = self.ext.iter().map(|(t, p, i)| format!("[ext_resource type=\"{t}\" path=\"{p}\" id=\"{i}\"]")).collect();
-        let mut out = format!(
-            "[gd_resource type=\"Resource\" script_class=\"KilnSceneBook\" load_steps={} format=3]\n\n{}\n\n{}[resource]\nscript = {book}\n",
-            self.ext.len() + self.n_subs + 1,
-            ext.join("\n"),
-            self.subs
-        );
-        for (k, v) in props {
-            out += &format!("{k} = {v}\n");
-        }
-        out
-    }
-}
-
-fn text(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
-}
-fn num(f: f32) -> String {
-    if f.fract() == 0.0 { format!("{f:.1}") } else { f.to_string() }
-}
-fn color(c: &[f32], alpha: f32) -> String {
-    format!("Color({}, {}, {}, {})", num(c[0]), num(c[1]), num(c[2]), num(alpha))
-}
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/scenes/tabs/scenes/tests.rs"]

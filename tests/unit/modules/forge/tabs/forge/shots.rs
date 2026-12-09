@@ -502,7 +502,7 @@ fn site_screenshots() {
         eng2.docs_window(&c);
     });
     let mut sel: HashSet<&'static str> = HashSet::new();
-    for k in ["save", "ui", "events"] {
+    for k in ["save", "narration", "events"] {
         sel.insert(k);
     }
     let _ = super::hub::install_kits(&a, &super::hub::with_deps(&sel));

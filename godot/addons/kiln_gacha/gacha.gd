@@ -495,7 +495,7 @@ static func left_text(seconds: float) -> String:
 
 ## Opens the store window.
 func open_store() -> void:
-	var ui := get_node_or_null("/root/KilnUI")
+	var ui := get_node_or_null("/root/KilnNarration")
 	if ui != null and ui.test_mode:
 		return
 	_build_store()

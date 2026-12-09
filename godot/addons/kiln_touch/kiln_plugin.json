@@ -4,7 +4,7 @@
   "description": "On-screen stick and buttons for phones and tablets that press the project's input actions; safe-area helper.",
   "version": "1",
   "requires": [
-    "ui"
+    "narration"
   ],
   "autoload": {}
 }

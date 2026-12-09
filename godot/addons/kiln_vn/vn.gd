@@ -106,7 +106,7 @@ func _hub() -> Node:
 
 
 func _fast() -> bool:
-	var u := get_node_or_null("/root/KilnUI")
+	var u := get_node_or_null("/root/KilnNarration")
 	return u != null and u.test_mode
 
 
@@ -333,7 +333,7 @@ func set_voice(path: String) -> void:
 			_voice.play()
 
 
-## True while a voice line is playing. KilnUI's auto mode waits for it.
+## True while a voice line is playing. KilnNarration's auto mode waits for it.
 func voice_playing() -> bool:
 	return _voice != null and _voice.playing
 
@@ -375,11 +375,11 @@ func run_command(c: Dictionary) -> bool:
 		"clear_stage":
 			clear_stage()
 		"nvl":
-			var ui := get_node_or_null("/root/KilnUI")
+			var ui := get_node_or_null("/root/KilnNarration")
 			if ui != null:
 				ui.set_nvl(bool(c.get("on", true)))
 		"nvl_clear":
-			var ui2 := get_node_or_null("/root/KilnUI")
+			var ui2 := get_node_or_null("/root/KilnNarration")
 			if ui2 != null:
 				ui2.nvl_clear()
 		_:
@@ -392,7 +392,7 @@ func run_command(c: Dictionary) -> bool:
 func rollback() -> void:
 	if running:
 		_rollback_req = true
-		var ui := get_node_or_null("/root/KilnUI")
+		var ui := get_node_or_null("/root/KilnNarration")
 		if ui != null:
 			ui.advanced.emit()
 			ui.choice_made.emit(-1)

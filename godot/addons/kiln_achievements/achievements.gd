@@ -92,7 +92,7 @@ func grant(id: String) -> bool:
 		return false
 	s.set_flag("ach_" + id, true)
 	achieved.emit(id)
-	var ui := get_node_or_null("/root/KilnUI")
+	var ui := get_node_or_null("/root/KilnNarration")
 	if ui != null and not ui.test_mode:
 		for a in list:
 			if a["id"] == id:

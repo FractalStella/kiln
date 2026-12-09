@@ -1,0 +1,28 @@
+# Narration (KilnNarration)
+
+How the story plays on screen: the text box (typewriter, name, portrait, BBCode, ruby text), choices, a full-screen NVL page, the backlog, Auto and Skip, the player's settings screen and the save/load screen, plus fades, screen shake and toasts.
+
+## Install
+Copy this folder to `res://addons/kiln_narration/` (Kiln's exports and Forge's Packages panel do it) and add `narration.gd` as an autoload named **KilnNarration** (*Project > Project Settings > Globals*). `KilnDialogueBox` (package kiln_dialogue) makes its own when the autoload is missing.
+
+Optional packages it uses when they are there:
+- **Saves and settings** (`KilnSave`): player settings (text speed, auto wait, volumes, skip unread text, autosave, look), which lines were read (Skip stops at unread lines), and the save/load screen. Without it the defaults are used, every line counts as unread and the slot buttons are off.
+- **Localisation** (`KilnI18n`): translates the screens' fixed labels and follows a language switch.
+- **Visual novel** (`KilnVN`): Auto waits for the voice line; the backlog replays voices.
+
+## Use
+Everything that waits is a coroutine:
+```gdscript
+await KilnNarration.say("Mira", "Hello [b]you[/b].", {"portrait": tex, "id": "intro_1"})
+var pick: int = await KilnNarration.choose(["Stay", "Leave"], "What now?", 5.0)   # 5 s timer, then the first one
+await KilnNarration.fade(Color.BLACK, 0.5)
+KilnNarration.toast("Saved")
+KilnNarration.open_settings()
+KilnNarration.open_slots("save")
+```
+`say` options: `portrait`, `color` (name colour), `voice`, `speed` (times the player's text speed), `blip`, `blip_pitch`, `id` (keeps the line's read state across languages; give a stable one), `retranslate` (a callable returning `[name, text]` after a language switch).
+
+Player controls: click, Enter or Space goes on; holding Ctrl skips read lines (define an input action `kiln_skip` to use another key); the mouse wheel up opens the backlog; Auto, Skip and Log buttons sit at the top right.
+
+## Looks
+Text box looks are Godot resources: a **KilnNarrationLooks** saved as `res://kiln/narration_looks.tres`, holding **KilnNarrationSkin** looks (colours, box edges, picture, font, typing sound) and the name of the active one. Edit it in the inspector or in Kiln's Forge (Systems > Text boxes). Players can pick a look in the settings screen when there are several; `KilnNarration.apply_skin(name_or_look)` switches in code, and KilnEvents' `{"c": "skin", "name": "Night"}` from an event.

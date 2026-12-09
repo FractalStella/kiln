@@ -8,7 +8,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var S = get_node("/root/KilnSave")
 	var E = get_node("/root/KilnEvents")
-	var U = get_node("/root/KilnUI")
+	var U = get_node("/root/KilnNarration")
 	var H = get_node("/root/KilnHub")
 	var M = get_node("/root/KilnMaps")
 	U.test_mode = true
@@ -1138,6 +1138,10 @@ func _ready() -> void:
 	ok("ruby text puts the reading above the word", marked.contains("[cell][center][font_size=") and marked.contains("kan[/font_size]") and marked.ends_with(" end") and U.plain_text("[ruby=kan]word[/ruby]") == "word")
 	ok("a skin changes the text box look", U.apply_skin({"font_size": 30, "border": "#00ff00"}) and int(U.skin["font_size"]) == 30 and str(U.skin["border"]) == "#00ff00" and str(U.skin["text"]) == "#ffffff")
 	ok("an unknown skin is refused", not U.apply_skin("no such skin"))
+	var look := KilnNarrationSkin.new()
+	look.name = "t_look"
+	look.font_size = 22
+	ok("a look resource changes the text box", U.apply_skin(look) and int(U.skin["font_size"]) == 22 and U.skin_name == "t_look")
 	U.apply_skin("")
 	var tone: AudioStreamWAV = U.tone_stream()
 	ok("the built-in voice blip is a real sound", tone.data.size() > 500 and tone.mix_rate == 22050)

@@ -53,7 +53,7 @@ func _save() -> Node:
 
 
 func _headless() -> bool:
-	var ui := get_node_or_null("/root/KilnUI")
+	var ui := get_node_or_null("/root/KilnNarration")
 	return ui != null and ui.test_mode
 
 

@@ -26,7 +26,7 @@ func _init() -> void:
 
 
 func _fast() -> bool:
-	var u := get_node_or_null("/root/KilnUI")
+	var u := get_node_or_null("/root/KilnNarration")
 	return u != null and u.test_mode
 
 

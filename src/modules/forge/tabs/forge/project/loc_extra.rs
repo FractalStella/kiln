@@ -158,8 +158,7 @@ pub(super) fn box_capacity(project: &Path) -> usize {
     let read =
         |k: &str, d: f64| godot.lines().find_map(|l| l.trim().strip_prefix(k).and_then(|v| v.trim().parse::<f64>().ok())).unwrap_or(d);
     let (vw, vh) = (read("window/size/viewport_width=", 1152.0), read("window/size/viewport_height=", 648.0));
-    let skins: Value =
-        std::fs::read_to_string(project.join("kiln/ui_skins.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    let skins: Value = super::narration_looks::read(project);
     let active = skins["active"].as_str().unwrap_or("");
     let look = &skins["skins"][active];
     let num = |k: &str, d: f64| look[k].as_f64().unwrap_or(d);

@@ -1,7 +1,7 @@
 @tool
 extends EditorPlugin
 ## Registers the importer that turns .kdlg files into KilnDialogueResource.
-## The KilnDialogue node is available through its class_name (Add Node > KilnDialogue).
+## The KilnDialogue and KilnDialogueBox nodes are available through their class_name (Add Node).
 
 var _importer: EditorImportPlugin
 

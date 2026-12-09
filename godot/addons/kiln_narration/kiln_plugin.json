@@ -1,12 +1,10 @@
 {
-  "id": "ui",
-  "name": "Dialogue UI",
-  "description": "Text box with typewriter, names, portraits, choices, backlog, auto and skip, fades, shake.",
+  "id": "narration",
+  "name": "Narration",
+  "description": "How the story plays on screen: text box with typewriter, names, portraits, choices, NVL page, backlog, auto and skip, settings and save/load screens, fades, shake, toasts. Uses Saves and settings when it is there.",
   "version": "1",
-  "requires": [
-    "save"
-  ],
+  "requires": [],
   "autoload": {
-    "KilnUI": "ui.gd"
+    "KilnNarration": "narration.gd"
   }
 }

@@ -106,6 +106,8 @@ mod map_import;
 pub(crate) mod merge;
 #[path = "forge/core/mod_tools.rs"]
 mod mod_tools;
+#[path = "forge/core/narration_looks.rs"]
+mod narration_looks;
 #[path = "forge/debug/pad.rs"]
 mod pad;
 #[path = "forge/assets/parts.rs"]

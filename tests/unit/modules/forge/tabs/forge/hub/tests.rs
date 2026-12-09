@@ -6,13 +6,16 @@ fn autoload_editing() {
     assert!(a.contains("[autoload]\n\nKilnSave=\"*res://addons/kiln_save/save.gd\""), "{a}");
     let b = set_autoloads(
         &a,
-        &[("KilnUI".into(), "res://addons/kiln_ui/ui.gd".into()), ("KilnSave".into(), "res://addons/kiln_save/save.gd".into())],
+        &[
+            ("KilnNarration".into(), "res://addons/kiln_narration/narration.gd".into()),
+            ("KilnSave".into(), "res://addons/kiln_save/save.gd".into()),
+        ],
         &[],
     );
     assert_eq!(b.matches("KilnSave=").count(), 1);
-    assert!(b.contains("KilnUI="));
-    let c = set_autoloads(&b, &[], &["KilnUI".into()]);
-    assert!(!c.contains("KilnUI") && c.contains("KilnSave"));
+    assert!(b.contains("KilnNarration="));
+    let c = set_autoloads(&b, &[], &["KilnNarration".into()]);
+    assert!(!c.contains("KilnNarration") && c.contains("KilnSave"));
     assert!(c.contains("[display]") && c.contains("window/size/viewport_width=640"));
 }
 #[test]
@@ -22,7 +25,7 @@ fn install_and_state() {
     std::fs::create_dir_all(&d).unwrap();
     std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"T\"\n").unwrap();
     let sel: HashSet<&'static str> = ["maps"].into_iter().collect();
-    assert!(with_deps(&sel).contains("save") && with_deps(&sel).contains("ui") && with_deps(&sel).contains("events"));
+    assert!(with_deps(&sel).contains("save") && with_deps(&sel).contains("narration") && with_deps(&sel).contains("events"));
     install_kits(&d, &sel).unwrap();
     assert!(d.join("addons/kiln_maps/maps.gd").is_file() && d.join("addons/kiln_save/save.gd").is_file());
     assert_eq!(kit_state(&d, "maps"), "Installed");

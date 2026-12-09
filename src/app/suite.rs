@@ -100,7 +100,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["dialogue"],
         ext: "kstory",
         opens: &[&["ink"]],
-        kit: &["kiln_dialogue"],
+        kit: &["kiln_dialogue", "kiln_narration"],
         reworked: false,
     },
     Module {

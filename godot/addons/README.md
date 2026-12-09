@@ -12,7 +12,7 @@ In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` wit
 | Autoload | What it does |
 |---|---|
 | KilnSave | save slots with thumbnails, autosave, migrations, settings, and the shared game state (switches, variables, items) |
-| KilnUI | text box with typewriter, name and portrait, choices, backlog, auto/skip, fades, shake, toasts |
+| KilnNarration | text box with typewriter, name and portrait, choices, backlog, auto/skip, fades, shake, toasts |
 | KilnEvents | runs command lists (text, choices, switches, variables, conditions, loops, warps, sounds...) |
 | KilnMaps | map changes with fade, spawn points, camera limits |
 | KilnHub | cast, moments, the unlock ledger, build profile (content filters, censor variants) |

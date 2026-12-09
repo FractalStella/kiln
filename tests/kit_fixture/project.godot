@@ -7,7 +7,7 @@ config/name="TestProj"
 
 KilnSave="*res://addons/kiln_save/save.gd"
 KilnMods="*res://addons/kiln_mods/mods.gd"
-KilnUI="*res://addons/kiln_ui/ui.gd"
+KilnNarration="*res://addons/kiln_narration/narration.gd"
 KilnEvents="*res://addons/kiln_events/events.gd"
 KilnMaps="*res://addons/kiln_maps/maps.gd"
 KilnHub="*res://addons/kiln_hub/hub.gd"

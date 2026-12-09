@@ -1,15 +1,16 @@
 extends CanvasLayer
-## Kiln Kit: text box with typewriter, choices, backlog, fades, shake, toasts.
-## Autoload name: KilnUI. Everything that waits is a coroutine: `await KilnUI.say("Mira", "Hello")`.
+## Kiln Kit: how the story plays on screen: text box with typewriter, choices, NVL page, backlog, settings and save/load screens, fades, shake, toasts.
+## Autoload name: KilnNarration. Everything that waits is a coroutine: `await KilnNarration.say("Mira", "Hello")`.
 
 signal advanced
 signal choice_made(index: int)
 signal blipped(index: int)
 signal skin_changed(name: String)
 
-const SKINS_FILE := "res://kiln/ui_skins.json"
+const LOOKS_FILE := "res://kiln/narration_looks.tres"
 const BASE_SKIN := {"bg": "#12100fe0", "border": "#ff7a2e", "border_width": 2, "radius": 8, "text": "#ffffff", "name_bg": "#291f1aff", "name_color": "#ff7a2e", "accent": "#ff7a2e", "font": "", "font_size": 16, "top": 0.72, "bottom": 0.96, "left": 0.05, "right": 0.95, "texture": "", "texture_margin": 16, "choice_bg": "", "blips": false, "blip": "", "blip_every": 2, "blip_pitch": 1.0}
 
+## The looks by name (KilnNarrationSkin), read from res://kiln/narration_looks.tres.
 var skins := {}
 var skin := {}
 var skin_name := ""
@@ -74,16 +75,17 @@ func _connect_kits() -> void:
 		events.register_command("skin", func(c: Dictionary) -> void: apply_skin(str(c.get("name", ""))))
 
 
-## Re-reads kiln/ui_skins.json.
-func load_skins() -> void:
+## Re-reads the looks (a KilnNarrationLooks resource, by default res://kiln/narration_looks.tres).
+func load_skins(path: String = LOOKS_FILE) -> void:
 	skins = {}
 	var active := ""
-	if FileAccess.file_exists(SKINS_FILE):
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SKINS_FILE))
-		if parsed is Dictionary:
-			skins = parsed.get("skins", {})
-			active = str(parsed.get("active", ""))
-	var chosen := str(_setting("ui_skin", ""))
+	var book: Resource = load(path) if ResourceLoader.exists(path) else null
+	if book != null and "looks" in book:
+		for look in book.looks:
+			if look != null:
+				skins[str(look.name)] = look
+		active = str(book.active)
+	var chosen := str(_setting("text_box_look", ""))
 	if skins.has(chosen):
 		active = chosen
 	if skins.has(active):
@@ -98,11 +100,19 @@ func _color(key: String) -> Color:
 	return Color.html(raw) if Color.html_is_valid(raw) else Color.html(str(BASE_SKIN.get(key, "#ffffff")))
 
 
+# A look's picture, font or sound: a resource, or a res:// path (looks given as a Dictionary in code).
+func _res(value: Variant) -> Resource:
+	if value is Resource:
+		return value
+	var path := str(value) if value != null else ""
+	return load(path) if path != "" and ResourceLoader.exists(path) else null
+
+
 func _skin_box(fill: String, textured: bool) -> StyleBox:
-	var path := str(skin.get("texture", ""))
-	if textured and path != "" and ResourceLoader.exists(path):
+	var texture := _res(skin.get("texture", null))
+	if textured and texture is Texture2D:
 		var picture := StyleBoxTexture.new()
-		picture.texture = load(path)
+		picture.texture = texture
 		picture.set_texture_margin_all(float(skin.get("texture_margin", 16)))
 		picture.content_margin_left = 18
 		picture.content_margin_right = 18
@@ -115,17 +125,20 @@ func _skin_box(fill: String, textured: bool) -> StyleBox:
 	return flat
 
 
-## Uses a text box look by name or Dictionary.
+## Uses a text box look: its name, a KilnNarrationSkin, or a Dictionary of the same keys ("" goes back to the default look).
 func apply_skin(which: Variant) -> bool:
 	var chosen := {}
 	var label := ""
 	if which is Dictionary:
 		chosen = which
+	elif which is Resource and which.has_method("to_dict"):
+		chosen = which.to_dict()
+		label = str(which.name)
 	elif skins.has(str(which)):
-		chosen = skins[str(which)]
+		chosen = skins[str(which)].to_dict()
 		label = str(which)
 	elif str(which) != "":
-		push_warning("KilnUI: no text box skin called '%s'" % str(which))
+		push_warning("KilnNarration: no text box skin called '%s'" % str(which))
 		return false
 	skin = BASE_SKIN.duplicate()
 	skin.merge(chosen, true)
@@ -145,10 +158,10 @@ func apply_skin(which: Variant) -> bool:
 	if "resize_font_to_fit" in _text:
 		_text.maximum_font_size = maxi(size, 11)
 	_text.add_theme_font_size_override("normal_font_size", size)
-	var font_path := str(skin.get("font", ""))
-	if font_path != "" and ResourceLoader.exists(font_path):
-		_text.add_theme_font_override("normal_font", load(font_path))
-		_name_label.add_theme_font_override("font", load(font_path))
+	var font := _res(skin.get("font", null))
+	if font is Font:
+		_text.add_theme_font_override("normal_font", font)
+		_name_label.add_theme_font_override("font", font)
 	else:
 		_text.remove_theme_font_override("normal_font")
 		_name_label.remove_theme_font_override("font")
@@ -194,13 +207,13 @@ func tone_stream() -> AudioStreamWAV:
 
 
 func _setup_blip(opts: Dictionary) -> void:
-	var path := str(opts.get("blip", skin.get("blip", "")))
-	_blip_on = str(opts.get("voice", "")) == "" and (path != "" or bool(skin.get("blips", false)))
+	var sound := _res(opts.get("blip", skin.get("blip", null)))
+	_blip_on = str(opts.get("voice", "")) == "" and (sound != null or bool(skin.get("blips", false)))
 	_blip_next = 0
 	blip_count = 0
 	if not _blip_on:
 		return
-	_blip_stream = load(path) as AudioStream if path != "" and ResourceLoader.exists(path) else tone_stream()
+	_blip_stream = sound as AudioStream if sound is AudioStream else tone_stream()
 	_blip_pitch = float(opts.get("blip_pitch", 1.0)) * float(skin.get("blip_pitch", 1.0))
 
 
@@ -784,7 +797,7 @@ func open_settings() -> void:
 		box.add_child(ob)
 	if skins.size() > 1:
 		var looks := OptionButton.new()
-		looks.name = "ui_skin"
+		looks.name = "text_box_look"
 		var names: Array = skins.keys()
 		for i in names.size():
 			looks.add_item(str(names[i]))
@@ -793,7 +806,7 @@ func open_settings() -> void:
 		looks.item_selected.connect(func(i: int) -> void:
 			apply_skin(str(names[i]))
 			if save != null:
-				save.set_setting("ui_skin", str(names[i])))
+				save.set_setting("text_box_look", str(names[i])))
 		box.add_child(looks)
 	var close := Button.new()
 	close.text = _t("Close")

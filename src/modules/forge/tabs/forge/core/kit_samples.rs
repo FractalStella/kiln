@@ -8,9 +8,9 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnSave keeps switches, variables and save slots.",
             "var save := _plugin(\"KilnSave\")\nsave.set_switch(\"sample_pressed\", true)\n_say(\"Switch 'sample_pressed' is now \" + str(save.get_switch(\"sample_pressed\")))",
         ),
-        "ui" => (
-            "KilnUI is the dialogue box.",
-            "var box := _plugin(\"KilnUI\")\nawait box.say(\"Kiln\", \"This is the dialogue box. Click to go on.\")\nvar pick: int = await box.choose([\"Yes\", \"No\"], \"Do you like it?\")\nbox.hide_box()\n_say(\"You picked answer \" + str(pick + 1))",
+        "narration" => (
+            "KilnNarration shows the story: text box, choices, backlog.",
+            "var box := _plugin(\"KilnNarration\")\nawait box.say(\"Kiln\", \"This is the dialogue box. Click to go on.\")\nvar pick: int = await box.choose([\"Yes\", \"No\"], \"Do you like it?\")\nbox.hide_box()\n_say(\"You picked answer \" + str(pick + 1))",
         ),
         "events" => (
             "KilnEvents runs lists of commands. This one is saved in res://events/common/hello.json.\nTo play a Story conversation, use the command {\"c\": \"dialogue\", \"file\": \"res://dialogue/your_story.kdlg\"}.",

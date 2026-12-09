@@ -1385,7 +1385,7 @@ impl Engine {
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
                                 (HTab::Kits, "Packages", "Optional packages for this project"),
                             ];
-                            if has("ui") {
+                            if has("narration") {
                                 tabs.push((HTab::Skins, "Text boxes", "Looks for the dialogue box"));
                             }
                             if has("scene_player") {

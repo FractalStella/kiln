@@ -2,6 +2,38 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+## Game packages (godot/addons): none checked in a real game
+Every package below is only written or reviewed, never played in a running game by a person, and none was parse-checked or run in the kit fixture since the package move (2026-12-09, branch addons; CI not running, no engine in the cloud). Check each in a game, then delete its line here.
+- `kiln_achievements` (Achievements)
+- `kiln_battle` (Turn-based battles)
+- `kiln_censor` (Censor regions)
+- `kiln_cutscene` (Cutscenes)
+- `kiln_dialogue` (Dialogue)
+- `kiln_entities` (Level entities)
+- `kiln_events` (Events)
+- `kiln_gacha` (Gacha)
+- `kiln_graphics` (Graphics quality)
+- `kiln_hub` (Cast, moments and ledger)
+- `kiln_i18n` (Localisation)
+- `kiln_items` (Items and shops)
+- `kiln_jiggle` (Secondary motion)
+- `kiln_maps` (Maps and collisions)
+- `kiln_mods` (Mods)
+- `kiln_narration` (Narration)
+- `kiln_player_3d` (3D player)
+- `kiln_puzzle` (Puzzle board)
+- `kiln_quests` (Quests and journal)
+- `kiln_relations` (Relationships)
+- `kiln_report` (Crash reports)
+- `kiln_save` (Saves and settings)
+- `kiln_scene_player` (Scene player)
+- `kiln_scenes` (Click-through scenes)
+- `kiln_tests` (Game tests)
+- `kiln_text` (Text templates)
+- `kiln_time` (Clock and schedules)
+- `kiln_touch` (Touch controls)
+- `kiln_vn` (Visual novel)
+
 ## Never used in a real window (headless tests only)
 - Forge toolbar buttons and tool rail, the centred pill, list-select popup, force-3D screen on flat scenes, scene-view resize smoothness.
 - Forge feedback 2026-12-05 (branch tasks-forge-feedback).
@@ -82,7 +114,9 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 - Scenes package (`godot/addons/kiln_scenes`: KilnSceneBook, KilnScene, KilnSceneStep, KilnSceneSound resources; KilnSceneMenu, KilnScenePlayer) and Scenes' export writing `scenes.tres` + `menu.tscn` + the package: only compiled, the GDScript not parse-checked or run, the .tres never opened in Godot. Check a standalone export and one into a game: the book loads in the inspector, menu, Next/Back, keys, typewriter, clips, auto-advance, sounds, music across scenes, "then next" scenes; and a book made by hand in Godot without Kiln. Scenes exported before keep their old scripts.
 - Dialogue add-on moved to `godot/addons/kiln_dialogue` (example now in `example/`): only compiled; check that Story's export still writes the same files and that the engine script check (`e2e_every_generated_script_compiles_in_the_engine`, now walking every package in godot/addons) passes.
 - One folder per package (godot/addons/kiln_<id>/ with kiln_plugin.json; the 25 Kit plugins moved out of godot/kit and addons/kiln_kit; table built by build/packages.rs): only compiled. Check in Forge: Kits & Hub lists every package (Kit and module ones), install, update ("Update available"), remove, autoloads with the new res://addons/kiln_<id>/ paths, kit samples, map import, the plugin scan not listing Kiln's packages as the user's own, missing-package names; run tools/kit_test.sh and tools/kitcheck.sh. Games set up with addons/kiln_kit are not migrated (no compatibility kept).
-- KilnSave review (2026-12-09, branch addons): not run, not parse-checked (no engine in the cloud). Slots are written to `slot_<n>.sav.tmp` and renamed over the slot (check on Windows that the rename replaces an existing slot); the checksum is SHA-256 with header `KSAVE2` (old KSAVE1 slots now read as broken, no migration by choice); `thumbnails` switch (code or `"thumbnails"` in res://kiln/save.json) and a player setting `autosave` (KilnSave.autosave() refuses when off), shown as an "Autosave" checkbox in KilnUI's options only when the game has an autosave rule. New checks in tests/kit_fixture/tests/runner.gd have not run.
-- KilnUI options (2026-12-09, branch addons): the "Skip unread text" checkbox now stores `skip_unseen`, the name KilnUI reads; not run.
-- KilnUI review, first step (2026-12-09, branch addons): not run, not parse-checked (no engine in the cloud). NVL lines advance on click and Enter; Skip (button or held Ctrl / the game's kiln_skip action) stops at unread lines unless skip_unseen is on; read state keyed by a line id (`opts.id`, given by KilnEvents' say and dialogue commands), so old read marks are lost once; auto mode waits while KilnVN.voice_playing(); mouse wheel up opens the log; settings get auto wait and main volume; save/load screen shows slot pictures, asks before overwriting (second press) and deletes (two presses); fixed labels go through KilnI18n.t (Kiln's translation tables do not list them yet). Check in a real game window: held Ctrl in a game that uses Ctrl for something else; the settings panel rebuilding after a language switch.
+- KilnSave review (2026-12-09, branch addons): not run, not parse-checked (no engine in the cloud). Slots are written to `slot_<n>.sav.tmp` and renamed over the slot (check on Windows that the rename replaces an existing slot); the checksum is SHA-256 with header `KSAVE2` (old KSAVE1 slots now read as broken, no migration by choice); `thumbnails` switch (code or `"thumbnails"` in res://kiln/save.json) and a player setting `autosave` (KilnSave.autosave() refuses when off), shown as an "Autosave" checkbox in KilnNarration's options only when the game has an autosave rule. New checks in tests/kit_fixture/tests/runner.gd have not run.
+- KilnNarration options (2026-12-09, branch addons): the "Skip unread text" checkbox now stores `skip_unseen`, the name KilnNarration reads; not run.
+- KilnNarration review, first step (2026-12-09, branch addons): not run, not parse-checked (no engine in the cloud). NVL lines advance on click and Enter; Skip (button or held Ctrl / the game's kiln_skip action) stops at unread lines unless skip_unseen is on; read state keyed by a line id (`opts.id`, given by KilnEvents' say and dialogue commands), so old read marks are lost once; auto mode waits while KilnVN.voice_playing(); mouse wheel up opens the log; settings get auto wait and main volume; save/load screen shows slot pictures, asks before overwriting (second press) and deletes (two presses); fixed labels go through KilnI18n.t (Kiln's translation tables do not list them yet). Check in a real game window: held Ctrl in a game that uses Ctrl for something else; the settings panel rebuilding after a language switch.
+- Narration package (2026-12-09, branch addons): renamed from ui (folder, autoload KilnNarration, ids in every requires), save made optional, looks moved from kiln/ui_skins.json to res://kiln/narration_looks.tres (KilnNarrationLooks / KilnNarrationSkin; old JSON looks are not read), player setting renamed text_box_look. Forge's Text boxes editor reads/writes the .tres (round-trip unit test not run). Not checked: the .tres opening in Godot's inspector, Forge's editor on a real project.
+- One text box for Story (2026-12-09, branch addons): kiln_dialogue's example box removed; KilnDialogueBox (kiln_dialogue_box.gd) plays a .kdlg through KilnNarration, making its own when the autoload is missing; KilnEvents' dialogue command uses it; Story's export writes kiln_narration too and its sample scene is a KilnDialogueBox. Not checked: a Story export played in Godot, choices and variables shared with KilnSave, the godot_export check (tests/godot_export/check.gd).
 

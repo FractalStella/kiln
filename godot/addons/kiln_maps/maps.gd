@@ -27,7 +27,7 @@ func go(scene_path: String, spawn: String = "start", fade_time: float = 0.3) -> 
 	if busy:
 		return
 	busy = true
-	var ui := get_node_or_null("/root/KilnUI")
+	var ui := get_node_or_null("/root/KilnNarration")
 	if ui != null:
 		await ui.fade(Color.BLACK, fade_time)
 	var tree := get_tree()

@@ -3,11 +3,25 @@
 Plays branching dialogue written in Kiln's Story module.
 
 ## Install
-1. Copy this folder to `res://addons/kiln_dialogue/` (the KILN export already did).
-2. *Project > Project Settings > Plugins* > enable **KILN Dialogue**.
-3. Put the exported `dialogue/` folder (the `.kdlg` file and its `portraits/`) anywhere in your project; Godot imports `.kdlg` as a `KilnDialogueResource`.
+1. Copy this folder to `res://addons/kiln_dialogue/` and the Narration package to `res://addons/kiln_narration/` (the KILN export already did both).
+2. *Project > Project Settings > Plugins* > enable **KILN Dialogue** (it imports `.kdlg` files as `KilnDialogueResource`).
+3. Put the exported `dialogue/` folder (the `.kdlg` file and its `portraits/`) anywhere in your project.
 
-## Use
+## Play it: KilnDialogueBox
+Add a **KilnDialogueBox** node (Add Node), set *Dialogue File* (and optionally *Graph Name*) in the inspector, run the scene.
+It shows the lines through **KilnNarration** (package `kiln_narration`): the same text box, choices, backlog, Auto/Skip and player settings as the rest of the game. When KilnNarration is not an autoload, the box makes its own.
+Inspector: *Autostart*, *Hide When Finished*, *Share Variables* (keeps the dialogue's variables in KilnSave when the game has it).
+
+```gdscript
+await $KilnDialogueBox.play("res://dialogue/story.kdlg", "Intro")   # returns when the conversation ends
+$KilnDialogueBox.finished.connect(func(): door.open())
+$KilnDialogueBox.choice_made.connect(func(index): ...)
+$KilnDialogueBox.dialogue.register_function("give_item", func(item): inventory.add(item))
+```
+From KilnEvents: `{"c": "dialogue", "file": "res://dialogue/story.kdlg", "graph": "Intro"}` does the same.
+
+## Your own display: KilnDialogue
+To draw the dialogue yourself, use the runner directly:
 ```gdscript
 var dlg := KilnDialogue.new()
 add_child(dlg)
@@ -18,17 +32,7 @@ dlg.choices_shown.connect(func(options): ...)       # each option: {text, index}
 dlg.dialogue_finished.connect(func(): ...)
 dlg.start("Sample: The Gatekeeper")
 # advance on click:   dlg.advance()
-# answer a choice:    dlg.choose(index)
-```
-
-Open `addons/kiln_dialogue/example/dialogue_box.tscn`, set *Dialogue File*, run it.
-The box fills the game window whatever it is placed under (Node2D, CanvasLayer, Control). If no file is set the scene tree shows a warning and the box says so in the game.
-
-Know when it is over:
-```gdscript
-await $DialogueBox.play("res://dialogue/story.kdlg", "Intro")   # returns when the conversation ends
-$DialogueBox.finished.connect(func(): door.open())                # or use the signal
-$DialogueBox.choice_made.connect(func(index): ...)
+# answer a choice:    dlg.choose(position in the options list)
 ```
 
 ## Signals
