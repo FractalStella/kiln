@@ -206,7 +206,8 @@ pub(super) fn extract_kit_texts(project: &Path, out: &mut BTreeMap<String, Strin
             add_text(out, e["artist"].as_str());
         }
     }
-    if let Some(v) = read_json(project, "relations.json") {
+    {
+        let v = super::relations_data::read(project);
         for e in each_entry(&v) {
             add_text(out, e["name"].as_str());
             for l in e["levels"].as_array().into_iter().flatten() {

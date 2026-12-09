@@ -1,11 +1,9 @@
 {
   "id": "relations",
   "name": "Relationships",
-  "description": "Points per character with named levels, gifts that depend on tastes, once-a-day talking and the relation event command.",
+  "description": "Points per character with named levels, gifts that depend on tastes, once-a-day talking, a relationship panel and the relation event command. Characters are a KilnPeople resource.",
   "version": "1",
-  "requires": [
-    "save"
-  ],
+  "requires": [],
   "autoload": {
     "KilnRelations": "relations.gd"
   }

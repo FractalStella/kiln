@@ -37,7 +37,7 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "var clock := _plugin(\"KilnTime\")\nclock.advance(60)\n_say(\"One hour passed. It is now \" + str(clock.clock_text()))",
         ),
         "relations" => (
-            "KilnRelations keeps relationship points. The people are in res://kiln/relations.json.",
+            "KilnRelations keeps relationship points. The people are in res://kiln/relations.tres (a KilnPeople).",
             "var people := _plugin(\"KilnRelations\")\npeople.reload()\npeople.add(\"sam\", 5)\n_say(\"Sam now has \" + str(people.points(\"sam\")) + \" points.\")",
         ),
         "achievements" => (
@@ -94,7 +94,10 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
             "kiln/quests.json",
             "{\"sample\": {\"title\": \"Sample quest\", \"desc\": \"Shows how a quest looks\", \"steps\": [{\"id\": \"look\", \"text\": \"Look at the journal\"}]}}\n",
         ),
-        "relations" => ("kiln/relations.json", "{\"sam\": {\"name\": \"Sam\", \"max\": 100}}\n"),
+        "relations" => (
+            "kiln/relations.tres",
+            "[gd_resource type=\"Resource\" script_class=\"KilnPeople\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/person.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/people.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"person_1\"]\nscript = ExtResource(\"e1\")\nid = \"sam\"\nname = \"Sam\"\nmax_points = 100\n\n[resource]\nscript = ExtResource(\"e2\")\npeople = Array[ExtResource(\"e1\")]([SubResource(\"person_1\")])\n",
+        ),
         "achievements" => {
             ("kiln/achievements.json", "[{\"id\": \"sample\", \"name\": \"First try\", \"desc\": \"Pressed the sample button\"}]\n")
         }

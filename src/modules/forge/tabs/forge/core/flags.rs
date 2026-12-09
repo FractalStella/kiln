@@ -15,7 +15,7 @@ pub(crate) struct FlagRow {
 
 const WORDS: [&str; 6] = ["true", "false", "and", "or", "not", "null"];
 const PROVIDED: [&str; 3] = ["gold", "battle_result", "game_over"];
-const PREFIXES: [&str; 2] = ["time.", "rel."];
+const PREFIXES: [&str; 1] = ["time."];
 
 fn provided(name: &str) -> bool {
     PROVIDED.contains(&name) || PREFIXES.iter().any(|p| name.starts_with(p))

@@ -1,26 +1,31 @@
 extends Node
-
-# Relationship points with named levels, gifts, and once-a-day talking.
-# Data in res://kiln/relations.json:
-#   {"mira": {"name": "Mira", "max": 100, "levels": [{"name": "Stranger", "at": 0}, {"name": "Friend", "at": 20}, {"name": "Close", "at": 50}],
-#             "likes": ["flower"], "dislikes": ["junk"], "gift": 5, "talk": 2}}
-# Points are stored in the save as the variable rel.<id> and the level name as rel.<id>.level, so conditions on variables work.
-# Event command: {"c": "relation", "who": "mira", "add": 5} or {"set": 30} or {"talk": true} or {"gift": "flower"}
-#                {"c": "relations"} opens the relationship window (everyone met, level, points to the next level).
+## Kiln Kit: relationship points with named levels, gifts and once-a-day talking. Autoload name: KilnRelations.
+## The characters are a KilnPeople resource (res://kiln/relations.tres, made in Kiln's Forge or in the inspector).
+## Points and talk days stay in KilnRelations (get_state / set_state) and are saved with KilnSave slots when it is there.
+## A gift's item is taken by a KilnGiftHandler (default: from the Inventory package); point Project Settings >
+## kiln/relations/gifts at your own script to use your own inventory.
+## Event command: {"c": "relation", "who": "mira", "add": 5} or {"set": 30} or {"talk": true} or {"gift": "flower"};
+##                {"c": "relations"} opens the relationship window.
 
 ## Emitted when a character's points change.
 signal changed(id: String, points: int)
 ## Emitted when points cross into another level.
 signal level_changed(id: String, level: String)
-
-const DATA_PATH := "res://kiln/relations.json"
-
-var people := {}
-var window_open := false
-var _layer: CanvasLayer = null
-
 ## Emitted when the relationship window closes.
 signal window_closed
+
+const DATA_PATH := "res://kiln/relations.tres"
+
+## The characters by id, as dictionaries (KilnPerson.to_dict(), with mods merged on top).
+var people := {}
+## Points per character id; characters without an entry have their start points.
+var points_of := {}
+## The day each character was last talked to.
+var talked := {}
+## Takes the item of a gift (see KilnGiftHandler). Loaded from Project Settings > kiln/relations/gifts, or the default.
+var gifts: KilnGiftHandler = null
+var window_open := false
+var _layer: CanvasLayer = null
 
 
 func _ready() -> void:
@@ -29,6 +34,18 @@ func _ready() -> void:
 
 
 func _register_commands() -> void:
+	var path := str(ProjectSettings.get_setting("kiln/relations/gifts", ""))
+	if path != "" and ResourceLoader.exists(path):
+		var loaded: Variant = load(path)
+		if loaded is Script:
+			loaded = loaded.new()
+		if loaded is KilnGiftHandler:
+			gifts = loaded
+	if gifts == null:
+		gifts = KilnGiftHandler.new()
+	var save := get_node_or_null("/root/KilnSave")
+	if save != null:
+		save.register("relations", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
@@ -36,12 +53,26 @@ func _register_commands() -> void:
 	events.register_command("relations", func(_c: Dictionary) -> void: await open_window())
 
 
-## Re-reads kiln/relations.json (and mods).
+## What KilnRelations keeps between sessions: points and talk days. For a game's own save system.
+func get_state() -> Dictionary:
+	return {"points": points_of.duplicate(), "talked": talked.duplicate()}
+
+
+## Puts back what [method get_state] returned ({} empties it, as for a new game).
+func set_state(state: Dictionary) -> void:
+	points_of = state.get("points", {}).duplicate()
+	talked = state.get("talked", {}).duplicate()
+
+
+## Re-reads res://kiln/relations.tres (and mods).
 func reload() -> void:
 	people.clear()
-	var parsed: Variant = null
-	if FileAccess.file_exists(DATA_PATH):
-		parsed = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	var parsed: Variant = {}
+	var book: Resource = load(DATA_PATH) if ResourceLoader.exists(DATA_PATH) else null
+	if book is KilnPeople:
+		for person in book.people:
+			if person != null and person.id != "":
+				parsed[person.id] = person.to_dict()
 	var mods := get_node_or_null("/root/KilnMods")
 	if mods != null:
 		parsed = mods.merged("relations", parsed)
@@ -50,14 +81,9 @@ func reload() -> void:
 			people[str(key)] = parsed[key]
 
 
-func _save() -> Node:
-	return get_node_or_null("/root/KilnSave")
-
-
 ## A character's relationship points.
 func points(id: String) -> int:
-	var s := _save()
-	return int(s.get_var("rel." + id, int(people.get(id, {}).get("start", 0)))) if s != null else 0
+	return int(points_of.get(id, int(people.get(id, {}).get("start", 0))))
 
 
 ## The most points a character can have (default 100).
@@ -101,16 +127,12 @@ func next_level_at(id: String) -> int:
 
 ## Sets points, clamped between 0 and the maximum.
 func set_points(id: String, value: int) -> void:
-	var s := _save()
-	if s == null:
-		return
-	var before_level := level(id) if s.data["vars"].has("rel." + id) else ""
+	var before_level := level(id)
 	var clamped := clampi(value, 0, max_points(id))
-	s.set_var("rel." + id, clamped)
+	points_of[id] = clamped
 	var now := level(id)
-	s.set_var("rel." + id + ".level", now)
 	changed.emit(id, clamped)
-	if before_level != "" and now != before_level:
+	if now != before_level:
 		level_changed.emit(id, now)
 
 
@@ -121,32 +143,33 @@ func add(id: String, amount: int) -> int:
 	return points(id) - before
 
 
-## True after [method talk] was used today (needs the Clock plugin for days).
+## True after [method talk] was used today.
 func talked_today(id: String) -> bool:
-	var s := _save()
-	return s != null and int(s.get_var("rel." + id + ".talked", -1)) == _today()
+	return int(talked.get(id, -1)) == _today()
 
 
+# The game's day from the Clock package, or the real date without it.
 func _today() -> int:
 	var clock := get_node_or_null("/root/KilnTime")
-	return clock.day() if clock != null else 0
+	return clock.day() if clock != null else int(Time.get_unix_time_from_system() / 86400.0)
 
 
 ## Gives the character's [code]talk[/code] points once per day. Returns the points gained.
 func talk(id: String) -> int:
-	if talked_today(id):
+	if not people.has(id) or talked_today(id):
 		return 0
-	var s := _save()
-	s.set_var("rel." + id + ".talked", _today())
-	return add(id, int(people.get(id, {}).get("talk", 1)))
+	talked[id] = _today()
+	return add(id, int(people[id].get("talk", 1)))
 
 
-## Gives the character an item from the bag: liked items give double, disliked ones subtract. Returns [code]{ok, taste, points}[/code].
+## Gives the character an item: liked items give double, disliked ones subtract. The item is taken by [member gifts].
+## Returns [code]{ok, taste, points}[/code]; reasons are unknown (no such character) and missing (the item could not be taken).
 func gift(id: String, item_id: String) -> Dictionary:
-	var data: Dictionary = people.get(id, {})
-	var items := get_node_or_null("/root/KilnInventory")
-	if items == null or not items.take(item_id, 1):
+	if not people.has(id):
+		return {"ok": false, "reason": "unknown"}
+	if gifts == null or not gifts.take(item_id, self):
 		return {"ok": false, "reason": "missing"}
+	var data: Dictionary = people[id]
 	var base := int(data.get("gift", 3))
 	var delta := base
 	var taste := "neutral"
@@ -183,7 +206,7 @@ func met(everyone: bool = false) -> Array:
 	return out
 
 
-## Opens the relationship window. Await it.
+## Opens a simple relationship window holding a KilnRelationsPanel. Await it.
 func open_window(everyone: bool = false) -> void:
 	if window_open:
 		return
@@ -198,51 +221,27 @@ func open_window(everyone: bool = false) -> void:
 	var centre := CenterContainer.new()
 	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(centre)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(520, 360)
-	centre.add_child(panel)
+	var box := PanelContainer.new()
+	box.custom_minimum_size = Vector2(520, 360)
+	centre.add_child(box)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
-	panel.add_child(column)
+	box.add_child(column)
 	var title := Label.new()
-	title.text = "Relationships"
+	title.text = tr("Relationships")
 	title.add_theme_font_size_override("font_size", 22)
 	column.add_child(title)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(scroll)
-	var list := VBoxContainer.new()
+	var list := KilnRelationsPanel.new()
 	list.name = "People"
+	list.everyone = everyone
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	var ids := met(everyone)
-	for id in ids:
-		var row := HBoxContainer.new()
-		row.name = "Person_" + id
-		row.add_theme_constant_override("separation", 12)
-		var who := Label.new()
-		who.text = person_name(id)
-		who.custom_minimum_size = Vector2(140, 0)
-		row.add_child(who)
-		var bar := ProgressBar.new()
-		bar.max_value = maxi(max_points(id), 1)
-		bar.value = points(id)
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(160, 16)
-		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(bar)
-		var info := Label.new()
-		var next := next_level_at(id)
-		info.text = level_label(id) + ("" if next < 0 else "  (%d to go)" % (next - points(id)))
-		row.add_child(info)
-		list.add_child(row)
-	if ids.is_empty():
-		var none := Label.new()
-		none.text = "Nobody yet."
-		list.add_child(none)
 	var close := Button.new()
 	close.name = "Close"
-	close.text = "Close"
+	close.text = tr("Close")
 	close.pressed.connect(close_window)
 	column.add_child(close)
 	add_child(_layer)

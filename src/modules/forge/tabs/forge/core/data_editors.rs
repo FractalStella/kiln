@@ -244,7 +244,7 @@ pub(super) const DOCS: &[Doc] = &[
     Doc {
         id: "relations",
         title: "Relationships",
-        file: "kiln/relations.json",
+        file: super::relations_data::FILE,
         kit: "relations",
         sections: &[("", "People", Shape::Keyed(RELATIONS))],
     },
@@ -665,10 +665,15 @@ impl DataEditors {
     fn load(&mut self, project: &Path) {
         let doc = &DOCS[self.doc];
         let shape = doc.sections[0].2;
-        self.data = std::fs::read_to_string(project.join(doc.file))
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_else(|| root_for(shape));
+        // Relationships are a Godot resource (relations_data.rs); the other documents are JSON.
+        self.data = if doc.id == "relations" {
+            super::relations_data::read(project)
+        } else {
+            std::fs::read_to_string(project.join(doc.file))
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_else(|| root_for(shape))
+        };
         if doc.sections.len() > 1 || !matches!(shape, Shape::List(_)) {
             if !self.data.is_object() {
                 self.data = json!({});
@@ -683,7 +688,11 @@ impl DataEditors {
     }
 
     fn save(&mut self, project: &Path) {
-        let text = serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n";
+        let text = if DOCS[self.doc].id == "relations" {
+            super::relations_data::to_tres(&self.data)
+        } else {
+            serde_json::to_string_pretty(&self.data).unwrap_or_default() + "\n"
+        };
         match crate::util::files::save_file(project.join(DOCS[self.doc].file), text.as_bytes()) {
             Ok(()) => self.dirty = false,
             Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save {}: {why}", DOCS[self.doc].file)),

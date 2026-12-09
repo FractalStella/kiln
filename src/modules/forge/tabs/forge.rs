@@ -135,6 +135,8 @@ mod projset;
 mod projset_more;
 #[path = "forge/inspect/psettings.rs"]
 mod psettings;
+#[path = "forge/core/relations_data.rs"]
+mod relations_data;
 #[path = "forge/host/runtime_xform.rs"]
 mod runtime_xform;
 #[path = "forge/core/scene_def.rs"]

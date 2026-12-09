@@ -58,7 +58,11 @@ fn kit_data_and_stories_are_extracted() {
     std::fs::write(d.join("kiln/quests.json"), r#"{"q":{"title":"Lost cat","steps":[{"id":"a","text":"Ask"}]}}"#).unwrap();
     std::fs::write(d.join("kiln/battle.json"), r#"{"actors":{"h":{"name":"Hero"}},"skills":{"f":{"name":"Fire"}},"states":{"s":{"name":"Asleep"}},"enemies":{"e":{"name":"Slime"}}}"#).unwrap();
     std::fs::write(d.join("kiln/music.json"), r#"[{"id":"t","title":"Opening","artist":"Mira"}]"#).unwrap();
-    std::fs::write(d.join("kiln/relations.json"), r#"{"m":{"name":"Mira","levels":[{"name":"Friend","at":20}]}}"#).unwrap();
+    std::fs::write(
+        d.join("kiln/relations.tres"),
+        super::super::relations_data::to_tres(&serde_json::json!({"m":{"name":"Mira","levels":[{"name":"Friend","at":20}]}})),
+    )
+    .unwrap();
     std::fs::write(d.join("kiln/time.json"), r#"{"weekdays":["Mon"],"months":[{"name":"Spring","days":9}],"phases":[{"name":"Dawn","from":"05:00"}],"holidays":[{"name":"Fete"}]}"#).unwrap();
     std::fs::write(d.join("dialogue/a.kdlg"), r#"{"characters":[{"name":"Ann"}],"graphs":[{"nodes":[{"type":"line","text":"Hi there"},{"type":"choice","options":[{"text":"Yes"}]},{"type":"set","text":"ignored"}]}]}"#).unwrap();
     let mut o = BTreeMap::new();

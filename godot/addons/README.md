@@ -52,7 +52,7 @@ Data lives in `res://kiln/battle.json` with `actors`, `enemies`, `skills`, `stat
 - Event command: `{"c": "quest", "id": "find_cat", "op": "start" | "step" | "advance" | "complete" | "fail", "step": "ask"}`.
 
 ## KilnRelations (relationship points)
-`res://kiln/relations.json`: `{"mira": {"name", "max", "levels": [{"name": "Friend", "at": 20}], "likes": [], "dislikes": [], "gift": 5, "talk": 2}}`. Points are the variable `rel.<id>` and the level name `rel.<id>.level`.
+Characters are a `KilnPeople` resource, `res://kiln/relations.tres` (see `kiln_relations/README.md`). KilnRelations keeps points and talk days itself (`get_state()` / `set_state()`, saved with KilnSave slots when it is there); gifts take their item through a replaceable `KilnGiftHandler`. A `KilnRelationsPanel` node lists everyone met.
 - `points`, `level`, `next_level_at`, `add`, `set_points` (clamped to `max`), `talk` (once per KilnTime day), `gift(id, item)` (liked doubles, disliked subtracts; takes the item). Signals `changed`, `level_changed`.
 - Event command: `{"c": "relation", "who": "mira", "add": 5}` or `"set"`, `"talk": true`, `"gift": "flower"`.
 
