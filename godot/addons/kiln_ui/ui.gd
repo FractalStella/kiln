@@ -717,6 +717,8 @@ func open_settings() -> void:
 		row.add_child(sl)
 		box.add_child(row)
 	var checks := [["skip_unread", "Skip unread text", false], ["fullscreen", "Full screen", false]]
+	if save != null and (save.autosave_every_minutes > 0.0 or save.autosave_on_scene_change or save.autosave_on_quit):
+		checks.append(["autosave", "Autosave", true])
 	for c in checks:
 		var cb := CheckBox.new()
 		cb.name = c[0]
@@ -766,7 +768,7 @@ func open_settings() -> void:
 ## Shows a list of save slots. mode "save" writes to the chosen slot, "load" loads it. Returns the panel.
 func open_slots(mode: String = "load", count: int = 12) -> PanelContainer:
 	var save := _save()
-	if mode == "save" and save != null and save._next_picture == null:
+	if mode == "save" and save != null and save.thumbnails and save._next_picture == null:
 		var shot: Image = save._grab_thumbnail()
 		if shot != null:
 			save.set_next_picture(shot)

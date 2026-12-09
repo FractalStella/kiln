@@ -1204,6 +1204,13 @@ func _goals_saves_and_safe_area() -> void:
 	ok("autosave on closing the window", S.has_slot(0))
 	S.autosave_on_quit = false
 	S.delete_slot(0)
+	S.set_setting("autosave", false, false)
+	ok("player can turn autosave off", not S.autosave() and not S.has_slot(0))
+	S.set_setting("autosave", true, false)
+	S.thumbnails = false
+	ok("save without thumbnails", S.save_game(7, {}) and not FileAccess.file_exists(S.thumb_file(7)))
+	S.thumbnails = true
+	ok("no temporary file left", not FileAccess.file_exists(S.slot_file(7) + ".tmp"))
 	S.delete_slot(7)
 	var box := Control.new()
 	add_child(box)

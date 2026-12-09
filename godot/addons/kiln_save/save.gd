@@ -12,6 +12,7 @@ signal settings_changed(key: String)
 signal corrupt(slot: int)
 
 const FORMAT := 1
+const HEADER := "KSAVE2 "
 const AUTOSAVE_SLOT := 0
 const SETTINGS_FILE := "user://kiln_settings.json"
 
@@ -32,6 +33,8 @@ var autosave_every_minutes := 0.0
 var autosave_on_scene_change := false
 ## Saves to the autosave slot when the player closes the game window.
 var autosave_on_quit := false
+## Keeps a small picture with each slot (a grab of the screen, or the one given). Also read from res://kiln/save.json.
+var thumbnails := true
 var _since_autosave := 0.0
 var _last_scene := ""
 var _next_picture: Image = null
@@ -53,12 +56,15 @@ func _ready() -> void:
 	load_autosave_rules()
 
 
-## Reads {"autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
+## Reads {"thumbnails": true, "autosave": {"every_minutes": 5, "on_scene_change": true, "on_quit": true}} from res://kiln/save.json.
 func load_autosave_rules(path: String = "res://kiln/save.json") -> void:
 	if not FileAccess.file_exists(path):
 		return
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not (parsed is Dictionary) or not (parsed.get("autosave") is Dictionary):
+	if not (parsed is Dictionary):
+		return
+	thumbnails = bool(parsed.get("thumbnails", thumbnails))
+	if not (parsed.get("autosave") is Dictionary):
 		return
 	var rules: Dictionary = parsed["autosave"]
 	autosave_every_minutes = maxf(0.0, float(rules.get("every_minutes", 0)))
@@ -103,7 +109,7 @@ func _process(delta: float) -> void:
 
 
 func _default_settings() -> Dictionary:
-	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "en", "filters": [], "skip_unseen": false}
+	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "en", "filters": [], "skip_unseen": false, "autosave": true}
 
 
 ## Clears every switch, variable, item, flag and unlock: a new game.
@@ -245,25 +251,38 @@ func save_game(slot: int, meta: Dictionary = {}, thumbnail: Image = null) -> boo
 	var payload := {"format": FORMAT, "game_version": game_version, "time": Time.get_unix_time_from_system(), "play_time": play_time, "scene": scene_path, "data": data.duplicate(true), "extra": extra, "meta": meta}
 	DirAccess.make_dir_recursive_absolute(_root())
 	var body := var_to_str(payload)
+	# Written next to the slot, then renamed over it, so a crash mid-write leaves the old save whole.
+	var tmp := slot_file(slot) + ".tmp"
 	var f: FileAccess
 	if encrypt_key != "":
-		f = FileAccess.open_encrypted_with_pass(slot_file(slot), FileAccess.WRITE, encrypt_key)
+		f = FileAccess.open_encrypted_with_pass(tmp, FileAccess.WRITE, encrypt_key)
 	else:
-		f = FileAccess.open(slot_file(slot), FileAccess.WRITE)
+		f = FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string("KSAVE1 %s\n%s" % [body.md5_text(), body])
+	f.store_string("%s%s\n%s" % [HEADER, body.sha256_text(), body])
+	var failed := f.get_error() != OK
 	f.close()
-	var img := thumbnail if thumbnail != null else (_next_picture if _next_picture != null else _grab_thumbnail())
+	if failed or DirAccess.rename_absolute(tmp, slot_file(slot)) != OK:
+		DirAccess.remove_absolute(tmp)
+		return false
+	var img: Image = null
+	if thumbnails:
+		img = thumbnail if thumbnail != null else (_next_picture if _next_picture != null else _grab_thumbnail())
 	_next_picture = null
-	if img != null:
-		img.save_png(thumb_file(slot))
+	if img == null:
+		if FileAccess.file_exists(thumb_file(slot)):
+			DirAccess.remove_absolute(thumb_file(slot))
+	elif img.save_png(thumb_file(slot) + ".tmp") == OK:
+		DirAccess.rename_absolute(thumb_file(slot) + ".tmp", thumb_file(slot))
 	saved.emit(slot)
 	return true
 
 
-## Saves to the autosave slot (slot 0). Returns false on failure.
+## Saves to the autosave slot (slot 0). Returns false on failure, or when the player turned the [code]autosave[/code] setting off.
 func autosave(meta: Dictionary = {}) -> bool:
+	if not bool(settings.get("autosave", true)):
+		return false
 	meta["auto"] = true
 	return save_game(AUTOSAVE_SLOT, meta)
 
@@ -303,11 +322,11 @@ func read_slot(slot: int) -> Dictionary:
 		ef.close()
 	else:
 		text = FileAccess.get_file_as_string(slot_file(slot))
-	if text.begins_with("KSAVE1 "):
+	if text.begins_with(HEADER):
 		var nl := text.find("\n")
-		var sum := text.substr(7, nl - 7)
+		var sum := text.substr(HEADER.length(), nl - HEADER.length())
 		text = text.substr(nl + 1)
-		if text.md5_text() != sum:
+		if text.sha256_text() != sum:
 			corrupt.emit(slot)
 			return {}
 	var payload = str_to_var(text)
