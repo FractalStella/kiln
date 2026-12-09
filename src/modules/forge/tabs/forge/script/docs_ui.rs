@@ -220,7 +220,7 @@ fn class_page(ui: &mut egui::Ui, d: &Docs, c: &docs::ClassDoc, selected: Option<
                 crate::project::packages::file_res(&c.file).map_or_else(|| c.file.to_string(), |(_, res)| res)
             ))
             .size(12.0)
-            .color(theme::BONE3),
+            .color(theme::TEXT_MUTED),
         );
     }
     let chain: Vec<&docs::ClassDoc> = d.chain(&c.name);
