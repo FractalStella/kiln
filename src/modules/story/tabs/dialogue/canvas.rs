@@ -11,7 +11,7 @@ const NODE_BG: Color32 = crate::theme::SURFACE_RAISED;
 const NODE_LINE: Color32 = crate::theme::BORDER;
 const BONE: Color32 = crate::theme::TEXT;
 const DIM: Color32 = crate::theme::TEXT_MUTED;
-const MOSS: Color32 = Color32::from_rgb(88, 190, 98);
+const MOSS: Color32 = crate::theme::GROUP_4;
 const EMBER: Color32 = crate::theme::ACCENT;
 
 pub fn node_w(ty: Ty) -> f32 {
@@ -119,15 +119,15 @@ pub fn hex_color(s: &str) -> Option<Color32> {
     }
     Some(match s.trim().to_lowercase().as_str() {
         "red" => crate::theme::DANGER,
-        "green" => Color32::from_rgb(80, 200, 100),
-        "blue" => Color32::from_rgb(80, 130, 240),
+        "green" => crate::theme::GROUP_4,
+        "blue" => crate::theme::GROUP_6,
         "yellow" => crate::theme::WARNING,
         "white" => Color32::WHITE,
         "black" => Color32::BLACK,
         "orange" => crate::theme::ACCENT,
-        "purple" => Color32::from_rgb(170, 110, 230),
-        "pink" => Color32::from_rgb(240, 120, 180),
-        "cyan" => Color32::from_rgb(80, 220, 230),
+        "purple" => crate::theme::GROUP_8,
+        "pink" => crate::theme::GROUP_1,
+        "cyan" => crate::theme::GROUP_6,
         "gray" | "grey" => Color32::GRAY,
         _ => return None,
     })
@@ -849,12 +849,7 @@ impl DialogueTab {
                 continue;
             }
             painter.rect_filled(r, 10.0 * z, crate::theme::a(crate::theme::ACCENT, 14));
-            painter.rect_stroke(
-                r,
-                10.0 * z,
-                Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 120)),
-                egui::StrokeKind::Inside,
-            );
+            painter.rect_stroke(r, 10.0 * z, Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 120)), egui::StrokeKind::Inside);
             painter.with_clip_rect(r.intersect(rect)).text(
                 r.min + vec2(12.0, 6.0) * z,
                 Align2::LEFT_TOP,
@@ -879,8 +874,7 @@ impl DialogueTab {
                     continue;
                 }
                 let hot = n.id == self.sel || g.nodes[ti].id == self.sel;
-                let stroke =
-                    Stroke::new((if hot { 3.0 } else { 2.2 }) * z.max(0.6), if hot { MOSS } else { Color32::from_rgb(178, 168, 158) });
+                let stroke = Stroke::new((if hot { 3.0 } else { 2.2 }) * z.max(0.6), if hot { MOSS } else { crate::theme::TEXT_SECONDARY });
                 let joints = curves.len().saturating_sub(1);
                 for (stretch, pts) in curves.iter().enumerate() {
                     painter.add(egui::epaint::CubicBezierShape::from_points_stroke(*pts, false, Color32::TRANSPARENT, stroke));
@@ -927,11 +921,7 @@ impl DialogueTab {
         if let Some(p) = ptr {
             if rect.contains(p) {
                 if let Hit::Port(i, k) = self.hit(g, p, origin, z) {
-                    painter.circle_filled(
-                        w2s(port_pos(&g.nodes[i], k)),
-                        9.0 * z.max(0.6),
-                        crate::theme::a(crate::theme::ACCENT, 110),
-                    );
+                    painter.circle_filled(w2s(port_pos(&g.nodes[i], k)), 9.0 * z.max(0.6), crate::theme::a(crate::theme::ACCENT, 110));
                 }
             }
         }
@@ -1236,7 +1226,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     let col = rgb(n.ty.color());
     let comment = n.ty == Ty::Comment;
     painter.rect_filled(r.translate(vec2(4.0, 4.0) * z), 0.0, Color32::BLACK);
-    painter.rect_filled(r, 0.0, if comment { Color32::from_rgb(255, 229, 138) } else { NODE_BG });
+    painter.rect_filled(r, 0.0, if comment { crate::theme::DECORATION } else { NODE_BG });
     let hdr = Rect::from_min_size(r.min, vec2(r.width(), HDR * z));
     painter.rect_filled(hdr, 0.0, col);
     painter.rect_stroke(r, 0.0, Stroke::new(2.0 * z.max(0.5), NODE_LINE), egui::StrokeKind::Inside);
@@ -1249,12 +1239,7 @@ fn draw_node(painter: &egui::Painter, ctx: &egui::Context, images: &mut Images, 
     }
     for i in 0..n.port_count() {
         let c = r.min + (port_pos(n, i) - pos2(n.x, n.y)) * z;
-        painter.circle(
-            c,
-            pr,
-            if n.targets().any(|(k, _)| k == i) { MOSS } else { crate::theme::PLAY },
-            Stroke::new(2.0, NODE_LINE),
-        );
+        painter.circle(c, pr, if n.targets().any(|(k, _)| k == i) { MOSS } else { crate::theme::PLAY }, Stroke::new(2.0, NODE_LINE));
     }
     if z < 0.35 {
         return;

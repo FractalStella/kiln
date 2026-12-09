@@ -1816,7 +1816,7 @@ impl FontTab {
         for i in 0..per.min(list.len().max(1)) {
             let (x, y) = g.at(i);
             let b = Rect::from_min_size(page.min + vec2(x as f32 * k, y as f32 * k), vec2(g.cell as f32 * k, g.cell as f32 * k));
-            p.rect_stroke(b, 0.0, Stroke::new(0.8, Color32::from_rgb(120, 110, 100)), StrokeKind::Inside);
+            p.rect_stroke(b, 0.0, Stroke::new(0.8, theme::TEXT_MUTED), StrokeKind::Inside);
             if let Some(c) = list.get(i) {
                 p.text(
                     b.center_top() - vec2(0.0, 1.0),

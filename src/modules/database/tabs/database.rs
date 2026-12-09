@@ -1199,14 +1199,8 @@ impl Database {
                     None => self.book.sheets[self.sheet].cell(self.sel.0, self.sel.1).to_string(),
                 };
                 for (k, a) in formula::references(&source).into_iter().enumerate().take(24) {
-                    let colour = [
-                        theme::TEAL,
-                        theme::GOLD,
-                        egui::Color32::from_rgb(168, 120, 220),
-                        theme::MOSS,
-                        crate::theme::GROUP_6,
-                        egui::Color32::from_rgb(214, 96, 150),
-                    ][k % 6];
+                    let colour =
+                        [theme::TEAL, theme::GOLD, crate::theme::GROUP_7, theme::MOSS, crate::theme::GROUP_6, crate::theme::GROUP_1][k % 6];
                     if let Some(rect) = outline(&cells, a) {
                         painter.rect_filled(rect, 0.0, colour.gamma_multiply(0.12));
                         painter.rect_stroke(rect, 0.0, egui::Stroke::new(1.5, colour), egui::StrokeKind::Inside);

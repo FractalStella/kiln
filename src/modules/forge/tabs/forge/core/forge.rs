@@ -120,7 +120,7 @@ pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
     pa.rect_stroke(rect, 8.0, Stroke::new(1.0, theme::INK3), egui::StrokeKind::Inside);
     let fill = Rect::from_min_size(rect.min, vec2((rect.width() * level).max(if level > 0.0 { 10.0 } else { 0.0 }), rect.height()));
     let col = |t: f32| {
-        let (a, b, c) = (Color32::from_rgb(110, 100, 96), theme::EMBER, crate::theme::TEXT);
+        let (a, b, c) = (crate::theme::BORDER, theme::EMBER, crate::theme::TEXT);
         if t < 0.5 { lerp(a, b, t * 2.0) } else { lerp(b, c, (t - 0.5) * 2.0) }
     };
     let steps = 24;
@@ -261,7 +261,7 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                             t,
                             img_rect,
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                            if lit { Color32::WHITE } else { Color32::from_gray(70) },
+                            if lit { Color32::WHITE } else { crate::theme::BORDER },
                         );
                     }
                     None => {
@@ -621,10 +621,10 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
     let mut now_hover = None;
     let ptr = resp.hover_pos();
     let colr = |k: u8| match k {
-        0 => Color32::from_rgb(130, 150, 170),
+        0 => crate::theme::TEXT_MUTED,
         1 => crate::theme::GROUP_6,
         2 => theme::EMBER,
-        3 => Color32::from_rgb(170, 130, 220),
+        3 => crate::theme::GROUP_7,
         _ => crate::theme::GROUP_4,
     };
     for e in edges {

@@ -879,7 +879,7 @@ impl Library {
             Align2::LEFT_BOTTOM,
             tag,
             FontId::proportional(crate::theme::text::SMALL),
-            Color32::from_rgba_unmultiplied(255, 220, 140, 220),
+            crate::theme::a(crate::theme::DECORATION, 220),
         );
         if animated {
             p.text(tr.right_top() + vec2(-3.0, 2.0), Align2::RIGHT_TOP, "ANIM", FontId::proportional(crate::theme::text::SMALL), accent());
@@ -904,7 +904,7 @@ impl Library {
                 Align2::RIGHT_BOTTOM,
                 crate::modules::origin_label(&it.origin),
                 FontId::proportional(crate::theme::text::SMALL),
-                Color32::from_rgba_unmultiplied(120, 220, 200, 220),
+                crate::theme::a(crate::theme::INFO, 220),
             );
         }
         if !it.tags.is_empty() {
@@ -1572,7 +1572,7 @@ impl Library {
             ui.label("made in");
             ui.label(
                 RichText::new(if it.origin.is_empty() { "unknown".to_string() } else { crate::modules::origin_label(&it.origin) })
-                    .color(Color32::from_rgb(120, 220, 200)),
+                    .color(crate::theme::INFO),
             );
             ui.menu_button("change", |ui| {
                 for o in [

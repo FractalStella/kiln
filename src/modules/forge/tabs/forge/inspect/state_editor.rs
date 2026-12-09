@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Align2, FontId, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
 
 pub struct States {
     pub sel: String,
@@ -226,7 +226,7 @@ impl Engine {
             }
             if let (Some(from), Some(point)) = (&self.xf.x.states.link_from, pointer) {
                 if let Some(start) = centre_of(from) {
-                    painter.line_segment([start, point], Stroke::new(1.6, Color32::from_rgb(120, 220, 255)));
+                    painter.line_segment([start, point], Stroke::new(1.6, crate::theme::GROUP_6));
                 }
             }
         }

@@ -79,8 +79,8 @@ fn family_tint(family: Family) -> Color32 {
         Family::Files => crate::theme::WARNING,
         Family::Animate => crate::theme::GROUP_4,
         Family::Tiles => crate::theme::GROUP_7,
-        Family::Audio => Color32::from_rgb(100, 205, 200),
-        Family::Output => Color32::from_rgb(125, 170, 255),
+        Family::Audio => crate::theme::INFO,
+        Family::Output => crate::theme::GROUP_6,
         Family::Changes => crate::theme::GROUP_2,
     }
 }

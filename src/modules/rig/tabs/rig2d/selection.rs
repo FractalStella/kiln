@@ -654,7 +654,7 @@ impl Rig2d {
         if multi {
             if let Some((o, _, _)) = self.group_gizmo(origin) {
                 if self.tool == Tool::Select {
-                    let col = Color32::from_rgb(255, 200, 120);
+                    let col = theme::DECORATION;
                     let (r, s) = (o + vec2(0.0, -64.0), o + vec2(64.0, 0.0));
                     painter.line_segment([o, r], Stroke::new(1.0, col));
                     painter.line_segment([o, s], Stroke::new(1.0, col));

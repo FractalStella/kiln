@@ -117,7 +117,7 @@ impl Rig2d {
         let Some(next) = self.smart_pick(p, w) else { return };
         let selected = matches!(self.sel, Sel::Node(c) if c == next);
         if !selected {
-            let col = Color32::from_rgba_unmultiplied(255, 255, 255, 170);
+            let col = crate::theme::a(crate::theme::TEXT, 170);
             for (a, b) in self.outline(next) {
                 painter.line_segment([self.w2s(origin, a), self.w2s(origin, b)], Stroke::new(1.5, col));
             }

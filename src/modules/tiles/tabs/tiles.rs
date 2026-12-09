@@ -1179,7 +1179,7 @@ impl Tiles {
                 }
             }
             for i in &s.solid {
-                p.rect_filled(tr(*i, 1, 1), 0.0, Color32::from_rgba_unmultiplied(220, 60, 50, 90));
+                p.rect_filled(tr(*i, 1, 1), 0.0, crate::theme::a(crate::theme::DANGER, 90));
             }
             if draw {
                 p.rect_stroke(tr(self.edit, 1, 1), 0.0, Stroke::new(2.0, theme::EMBER_HI), egui::StrokeKind::Outside);

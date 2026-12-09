@@ -192,7 +192,7 @@ impl Shell {
                 });
                 ui.add_space(10.0);
                 let green = crate::theme::GROUP_4;
-                let blue = egui::Color32::from_rgb(125, 170, 255);
+                let blue = crate::theme::GROUP_6;
                 theme::enabled_group(ui, !busy && !opening, if opening { "Getting the older Kiln" } else { "Making the backup" }, |ui| {
                     save_copy = choice(
                         ui,

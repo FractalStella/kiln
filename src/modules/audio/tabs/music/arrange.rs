@@ -464,7 +464,11 @@ impl Music {
         p.rect_filled(lanes, 0.0, crate::theme::INK0);
         let end_x = b2x(beats, &self.arr);
         if end_x < lanes.right() {
-            p.rect_filled(Rect::from_x_y_ranges(end_x..=lanes.right(), lanes.y_range()), 0.0, crate::theme::a(crate::theme::BACKGROUND, 90));
+            p.rect_filled(
+                Rect::from_x_y_ranges(end_x..=lanes.right(), lanes.y_range()),
+                0.0,
+                crate::theme::a(crate::theme::BACKGROUND, 90),
+            );
         }
         let bstep = if self.arr.ppb >= 14.0 { 1.0 } else { bpb };
         let mut b = (self.arr.sx / bstep).floor() * bstep;

@@ -807,7 +807,7 @@ impl Rig2d {
                 let col = if on {
                     theme::EMBER_HI
                 } else if ffd {
-                    Color32::from_rgb(229, 140, 255)
+                    theme::GROUP_8
                 } else if e == Ease::Bezier {
                     theme::MOSS
                 } else {

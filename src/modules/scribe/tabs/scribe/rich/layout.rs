@@ -408,7 +408,10 @@ pub fn flow(ctx: &egui::Context, doc: &Doc, s: f32, origin: Pos2, gap: f32) -> F
                         let bx = cr.min.x + (p.indent + 4.0) * s;
                         f.decos.push((
                             pg,
-                            Deco::Line([pos2(bx, top + 1.0), pos2(bx, bot - 1.0)], Stroke::new(3.0 * s, crate::theme::a(crate::theme::ACCENT_FILL, 140))),
+                            Deco::Line(
+                                [pos2(bx, top + 1.0), pos2(bx, bot - 1.0)],
+                                Stroke::new(3.0 * s, crate::theme::a(crate::theme::ACCENT_FILL, 140)),
+                            ),
                         ));
                     }
                 }

@@ -1,6 +1,17 @@
 use crate::theme;
 use eframe::egui::{self, Color32, FontId, Rect, Shape, Stroke, pos2, vec2};
 
+// not a role: picture (the loading kiln)
+const MOUTH: Color32 = theme::BACKGROUND;
+// not a role: picture
+const MOUTH_EDGE: Color32 = theme::SURFACE_SELECTED;
+// not a role: picture
+const FLAME_OUTER: Color32 = theme::DANGER;
+// not a role: picture
+const FLAME_INNER: Color32 = theme::DECORATION;
+// not a role: picture
+const SPARK: Color32 = theme::WARNING;
+
 fn flame(painter: &egui::Painter, base: egui::Pos2, height: f32, width: f32, phase: f32, colour: Color32) {
     let mut left = vec![];
     let mut right = vec![];
@@ -52,27 +63,23 @@ pub fn kiln(painter: &egui::Painter, centre: egui::Pos2, time: f64) {
             x += 25.0;
         }
     }
-    painter.rect_filled(mouth, egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 }, theme::BACKGROUND);
+    painter.rect_filled(mouth, egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 }, MOUTH);
     let inside = painter.with_clip_rect(mouth.shrink(2.0).intersect(painter.clip_rect()));
     let floor = pos2(mouth.center().x, mouth.bottom() - 1.0);
-    flame(&inside, floor, 34.0 + 3.0 * (t * 6.3).sin(), 36.0, t, theme::DANGER);
+    flame(&inside, floor, 34.0 + 3.0 * (t * 6.3).sin(), 36.0, t, FLAME_OUTER);
     flame(&inside, floor, 25.0 + 3.0 * (t * 7.9 + 1.0).sin(), 25.0, t + 1.3, theme::EMBER);
-    flame(&inside, floor, 15.0 + 2.0 * (t * 9.1 + 2.0).sin(), 13.0, t + 2.6, Color32::from_rgb(255, 214, 130));
+    flame(&inside, floor, 15.0 + 2.0 * (t * 9.1 + 2.0).sin(), 13.0, t + 2.6, FLAME_INNER);
     painter.rect_stroke(
         mouth,
         egui::CornerRadius { nw: 22, ne: 22, sw: 3, se: 3 },
-        Stroke::new(1.5, theme::SURFACE_SELECTED),
+        Stroke::new(1.5, MOUTH_EDGE),
         egui::StrokeKind::Outside,
     );
     for k in 0..7 {
         let life = (t * (0.32 + k as f32 * 0.021) + k as f32 * 0.173).fract();
         let x = centre.x + ((k as f32 * 2.39).sin() * 15.0) + (t * 2.0 + k as f32).sin() * 5.0 * life;
         let y = body.top() + 4.0 - life * 44.0;
-        painter.circle_filled(
-            pos2(x, y),
-            1.8 * (1.0 - life) + 0.4,
-            Color32::from_rgba_unmultiplied(255, 170, 80, (220.0 * (1.0 - life)) as u8),
-        );
+        painter.circle_filled(pos2(x, y), 1.8 * (1.0 - life) + 0.4, theme::a(SPARK, (220.0 * (1.0 - life)) as u8));
     }
 }
 

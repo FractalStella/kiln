@@ -246,14 +246,14 @@ pub fn show(
         let y = vy(v, g);
         clip.line_segment(
             [pos2(plot.left(), y), pos2(plot.right(), y)],
-            Stroke::new(1.0, if v.abs() < vstep * 0.01 { Color32::from_rgb(78, 62, 58) } else { crate::theme::SURFACE }),
+            Stroke::new(1.0, if v.abs() < vstep * 0.01 { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE }),
         );
         clip.text(
             pos2(plot.left() + 4.0, y - 2.0),
             egui::Align2::LEFT_BOTTOM,
             format!("{}", (v * 1000.0).round() / 1000.0),
             egui::FontId::monospace(crate::theme::text::SMALL),
-            Color32::from_gray(110),
+            crate::theme::TEXT_MUTED,
         );
         v += vstep;
     }
@@ -286,8 +286,8 @@ pub fn show(
                 for (h, after) in [(a, false), (b, true)] {
                     if let Some(h) = h {
                         let q = pos2(tx(k.t + h[0], g), vy(shown(&c.chan, k.v[c.part] + h[1]), g));
-                        clip.line_segment([p, q], Stroke::new(1.0, Color32::from_gray(170)));
-                        clip.circle_filled(q, 3.5, Color32::from_gray(210));
+                        clip.line_segment([p, q], Stroke::new(1.0, crate::theme::TEXT_SECONDARY));
+                        clip.circle_filled(q, 3.5, crate::theme::TEXT_SECONDARY);
                         grips.push((q, c.clone(), id, after));
                     }
                 }
@@ -298,7 +298,7 @@ pub fn show(
     }
     let px = tx(*time, g);
     if px >= plot.left() && px <= plot.right() {
-        painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75)));
+        painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, crate::theme::GROUP_3));
     }
     painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + LEFT, rect.bottom())), 0.0, crate::theme::SURFACE);
     painter.text(
@@ -306,7 +306,7 @@ pub fn show(
         egui::Align2::LEFT_TOP,
         "CURVES",
         egui::FontId::monospace(crate::theme::text::SMALL),
-        Color32::from_gray(120),
+        crate::theme::TEXT_MUTED,
     );
     let mut toggle: Option<Curve> = None;
     let rows = ((rect.height() - TOP) / 17.0).floor() as usize;
@@ -315,13 +315,13 @@ pub fn show(
         let on = !g.muted.contains(c);
         let name = scene.obj(c.obj).map_or("?", |o| o.name.as_str());
         let part = if parts(&c.chan) == 1 { String::new() } else { format!(" {}", ["X", "Y", "Z"][c.part]) };
-        painter.circle_filled(pos2(r.left() + 10.0, r.center().y), 4.0, if on { colour(&c.chan, c.part) } else { Color32::from_gray(70) });
+        painter.circle_filled(pos2(r.left() + 10.0, r.center().y), 4.0, if on { colour(&c.chan, c.part) } else { crate::theme::BORDER });
         painter.with_clip_rect(r.shrink2(vec2(2.0, 0.0))).text(
             pos2(r.left() + 20.0, r.center().y),
             egui::Align2::LEFT_CENTER,
             format!("{name}  {}{part}", c.chan.label()),
             egui::FontId::monospace(crate::theme::text::SMALL),
-            if on { crate::theme::TEXT } else { Color32::from_gray(105) },
+            if on { crate::theme::TEXT } else { crate::theme::BORDER },
         );
         if resp.clicked() && ptr.is_some_and(|p| r.contains(p)) {
             toggle = Some(c.clone());

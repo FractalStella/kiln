@@ -987,14 +987,8 @@ impl Rig2d {
             }
             let kp = self.knob_pos(d, body, v);
             if d.two_d {
-                painter.line_segment(
-                    [pos2(kp.x, body.min.y), pos2(kp.x, body.max.y)],
-                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 154, 60, 90)),
-                );
-                painter.line_segment(
-                    [pos2(body.min.x, kp.y), pos2(body.max.x, kp.y)],
-                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 154, 60, 90)),
-                );
+                painter.line_segment([pos2(kp.x, body.min.y), pos2(kp.x, body.max.y)], Stroke::new(1.0, theme::a(theme::GROUP_2, 90)));
+                painter.line_segment([pos2(body.min.x, kp.y), pos2(body.max.x, kp.y)], Stroke::new(1.0, theme::a(theme::GROUP_2, 90)));
             }
             painter.circle_filled(kp, 6.0, theme::EMBER_HI);
             painter.circle_stroke(kp, 7.5, Stroke::new(1.0, Color32::BLACK));

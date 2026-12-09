@@ -90,7 +90,7 @@ impl BuildTab {
                 self.painting = true;
             }
             if let (Some(a), Some(b)) = (self.pm.from, ptr) {
-                painter.line_segment([a, b], egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 214, 140)));
+                painter.line_segment([a, b], egui::Stroke::new(2.0, crate::theme::DECORATION));
                 painter.circle_filled(a, 4.0, egui::Color32::WHITE);
             }
             if released || self.pm.from.is_some() && !down {
@@ -359,7 +359,7 @@ impl BuildTab {
         }
         if tool == TexTool::Gradient {
             if let (Some(a), Some(b)) = (self.pm.from, ptr) {
-                painter.line_segment([a, b], egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 214, 140)));
+                painter.line_segment([a, b], egui::Stroke::new(2.0, crate::theme::DECORATION));
             }
         }
         let finishing = released || !down;

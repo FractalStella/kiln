@@ -95,7 +95,7 @@ impl Engine {
         if !self.poly_active() {
             return;
         }
-        let line: Color32 = Color32::from_rgb(120, 220, 255);
+        let line: Color32 = crate::theme::GROUP_6;
         if let Some(affine) = self.poly_affine() {
             let screen: Vec<egui::Pos2> = self
                 .xf

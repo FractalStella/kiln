@@ -342,7 +342,7 @@ pub fn draw_row(
         let col = if on {
             theme::EMBER_HI
         } else if matches!(row.kind, XKind::Drv(..)) {
-            Color32::from_rgb(229, 140, 255)
+            theme::GROUP_8
         } else if matches!(row.kind, XKind::Sw(_)) {
             theme::MOSS
         } else {

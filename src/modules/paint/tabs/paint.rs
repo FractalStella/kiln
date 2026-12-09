@@ -1802,7 +1802,7 @@ impl Paint {
             reps: [2.0, 0.0, 0.0, 0.0],
         };
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 1, u, view: d.gpu.view.clone() }));
-        ui.painter().rect_stroke(rect, 0.0, EStroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(rect, 0.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
         if qa.kind != Kind::None {
             ui.ctx().request_repaint();
         }

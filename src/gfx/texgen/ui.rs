@@ -10,7 +10,7 @@ use egui::{Color32, RichText, vec2};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 
-pub const ACCENT: Color32 = Color32::from_rgb(232, 64, 12);
+pub const ACCENT: Color32 = crate::theme::ACCENT;
 pub const SIZES: &[u32] = &[16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
 pub fn size_fits(dev: &wgpu::Device, s: u32) -> bool {
     let l = dev.limits();
@@ -138,7 +138,7 @@ pub fn loupe(p: &egui::Painter, px: egui::Rect, clip: egui::Rect, primary: [u8; 
             p.rect_filled(
                 egui::Rect::from_min_size(sq.min + vec2(i as f32 * h, j as f32 * h), vec2(h, h)),
                 0.0,
-                if (i + j) & 1 == 0 { crate::theme::TEXT_SECONDARY } else { Color32::from_gray(120) },
+                if (i + j) & 1 == 0 { crate::theme::TEXT_SECONDARY } else { crate::theme::TEXT_MUTED },
             );
         }
     }
@@ -247,7 +247,7 @@ pub fn thumb_row(ui: &mut egui::Ui, tex: Option<egui::TextureId>, label: &str, s
     } else {
         ui.painter().rect_filled(img, 2.0, crate::theme::SURFACE);
     }
-    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, Color32::from_gray(70)), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(img, 2.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
     ui.painter().text(
         rect.min + vec2(50.0, 22.0),
         egui::Align2::LEFT_CENTER,

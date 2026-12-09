@@ -45,9 +45,7 @@ pub fn badge_of(name: &str) -> (&'static str, Color32) {
         "sh" | "bash" | "zsh" | "fish" | "ps1" | "bat" | "cmd" => ("SH", theme::GROUP_4),
         "sql" => ("SQL", theme::GROUP_2),
         "db" | "sqlite" | "sqlite3" | "mdb" => ("DB", theme::GROUP_1),
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "tga" | "psd" | "tif" | "tiff" => {
-            ("IMG", theme::GROUP_4)
-        }
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "ico" | "tga" | "psd" | "tif" | "tiff" => ("IMG", theme::GROUP_4),
         "wav" | "ogg" | "mp3" | "flac" | "opus" => ("SND", theme::GROUP_5),
         "mp4" | "webm" | "mov" | "avi" | "mkv" => ("VID", theme::GROUP_1),
         "glb" | "gltf" | "obj" | "fbx" | "blend" | "dae" => ("3D", theme::GROUP_7),
@@ -66,9 +64,7 @@ pub fn folder_colour(name: &str) -> Color32 {
         "docs" | "doc" => theme::GROUP_8,
         "assets" | "images" | "img" | "resources" | "res" | "content" => theme::GROUP_7,
         "properties" | "config" | "configs" | "settings" => theme::GROUP_3,
-        "controllers" | "services" | "helpers" | "models" | "database" | "migrations" | "data" | "scripts" => {
-            theme::GROUP_2
-        }
+        "controllers" | "services" | "helpers" | "models" | "database" | "migrations" | "data" | "scripts" => theme::GROUP_2,
         _ => theme::GROUP_2,
     }
 }
@@ -191,9 +187,7 @@ impl Code {
             if theme::tinted_icon_button(ui, "up", theme::TEXT_SECONDARY, "Close every folder", "").clicked() {
                 self.expanded.clear();
             }
-            if theme::tinted_icon_button(ui, "select", theme::GROUP_5, "Find the open file in the tree", "")
-                .clicked()
-            {
+            if theme::tinted_icon_button(ui, "select", theme::GROUP_5, "Find the open file in the tree", "").clicked() {
                 self.reveal_current();
             }
         });

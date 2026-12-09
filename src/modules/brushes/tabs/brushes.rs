@@ -26,7 +26,7 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
     let a = if on { 255 } else { 70 };
     let rr = r.height() * 0.24;
     if app == CSP {
-        p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(246, 246, 246, a));
+        p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(246, 246, 246, a)); // not a role: picture (the badge of the app a brush comes from)
         let c = r.center();
         let s = r.height();
         let nib = vec![
@@ -36,23 +36,23 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
             pos2(c.x + s * 0.12, c.y - s * 0.32),
             pos2(c.x + s * 0.2, c.y - s * 0.02),
         ];
-        p.add(egui::Shape::convex_polygon(nib, Color32::from_rgba_unmultiplied(232, 120, 40, a), Stroke::NONE));
-        p.circle_filled(pos2(c.x, c.y - s * 0.04), s * 0.06, Color32::from_rgba_unmultiplied(246, 246, 246, a));
+        p.add(egui::Shape::convex_polygon(nib, Color32::from_rgba_unmultiplied(232, 120, 40, a), Stroke::NONE)); // not a role: picture (the badge of the app a brush comes from)
+        p.circle_filled(pos2(c.x, c.y - s * 0.04), s * 0.06, Color32::from_rgba_unmultiplied(246, 246, 246, a)); // not a role: picture (the badge of the app a brush comes from)
         return;
     }
     match app {
         PS => {
-            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a));
+            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a)); // not a role: picture (the badge of the app a brush comes from)
             p.text(
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 "Ps",
                 egui::FontId::new((r.height() * 0.58).max(10.0), theme::semibold()),
-                Color32::from_rgba_unmultiplied(49, 168, 255, a),
+                Color32::from_rgba_unmultiplied(49, 168, 255, a), // not a role: picture (the badge of the app a brush comes from)
             );
         }
         _ => {
-            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(18, 18, 20, a));
+            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(18, 18, 20, a)); // not a role: picture (the badge of the app a brush comes from)
             let s = r.height();
             let c = r.center();
             let pts: Vec<egui::Pos2> = (0..=12)
@@ -62,9 +62,9 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
                 })
                 .collect();
             let col = [
-                Color32::from_rgba_unmultiplied(255, 200, 60, a),
-                Color32::from_rgba_unmultiplied(255, 90, 120, a),
-                Color32::from_rgba_unmultiplied(80, 170, 255, a),
+                Color32::from_rgba_unmultiplied(255, 200, 60, a), // not a role: picture (the badge of the app a brush comes from)
+                Color32::from_rgba_unmultiplied(255, 90, 120, a), // not a role: picture (the badge of the app a brush comes from)
+                Color32::from_rgba_unmultiplied(80, 170, 255, a), // not a role: picture (the badge of the app a brush comes from)
             ];
             for (k, w) in pts.windows(2).enumerate() {
                 p.line_segment(
@@ -1148,7 +1148,7 @@ impl Tab for Brushes {
                             egui::Align2::LEFT_TOP,
                             t,
                             egui::FontId::new(crate::theme::text::SMALL, theme::medium()),
-                            Color32::from_rgba_unmultiplied(120, 110, 104, 200),
+                            theme::a(theme::TEXT_MUTED, 200),
                         );
                     };
                     lab(0.02, "PRESSURE");

@@ -124,7 +124,7 @@ impl Rig2d {
             let col = if sel {
                 theme::EMBER_HI
             } else if is_active {
-                Color32::from_rgb(255, 214, 90)
+                theme::WARNING
             } else {
                 theme::BONE3
             };
@@ -166,7 +166,7 @@ impl Rig2d {
         let Some(cid) = doc.active_camera() else { return };
         let Some(cam) = doc.ext.scene.cameras.get(&cid) else { return };
         if cam.safe {
-            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], Color32::from_rgb(255, 214, 90));
+            self.guides(painter, [fr.left_top(), fr.right_top(), fr.right_bottom(), fr.left_bottom()], theme::WARNING);
         }
         painter.text(
             fr.left_top() + vec2(6.0, 6.0),

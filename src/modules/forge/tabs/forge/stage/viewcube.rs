@@ -34,11 +34,7 @@ fn axis_name(axis: Vec3) -> &'static str {
 }
 
 fn balls(cam: &Cam3, center: Pos2, radius: f32) -> Vec<Ball> {
-    let axes: [(Vec3, char, Color32); 3] = [
-        (Vec3::X, 'X', theme::DANGER),
-        (Vec3::Y, 'Y', Color32::from_rgb(90, 200, 90)),
-        (Vec3::Z, 'Z', Color32::from_rgb(90, 140, 240)),
-    ];
+    let axes: [(Vec3, char, Color32); 3] = [(Vec3::X, 'X', theme::AXIS_X), (Vec3::Y, 'Y', theme::AXIS_Y), (Vec3::Z, 'Z', theme::AXIS_Z)];
     let mut out: Vec<Ball> = Vec::new();
     for (axis, letter, color) in axes {
         for sign in [1.0_f32, -1.0_f32] {

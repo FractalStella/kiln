@@ -484,14 +484,7 @@ fn kind_col(k: Kind) -> Color32 {
     }
 }
 fn lane_col(i: usize) -> Color32 {
-    [
-        theme::EMBER,
-        crate::theme::GROUP_6,
-        crate::theme::SUCCESS,
-        Color32::from_rgb(168, 120, 220),
-        crate::theme::WARN,
-        Color32::from_rgb(110, 190, 190),
-    ][i % 6]
+    [theme::EMBER, crate::theme::GROUP_6, crate::theme::SUCCESS, crate::theme::GROUP_7, crate::theme::WARN, crate::theme::INFO][i % 6]
 }
 const RED: Color32 = crate::theme::DANGER;
 
@@ -1046,7 +1039,7 @@ impl Tab for Projects {
                                 for i in v {
                                     ui.horizontal(|ui| {
                                         ui.label(egui::RichText::new(if i.pr { "PR" } else { "Issue" }).color(if i.pr {
-                                            Color32::from_rgb(168, 120, 220)
+                                            crate::theme::GROUP_7
                                         } else {
                                             crate::theme::SUCCESS
                                         }));

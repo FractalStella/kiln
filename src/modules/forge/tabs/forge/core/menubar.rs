@@ -171,7 +171,7 @@ impl Engine {
                     "Play scene",
                     "Play only the scene that is open (F6)",
                     theme::PLAY_FILL.gamma_multiply(0.45),
-                    Color32::from_rgb(170, 220, 150),
+                    crate::theme::TEXT_SECONDARY,
                     compact,
                 )
                 .clicked()

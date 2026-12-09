@@ -468,10 +468,7 @@ impl Home {
                         q.rect_stroke(
                             r,
                             9.0,
-                            Stroke::new(
-                                1.0,
-                                if resp.hovered() { theme::a_ember(150) } else { theme::a(theme::TEXT, 16) },
-                            ),
+                            Stroke::new(1.0, if resp.hovered() { theme::a_ember(150) } else { theme::a(theme::TEXT, 16) }),
                             egui::StrokeKind::Inside,
                         );
                         let th = Rect::from_min_size(r.left_top() + vec2(8.0, 8.0), vec2(58.0f32.min(cw * 0.3), card_h - 16.0));
@@ -1182,10 +1179,7 @@ fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     p.rect_filled(r, 8.0, theme::INK0);
     p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 20));
     p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
-    p.line_segment(
-        [r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)],
-        Stroke::new(1.0, theme::a(theme::TEXT, 12)),
-    );
+    p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, theme::a(theme::TEXT, 12)));
     hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);
 }
 fn in_this_project(
@@ -1273,11 +1267,7 @@ fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
     p.rect_stroke(
         r,
         8.0,
-        if hot || lit {
-            Stroke::new(1.5, theme::a_ember(190))
-        } else {
-            Stroke::new(1.0, theme::a(theme::TEXT, 14))
-        },
+        if hot || lit { Stroke::new(1.5, theme::a_ember(190)) } else { Stroke::new(1.0, theme::a(theme::TEXT, 14)) },
         egui::StrokeKind::Inside,
     );
 }

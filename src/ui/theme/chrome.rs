@@ -177,7 +177,7 @@ pub fn scrollbar(ui: &mut egui::Ui, id: &str, rect: Rect, vertical: bool, pos: &
             if tr.dragged() {
                 EMBER
             } else if hot {
-                Color32::from_rgb(120, 92, 84)
+                BORDER
             } else {
                 INK3.gamma_multiply(1.6)
             },

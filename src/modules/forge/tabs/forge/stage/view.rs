@@ -690,8 +690,8 @@ impl Engine {
             if self.xf.nav.show_origin {
                 let (ox, oy) = mapper.to_screen(0.0, 0.0);
                 let cross = painter.with_clip_rect(resp.rect);
-                cross.line_segment([pos2(ox - 14.0, oy), pos2(ox + 14.0, oy)], Stroke::new(2.0, crate::theme::DANGER));
-                cross.line_segment([pos2(ox, oy - 14.0), pos2(ox, oy + 14.0)], Stroke::new(2.0, Color32::from_rgb(90, 200, 90)));
+                cross.line_segment([pos2(ox - 14.0, oy), pos2(ox + 14.0, oy)], Stroke::new(2.0, crate::theme::AXIS_X));
+                cross.line_segment([pos2(ox, oy - 14.0), pos2(ox, oy + 14.0)], Stroke::new(2.0, crate::theme::AXIS_Y));
             }
         }
         if self.xf.x.play_heat.show {
@@ -761,14 +761,14 @@ impl Engine {
                 }
             }
             let o = to_screen(gt[4], gt[5]);
-            let (red, green) = (crate::theme::DANGER, Color32::from_rgb(90, 200, 90));
+            let (red, green) = (crate::theme::AXIS_X, crate::theme::AXIS_Y);
             match self.xf.tool {
                 1 => {
                     painter.arrow(o, vec2(46.0, 0.0), Stroke::new(2.0, red));
                     painter.arrow(o, vec2(0.0, 46.0), Stroke::new(2.0, green));
                 }
                 2 => {
-                    painter.circle_stroke(o, 46.0, Stroke::new(2.0, Color32::from_rgb(90, 140, 240)));
+                    painter.circle_stroke(o, 46.0, Stroke::new(2.0, crate::theme::AXIS_Z));
                 }
                 3 => {
                     for (d, c) in [(vec2(46.0, 0.0), red), (vec2(0.0, 46.0), green)] {
@@ -797,7 +797,7 @@ impl Engine {
             painter.circle_filled(o, 4.0, theme::EMBER);
         } else if k_info == "3d" && o3.len() == 2 && ax3.len() == 3 && units.len() == 3 {
             let o = to_screen(o3[0], o3[1]);
-            let cols = [crate::theme::DANGER, Color32::from_rgb(90, 200, 90), Color32::from_rgb(90, 140, 240)];
+            let cols = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z];
             let rings: Vec<Vec<Option<Pos2>>> = info["rg"]
                 .as_array()
                 .map(|a| {

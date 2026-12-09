@@ -419,7 +419,7 @@ impl Animator {
         for (line, dots) in &g.paths {
             for w in line.windows(2) {
                 if let (Some(a), Some(b)) = (on_screen(w[0]), on_screen(w[1])) {
-                    painter.line_segment([a, b], Stroke::new(1.6, Color32::from_rgb(185, 227, 75)));
+                    painter.line_segment([a, b], Stroke::new(1.6, crate::theme::GROUP_3));
                 }
             }
             for (i, p) in line.iter().enumerate() {

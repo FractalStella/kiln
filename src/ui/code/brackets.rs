@@ -96,11 +96,7 @@ pub fn matching(text: &str, style: Style, cursor: usize) -> Option<(usize, usize
 #[path = "../../../tests/unit/ui/code/brackets_tests.rs"]
 mod tests;
 
-pub const PAIR_COLOURS: [eframe::egui::Color32; 3] = [
-    crate::theme::DECORATION,
-    crate::theme::GROUP_7,
-    crate::theme::GROUP_6,
-];
+pub const PAIR_COLOURS: [eframe::egui::Color32; 3] = [crate::theme::DECORATION, crate::theme::GROUP_7, crate::theme::GROUP_6];
 
 pub fn pair_colours(text: &str, style: Style) -> Vec<(usize, usize, eframe::egui::Color32)> {
     let chars: Vec<char> = text.chars().collect();

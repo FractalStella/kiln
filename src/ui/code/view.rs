@@ -66,11 +66,7 @@ pub fn paint_gutter(ui: &egui::Ui, galley: &Arc<egui::Galley>, top: egui::Pos2, 
                 }
             }
             if g.marks.contains(&at) {
-                painter.rect_filled(
-                    Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))),
-                    1.0,
-                    theme::GROUP_6,
-                );
+                painter.rect_filled(Rect::from_min_size(pos2(gx, y + 2.0), vec2(3.0, (row.height() - 4.0).max(2.0))), 1.0, theme::GROUP_6);
             }
             if g.foldable
                 && (g.folds.contains(&at) || (ui.rect_contains_pointer(gutter) && super::fold::block_end(g.source_lines, at).is_some()))
@@ -342,10 +338,7 @@ pub fn paint_ctrl_link(ctx: &egui::Context, painter: &egui::Painter, galley: &Ar
         return;
     }
     let y = top.y + ra.max.y - 1.0;
-    painter.line_segment(
-        [egui::pos2(top.x + ra.min.x, y), egui::pos2(top.x + rb.min.x, y)],
-        egui::Stroke::new(1.3, egui::Color32::from_rgb(125, 170, 255)),
-    );
+    painter.line_segment([egui::pos2(top.x + ra.min.x, y), egui::pos2(top.x + rb.min.x, y)], egui::Stroke::new(1.3, theme::GROUP_6));
     ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
 }
 

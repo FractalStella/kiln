@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Color32, RichText, vec2};
+use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
 pub struct FindReplace {
@@ -121,7 +121,9 @@ impl Engine {
                         if ui.link(format!("{name}:{}", line + 1)).clicked() {
                             goto = Some((path.clone(), *line));
                         }
-                        ui.label(RichText::new(text.trim()).monospace().size(crate::theme::text::SMALL).color(Color32::from_gray(170)));
+                        ui.label(
+                            RichText::new(text.trim()).monospace().size(crate::theme::text::SMALL).color(crate::theme::TEXT_SECONDARY),
+                        );
                     });
                 }
                 if state.hits.len() > 500 {

@@ -540,13 +540,7 @@ impl Cut {
                     }
                     2 => {
                         for (id, n) in TRANSITIONS {
-                            row(
-                                ui,
-                                format!("tr:{id}"),
-                                n,
-                                "Blends in from the clip before it on the same track",
-                                crate::theme::GROUP_6,
-                            );
+                            row(ui, format!("tr:{id}"), n, "Blends in from the clip before it on the same track", crate::theme::GROUP_6);
                         }
                     }
                     3 => {

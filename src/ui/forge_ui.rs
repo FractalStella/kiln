@@ -402,7 +402,12 @@ pub fn value(ui: &mut egui::Ui, text: &str, hot: bool) -> Response {
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 16.0, 20.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 5.0, INK0);
-    p.rect_stroke(r, 5.0, Stroke::new(1.0, if hot { a(EMBER, 90) } else { crate::theme::a(crate::theme::BACKGROUND, 140) }), StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        5.0,
+        Stroke::new(1.0, if hot { a(EMBER, 90) } else { crate::theme::a(crate::theme::BACKGROUND, 140) }),
+        StrokeKind::Inside,
+    );
     p.galley(pos2(r.left() + 8.0, r.center().y - g.size().y * 0.5), g, Color32::WHITE);
     resp
 }

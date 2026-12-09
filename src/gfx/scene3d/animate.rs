@@ -748,7 +748,7 @@ impl Animator {
             egui::Align2::LEFT_TOP,
             hud,
             egui::FontId::monospace(crate::theme::text::BODY),
-            Color32::from_rgb(255, 200, 120),
+            crate::theme::DECORATION,
         );
         for w in render::take_warnings() {
             self.toast(w);
@@ -1354,17 +1354,14 @@ impl Animator {
         while t <= a.length + step {
             let x = t2x(t);
             if x > rect.left() + LW && x < rect.right() {
-                painter.line_segment(
-                    [pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())],
-                    Stroke::new(1.0, crate::theme::SURFACE),
-                );
+                painter.line_segment([pos2(x, rect.top() + TOP - 6.0), pos2(x, rect.bottom())], Stroke::new(1.0, crate::theme::SURFACE));
                 if x + 36.0 < rect.right() && (x + 3.0 > t2x(self.time) + 22.0 || x + 36.0 < t2x(self.time) - 22.0) {
                     painter.text(
                         pos2(x + 3.0, rect.top() + 4.0),
                         egui::Align2::LEFT_TOP,
                         format!("{t:.2}s"),
                         egui::FontId::monospace(crate::theme::text::SMALL),
-                        Color32::from_gray(170),
+                        crate::theme::TEXT_SECONDARY,
                     );
                 }
             }
@@ -1421,7 +1418,7 @@ impl Animator {
                 let on = self.selkeys.contains(&kid);
                 let p = pos2(x, y + RH / 2.0);
                 let col = if on {
-                    Color32::from_rgb(185, 227, 75)
+                    crate::theme::GROUP_3
                 } else if ch.is_none() {
                     crate::theme::ACCENT_FILL
                 } else if k.e == Ease::Step {
@@ -1443,12 +1440,12 @@ impl Animator {
             egui::Align2::LEFT_TOP,
             "TRACKS",
             egui::FontId::monospace(crate::theme::text::SMALL),
-            Color32::from_gray(120),
+            crate::theme::TEXT_MUTED,
         );
         let px = t2x(self.time);
         if px >= rect.left() + LW - 1.0 && px <= rect.right() {
-            painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75)));
-            painter.rect_filled(Rect::from_center_size(pos2(px, rect.top() + 8.0), vec2(40.0, 14.0)), 2.0, Color32::from_rgb(185, 227, 75));
+            painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, crate::theme::GROUP_3));
+            painter.rect_filled(Rect::from_center_size(pos2(px, rect.top() + 8.0), vec2(40.0, 14.0)), 2.0, crate::theme::GROUP_3);
             painter.text(
                 pos2(px, rect.top() + 8.0),
                 egui::Align2::CENTER_CENTER,
@@ -1498,11 +1495,7 @@ impl Animator {
                 [pos2(end_x, rect.top()), pos2(end_x, rect.bottom() - lane_h)],
                 Stroke::new(if hot { 3.0 } else { 2.0 }, crate::theme::ACCENT),
             );
-            painter.rect_filled(
-                Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)),
-                2.0,
-                crate::theme::ACCENT,
-            );
+            painter.rect_filled(Rect::from_center_size(pos2(end_x, rect.top() + TOP - 6.0), vec2(10.0, 12.0)), 2.0, crate::theme::ACCENT);
             if hot {
                 ctx.set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                 painter.text(

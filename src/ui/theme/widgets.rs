@@ -413,15 +413,15 @@ pub fn danger(text: &str) -> egui::RichText {
 pub fn glyph_tint(id: &str) -> Color32 {
     match id {
         "plus" | "check" => SUCCESS,
-        "import" | "export" => Color32::from_rgb(100, 205, 200),
-        "open" | "search" => Color32::from_rgb(125, 170, 255),
+        "import" | "export" => INFO,
+        "open" | "search" => GROUP_6,
         "loop" => WARN,
         "delete" | "stop" => DANGER,
         "play" => SUCCESS,
         "pen" => GROUP_1,
         "sparkle" => GOLD,
-        "linked" | "layers" => Color32::from_rgb(100, 205, 200),
-        "text" | "step_over" | "step_into" | "step_out" => Color32::from_rgb(125, 170, 255),
+        "linked" | "layers" => INFO,
+        "text" | "step_over" | "step_into" | "step_out" => GROUP_6,
         "git" => GROUP_2,
         "user" | "team" => GOLD,
         _ => BONE2,
@@ -605,14 +605,14 @@ pub fn sub_menu(ui: &mut egui::Ui, text: &str, glyph_id: &str, add: impl FnOnce(
 pub fn label_tint(text: &str) -> Option<Color32> {
     let t = text.trim().to_lowercase();
     Some(match t.as_str() {
-        "pictures" | "images" | "sprites" | "paint" => Color32::from_rgb(214, 96, 150),
+        "pictures" | "images" | "sprites" | "paint" => GROUP_1,
         "scenes" | "scene" | "stage" => ACCENT,
         "models" | "3d" | "meshes" => GROUP_6,
         "sounds" | "audio" | "music" => SUCCESS,
         "scripts" | "code" => INFO,
-        "shaders" | "materials" => Color32::from_rgb(220, 100, 190),
+        "shaders" | "materials" => GROUP_8,
         "saved" | "favourites" | "favorites" => WARNING,
-        "2d" => Color32::from_rgb(125, 170, 255),
+        "2d" => GROUP_6,
         _ => return None,
     })
 }
@@ -864,10 +864,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     let p = ui.painter();
     p.rect_filled(rect, 7.0, INK2);
     p.line_segment([rect.left_top() + vec2(7.0, 0.5), rect.right_top() + vec2(-7.0, 0.5)], Stroke::new(1.0, a(TEXT, 18)));
-    p.line_segment(
-        [rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)],
-        Stroke::new(1.0, a(BACKGROUND, 140)),
-    );
+    p.line_segment([rect.left_bottom() + vec2(7.0, -0.5), rect.right_bottom() + vec2(-7.0, -0.5)], Stroke::new(1.0, a(BACKGROUND, 140)));
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);
     let shown = if galley.size().x > max_w {

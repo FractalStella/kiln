@@ -413,7 +413,7 @@ impl Engine {
                     .map(|p| place((p[0].as_f64().unwrap_or(0.0) as f32, p[1].as_f64().unwrap_or(0.0) as f32)))
                     .collect();
                 if outline.len() > 2 {
-                    ui.painter().add(egui::Shape::closed_line(outline, Stroke::new(1.8, Color32::from_rgb(90, 230, 140))));
+                    ui.painter().add(egui::Shape::closed_line(outline, Stroke::new(1.8, crate::theme::GROUP_4)));
                 }
             }
             let own: Vec<Pos2> = self.xf.x.tiles.points.iter().map(|p| place(*p)).collect();

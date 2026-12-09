@@ -1527,7 +1527,10 @@ impl Rooms {
             p.add(egui::Shape::convex_polygon(
                 pts.clone(),
                 if it.kind == 18 { c.gamma_multiply(0.35) } else { c },
-                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { theme::EMBER_HI } else { crate::theme::a(crate::theme::BACKGROUND, 140) }),
+                egui::Stroke::new(
+                    if on { 2.5 } else { 1.0 },
+                    if on { theme::EMBER_HI } else { crate::theme::a(crate::theme::BACKGROUND, 140) },
+                ),
             ));
             let ctr = pos2(pts.iter().map(|q| q.x).sum::<f32>() / 4.0, pts.iter().map(|q| q.y).sum::<f32>() / 4.0);
             let box_w = (pts[0] - pts[1]).length().max((pts[1] - pts[2]).length());

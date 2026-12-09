@@ -139,7 +139,7 @@ impl widget::Surround for ForgeAround<'_> {
                 egui::ScrollArea::vertical().id_salt("ide_outline").auto_shrink([false, false]).show(ui, |ui| {
                     for m in &s.members {
                         let (g, c) = match m.kind {
-                            ide::SymKind::Func => ("ƒ", Color32::from_rgb(235, 220, 170)),
+                            ide::SymKind::Func => ("ƒ", crate::theme::TEXT_SECONDARY),
                             ide::SymKind::Signal => ("⚡", crate::theme::GROUP_7),
                             ide::SymKind::Class | ide::SymKind::Enum => ("◇", crate::theme::GROUP_6),
                             ide::SymKind::Const | ide::SymKind::EnumVal => ("c", theme::BONE2),

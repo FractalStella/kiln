@@ -1730,7 +1730,7 @@ impl BuildTab {
             ui.painter().rect_stroke(
                 rect,
                 2.0,
-                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::EMBER } else { Color32::from_gray(60) }),
+                egui::Stroke::new(if on { 2.5 } else { 1.0 }, if on { crate::theme::EMBER } else { crate::theme::SURFACE_SELECTED }),
                 egui::StrokeKind::Inside,
             );
             if scene.mat(id).is_some_and(|m| m.fav) {
@@ -1858,7 +1858,7 @@ impl BuildTab {
             if let Some(t) = self.thumb(ui.ctx(), cx.shared, tid) {
                 ui.painter().image(t, rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
             }
-            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, Color32::from_gray(60)), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, crate::theme::SURFACE_SELECTED), egui::StrokeKind::Inside);
             let animated = crate::texgen::anim::store_has(tid);
             if animated {
                 Self::anim_badge(ui, rect);
@@ -2020,14 +2020,14 @@ impl BuildTab {
                     if icon == "trigger" {
                         crate::theme::ACCENT
                     } else if icon == "entity" {
-                        Color32::from_rgb(120, 200, 255)
+                        crate::theme::GROUP_6
                     } else {
                         crate::theme::BONE
                     },
                 );
             } else {
                 let col = match ent {
-                    Some("spawn") => Color32::from_rgb(126, 224, 75),
+                    Some("spawn") => crate::theme::SUCCESS,
                     Some("empty") => crate::theme::GROUP_6,
                     _ => crate::theme::WARNING,
                 };

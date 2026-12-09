@@ -1348,7 +1348,7 @@ impl Tab for Particles {
                 crate::wallpaper::exclude(rect);
                 let p = ui.painter_at(rect);
                 if self.fx.bg == 2 {
-                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, Color32::from_gray(60), crate::theme::BACKGROUND);
+                    crate::ui::canvas2d::checker_with(&p, rect, 16.0, crate::theme::SURFACE_SELECTED, crate::theme::BACKGROUND);
                 }
                 let base = pos2(rect.center().x, rect.top() + rect.height() * 0.62);
                 self.view.input(ui, &resp, Rect::from_center_size(base, rect.size()));

@@ -214,7 +214,7 @@ fn show_lines(ui: &mut egui::Ui, p: &Peek) {
 
 pub fn kind_colour(kind: char) -> egui::Color32 {
     match kind {
-        'f' | 'm' => egui::Color32::from_rgb(235, 220, 170),
+        'f' | 'm' => theme::TEXT_SECONDARY,
         'p' | 'v' => theme::BONE,
         's' => theme::GROUP_7,
         't' => theme::GROUP_6,

@@ -502,13 +502,13 @@ impl Engine {
 
 fn tint(name: &str) -> Color32 {
     match name {
-        "select" | "list" | "local" => Color32::from_rgb(125, 170, 255),
-        "move" => Color32::from_rgb(235, 105, 105),
+        "select" | "list" | "local" => crate::theme::GROUP_6,
+        "move" => crate::theme::DANGER,
         "rotate" | "grid" | "smart" => crate::theme::GROUP_4,
         "scale" | "lock" | "ruler" => crate::theme::WARNING,
-        "unlock" => Color32::from_rgb(160, 190, 215),
+        "unlock" => crate::theme::GROUP_7,
         "rect" | "bones" => crate::theme::GROUP_7,
-        "pan" | "group" | "ungroup" => Color32::from_rgb(100, 205, 200),
+        "pan" | "group" | "ungroup" => crate::theme::INFO,
         _ => theme::BONE2,
     }
 }
@@ -761,8 +761,8 @@ impl Engine {
         let class: String = self.sel_class();
         let sel: String = self.sel.clone();
         let mut later: Vec<Act> = vec![];
-        let blue = Color32::from_rgb(125, 170, 255);
-        let teal = Color32::from_rgb(100, 205, 200);
+        let blue = crate::theme::GROUP_6;
+        let teal = crate::theme::INFO;
         let pink = crate::theme::GROUP_1;
         let violet = crate::theme::GROUP_7;
         if !is3d && super::kinds::is_a(&class, "Control") && x + 48.0 < right {

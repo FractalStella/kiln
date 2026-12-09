@@ -1,6 +1,6 @@
 use super::assets;
 use super::*;
-use eframe::egui::{Color32, RichText, vec2};
+use eframe::egui::{RichText, vec2};
 
 #[derive(Default)]
 pub struct ImportEd {
@@ -128,7 +128,7 @@ impl Engine {
                                             RichText::new(value.replace('\n', " "))
                                                 .monospace()
                                                 .size(crate::theme::text::SMALL)
-                                                .color(Color32::from_gray(160)),
+                                                .color(crate::theme::TEXT_MUTED),
                                         );
                                     }
                                 });

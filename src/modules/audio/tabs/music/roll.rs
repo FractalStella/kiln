@@ -643,11 +643,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
             );
         }
     }
-    painter.rect_filled(
-        Rect::from_min_size(pos2(canvas.min.x + KEYW - 1.0, canvas.min.y), vec2(1.0, h)),
-        0.0,
-        crate::theme::SURFACE,
-    );
+    painter.rect_filled(Rect::from_min_size(pos2(canvas.min.x + KEYW - 1.0, canvas.min.y), vec2(1.0, h)), 0.0, crate::theme::SURFACE);
     painter.rect_filled(vel, 0.0, crate::theme::SURFACE_SUNKEN);
     painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, crate::theme::SURFACE);
     painter.text(

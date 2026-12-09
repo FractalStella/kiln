@@ -337,7 +337,7 @@ impl NodesTab {
                                     egui::Align2::RIGHT_CENTER,
                                     "TIME",
                                     egui::FontId::proportional(crate::theme::text::SMALL),
-                                    Color32::from_gray(120),
+                                    crate::theme::TEXT_MUTED,
                                 );
                             }
                             anim::Dflt::Const(c) => {
@@ -346,7 +346,7 @@ impl NodesTab {
                                     egui::Align2::RIGHT_CENTER,
                                     format!("{c}"),
                                     egui::FontId::proportional(crate::theme::text::SMALL),
-                                    Color32::from_gray(120),
+                                    crate::theme::TEXT_MUTED,
                                 );
                             }
                         }
@@ -423,8 +423,7 @@ impl NodesTab {
                         ui.painter().add(egui::Shape::line(line, st));
                     }
                     let ph = pr.left() + ((t % 4.0) / 4.0) * pr.width();
-                    ui.painter()
-                        .line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, crate::theme::WARNING));
+                    ui.painter().line_segment([pos2(ph, pr.top()), pos2(ph, pr.bottom())], Stroke::new(1.0, crate::theme::WARNING));
                     row_y += 48.0;
                 }
                 if ty == Ty::Out {
@@ -473,7 +472,7 @@ impl NodesTab {
                         egui::Align2::LEFT_CENTER,
                         "cols x rows > 1 = flipbook",
                         egui::FontId::proportional(crate::theme::text::SMALL),
-                        Color32::from_gray(120),
+                        crate::theme::TEXT_MUTED,
                     );
                 }
             }

@@ -1143,8 +1143,8 @@ impl Rig2d {
     }
     pub(super) fn x2_overlay(&self, painter: &egui::Painter, origin: Pos2) {
         let s = |q: V2| self.w2s(origin, q);
-        let col = Color32::from_rgb(120, 230, 160);
-        let pc = Color32::from_rgb(255, 120, 200);
+        let col = crate::theme::GROUP_4;
+        let pc = crate::theme::GROUP_8;
         for b in self.bends_here() {
             if b.attract {
                 let Some(lv) = self.doc.as_ref().zip(self.pose.as_ref()).and_then(|(d, ps)| b.live_in(d, ps)) else { continue };
@@ -1169,7 +1169,7 @@ impl Rig2d {
                     6.0,
                     4.0,
                 ));
-                painter.circle_stroke(t0, 6.0, Stroke::new(1.5, Color32::from_rgb(255, 214, 120)));
+                painter.circle_stroke(t0, 6.0, Stroke::new(1.5, crate::theme::DECORATION));
                 let label = if lv.w <= 0.0 {
                     "out of reach".to_string()
                 } else if Bend::depth(&lv) > 0.0 {
@@ -1233,7 +1233,7 @@ impl Rig2d {
             let (tp, tg) = curve.at(st.insertion);
             let tip = s(tp);
             let dir = (s([tp[0] + tg[0], tp[1] + tg[1]]) - tip).normalized();
-            let glow = Color32::from_rgb(255, 214, 120);
+            let glow = crate::theme::DECORATION;
             painter.circle_filled(tip, 9.0, crate::theme::a(crate::theme::DECORATION, 70));
             painter.circle_stroke(tip, 7.0, Stroke::new(2.0, glow));
             let ah = tip + dir * 22.0;
@@ -1245,9 +1245,7 @@ impl Rig2d {
             if let Some(pw) = self.pose.as_ref().and_then(|p| p.nodes.get(id)).map(|n| n.world) {
                 let arc: Vec<Pos2> = super::liquid2::arc_points(&lq, 40).iter().map(|q| s(apply(&pw, q[0], q[1]))).collect();
                 painter.add(egui::Shape::line(arc, Stroke::new(1.5, crate::theme::GROUP_6)));
-                for (i, name, c) in
-                    [(0, "SOURCE", Color32::from_rgb(110, 230, 120)), (lq.path.len() - 1, "Target", crate::theme::DANGER)]
-                {
+                for (i, name, c) in [(0, "SOURCE", crate::theme::SUCCESS), (lq.path.len() - 1, "Target", crate::theme::DANGER)] {
                     let q = s(apply(&pw, lq.path[i][0], lq.path[i][1]));
                     painter.circle_filled(q, 7.0, c);
                     painter.circle_stroke(q, 7.0, Stroke::new(1.0, Color32::BLACK));

@@ -27,11 +27,11 @@ const BEAT: Color32 = crate::theme::SURFACE;
 const BAR: Color32 = crate::theme::SURFACE_RAISED;
 const TEXT: Color32 = crate::theme::BONE;
 const DIM: Color32 = crate::theme::BORDER;
-const INST: Color32 = Color32::from_rgb(127, 214, 200);
-const VOL: Color32 = Color32::from_rgb(200, 255, 122);
+const INST: Color32 = crate::theme::GROUP_6;
+const VOL: Color32 = crate::theme::TEXT_SECONDARY;
 const FX: Color32 = crate::theme::GROUP_2;
 const NOTE: Color32 = crate::theme::GOLD;
-const CUR: Color32 = Color32::from_rgb(232, 64, 12);
+const CUR: Color32 = crate::theme::ACCENT;
 const LINE: Color32 = crate::theme::LINE;
 
 pub fn note_key(k: Key) -> Option<i32> {
@@ -302,7 +302,7 @@ pub fn show(
                     },
                 );
                 if play.is_some_and(|(_, pr)| pr == r) {
-                    painter.rect_filled(band, 0.0, Color32::from_rgba_unmultiplied(185, 227, 75, 72));
+                    painter.rect_filled(band, 0.0, crate::theme::a(crate::theme::GROUP_3, 72));
                 }
                 let cy = y + RH / 2.0;
                 painter.text(pos2(rect.min.x + 10.0, cy), Align2::LEFT_CENTER, hex2(r), font.clone(), if r % 4 == 0 { TEXT } else { DIM });
@@ -365,7 +365,7 @@ pub fn show(
                     r,
                     2.0,
                     if on {
-                        if is_m { crate::theme::STOP } else { Color32::from_rgb(190, 160, 30) }
+                        if is_m { crate::theme::STOP } else { crate::theme::GROUP_3 }
                     } else if rs.hovered() {
                         crate::theme::SURFACE_SELECTED
                     } else {

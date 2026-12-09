@@ -1136,7 +1136,7 @@ impl UiDesign {
                 }
                 K::Slider => {
                     let y = r.center().y;
-                    p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, Color32::from_gray(90)));
+                    p.line_segment([pos2(r.min.x, y), pos2(r.max.x, y)], Stroke::new(4.0 * z, crate::theme::BORDER));
                     let x = r.min.x + r.width() * n.value / 100.0;
                     p.line_segment([pos2(r.min.x, y), pos2(x, y)], Stroke::new(4.0 * z, c32(n.fg)));
                     p.circle_filled(pos2(x, y), 9.0 * z, Color32::WHITE);
@@ -1171,12 +1171,7 @@ impl UiDesign {
                 },
                 K::VBox | K::HBox | K::Center => {
                     if !self.preview {
-                        p.rect_stroke(
-                            r,
-                            0.0,
-                            Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 200, 255, 40)),
-                            egui::StrokeKind::Inside,
-                        );
+                        p.rect_stroke(r, 0.0, Stroke::new(1.0, crate::theme::a(crate::theme::GROUP_6, 40)), egui::StrokeKind::Inside);
                     }
                 }
             }

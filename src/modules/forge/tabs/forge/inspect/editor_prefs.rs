@@ -116,12 +116,8 @@ fn prefs_file() -> Option<PathBuf> {
 
 const CATS: [&str; 8] = ["Interface", "Text editor", "2D and 3D", "File system", "Autosave", "Output", "Run", "Shortcuts"];
 const SHORTCUTS_CATEGORY: usize = 7;
-const ACCENTS: [(&str, Color32); 4] = [
-    ("Ember", Color32::from_rgb(214, 106, 48)),
-    ("Moss", Color32::from_rgb(110, 160, 84)),
-    ("Sky", Color32::from_rgb(86, 148, 214)),
-    ("Violet", Color32::from_rgb(150, 110, 210)),
-];
+const ACCENTS: [(&str, Color32); 4] =
+    [("Ember", crate::theme::ACCENT), ("Moss", crate::theme::PLAY), ("Sky", crate::theme::GROUP_6), ("Violet", crate::theme::GROUP_7)];
 
 const ITEMS: [(usize, &str, &str, &str); 30] = [
     (1, "code_theme", "Code colours", "How keywords, names, strings and comments are coloured"),

@@ -41,7 +41,7 @@ pub fn draw_grid(painter: &Painter, area: Rect, mapper: &Mapper) {
     for index in first_x..=last_x {
         let (sx, _) = mapper.to_screen(index as f32 * step, 0.0);
         let color: Color32 = if index == 0 {
-            Color32::from_rgba_unmultiplied(90, 200, 90, 150)
+            theme::a(theme::AXIS_Y, 150)
         } else if index % MAJOR_EVERY == 0 {
             major
         } else {
@@ -52,7 +52,7 @@ pub fn draw_grid(painter: &Painter, area: Rect, mapper: &Mapper) {
     for index in first_y..=last_y {
         let (_, sy) = mapper.to_screen(0.0, index as f32 * step);
         let color: Color32 = if index == 0 {
-            theme::a(theme::DANGER, 150)
+            theme::a(theme::AXIS_X, 150)
         } else if index % MAJOR_EVERY == 0 {
             major
         } else {

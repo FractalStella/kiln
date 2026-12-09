@@ -565,14 +565,14 @@ impl FxLab {
                     it.light = Some(n);
                 }
                 let pp = ui.painter();
-                pp.circle_stroke(p, 11.0, egui::Stroke::new(2.0, Color32::from_rgb(255, 230, 120)));
-                pp.circle_filled(p, 3.0, Color32::from_rgb(255, 230, 120));
+                pp.circle_stroke(p, 11.0, egui::Stroke::new(2.0, crate::theme::DECORATION));
+                pp.circle_filled(p, 3.0, crate::theme::DECORATION);
                 pp.text(
                     p + vec2(14.0, -14.0),
                     egui::Align2::LEFT_BOTTOM,
                     "light (drag)",
                     egui::FontId::proportional(crate::theme::text::BODY),
-                    Color32::from_rgb(255, 230, 120),
+                    crate::theme::DECORATION,
                 );
             }
         }

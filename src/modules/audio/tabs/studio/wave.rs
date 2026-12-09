@@ -126,7 +126,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
     let (mid, half) = (rect.center().y, rect.height() * 0.45);
     let w = rect.width().max(1.0) as usize;
     let rate = m.pcm.rate;
-    let col = Color32::from_rgb(120, 200, 190);
+    let col = crate::theme::INFO;
     for i in 0..w {
         let t0 = st.v0 + i as f32 / w as f32 * st.span;
         let t1 = t0 + st.span / w as f32;

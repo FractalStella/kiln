@@ -218,7 +218,7 @@ pub fn eye_toggle(ui: &mut egui::Ui, on: bool) -> egui::Response {
 
 pub fn collider_toggle(ui: &mut egui::Ui, role: u8, tip: &str) -> egui::Response {
     icon_button(ui, tip, |p, c, hot| {
-        let green = Color32::from_rgb(90, 225, 130);
+        let green = GROUP_4;
         let col = match role {
             0 => {
                 if hot {
@@ -590,7 +590,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(6.5, 5.5), pt(-6.5, 5.5)], thin));
             p.circle_filled(pt(0.0, -6.5), 2.3, DANGER);
             p.circle_filled(pt(6.5, 5.5), 2.3, GROUP_4);
-            p.circle_filled(pt(-6.5, 5.5), 2.3, Color32::from_rgb(90, 140, 240));
+            p.circle_filled(pt(-6.5, 5.5), 2.3, GROUP_6);
         }
         "face" => {
             p.add(Shape::convex_polygon(vec![pt(-6.0, -4.0), pt(5.0, -6.0), pt(6.0, 5.0), pt(-5.0, 6.0)], a(col, 120), thin));

@@ -343,7 +343,7 @@ impl Engine {
         let (text, tint, tip) = if sharp {
             (
                 "C# · .NET",
-                egui::Color32::from_rgb(168, 120, 220),
+                crate::theme::GROUP_7,
                 "This is a .NET game: its scripts include C#.\nIt exports to Windows and Linux. It cannot export to the web.",
             )
         } else {

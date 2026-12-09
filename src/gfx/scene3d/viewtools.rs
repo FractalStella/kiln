@@ -193,7 +193,7 @@ impl BuildTab {
                     for e in edges.into_iter().take(200) {
                         let (a, b) =
                             (w.transform_point3(Vec3::from(m.verts[e.0 as usize])), w.transform_point3(Vec3::from(m.verts[e.1 as usize])));
-                        label(self, (a + b) * 0.5, format!("{:.3} m", a.distance(b)), Color32::from_rgb(255, 214, 140));
+                        label(self, (a + b) * 0.5, format!("{:.3} m", a.distance(b)), crate::theme::DECORATION);
                     }
                 }
                 if o.face_area {
@@ -211,7 +211,7 @@ impl BuildTab {
                             self,
                             p.iter().sum::<Vec3>() / p.len() as f32,
                             format!("{:.3} m²", area.length() * 0.5),
-                            Color32::from_rgb(160, 225, 200),
+                            crate::theme::TEXT_SECONDARY,
                         );
                     }
                 }

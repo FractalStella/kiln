@@ -64,7 +64,7 @@ pub fn style_swatch(p: &egui::Painter, r: egui::Rect, st: Style, c: [f32; 3]) {
             p.rect_filled(
                 egui::Rect::from_min_max(pos2(body.left() + 2.0, body.center().y + 1.0), pos2(body.right() - 2.0, body.bottom())),
                 rad * 0.8,
-                Color32::from_rgba_unmultiplied(120, 90, 80, 40),
+                crate::theme::a(crate::theme::BORDER, 40),
             );
             p.rect_filled(
                 egui::Rect::from_min_size(body.min + vec2(rad, 2.5), vec2(body.width() * 0.4, 3.5)),

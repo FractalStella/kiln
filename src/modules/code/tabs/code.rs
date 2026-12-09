@@ -725,9 +725,9 @@ impl Code {
             ];
             for (b, label) in chips {
                 let (glyph, tint) = match b {
-                    Bottom::Output => ("menu", egui::Color32::from_rgb(125, 170, 255)),
+                    Bottom::Output => ("menu", theme::GROUP_6),
                     Bottom::Problems => ("help", theme::WARN),
-                    Bottom::Debug => ("step_over", egui::Color32::from_rgb(125, 170, 255)),
+                    Bottom::Debug => ("step_over", theme::GROUP_6),
                     Bottom::Terminal => ("text", theme::GROUP_4),
                     Bottom::Tests => ("check", theme::SUCCESS),
                     Bottom::Search | Bottom::Found => ("search", theme::WARNING),

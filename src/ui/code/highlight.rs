@@ -7,35 +7,21 @@ use eframe::egui::{
 
 pub const CODE_THEMES: [&str; 3] = ["Kiln", "Calm", "High contrast"];
 pub const CODE_COLOURS: [[Color32; 7]; 3] = [KILN_CODE, CALM_CODE, HIGH_CONTRAST_CODE];
-const KILN_CODE: [Color32; 7] = [
-    theme::GROUP_2,
-    theme::GROUP_6,
-    theme::GROUP_4,
-    theme::GROUP_3,
-    theme::TEXT_MUTED,
-    theme::TEXT,
-    theme::GROUP_7,
-];
+const KILN_CODE: [Color32; 7] =
+    [theme::GROUP_2, theme::GROUP_6, theme::GROUP_4, theme::GROUP_3, theme::TEXT_MUTED, theme::TEXT, theme::GROUP_7];
 // not a role: code theme (the user picks it in Settings)
 const CALM_CODE: [Color32; 7] = [
     theme::GROUP_8,
-    Color32::from_rgb(130, 190, 200),
-    Color32::from_rgb(170, 200, 150),
+    theme::GROUP_6,
     theme::TEXT_SECONDARY,
-    Color32::from_rgb(110, 115, 120),
+    theme::TEXT_SECONDARY,
+    theme::TEXT_MUTED,
     theme::TEXT_SECONDARY,
     theme::GROUP_7,
 ];
 // not a role: code theme (the user picks it in Settings)
-const HIGH_CONTRAST_CODE: [Color32; 7] = [
-    theme::WARNING,
-    theme::GROUP_6,
-    Color32::from_rgb(140, 240, 110),
-    Color32::from_rgb(255, 220, 90),
-    theme::TEXT_MUTED,
-    Color32::from_rgb(255, 255, 255),
-    Color32::from_rgb(230, 140, 255),
-];
+const HIGH_CONTRAST_CODE: [Color32; 7] =
+    [theme::WARNING, theme::GROUP_6, theme::SUCCESS, theme::WARNING, theme::TEXT_MUTED, theme::TEXT, theme::GROUP_8];
 pub static CODE_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub fn highlight_as(text: &str, style: Style, plain: bool, font: FontId, real_cs: bool) -> LayoutJob {
     let mut job = LayoutJob::default();

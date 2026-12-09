@@ -489,13 +489,7 @@ impl Engine {
                 prof.series(|s| s.draws),
                 crate::theme::GROUP_6,
             ),
-            (
-                "Nodes running",
-                "How many nodes (nodes) exist in the running game.",
-                "",
-                prof.series(|s| s.nodes),
-                crate::theme::GROUP_3,
-            ),
+            ("Nodes running", "How many nodes (nodes) exist in the running game.", "", prof.series(|s| s.nodes), crate::theme::GROUP_3),
             (
                 "Memory",
                 "Memory the game uses, in megabytes. A line that keeps climbing is a leak.",

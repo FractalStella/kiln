@@ -2,7 +2,7 @@ use super::View2D;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 pub fn checker(p: &Painter, area: Rect, cell: f32) {
-    checker_with(p, area, cell, crate::theme::SURFACE_SELECTED, Color32::from_gray(66));
+    checker_with(p, area, cell, crate::theme::SURFACE_SELECTED, crate::theme::SURFACE_SELECTED);
 }
 
 pub fn checker_with(p: &Painter, area: Rect, cell: f32, a: Color32, b: Color32) {

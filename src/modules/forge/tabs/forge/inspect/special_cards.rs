@@ -199,7 +199,7 @@ impl Engine {
             ui.horizontal_wrapped(|ui| {
                 for (preset, label, tip) in ANCHOR_WIDE {
                     let colour: Color32 = match preset {
-                        9 | 11 => Color32::from_rgb(100, 205, 200),
+                        9 | 11 => crate::theme::INFO,
                         10 | 12 => crate::theme::GROUP_1,
                         13 | 14 => crate::theme::GROUP_7,
                         _ => crate::theme::GROUP_4,

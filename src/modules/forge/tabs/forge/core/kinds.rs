@@ -218,7 +218,7 @@ pub fn family_color(family: Family) -> Color32 {
     match family {
         Family::ThreeD => crate::theme::GROUP_1,
         Family::TwoD => crate::theme::GROUP_7,
-        Family::Screen => Color32::from_rgb(140, 224, 150),
+        Family::Screen => crate::theme::GROUP_4,
         Family::Other => crate::theme::TEXT_SECONDARY,
     }
 }

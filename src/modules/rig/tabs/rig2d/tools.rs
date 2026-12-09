@@ -567,9 +567,9 @@ impl Rig2d {
                 for m in doc.ext.masks.iter().filter(|m| m.target == id) {
                     let sel = Some(m.id) == self.ext_ui.sel_mask;
                     let c = if !m.enabled {
-                        Color32::from_gray(110)
+                        crate::theme::TEXT_MUTED
                     } else if m.mode == MaskMode::Subtract {
-                        Color32::from_rgb(255, 110, 110)
+                        crate::theme::GROUP_1
                     } else {
                         col
                     };
@@ -628,7 +628,7 @@ impl Rig2d {
                 painter.add(egui::Shape::convex_polygon(
                     poly.iter().map(|q| s(*q)).collect(),
                     crate::theme::a(crate::theme::BACKGROUND, 170),
-                    Stroke::new(2.0, Color32::from_rgb(255, 120, 200)),
+                    Stroke::new(2.0, crate::theme::GROUP_8),
                 ));
             }
         }

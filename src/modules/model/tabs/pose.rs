@@ -626,7 +626,7 @@ impl Tab for Pose {
                 Some(Drag::GMove(_, a)) | Some(Drag::GTurn(_, _, a, _)) => Some(a),
                 _ => None,
             };
-            let axis_colour = [crate::theme::DANGER, crate::theme::GROUP_4, Color32::from_rgb(80, 140, 240)];
+            let axis_colour = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z];
             for (n, (kind, pts)) in pads.iter().enumerate() {
                 let on = hot_pad == Some(n);
                 match kind {
@@ -668,11 +668,12 @@ impl Tab for Pose {
                 }
             }
             for (k, (a, pts)) in handles.iter().enumerate() {
-                let base = [crate::theme::DANGER, crate::theme::GROUP_4, Color32::from_rgb(80, 140, 240)][k.min(2)];
+                let base = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z][k.min(2)];
                 let on = hot == Some(k) || active == Some(*a);
                 let c = if on { theme::EMBER_HI } else { base };
                 let st = egui::Stroke::new(if on { 3.5 } else { 2.5 }, c);
-                painter.add(egui::Shape::line(pts.clone(), egui::Stroke::new(st.width + 2.0, crate::theme::a(crate::theme::BACKGROUND, 110))));
+                painter
+                    .add(egui::Shape::line(pts.clone(), egui::Stroke::new(st.width + 2.0, crate::theme::a(crate::theme::BACKGROUND, 110))));
                 painter.add(egui::Shape::line(pts.clone(), st));
                 if self.gizmo == 0 {
                     if let Some(tipq) = pts.last() {

@@ -221,7 +221,7 @@ fn paint_obj(p: &egui::Painter, ctx: &egui::Context, o: &Obj, v: &View, alpha: f
             p.add(m);
         } else {
             let c: Vec<Pos2> = o.corners().iter().map(|q| v.sp(*q)).collect();
-            p.add(egui::Shape::convex_polygon(c, a(Color32::from_gray(60)), Stroke::NONE));
+            p.add(egui::Shape::convex_polygon(c, a(crate::theme::SURFACE_SELECTED), Stroke::NONE));
         }
         if o.stroke.visible(th) {
             p.add(egui::Shape::closed_line(
@@ -1099,9 +1099,9 @@ impl Present {
         }
         for g in &self.guides {
             if g.vertical {
-                p.line_segment([sp([g.at, 0.0]), sp([g.at, SH])], Stroke::new(1.0, Color32::from_rgb(240, 80, 160)));
+                p.line_segment([sp([g.at, 0.0]), sp([g.at, SH])], Stroke::new(1.0, crate::theme::DANGER));
             } else {
-                p.line_segment([sp([0.0, g.at]), sp([SW, g.at])], Stroke::new(1.0, Color32::from_rgb(240, 80, 160)));
+                p.line_segment([sp([0.0, g.at]), sp([SW, g.at])], Stroke::new(1.0, crate::theme::DANGER));
             }
         }
         if let Some(m) = self.marquee {

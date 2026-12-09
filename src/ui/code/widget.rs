@@ -168,7 +168,8 @@ fn paint_guides(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, 
                 .unwrap_or(7.0);
             for k in 1..levels {
                 let x = top.x + row.pos.x + unit * (k * tab) as f32;
-                painter.line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)));
+                painter
+                    .line_segment([egui::pos2(x, y0), egui::pos2(x, y1)], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)));
             }
         }
         if row.ends_with_newline {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 pub const PT: f32 = 96.0 / 72.0;
 const SEL: Color32 = crate::theme::a(crate::theme::SURFACE_RAISED, 70);
-const FIND: Color32 = Color32::from_rgba_premultiplied(120, 104, 20, 90);
+const FIND: Color32 = crate::theme::a(crate::theme::BORDER, 90);
 const EMBER: Color32 = crate::theme::ACCENT;
 
 #[derive(Default)]
@@ -1161,7 +1161,7 @@ impl Editor {
                         wave.push(pos2(x, r.bottom() + if up { 1.0 } else { -1.0 }));
                         up = !up;
                     }
-                    painter.add(egui::Shape::line(wave, Stroke::new(1.0, Color32::from_rgb(214, 60, 50))));
+                    painter.add(egui::Shape::line(wave, Stroke::new(1.0, crate::theme::DANGER)));
                 }
             }
             if let Some(b) = self.atom

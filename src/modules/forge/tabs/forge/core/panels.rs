@@ -566,12 +566,7 @@ pub(super) fn prop_edit(
                     let room: f32 = allowed.min(ui.clip_rect().right() - ui.cursor().left()).max(0.0);
                     let cell: f32 = ((room - 2.0 - (count - 1.0) * 4.0) / count).clamp(30.0, 400.0);
                     for (k, x) in v.iter_mut().enumerate() {
-                        let axis_color = [
-                            crate::theme::DANGER,
-                            crate::theme::SUCCESS,
-                            Color32::from_rgb(92, 150, 235),
-                            theme::BONE3,
-                        ][k.min(3)];
+                        let axis_color = [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z, theme::TEXT_MUTED][k.min(3)];
                         let before: f32 = *x;
                         let mut wide: f64 = *x as f64;
                         let letter = if matches!(it.t, 7 | 8) { ["x", "y", "w", "h"][k.min(3)] } else { ["x", "y", "z", "w"][k.min(3)] };
@@ -656,12 +651,8 @@ pub(super) fn prop_edit(
                                 let room: f32 = allowed.min(ui.clip_rect().right() - ui.cursor().left()).max(0.0);
                                 let cell: f32 = ((room - 2.0 - (count - 1.0) * 4.0) / count).clamp(30.0, 400.0);
                                 for (c, letter) in row.iter().enumerate() {
-                                    let colour = [
-                                        crate::theme::DANGER,
-                                        crate::theme::SUCCESS,
-                                        Color32::from_rgb(92, 150, 235),
-                                        theme::BONE3,
-                                    ][c.min(3)];
+                                    let colour =
+                                        [crate::theme::AXIS_X, crate::theme::AXIS_Y, crate::theme::AXIS_Z, theme::TEXT_MUTED][c.min(3)];
                                     let mut wide = v[k] as f64;
                                     let r = theme::named(
                                         spin(ui, id.with(("cell", k)), &mut wide, None, 0.0, 3, "", Some((letter, colour)), cell),
@@ -809,7 +800,7 @@ impl Engine {
             if theme::primary_button(ui, "", "+ Node", "Add a node under the selected one  Ctrl+A").clicked() {
                 acts.push(Act::Dlg(Dlg::AddNode { parent: add_parent.clone(), q: String::new(), name: String::new() }));
             }
-            if theme::tinted_icon_button(ui, "linked", Color32::from_rgb(100, 205, 200), "Instantiate a scene as a child", "").clicked() {
+            if theme::tinted_icon_button(ui, "linked", crate::theme::INFO, "Instantiate a scene as a child", "").clicked() {
                 acts.push(Act::Ops(super::scene_ops::Cmd::Ask(super::scene_ops::Ask::Pick {
                     title: "Instantiate child scene".into(),
                     items: super::scene_ops::project_files(&scene_dir, &["tscn", "scn", "glb", "gltf"]),
@@ -817,9 +808,7 @@ impl Engine {
                     kind: super::scene_ops::Pk::Instance(add_parent.clone()),
                 })));
             }
-            if theme::tinted_icon_button(ui, "create", crate::theme::GROUP_1, "Write a new script for the selected node", "")
-                .clicked()
-            {
+            if theme::tinted_icon_button(ui, "create", crate::theme::GROUP_1, "Write a new script for the selected node", "").clicked() {
                 acts.push(Act::NewScript(if this.sel.is_empty() || this.scene.is_none() {
                     None
                 } else {

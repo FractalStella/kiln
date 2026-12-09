@@ -9,7 +9,7 @@ use crate::{forge_ui, theme};
 use eframe::egui::{self, Color32, Rect, vec2};
 use std::path::PathBuf;
 
-const GITHUB_ACCENT: Color32 = Color32::from_rgb(110, 190, 190);
+const GITHUB_ACCENT: Color32 = theme::INFO;
 
 impl Projects {
     pub(super) fn update_cloud(&mut self) {

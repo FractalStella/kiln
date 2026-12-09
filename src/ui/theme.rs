@@ -13,11 +13,10 @@ mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH,
-    a_ember, accent, bar_row, btn, btn_any, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value,
-    editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, infer_glyph, main_button,
-    menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent,
-    slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
+    EXPORT_WIDTH, a_ember, accent, bar_row, btn, btn_any, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure,
+    drag_value, editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, infer_glyph,
+    main_button, menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows,
+    segmented_str, set_accent, slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
 };
 mod chrome;
 #[allow(unused_imports)]
@@ -57,7 +56,6 @@ pub use spacing::{
     GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
     pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,
 };
-
 
 /// A role with transparency: `a(ACCENT, 70)`.
 pub const fn a(c: Color32, alpha: u8) -> Color32 {
@@ -252,7 +250,7 @@ pub fn apply(ctx: &egui::Context) {
     v.menu_corner_radius = CornerRadius::same(3);
     v.window_shadow = Shadow { offset: [0, 12], blur: 32, spread: 0, color: a(BACKGROUND, 120) };
     v.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: a(BACKGROUND, 110) };
-    v.selection.bg_fill = Color32::from_rgb(214, 86, 24);
+    v.selection.bg_fill = ACCENT_FILL;
     v.selection.stroke = Stroke::new(1.0, TEXT);
     v.slider_trailing_fill = true;
     v.handle_shape = egui::style::HandleShape::Circle;

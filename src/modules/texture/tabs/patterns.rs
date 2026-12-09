@@ -1811,7 +1811,7 @@ impl PatternsTab {
         if d.show_out {
             let k = d.bake_k();
             let out = Rect::from_min_size(origin, vec2((k * n) as f32 * z, (k * n) as f32 * z));
-            let c = Color32::from_rgb(99, 210, 255);
+            let c = crate::theme::GROUP_6;
             painter.rect_stroke(out, 0.0, egui::Stroke::new(1.5, c), egui::StrokeKind::Outside);
             painter.text(
                 out.left_top() + vec2(0.0, -4.0),

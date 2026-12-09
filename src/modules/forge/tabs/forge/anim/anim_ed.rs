@@ -1,5 +1,5 @@
 use super::*;
-use eframe::egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{Align2, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, pos2, vec2};
 
 pub const TRACK_KINDS: [(i64, &str, &str); 9] = [
     (0, "Property", "property, e.g. modulate or position:x"),
@@ -381,7 +381,7 @@ impl Engine {
             }
         }
         let marker: Pos2 = place(blend);
-        ui.painter().circle_stroke(marker, 7.0, Stroke::new(2.0, Color32::from_rgb(120, 220, 255)));
+        ui.painter().circle_stroke(marker, 7.0, Stroke::new(2.0, crate::theme::GROUP_6));
         if let Some(pointer) = response.interact_pointer_pos() {
             let next: (f32, f32) = value_at(pointer);
             if response.double_clicked() && near.is_none() && !self.xf.x.anim.point_anim.is_empty() {

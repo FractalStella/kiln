@@ -20,8 +20,8 @@ pub struct View {
 
 pub fn socket_colour(t: Ty) -> Color32 {
     match t {
-        Ty::Number => Color32::from_rgb(160, 160, 170),
-        Ty::Vector => Color32::from_rgb(120, 120, 230),
+        Ty::Number => crate::theme::TEXT_MUTED,
+        Ty::Vector => crate::theme::GROUP_7,
         Ty::Colour => crate::theme::WARNING,
         Ty::Shape => crate::theme::INFO,
     }

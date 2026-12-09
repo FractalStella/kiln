@@ -2443,7 +2443,7 @@ impl BuildTab {
             Align2::CENTER_TOP,
             "Circle select: drag to select, middle drag removes, wheel resizes, right-click or Esc ends",
             egui::FontId::proportional(crate::theme::text::BODY),
-            Color32::from_rgb(255, 200, 120),
+            crate::theme::DECORATION,
         );
         ctx.request_repaint();
         if !down {
@@ -2522,8 +2522,8 @@ impl BuildTab {
             );
         }
         for d in [vec2(1.0, 0.0), vec2(0.0, 1.0)] {
-            painter.line_segment([c - d * 13.0, c - d * 5.0], egui::Stroke::new(1.0, Color32::from_gray(210)));
-            painter.line_segment([c + d * 5.0, c + d * 13.0], egui::Stroke::new(1.0, Color32::from_gray(210)));
+            painter.line_segment([c - d * 13.0, c - d * 5.0], egui::Stroke::new(1.0, crate::theme::TEXT_SECONDARY));
+            painter.line_segment([c + d * 5.0, c + d * 13.0], egui::Stroke::new(1.0, crate::theme::TEXT_SECONDARY));
         }
     }
 

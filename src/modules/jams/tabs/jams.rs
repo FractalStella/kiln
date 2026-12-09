@@ -265,7 +265,7 @@ fn phase(j: &Jam, t: i64) -> (String, Color32, u8) {
         );
     }
     if j.voting > 0 && t < j.voting {
-        return (format!("Voting · {} left", span(j.voting - t)), Color32::from_rgb(168, 120, 220), 0);
+        return (format!("Voting · {} left", span(j.voting - t)), crate::theme::GROUP_7, 0);
     }
     if j.end == 0 {
         return ("No dates yet".into(), theme::BONE3, 0);
@@ -972,7 +972,7 @@ impl Jams {
                 p.rect_filled(
                     Rect::from_min_max(pos2(x(j.end), y + 8.0), pos2(x(j.voting), y + rh - 8.0)),
                     3.0,
-                    Color32::from_rgb(168, 120, 220).gamma_multiply(0.45),
+                    crate::theme::GROUP_7.gamma_multiply(0.45),
                 );
             }
             let dx = x(j.end);

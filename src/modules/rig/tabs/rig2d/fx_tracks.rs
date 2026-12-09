@@ -100,7 +100,7 @@ pub fn draw_row(app: &Rig2d, painter: &egui::Painter, y: f32, name: &str, t2x: &
         let col = if on {
             theme::EMBER_HI
         } else if k.e == Ease::Step {
-            Color32::from_rgb(229, 140, 255)
+            theme::GROUP_8
         } else if k.e == Ease::Bezier {
             theme::MOSS
         } else {
@@ -369,16 +369,7 @@ pub fn curves(app: &mut Rig2d, ui: &mut egui::Ui) {
         );
         t += st;
     }
-    let pal = [
-        theme::EMBER_HI,
-        theme::EMBER_HI,
-        theme::MOSS,
-        theme::RUST,
-        theme::BONE,
-        Color32::from_rgb(229, 140, 255),
-        Color32::from_rgb(255, 214, 90),
-        theme::GROUP_6,
-    ];
+    let pal = [theme::EMBER_HI, theme::EMBER_HI, theme::MOSS, theme::RUST, theme::BONE, theme::GROUP_8, theme::WARNING, theme::GROUP_6];
     let sel = FSEL.with(|s| s.borrow().clone());
     let mut pts: Vec<(Pos2, String, i64)> = vec![];
     for (ci, n) in names.iter().enumerate() {

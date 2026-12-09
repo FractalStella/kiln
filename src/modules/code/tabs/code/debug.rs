@@ -554,7 +554,7 @@ impl Code {
             let paused = state == Some(State::Paused);
             let running = state == Some(State::Running);
             let green = theme::GROUP_4;
-            let blue = egui::Color32::from_rgb(125, 170, 255);
+            let blue = theme::GROUP_6;
             if state.is_none() || state == Some(State::Ended) {
                 if self.dbg.building.is_some() || self.dbg.want {
                     ui.label(RichText::new("Building").color(theme::BONE3));
@@ -723,7 +723,7 @@ impl Code {
             });
             cols[2].add_space(4.0);
             cols[2].horizontal(|ui| {
-                theme::glyph(ui.painter(), "menu", ui.cursor().left_center() + vec2(7.0, 0.0), egui::Color32::from_rgb(125, 170, 255));
+                theme::glyph(ui.painter(), "menu", ui.cursor().left_center() + vec2(7.0, 0.0), theme::GROUP_6);
                 ui.add_space(16.0);
                 ui.label(RichText::new("Console").size(crate::theme::text::BODY).color(theme::BONE3));
             });

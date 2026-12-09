@@ -757,7 +757,7 @@ impl BuildTab {
         self.overlay_labels(scene, rect, &painter);
         if let Some(path) = &self.mk.lasso {
             for w in path.windows(2) {
-                painter.line_segment([w[0], w[1]], egui::Stroke::new(1.5, Color32::from_rgb(255, 214, 140)));
+                painter.line_segment([w[0], w[1]], egui::Stroke::new(1.5, crate::theme::DECORATION));
             }
             if path.len() > 2 {
                 painter.line_segment([path[path.len() - 1], path[0]], egui::Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 90)));
@@ -799,7 +799,7 @@ impl BuildTab {
                 Align2::CENTER_TOP,
                 &self.hud,
                 egui::FontId::proportional(crate::theme::text::BODY),
-                Color32::from_rgb(255, 200, 120),
+                crate::theme::DECORATION,
             );
         }
         self.axis_widget(ui, rect);

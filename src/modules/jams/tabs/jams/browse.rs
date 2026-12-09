@@ -896,7 +896,7 @@ impl Browse {
                             p.rect_filled(
                                 Rect::from_min_max(pos2(b, br.min.y + 2.0), pos2(c, br.max.y - 2.0)),
                                 3.0,
-                                Color32::from_rgb(168, 120, 220).gamma_multiply(0.5),
+                                crate::theme::GROUP_7.gamma_multiply(0.5),
                             );
                         }
                     }

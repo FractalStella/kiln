@@ -8,7 +8,7 @@ use crate::{
     modules::{Level, Tab, TabCtx, notify},
     theme,
 };
-use eframe::egui::{self, Color32, RichText, vec2};
+use eframe::egui::{self, RichText, vec2};
 use rich::{convert, doc::*, docx, editor::Editor};
 use std::collections::HashMap;
 
@@ -291,9 +291,7 @@ impl Scribe {
             .add_sized(
                 [28.0, 26.0],
                 egui::Button::new(
-                    RichText::new("▮")
-                        .size(crate::theme::text::ICON)
-                        .color(st.highlight.map_or(Color32::from_rgb(255, 230, 90), rich::layout::rgb)),
+                    RichText::new("▮").size(crate::theme::text::ICON).color(st.highlight.map_or(crate::theme::WARNING, rich::layout::rgb)),
                 )
                 .wrap_mode(egui::TextWrapMode::Extend)
                 .min_size(vec2(28.0, 26.0))

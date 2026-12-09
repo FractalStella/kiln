@@ -221,12 +221,7 @@ pub fn frame(out: &mut Vec<Shape>, p: &Painter, o: &Obj, v: &View, title: f32, s
     let r = v.r(o.rect());
     out.push(Shape::rect_filled(r.translate(vec2(0.0, 3.0)), 6.0 * v.zoom.min(1.0), theme::a(theme::BACKGROUND, 60)));
     out.push(Shape::rect_filled(r, 6.0 * v.zoom.min(1.0), c32(o.fill)));
-    out.push(Shape::rect_stroke(
-        r,
-        6.0 * v.zoom.min(1.0),
-        Stroke::new(1.0, theme::a(theme::TEXT, 22)),
-        egui::StrokeKind::Inside,
-    ));
+    out.push(Shape::rect_stroke(r, 6.0 * v.zoom.min(1.0), Stroke::new(1.0, theme::a(theme::TEXT, 22)), egui::StrokeKind::Inside));
     let name = if o.text.is_empty() { "Frame".to_string() } else { o.text.clone() };
     let g = p.layout(name, FontId::new(title, theme::medium()), if sel { theme::EMBER_HI } else { theme::BONE2 }, r.width().max(40.0));
     out.push(Shape::galley(r.min - vec2(0.0, g.size().y + title * 0.35), g, theme::BONE2));

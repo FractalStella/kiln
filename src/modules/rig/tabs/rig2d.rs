@@ -1602,7 +1602,7 @@ impl Rig2d {
         let Some(doc) = &self.doc else { return };
         if let (Sel::Node(id), true) = (self.sel, self.sel_count() < 2) {
             if let Some((o, r, s)) = self.node_handles(origin, id) {
-                let col = if matches!(doc.nodes[id].kind, Kind::Group { .. }) { Color32::from_rgb(229, 140, 255) } else { accent() };
+                let col = if matches!(doc.nodes[id].kind, Kind::Group { .. }) { theme::GROUP_8 } else { accent() };
                 painter.line_segment([o - vec2(10.0, 0.0), o + vec2(10.0, 0.0)], Stroke::new(1.5, col));
                 painter.line_segment([o - vec2(0.0, 10.0), o + vec2(0.0, 10.0)], Stroke::new(1.5, col));
                 if self.tool == Tool::Select {

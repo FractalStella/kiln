@@ -240,7 +240,7 @@ pub fn draw(
     };
     let o = tp(v.origin);
     let lit = |h: Handle| active == Some(h) || (active.is_none() && hover == Some(h));
-    let yellow = Color32::from_rgb(255, 225, 90);
+    let yellow = crate::theme::WARNING;
     match mode {
         GizmoMode::Translate | GizmoMode::Scale => {
             if mode == GizmoMode::Translate {
