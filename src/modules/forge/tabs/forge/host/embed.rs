@@ -277,6 +277,9 @@ impl Engine {
     }
 }
 
+// Picks the bytes differently per type (assets for .png, forge_files for .wav,
+// asset_bytes for .glb); becomes "the file the tab exports to this path" once the
+// tabs return it from export_files (docs/refactor.md, "One export on save").
 pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> anyhow::Result<usize> {
     let ext: String = path.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
     if ext == "png" {

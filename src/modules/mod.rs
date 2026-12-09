@@ -621,6 +621,9 @@ pub trait Tab {
     fn suggested_name(&self) -> Option<String> {
         None
     }
+    /// OLD, to delete (docs/refactor.md, "One export on save"): the bytes of a model
+    /// opened in place, used only by Forge's write-back for .glb. A tab opened with
+    /// `OpenAs::InPlace` returns that file from `export_files` with `to_folder` instead.
     fn asset_bytes(&mut self, _ext: &str, _cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
         None
     }
