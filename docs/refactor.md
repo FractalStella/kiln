@@ -72,4 +72,6 @@ Applied: `revision` (kept, documented; `Steps::revision` gives it for free to ta
 
 Applied: `unsaved_files` / `save_files` (were `unsaved_work` / `save_work`: tabs that edit files on disk in place list the unsaved files, and the save prompt names them).
 
-To review: saving (`reset`); opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).
+Applied: `reset` (kept, documented).
+
+To review: opening files (`open_path`, `open_path_active`, `open_asset_file`, `takes_drop`); sharing (`assets`, `asset_bytes`); commands (`commands`, `run_command`); examples and tests (`load_example`, `make_example`, `test_scenario`).

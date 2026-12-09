@@ -541,6 +541,10 @@ pub trait Tab {
     fn exports_itself_on_save(&self) -> bool {
         false
     }
+    /// Empties the tab for a new document, or before another one is opened. Return
+    /// true if you did it in place (to keep what is slow to rebuild, such as GPU
+    /// resources), false to let the shell build a new tab. After a reset in place,
+    /// `revision` must differ from before.
     fn reset(&mut self, _cx: &mut TabCtx) -> bool {
         false
     }
