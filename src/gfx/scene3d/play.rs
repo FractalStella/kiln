@@ -551,7 +551,8 @@ impl BuildTab {
         );
         let files = vec![(format!("{base}_play.tscn"), play.into_bytes())];
         // The player comes from the 3D player package, at the game's root.
-        let package: Vec<(String, Vec<u8>)> = PLAYER_PACKAGE.iter().map(|(n, t)| (format!("addons/kiln_player_3d/{n}"), t.as_bytes().to_vec())).collect();
+        let package: Vec<(String, Vec<u8>)> =
+            PLAYER_PACKAGE.iter().map(|(n, t)| (format!("addons/kiln_player_3d/{n}"), t.as_bytes().to_vec())).collect();
         if let Err(e) = glb::write_files(&dir, &files).and_then(|_| glb::write_files(&root, &package)) {
             self.toast(format!("Could not write the player scene: {e}"));
             return;

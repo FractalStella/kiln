@@ -645,8 +645,14 @@ pub fn godot(scene: &BuildScene, res: &str, ext_id: &str) -> (Vec<String>, Strin
         if let Some(model) = r["node"].as_str().filter(|m| !m.is_empty()) {
             nodes += &format!("model = NodePath(\"{model}\")\n");
         }
-        let targets: Vec<String> =
-            r["targets"].as_array().into_iter().flatten().filter_map(|t| t.as_str()).filter_map(|t| names.get(t)).map(|t| format!("../{t}")).collect();
+        let targets: Vec<String> = r["targets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|t| t.as_str())
+            .filter_map(|t| names.get(t))
+            .map(|t| format!("../{t}"))
+            .collect();
         if !targets.is_empty() {
             if cls == "Teleport" {
                 nodes += &format!("target = NodePath(\"{}\")\n", targets[0]);

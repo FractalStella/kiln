@@ -371,9 +371,12 @@ impl Scenes {
             copied.insert(path.to_string(), r.clone());
             Ok(r)
         };
+        // The scenes become a KilnSceneBook resource (godot/addons/kiln_scenes), which the
+        // package's KilnSceneMenu plays; the package is written at the game's root.
+        let mut tres = Tres::default();
         let mut rigs: HashMap<String, String> = HashMap::new();
-        let mut scenes = vec![];
-        for s in &self.g.scenes {
+        let mut scene_ids = vec![];
+        for (si, s) in self.g.scenes.iter().enumerate() {
             let frames = if s.rig.is_empty() {
                 String::new()
             } else if let Some(r) = rigs.get(&s.rig) {
@@ -387,24 +390,75 @@ impl Scenes {
                 rigs.insert(s.rig.clone(), res.clone());
                 res
             };
-            let steps: Vec<serde_json::Value> = s.steps.iter().map(|st| Ok(serde_json::json!({"clip": st.clip, "loop": st.looping, "auto": st.auto, "speaker": st.speaker, "text": st.text, "bg": copy(&st.bg, "images", &mut files)?, "art": copy(&st.art, "images", &mut files)?,
-                "sounds": st.sounds.iter().filter(|x| !x.file.is_empty()).map(|x| Ok(serde_json::json!({"file": copy(&x.file, "sounds", &mut files)?, "at": x.at, "volume_db": 20.0 * x.volume.max(0.001).log10()}))).collect::<anyhow::Result<Vec<_>>>()?}))).collect::<anyhow::Result<Vec<_>>>()?;
-            scenes.push(serde_json::json!({"name": s.name, "bg": copy(&s.bg, "images", &mut files)?, "bg_col": s.bg_col, "thumb": copy(&s.thumb, "images", &mut files)?, "frames": frames, "x": s.x, "y": s.y, "scale": s.scale, "flip": s.flip, "music": copy(&s.music, "music", &mut files)?, "end": if s.end == 1 { "next" } else { "menu" }, "steps": steps}));
+            let mut step_ids = vec![];
+            for (ti, st) in s.steps.iter().enumerate() {
+                let mut sound_ids = vec![];
+                for (ni, x) in st.sounds.iter().filter(|x| !x.file.is_empty()).enumerate() {
+                    let stream = tres.ext("AudioStream", &copy(&x.file, "sounds", &mut files)?);
+                    sound_ids.push(tres.sub(
+                        &format!("sound_{si}_{ti}_{ni}"),
+                        "kiln_scene_sound.gd",
+                        vec![("stream", stream), ("at", num(x.at)), ("volume_db", num(20.0 * x.volume.max(0.001).log10()))],
+                    ));
+                }
+                let mut p = vec![
+                    ("clip", text(&st.clip)),
+                    ("looping", st.looping.to_string()),
+                    ("auto", st.auto.to_string()),
+                    ("speaker", text(&st.speaker)),
+                    ("text", text(&st.text)),
+                ];
+                let bg = tres.ext("Texture2D", &copy(&st.bg, "images", &mut files)?);
+                if bg != "null" {
+                    p.push(("background", bg));
+                }
+                let art = tres.ext("Texture2D", &copy(&st.art, "images", &mut files)?);
+                if art != "null" {
+                    p.push(("picture", art));
+                }
+                p.push(("sounds", tres.list("kiln_scene_sound.gd", &sound_ids)));
+                step_ids.push(tres.sub(&format!("step_{si}_{ti}"), "kiln_scene_step.gd", p));
+            }
+            let p = vec![
+                ("name", text(&s.name)),
+                ("background", tres.ext("Texture2D", &copy(&s.bg, "images", &mut files)?)),
+                ("background_color", color(&s.bg_col, 1.0)),
+                ("thumbnail", tres.ext("Texture2D", &copy(&s.thumb, "images", &mut files)?)),
+                ("character", tres.ext("SpriteFrames", &frames)),
+                ("character_position", format!("Vector2({}, {})", num(s.x), num(s.y))),
+                ("character_scale", num(s.scale)),
+                ("flip", s.flip.to_string()),
+                ("music", tres.ext("AudioStream", &copy(&s.music, "music", &mut files)?)),
+                ("then_next", (s.end == 1).to_string()),
+                ("steps", tres.list("kiln_scene_step.gd", &step_ids)),
+            ];
+            scene_ids.push(tres.sub(&format!("scene_{si}"), "kiln_scene.gd", p));
         }
         let g = &self.g;
-        let data = serde_json::json!({"title": g.title, "w": g.w, "h": g.h, "menu_bg": copy(&g.menu_bg, "images", &mut files)?, "menu_col": g.menu_col, "menu_music": copy(&g.menu_music, "music", &mut files)?, "accent": g.accent, "text_col": g.text_col, "font": g.font, "box_col": g.box_col, "typewriter": g.typewriter,
-            "next": g.next_label, "back": g.back_label, "menu": g.menu_label, "menu_scene": format!("{base}menu.tscn"), "viewer_scene": format!("{base}viewer.tscn"), "scenes": scenes});
-        files.push((format!("{pre}scenes.json"), serde_json::to_vec_pretty(&data)?));
-        let scene = |script: &str, root: &str| {
+        let book = vec![
+            ("title", text(&g.title)),
+            ("scenes", tres.list("kiln_scene.gd", &scene_ids)),
+            ("menu_background", tres.ext("Texture2D", &copy(&g.menu_bg, "images", &mut files)?)),
+            ("menu_color", color(&g.menu_col, 1.0)),
+            ("menu_music", tres.ext("AudioStream", &copy(&g.menu_music, "music", &mut files)?)),
+            ("accent", color(&g.accent, 1.0)),
+            ("text_color", color(&g.text_col, 1.0)),
+            ("box_color", color(&g.box_col[..3], g.box_col[3])),
+            ("font_size", (g.font.round() as i64).to_string()),
+            ("typewriter", num(g.typewriter)),
+            ("next_label", text(&g.next_label)),
+            ("back_label", text(&g.back_label)),
+            ("menu_label", text(&g.menu_label)),
+        ];
+        files.push((format!("{pre}scenes.tres"), tres.finish(book).into_bytes()));
+        files.push((
+            format!("{pre}menu.tscn"),
             format!(
-                "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"{base}{script}\" id=\"1\"]\n\n[node name=\"{root}\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\nscript = ExtResource(\"1\")\n"
+                "[gd_scene load_steps=3 format=3]\n\n[ext_resource type=\"Script\" path=\"{SCENES_RES}/kiln_scene_menu.gd\" id=\"1\"]\n[ext_resource type=\"Resource\" path=\"{base}scenes.tres\" id=\"2\"]\n\n[node name=\"Menu\" type=\"Control\"]\nlayout_mode = 3\nanchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\nscript = ExtResource(\"1\")\nbook = ExtResource(\"2\")\n"
             )
-        };
-        files.push((format!("{pre}menu.tscn"), scene("menu.gd", "Menu").into_bytes()));
-        files.push((format!("{pre}viewer.tscn"), scene("viewer.gd", "Viewer").into_bytes()));
-        files.push((format!("{pre}kiln_scenes.gd"), COMMON_GD.replace("@DATA@", &format!("{base}scenes.json")).into_bytes()));
-        files.push((format!("{pre}menu.gd"), MENU_GD.replace("@BASE@", &base).into_bytes()));
-        files.push((format!("{pre}viewer.gd"), VIEWER_GD.replace("@BASE@", &base).into_bytes()));
+            .into_bytes(),
+        ));
+        files.extend(SCENES_PACKAGE.iter().map(|(n, t)| (format!("addons/kiln_scenes/{n}"), t.as_bytes().to_vec())));
         if sub.is_empty() {
             files.push(("project.godot".into(), format!("; Made with Kiln Scenes\nconfig_version=5\n\n[application]\n\nconfig/name=\"{}\"\nrun/main_scene=\"res://menu.tscn\"\nconfig/features=PackedStringArray(\"4.3\")\n\n[display]\n\nwindow/size/viewport_width={}\nwindow/size/viewport_height={}\nwindow/stretch/mode=\"canvas_items\"\nwindow/stretch/aspect=\"keep\"\n\n[rendering]\n\nrenderer/rendering_method=\"gl_compatibility\"\n", g.title.replace('"', "'"), g.w, g.h).into_bytes()));
         }
@@ -1339,11 +1393,90 @@ impl Tab for Scenes {
     }
 }
 
-const COMMON_GD: &str = include_str!("../../../../godot/export/kiln_scenes_common.gd");
+const SCENES_RES: &str = "res://addons/kiln_scenes";
 
-const MENU_GD: &str = include_str!("../../../../godot/export/kiln_scene_menu.gd");
+/// The scenes package (godot/addons/kiln_scenes), written at the game's root with every export.
+pub const SCENES_PACKAGE: &[(&str, &str)] = &[
+    ("kiln_scene_book.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_book.gd")),
+    ("kiln_scene.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene.gd")),
+    ("kiln_scene_step.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_step.gd")),
+    ("kiln_scene_sound.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_sound.gd")),
+    ("kiln_scenes_ui.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scenes_ui.gd")),
+    ("kiln_scene_menu.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_menu.gd")),
+    ("kiln_scene_player.gd", include_str!("../../../../godot/addons/kiln_scenes/kiln_scene_player.gd")),
+    ("README.md", include_str!("../../../../godot/addons/kiln_scenes/README.md")),
+];
 
-const VIEWER_GD: &str = include_str!("../../../../godot/export/kiln_scene_viewer.gd");
+/// Builds a Godot text resource (.tres) whose sub-resources use the scenes package's scripts.
+#[derive(Default)]
+struct Tres {
+    ext: Vec<(String, String, String)>,
+    subs: String,
+    n_subs: usize,
+}
+
+impl Tres {
+    /// An external resource by its res:// path; "null" for an empty path.
+    fn ext(&mut self, ty: &str, path: &str) -> String {
+        if path.is_empty() {
+            return "null".into();
+        }
+        let id = match self.ext.iter().find(|e| e.1 == path) {
+            Some(e) => e.2.clone(),
+            None => {
+                let id = format!("e{}", self.ext.len() + 1);
+                self.ext.push((ty.to_string(), path.to_string(), id.clone()));
+                id
+            }
+        };
+        format!("ExtResource(\"{id}\")")
+    }
+    fn script(&mut self, file: &str) -> String {
+        self.ext("Script", &format!("{SCENES_RES}/{file}"))
+    }
+    /// A sub-resource with a package script; returns its id. Sub-resources are written
+    /// before the ones that use them, as Godot needs.
+    fn sub(&mut self, id: &str, script: &str, props: Vec<(&str, String)>) -> String {
+        let script = self.script(script);
+        self.subs += &format!("[sub_resource type=\"Resource\" id=\"{id}\"]\nscript = {script}\n");
+        for (k, v) in props {
+            self.subs += &format!("{k} = {v}\n");
+        }
+        self.subs += "\n";
+        self.n_subs += 1;
+        id.to_string()
+    }
+    /// A typed array of sub-resources, as Godot writes it.
+    fn list(&mut self, script: &str, ids: &[String]) -> String {
+        let script = self.script(script);
+        let items: Vec<String> = ids.iter().map(|i| format!("SubResource(\"{i}\")")).collect();
+        format!("Array[{script}]([{}])", items.join(", "))
+    }
+    fn finish(mut self, props: Vec<(&str, String)>) -> String {
+        let book = self.script("kiln_scene_book.gd");
+        let ext: Vec<String> = self.ext.iter().map(|(t, p, i)| format!("[ext_resource type=\"{t}\" path=\"{p}\" id=\"{i}\"]")).collect();
+        let mut out = format!(
+            "[gd_resource type=\"Resource\" script_class=\"KilnSceneBook\" load_steps={} format=3]\n\n{}\n\n{}[resource]\nscript = {book}\n",
+            self.ext.len() + self.n_subs + 1,
+            ext.join("\n"),
+            self.subs
+        );
+        for (k, v) in props {
+            out += &format!("{k} = {v}\n");
+        }
+        out
+    }
+}
+
+fn text(s: &str) -> String {
+    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
+}
+fn num(f: f32) -> String {
+    if f.fract() == 0.0 { format!("{f:.1}") } else { f.to_string() }
+}
+fn color(c: &[f32], alpha: f32) -> String {
+    format!("Color({}, {}, {}, {})", num(c[0]), num(c[1]), num(c[2]), num(alpha))
+}
 
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/scenes/tabs/scenes/tests.rs"]

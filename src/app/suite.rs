@@ -400,7 +400,7 @@ pub const MODULES: &[Module] = &[
         tabs: &["scenes"],
         ext: "kscenes",
         opens: &[],
-        kit: &[],
+        kit: &["kiln_scenes"],
         reworked: false,
     },
     Module {

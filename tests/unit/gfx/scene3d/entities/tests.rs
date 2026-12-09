@@ -87,7 +87,10 @@ fn entities_export_as_package_nodes() {
     assert_eq!(ext.iter().filter(|e| e.contains("kiln_entities.gd")).count(), 1, "one ext_resource per script");
     assert!(nodes.contains("[node name=\"KilnEntities\" type=\"Node3D\" parent=\".\"]"));
     assert!(nodes.contains("[node name=\"Trigger\" type=\"Area3D\" parent=\"KilnEntities\"]"));
-    assert!(nodes.contains("targets = Array[NodePath]([NodePath(\"../Door\"), NodePath(\"../Relay\")])"), "unknown target names are dropped:\n{nodes}");
+    assert!(
+        nodes.contains("targets = Array[NodePath]([NodePath(\"../Door\"), NodePath(\"../Relay\")])"),
+        "unknown target names are dropped:\n{nodes}"
+    );
     assert!(nodes.contains("target = NodePath(\"../TeleportTarget\")"));
     assert!(nodes.contains("model = NodePath(\"../../Level/"), "a door moves its model in the level");
     assert!(nodes.contains("count = 1\n") && !nodes.contains("data = "));
