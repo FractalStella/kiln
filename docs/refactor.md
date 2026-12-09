@@ -4,14 +4,6 @@ Every task here must be done as part of the refactor (the architecture review). 
 
 The refactor ships as a breaking release. Kiln is in closed beta with no users yet, so anything may change: file names in releases, file formats, settings, ids, even generated art (noise, hash and random functions may be merged or replaced).
 
-## Build and publish the C# pack with each release
-The C# pack (Godot's .NET build, its export templates, NuGet packages) is built by hand with tools/package_csharp.sh and is still 0.30.0. release.sh builds it when godot/patches changed (like the engines and templates) and uploads it to kiln-releases. Users still download it only the first time they use C# (src/services/csharp/install.rs), checked against GitHub's SHA256.
-Lines to change when done: docs/dependencies.md the C# pack version; release.sh ("Still by hand: ... the C# pack").
-
-## No personal paths
-Every script or test that needs something outside the repo (engine binary, Godot source, toolchain) reads it from an environment variable and stops with a clear message when it is missing (`set KILN_GODOT to the engine binary`), never a guessed path. Today: tools/engine_harness.py and tools/view_parity.py (engine), tools/package.sh (engine), tools/package_csharp.sh (Godot .NET source, llvm-mingw), tools/build_windows.sh and release.sh (llvm-mingw). Tests that read files from a personal project get a small fixture in tests/data instead, or are removed: tests/unit/formats/import/gltf_rig/{tests.rs,export_fixture.rs} read /home/fractal/Projects/godot/projects/Halloween2026SV. Each test that needs special flags or variables says how to run it in a comment above it.
-The engine tests in tools/ (kit_test.sh, xform_test.sh, stage_view_test.sh, content_test.sh, through engine_harness.py) become part of the test split (docs/status/tasks.md), so CI runs them.
-
 ## Named text sizes
 Text sizes are written as raw numbers all over the code (`FontId::proportional(13.0)`; the type scale test allows 11, 12, 13, 16, 22 and 28). Add named constants in the theme, one per role in docs/design.md (`text::SMALL` 11, `text::BODY` 13, `text::TITLE` 22, `text::DISPLAY` 28), replace every raw size with them, and decide which role each use of 12 and 16 becomes. Then make tests/unit/ui/type_scale.rs check for the constants instead of a list of numbers.
 

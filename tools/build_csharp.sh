@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Builds the C# pack from Kiln's patched engine: the C# (.NET) engine for Linux and Windows, its GodotSharp assemblies
+# and NuGet packages, and the C# export templates, then packs dist/kiln-csharp-{linux,windows}-x86_64.tar.gz with
+# tools/package_csharp.sh. tools/release.sh runs it whenever it rebuilds the engines, so the pack always matches them.
+#   LLVM_MINGW               llvm-mingw for the Windows build (required)
+#   KILN_CSHARP_SRC          Godot 4.7-stable checkout for Linux (default ../kiln-godot-mono-src, cloned when missing)
+#   KILN_CSHARP_WINDOWS_SRC  the same for Windows (default ../kiln-godot-mono-windows-src, cloned when missing)
+# Needs scons (as tools/build_engine_linux.sh) and the .NET SDK (dotnet on PATH) for the assemblies.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+KILN="$(pwd)"
+: "${LLVM_MINGW:?set LLVM_MINGW to the llvm-mingw folder (the Windows build needs it)}"
+command -v dotnet >/dev/null || { echo "The C# pack needs the .NET SDK: dotnet is not on PATH."; exit 1; }
+SRC="${KILN_CSHARP_SRC:-$KILN/../kiln-godot-mono-src}"
+WSRC="${KILN_CSHARP_WINDOWS_SRC:-$KILN/../kiln-godot-mono-windows-src}"
+NUPKGS="$KILN/dist/csharp-nupkgs"
+JOBS="${KILN_BUILD_JOBS:-12}"
+for s in "$SRC" "$WSRC"; do
+    [ -e "$s/.git" ] || git clone --depth 1 --branch 4.7-stable https://github.com/godotengine/godot "$s"
+done
+rm -rf "$NUPKGS"; mkdir -p "$NUPKGS"
+# Export templates for C# games, built in a checkout build_engine.sh already patched.
+templates() {
+    local dir="$1"; shift
+    for t in template_release template_debug; do
+        (cd "$dir" && nice -n 19 scons "$@" target="$t" module_mono_enabled=yes debug_symbols=no -j"$JOBS")
+    done
+}
+
+echo "== C# engine, Linux"
+GODOT_SRC="$SRC" KILN_MONO=yes tools/build_engine.sh linuxbsd
+"$SRC/bin/godot.linuxbsd.editor.x86_64.mono" --headless --generate-mono-glue "$SRC/modules/mono/glue"
+python3 "$SRC/modules/mono/build_scripts/build_assemblies.py" --godot-output-dir="$SRC/bin" \
+    --push-nupkgs-local "$NUPKGS" --godot-platform=linuxbsd
+templates "$SRC" platform=linuxbsd
+
+echo "== C# engine, Windows"
+export PATH="$LLVM_MINGW/bin:$PATH"
+GODOT_SRC="$WSRC" KILN_MONO=yes SCONS_ARGS="use_mingw=yes use_llvm=yes" tools/build_engine.sh windows
+# The C# glue is made by running the engine, which cannot run here for Windows: take the Linux one (same patches).
+cp -r "$SRC/modules/mono/glue/." "$WSRC/modules/mono/glue/"
+python3 "$WSRC/modules/mono/build_scripts/build_assemblies.py" --godot-output-dir="$WSRC/bin" \
+    --push-nupkgs-local "$NUPKGS" --godot-platform=windows
+templates "$WSRC" platform=windows use_mingw=yes use_llvm=yes d3d12=no
+
+echo "== C# packs"
+for target in linux windows; do
+    KILN_CSHARP_SRC="$SRC" KILN_CSHARP_WINDOWS_SRC="$WSRC" KILN_CSHARP_NUPKGS="$NUPKGS" tools/package_csharp.sh "$target"
+done
+rm -rf "$NUPKGS"

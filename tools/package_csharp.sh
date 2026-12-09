@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
+# Packs a C# pack from C# engine builds; tools/build_csharp.sh makes those builds and calls it.
+#   tools/package_csharp.sh linux|windows
+#   KILN_CSHARP_SRC, KILN_CSHARP_WINDOWS_SRC  the Linux and Windows C# engine checkouts, built
+#   KILN_CSHARP_NUPKGS                        the NuGet packages build_assemblies.py made
+#   LLVM_MINGW                                llvm-mingw (its llvm-strip shrinks the Windows templates)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TARGET="${1:-linux}"
-SRC="${KILN_CSHARP_SRC:-$HOME/Projects/base/godot-mono-src}"
-WSRC="${KILN_CSHARP_WINDOWS_SRC:-$HOME/Projects/base/godot-mono-windows-src}"
-NUPKGS="${KILN_CSHARP_NUPKGS:-$HOME/.local/share/kiln-native/csharp/nupkgs}"
-TC="${LLVM_MINGW:-$(ls -d "$HOME"/Projects/base/toolchains/llvm-mingw-*/ | tail -1)}"
+SRC="${KILN_CSHARP_SRC:?set KILN_CSHARP_SRC to the Linux C# engine checkout (tools/build_csharp.sh sets it)}"
+WSRC="${KILN_CSHARP_WINDOWS_SRC:?set KILN_CSHARP_WINDOWS_SRC to the Windows C# engine checkout}"
+NUPKGS="${KILN_CSHARP_NUPKGS:?set KILN_CSHARP_NUPKGS to the folder of NuGet packages}"
+TC="${LLVM_MINGW:?set LLVM_MINGW to the llvm-mingw folder}"
 case "$TARGET" in
   linux) ENGINE="$SRC/bin/godot.linuxbsd.editor.x86_64.mono"; NAME=kiln-godot-mono ;;
   windows) ENGINE="$WSRC/bin/godot.windows.editor.x86_64.llvm.mono.exe"; NAME=kiln-godot-mono.exe ;;

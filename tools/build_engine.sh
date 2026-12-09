@@ -3,6 +3,7 @@
 #   GODOT_SRC=../godot-src tools/build_engine.sh linuxbsd   (or windows)
 #   GODOT_SRC     the Godot 4.7-stable checkout to build in (required). Its core, scene, servers and platform folders are reset first.
 #   SCONS_ARGS    extra scons arguments (a Windows cross build on Linux: use_mingw=yes)
+#   KILN_MONO     yes builds the C# (.NET) engine instead (tools/build_csharp.sh)
 # Writes bin/kiln-patches.txt next to the engine: the id of godot/patches it was built from. Kiln compares it with its own
 # and says when the engine is out of date.
 # The engine binary is stripped: for a readable crash trace, relink with SConstruct's "-s" line removed and run it under gdb.
@@ -29,6 +30,6 @@ cp "$KILN"/godot/patches/kiln/* "platform/$PLATFORM/kiln/"
 # Game-side code (KilnQuality...) is a module, so export templates for every platform have it too.
 rm -rf modules/kiln
 cp -r "$KILN/godot/patches/module" modules/kiln
-scons platform="$PLATFORM" target=editor module_mono_enabled=no debug_symbols=no $ARGS ${SCONS_ARGS:-} -j${KILN_BUILD_JOBS:-12}
+scons platform="$PLATFORM" target=editor module_mono_enabled="${KILN_MONO:-no}" debug_symbols=no $ARGS ${SCONS_ARGS:-} -j${KILN_BUILD_JOBS:-12}
 printf '%s\n' "$STAMP" > bin/kiln-patches.txt
 echo "engine built from godot/patches $STAMP"

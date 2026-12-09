@@ -1,10 +1,11 @@
 use super::*;
+// Needs a Moho-exported glTF rig, which cannot ship in the repo (someone's game asset).
+// Run: KILN_RIG_GLTF=<rig .gltf> cargo test matches_reference_skinning -- --ignored
 #[test]
+#[ignore]
 fn matches_reference_skinning() {
-    let p = std::path::Path::new("/home/fractal/Projects/godot/projects/Halloween2026SV/assets/game/external/rigs/cg_witch.gltf");
-    if !p.exists() {
-        return;
-    }
+    let path = std::env::var("KILN_RIG_GLTF").expect("set KILN_RIG_GLTF to a Moho-exported .gltf rig");
+    let p = std::path::Path::new(&path);
     let Some(g) = crate::gpu::blend_test::test_gpu() else { return };
     let bytes = std::fs::read(p).unwrap();
     let rig = read_bytes(&bytes, p.parent(), "w").unwrap();
