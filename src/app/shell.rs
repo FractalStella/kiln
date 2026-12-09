@@ -259,18 +259,6 @@ mod projects_ui;
 mod renumber;
 pub mod tab_groups;
 
-fn drop_targets(ext: &str) -> &'static [&'static str] {
-    match ext {
-        e if crate::imgfmt::is_ext(e) => &["paint", "photo", "pixel", "ref", "notes", "mind", "cut"],
-        "psd" | "psb" | "clip" => &["paint", "rig"],
-        "wav" | "mp3" | "ogg" | "flac" | "m4a" => &["audio", "cut"],
-        "mp4" | "mov" | "mkv" | "webm" | "avi" => &["cut"],
-        "md" | "markdown" | "txt" => &["notes", "scribe", "mind"],
-        "glb" | "gltf" | "fbx" | "vrm" | "obj" => &["model", "rig"],
-        "stl" | "ply" | "dae" | "usd" | "usda" | "usdc" | "usdz" | "abc" => &["model"],
-        _ => &[],
-    }
-}
 pub struct Shell {
     gpu: Gpu,
     rs: egui_wgpu::RenderState,
@@ -369,6 +357,8 @@ enum Cmd {
     Prefs,
     About,
     Here(usize),
+    // Index into the current tab's `actions()`.
+    Action(usize),
     File(usize),
 }
 
@@ -621,19 +611,20 @@ impl eframe::App for Shell {
         let now = Instant::now();
         let dt = (now - self.last).as_secs_f32().min(0.1);
         self.last = now;
-        self.ready = self.module.is_none() || self.tabs[self.cur].ready();
+        self.ready = self.module.is_none() || self.tabs[self.cur].loaded();
         let shown: Option<usize> = self.module.filter(|m| !self.is_popped(m.id)).map(|_| self.cur);
         if shown != self.last_shown {
-            if let Some(p) = self.last_shown {
-                if let Some(t) = self.tabs.get_mut(p) {
-                    t.hidden(ctx);
-                }
+            if let Some(t) = self.last_shown.and_then(|p| self.tabs.get_mut(p)) {
+                t.on_hide(ctx);
+            }
+            if let Some(t) = shown.and_then(|p| self.tabs.get_mut(p)) {
+                t.on_show(ctx);
             }
             self.last_shown = shown;
         }
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if Some(i) != shown {
-                t.background(ctx);
+                t.while_hidden(ctx);
             }
         }
         self.live_board(ctx);
@@ -955,7 +946,11 @@ impl eframe::App for Shell {
                     let tab = &mut self.tabs[cur];
                     tabs::set_current_tab(tab.id());
                     theme::set_accent(self.module.map(|m| hearth::glaze(m.id)));
-                    crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.ui(ui, &mut cx))).is_err();
+                    crash_now = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        crate::modules::run_pressed_actions(tab.as_mut(), ui.ctx(), &mut cx);
+                        tab.ui(ui, &mut cx)
+                    }))
+                    .is_err();
                     theme::set_accent(None);
                 }
             }
@@ -1005,14 +1000,8 @@ impl eframe::App for Shell {
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
                 self.switch_to(Some(m));
                 self.request(Act::Open(path), ui.ctx());
-            } else if let Some(m) = (match ext.as_str() {
-                "ink" => Some("story"),
-                "csv" | "tsv" => Some("database"),
-                _ => None,
-            })
-            .and_then(suite::module)
-            .filter(|m| suite::built(m.id))
-            {
+            } else if let [m] = suite::opening(&ext)[..] {
+                // Only when one module opens this type: with several, guessing could be wrong.
                 self.switch_to(Some(m));
                 self.open_path(path);
             }
@@ -1024,7 +1013,7 @@ impl eframe::App for Shell {
                     if let Some(i) = self.module.and_then(|cur| self.tabs_of(cur).first().copied()) {
                         let g = self.gpu.clone();
                         let mut cx = TabCtx { gpu: &g, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
-                        self.tabs[i].open_path(&path, &mut cx);
+                        self.tabs[i].open(&path, OpenAs::Other, &mut cx);
                     }
                 }
             }
@@ -1076,7 +1065,7 @@ impl eframe::App for Shell {
                 if self.input_frame == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() {
                     self.scenario_done = true;
                     let mut cx = cx!(self, 0.0);
-                    self.tabs[self.cur].test_scenario(&mut cx);
+                    self.tabs[self.cur].example(&mut cx);
                 }
                 if self.input_frame == self.shot_frame && self.ready {
                     shoot(path.clone(), true);
@@ -1087,13 +1076,13 @@ impl eframe::App for Shell {
             }
             ctx.request_repaint();
         } else if let Some((path, frames)) = &mut self.auto_shot {
-            if self.tabs[self.cur].ready() || self.crashed.is_some() {
+            if self.tabs[self.cur].loaded() || self.crashed.is_some() {
                 *frames += 1;
             }
             if *frames == 2 && !self.scenario_done && crate::dev_env("KILN_SCENARIO").is_ok() {
                 self.scenario_done = true;
                 let mut cx = cx!(self, 0.0);
-                self.tabs[self.cur].test_scenario(&mut cx);
+                self.tabs[self.cur].example(&mut cx);
             }
             if *frames == 10 {
                 shoot(path.clone(), true);

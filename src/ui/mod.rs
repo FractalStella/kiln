@@ -1,4 +1,5 @@
 pub mod a11y;
+pub mod actions;
 pub mod canvas2d;
 pub mod code;
 pub mod egui_util;

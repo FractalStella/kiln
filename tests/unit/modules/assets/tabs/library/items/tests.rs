@@ -20,7 +20,7 @@ fn items_filter_sort() {
     let s = shared(5);
     let mut anims = HashMap::new();
     anims.insert(2u32, "scroll".to_string());
-    let files = vec![FileAsset { id: 1, name: "boom".into(), ext: "wav".into(), bytes: Arc::new(vec![0; 10]) }];
+    let files = vec![SharedFile { id: 1, name: "boom".into(), ext: "wav".into(), bytes: Arc::new(vec![0; 10]), rev: 1 }];
     let items = build_items(&s, &BuildScene::default(), &anims, &files, &[]);
     assert_eq!(items.len(), 6);
     let (c, a) = count_by_kind(&items, false);

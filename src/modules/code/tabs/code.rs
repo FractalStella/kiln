@@ -1034,10 +1034,10 @@ impl Tab for Code {
     fn id(&self) -> &'static str {
         "code"
     }
-    fn unsaved_work(&self) -> bool {
-        self.docs.iter().any(|d| d.dirty())
+    fn unsaved_files(&self) -> Vec<PathBuf> {
+        self.docs.iter().filter(|d| d.dirty()).map(|d| d.path.clone()).collect()
     }
-    fn save_work(&mut self) {
+    fn save_files(&mut self) {
         self.save_all();
     }
     fn open_path(&mut self, p: &Path, _cx: &mut TabCtx) -> bool {

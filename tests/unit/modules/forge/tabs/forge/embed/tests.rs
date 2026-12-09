@@ -29,20 +29,20 @@ fn a_model_file_opens_in_the_model_editor_and_writes_back_as_glb() {
     std::fs::write(&obj, "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n").unwrap();
     let mut tab = crate::shell::make_tab_id("model", &gpu, &rs);
     let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
-    assert!(tab.open_asset_file(&obj, &mut cx));
+    assert!(tab.open(&obj, crate::modules::OpenAs::InPlace, &mut cx));
     let first = tab.asset_bytes("glb", &mut cx).unwrap().unwrap();
     assert_eq!(&first[..4], b"glTF");
     let glb = dir.join("tri.glb");
     std::fs::write(&glb, &first).unwrap();
     let mut again = crate::shell::make_tab_id("model", &gpu, &rs);
-    assert!(again.open_asset_file(&glb, &mut cx));
+    assert!(again.open(&glb, crate::modules::OpenAs::InPlace, &mut cx));
     let stamp = stamp_tab(again.as_ref(), &mut cx);
     assert_eq!(stamp, stamp_tab(again.as_ref(), &mut cx));
     let second = again.asset_bytes("glb", &mut cx).unwrap().unwrap();
     let mut fresh = crate::shell::make_tab_id("model", &gpu, &rs);
     let kept = dir.join("again.glb");
     std::fs::write(&kept, &second).unwrap();
-    assert!(fresh.open_asset_file(&kept, &mut cx));
+    assert!(fresh.open(&kept, crate::modules::OpenAs::InPlace, &mut cx));
     let third = fresh.asset_bytes("glb", &mut cx).unwrap().unwrap();
 
     assert_eq!(third.len(), second.len());

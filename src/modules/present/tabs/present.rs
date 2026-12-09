@@ -1576,7 +1576,7 @@ impl Tab for Present {
         let Ok(text) = std::fs::read_to_string(p) else { return false };
         self.import_markdown(&text)
     }
-    fn takes_drop(&self, p: &std::path::Path) -> bool {
+    fn catches_drop(&self, p: &std::path::Path) -> bool {
         p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e))
     }
     fn id(&self) -> &'static str {

@@ -235,40 +235,6 @@ pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> 
 #[path = "../../../../../../tests/unit/modules/forge/tabs/forge/newgame/tests.rs"]
 mod tests;
 
-fn plugin_cfg(dir: &str) -> String {
-    format!("res://addons/{dir}/plugin.cfg")
-}
-
-/// True when the plugin is in the game but not switched on in project.godot.
-pub fn plugin_is_off(game: &Path, dir: &str) -> bool {
-    game.join("addons").join(dir).join("plugin.cfg").is_file()
-        && !std::fs::read_to_string(game.join("project.godot")).unwrap_or_default().contains(&plugin_cfg(dir))
-}
-
-/// Switches a plugin on in project.godot (the person asked for it).
-pub fn enable_plugin(game: &Path, dir: &str) -> bool {
-    let file = game.join("project.godot");
-    let Ok(text) = std::fs::read_to_string(&file) else { return false };
-    let entry = format!("\"{}\"", plugin_cfg(dir));
-    if text.contains(&plugin_cfg(dir)) {
-        return true;
-    }
-    let mut lines: Vec<String> = text.lines().map(String::from).collect();
-    if let Some(at) = lines.iter().position(|l| l.trim_start().starts_with("enabled=PackedStringArray(")) {
-        let line = lines[at].trim_end().trim_end_matches(')').to_string();
-        lines[at] = if line.ends_with('(') { format!("{line}{entry})") } else { format!("{line}, {entry})") };
-    } else if let Some(at) = lines.iter().position(|l| l.trim() == "[editor_plugins]") {
-        lines.insert(at + 1, String::new());
-        lines.insert(at + 2, format!("enabled=PackedStringArray({entry})"));
-    } else {
-        lines.push(String::new());
-        lines.push("[editor_plugins]".into());
-        lines.push(String::new());
-        lines.push(format!("enabled=PackedStringArray({entry})"));
-    }
-    crate::util::files::save_file(&file, lines.join("\n") + "\n").is_ok()
-}
-
 static TIDIED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 /// Once per run, for any Godot project whose git status is read: keep Kiln's own and personal files out of git, so they never show up as changes.

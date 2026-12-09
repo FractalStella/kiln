@@ -1411,7 +1411,7 @@ impl Tab for Mind {
         self.sel = self.doc.import_outline(&outline, at);
         true
     }
-    fn takes_drop(&self, p: &std::path::Path) -> bool {
+    fn catches_drop(&self, p: &std::path::Path) -> bool {
         p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e))
     }
     fn id(&self) -> &'static str {

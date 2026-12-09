@@ -32,3 +32,30 @@ fn table_is_consistent() {
     assert_eq!(tab_for(Path::new("a.KROOM")), Some("rooms"));
     assert_eq!(module_for(Path::new("jump.ksfx")).map(|m| m.id), Some("audio"));
 }
+
+// The shell used two hand-written tables (drop_targets, and ink/csv for files Kiln
+// is asked to open) before modules declared `opens`; every type keeps its modules.
+#[test]
+fn opens_covers_the_old_tables() {
+    let old: &[(&[&str], &[&str])] = &[
+        (&crate::imgfmt::EXTS, &["paint", "photo", "pixel", "ref", "notes", "mind", "cut"]),
+        (&["psd", "psb", "clip"], &["paint", "rig"]),
+        (&["wav", "mp3", "ogg", "flac", "m4a"], &["audio", "cut"]),
+        (&["mp4", "mov", "mkv", "webm", "avi"], &["cut"]),
+        (&["md", "markdown", "txt"], &["notes", "scribe", "mind"]),
+        (&["glb", "gltf", "fbx", "vrm", "obj"], &["model", "rig"]),
+        (&["stl", "ply", "dae", "usd", "usda", "usdc", "usdz", "abc"], &["model"]),
+        (&["ink"], &["story"]),
+        (&["csv", "tsv"], &["database"]),
+    ];
+    for (exts, ids) in old {
+        let mut want: Vec<&str> = ids.iter().copied().filter(|id| built(id)).collect();
+        want.sort();
+        for ext in *exts {
+            let mut got: Vec<&str> = opening(ext).iter().map(|m| m.id).collect();
+            got.sort();
+            assert_eq!(got, want, "{ext}");
+        }
+    }
+    assert_eq!(opening("PNG").len(), opening("png").len(), "case does not matter");
+}

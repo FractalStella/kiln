@@ -675,6 +675,9 @@ impl Engine {
                 index,
                 if active && !self.xf.x.arrange.pan_mode { tint(key) } else { tint(key).gamma_multiply(0.75) },
             );
+            // Screen readers and the UI tests see which tool is on.
+            let label: &str = TOOL_NAMES[index].split("  ").next().unwrap_or_default();
+            response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, active, label));
             if response.on_hover_text(TOOL_NAMES[index]).clicked() {
                 self.xf.tool = index as u8;
                 self.xf.x.arrange.pan_mode = false;

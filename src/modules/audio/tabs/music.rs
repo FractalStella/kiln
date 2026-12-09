@@ -123,7 +123,7 @@ impl Tab for MusicTab {
     fn reset(&mut self, cx: &mut TabCtx) -> bool {
         if self.flavor == Flavor::Tracker { self.core.borrow_mut().reset(cx) } else { true }
     }
-    fn hidden(&mut self, _ctx: &egui::Context) {
+    fn on_hide(&mut self, _ctx: &egui::Context) {
         if self.flavor == Flavor::Sfx {
             crate::sfx::play::stop();
         }

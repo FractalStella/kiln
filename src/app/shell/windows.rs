@@ -13,8 +13,36 @@ impl Shell {
                 ui.label("Projects autosave every 2 minutes while there are unsaved changes; after a crash the work is offered back on the next start. A dot in the window title means unsaved changes.");
                 let order: Vec<usize> = if self.module.is_some() { std::iter::once(self.cur).chain(self.scope().into_iter().filter(|i| *i != self.cur)).collect() } else { vec![] };
                 if self.module.is_none() { ui.separator(); ui.label("On the Kiln tab: click a module's brick to open it as a tab, right-click it for its recent files; the empty cell adds a module; recent files are on the left. Alt+Left comes back to the Kiln tab and leaves the module's work open."); }
-                for i in order { ui.separator(); let h = self.tabs[i].help(); ui.strong(format!("{}{}", tab_title(self.tabs[i].id()), if i == self.cur { "  (current)" } else { "" }));
-                    if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); } }
+                for i in order {
+                    ui.separator();
+                    let id = self.tabs[i].id();
+                    ui.strong(format!("{}{}", tab_title(id), if i == self.cur { "  (current)" } else { "" }));
+                    let blurb = tab_blurb(id);
+                    if !blurb.is_empty() {
+                        ui.label(blurb);
+                    }
+                    // Built from the tab's actions; tabs not reworked yet still show their help text.
+                    let rows: Vec<(String, &str)> = self.tabs[i]
+                        .actions()
+                        .iter()
+                        .filter_map(|a| {
+                            let how: Vec<String> = a.keys_text(ctx).into_iter().chain(a.mouse.map(str::to_string)).collect();
+                            (!how.is_empty()).then(|| (how.join(" or "), a.label))
+                        })
+                        .collect();
+                    if !rows.is_empty() {
+                        theme::grid(("help_keys", i)).num_columns(2).show(ui, |ui| {
+                            for (k, what) in rows {
+                                ui.monospace(k);
+                                ui.label(what);
+                                ui.end_row();
+                            }
+                        });
+                    } else {
+                        let h = self.tabs[i].help();
+                        if h.is_empty() { ui.weak("no shortcuts listed"); } else { ui.monospace(h); }
+                    }
+                }
             });
         });
         self.help = open && !(self.help && theme::pressed_outside_windows(ctx));
@@ -140,6 +168,22 @@ impl Shell {
                 } else {
                     ui.label(format!("{here} has changes that are not saved. Save them {what}?"));
                 }
+                // Tabs that edit files in place (Code, Forge) name the files.
+                let covered: Vec<&'static Module> = match act {
+                    Act::CloseTab(id) => suite::module(id).into_iter().collect(),
+                    Act::Close | Act::Recover(_) | Act::Project(_) => suite::MODULES.iter().collect(),
+                    _ => self.module.into_iter().collect(),
+                };
+                let files: Vec<String> = covered
+                    .into_iter()
+                    .flat_map(|m| self.tabs_of(m))
+                    .flat_map(|i| self.tabs[i].unsaved_files())
+                    .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .collect();
+                if !files.is_empty() {
+                    let more = if files.len() > 5 { format!(" and {} more", files.len() - 5) } else { String::new() };
+                    ui.label(format!("Unsaved files: {}{more}", files[..files.len().min(5)].join(", ")));
+                }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui.add(crate::theme::main_button("Save")).clicked() {
@@ -177,7 +221,7 @@ impl Shell {
                         }
                         if self.tab_work(m) {
                             for i in self.tabs_of(m) {
-                                self.tabs[i].save_work();
+                                self.tabs[i].save_files();
                             }
                             working = true;
                             continue;

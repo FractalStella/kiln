@@ -28,7 +28,7 @@ UI sizes are raw numbers (button icon space 22.0, padding, corner radius 6.0, ro
 Two widget kits live side by side: `src/ui/theme/` and `src/ui/forge_ui.rs` (both have a `card`, sections, tooltips...). Merge them into one kit that follows docs/design.md, and move every screen to it.
 
 ## Shared library: everyone reads, changes go through its functions
-Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Do it with the shared assets library task (docs/status/tasks.md).
+Modules get a read-only view of `Shared::textures`; adding, updating, renaming and removing go through `Shared` methods that record their own events; remove the per-frame comparison (`sync_events`), which also misses edits that forget to bump `rev`. 51 direct uses to move. Non-picture files (`Shared::files`, `keep`, `add_file`) already live there, and the shell saves them (`file_entries`, `load_file_entries`, only where the Library is saved). Do it with the shared assets library task (docs/status/tasks.md).
 
 ## One way to run games
 Games can still run inside Kiln (the old in-process fallback, `KILN_GAME_INPROC=1`, `engine::inproc()`) besides their own engine process. Bring its two extras to the normal mode (Move/Rotate/Scale in the Game tab, profiler watch expressions), or ask the user to drop them, then delete the fallback.
@@ -47,3 +47,45 @@ Kiln runs on Windows and Linux only. Remove the leftover `cfg!(target_os = "maco
 
 ## One slug
 Nine functions turn a name into a file-safe name, each with its own rules: `formats/export.rs`, `scene3d/glb.rs`, `ui/files/place.rs`, `gfx/texgen/ui.rs`, `audio/sfx` (`slugify`), `music/export.rs`, `dialogue/addon.rs`, `projects/release.rs`, `formats/dialogue/model.rs` (`slug_s`). Keep one in `util::text` (with an option where a caller really needs different rules) and replace the others.
+
+## One undo
+Kiln has three undo paths: tabs with their own history (`undo_step`, 25 tabs, about 16 with hand-made stacks instead of `ui/history.rs`), shell snapshots (`shell_undo` + `undo_entries` + `undo_restore`, 14 tabs: the shell copies the tab's saved data after each action, src/app/shell/undo.rs), and passing Ctrl+Z on to the focused text field. Replace the first two with recorded steps: every change a tab makes is a step that knows how to undo and redo itself, kept in a shared step stack (an upgrade of `ui/history.rs`, owned by each tab) with a ready-made snapshot step for small documents. Each tab moves to it at its rework; when the last snapshot tab has moved, delete `shell_undo`, `undo_entries`, `undo_restore` and the shell's snapshot code. The trait then keeps `undo_step`, maybe with `undo_name` for the menu label.
+
+## One export on save
+After a successful save the shell asks each saved tab `export_files(for_game, stem, cx)` and writes the result in the background: files without a folder go into the game project (when it updates on save), files with `ForgeFile::to_folder` go to the folder the user chose. At each tab's rework: move its `forge_files` into `export_files`; Model moves its Godot sync and Rig 2D its export target out of `after_save` into `export_files` with `to_folder`. A tab opened with `OpenAs::InPlace` (a game file edited from Forge) also returns that file from `export_files`, with `to_folder` set to its folder; Forge's `write_back` (forge/host/embed.rs) then takes the file exported to that path for every type, instead of `assets` for .png (with its `pixel_sheet.png` exception), `forge_files` for .wav and `asset_bytes` for .glb. Model, Pixel and Audio do it at their rework. When the last one has moved, delete `forge_files`, `after_save`, `exports_itself_on_save`, `asset_bytes`, the shell's `"rig" | "cut"` check in `export_after_save` and write_back's per-type code.
+
+## Review the Tab trait
+Go through every method of the `Tab` trait (src/modules/mod.rs) one by one with the user and redo it where needed. Every method gets a doc comment saying exactly what it expects and returns, so no field is lost or misread. Methods are wired where the shell calls them even when no module fills them yet; modules fill them at their rework.
+
+Applied: `id`, `ui`, `save_entries` and `load_entries` (kept, documented; tabs move to `project::entries` at their rework), `as_any_mut` (removed: the Library's file list moved into the shared library, and the dogfood test reads the selected stage tool from the screen), `on_show` (new), `on_hide` (was `hidden`), `while_hidden` (was `background`), `loaded` (was `ready`, test-only), `suggested_name` (was `doc_name`).
+
+Decided, still to apply:
+- Actions (built: `ui::actions::Action`, `Tab::actions` and `Tab::run`): each tab lists what it can do once (id, label, keys, mouse gesture); the shell fills the command palette and F1 from it and runs an action when its keys are pressed; buttons take their tooltip from it. At each tab's rework, move `help`, `commands`, `run_command` and the tab's own key handling into actions, and explanations into button tooltips or the module's docs note; then delete the three OLD methods.
+- `placeholder` leaves the trait: the shell stores each slot as built or not built (an enum that derefs to the tab), and the `Unbuilt` stand-in with its fake `revision`/`reset` goes away. About 70 places index `tabs`, tests included.
+- At their rework: Dialogue, Shader and Brushes fill `suggested_name` with their name, and Rig 2D, Model, Paint and Pixel with the file they were imported from; slow GPU tabs fill `loaded` if their screenshots come out half-drawn; the Library uses `on_show` to refresh.
+
+Undo: see "One undo" above; `undo_step` stays, the three snapshot methods are marked OLD in the trait.
+
+Export on save: see "One export on save" above; `export_files` is new, `forge_files`, `after_save` and `exports_itself_on_save` are marked OLD.
+
+Applied: `revision` (kept, documented; `Steps::revision` gives it for free to tabs that record their changes).
+
+Applied: `unsaved_files` / `save_files` (were `unsaved_work` / `save_work`: tabs that edit files on disk in place list the unsaved files, and the save prompt names them).
+
+Applied: `reset` (kept, documented).
+
+Opening files: `open(path, OpenAs, cx)` is new (`Here`, `Other`, `InPlace`) and the shell only calls it; its default calls the OLD `open_path_active`, `open_path` and `open_asset_file`, which each tab merges into `open` at its rework, then they are deleted.
+
+Applied: `catches_drop` (was `takes_drop`, documented).
+
+Applied: modules declare the file types they open (`suite::Module::opens`, kinds in `crate::formats`); `suite::opening(ext)` replaced the shell's `drop_targets` table and its ink/csv table.
+
+Applied: `assets` (kept, documented; how it fits with the shared library is part of the shared assets library task in docs/status/tasks.md).
+
+`asset_bytes`: marked OLD, see "One export on save".
+
+`commands` / `run_command` / `help`: marked OLD, replaced by actions (above).
+
+Examples: `example` is new and the shell, screenshots and tests call it; `make_example` is deleted (nothing overrode it); `test_scenario` and `load_example` are marked OLD and each tab merges them into `example` at its rework. Two audit tests still call `test_scenario` after `example`, as before; drop those calls when the last tab has merged.
+
+All methods are reviewed. Still to apply from the decisions above: `placeholder` (shell slots), and each tab's move to the new methods at its rework.

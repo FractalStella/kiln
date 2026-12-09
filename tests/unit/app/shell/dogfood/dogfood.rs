@@ -458,15 +458,15 @@ fn dogfood_keeper() {
         let png = root.join("assets/sprites/keeper_0.png");
         let opened = {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            r.app.tabs[i].open_path(&png, &mut cx)
+            r.app.tabs[i].open(&png, crate::modules::OpenAs::Other, &mut cx)
         };
         assert!(opened, "Rig 2D did not accept a PNG sprite");
         let t = std::time::Instant::now();
-        while !r.app.tabs[i].ready() && t.elapsed().as_secs() < 20 {
+        while !r.app.tabs[i].loaded() && t.elapsed().as_secs() < 20 {
             r.frames("rig2d", 2);
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        assert!(r.app.tabs[i].ready(), "Rig 2D never finished importing the sprite");
+        assert!(r.app.tabs[i].loaded(), "Rig 2D never finished importing the sprite");
         let saved = r.save("rig2d");
         assert!(!saved.is_empty(), "Rig 2D saved nothing after importing a sprite");
         report.push(format!("rig2d: imported keeper_0.png, saved {} entries", saved.len()));
@@ -839,7 +839,7 @@ fn dogfood_planning_modules() {
         };
         for f in want.iter().copied() {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            if r.app.tabs[i].open_path_active(&tmp.join(f), &mut cx) {
+            if r.app.tabs[i].open(&tmp.join(f), crate::modules::OpenAs::Here, &mut cx) {
                 accepted.push(f);
                 r.frames(tab, 2);
                 break;
@@ -867,7 +867,7 @@ fn dogfood_planning_modules() {
         let g = r.app.gpu.clone();
         {
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].example(&mut cx)));
         }
         r.frames(tab, 2);
         let saved = r.save(tab);
@@ -956,7 +956,7 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
         {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| r.app.tabs[i].example(&mut cx)));
         }
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let mut h = Harness::builder()
@@ -1128,9 +1128,17 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
         assert!(seen.lines().any(|l| l == want), "missing {want:?} in {seen:?}");
     }
     assert_eq!(copied.as_deref(), Some("from the game \u{e9}"));
-    let tool = |h: &mut Harness<Rig>| {
-        let tab = h.state_mut().app.tabs.iter_mut().find(|t| t.id() == "engine").expect("engine tab");
-        tab.as_any_mut().downcast_mut::<crate::modules::forge::tabs::forge::Engine>().expect("engine").stage_tool()
+    use egui_kittest::kittest::NodeT;
+    // Reads the tool from what is on screen: the stage tool button shown as selected.
+    let tool = |h: &mut Harness<Rig>| -> u8 {
+        let names = ["Select", "Move", "Rotate", "Scale", "Rect"];
+        h.root()
+            .children_recursive()
+            .find_map(|n| {
+                let a = n.accesskit_node();
+                (a.is_selected() == Some(true)).then(|| a.label()).flatten().and_then(|l| names.iter().position(|x| *x == l.as_str()))
+            })
+            .map_or(u8::MAX, |i| i as u8)
     };
     h.query_all_by_label("Scene").next().expect("no Scene workspace button").click();
     step(&mut h, 2);
@@ -1362,7 +1370,7 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
             let t = &mut r.app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
         }
         for (w, h) in [(1600.0, 900.0), (1366.0, 768.0), (1280.0, 720.0), (1100.0, 700.0), (960.0, 600.0), (900.0, 600.0)] {
             let mut here = vec![];
@@ -1504,7 +1512,7 @@ fn screenshot_every_module() {
             let g = r.app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
             let t = &mut r.app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
         }
         shoot_png(&mut r, &mut frame, w, h, &dir, &id);
     }
@@ -1537,7 +1545,7 @@ fn projects_keep_their_own_files_and_tabs() {
     {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
-        assert!(r.app.tabs[i].open_path(&md, &mut cx));
+        assert!(r.app.tabs[i].open(&md, crate::modules::OpenAs::Other, &mut cx));
     }
     assert!(r.app.save_to(one.join("plan.kmind")));
     let saved = r.save("mind");
@@ -1611,7 +1619,7 @@ fn nothing_follows_you_into_another_project() {
         let g = r.app.gpu.clone();
         let mut cx = TabCtx { gpu: &g, rs: &r.rs, shared: &mut r.app.shared, dt: 0.016 };
         let tab = &mut r.app.tabs[i];
-        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx)));
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx)));
         r.app.shared.sync_events();
         r.app.touched = false;
     }

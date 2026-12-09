@@ -98,10 +98,11 @@ pub struct Library {
     tile: f32,
     animate: bool,
     reps: f32,
-    files: Vec<FileAsset>,
-    next_file: u32,
     anims: HashMap<u32, Arc<Graph>>,
     sig: u64,
+    // Hash of the shared library's files, kept here because `revision` has no access
+    // to the shared library; refreshed every frame and after loading.
+    files_hash: u64,
     dirty: bool,
     last_refresh: Instant,
     refreshed: bool,
@@ -153,10 +154,9 @@ impl Library {
             tile: 112.0,
             animate: true,
             reps: 1.0,
-            files: vec![],
-            next_file: 1,
             anims: HashMap::new(),
             sig: 0,
+            files_hash: 0,
             dirty: true,
             last_refresh: Instant::now() - Duration::from_secs(5),
             refreshed: false,
@@ -201,7 +201,7 @@ impl Library {
         let scene_h = crate::gfx::scene3d::scene_handle();
         let scene = scene_h.read();
         let Ok(scene) = scene else { return };
-        let sig = signature(cx.shared, scene.sgen, &self.files, provided_gen(), &anim_ids);
+        let sig = signature(cx.shared, scene.sgen, &cx.shared.files, provided_gen(), &anim_ids);
         if sig == self.sig && !self.dirty {
             return;
         }
@@ -209,7 +209,7 @@ impl Library {
         self.dirty = false;
         let amap: HashMap<u32, String> = anim_ids.into_iter().collect();
         let (_, prov) = provided_snapshot();
-        self.items = build_items(cx.shared, &scene, &amap, &self.files, &prov);
+        self.items = build_items(cx.shared, &scene, &amap, &cx.shared.files, &prov);
         drop(scene);
         apply_meta(&mut self.items, &mut self.meta);
         self.tex_pos = cx.shared.textures.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
@@ -421,9 +421,7 @@ impl Library {
             }
         }
         for (name, ext, b) in res.files {
-            let id = self.next_file;
-            self.next_file += 1;
-            self.files.push(FileAsset { id, name, ext, bytes: Arc::new(b) });
+            cx.shared.add_file(&name, &ext, b);
         }
         self.dirty = true;
         notify(
@@ -435,41 +433,6 @@ impl Library {
         );
     }
 
-    pub fn keep_export(
-        &mut self,
-        name: &str,
-        ext: &str,
-        bytes: Vec<u8>,
-        replaces: Option<u32>,
-        shared: &mut crate::modules::Shared,
-    ) -> u32 {
-        self.dirty = true;
-        if matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "bmp" | "tga")
-            && let Some((w, h, px)) = crate::imgfmt::decode_rgba(&bytes)
-        {
-            if let Some(id) = replaces.filter(|id| shared.texture(*id).is_some()) {
-                shared.update_texture(id, w, h, px);
-                return id;
-            }
-            return shared.add_texture(name, w, h, px);
-        }
-        if let Some(f) = self.files.iter_mut().find(|f| Some(f.id) == replaces && f.ext == ext) {
-            f.bytes = Arc::new(bytes);
-            return f.id;
-        }
-        let taken = |n: &str| self.files.iter().any(|f| f.ext == ext && f.name == n);
-        let mut free = name.to_string();
-        let mut i = 2;
-        while taken(&free) {
-            free = format!("{name}_{i}");
-            i += 1;
-        }
-        let id = self.next_file;
-        self.next_file += 1;
-        self.files.push(FileAsset { id, name: free, ext: ext.to_string(), bytes: Arc::new(bytes) });
-        id
-    }
-
     fn apply_acts(&mut self, cx: &mut TabCtx) {
         for a in std::mem::take(&mut self.acts) {
             match a {
@@ -479,7 +442,7 @@ impl Library {
                     }
                 }
                 Act::RenameFile(id, n) => {
-                    if let Some(f) = self.files.iter_mut().find(|f| f.id == id) {
+                    if let Some(f) = cx.shared.files.iter_mut().find(|f| f.id == id) {
                         if !n.trim().is_empty() {
                             f.name = n.trim().to_string();
                         }
@@ -514,7 +477,7 @@ impl Library {
                                 n += 1;
                             }
                             Key::File(id) => {
-                                self.files.retain(|f| f.id != id);
+                                cx.shared.files.retain(|f| f.id != id);
                                 n += 1;
                             }
                             _ => {}
@@ -576,7 +539,7 @@ impl Library {
         let mut plan = Plan::new(cx.shared, &scene, &self.anims, opts.clone());
         drop(scene);
         for it in &items {
-            plan.add_item(it, &self.files);
+            plan.add_item(it, &cx.shared.files);
         }
         if scope == Scope::All && opts.level {
             plan.add_level();
@@ -1685,10 +1648,11 @@ impl Tab for Library {
     fn help(&self) -> &'static str {
         "Click - select      Ctrl+click or tick the corner box - toggle      Shift+click - select a range\nSearch box / category list - filter (the selection follows the filter)\nDelete - remove the selected textures / files (asks first)\nDrop PNG / WAV / GLB / .gdshader files or folders - import"
     }
-    fn ready(&self) -> bool {
+    fn loaded(&self) -> bool {
         self.refreshed
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
+        self.files_hash = files_hash(cx.shared);
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "library_name");
         }
@@ -1805,18 +1769,10 @@ impl Tab for Library {
                 serde_json::to_vec(&serde_json::json!({"meta": used, "folders": self.folders})).unwrap_or_default(),
             ));
         }
-        if self.files.is_empty() {
-            return pre;
-        }
-        let meta = serde_json::json!({"files": self.files.iter().map(|f| serde_json::json!({"id": f.id, "name": f.name, "ext": f.ext})).collect::<Vec<_>>(), "next": self.next_file});
-        let mut out = vec![("library.json".to_string(), serde_json::to_vec(&meta).unwrap_or_default())];
-        for f in &self.files {
-            out.push((format!("file/{}", f.id), (*f.bytes).clone()));
-        }
-        out.extend(pre);
-        out
+        // The shared files are saved by the shell (Shared::file_entries).
+        pre
     }
-    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, _cx: &mut TabCtx) {
+    fn load_entries(&mut self, e: &HashMap<String, Vec<u8>>, cx: &mut TabCtx) {
         self.meta.clear();
         self.folders.clear();
         self.dirty = true;
@@ -1824,34 +1780,15 @@ impl Tab for Library {
             self.meta = serde_json::from_value(m["meta"].clone()).unwrap_or_default();
             self.folders = serde_json::from_value(m["folders"].clone()).unwrap_or_default();
         }
-        if !e.contains_key("library.json") {
-            self.files.clear();
-            return;
-        }
-        let Some(v) = e.get("library.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) else {
-            notify(Level::Error, "The Library data of this project could not be read. The file may be damaged: restore it from git");
-            return;
-        };
-        self.files.clear();
-        for f in v["files"].as_array().cloned().unwrap_or_default() {
-            let id = f["id"].as_u64().unwrap_or(0) as u32;
-            if let Some(b) = e.get(&format!("file/{id}")) {
-                self.files.push(FileAsset {
-                    id,
-                    name: f["name"].as_str().unwrap_or("file").into(),
-                    ext: f["ext"].as_str().unwrap_or("bin").into(),
-                    bytes: Arc::new(b.clone()),
-                });
-            }
-        }
-        self.next_file = v["next"].as_u64().unwrap_or(1).max(self.files.iter().map(|f| f.id as u64 + 1).max().unwrap_or(1)) as u32;
-        self.dirty = true;
+        // The shared files were loaded by the shell (Shared::load_file_entries).
+        self.files_hash = files_hash(cx.shared);
         self.atlas.forget_all();
         self.src.clear();
     }
-    fn reset(&mut self, _cx: &mut TabCtx) -> bool {
-        self.files.clear();
-        self.next_file = 1;
+    fn reset(&mut self, cx: &mut TabCtx) -> bool {
+        cx.shared.files.clear();
+        cx.shared.next_file = 0;
+        self.files_hash = files_hash(cx.shared);
         self.meta.clear();
         self.folders.clear();
         self.sel.clear();
@@ -1871,13 +1808,7 @@ impl Tab for Library {
         true
     }
     fn revision(&self) -> Option<u64> {
-        let mut h = self.next_file as u64;
-        for f in &self.files {
-            h = h.wrapping_mul(1099511628211) ^ (f.id as u64) ^ ((f.bytes.len() as u64) << 20);
-            for c in f.name.bytes() {
-                h = h.wrapping_mul(31) ^ c as u64;
-            }
-        }
+        let mut h = self.files_hash;
         let mut ks: Vec<(&String, &Meta)> = self.meta.iter().collect();
         ks.sort_by(|a, b| a.0.cmp(b.0));
         for (k, m) in ks {
@@ -1910,14 +1841,11 @@ impl Tab for Library {
                 .collect();
             cx.shared.add_texture(name, 64, 64, px);
         }
-        let id = self.next_file;
-        self.next_file += 1;
-        self.files.push(FileAsset {
-            id,
-            name: "read me".into(),
-            ext: "txt".into(),
-            bytes: Arc::new(b"This is the Assets example. The three textures are made by Kiln, free to use in anything.".to_vec()),
-        });
+        cx.shared.add_file(
+            "read me",
+            "txt",
+            b"This is the Assets example. The three textures are made by Kiln, free to use in anything.".to_vec(),
+        );
         self.dirty = true;
         self.refresh(cx);
     }
@@ -1973,9 +1901,7 @@ impl Tab for Library {
         let mut wav = vec![0u8; 44];
         wav.extend(std::iter::repeat_n(0u8, 2000));
         for (n, e) in [("explosion", "wav"), ("theme", "mid"), ("water_flow", "gdshader"), ("intro", "kdlg"), ("notes", "txt")] {
-            let id = self.next_file;
-            self.next_file += 1;
-            self.files.push(FileAsset { id, name: n.into(), ext: e.into(), bytes: Arc::new(wav.clone()) });
+            cx.shared.add_file(n, e, wav.clone());
         }
         provide(
             "music-demo",
@@ -2003,3 +1929,14 @@ impl Tab for Library {
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/assets/tabs/library/tests.rs"]
 mod tests;
+
+fn files_hash(shared: &crate::modules::Shared) -> u64 {
+    let mut h = shared.next_file as u64;
+    for f in &shared.files {
+        h = h.wrapping_mul(1099511628211) ^ (f.id as u64) ^ ((f.bytes.len() as u64) << 20) ^ ((f.rev as u64) << 40);
+        for c in f.name.bytes() {
+            h = h.wrapping_mul(31) ^ c as u64;
+        }
+    }
+    h
+}

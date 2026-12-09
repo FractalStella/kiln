@@ -21,7 +21,10 @@ pub(super) struct ProjectUi {
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
     pub(super) old_kiln: Option<std::sync::mpsc::Receiver<anyhow::Result<()>>>,
     pub(super) story_ready: Option<String>,
-    pub(super) story_game: Option<std::path::PathBuf>,
+    /// Add-ons to ask about (game, addons folder), see `kit_window`.
+    pub(super) kit_ask: Vec<(std::path::PathBuf, &'static str)>,
+    /// Add-ons answered "Not now" in this run.
+    pub(super) kit_later: Vec<(std::path::PathBuf, &'static str)>,
 }
 
 impl Shell {
@@ -174,7 +177,7 @@ impl Shell {
         let scope = self.scope();
         let own = scope
             .iter()
-            .find_map(|i| self.tabs[*i].doc_name())
+            .find_map(|i| self.tabs[*i].suggested_name())
             .map(|n| workspace::safe_name(&n))
             .filter(|n| !n.eq_ignore_ascii_case("untitled") && n != "Project");
         let module = self.module.map_or("file", |m| m.title);
@@ -242,11 +245,11 @@ impl Shell {
                     }
                 }
             }
-            let Some(i) = s.tabs_of(m).first().copied() else { return false };
-            let tab: &mut dyn crate::modules::Tab = s.tabs[i].as_mut();
-            let Some(library) = tab.as_any_mut_().downcast_mut::<crate::modules::assets::tabs::library::Library>() else { return false };
+            if s.tabs_of(m).is_empty() {
+                return false;
+            }
             for item in &items {
-                let id = library.keep_export(&item.name, &item.ext, item.bytes.clone(), item.replaces, &mut s.shared);
+                let id = s.shared.keep(&item.name, &item.ext, item.bytes.clone(), item.replaces);
                 inbox::stored(&item.stage, &item.file, id);
             }
             s.shared.sync_events();
@@ -356,23 +359,27 @@ impl Shell {
             self.renaming = Some((name, error));
         }
     }
-    pub(super) fn send_to_game(&mut self, source: &std::path::Path) {
-        let Some(root) = self.ws.current.clone().filter(|root| self.ws.owner(source) == Some(root.as_path())) else { return };
-        let (on, commit) = crate::auto_export::settings(&root);
-        if !on {
-            return;
-        }
-        let Some(game) = self.games_here(&root).into_iter().next() else { return };
+    /// After a successful save: writes what the saved tabs export, to the game
+    /// project when it updates on save, and to folders the user chose.
+    pub(super) fn export_after_save(&mut self, source: &std::path::Path) {
+        let game = self.ws.current.clone().filter(|root| self.ws.owner(source) == Some(root.as_path())).and_then(|root| {
+            let (on, commit) = crate::auto_export::settings(&root);
+            let game = if on { self.games_here(&root).into_iter().next() } else { None };
+            game.map(|game| (root, game, commit))
+        });
         let stem = source.file_stem().map_or_else(|| "kiln".to_string(), |n| n.to_string_lossy().to_string());
         let mut files = vec![];
         for i in self.scope() {
             let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.0 };
             let tab = &mut self.tabs[i];
-            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.forge_files(&stem, &mut cx))) {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.export_files(game.is_some(), &stem, &mut cx))) {
                 Ok(more) => files.extend(more),
-                Err(_) => notify(Level::Warn, format!("{}: could not make its game files", tab_title(tab.id()))),
+                Err(_) => notify(Level::Warn, format!("{}: could not make its export files", tab_title(tab.id()))),
             }
         }
+        let (to_folders, files): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| f.to.is_some());
+        crate::auto_export::write_to_folders(to_folders, !self.quiet_save);
+        let Some((root, game, commit)) = game else { return };
         if files.is_empty() {
             let by_hand = self
                 .module
@@ -398,6 +405,13 @@ impl Shell {
             source: source.to_path_buf(),
             files,
             commit_outputs: commit,
+            kit: {
+                let mut kit: Vec<&'static str> =
+                    self.scope().iter().filter_map(|&i| suite::module(self.tabs[i].id())).flat_map(|m| m.kit.iter().copied()).collect();
+                kit.sort_unstable();
+                kit.dedup();
+                kit
+            },
             tell: !self.quiet_save,
         });
     }
@@ -422,26 +436,6 @@ impl Shell {
                 });
             }
             ui.add_space(6.0);
-            #[cfg(feature = "m-engine")]
-            {
-                let game = self.projects_ui.story_game.clone();
-                let off = game.as_ref().is_some_and(|g| crate::modules::forge::tabs::forge::newgame::plugin_is_off(g, "kiln_dialogue"));
-                if off {
-                    crate::forge_ui::callout(
-                        ui,
-                        crate::forge_ui::Tone::Teal,
-                        "The dialogue plugin is in your game but switched off. Turn it on to get its nodes and the .kdlg importer; Forge restarts the engine to apply it.",
-                    );
-                    if crate::theme::btn(ui, "Turn the plugin on").clicked() {
-                        if let Some(g) = &game {
-                            if crate::modules::forge::tabs::forge::newgame::enable_plugin(g, "kiln_dialogue") {
-                                notify(Level::Success, "Dialogue plugin turned on. Restart the engine in Forge to apply it");
-                            }
-                        }
-                    }
-                    ui.add_space(4.0);
-                }
-            }
             ui.label("Open that scene and press “Play this scene” to hear it.");
             ui.add_space(10.0);
             ui.horizontal(|ui| {
@@ -457,15 +451,64 @@ impl Shell {
             self.projects_ui.story_ready = None;
         }
     }
+    /// Asks to switch on an add-on a module's export relies on (`Module::kit`) that is
+    /// in the game but off. Shown after the Story window, one add-on at a time.
+    fn kit_window(&mut self, ctx: &egui::Context) {
+        if self.projects_ui.story_ready.is_some() {
+            return;
+        }
+        let Some((game, dir)) = self.projects_ui.kit_ask.first().cloned() else { return };
+        let who: Vec<&str> = suite::MODULES.iter().filter(|m| m.kit.contains(&dir)).map(|m| m.title).collect();
+        let name = crate::project::godot::plugin_name(&game, dir);
+        let (mut on, mut later) = (false, false);
+        let window = egui::Modal::new(egui::Id::unique("kiln_kit_ask")).show(ctx, |ui| {
+            theme::window_heat(ui);
+            ui.set_width(theme::MODAL_W.min(ui.ctx().content_rect().width() - theme::GAP * 4.0));
+            ui.heading(format!("Switch on the {name} plugin?"));
+            ui.label(format!("{} needs it to play what it puts in your game.", who.join(", ")));
+            ui.add_space(theme::GAP);
+            ui.horizontal(|ui| {
+                on = ui.add(crate::theme::main_button("Switch on")).clicked();
+                later = crate::theme::btn(ui, "Not now").clicked();
+            });
+        });
+        if on {
+            if crate::project::godot::enable_plugin(&game, dir) {
+                notify(Level::Success, format!("{name} plugin switched on. Restart the engine in Forge to use it"));
+            } else {
+                notify(
+                    Level::Error,
+                    format!(
+                        "Could not switch the {name} plugin on: the game's project file could not be changed. Check it is not read-only, then save again"
+                    ),
+                );
+            }
+        }
+        if later {
+            // Only for this run: the next export after restarting Kiln asks again, so
+            // switching it on from Kiln stays possible.
+            self.projects_ui.kit_later.push((game.clone(), dir));
+        }
+        if on || later || window.should_close() {
+            self.projects_ui.kit_ask.remove(0);
+        }
+    }
     fn export_results(&mut self, ctx: &egui::Context) {
         self.story_ready_window(ctx);
+        self.kit_window(ctx);
         for done in crate::auto_export::finished() {
             match done.result {
                 Ok(report) => {
+                    for &dir in &done.kit {
+                        let pair = (done.game.clone(), dir);
+                        let asked = self.projects_ui.kit_ask.contains(&pair) || self.projects_ui.kit_later.contains(&pair);
+                        if !asked && crate::project::godot::plugin_is_off(&done.game, dir) {
+                            self.projects_ui.kit_ask.push((done.game.clone(), dir));
+                        }
+                    }
                     if let Some(sample) = report.written.iter().find(|p| p.contains("kiln_samples/story/") && p.ends_with(".tscn")) {
                         let at = sample.find("kiln_samples/").unwrap_or(0);
                         self.projects_ui.story_ready = Some(sample[at..].to_string());
-                        self.projects_ui.story_game = Some(done.game.clone());
                     }
                     if !report.written.is_empty() && done.tell {
                         notify(
@@ -549,6 +592,7 @@ impl Shell {
             }
             shared.next_id = shared.textures.iter().map(|t| t.id).max().unwrap_or(0);
         }
+        shared.load_file_entries(&entries);
         let stem = source.file_stem().map_or_else(|| "kiln".to_string(), |n| n.to_string_lossy().to_string());
         let mut files = vec![];
         for id in module.tabs {
@@ -556,7 +600,8 @@ impl Shell {
                 let mut tab = make_tab_id(id, &self.gpu, &self.rs);
                 let mut cx = TabCtx { gpu: &self.gpu, rs: &self.rs, shared: &mut shared, dt: 0.0 };
                 tab.load_entries(&entries, &mut cx);
-                tab.forge_files(&stem, &mut cx)
+                // Game files only: a rebuild does not write to folders the user chose.
+                tab.export_files(true, &stem, &mut cx).into_iter().filter(|f| f.to.is_none()).collect::<Vec<_>>()
             }));
             if let Ok(more) = made {
                 files.extend(more);
@@ -571,6 +616,7 @@ impl Shell {
                 files,
                 commit_outputs,
                 tell: false,
+                kit: module.kit.to_vec(),
             });
         }
         if self.to_rebuild.is_empty() {

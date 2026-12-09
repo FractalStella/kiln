@@ -3049,7 +3049,7 @@ fn start_bundle(
     shared: &Shared,
     dir: std::path::PathBuf,
 ) -> crate::auto_export::Pending<(std::path::PathBuf, anyhow::Result<usize>)> {
-    let (copy, textures) = (scene.clone(), Shared { textures: shared.textures.clone(), next_id: shared.next_id });
+    let (copy, textures) = (scene.clone(), Shared { textures: shared.textures.clone(), next_id: shared.next_id, ..Default::default() });
     crate::auto_export::start(move || {
         let result = write_bundle(&copy, &textures, &dir);
         (dir, result)
@@ -3073,7 +3073,8 @@ impl Tab for BuildTab {
             Kind::Level => "levels",
         };
         let res = crate::auto_export::res_dir(&project, &game, kind);
-        let (copy, textures) = (scene.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id });
+        let (copy, textures) =
+            (scene.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id, ..Default::default() });
         vec![crate::auto_export::ForgeFile::set(kind, move || super::glb::godot_bundle(&copy, &textures, &res))]
     }
     fn id(&self) -> &'static str {
@@ -3082,7 +3083,7 @@ impl Tab for BuildTab {
             Kind::Level => "level",
         }
     }
-    fn ready(&self) -> bool {
+    fn loaded(&self) -> bool {
         self.rendered
     }
     fn help(&self) -> &'static str {
@@ -3285,7 +3286,8 @@ impl Tab for BuildTab {
             notify(Level::Warn, format!("Godot sync skipped: {} no longer exists", d.display()));
             return;
         }
-        let (copy, textures, d) = (g.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id }, d.clone());
+        let (copy, textures, d) =
+            (g.clone(), Shared { textures: cx.shared.textures.clone(), next_id: cx.shared.next_id, ..Default::default() }, d.clone());
         drop(g);
         crate::auto_export::in_background(move || match write_bundle(&copy, &textures, &d) {
             Ok(n) => notify(Level::Success, format!("Synced {n} files to {}", d.display())),

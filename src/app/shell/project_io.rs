@@ -12,7 +12,7 @@ impl Shell {
         self.forget_last_file(m.id);
         let i = self.cur;
         let mut cx = cx!(self, 0.0);
-        self.tabs[i].load_example(&mut cx);
+        self.tabs[i].example(&mut cx);
         self.project_path = None;
         self.mark_clean_soon();
         notify(Level::Info, "This is an example: change anything you like, and save it only if you want to keep it");
@@ -119,12 +119,12 @@ impl Shell {
         }
         if self.module.is_some() {
             let i = self.cur;
-            if self.tabs[i].takes_drop(&p) {
+            if self.tabs[i].catches_drop(&p) {
                 return;
             }
             let taken = {
                 let mut cx = cx!(self, 0.0);
-                self.tabs[i].open_path_active(&p, &mut cx)
+                self.tabs[i].open(&p, OpenAs::Here, &mut cx)
             };
             if taken {
                 return;
@@ -134,7 +134,7 @@ impl Shell {
                     continue;
                 }
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[k].open_path(&p, &mut cx) {
+                if self.tabs[k].open(&p, OpenAs::Other, &mut cx) {
                     self.cur = k;
                     return;
                 }
@@ -142,7 +142,7 @@ impl Shell {
         }
         let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).unwrap_or_default();
         let here = self.module.map(|m| m.id);
-        if drop_targets(&ext).iter().any(|id| Some(*id) != here && suite::module(id).is_some_and(|m| suite::built(m.id))) {
+        if suite::opening(&ext).iter().any(|m| Some(m.id) != here) {
             self.drop_choice = Some(p);
         } else {
             self.open_file(p, ctx);
@@ -151,12 +151,12 @@ impl Shell {
 
     pub(super) fn drop_popped(&mut self, m: &'static Module, p: PathBuf) {
         let i = self.cur;
-        if self.tabs[i].takes_drop(&p) {
+        if self.tabs[i].catches_drop(&p) {
             return;
         }
         if {
             let mut cx = cx!(self, 0.0);
-            self.tabs[i].open_path_active(&p, &mut cx)
+            self.tabs[i].open(&p, OpenAs::Here, &mut cx)
         } {
             return;
         }
@@ -165,7 +165,7 @@ impl Shell {
                 continue;
             }
             let mut cx = cx!(self, 0.0);
-            if self.tabs[k].open_path(&p, &mut cx) {
+            if self.tabs[k].open(&p, OpenAs::Other, &mut cx) {
                 self.cur = k;
                 return;
             }
@@ -187,8 +187,7 @@ impl Shell {
                 .truncate(),
             );
             ui.add_space(8.0);
-            for id in drop_targets(&ext) {
-                let Some(module) = suite::module(id).filter(|m| suite::built(m.id)) else { continue };
+            for module in suite::opening(&ext) {
                 if Some(module.id) == self.module.map(|m| m.id) {
                     continue;
                 }
@@ -213,7 +212,7 @@ impl Shell {
             self.ensure_built(module);
             for i in self.tabs_of(module) {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path_active(&path, &mut cx) {
+                if self.tabs[i].open(&path, OpenAs::Here, &mut cx) {
                     self.cur = i;
                     return;
                 }
@@ -232,14 +231,14 @@ impl Shell {
             {
                 let i = self.cur;
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path_active(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Here, &mut cx) {
                     return;
                 }
             }
             let order: Vec<usize> = self.scope().into_iter().filter(|i| *i != self.cur).collect();
             for i in order {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Other, &mut cx) {
                     self.cur = i;
                     return;
                 }
@@ -261,7 +260,7 @@ impl Shell {
             }
             for i in self.tabs_of(m) {
                 let mut cx = cx!(self, 0.0);
-                if self.tabs[i].open_path(&p, &mut cx) {
+                if self.tabs[i].open(&p, OpenAs::Other, &mut cx) {
                     self.switch_to(Some(m));
                     self.cur = i;
                     return;
@@ -490,7 +489,7 @@ impl Shell {
                 if let Some(root) = self.ws.current.clone() {
                     let _ = crate::auto_export::forget_missing(&root);
                 }
-                self.send_to_game(&path);
+                self.export_after_save(&path);
                 if !self.quiet_save {
                     notify(
                         Level::Success,
@@ -643,6 +642,7 @@ impl Shell {
             }
         }
         self.shared.next_id = self.shared.next_id.max(self.shared.textures.iter().map(|t| t.id).max().unwrap_or(0));
+        self.shared.load_file_entries(all);
         self.shared.sync_events();
     }
 

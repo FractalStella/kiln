@@ -612,10 +612,12 @@ pub(super) fn res_path(project: &Path, p: &Path) -> String {
 
 impl Tab for Engine {
     // The engine keeps no .kiln project data, so the shell cannot see changes by fingerprint and asks here; scene saving is async, so closing waits for it.
-    fn unsaved_work(&self) -> bool {
-        self.scene.as_ref().is_some_and(|s| s.dirty) || self.open_files.iter().any(|f| f.text != f.saved) || self.embedded_unsaved()
+    fn unsaved_files(&self) -> Vec<PathBuf> {
+        let scene = self.scene.as_ref().filter(|s| s.dirty).map(|s| PathBuf::from(&s.path));
+        let files = self.open_files.iter().filter(|f| f.text != f.saved).map(|f| f.path.clone());
+        scene.into_iter().chain(files).chain(self.embedded_unsaved()).collect()
     }
-    fn save_work(&mut self) {
+    fn save_files(&mut self) {
         self.ops_cmd(scene_ops::Cmd::SaveAll);
     }
     fn open_path_active(&mut self, p: &Path, cx: &mut TabCtx) -> bool {
@@ -643,7 +645,7 @@ impl Tab for Engine {
             false
         }
     }
-    fn hidden(&mut self, ctx: &egui::Context) {
+    fn on_hide(&mut self, ctx: &egui::Context) {
         self.game_release_all();
         self.xf.x.game.pane_seen = false;
         self.game_input_guard(ctx);

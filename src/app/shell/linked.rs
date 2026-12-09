@@ -30,7 +30,7 @@ impl Shell {
         }
         let gpu = self.gpu.clone();
         let mut cx = TabCtx { gpu: &gpu, rs: &self.rs, shared: &mut self.shared, dt: 0.016 };
-        if self.tabs[i].open_asset_file(&path, &mut cx) {
+        if self.tabs[i].open(&path, crate::modules::OpenAs::InPlace, &mut cx) {
             self.links.insert(m.id, path);
             self.mark_clean_soon();
         } else {

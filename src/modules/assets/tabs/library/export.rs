@@ -1,5 +1,6 @@
-use super::items::{FileAsset, Item, Key};
+use super::items::{Item, Key};
 use crate::gfx::scene3d::{glb, model::*};
+use crate::modules::SharedFile;
 use crate::{
     gpu::Gpu,
     modules::{Shared, SharedTex},
@@ -199,7 +200,7 @@ impl Plan {
         let tex = m.tex.and_then(|t| self.ensure_tex(t));
         let (_, shaders) = crate::gfx::shaderdef::published_shaders();
         let stem = self.uniq(format!("materials/{}.tres", glb::slug(&m.name)));
-        let shared = Shared { textures: self.textures.to_vec(), next_id: 0 };
+        let shared = Shared { textures: self.textures.to_vec(), ..Default::default() };
         let s = stem.trim_start_matches("materials/").trim_end_matches(".tres").to_string();
         let (txt, extra) = glb::material_godot(
             &m,
@@ -219,7 +220,7 @@ impl Plan {
         self.entries.push(Entry { path: stem.clone(), src: Gen::Text(txt) });
         Some(stem)
     }
-    pub fn add_item(&mut self, it: &Item, files: &[FileAsset]) {
+    pub fn add_item(&mut self, it: &Item, files: &[SharedFile]) {
         let mut paths: Vec<String> = vec![];
         let o = self.o.clone();
         match it.key {
@@ -418,7 +419,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
             let used: HashSet<MatId> = s.objects.iter().flat_map(|o| o.mesh.faces.iter().filter_map(|f| f.m)).collect();
             s.materials.retain(|m| used.contains(&m.id));
             let tids: HashSet<u32> = s.materials.iter().filter_map(|m| m.tex).collect();
-            let sh = Shared { textures: textures.iter().filter(|t| tids.contains(&t.id)).cloned().collect(), next_id: 0 };
+            let sh = Shared { textures: textures.iter().filter(|t| tids.contains(&t.id)).cloned().collect(), ..Default::default() };
             vec![(String::new(), glb::export_glb_for(&s, &sh, true)?)]
         }
         Gen::Sheet { w, h, rgba, graph, grid, fpx, secs } => {
@@ -450,7 +451,7 @@ fn generate(g: &Gen, gpu: Option<&Gpu>, scene: &BuildScene, textures: &[SharedTe
         }
         Gen::Multi(f) => f(),
         Gen::Level { res } => {
-            let sh = Shared { textures: textures.to_vec(), next_id: 0 };
+            let sh = Shared { textures: textures.to_vec(), ..Default::default() };
             glb::godot_bundle(scene, &sh, res)?
         }
     })

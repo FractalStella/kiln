@@ -509,7 +509,7 @@ impl Tab for Scribe {
         }
         true
     }
-    fn takes_drop(&self, p: &std::path::Path) -> bool {
+    fn catches_drop(&self, p: &std::path::Path) -> bool {
         p.extension().and_then(|e| e.to_str()).is_some_and(|e| crate::imgfmt::is_ext(e))
     }
     fn id(&self) -> &'static str {
@@ -744,7 +744,7 @@ impl Tab for Scribe {
         self.ed.set_doc(d);
         self.ed.rev += 1;
     }
-    fn doc_name(&self) -> Option<String> {
+    fn suggested_name(&self) -> Option<String> {
         Some(self.ed.doc.title.trim().to_string()).filter(|t| !t.is_empty())
     }
     fn help(&self) -> &'static str {

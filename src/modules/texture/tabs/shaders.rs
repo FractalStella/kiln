@@ -754,7 +754,7 @@ impl Tab for ShadersTab {
         self.select(i);
         publish_shaders(&self.shaders);
     }
-    fn ready(&self) -> bool {
+    fn loaded(&self) -> bool {
         self.drawn || self.fx.drawn
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {

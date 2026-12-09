@@ -2208,7 +2208,7 @@ impl Tab for Rig2d {
             Err(er) => self.status = format!("Could not load rig: {er}"),
         }
     }
-    fn ready(&self) -> bool {
+    fn loaded(&self) -> bool {
         self.doc.is_some() && self.loading.is_none()
     }
     fn assets(&self) -> Vec<crate::project::assets::Provided> {

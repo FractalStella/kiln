@@ -301,7 +301,7 @@ impl Projects {
         }
         self.reading = None;
     }
-    fn open(&self, p: &Project) {
+    fn open_in_editor(&self, p: &Project) {
         let editor = self.pcfg(&p.path).editor;
         let r = match p.kind {
             _ if !editor.trim().is_empty() => remote::open_with(&editor, &p.path).map_err(std::io::Error::other),
@@ -1193,7 +1193,7 @@ impl Tab for Projects {
         let path = p.path.clone();
         for a in acts {
             match a {
-                Act::Open => self.open(&p),
+                Act::Open => self.open_in_editor(&p),
                 Act::Suggest => self.commit.summary = core::suggest_message(&path),
                 Act::Reread => {
                     if let Some(entry) = self.list.iter_mut().find(|x| x.path == path) {

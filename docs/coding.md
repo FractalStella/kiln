@@ -8,6 +8,7 @@ How Kiln's Rust code is written. Rules about the workflow are in CLAUDE.md; rule
 - Names say what something is or does; no abbreviations beyond common ones (`ui`, `ctx`, `id`).
 - No `unsafe` unless there is no other way, with a comment saying why.
 - Reuse before writing: search for an existing helper first; shared code goes in a shared engine, never copied into a module.
+- The `Tab` trait (`src/modules/mod.rs`) changes only with the user's approval: ask before adding, removing, renaming or changing what a method means. Every method has a doc comment saying exactly what it expects and returns; keep it true. Methods marked OLD are being replaced (docs/refactor.md): new code uses their replacement.
 - Comments are short and say why, not what.
 - No magic numbers. Sizes, colours, spacing and timings come from named constants. A visual value (colour, text size, spacing) must be one already defined in docs/design.md; if you need a new one, ask the user to add it to docs/design.md first, then add its constant. A raw number is fine only when its meaning is obvious where it stands (0, 1, a loop bound).
 - Format with rustfmt (`cargo fmt`, the repo's rustfmt.toml): CI refuses unformatted code.

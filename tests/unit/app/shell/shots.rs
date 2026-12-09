@@ -163,7 +163,7 @@ fn ui_shots() {
             let g = app.gpu.clone();
             let mut cx = TabCtx { gpu: &g, rs: &rs, shared: &mut app.shared, dt: 0.016 };
             let t = &mut app.tabs[i];
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.test_scenario(&mut cx)));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| t.example(&mut cx)));
         }
         render(&mut app, id, &mut frame);
     }

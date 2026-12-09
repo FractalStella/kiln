@@ -11,7 +11,7 @@ fn panel_overflow() {
             for stage in ["empty", "sample"] {
                 if stage == "sample" {
                     let mut cx = super::TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
-                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.test_scenario(&mut cx))).is_err() {
+                    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tab.example(&mut cx))).is_err() {
                         println!("{title}: sample content panicked, skipped");
                         continue;
                     }

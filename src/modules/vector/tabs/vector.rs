@@ -1001,11 +1001,11 @@ impl Tab for Vector {
     fn id(&self) -> &'static str {
         "vector"
     }
-    fn takes_drop(&self, p: &std::path::Path) -> bool {
+    fn catches_drop(&self, p: &std::path::Path) -> bool {
         p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"))
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
-        self.takes_drop(p) && self.open_file(p)
+        self.catches_drop(p) && self.open_file(p)
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
@@ -1017,7 +1017,7 @@ impl Tab for Vector {
         }
         let dropped: Vec<std::path::PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
         for p in dropped {
-            if self.takes_drop(&p) {
+            if self.catches_drop(&p) {
                 self.open_file(&p);
             }
         }

@@ -49,7 +49,10 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - `src/app/suite.rs` lists the modules on the home wall and which tabs each one opens.
 - Tabs get a `TabCtx` (`cx.shared` is the shared library); how they talk to each other: Rule above. A `.kiln` project: comment on `project::write_zip`.
 - Some state is global: `start_clean` (`src/app/shell/projects_ui.rs`) clears it for a new project. Anything global must be cleared there, or it leaks into the next project.
-- Undo has two kinds: a tab with `shell_undo() == true` uses the shell's snapshots (`undo_entries` / `undo_restore`); the others keep their own history and answer `undo_step`.
+- Undo: a tab records each change as a step (`ui::history::Step`) in its own `Steps` stack, with the ready-made `Snapshot` step for small documents, and answers `undo_step`. Older tabs still use the shell's snapshots (`shell_undo`) or `History`; they move at their rework (docs/refactor.md, "One undo").
+- Game add-ons: a module names the Godot add-ons its exports rely on in the catalogue (`suite::Module::kit`); after an export the shell asks once per game to switch on any that are off (`project::godot::enable_plugin`, shared by both editions).
+- Actions: a tab lists what it can do once (`ui::actions::Action`: id, label, keys, mouse) in `Tab::actions` and runs them in `Tab::run`; the palette, F1, tooltips and key handling all come from that list.
+- Saving: a tab's `save_entries` / `load_entries` are one JSON document plus binary files; build and read them with `project::entries` (`Entries`, `Loaded`). The shell saves the shared library itself (textures, and files where the Library is saved).
 - Forge's engine (driven from `src/modules/forge/tabs/forge/host/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
 - Each module has its folder `src/modules/<module>/` with `tabs/<tab>`. Adding one touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor, name and description), `src/modules/mod.rs`, `modules::origin_label`, `src/modules/assets/tabs/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
 - `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
@@ -94,7 +97,7 @@ Moving out of modules, because several modules use them (decided 2026-12-07): fd
 - `kiln_host.gd` (6,939 lines, now `godot/host/`) to be split by job later.
 
 ## Module interface `Tab`
-`src/modules/mod.rs` `Tab`: 2 required methods, ~30 defaults. Split into small traits by job (save/load, undo, files, shared assets, commands, example) so a module implements only what it does. Rename `test_scenario` (it is the shipped example content, not only test data) and fold `load_example`/`make_example` into it. Two undo systems live side by side (shell snapshots vs `undo_step`): pick one later. Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
+`src/modules/mod.rs` `Tab`: reviewed method by method with the user; decisions and what is left are in docs/refactor.md ("Review the Tab trait", "One undo", "One export on save"). Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
 - Modules never call each other directly: they go through the shell (`tabs::request_tab` to switch module, `tabs::mailbox` to pass data, `Shared` events to follow the shared library).
 
 ## Web export pages, next task

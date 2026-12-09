@@ -2071,7 +2071,7 @@ impl Tab for Studio {
         }
         out
     }
-    fn hidden(&mut self, _ctx: &egui::Context) {
+    fn on_hide(&mut self, _ctx: &egui::Context) {
         if self.rec.as_ref().is_some_and(|r| r.recording()) {
             self.finish(true);
         }

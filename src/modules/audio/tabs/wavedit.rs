@@ -1145,7 +1145,7 @@ impl Tab for WaveEdit {
             self.run(t);
         }
     }
-    fn hidden(&mut self, _ctx: &egui::Context) {
+    fn on_hide(&mut self, _ctx: &egui::Context) {
         if self.rec.is_some() {
             self.record();
         }
