@@ -7,10 +7,6 @@ The refactor ships as a breaking release. Kiln is in closed beta with no users y
 ## Delete the self-hosted server
 src/services/server/ (with admin.html), the --serve branch in src/main.rs, Forge's Online page (engine/core/studio.rs online_ui) and its mentions in hub.rs, kit_samples.rs and project/web.rs, the KilnOnline Kit package (godot/kit/online.gd), their tests (tests/unit/services/server, tests/kit_fixture/tests/online_runner.gd, lines in e2e.rs and shots.rs), and the crates argon2 and rustls (update docs/dependencies.md and the openssl line).
 
-## Pin and checksum every download
-Left: butler ("latest", no check; src/modules/git/tabs/projects/release.rs fn butler). Pin one version from broth.itch.zone/butler/<os>-amd64/<version>/archive/default and check its SHA256. steamcmd cannot be pinned (Valve only publishes the latest; noted in docs/dependencies.md).
-Lines to change when done: docs/dependencies.md, the butler row's "Checked" column.
-
 ## Build and publish the C# pack with each release
 The C# pack (Godot's .NET build, its export templates, NuGet packages) is built by hand with tools/package_csharp.sh and is still 0.30.0. release.sh builds it when godot/patches changed (like the engines and templates) and uploads it to kiln-releases. Users still download it only the first time they use C# (src/services/csharp/install.rs), checked against GitHub's SHA256.
 Lines to change when done: docs/dependencies.md the C# pack version; release.sh ("Still by hand: ... the C# pack").

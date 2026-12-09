@@ -93,7 +93,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | MinGit (Windows only) | 2.56.1.2 | GPLv2 | Git for Windows' build for apps, run as a separate program | every git job (Git Tracker, merges, Code and Forge git views); credited in assets/licenses/credits.txt | GitHub | SHA256 |
 | ffmpeg (Windows only) | 9.1 (BtbN autobuild-2026-11-30) | GPL build (libx264 for Cut's MP4; runs as a separate program) | audio and video converter | video in Cut, MP4/WebM/MOV export | GitHub BtbN | SHA256 |
 | Blender | 5.2.5 | GPL | 3D suite, run as a separate program | heavy 3D jobs (normal-map bake); Kiln's Blender scripts are GPL and ship separately | blender.org | SHA256 |
-| butler | latest | MIT | itch.io's upload tool | uploading games to itch.io | itch.io | no |
+| butler | 15.32.0 | MIT | itch.io's upload tool | uploading games to itch.io | itch.io | SHA256 (taken from the download: itch publishes none) |
 | steamcmd | latest | Valve, proprietary | Steam's command-line tool | uploading games to Steam | Valve | no: Valve only publishes the latest and steamcmd updates itself, so it cannot be pinned |
 
 ### Used only if installed
