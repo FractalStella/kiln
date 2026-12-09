@@ -101,7 +101,7 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
             pos2(x + 3.0, rect.bottom() - 2.0),
             Align2::LEFT_BOTTOM,
             if step < 1.0 { format!("{t:.2}s") } else { format!("{}:{:02}", (t / 60.0) as u32, t as u32 % 60) },
-            FontId::monospace(11.0),
+            FontId::monospace(crate::theme::text::SMALL),
             BONE3,
         );
         t += step;
@@ -145,7 +145,13 @@ pub fn show(ui: &mut egui::Ui, st: &mut WaveUi, m: &Mip, key: (u32, usize), regi
         for x in [t2x(a), t2x(b)] {
             p.line_segment([pos2(x, rect.top()), pos2(x, rect.bottom())], Stroke::new(2.0, EMBER_HI));
         }
-        p.text(pos2(rr.center().x, rect.top() + 16.0), Align2::CENTER_TOP, format!("{:.2} s", b - a), FontId::monospace(11.0), GOLD);
+        p.text(
+            pos2(rr.center().x, rect.top() + 16.0),
+            Align2::CENTER_TOP,
+            format!("{:.2} s", b - a),
+            FontId::monospace(crate::theme::text::SMALL),
+            GOLD,
+        );
     }
     let cx = t2x(st.cursor);
     if cx >= rect.left() && cx <= rect.right() {

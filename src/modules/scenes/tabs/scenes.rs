@@ -822,7 +822,7 @@ impl Scenes {
                         r.min + vec2(8.0, 26.0),
                         egui::Align2::LEFT_TOP,
                         &line,
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE3,
                         room,
                         false,
@@ -837,7 +837,7 @@ impl Scenes {
                             if st.auto && !st.looping { " · auto" } else { "" },
                             if st.sounds.is_empty() { String::new() } else { format!(" · {} sound", st.sounds.len()) }
                         ),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::TEAL,
                         room,
                         false,

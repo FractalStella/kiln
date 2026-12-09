@@ -487,7 +487,7 @@ impl BuildTab {
             if fly { " (on: Space up, C down)" } else { "" },
             if grabbed { "" } else { "  ·  click to capture the mouse" }
         );
-        let gal = painter.layout_no_wrap(help, egui::FontId::proportional(13.0), Color32::WHITE);
+        let gal = painter.layout_no_wrap(help, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
         let at = rect.center_top() + vec2(-gal.size().x * 0.5, 10.0);
         painter.rect_filled(Rect::from_min_size(at, gal.size()).expand2(vec2(10.0, 5.0)), 6.0, Color32::from_black_alpha(150));
         painter.galley(at, gal, Color32::WHITE);
@@ -495,7 +495,7 @@ impl BuildTab {
             rect.left_bottom() + vec2(10.0, -10.0),
             Align2::LEFT_BOTTOM,
             format!("{:.1}, {:.1}, {:.1}{}", pos.x, pos.y, pos.z, if ground || fly { "" } else { "  (in the air)" }),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             Color32::from_white_alpha(170),
         );
         ctx.request_repaint();

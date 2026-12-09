@@ -875,7 +875,7 @@ impl Tab for Particles {
                     egui::TextEdit::singleline(&mut self.fx.name)
                         .desired_width(170.0)
                         .hint_text("effect name")
-                        .font(egui::FontId::new(13.0, theme::semibold())),
+                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
                 )
                 .on_hover_text("Name of the effect: used for the exported files");
                 ui.label(
@@ -938,7 +938,9 @@ impl Tab for Particles {
             |ui| {
                 theme::fixed_panel(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("EMITTERS").size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+                        ui.label(
+                            egui::RichText::new("EMITTERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3),
+                        );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if theme::tool_button(
                                 ui,
@@ -979,7 +981,7 @@ impl Tab for Particles {
                             }
                             let e = &self.fx.emitters[i];
                             let mut label = egui::text::LayoutJob::default();
-                            let f = egui::FontId::proportional(13.0);
+                            let f = egui::FontId::proportional(crate::theme::text::BODY);
                             label.append(&e.name, 0.0, egui::TextFormat::simple(f.clone(), if on { theme::BONE } else { theme::BONE3 }));
                             label.append(
                                 LOOKS[(e.look as usize).min(5)],

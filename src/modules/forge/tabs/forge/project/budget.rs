@@ -96,7 +96,7 @@ impl Engine {
         let Some((_, b)) = self.xf.x.budget.clone() else { return };
         theme::card().show(ui, |ui| {
             theme::row(ui, |ui| {
-                ui.label(RichText::new("Budget").strong().size(13.0).color(theme::BONE));
+                ui.label(RichText::new("Budget").strong().size(crate::theme::text::BODY).color(theme::BONE));
                 ui.label(
                     RichText::new(format!("{} in the project; the exported program adds about 73 MB", mb(b.total)))
                         .size(12.0)

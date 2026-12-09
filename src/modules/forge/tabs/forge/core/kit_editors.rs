@@ -394,7 +394,7 @@ fn preview(ui: &mut egui::Ui, look: &Value) {
     painter.rect_stroke(inner, round, Stroke::new(width, colour("border", "#ff7a2e")), StrokeKind::Inside);
     let name = Rect::from_min_size(area.min + vec2(24.0, 12.0), vec2(90.0, 24.0));
     painter.rect_filled(name, round.min(8.0), colour("name_bg", "#291f1aff"));
-    let font = egui::FontId::proportional(13.0);
+    let font = egui::FontId::proportional(crate::theme::text::BODY);
     painter.text(name.center(), egui::Align2::CENTER_CENTER, "Name", font, colour("name_color", "#ff7a2e"));
     let size = (look["font_size"].as_f64().unwrap_or(16.0) as f32).clamp(10.0, 28.0);
     let words = egui::FontId::proportional(size);

@@ -199,7 +199,7 @@ impl Thumbs {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 if self.done.contains_key(id) { "no preview" } else { "…" },
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
             return;

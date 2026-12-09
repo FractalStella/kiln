@@ -196,7 +196,7 @@ impl Engine {
                         badge.center(),
                         egui::Align2::CENTER_CENTER,
                         if errors > 99 { "99".to_string() } else { errors.to_string() },
-                        FontId::new(11.0, theme::semibold()),
+                        FontId::new(crate::theme::text::SMALL, theme::semibold()),
                         theme::INK0,
                     );
                 }

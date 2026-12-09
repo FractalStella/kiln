@@ -410,8 +410,13 @@ pub(super) fn stage_frame() -> egui::Frame {
     egui::Frame::NONE.fill(theme::INK0).inner_margin(egui::Margin::symmetric(12, 6))
 }
 pub(super) fn name_field(ui: &mut egui::Ui, name: &mut String) {
-    ui.add(egui::TextEdit::singleline(name).desired_width(170.0).hint_text("name").font(egui::FontId::new(13.0, theme::semibold())))
-        .on_hover_text("Name of the texture: used for exported files and in the project");
+    ui.add(
+        egui::TextEdit::singleline(name)
+            .desired_width(170.0)
+            .hint_text("name")
+            .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())),
+    )
+    .on_hover_text("Name of the texture: used for exported files and in the project");
 }
 pub(super) fn linked_chip(ui: &mut egui::Ui, linked: Option<&str>, live: bool) {
     let Some(l) = linked else { return };

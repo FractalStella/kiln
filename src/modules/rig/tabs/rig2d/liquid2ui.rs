@@ -192,7 +192,7 @@ impl Rig2d {
                             rect.min + vec2(88.0, 19.0),
                             egui::Align2::LEFT_CENTER,
                             st.label(),
-                            egui::FontId::proportional(13.0),
+                            egui::FontId::proportional(crate::theme::text::BODY),
                             Color32::from_gray(225),
                         );
                     }
@@ -518,7 +518,7 @@ impl Rig2d {
                 } else {
                     "drip fall (dots every 0.25 s) · blue arrow = gravity"
                 },
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 Color32::from_gray(150),
             );
         }

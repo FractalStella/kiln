@@ -254,7 +254,7 @@ impl Rig2d {
             let m = self.w2s(origin, [(h[0] + t[0]) / 2.0, (h[1] + t[1]) / 2.0]);
             let g = painter.layout_no_wrap(
                 crate::gfx::rig2d::rig::display_name(&b.name).to_string(),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 Color32::WHITE,
             );
             let r = Rect::from_min_size(m + vec2(8.0, -g.size().y / 2.0), g.size()).expand(2.0);

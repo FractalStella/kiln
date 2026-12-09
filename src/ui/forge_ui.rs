@@ -31,7 +31,7 @@ pub fn tone_color(t: Tone) -> Color32 {
 pub fn tip(resp: Response, title: &str, body: &str) -> Response {
     resp.on_hover_ui(|ui| {
         ui.set_max_width(320.0);
-        ui.label(RichText::new(title).font(FontId::new(13.0, theme::semibold())).color(BONE));
+        ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(BONE));
         if !body.is_empty() {
             ui.label(RichText::new(body).size(12.0).color(BONE2));
         }
@@ -426,7 +426,7 @@ pub fn heat_meter(ui: &mut egui::Ui, level: usize, of: usize, title: &str, body:
 /// A small tag: state, kind, count.
 pub fn chip(ui: &mut egui::Ui, text: &str, tone: Tone) -> Response {
     let col = tone_color(tone);
-    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(11.0, theme::medium()), col);
+    let g = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::SMALL, theme::medium()), col);
     let (r, resp) = ui.allocate_exact_size(vec2(g.size().x + 14.0, 18.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(r, 9.0, a(col, 26));
@@ -496,7 +496,7 @@ pub fn empty(ui: &mut egui::Ui, icon_id: &str, title: &str, body: &str) {
                 well(ui.painter(), r, icon_id, BONE3);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.label(RichText::new(title).font(FontId::new(13.0, theme::semibold())).color(BONE));
+                    ui.label(RichText::new(title).font(FontId::new(crate::theme::text::BODY, theme::semibold())).color(BONE));
                     if !body.is_empty() {
                         ui.add(egui::Label::new(RichText::new(body).size(12.0).color(BONE2)).wrap());
                     }

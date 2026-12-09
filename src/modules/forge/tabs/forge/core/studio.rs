@@ -754,7 +754,7 @@ pub(super) fn text_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
                     st.tdirty = true;
                 }
                 if t.chars().count() > capacity {
-                    ui.label(RichText::new("too long").size(11.0).color(theme::DANGER));
+                    ui.label(RichText::new("too long").size(crate::theme::text::SMALL).color(theme::DANGER));
                 }
                 let note_id = egui::Id::unique(("txt_notes", proj));
                 let mut notes: BTreeMap<String, String> =

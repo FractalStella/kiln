@@ -343,7 +343,7 @@ impl CutsceneEditor {
                 pos2(x + 2.0, rect.top() + 12.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{s:.0}"),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
             s += step;
@@ -367,7 +367,7 @@ impl CutsceneEditor {
                 label_rect.left_center() + vec2(8.0, 0.0),
                 egui::Align2::LEFT_CENTER,
                 name,
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 colour(kind),
             );
             painter
@@ -453,7 +453,7 @@ impl CutsceneEditor {
                             round_value(&v)
                         ))
                         .monospace()
-                        .size(11.0),
+                        .size(crate::theme::text::SMALL),
                     );
                 }
             }

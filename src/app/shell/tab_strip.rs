@@ -18,7 +18,7 @@ impl Shell {
                     egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 122, 46, 60)),
                 );
                 let (top, bot) = (full.top() + 7.0, full.bottom() - 7.0);
-                let font = egui::FontId::new(13.0, theme::semibold());
+                let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
                 let module = self.module;
                 let has_file = module.is_some_and(|m| !m.ext.is_empty());
                 let right = ui.scope_builder(
@@ -66,7 +66,11 @@ impl Shell {
                                     theme::WARN,
                                 ),
                             };
-                            let gal = ui.painter().layout_no_wrap(text.clone(), egui::FontId::new(13.0, theme::semibold()), ink);
+                            let gal = ui.painter().layout_no_wrap(
+                                text.clone(),
+                                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
+                                ink,
+                            );
                             let (rect, chip) = ui.allocate_exact_size(vec2(36.0 + gal.size().x, 28.0), egui::Sense::click());
                             if chip.hovered() {
                                 ui.painter().rect_filled(rect, 6.0, theme::INK3);

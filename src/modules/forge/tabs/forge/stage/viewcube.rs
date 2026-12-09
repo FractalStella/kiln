@@ -69,7 +69,13 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
         let color: Color32 = if response.hovered() { theme::BONE } else { base };
         painter.circle_filled(ball.at, radius, color);
         if ball.positive {
-            painter.text(ball.at, egui::Align2::CENTER_CENTER, ball.letter.to_string(), FontId::proportional(11.0), theme::INK0);
+            painter.text(
+                ball.at,
+                egui::Align2::CENTER_CENTER,
+                ball.letter.to_string(),
+                FontId::proportional(crate::theme::text::SMALL),
+                theme::INK0,
+            );
         }
         if response.on_hover_text(format!("{} view", axis_name(ball.axis))).clicked() {
             clicked = Some(Click::Axis(ball.axis));
@@ -84,7 +90,7 @@ pub fn draw(ui: &mut egui::Ui, area: Rect, cam: &Cam3, ortho: bool) -> Option<Cl
         pill.center(),
         egui::Align2::CENTER_CENTER,
         if ortho { "Ortho" } else { "Persp" },
-        FontId::proportional(11.0),
+        FontId::proportional(crate::theme::text::SMALL),
         theme::BONE2,
     );
     if pill_response.on_hover_text("Switch between perspective and orthographic  5").clicked() {

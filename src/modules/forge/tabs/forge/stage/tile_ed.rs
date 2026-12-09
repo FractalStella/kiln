@@ -454,7 +454,7 @@ impl Engine {
                 }
             });
             if now_set >= 0 && now >= 0 {
-                ui.label(RichText::new("Neighbours that count as this terrain:").size(11.0).color(theme::BONE3));
+                ui.label(RichText::new("Neighbours that count as this terrain:").size(crate::theme::text::SMALL).color(theme::BONE3));
                 egui::Grid::new("terrain_bits").spacing([2.0, 2.0]).show(ui, |ui| {
                     for (index, bit) in data["bits"].as_array().into_iter().flatten().enumerate() {
                         let value: i64 = bit.as_i64().unwrap_or(-2);

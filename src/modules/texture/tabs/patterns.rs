@@ -1817,7 +1817,7 @@ impl PatternsTab {
                 out.left_top() + vec2(0.0, -4.0),
                 egui::Align2::LEFT_BOTTOM,
                 format!("output {0} x {0} px  ({1} x {1} tiles)", k * n, k),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 c,
             );
         }

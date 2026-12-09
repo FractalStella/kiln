@@ -73,7 +73,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
         pos2(tile.right() + 10.0, r.top() + 12.0),
         Align2::LEFT_CENTER,
         t.label(),
-        FontId::new(13.0, crate::theme::semibold()),
+        FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
         crate::theme::BONE,
         r.right() - tile.right() - 14.0,
         false,
@@ -83,7 +83,7 @@ pub fn type_row(ui: &mut egui::Ui, t: Ty) -> bool {
         pos2(tile.right() + 10.0, r.top() + 29.0),
         Align2::LEFT_CENTER,
         t.desc(),
-        FontId::proportional(11.0),
+        FontId::proportional(crate::theme::text::SMALL),
         crate::theme::BONE3,
         r.right() - tile.right() - 14.0,
         false,
@@ -1061,7 +1061,7 @@ impl DialogueTab {
                         bar.left_center() + vec2(10.0, 0.0),
                         Align2::LEFT_CENTER,
                         format!("{}  {}", glyph(n.ty), n.ty.label()),
-                        FontId::new(13.0, crate::theme::semibold()),
+                        FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
                         Color32::WHITE,
                     );
                     let x = Rect::from_center_size(bar.right_center() - vec2(14.0, 0.0), vec2(20.0, 20.0));

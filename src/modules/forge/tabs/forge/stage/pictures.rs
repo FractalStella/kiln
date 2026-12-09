@@ -553,7 +553,10 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
             },
         );
         ui.add(
-            egui::Label::new(RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.").size(11.0).color(theme::BONE3)).wrap(),
+            egui::Label::new(
+                RichText::new("compress/mode: 0 lossless, 1 lossy, 2 VRAM compressed.").size(crate::theme::text::SMALL).color(theme::BONE3),
+            )
+            .wrap(),
         );
         if theme::primary_button(ui, "", "Apply to the folder", "Edits the .import file of each picture in the folder").clicked() {
             let n = batch_import_value(proj, &folder, st.key.trim(), st.value.trim());

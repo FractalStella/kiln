@@ -226,7 +226,7 @@ impl Animator {
                     pos2(x + 6.0, header.bottom() - 11.0),
                     egui::Align2::LEFT_TOP,
                     &m.name,
-                    egui::FontId::proportional(11.0),
+                    egui::FontId::proportional(crate::theme::text::SMALL),
                     Color32::from_rgb(235, 190, 80),
                 );
             }

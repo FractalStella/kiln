@@ -457,7 +457,7 @@ impl Music {
                 pos2(x + 3.0, ruler.center().y),
                 Align2::LEFT_CENTER,
                 format!("{}", bar + 1),
-                FontId::monospace(11.0),
+                FontId::monospace(crate::theme::text::SMALL),
                 crate::theme::BONE2,
             );
         }
@@ -514,7 +514,7 @@ impl Music {
                         lane.left_center() + vec2(8.0, 0.0),
                         Align2::LEFT_CENTER,
                         "instrument track - double-click to write notes",
-                        FontId::proportional(11.0),
+                        FontId::proportional(crate::theme::text::SMALL),
                         crate::theme::BONE3,
                     );
                 }
@@ -556,14 +556,20 @@ impl Music {
                             );
                         }
                     }
-                    p.text(cr.left_top() + vec2(4.0, 1.0), Align2::LEFT_TOP, &c.name, FontId::proportional(11.0), crate::theme::BONE);
+                    p.text(
+                        cr.left_top() + vec2(4.0, 1.0),
+                        Align2::LEFT_TOP,
+                        &c.name,
+                        FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::BONE,
+                    );
                 }
                 if t.clips.is_empty() {
                     p.text(
                         lane.left_center() + vec2(8.0, 0.0),
                         Align2::LEFT_CENTER,
                         "audio track - drag sounds here, or press ● to record",
-                        FontId::proportional(11.0),
+                        FontId::proportional(crate::theme::text::SMALL),
                         crate::theme::BONE3,
                     );
                 }

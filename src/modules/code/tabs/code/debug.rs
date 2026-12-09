@@ -649,7 +649,7 @@ impl Code {
                 }
                 if s.threads.len() > 1 {
                     ui.add_space(4.0);
-                    ui.label(RichText::new("Threads").size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new("Threads").size(crate::theme::text::SMALL).color(theme::BONE3));
                     for (id, name) in s.threads.clone() {
                         let on = id == s.thread;
                         let text = if name.is_empty() { format!("Thread {id}") } else { name };
@@ -713,7 +713,7 @@ impl Code {
                 if self.dbg.watch.is_empty() {
                     ui.label(
                         RichText::new("Type a variable above and press Enter. It shows here with everything inside it.")
-                            .size(11.0)
+                            .size(crate::theme::text::SMALL)
                             .color(theme::BONE3),
                     );
                 }

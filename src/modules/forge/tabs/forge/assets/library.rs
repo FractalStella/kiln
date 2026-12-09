@@ -912,7 +912,12 @@ impl Engine {
             }
             if self.xf.x.lib_favs_open {
                 if favorites.is_empty() {
-                    ui.add(egui::Label::new(RichText::new("Right-click a file or folder to add it").size(11.0).color(theme::BONE3)).wrap());
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new("Right-click a file or folder to add it").size(crate::theme::text::SMALL).color(theme::BONE3),
+                        )
+                        .wrap(),
+                    );
                 }
                 for resource in &favorites {
                     let (row, hit): (Rect, egui::Response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::click());
@@ -1278,7 +1283,7 @@ impl Engine {
                                         rect.center_bottom() + vec2(0.0, -9.0),
                                         Align2::CENTER_CENTER,
                                         &entry.sub,
-                                        FontId::proportional(11.0),
+                                        FontId::proportional(crate::theme::text::SMALL),
                                         theme::BONE3,
                                         room,
                                         false,
@@ -1321,7 +1326,7 @@ impl Engine {
                                         None => kind_glyphs::paint(&painter, rect.left_center() + vec2(16.0, 0.0), entry.glyph, tint),
                                     }
                                 }
-                                let sub_font: FontId = FontId::proportional(11.0);
+                                let sub_font: FontId = FontId::proportional(crate::theme::text::SMALL);
                                 let sub_text: String =
                                     theme::elide(&painter, &entry.sub, &sub_font, (rect.width() * 0.4).min(240.0), false);
                                 let sub_width: f32 = painter.layout_no_wrap(sub_text.clone(), sub_font.clone(), theme::BONE3).size().x;
@@ -1367,8 +1372,10 @@ impl Engine {
                                 let at: Pos2 = if grid {
                                     rect.left_top() + vec2(12.0, 12.0)
                                 } else {
-                                    let sub_w: f32 =
-                                        painter.layout_no_wrap(entry.sub.clone(), FontId::proportional(11.0), theme::BONE3).size().x;
+                                    let sub_w: f32 = painter
+                                        .layout_no_wrap(entry.sub.clone(), FontId::proportional(crate::theme::text::SMALL), theme::BONE3)
+                                        .size()
+                                        .x;
                                     rect.right_center()
                                         + vec2(
                                             -8.0 - (rect.width() * 0.4).min(240.0).min(sub_w) - 16.0 - if entry.hot { 14.0 } else { 0.0 },

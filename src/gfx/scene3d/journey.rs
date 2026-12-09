@@ -320,14 +320,18 @@ impl BuildTab {
                 text.append(
                     glyph,
                     0.0,
-                    egui::TextFormat { color: colour, font_id: egui::FontId::proportional(11.0), ..Default::default() },
+                    egui::TextFormat {
+                        color: colour,
+                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
+                        ..Default::default()
+                    },
                 );
                 text.append(
                     s.name,
                     3.0,
                     egui::TextFormat {
                         color: if self.journey.open == Some(k) { crate::theme::BONE } else { crate::theme::BONE2 },
-                        font_id: egui::FontId::proportional(11.0),
+                        font_id: egui::FontId::proportional(crate::theme::text::SMALL),
                         ..Default::default()
                     },
                 );

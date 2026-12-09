@@ -233,7 +233,7 @@ pub fn show(
                 pos2(x + 3.0, rect.top() + 5.0),
                 egui::Align2::LEFT_TOP,
                 format!("{t:.2}s"),
-                egui::FontId::monospace(11.0),
+                egui::FontId::monospace(crate::theme::text::SMALL),
                 Color32::from_gray(130),
             );
         }
@@ -251,7 +251,7 @@ pub fn show(
             pos2(plot.left() + 4.0, y - 2.0),
             egui::Align2::LEFT_BOTTOM,
             format!("{}", (v * 1000.0).round() / 1000.0),
-            egui::FontId::monospace(11.0),
+            egui::FontId::monospace(crate::theme::text::SMALL),
             Color32::from_gray(110),
         );
         v += vstep;
@@ -300,7 +300,13 @@ pub fn show(
         painter.line_segment([pos2(px, rect.top()), pos2(px, rect.bottom())], Stroke::new(1.5, Color32::from_rgb(185, 227, 75)));
     }
     painter.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + LEFT, rect.bottom())), 0.0, Color32::from_rgb(29, 23, 21));
-    painter.text(rect.min + vec2(8.0, 6.0), egui::Align2::LEFT_TOP, "CURVES", egui::FontId::monospace(11.0), Color32::from_gray(120));
+    painter.text(
+        rect.min + vec2(8.0, 6.0),
+        egui::Align2::LEFT_TOP,
+        "CURVES",
+        egui::FontId::monospace(crate::theme::text::SMALL),
+        Color32::from_gray(120),
+    );
     let mut toggle: Option<Curve> = None;
     let rows = ((rect.height() - TOP) / 17.0).floor() as usize;
     for (i, c) in curves.iter().take(rows).enumerate() {
@@ -313,7 +319,7 @@ pub fn show(
             pos2(r.left() + 20.0, r.center().y),
             egui::Align2::LEFT_CENTER,
             format!("{name}  {}{part}", c.chan.label()),
-            egui::FontId::monospace(11.0),
+            egui::FontId::monospace(crate::theme::text::SMALL),
             if on { Color32::from_rgb(232, 222, 196) } else { Color32::from_gray(105) },
         );
         if resp.clicked() && ptr.is_some_and(|p| r.contains(p)) {
@@ -330,7 +336,7 @@ pub fn show(
             plot.center(),
             egui::Align2::CENTER_CENTER,
             "No keys yet. Key a pose and its curves appear here.",
-            egui::FontId::proportional(13.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             Color32::from_gray(150),
         );
     }

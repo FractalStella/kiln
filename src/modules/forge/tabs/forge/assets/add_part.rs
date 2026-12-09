@@ -21,7 +21,7 @@ pub(super) fn menu(ui: &mut egui::Ui, parent: &str, scene3: bool, acts: &mut Vec
         let (title, tip): (&str, &str) =
             kinds::GROUPS.iter().find(|entry| entry.0 == group).map(|entry| (entry.1, entry.2)).unwrap_or(("", ""));
         ui.menu_button(title, |ui| {
-            ui.label(RichText::new(tip).color(theme::BONE3).size(11.0));
+            ui.label(RichText::new(tip).color(theme::BONE3).size(crate::theme::text::SMALL));
             for known in kinds::KINDS.iter().filter(|candidate| candidate.group == group) {
                 if crate::theme::btn_any(ui, known.name).on_hover_text(known.blurb).clicked() {
                     acts.push(create(parent, known));

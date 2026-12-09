@@ -788,7 +788,7 @@ impl BuildTab {
                 rect.center_top() + vec2(0.0, 12.0),
                 Align2::CENTER_TOP,
                 &self.hud,
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 Color32::from_rgb(255, 200, 120),
             );
         }
@@ -859,7 +859,7 @@ impl BuildTab {
             if at.elapsed().as_secs_f32() < 3.0 {
                 let r = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 80.0), vec2(8.0 * t.len() as f32 + 24.0, 26.0));
                 painter.rect_filled(r, 5.0, Color32::from_black_alpha(200));
-                painter.text(r.center(), Align2::CENTER_CENTER, t, egui::FontId::proportional(13.0), Color32::WHITE);
+                painter.text(r.center(), Align2::CENTER_CENTER, t, egui::FontId::proportional(crate::theme::text::BODY), Color32::WHITE);
                 ctx.request_repaint_after(std::time::Duration::from_millis(500));
             } else {
                 self.toast = None;
@@ -1108,7 +1108,7 @@ impl BuildTab {
                 p.circle_stroke(at, 8.5, egui::Stroke::new(1.0, Color32::WHITE));
             }
             if !name.is_empty() {
-                p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(11.0), Color32::BLACK);
+                p.text(at, Align2::CENTER_CENTER, *name, egui::FontId::proportional(crate::theme::text::SMALL), Color32::BLACK);
             }
             if r.on_hover_text(view.label()).clicked() {
                 pick = Some(*view);

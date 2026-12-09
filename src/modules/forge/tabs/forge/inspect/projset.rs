@@ -750,7 +750,7 @@ fn input_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     egui::ScrollArea::vertical().id_salt("ps_input").max_height((ui.available_height() - 80.0).max(120.0)).show(ui, |ui| {
         theme::grid("ps_input_grid").show(ui, |ui| {
             for h in ["Action", "Keys and buttons", "Add", "Deadzone", ""] {
-                ui.label(RichText::new(h).size(11.0).color(theme::BONE3));
+                ui.label(RichText::new(h).size(crate::theme::text::SMALL).color(theme::BONE3));
             }
             ui.end_row();
             for i in 0..st.actions.len() {
@@ -1004,7 +1004,7 @@ fn autoload_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     let mut pick: Option<PickFor> = None;
     theme::grid("ps_auto_grid").show(ui, |ui| {
         for h in ["Name", "Path", "Singleton", "", "", "", ""] {
-            ui.label(RichText::new(h).size(11.0).color(theme::BONE3));
+            ui.label(RichText::new(h).size(crate::theme::text::SMALL).color(theme::BONE3));
         }
         ui.end_row();
         for (i, (n, p, s)) in list.iter().enumerate() {
@@ -1107,7 +1107,10 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
     egui::ScrollArea::vertical().id_salt("ps_layer_rows").auto_shrink([false, false]).show(ui, |ui| {
         theme::grid("ps_layer_grid").show(ui, |ui| {
             for i in 0..32 {
-                ui.add_sized([28.0, theme::ROW_H], egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(11.0)));
+                ui.add_sized(
+                    [28.0, theme::ROW_H],
+                    egui::Label::new(RichText::new(format!("{}", i + 1)).color(theme::BONE3).size(crate::theme::text::SMALL)),
+                );
                 let field = egui::TextEdit::singleline(&mut st.layers[i]).id(egui::Id::unique(("ps_layer", i))).desired_width(250.0);
                 let r = ui.add_sized([260.0, theme::ROW_H], field);
                 if theme::submitted(ui, &r) {
@@ -1258,7 +1261,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 if crate::forge_ui::toggle(ui, &mut on, "", "") {
                     flip = Some(i);
                 }
-                ui.label(RichText::new(&p.name).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                ui.label(RichText::new(&p.name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE));
                 if !p.version.is_empty() {
                     crate::forge_ui::chip(ui, &p.version, crate::forge_ui::Tone::Plain);
                 }
@@ -1276,7 +1279,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 ui.add(egui::Label::new(RichText::new(&p.desc).size(12.0).color(theme::BONE2)).wrap());
             }
             if !p.author.is_empty() {
-                ui.label(RichText::new(format!("by {}", p.author)).size(11.0).color(theme::BONE3));
+                ui.label(RichText::new(format!("by {}", p.author)).size(crate::theme::text::SMALL).color(theme::BONE3));
             }
             let report: super::addons::Report = super::addons::report_for(proj, &p.dir);
             let works: Vec<String> = report

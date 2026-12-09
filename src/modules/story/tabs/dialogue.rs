@@ -973,7 +973,7 @@ impl DialogueTab {
                 }); }
                 if let Some(i) = del { self.d.variables.remove(i); ch = true; }
                 if crate::theme::quiet_button(ui, "+ Variable", "Add a variable").clicked() { let n = self.d.variables.len() + 1; self.d.variables.push(Var { name: format!("var{n}"), ..Default::default() }); ch = true; }
-                if !self.d.variables.is_empty() { ui.add(egui::Label::new(RichText::new("In text: {name}. In conditions: gold >= 5").size(11.0).color(DIM)).wrap()); }
+                if !self.d.variables.is_empty() { ui.add(egui::Label::new(RichText::new("In text: {name}. In conditions: gold >= 5").size(crate::theme::text::SMALL).color(DIM)).wrap()); }
                 if ch { self.dirty = true; }
             });
             egui::CollapsingHeader::new("Custom functions").default_open(false).show(ui, |ui| {
@@ -1525,7 +1525,12 @@ impl DialogueTab {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
                         if self.stage.active && !self.stage.who.is_empty() {
-                            ui.label(RichText::new(&self.stage.who).size(13.0).strong().color(self.stage.color.unwrap_or(BONE)));
+                            ui.label(
+                                RichText::new(&self.stage.who)
+                                    .size(crate::theme::text::BODY)
+                                    .strong()
+                                    .color(self.stage.color.unwrap_or(BONE)),
+                            );
                         }
                         let vis = runner::visible_len(&self.stage.full);
                         let shown = self.stage.shown;
@@ -1540,7 +1545,7 @@ impl DialogueTab {
                             let blink = (ctx.input(|i| i.time) * 2.0) as i64 % 2 == 0;
                             ui.label(
                                 RichText::new(if blink { "▼  click, Space or Enter" } else { "    click, Space or Enter" })
-                                    .size(11.0)
+                                    .size(crate::theme::text::SMALL)
                                     .color(DIM),
                             );
                             ctx.request_repaint_after(std::time::Duration::from_millis(500));
@@ -1550,7 +1555,7 @@ impl DialogueTab {
             });
         ui.add_space(8.0);
         for (i, c) in self.stage.choices.iter().enumerate() {
-            let label = RichText::new(format!("{}   {}", i + 1, c)).size(13.0);
+            let label = RichText::new(format!("{}   {}", i + 1, c)).size(crate::theme::text::BODY);
             if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(label).corner_radius(6.0)).clicked() {
                 choose = Some(i);
             }
@@ -1809,7 +1814,7 @@ impl DialogueTab {
                 .add(
                     egui::TextEdit::multiline(&mut text)
                         .id(egui::Id::unique("story_ink_text"))
-                        .font(egui::FontId::new(13.0, font.family))
+                        .font(egui::FontId::new(crate::theme::text::BODY, font.family))
                         .desired_width(f32::INFINITY)
                         .desired_rows(30)
                         .lock_focus(true),
@@ -1940,7 +1945,7 @@ fn bbcode_job(text: &str, width: f32) -> egui::text::LayoutJob {
             &s.text,
             0.0,
             egui::TextFormat {
-                font_id: egui::FontId::proportional(13.0),
+                font_id: egui::FontId::proportional(crate::theme::text::BODY),
                 color,
                 italics: s.italic,
                 underline: if s.underline { egui::Stroke::new(1.0, color) } else { egui::Stroke::NONE },

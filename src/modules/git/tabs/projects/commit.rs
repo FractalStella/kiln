@@ -127,7 +127,13 @@ fn draw_row(ui: &mut egui::Ui, row: &DiffRow) {
     }
     for (n, x) in [(row.old, 36.0), (row.new, 74.0)] {
         if let Some(n) = n {
-            paint.text(rect.left_center() + vec2(x, 0.0), egui::Align2::RIGHT_CENTER, n, egui::FontId::monospace(11.0), theme::BONE3);
+            paint.text(
+                rect.left_center() + vec2(x, 0.0),
+                egui::Align2::RIGHT_CENTER,
+                n,
+                egui::FontId::monospace(crate::theme::text::SMALL),
+                theme::BONE3,
+            );
         }
     }
     paint.galley(rect.left_top() + vec2(gutter, (17.0 - text.size().y) / 2.0), text, ink);
@@ -141,7 +147,7 @@ pub(super) fn dot(ui: &mut egui::Ui, m: &crate::team::Member) {
         r.center(),
         egui::Align2::CENTER_CENTER,
         initials.to_uppercase(),
-        egui::FontId::new(11.0, theme::semibold()),
+        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
         Color32::WHITE,
     );
 }
@@ -490,7 +496,11 @@ impl Commit {
                         let font = egui::TextStyle::Button.resolve(ui.style());
                         text.append(name, 0.0, egui::TextFormat::simple(font.clone(), theme::BONE));
                         if !folder.is_empty() {
-                            text.append(folder, 8.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
+                            text.append(
+                                folder,
+                                8.0,
+                                egui::TextFormat::simple(egui::FontId::proportional(crate::theme::text::SMALL), theme::BONE3),
+                            );
                         }
                         let row = ui
                             .add(egui::Button::selectable(self.picked.as_deref() == Some(f.path.as_str()), text).truncate())

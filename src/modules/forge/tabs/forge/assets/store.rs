@@ -106,7 +106,7 @@ pub(super) fn history_ui(ui: &mut egui::Ui, project: &Path) {
         for e in h.iter().take(60) {
             theme::row(ui, |ui| {
                 let t = e["time"].as_u64().unwrap_or(0);
-                ui.label(RichText::new(format!("{}", fmt_time(t))).monospace().size(11.0).color(theme::BONE3));
+                ui.label(RichText::new(format!("{}", fmt_time(t))).monospace().size(crate::theme::text::SMALL).color(theme::BONE3));
                 ui.label(
                     RichText::new(format!(
                         "{} {}{}",

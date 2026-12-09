@@ -111,12 +111,12 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
         theme::BONE
     };
     theme::glyph(p, glyph, pos2(rect.min.x + 14.0, rect.center().y), col);
-    p.text(pos2(rect.min.x + 30.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(13.0), col);
+    p.text(pos2(rect.min.x + 30.0, rect.center().y), Align2::LEFT_CENTER, text, FontId::proportional(crate::theme::text::BODY), col);
     resp
 }
 fn head(ui: &mut egui::Ui, t: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t).size(11.0).extra_letter_spacing(1.4).color(theme::BONE3));
+    ui.label(RichText::new(t).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::BONE3));
 }
 fn tip(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).small().color(theme::BONE3));

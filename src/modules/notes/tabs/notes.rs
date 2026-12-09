@@ -671,7 +671,11 @@ impl Tab for Notes {
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                             let head = |ui: &mut egui::Ui, t: &str| {
                                 ui.add_space(8.0);
-                                ui.label(egui::RichText::new(t).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                                ui.label(
+                                    egui::RichText::new(t)
+                                        .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
+                                        .color(theme::BONE),
+                                );
                             };
                             let n = &mut self.doc.notes[self.cur];
                             theme::section(ui, "Properties");
@@ -725,7 +729,7 @@ impl Tab for Notes {
                             .hint_text("Title")
                             .desired_width(f32::INFINITY)
                             .frame(egui::Frame::NONE)
-                            .font(egui::FontId::new(22.0, theme::semibold())),
+                            .font(egui::FontId::new(crate::theme::text::TITLE, theme::semibold())),
                     );
                     ui.separator();
                     let cur = self.cur;
@@ -736,7 +740,7 @@ impl Tab for Notes {
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(26)
                                 .frame(egui::Frame::NONE)
-                                .font(egui::FontId::monospace(13.0))
+                                .font(egui::FontId::monospace(crate::theme::text::BODY))
                                 .hint_text("Markdown. [[Another note]] links, #tag tags")
                                 .show(ui);
                             if out.response.changed()

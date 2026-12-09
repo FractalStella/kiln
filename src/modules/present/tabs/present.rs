@@ -1177,7 +1177,7 @@ impl Present {
                             pos2(row.left() + 10.0, tr.top()),
                             egui::Align2::CENTER_TOP,
                             format!("{}", i + 1),
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
                             if i == self.cur { theme::EMBER_HI } else { theme::BONE3 },
                         );
                         if ui.is_rect_visible(row) {
@@ -1496,7 +1496,7 @@ impl Present {
                 ui.horizontal(|ui| {
                     ui.label(
                         egui::RichText::new(format!("{:02}:{:02}", secs / 60, secs % 60))
-                            .font(egui::FontId::monospace(28.0))
+                            .font(egui::FontId::monospace(crate::theme::text::DISPLAY))
                             .color(theme::GOLD),
                     );
                     ui.label(egui::RichText::new(format!("Slide {} of {}", self.cur + 1, self.deck.slides.len())).color(theme::BONE2));

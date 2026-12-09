@@ -226,7 +226,7 @@ fn badge(ui: &mut egui::Ui, text: &str, colour: Color32, tip: &str) {
         .corner_radius(8.0)
         .inner_margin(egui::Margin::symmetric(7, 2))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).size(11.0).color(colour));
+            ui.label(RichText::new(text).size(crate::theme::text::SMALL).color(colour));
         })
         .response;
     if !tip.is_empty() {

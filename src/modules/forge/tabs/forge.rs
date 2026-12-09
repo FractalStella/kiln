@@ -1431,7 +1431,7 @@ fn work_chips(ui: &mut egui::Ui) {
     }
     let shown = if now.len() == 1 { now[0].clone() } else { format!("{} and {} more", now[0], now.len() - 1) };
     ui.add(egui::Spinner::new().size(12.0).color(theme::EMBER_HI)).on_hover_text(now.join("\n"));
-    ui.label(egui::RichText::new(shown).size(11.0).color(theme::BONE2));
+    ui.label(egui::RichText::new(shown).size(crate::theme::text::SMALL).color(theme::BONE2));
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
 }
 
@@ -1490,7 +1490,7 @@ fn home_button(ui: &mut egui::Ui, label: &str, tip: &str) -> egui::Response {
 
 fn top_button(ui: &mut egui::Ui, label: &str, on: bool, tip: &str) -> egui::Response {
     use egui::{Rect, pos2, vec2};
-    let font: egui::FontId = egui::FontId::new(13.0, theme::semibold());
+    let font: egui::FontId = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
     let galley = ui.painter().layout_no_wrap(label.to_string(), font, if on { theme::BONE } else { theme::BONE2 });
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 24.0, 28.0), egui::Sense::click());
     let fill: Color32 = if on {

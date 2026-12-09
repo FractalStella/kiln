@@ -98,7 +98,7 @@ impl Cut {
                     }
                     ui.separator();
                     ui.toggle_value(&mut self.snapping, "Snap").on_hover_text("N - edges stick to other edges and the playhead");
-                    ui.label(egui::RichText::new(clock(self.head)).monospace().size(13.0).color(theme::EMBER_HI))
+                    ui.label(egui::RichText::new(clock(self.head)).monospace().size(crate::theme::text::BODY).color(theme::EMBER_HI))
                         .on_hover_text("Where the playhead is");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if crate::theme::btn(ui, "Fit").on_hover_text("Show the whole timeline").clicked() {
@@ -134,7 +134,7 @@ impl Cut {
                             pos2(x + 4.0, rect.top() + 2.0),
                             egui::Align2::LEFT_TOP,
                             clock(t),
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
                             theme::BONE3,
                         );
                         t += step;
@@ -216,7 +216,7 @@ impl Cut {
                                 tr_r.center_top() + vec2(0.0, 2.0),
                                 egui::Align2::CENTER_TOP,
                                 "⋈",
-                                egui::FontId::proportional(11.0),
+                                egui::FontId::proportional(crate::theme::text::SMALL),
                                 theme::BONE,
                             );
                         }
@@ -332,7 +332,7 @@ impl Cut {
                             fx_lane.left_center() + vec2(8.0, 0.0),
                             egui::Align2::LEFT_CENTER,
                             "Drag an effect here to apply it to everything for a stretch of time",
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(crate::theme::text::SMALL),
                             theme::BONE3,
                         );
                     }
@@ -595,7 +595,7 @@ impl Cut {
                                 } else {
                                     "AUDIO"
                                 },
-                                egui::FontId::proportional(11.0),
+                                egui::FontId::proportional(crate::theme::text::SMALL),
                                 theme::BONE,
                             );
                             let c = p.with_clip_rect(Rect::from_min_max(pos2(thr.right() + 8.0, r.top()), r.max - vec2(30.0, 0.0)));
@@ -614,7 +614,7 @@ impl Cut {
                                     if m.still { "picture".to_string() } else { clock(m.dur) },
                                     if used.contains(&i) { "  · on the timeline" } else { "" }
                                 ),
-                                egui::FontId::proportional(11.0),
+                                egui::FontId::proportional(crate::theme::text::SMALL),
                                 theme::BONE3,
                             );
                             let br = Rect::from_center_size(pos2(r.right() - 16.0, r.center().y), vec2(24.0, 24.0));
@@ -1025,7 +1025,7 @@ impl Cut {
                         } else {
                             "Nothing on the video tracks here"
                         },
-                        egui::FontId::proportional(13.0),
+                        egui::FontId::proportional(crate::theme::text::BODY),
                         theme::BONE3,
                     );
                 }
@@ -1110,7 +1110,7 @@ impl Cut {
                     lr.center(),
                     egui::Align2::CENTER_CENTER,
                     format!("{}  /  {}", clock(self.head), clock(end)),
-                    egui::FontId::monospace(13.0),
+                    egui::FontId::monospace(crate::theme::text::BODY),
                     theme::GOLD,
                 );
                 if b(ui, "›", "Right arrow - one frame on") {
@@ -1342,7 +1342,7 @@ impl Cut {
                     r.center_bottom() - vec2(0.0, 10.0),
                     egui::Align2::CENTER_BOTTOM,
                     if self.kb_start.is_none() { "Drag the frame the shot starts on" } else { "Now drag the frame it ends on" },
-                    egui::FontId::proportional(13.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::BONE,
                 );
                 if resp.drag_started()
@@ -1377,7 +1377,7 @@ impl Cut {
                     r.center_bottom() - vec2(0.0, 10.0),
                     egui::Align2::CENTER_BOTTOM,
                     "Click the colour that should turn see-through",
-                    egui::FontId::proportional(13.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::BONE,
                 );
                 if resp.clicked()

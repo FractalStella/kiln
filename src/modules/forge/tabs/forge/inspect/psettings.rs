@@ -752,7 +752,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
                                         ui.label(RichText::new(name).color(theme::BONE)).on_hover_text(&r.name);
                                     });
                                     if !r.desc.is_empty() {
-                                        ui.label(RichText::new(&r.desc).size(11.0).color(theme::BONE3));
+                                        ui.label(RichText::new(&r.desc).size(crate::theme::text::SMALL).color(theme::BONE3));
                                     }
                                 });
                                 ui.vertical(|ui| {

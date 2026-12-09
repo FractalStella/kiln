@@ -1323,7 +1323,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut WebUi, proj: &Path, ctx: &egui::Con
                 ui.set_width(ui.available_width());
                 egui::ScrollArea::vertical().id_salt("web_log").max_height(130.0).stick_to_bottom(true).show(ui, |ui| {
                     for l in &st.log {
-                        ui.label(RichText::new(l).monospace().size(11.0).color(if l.starts_with("FAILED") {
+                        ui.label(RichText::new(l).monospace().size(crate::theme::text::SMALL).color(if l.starts_with("FAILED") {
                             theme::DANGER
                         } else {
                             theme::BONE2

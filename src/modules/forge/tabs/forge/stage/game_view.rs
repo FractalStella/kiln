@@ -230,7 +230,7 @@ impl Engine {
                 self.xf.x.game.maximized = false;
                 self.xf.x.game.focused_once = false;
             }
-            ui.label(egui::RichText::new("Esc stops the game").size(11.0).color(theme::BONE3));
+            ui.label(egui::RichText::new("Esc stops the game").size(crate::theme::text::SMALL).color(theme::BONE3));
         });
     }
 
@@ -357,14 +357,14 @@ impl Engine {
                     c + vec2(0.0, -14.0),
                     egui::Align2::CENTER_CENTER,
                     "Stopped at a breakpoint",
-                    egui::FontId::new(22.0, theme::semibold()),
+                    egui::FontId::new(crate::theme::text::TITLE, theme::semibold()),
                     theme::BONE,
                 );
                 painter.text(
                     c + vec2(0.0, 14.0),
                     egui::Align2::CENTER_CENTER,
                     format!("{place} - the game starts when you continue"),
-                    egui::FontId::proportional(13.0),
+                    egui::FontId::proportional(crate::theme::text::BODY),
                     theme::BONE2,
                 );
                 return;
@@ -842,7 +842,13 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
     crate::wallpaper::draw_on(painter, &painter.ctx().clone(), rect, "loading");
     let c = rect.center();
     theme::kiln_mark(painter, c + vec2(0.0, -58.0), 1.5, ((time as f32 * 4.0).sin() * 0.5 + 0.5).clamp(0.0, 1.0));
-    painter.text(c + vec2(0.0, -6.0), egui::Align2::CENTER_CENTER, "KILN", egui::FontId::new(28.0, theme::logo_font()), theme::BONE);
+    painter.text(
+        c + vec2(0.0, -6.0),
+        egui::Align2::CENTER_CENTER,
+        "KILN",
+        egui::FontId::new(crate::theme::text::DISPLAY, theme::logo_font()),
+        theme::BONE,
+    );
     let text: String = if waited >= 45 {
         "The game is taking very long to start. Look at the Output panel for a script or asset error.".to_string()
     } else if project.is_empty() {
@@ -850,7 +856,13 @@ pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, projec
     } else {
         format!("Loading {project}")
     };
-    painter.text(c + vec2(0.0, 28.0), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(13.0), theme::BONE2);
+    painter.text(
+        c + vec2(0.0, 28.0),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(crate::theme::text::BODY),
+        theme::BONE2,
+    );
     let bar = Rect::from_center_size(c + vec2(0.0, 56.0), vec2(260.0, 6.0));
     painter.rect_filled(bar, 3.0, theme::INK2);
     let t: f32 = ((time * 0.8).fract()) as f32;

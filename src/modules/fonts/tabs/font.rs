@@ -1221,8 +1221,16 @@ impl FontTab {
                             let n = s.chars.chars().count();
                             let mut job = egui::text::LayoutJob::default();
                             job.wrap.max_width = ui.available_width() - 26.0;
-                            job.append(s.name, 0.0, egui::TextFormat::simple(egui::FontId::proportional(13.0), theme::BONE2));
-                            job.append(&format!("  {n}"), 0.0, egui::TextFormat::simple(egui::FontId::proportional(11.0), theme::BONE3));
+                            job.append(
+                                s.name,
+                                0.0,
+                                egui::TextFormat::simple(egui::FontId::proportional(crate::theme::text::BODY), theme::BONE2),
+                            );
+                            job.append(
+                                &format!("  {n}"),
+                                0.0,
+                                egui::TextFormat::simple(egui::FontId::proportional(crate::theme::text::SMALL), theme::BONE3),
+                            );
                             if ui.checkbox(&mut on, job).on_hover_text(s.chars).changed() {
                                 if on {
                                     self.doc.sets.push(s.id.to_string());
@@ -1394,7 +1402,9 @@ impl FontTab {
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, theme::semibold())).color(theme::BONE));
+                    ui.label(
+                        egui::RichText::new(title).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::BONE),
+                    );
                     ui.label(egui::RichText::new(format!("{} of {} drawn", self.drawn(chars), chars.len())).color(theme::BONE3));
                 });
                 ui.add_space(2.0);
@@ -1460,7 +1470,7 @@ impl FontTab {
             foot.center(),
             egui::Align2::CENTER_CENTER,
             name,
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             if has { theme::BONE2 } else { theme::BONE3 },
         );
         if has {
@@ -1700,7 +1710,7 @@ impl FontTab {
           let pad = ((ui.available_width() - 1280.0) / 2.0).max(0.0);
           ui.horizontal_top(|ui| { ui.add_space(pad); ui.vertical(|ui| { ui.set_max_width(ui.available_width() - pad);
             ui.add_space(6.0);
-            ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(22.0, theme::semibold())).color(theme::BONE));
+            ui.label(egui::RichText::new("Make the font on paper").font(egui::FontId::new(crate::theme::text::TITLE, theme::semibold())).color(theme::BONE));
             crate::forge_ui::callout(ui, crate::forge_ui::Tone::Teal, "Print the boxes, fill them in, then scan or photograph them.");
             ui.add_space(12.0);
             let gap = 12.0; let w = ui.available_width(); let wide = w >= 840.0; let cw = if wide { ((w - 2.0 * gap) / 3.0).floor() } else { w };
@@ -1710,7 +1720,7 @@ impl FontTab {
                         ui.set_width(cw - 32.0); if wide { ui.set_min_height(card_h - 32.0); }
                         ui.horizontal(|ui| {
                             let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover()); ui.painter().circle_filled(r.center(), 13.0, theme::a_ember(40)); ui.painter().circle_stroke(r.center(), 12.5, Stroke::new(1.0, theme::EMBER));
-                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(13.0, theme::semibold()), theme::EMBER_HI);
+                            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::EMBER_HI);
                             ui.label(egui::RichText::new(title).font(egui::FontId::new(16.0, theme::semibold())).color(theme::BONE));
                         });
                         ui.add_space(8.0); body(ui);
@@ -1897,7 +1907,7 @@ impl FontTab {
                 pos2(rect.left() + 8.0, y - 2.0),
                 egui::Align2::LEFT_BOTTOM,
                 names[i],
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3.gamma_multiply(0.8),
             );
         }

@@ -70,7 +70,7 @@ pub fn read(sheet: &Sheet, area: Area) -> Data {
 
 fn draw(ui: &mut egui::Ui, rect: Rect, kind: u8, data: &Data) {
     let p = ui.painter_at(rect);
-    let small = FontId::proportional(11.0);
+    let small = FontId::proportional(crate::theme::text::SMALL);
     if data.series.is_empty() || data.labels.is_empty() {
         p.text(rect.center(), egui::Align2::CENTER_CENTER, "No numbers in these cells", FontId::proportional(12.0), theme::BONE3);
         return;

@@ -290,7 +290,7 @@ impl Rig2d {
                 pos2(x + 3.0, plot.max.y - 8.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{t:.2}"),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
             t += ts;
@@ -307,7 +307,7 @@ impl Rig2d {
                 pos2(rect.min.x + 4.0, y),
                 egui::Align2::LEFT_CENTER,
                 format!("{v:.1}"),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
             v += vs;

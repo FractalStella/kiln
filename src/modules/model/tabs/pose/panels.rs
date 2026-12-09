@@ -31,7 +31,7 @@ impl Pose {
                 pos2(r.left() + 28.0, r.center().y),
                 egui::Align2::LEFT_CENTER,
                 &name,
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 if on { Color32::WHITE } else { theme::BONE },
             );
             if resp.clicked() {
@@ -52,7 +52,7 @@ impl Pose {
                 3.0,
                 Color32::from_rgb(c[0], c[1], c[2]),
             );
-            let font = egui::FontId::proportional(13.0);
+            let font = egui::FontId::proportional(crate::theme::text::BODY);
             let shown = theme::elide(ui.painter(), name, &font, r.width() - 30.0, false);
             ui.painter().text(pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, shown, font, theme::BONE);
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));

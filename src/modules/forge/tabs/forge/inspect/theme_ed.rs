@@ -64,7 +64,7 @@ impl Engine {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(150.0);
-                    ui.label(RichText::new("Kinds of control").size(11.0).color(theme::BONE3));
+                    ui.label(RichText::new("Kinds of control").size(crate::theme::text::SMALL).color(theme::BONE3));
                     egui::ScrollArea::vertical().id_salt("theme_types").max_height(340.0).show(ui, |ui| {
                         for name in &names {
                             if ui.selectable_label(*name == ty, name).clicked() {
@@ -110,7 +110,7 @@ impl Engine {
                                                     changed |= ui.color_edit_button_rgba_unmultiplied(&mut border_color).on_hover_text("Border colour").changed();
                                                     ui.menu_button("Edges", |ui| {
                                                         for (label, values) in [("Border widths (left, top, right, bottom)", &mut border), ("Corner radius (top-left, top-right, bottom-right, bottom-left)", &mut radius), ("Inner space (left, top, right, bottom; -1 = default)", &mut margin)] {
-                                                            ui.label(RichText::new(label).size(11.0).color(theme::BONE3));
+                                                            ui.label(RichText::new(label).size(crate::theme::text::SMALL).color(theme::BONE3));
                                                             ui.horizontal(|ui| {
                                                                 for number in values.iter_mut() {
                                                                     changed |= ui.add(egui::DragValue::new(number).speed(0.5)).changed();

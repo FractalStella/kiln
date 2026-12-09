@@ -175,7 +175,7 @@ fn nsfw_badge(l: &Listed, info: Option<&Info>) -> (String, Color32, u8) {
     }
 }
 fn chip(p: &egui::Painter, at: egui::Pos2, t: &str, c: Color32) -> f32 {
-    let g = p.layout_no_wrap(t.to_string(), egui::FontId::proportional(11.0), c);
+    let g = p.layout_no_wrap(t.to_string(), egui::FontId::proportional(crate::theme::text::SMALL), c);
     let r = Rect::from_min_size(at, g.size() + vec2(12.0, 4.0));
     p.rect_filled(r, 8.0, c.gamma_multiply(0.18));
     p.galley(r.min + vec2(6.0, 2.0), g, c);
@@ -489,7 +489,7 @@ impl Browse {
                         pos2(x - DAY * 0.4, head_y + 2.0),
                         egui::Align2::LEFT_TOP,
                         ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(m as usize).clamp(1, 12) - 1],
-                        egui::FontId::new(11.0, theme::semibold()),
+                        egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
                         theme::BONE2,
                     );
                 }
@@ -497,7 +497,7 @@ impl Browse {
                     pos2(x, head_y + 16.0),
                     egui::Align2::CENTER_TOP,
                     dd.to_string(),
-                    egui::FontId::proportional(11.0),
+                    egui::FontId::proportional(crate::theme::text::SMALL),
                     if day == today { theme::EMBER_HI } else { theme::BONE3 },
                 );
             }
@@ -602,8 +602,11 @@ impl Browse {
                 egui::Panel::right("browse_detail").default_size(360.0).size_range(300.0..=520.0).frame(theme::card()).show(ui, |ui| {
                     theme::fixed_panel(ui, |ui| {
                         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            let head =
-                                |s: &str| egui::RichText::new(s).font(egui::FontId::new(11.0, theme::semibold())).color(theme::BONE3);
+                            let head = |s: &str| {
+                                egui::RichText::new(s)
+                                    .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
+                                    .color(theme::BONE3)
+                            };
                             if let Some(tex) = self.thumbs.get(&u).and_then(|m| m.tex.clone()) {
                                 let w = ui.available_width();
                                 let sz = tex.size_vec2();
@@ -803,7 +806,7 @@ impl Browse {
                         tx += 98.0;
                     }
                     let tw = text_w - (tx - x0);
-                    let tf = egui::FontId::new(13.0, theme::semibold());
+                    let tf = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
                     p.text(pos2(tx, r.min.y + 8.0), egui::Align2::LEFT_TOP, elide(ui, &l.title, &tf, tw), tf, theme::BONE);
                     let sf = egui::FontId::proportional(12.0);
                     let host = info.map(|i| i.host.as_str()).filter(|h| !h.is_empty()).map(|h| format!("by {h}  ·  ")).unwrap_or_default();
@@ -863,14 +866,14 @@ impl Browse {
                         pos2(r.max.x - 14.0, r.min.y + 9.0),
                         egui::Align2::RIGHT_TOP,
                         &st,
-                        egui::FontId::new(13.0, theme::semibold()),
+                        egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                         sc,
                     );
                     p.text(
                         pos2(r.max.x - 14.0, r.min.y + 27.0),
                         egui::Align2::RIGHT_TOP,
                         format!("ends {}", nice(l.end)),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE3,
                     );
                     let br = Rect::from_min_size(pos2(sx, r.min.y + 48.0), vec2(span_w, 8.0));

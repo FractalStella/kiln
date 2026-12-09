@@ -1037,7 +1037,7 @@ impl Tab for Pose {
                     q + vec2(14.0, 4.0),
                     egui::Align2::LEFT_CENTER,
                     n,
-                    egui::FontId::new(13.0, theme::semibold()),
+                    egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
                     theme::EMBER_HI,
                 );
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);

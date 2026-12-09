@@ -38,7 +38,7 @@ impl Engine {
                         ui.set_width(width);
                         ui.set_height(height);
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new("Content drawer").size(13.0).strong().color(theme::BONE));
+                            ui.label(egui::RichText::new("Content drawer").size(crate::theme::text::BODY).strong().color(theme::BONE));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                 if theme::quiet_button(ui, "Close drawer", "Esc").clicked() {
                                     close = true;

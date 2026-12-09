@@ -1232,7 +1232,7 @@ impl UiDesign {
                 pos2(cell.min.x, cell.min.y - 3.0),
                 egui::Align2::LEFT_BOTTOM,
                 size_label(*sz),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
             p.rect_filled(cell, 0.0, Color32::from_rgb(24, 22, 26));
@@ -1385,7 +1385,7 @@ impl UiDesign {
             screen.left_bottom() + vec2(0.0, 6.0),
             egui::Align2::LEFT_TOP,
             format!("{} x {}", w, h),
-            egui::FontId::proportional(11.0),
+            egui::FontId::proportional(crate::theme::text::SMALL),
             theme::BONE3,
         );
     }
@@ -1411,7 +1411,7 @@ fn anchor_guides(p: &egui::Painter, vis: &egui::Visuals, anchor: u8, r: Rect, pr
     let pts = |a: [f32; 2], p0: f32, plen: f32, i0: f32, i1: f32| -> Vec<(f32, f32)> {
         if a[0] == a[1] { vec![(p0 + a[0] * plen, i0 + a[0] * (i1 - i0))] } else { vec![(p0 + a[0] * plen, i0), (p0 + a[1] * plen, i1)] }
     };
-    let font = egui::FontId::proportional(11.0);
+    let font = egui::FontId::proportional(crate::theme::text::SMALL);
     for (px, ix) in pts(ax, pr.min.x, pr.width(), r.min.x, r.max.x) {
         for (py, iy) in pts(ay, pr.min.y, pr.height(), r.min.y, r.max.y) {
             let (a, b) = (pos2(px, py), pos2(ix, iy));

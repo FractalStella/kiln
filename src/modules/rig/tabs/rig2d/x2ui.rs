@@ -1204,7 +1204,7 @@ impl Rig2d {
                         t1 + vec2(p.rx * self.view.zoom + 8.0, 6.0),
                         egui::Align2::LEFT_TOP,
                         nm,
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         pc.gamma_multiply(0.85),
                     );
                 }
@@ -1251,7 +1251,13 @@ impl Rig2d {
                     let q = s(apply(&pw, lq.path[i][0], lq.path[i][1]));
                     painter.circle_filled(q, 7.0, c);
                     painter.circle_stroke(q, 7.0, Stroke::new(1.0, Color32::BLACK));
-                    painter.text(q + vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM, name, egui::FontId::proportional(11.0), c);
+                    painter.text(
+                        q + vec2(10.0, -10.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        name,
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        c,
+                    );
                 }
             }
         }

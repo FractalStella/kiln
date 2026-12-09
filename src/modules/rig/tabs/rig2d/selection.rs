@@ -667,7 +667,7 @@ impl Rig2d {
                         o + vec2(10.0, 12.0),
                         egui::Align2::LEFT_TOP,
                         format!("{} selected", nodes.len() + bones.len()),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE,
                     );
                 }
@@ -692,7 +692,7 @@ impl Rig2d {
                 r.right_bottom() + vec2(6.0, 4.0),
                 egui::Align2::LEFT_TOP,
                 if b.inside { "fully inside" } else { "touching (Alt: inside)" },
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::EMBER_HI,
             );
         }

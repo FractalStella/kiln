@@ -703,7 +703,7 @@ impl Rig2d {
                 pos2(x + 3.0, rect.min.y + 9.0),
                 egui::Align2::LEFT_CENTER,
                 if step >= 1.0 { format!("{t:.0}s") } else { format!("{t:.2}") },
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
             t += step;
@@ -748,7 +748,7 @@ impl Rig2d {
                 pos2(rect.min.x + 6.0, y + row_h / 2.0),
                 egui::Align2::LEFT_CENTER,
                 "All keys",
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::EMBER_HI,
             );
             draw_grp(y, key_groups(select_all(&a, &all_targets(&a)), &extra_times(&a)), true, &mut grp_px);
@@ -782,7 +782,7 @@ impl Rig2d {
                 pos2(rect.min.x + if fold.is_some() { 22.0 } else { 6.0 }, y + row_h / 2.0),
                 egui::Align2::LEFT_CENTER,
                 row.label.trim_start_matches(['\u{2}', '\u{3}']),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 if row.head { theme::EMBER_HI } else { theme::BONE2 },
             );
             if row.target == Target::Node(usize::MAX) {
@@ -841,7 +841,7 @@ impl Rig2d {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "SETUP  ·  rest pose  ·  timeline locked  ·  Tab = Animate",
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 theme::EMBER_HI,
             );
             if resp.clicked() || resp.drag_started() {
@@ -855,7 +855,7 @@ impl Rig2d {
                 rect.right_bottom() + vec2(-8.0, -lane_h - 6.0),
                 egui::Align2::RIGHT_BOTTOM,
                 format!("zoom {:.0}%", self.x.tzoom * 100.0),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
         }
@@ -1066,7 +1066,7 @@ impl Rig2d {
                 rect.right_top() + vec2(-8.0, 12.0),
                 egui::Align2::RIGHT_CENTER,
                 "scroll for more rows",
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE3,
             );
         }

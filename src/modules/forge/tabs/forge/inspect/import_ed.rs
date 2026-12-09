@@ -125,7 +125,10 @@ impl Engine {
                                         }
                                     } else {
                                         ui.label(
-                                            RichText::new(value.replace('\n', " ")).monospace().size(11.0).color(Color32::from_gray(160)),
+                                            RichText::new(value.replace('\n', " "))
+                                                .monospace()
+                                                .size(crate::theme::text::SMALL)
+                                                .color(Color32::from_gray(160)),
                                         );
                                     }
                                 });

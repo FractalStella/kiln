@@ -41,7 +41,7 @@ impl Engine {
         let name: String = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let recent: Vec<PathBuf> = self.recent_scenes();
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
-            ui.label(RichText::new(format!("Welcome to {name}")).size(28.0).strong().color(theme::BONE));
+            ui.label(RichText::new(format!("Welcome to {name}")).size(crate::theme::text::DISPLAY).strong().color(theme::BONE));
             ui.add_space(18.0);
             ui.label(RichText::new("Start a scene").strong().color(theme::EMBER_HI));
             ui.add_space(6.0);
@@ -69,14 +69,14 @@ impl Engine {
                         rect.left_center() + vec2(52.0, -9.0),
                         Align2::LEFT_CENTER,
                         *title,
-                        FontId::proportional(13.0),
+                        FontId::proportional(crate::theme::text::BODY),
                         theme::BONE,
                     );
                     painter.text(
                         rect.left_center() + vec2(52.0, 10.0),
                         Align2::LEFT_CENTER,
                         *blurb,
-                        FontId::proportional(11.0),
+                        FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE3,
                     );
                     if response.clicked() {
@@ -94,8 +94,10 @@ impl Engine {
                 let relative: String = res_path(&project, &path);
                 if ui
                     .add(
-                        egui::Label::new(RichText::new(relative.trim_start_matches("res://")).size(13.0).color(theme::BONE))
-                            .sense(egui::Sense::click()),
+                        egui::Label::new(
+                            RichText::new(relative.trim_start_matches("res://")).size(crate::theme::text::BODY).color(theme::BONE),
+                        )
+                        .sense(egui::Sense::click()),
                     )
                     .on_hover_text("Open it")
                     .clicked()

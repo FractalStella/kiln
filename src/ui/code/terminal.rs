@@ -172,7 +172,7 @@ impl Terminal {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, id: egui::Id) {
-        let font = FontId::monospace(13.0);
+        let font = FontId::monospace(crate::theme::text::BODY);
         let (cw, ch) = ui.ctx().fonts_mut(|f| (f.glyph_width(&font, 'M'), f.row_height(&font)));
         let avail = ui.available_size();
         let rows = ((avail.y / ch).floor() as u16).max(2);

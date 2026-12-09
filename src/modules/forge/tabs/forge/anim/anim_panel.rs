@@ -445,7 +445,7 @@ impl Engine {
                     pos2(rect.center().x, top),
                     Align2::CENTER_CENTER,
                     title,
-                    FontId::new(13.0, theme::semibold()),
+                    FontId::new(crate::theme::text::BODY, theme::semibold()),
                     theme::BONE,
                     rect.width() - 16.0,
                     false,
@@ -670,7 +670,7 @@ impl Engine {
                 });
             ui.menu_button("+ New", |ui| self.anim_create(ui, acts, player)).response.on_hover_text("A new animation");
             ui.menu_button("⋯", |ui| {
-                ui.label(RichText::new("When it ends").size(11.0).color(theme::BONE3));
+                ui.label(RichText::new("When it ends").size(crate::theme::text::SMALL).color(theme::BONE3));
                 for (index, label) in LOOPS.iter().enumerate() {
                     if ui.radio(loop_mode == index, *label).clicked() {
                         acts.push(Act::Call("anim_settings", json!([player, name, "loop", index]), Rk::Quiet));
@@ -793,7 +793,7 @@ impl Engine {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add_space(10.0);
-                ui.label(RichText::new("ANIMATIONS").font(FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+                ui.label(RichText::new("ANIMATIONS").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3));
             });
             for item in list {
                 let full = item["n"].as_str().unwrap_or("").to_string();
@@ -813,14 +813,20 @@ impl Engine {
                     pos2(rect.right() - 8.0, rect.center().y),
                     Align2::RIGHT_CENTER,
                     format!("{} s", text_of("", &[length as f32])),
-                    FontId::proportional(11.0),
+                    FontId::proportional(crate::theme::text::SMALL),
                     theme::BONE3,
                 );
                 let mut right = used.left() - 6.0;
                 if auto {
                     let tag = Rect::from_min_max(pos2(right - 34.0, rect.center().y - 7.5), pos2(right, rect.center().y + 7.5));
                     painter.rect_stroke(tag, 7.5, Stroke::new(1.0, theme::EMBER_DIM), StrokeKind::Inside);
-                    painter.text(tag.center(), Align2::CENTER_CENTER, "auto", FontId::proportional(11.0), theme::EMBER_HI);
+                    painter.text(
+                        tag.center(),
+                        Align2::CENTER_CENTER,
+                        "auto",
+                        FontId::proportional(crate::theme::text::SMALL),
+                        theme::EMBER_HI,
+                    );
                     right = tag.left() - 6.0;
                 }
                 theme::text_fit(
@@ -927,7 +933,7 @@ impl Engine {
                 pos2(x, ruler.top() + 8.0),
                 Align2::CENTER_CENTER,
                 format!("{}s", text_of("", &[tick])),
-                FontId::monospace(11.0),
+                FontId::monospace(crate::theme::text::SMALL),
                 theme::BONE3,
             );
             for minor in 1..5 {
@@ -1243,7 +1249,7 @@ impl Engine {
         response.context_menu(|ui| {
             if let Some((t, k)) = self.xf.x.dope.sel {
                 if t == at {
-                    ui.label(RichText::new("Easing of this key").color(theme::BONE3).size(11.0));
+                    ui.label(RichText::new("Easing of this key").color(theme::BONE3).size(crate::theme::text::SMALL));
                     for (label, value) in EASES {
                         if crate::theme::btn_any(ui, label).clicked() {
                             edits.eased = Some((t, k, value));
@@ -1319,7 +1325,7 @@ impl Engine {
                 pos2(lane.left() - 6.0, y_of(value)),
                 Align2::RIGHT_CENTER,
                 format!("{value:.0}"),
-                FontId::monospace(11.0),
+                FontId::monospace(crate::theme::text::SMALL),
                 theme::BONE3,
             );
         }
@@ -1339,7 +1345,7 @@ impl Engine {
             pos2(rect.left() + 38.0, rect.top() + 24.0 + count as f32 * 18.0),
             Align2::LEFT_CENTER,
             "Drag a dot",
-            FontId::proportional(11.0),
+            FontId::proportional(crate::theme::text::SMALL),
             theme::BONE3,
             label_width - 44.0,
             false,
@@ -1440,7 +1446,7 @@ impl Engine {
         }
         let Some((_, mut time, mut numbers)) = self.xf.x.dope.edit.clone() else { return };
         egui::ScrollArea::vertical().id_salt("anim_key_scroll").auto_shrink([false, true]).show(ui, |ui| {
-            ui.label(RichText::new("PICKED KEY").font(FontId::new(11.0, theme::semibold())).color(theme::BONE3));
+            ui.label(RichText::new("PICKED KEY").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::BONE3));
             let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
                     ui.add_sized([46.0, 22.0], egui::Label::new(RichText::new(label).size(12.0).color(theme::BONE2)));

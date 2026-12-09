@@ -173,7 +173,7 @@ impl BuildTab {
             if !rect.contains(at) {
                 return;
             }
-            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(11.0), colour);
+            let galley = painter.layout_no_wrap(text, egui::FontId::proportional(crate::theme::text::SMALL), colour);
             let area = Align2::CENTER_CENTER.anchor_size(at, galley.size());
             painter.rect_filled(area.expand(2.0), 3.0, Color32::from_black_alpha(170));
             painter.galley(area.min, galley, colour);

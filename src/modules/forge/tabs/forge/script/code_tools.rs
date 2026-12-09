@@ -397,7 +397,7 @@ fn stats_tab(ui: &mut egui::Ui, project: &Path) {
     egui::ScrollArea::vertical().id_salt("code_stats").max_height(300.0).show(ui, |ui| {
         egui::Grid::new("code_stats_grid").striped(true).num_columns(5).show(ui, |ui| {
             for head in ["Script", "Code", "Functions", "Longest function", "Branches"] {
-                ui.label(RichText::new(head).size(11.0).color(theme::BONE3));
+                ui.label(RichText::new(head).size(crate::theme::text::SMALL).color(theme::BONE3));
             }
             ui.end_row();
             for (name, m) in &all {

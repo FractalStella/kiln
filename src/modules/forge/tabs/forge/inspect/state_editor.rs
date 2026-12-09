@@ -180,7 +180,7 @@ impl Engine {
                 rect.center() + vec2(0.0, -8.0),
                 Align2::CENTER_CENTER,
                 name,
-                FontId::new(13.0, theme::semibold()),
+                FontId::new(crate::theme::text::BODY, theme::semibold()),
                 theme::BONE,
                 BOX.x - 14.0,
                 true,
@@ -190,14 +190,14 @@ impl Engine {
                 rect.center() + vec2(0.0, 10.0),
                 Align2::CENTER_CENTER,
                 if animation.is_empty() { "no animation" } else { animation.as_str() },
-                FontId::proportional(11.0),
+                FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE2,
                 BOX.x - 14.0,
                 true,
             );
         }
         for (at, rule, room) in &rules {
-            let font = FontId::proportional(11.0);
+            let font = FontId::proportional(crate::theme::text::SMALL);
             let shown = theme::elide(&painter, rule, &font, *room, false);
             let size = painter.layout_no_wrap(shown.clone(), font.clone(), theme::EMBER_HI).size();
             painter.rect_filled(Rect::from_center_size(*at, size + vec2(8.0, 2.0)), 4.0, theme::INK0);

@@ -82,7 +82,7 @@ pub fn draw_rulers(painter: &Painter, area: Rect, mapper: &Mapper) {
     if last_x - first_x > MAX_LINES || last_y - first_y > MAX_LINES {
         return;
     }
-    let font: FontId = FontId::monospace(11.0);
+    let font: FontId = FontId::monospace(crate::theme::text::SMALL);
     for index in first_x..=last_x {
         let (sx, _) = mapper.to_screen(index as f32 * step, 0.0);
         if sx < left.right() || sx > top.right() {

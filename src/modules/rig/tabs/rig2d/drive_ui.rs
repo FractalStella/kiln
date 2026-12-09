@@ -963,7 +963,7 @@ impl Rig2d {
                 chip.left_center() + vec2(5.0, 0.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{}{}", d.name, if d.two_d { format!("  {:.2}, {:.2}", v[0], v[1]) } else { format!("  {:.2}", v[0]) }),
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(crate::theme::text::SMALL),
                 theme::BONE,
             );
             painter.rect_filled(body, 0.0, Color32::from_rgba_unmultiplied(21, 18, 14, 200));

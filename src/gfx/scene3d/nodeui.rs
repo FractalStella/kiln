@@ -172,7 +172,13 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         }
         for (k, (name, ty)) in def.outputs.iter().enumerate() {
             let socket = socket_out(graph, origin, id, k);
-            painter.text(socket - vec2(10.0, 0.0), Align2::RIGHT_CENTER, *name, FontId::proportional(11.0), crate::theme::BONE2);
+            painter.text(
+                socket - vec2(10.0, 0.0),
+                Align2::RIGHT_CENTER,
+                *name,
+                FontId::proportional(crate::theme::text::SMALL),
+                crate::theme::BONE2,
+            );
             painter.circle_filled(socket, 5.0, socket_colour(*ty));
             let hit = ui.interact(
                 Rect::from_center_size(socket, vec2(16.0, 16.0)).intersect(area),
@@ -210,7 +216,13 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
             let mut value = graph.value(&node, book, i);
             let before = value;
             if wired || matches!(port.edit, Edit::Wire) {
-                painter.text(row.left_center(), Align2::LEFT_CENTER, port.name, FontId::proportional(11.0), crate::theme::BONE2);
+                painter.text(
+                    row.left_center(),
+                    Align2::LEFT_CENTER,
+                    port.name,
+                    FontId::proportional(crate::theme::text::SMALL),
+                    crate::theme::BONE2,
+                );
                 continue;
             }
             let name = Rect::from_min_size(row.min, vec2(84.0, ROW));
@@ -219,7 +231,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
                 name.left_center(),
                 Align2::LEFT_CENTER,
                 port.name,
-                FontId::proportional(11.0),
+                FontId::proportional(crate::theme::text::SMALL),
                 crate::theme::BONE2,
             );
             ui.push_id(("node_value", id, i), |ui| match port.edit {
@@ -430,7 +442,7 @@ pub fn show(ui: &mut egui::Ui, graph: &mut Graph, book: &Book, view: &mut View, 
         area.left_bottom() + vec2(8.0, -6.0),
         Align2::LEFT_BOTTOM,
         "Right click or Shift A adds a node · drag from a socket to wire · Delete removes · Shift+drag selects several · Ctrl+G groups · double-click a line to bend it",
-        FontId::proportional(11.0),
+        FontId::proportional(crate::theme::text::SMALL),
         crate::theme::BONE3,
     );
     changed

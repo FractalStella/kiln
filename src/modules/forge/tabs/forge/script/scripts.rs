@@ -359,9 +359,9 @@ impl Engine {
             let file: String = source.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
             theme::row(ui, |ui| {
                 ui.label(RichText::new(file).strong().color(theme::BONE));
-                ui.label(RichText::new(language_label(&source)).size(11.0).color(theme::EMBER_HI));
+                ui.label(RichText::new(language_label(&source)).size(crate::theme::text::SMALL).color(theme::EMBER_HI));
             });
-            ui.add(egui::Label::new(RichText::new(item.rp.clone()).size(11.0).color(theme::BONE3)).truncate());
+            ui.add(egui::Label::new(RichText::new(item.rp.clone()).size(crate::theme::text::SMALL).color(theme::BONE3)).truncate());
             ui.horizontal_wrapped(|ui| {
                 if crate::theme::btn(ui, "Edit script").on_hover_text("Open the script in the editor").clicked() {
                     acts.push(Act::OpenFile(source.clone()));
@@ -400,7 +400,10 @@ impl Engine {
                                 if ui.add(egui::Button::new(name.as_str()).small()).on_hover_text(format!("Line {}", line + 1)).clicked() {
                                     acts.push(Act::OpenFile(source.clone()));
                                 }
-                                ui.add(egui::Label::new(RichText::new(kind.as_str()).color(theme::BONE3).size(11.0)).truncate());
+                                ui.add(
+                                    egui::Label::new(RichText::new(kind.as_str()).color(theme::BONE3).size(crate::theme::text::SMALL))
+                                        .truncate(),
+                                );
                             });
                         }
                     });
@@ -435,21 +438,21 @@ impl Engine {
                         rect.left_center() + vec2(40.0, -7.0),
                         Align2::LEFT_CENTER,
                         file,
-                        FontId::new(13.0, theme::semibold()),
+                        FontId::new(crate::theme::text::BODY, theme::semibold()),
                         theme::BONE,
                     );
                     p.text(
                         rect.left_center() + vec2(40.0, 9.0),
                         Align2::LEFT_CENTER,
                         if folder.is_empty() { "project root" } else { folder },
-                        FontId::proportional(11.0),
+                        FontId::proportional(crate::theme::text::SMALL),
                         theme::BONE3,
                     );
                     p.text(
                         rect.right_center() + vec2(-10.0, 0.0),
                         Align2::RIGHT_CENTER,
                         language,
-                        FontId::new(11.0, theme::semibold()),
+                        FontId::new(crate::theme::text::SMALL, theme::semibold()),
                         tint,
                     );
                     if resp.clicked() {
@@ -467,7 +470,7 @@ impl Engine {
     pub(super) fn code_welcome(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         crate::wallpaper::draw_here(ui, ui.max_rect());
         egui::Frame::NONE.inner_margin(egui::Margin::same(28)).show(ui, |ui| {
-            ui.label(RichText::new("Scripts").size(28.0).strong().color(theme::BONE));
+            ui.label(RichText::new("Scripts").size(crate::theme::text::DISPLAY).strong().color(theme::BONE));
             ui.add_space(14.0);
             for (kind, label, blurb) in LANGUAGES {
                 let (rect, response): (Rect, egui::Response) =
@@ -561,7 +564,7 @@ impl Engine {
                     super::file_kinds::tint(&entry.path),
                 );
                 let badge: String = language_label(&entry.path).to_string();
-                let badge_font: FontId = FontId::proportional(11.0);
+                let badge_font: FontId = FontId::proportional(crate::theme::text::SMALL);
                 let badge_w: f32 = painter.layout_no_wrap(badge.clone(), badge_font.clone(), theme::BONE3).size().x;
                 let name_font: FontId = FontId::proportional(12.0);
                 let max_w: f32 = (rect.width() - 36.0 - badge_w - 20.0).max(40.0);
@@ -573,7 +576,7 @@ impl Engine {
                 if folder_part.is_empty() {
                     painter.text(rect.left_center() + vec2(36.0, 0.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
                 } else {
-                    let small: FontId = FontId::proportional(11.0);
+                    let small: FontId = FontId::proportional(crate::theme::text::SMALL);
                     let folder_text: String = theme::elide(&painter, &folder_part, &small, max_w, true);
                     painter.text(rect.left_center() + vec2(36.0, -6.0), Align2::LEFT_CENTER, name, name_font, theme::BONE);
                     painter.text(rect.left_center() + vec2(36.0, 8.0), Align2::LEFT_CENTER, folder_text, small, theme::BONE3);

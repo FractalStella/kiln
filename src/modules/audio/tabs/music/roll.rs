@@ -591,7 +591,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 pos2(x + 4.0, canvas.min.y + RULER / 2.0 - 2.0),
                 Align2::LEFT_CENTER,
                 format!("{}", (b / bpbar) as i32 + 1),
-                FontId::monospace(11.0),
+                FontId::monospace(crate::theme::text::SMALL),
                 Color32::from_rgb(207, 196, 166),
             );
             rp.rect_filled(
@@ -647,7 +647,7 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
                 pos2(canvas.min.x + 6.0, y + KH / 2.0),
                 Align2::LEFT_CENTER,
                 note_name(p),
-                FontId::monospace(11.0),
+                FontId::monospace(crate::theme::text::SMALL),
                 Color32::from_rgb(32, 26, 24),
             );
         }
@@ -659,7 +659,13 @@ pub fn show(ui: &mut egui::Ui, id: egui::Id, st: &mut RollUi, song: &mut Song, p
     );
     painter.rect_filled(vel, 0.0, Color32::from_rgb(22, 17, 16));
     painter.rect_filled(Rect::from_min_size(vel.min, vec2(KEYW, VEL_H)), 0.0, Color32::from_rgb(45, 36, 33));
-    painter.text(vel.min + vec2(4.0, 10.0), Align2::LEFT_CENTER, "VELOCITY", FontId::monospace(11.0), Color32::from_rgb(207, 196, 166));
+    painter.text(
+        vel.min + vec2(4.0, 10.0),
+        Align2::LEFT_CENTER,
+        "VELOCITY",
+        FontId::monospace(crate::theme::text::SMALL),
+        Color32::from_rgb(207, 196, 166),
+    );
     let vp = ui.painter_at(Rect::from_min_max(pos2(vel.min.x + KEYW, vel.min.y), vel.max));
     let col = TRACK_COLORS[ti % 8];
     for (i, n) in r.tracks[ti].notes.iter().enumerate() {

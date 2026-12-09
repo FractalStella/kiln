@@ -2442,7 +2442,7 @@ impl BuildTab {
             rect.center_top() + vec2(0.0, 32.0),
             Align2::CENTER_TOP,
             "Circle select: drag to select, middle drag removes, wheel resizes, right-click or Esc ends",
-            egui::FontId::proportional(13.0),
+            egui::FontId::proportional(crate::theme::text::BODY),
             Color32::from_rgb(255, 200, 120),
         );
         ctx.request_repaint();

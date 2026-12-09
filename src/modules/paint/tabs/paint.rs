@@ -277,7 +277,11 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
     );
     resp.on_hover_ui(|ui| {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(title).font(egui::FontId::new(13.0, crate::theme::semibold())).color(crate::theme::BONE));
+            ui.label(
+                egui::RichText::new(title)
+                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                    .color(crate::theme::BONE),
+            );
             ui.label(egui::RichText::new(key.to_string()).monospace().color(crate::theme::BONE3));
         });
         ui.label(egui::RichText::new(hint(t)).small().color(crate::theme::BONE2));
@@ -1016,8 +1020,12 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = 8.0;
             let t = self.tool;
             let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
-            ui.label(egui::RichText::new(name).font(egui::FontId::new(13.0, crate::theme::semibold())).color(crate::theme::BONE))
-                .on_hover_text(hint(t));
+            ui.label(
+                egui::RichText::new(name)
+                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                    .color(crate::theme::BONE),
+            )
+            .on_hover_text(hint(t));
             let o = &mut self.opts;
             if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
                 crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
@@ -1166,7 +1174,11 @@ impl Paint {
                 Some(x) => x,
                 None => ("No texture".to_string(), String::new()),
             };
-        let ng = ui.painter().layout_no_wrap(name.clone(), egui::FontId::new(13.0, crate::theme::semibold()), crate::theme::BONE);
+        let ng = ui.painter().layout_no_wrap(
+            name.clone(),
+            egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
+            crate::theme::BONE,
+        );
         let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(12.0), crate::theme::BONE3);
         let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
         let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
@@ -1200,7 +1212,11 @@ impl Paint {
     fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         ui.set_width(372.0);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Textures").font(egui::FontId::new(13.0, crate::theme::semibold())).color(crate::theme::BONE));
+            ui.label(
+                egui::RichText::new("Textures")
+                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                    .color(crate::theme::BONE),
+            );
             ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::BONE3));
         });
         ui.add_space(4.0);
@@ -1237,7 +1253,7 @@ impl Paint {
                         r.center() + vec2(0.0, 14.0),
                         egui::Align2::CENTER_CENTER,
                         l,
-                        egui::FontId::new(13.0, crate::theme::semibold()),
+                        egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
                         crate::theme::BONE,
                     );
                     if resp.on_hover_text(tip).clicked() {
@@ -1285,7 +1301,7 @@ impl Paint {
                         pos2(r.min.x + 7.0, tr.bottom() + 20.0),
                         egui::Align2::LEFT_TOP,
                         format!("{w} × {h}"),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
                         crate::theme::BONE3,
                     );
                     let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more"));
@@ -1635,7 +1651,9 @@ impl Paint {
                     ui.spacing_mut().slider_width = (w - 150.0).max(60.0);
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new(title).font(egui::FontId::new(13.0, crate::theme::semibold())).color(crate::theme::BONE),
+                            egui::RichText::new(title)
+                                .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                                .color(crate::theme::BONE),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if crate::theme::quiet_button(ui, "Close", "Hide this card").clicked() {

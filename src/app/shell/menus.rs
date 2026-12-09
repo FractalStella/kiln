@@ -15,7 +15,7 @@ impl Shell {
         egui::Window::new("About Kiln").open(&mut open).collapsible(false).default_size([620.0, 480.0]).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             theme::window_heat(ui);
             let (hr, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), egui::Sense::hover()); hearth::wordmark(ui.painter(), egui::pos2(hr.left(), hr.center().y));
-            ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(13.0), theme::BONE3);
+            ui.painter().text(egui::pos2(hr.left() + 104.0, hr.center().y + 2.0), egui::Align2::LEFT_CENTER, format!("v{}", crate::update::VERSION), egui::FontId::proportional(crate::theme::text::BODY), theme::BONE3);
             ui.label(egui::RichText::new("Tools for making games.").color(theme::BONE2));
             ui.add_space(8.0); ui.strong("Third-party software"); ui.small("Kiln is built with these open source components and fonts. Their licenses are reproduced below. Symphonia (MPL-2.0) source is available from its repository, listed below.");
             ui.add_space(4.0); let h = ui.text_style_height(&egui::TextStyle::Small);
@@ -56,7 +56,13 @@ impl Shell {
                 theme::window_heat(ui);
                 ui.set_min_size(size);
                 let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), egui::Sense::hover());
-                ui.painter().text(head.center(), egui::Align2::CENTER_CENTER, m.title, egui::FontId::proportional(13.0), theme::BONE2);
+                ui.painter().text(
+                    head.center(),
+                    egui::Align2::CENTER_CENTER,
+                    m.title,
+                    egui::FontId::proportional(crate::theme::text::BODY),
+                    theme::BONE2,
+                );
                 let cross = egui::Rect::from_center_size(egui::pos2(head.right() - 16.0, head.center().y), vec2(26.0, 26.0));
                 let hit = ui.interact(cross, egui::Id::unique(("kiln_sheet_close", m.id)), egui::Sense::click());
                 if hit.hovered() {

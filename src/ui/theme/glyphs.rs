@@ -1080,7 +1080,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         "help" => {
             p.circle_stroke(c, 7.0, st);
-            p.text(c + vec2(0.0, 0.5), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(11.0), col);
+            p.text(c + vec2(0.0, 0.5), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(crate::theme::text::SMALL), col);
         }
         "search" => {
             p.circle_stroke(pt(-1.5, -1.5), 4.6, st);

@@ -119,7 +119,7 @@ fn blank_for(literal: &Literal) -> String {
 pub(crate) fn field_menu(ui: &mut egui::Ui, text: &str, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     let width = ui.available_width().max(60.0);
     let button = egui::Button::new(egui::RichText::new(text).size(12.0))
-        .right_text(egui::RichText::new("▾").size(11.0).color(theme::BONE3))
+        .right_text(egui::RichText::new("▾").size(crate::theme::text::SMALL).color(theme::BONE3))
         .min_size(egui::vec2(width, theme::ROW_H - 4.0))
         .fill(theme::INK1)
         .corner_radius(2.0)
@@ -178,7 +178,7 @@ pub(crate) fn editor_with(ui: &mut egui::Ui, id: egui::Id, label: &str, text: &s
                             literal.items[i] = joined;
                         }
                     } else {
-                        ui.label(egui::RichText::new(i.to_string()).size(11.0).color(theme::BONE3));
+                        ui.label(egui::RichText::new(i.to_string()).size(crate::theme::text::SMALL).color(theme::BONE3));
                         field(ui, &mut literal.items[i], 0, if choices.is_empty() { 200.0 } else { 176.0 });
                         if !choices.is_empty() {
                             ui.menu_button("▾", |ui| {
