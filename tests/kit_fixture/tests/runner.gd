@@ -289,7 +289,7 @@ func _ready() -> void:
 	U.open_settings()
 	await get_tree().process_frame
 	var slider: HSlider = U.find_child("text_speed", true, false)
-	ok("settings screen has controls", slider != null and U.find_child("skip_unread", true, false) != null)
+	ok("settings screen has controls", slider != null and U.find_child("skip_unseen", true, false) != null)
 	slider.value = 33
 	ok("settings screen writes settings", is_equal_approx(float(S.get_setting("text_speed")), 33.0))
 	var sp2 = U.open_slots("save", 3)

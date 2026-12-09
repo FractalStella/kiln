@@ -716,7 +716,7 @@ func open_settings() -> void:
 				save.set_setting(key, v))
 		row.add_child(sl)
 		box.add_child(row)
-	var checks := [["skip_unread", "Skip unread text", false], ["fullscreen", "Full screen", false]]
+	var checks := [["skip_unseen", "Skip unread text", false], ["fullscreen", "Full screen", false]]
 	if save != null and (save.autosave_every_minutes > 0.0 or save.autosave_on_scene_change or save.autosave_on_quit):
 		checks.append(["autosave", "Autosave", true])
 	for c in checks:
