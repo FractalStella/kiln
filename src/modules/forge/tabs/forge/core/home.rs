@@ -31,7 +31,7 @@ fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime,
     found
 }
 
-fn chip(ui: &mut egui::Ui, text: &str, warn: bool) -> egui::Response {
+fn chip(ui: &mut egui::Ui, text: &str, warn: bool) {
     egui::Frame::NONE
         .stroke(Stroke::new(1.0, if warn { crate::theme::BORDER } else { theme::SURFACE_RAISED }))
         .corner_radius(6.0)
@@ -42,8 +42,7 @@ fn chip(ui: &mut egui::Ui, text: &str, warn: bool) -> egui::Response {
             } else {
                 theme::TEXT_SECONDARY
             }));
-        })
-        .response
+        });
 }
 
 fn heading(ui: &mut egui::Ui, text: &str) {
@@ -138,9 +137,7 @@ impl Engine {
             self.xf.x.home_lint_at = Some(Instant::now());
             self.lint_project();
         }
-        let script_problems: usize = self.project_diags.len();
         let mut open_problem: Option<(PathBuf, u32)> = None;
-        let mut show_problems: bool = false;
         let mut go: Option<Station> = None;
         let mut pick: Option<super::gate::Pick> = None;
         let mut made: Option<PathBuf> = None;
@@ -165,20 +162,6 @@ impl Engine {
                                 ui.spacing_mut().item_spacing.x = 8.0;
                                 if !kind.is_empty() {
                                     chip(ui, kind, false);
-                                }
-                                if script_problems > 0 {
-                                    if chip(
-                                        ui,
-                                        &format!("{script_problems} script problem{}", if script_problems == 1 { "" } else { "s" }),
-                                        true,
-                                    )
-                                    .interact(egui::Sense::click())
-                                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                                    .on_hover_text("Open the Problems tab")
-                                    .clicked()
-                                    {
-                                        show_problems = true;
-                                    }
                                 }
                             });
                         });
@@ -627,11 +610,6 @@ impl Engine {
         if let Some(script) = open_script {
             self.xf.station = Station::Code;
             self.run(Act::OpenFile(script));
-        }
-        if show_problems {
-            self.xf.station = Station::Code;
-            self.bottom = Bottom::Problems;
-            self.show_bottom = true;
         }
         if let Some((file, line)) = open_problem {
             self.xf.station = Station::Code;
