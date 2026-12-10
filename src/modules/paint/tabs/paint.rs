@@ -18,6 +18,7 @@ mod buf;
 mod canvas;
 pub mod lasso;
 mod colour_panel;
+mod float;
 mod import_menu;
 mod layer_panel;
 mod layers;
@@ -29,6 +30,7 @@ mod tools;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
+use float::{Float, Mv};
 use ops::Img;
 use tools::*;
 
@@ -50,13 +52,6 @@ struct Doc {
     view: Option<PixBuf>,
 }
 
-struct Mv {
-    sx: i32,
-    sy: i32,
-    copy: bool,
-    fl: Img,
-    shaped: Option<lasso::Shape>,
-}
 struct Draw {
     soft: Vec<((f32, f32), (f32, f32), soft::Stroke)>,
     from: (f32, f32),
@@ -77,19 +72,14 @@ struct Draw {
 /// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
 fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option<lasso::Shape> {
     buf.revert();
-    let from = Rect::new(m.sx, m.sy, m.fl.w, m.fl.h);
+    // The layer as it was without the piece, so a piece carried again leaves no new hole behind it.
+    float::restore(buf, &m.base, Rect::new(m.sx, m.sy, m.fl.w, m.fl.h));
     match &m.shaped {
         Some(shape) => {
-            if !m.copy {
-                lasso::clear(buf, from, Some(shape));
-            }
             lasso::stamp(buf, &m.fl, nx, ny);
             Some(shape.moved_to(nx, ny))
         }
         None => {
-            if !m.copy {
-                tools::clear_rect(buf, from);
-            }
             blit(buf, &m.fl, nx, ny, false, wrap);
             None
         }
@@ -166,6 +156,8 @@ pub struct Paint {
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
+    /// The lifted selection that stays floating between drags (see float.rs).
+    float: Option<Float>,
     outline: Vec<(f32, f32)>,
     words: String,
     word_size: f32,
@@ -408,6 +400,7 @@ impl Paint {
             drag: None,
             sel: None,
             shape: None,
+            float: None,
             outline: vec![],
             words: String::new(),
             word_size: 24.0,
@@ -629,6 +622,9 @@ impl Paint {
         }
         let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
         let tool = self.tool;
+        if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
+            self.float = None;
+        }
         doc.buf.guard = self.guard_for_tool();
         doc.buf.begin();
         self.push_recent(if button == 2 { self.c2 } else { self.c1 });
@@ -639,19 +635,22 @@ impl Paint {
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match tool {
+                // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso => {
-                    self.sel = None;
-                    self.shape = None;
-                    self.outline = vec![at];
+                    if self.inside_selection(x, y) {
+                        d.mv = Some(self.carry(doc, ctrl));
+                    } else {
+                        self.deselect();
+                        self.outline = vec![at];
+                    }
                 }
                 Tool::Text => match lasso::text(&self.words, self.word_size, a, true) {
                     Some(image) => lasso::stamp(&mut doc.buf, &image, x, y),
                     None => self.status = "Type some words in the options first".into(),
                 },
                 Tool::Select => {
-                    let shaped = self.shape.clone().filter(|shape| Some(shape.area) == sel);
-                    if let Some(s) = sel.filter(|s| s.contains(x, y) && shaped.as_ref().is_none_or(|shape| shape.holds(x, y))) {
-                        d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: lasso::crop(&doc.buf, s, shaped.as_ref()), shaped });
+                    if self.inside_selection(x, y) {
+                        d.mv = Some(self.carry(doc, ctrl));
                     } else {
                         self.sel = None;
                         d.new_sel = true;
@@ -660,11 +659,7 @@ impl Paint {
                 Tool::Fill => {
                     flood(&mut doc.buf, &c, x, y, a);
                 }
-                Tool::Move => {
-                    let shaped = self.shape.clone().filter(|shape| Some(shape.area) == sel);
-                    let s = sel.unwrap_or(doc.buf.full());
-                    d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: lasso::crop(&doc.buf, s, shaped.as_ref()), shaped });
-                }
+                Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
                 Tool::Wand => {
                     let spans = ops::flood_spans(&doc.buf.px, doc.buf.w, doc.buf.h, x, y, eo.tol, None);
                     self.shape = lasso::Shape::from_spans(&spans);
@@ -709,7 +704,7 @@ impl Paint {
             return;
         };
         d.raw = fine;
-        if d.tool == Tool::Lasso {
+        if d.tool == Tool::Lasso && d.mv.is_none() {
             if self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
             }
@@ -753,12 +748,12 @@ impl Paint {
                     };
                     soft::smooth_shape(
                         &mut doc.buf,
-                        eo.round,
                         what,
                         d.from,
                         to,
                         eo.size as f32,
                         eo.fill_shape && d.tool != Tool::Line,
+                        eo.round,
                         [d.a[0], d.a[1], d.a[2]],
                         sel,
                     );
@@ -771,7 +766,7 @@ impl Paint {
                     doc.buf.revert();
                     gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
                 }
-                Tool::Select => {
+                Tool::Select | Tool::Lasso => {
                     if d.new_sel {
                         let (w, h) = (doc.buf.w, doc.buf.h);
                         let (ax, bx) = (d.x0.min(x).max(0), d.x0.max(x).min(w - 1));
@@ -810,8 +805,9 @@ impl Paint {
         let Some(d) = self.drag.take() else { return };
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso {
-                    self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h);
+                if d.tool == Tool::Lasso && d.mv.is_none() {
+                    // A click, or a loop too small to see, is a click away: it clears the selection.
+                    self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
                     self.outline.clear();
                 }
@@ -832,9 +828,36 @@ impl Paint {
                     Self::mark_changed(doc);
                 }
                 doc.buf.guard = None;
+                // A carried selection stays floating: the next drag moves the same piece.
+                self.float = match (d.mv, self.sel) {
+                    (Some(mv), Some(at)) if !self.opts.wrap => {
+                        Some(Float { doc: doc.id, layer: doc.stack.active, version: doc.buf.version, at, mv })
+                    }
+                    _ => None,
+                };
             }
             _ => {}
         }
+    }
+    fn inside_selection(&self, x: i32, y: i32) -> bool {
+        self.sel.is_some_and(|s| s.contains(x, y)) && self.active_shape().is_none_or(|shape| shape.holds(x, y))
+    }
+    /// The piece a Select, Lasso or Move drag carries: the one still floating from the last drag, or the selection
+    /// (the whole layer when nothing is selected) lifted now.
+    fn carry(&self, doc: &Doc, copy: bool) -> Mv {
+        let sel = self.sel;
+        if let (Some(f), Some(at)) = (&self.float, sel) {
+            if f.doc == doc.id && f.layer == doc.stack.active && f.version == doc.buf.version && f.at == at && !self.opts.wrap {
+                return Mv { sx: at.x, sy: at.y, ..f.mv.clone() };
+            }
+        }
+        Mv::lift(&doc.buf, sel.unwrap_or(doc.buf.full()), self.active_shape(), copy)
+    }
+    /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D and the None button.
+    fn deselect(&mut self) {
+        self.sel = None;
+        self.shape = None;
+        self.float = None;
     }
     fn sample_xy(&self, doc: &Doc, x: i32, y: i32) -> Option<(i32, i32)> {
         if self.opts.tile {
@@ -1197,6 +1220,12 @@ impl Paint {
             }
             if t == Tool::Gradient {
                 crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", "");
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut o.gfade,
+                    "Fade out",
+                    "Fade the brush colour out to clear instead of to the second colour, so the drawing under it shows through",
+                );
             }
             if matches!(t, Tool::Smudge | Tool::Blur) {
                 ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
@@ -1211,7 +1240,7 @@ impl Paint {
                 ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(180.0));
                 ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
             }
-            if t == Tool::Select {
+            if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand) {
                 if let Some(d) = doc.as_mut() {
                     if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C").clicked() {
                         self.copy_sel(d);
@@ -1221,12 +1250,6 @@ impl Paint {
                         self.clear_sel(d);
                     }
                     if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V").clicked() {
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut o.gfade,
-                    "Fade out",
-                    "Fade the brush colour out to clear instead of to the second colour, so the drawing under it shows through",
-                );
                         self.paste(d);
                     }
                     if crate::theme::btn_any(ui, crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
@@ -1235,8 +1258,8 @@ impl Paint {
                     if crate::theme::btn(ui, "All").on_hover_text("Select all (Ctrl+A)").clicked() {
                         self.sel = Some(d.buf.full());
                     }
-                    if crate::theme::btn(ui, "None").on_hover_text("Deselect (Esc)").clicked() {
-                        self.sel = None;
+                    if crate::theme::btn(ui, "None").on_hover_text("Deselect (Ctrl+D or Esc)").clicked() {
+                        self.deselect();
                     }
                     ui.separator();
                     ui.add(egui::DragValue::new(&mut self.turn).range(-180.0..=180.0).suffix("°").prefix("Turn "));
@@ -2057,6 +2080,7 @@ impl Paint {
                             }
                             K::Y => self.redo(doc),
                             K::A => self.sel = Some(doc.buf.full()),
+                            K::D => self.deselect(),
                             K::C if !copied => self.copy_sel(doc),
                             K::X if !copied => {
                                 self.copy_sel(doc);
@@ -2097,7 +2121,7 @@ impl Paint {
                         }
                         K::Delete | K::Backspace => self.clear_sel(doc),
                         K::Escape => {
-                            self.sel = None;
+                            self.deselect();
                             self.adj = [0.0; 4];
                         }
                         _ => {}
