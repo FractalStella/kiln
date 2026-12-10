@@ -89,9 +89,14 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
                 ui.label(egui::RichText::new(body).color(TEXT_SECONDARY));
             }
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                let bw: f32 = buttons.iter().map(|b| b.len() as f32 * 7.5 + 56.0).sum();
-                ui.add_space(((ui.available_width() - bw) / 2.0).max(0.0));
+            // The row is centred on its width as measured last frame (QA-0004: a guess from the label lengths left it
+            // off-centre); the first frame, or a width change, measures and redraws before anything is shown.
+            let row_id = ui.make_persistent_id("empty_state_row");
+            let known: Option<f32> = ui.data(|d| d.get_temp(row_id));
+            let row = ui.horizontal(|ui| {
+                let left = ui.min_rect().left();
+                ui.add_space(((ui.available_width() - known.unwrap_or(0.0)) / 2.0).max(0.0));
+                let start = ui.cursor().left() - left;
                 for (i, b) in buttons.iter().enumerate() {
                     let clicked = if i == 0 {
                         primary_button(ui, "", b, "").clicked()
@@ -107,7 +112,13 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
                         out = Some(i);
                     }
                 }
+                ui.min_rect().width() - start
             });
+            let width = row.inner;
+            if known.is_none_or(|k| (k - width).abs() > 0.5) {
+                ui.data_mut(|d| d.insert_temp(row_id, width));
+                ui.ctx().request_discard("empty state buttons measured: centring them");
+            }
         });
     });
     out
