@@ -6,7 +6,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - The brick-shaped module tiles are Kiln's identity: keep them.
 - Modules sit in groups (Art, Planning, 3D, Levels, Game, Sound, Writing, Kiln). A module names its group in suite.rs and takes the group's colour, so related tools look related; the user can reorder modules inside a group and move whole groups, never move a module into another group.
 - Every wall change (add, take off, reorder, pins, group order) is one Ctrl+Z step on Home.
-- The guide and "Add a module" are full pages in place of the wall, not windows over it; Esc returns.
+- The guide and "Add a module" are full pages in place of the wall, not windows over it; Esc returns. On "Add a module" a click adds the module and goes back to Home; Ctrl+Click adds it and stays to add more (QA-0030, QA-0031).
 - Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
 - Search: Enter opens the best module, else the first matching file; with no match the text stays and the page says so.
 - Decoration (heat lines, sparks) is drawn after the page and never slows it (docs/design.md).
