@@ -725,7 +725,7 @@ impl Engine {
 
     pub(super) fn station_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.xf.station == Station::Forge {
-            self.project_home(ui, ctx);
+            self.project_home(ui);
         } else {
             self.hub_ui(ctx, Some(ui));
         }

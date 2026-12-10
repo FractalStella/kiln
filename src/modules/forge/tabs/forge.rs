@@ -1032,7 +1032,7 @@ impl Engine {
         if !(running && ready) {
             if self.xf.station == forge::Station::Forge {
                 self.heat_tick(&ctx);
-                self.project_home(ui, &ctx);
+                self.project_home(ui);
                 ctx.request_repaint_after(Duration::from_millis(100));
                 return;
             }

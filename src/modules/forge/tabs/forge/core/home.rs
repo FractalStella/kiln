@@ -78,9 +78,8 @@ fn row_frame(ui: &mut egui::Ui, height: f32) -> (Rect, egui::Response, egui::Pai
 }
 
 impl Engine {
-    pub(super) fn project_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    pub(super) fn project_home(&mut self, ui: &mut egui::Ui) {
         let Some(project) = self.project() else { return };
-        self.refresh_git(ctx);
         // The name the game gives itself (project.godot), as in the switcher's list; the folder name if it has none.
         let name: String = crate::workspace::godot_name(&project)
             .unwrap_or_else(|| project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
@@ -131,7 +130,6 @@ impl Engine {
         let main: Option<String> = facts.main.clone();
         let size: Option<(i64, i64)> = facts.size;
         let kind: &'static str = super::start::project_kind(&project);
-        let git = self.xf.x.git.get(&project).cloned();
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
         if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready {
             self.xf.x.home_lint_at = Some(Instant::now());
@@ -524,18 +522,6 @@ impl Engine {
                                     }
                                 },
                             );
-                            ui.add_space(10.0);
-                            card(ui, "History", git.as_ref().filter(|g| g.is_git).map_or("none", |g| g.branch.as_str()), |ui| {
-                                ui.label(
-                                    RichText::new(match &git {
-                                        Some(g) if g.is_git => format!("{} · {} ahead · {} changed", g.status(), g.ahead, g.dirty),
-                                        Some(_) => "No history yet. Make a project with git on to keep one.".to_string(),
-                                        None => "Checking...".to_string(),
-                                    })
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                                );
-                            });
                             ui.add_space(10.0);
                             card(ui, "Window", &size.map_or("default".to_string(), |(w, h)| format!("{w} x {h}")), |ui| {
                                 ui.label(

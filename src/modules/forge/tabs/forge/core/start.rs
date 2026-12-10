@@ -97,48 +97,6 @@ impl Engine {
         );
         response.clicked()
     }
-
-    pub(super) fn refresh_git(&mut self, ctx: &egui::Context) {
-        if let Some(rx) = &self.xf.x.git_rx {
-            if let Ok(list) = rx.try_recv() {
-                for project in list {
-                    self.xf.x.git.insert(project.path.clone(), project);
-                }
-                self.xf.x.git_rx = None;
-            } else {
-                ctx.request_repaint_after(Duration::from_millis(300));
-            }
-        }
-        if self.xf.x.git_rx.is_none() && self.xf.x.git_at.elapsed() > Duration::from_secs(30) {
-            self.xf.x.git_at = Instant::now();
-            let paths: Vec<PathBuf> = self.projects.clone();
-            let (tx, rx) = mpsc::channel();
-            self.xf.x.git_rx = Some(rx);
-            let c = ctx.clone();
-            std::thread::spawn(move || {
-                let list: Vec<crate::modules::git::tabs::projects::core::Project> = paths
-                    .into_iter()
-                    .map(|path| {
-                        let mut project = crate::modules::git::tabs::projects::core::Project {
-                            path,
-                            kind: crate::modules::git::tabs::projects::core::Kind::Godot,
-                            detail: String::new(),
-                            branch: String::new(),
-                            dirty: 0,
-                            ahead: 0,
-                            behind: 0,
-                            remote: String::new(),
-                            is_git: false,
-                        };
-                        crate::modules::git::tabs::projects::core::fill_git(&mut project);
-                        project
-                    })
-                    .collect();
-                let _ = tx.send(list);
-                c.request_repaint();
-            });
-        }
-    }
 }
 
 pub(super) fn project_kind(path: &Path) -> &'static str {
