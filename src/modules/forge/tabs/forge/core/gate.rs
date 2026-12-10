@@ -86,6 +86,20 @@ impl Engine {
     pub(super) fn follow_kiln_project(&mut self) {
         let project = workspace::current_folder();
         if self.xf.x.gate.seen.as_ref() == Some(&project) {
+            // A game that lands in the project after it was opened (a clone or a pull finished) opens by itself,
+            // the same as one that was there already. Only while the project had none: a game the user closed stays closed.
+            if self.proj.is_none()
+                && self.projects.is_empty()
+                && let Some(folder) = &project
+            {
+                let games = self.gate_games(folder);
+                if let Some(game) = games.first().cloned() {
+                    self.projects = games;
+                    self.open_game(game);
+                    self.apply_workspace(1);
+                    self.xf.x.gate.picked = false;
+                }
+            }
             return;
         }
         let first = self.xf.x.gate.seen.is_none();
