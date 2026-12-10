@@ -273,6 +273,15 @@ pub enum Outline {
     Rect,
     Ellipse,
 }
+/// Signed distance to a rectangle (centre, half sizes) whose corners are rounded by `radius`; 0 radius is square.
+fn rect_distance(p: (f32, f32), c: (f32, f32), rx: f32, ry: f32, radius: f32) -> f32 {
+    let radius = radius.min(rx).min(ry).max(0.0);
+    let (qx, qy) = ((p.0 - c.0).abs() - (rx - radius), (p.1 - c.1).abs() - (ry - radius));
+    (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - radius
+}
+
+/// A line, rectangle or ellipse as one smooth, anti-aliased shape. `round` is the round tip: rounded corners on a
+/// rectangle and round ends on a line; otherwise corners and ends are square.
 pub fn smooth_shape(
     b: &mut PixBuf,
     what: Outline,
@@ -280,6 +289,7 @@ pub fn smooth_shape(
     to: (f32, f32),
     width: f32,
     filled: bool,
+    round: bool,
     colour: [u8; 3],
     clip: Option<Rect>,
 ) {
@@ -300,11 +310,22 @@ pub fn smooth_shape(
             }
             let p = (x as f32 + 0.5, y as f32 + 0.5);
             let signed = match what {
-                Outline::Line => segment(p, from, to) - half,
+                Outline::Line if round => segment(p, from, to) - half,
+                Outline::Line => {
+                    // Flat ends that stop half a width past each end point.
+                    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                    let length = dx.hypot(dy).max(0.01);
+                    let (ux, uy) = (dx / length, dy / length);
+                    let (qx, qy) = (p.0 - (from.0 + to.0) * 0.5, p.1 - (from.1 + to.1) * 0.5);
+                    let (along, across) = ((qx * ux + qy * uy).abs() - (length * 0.5 + half), (qx * uy - qy * ux).abs() - half);
+                    along.max(across)
+                }
+                Outline::Rect if filled => rect_distance(p, (cx, cy), rx, ry, if round { half } else { 0.0 }),
+                // The stroke sits on the rectangle's edge: its outer and inner borders, with square or rounded corners.
                 Outline::Rect => {
-                    let (qx, qy) = ((p.0 - cx).abs() - rx, (p.1 - cy).abs() - ry);
-                    let inside_out = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0);
-                    if filled { inside_out } else { inside_out.abs() - half }
+                    let outer = rect_distance(p, (cx, cy), rx + half, ry + half, if round { half } else { 0.0 });
+                    let inner = rect_distance(p, (cx, cy), rx - half, ry - half, 0.0);
+                    if rx <= half || ry <= half { outer } else { outer.max(-inner) }
                 }
                 Outline::Ellipse => {
                     let (ux, uy) = ((p.0 - cx) / rx, (p.1 - cy) / ry);

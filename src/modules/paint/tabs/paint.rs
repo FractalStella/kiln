@@ -753,6 +753,7 @@ impl Paint {
                     };
                     soft::smooth_shape(
                         &mut doc.buf,
+                        eo.round,
                         what,
                         d.from,
                         to,
