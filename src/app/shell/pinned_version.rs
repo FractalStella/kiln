@@ -2,6 +2,7 @@ use super::*;
 use anyhow::Context as _;
 
 const RELEASES: &str = "https://github.com/FractalStella/kiln-releases/releases/tag/v";
+const PREVIEW_PAGE: &str = "https://kiln.genofrac.com/index.html#preview";
 
 fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
@@ -63,11 +64,7 @@ pub(super) fn old_kiln_exe(data: &std::path::Path, version: &str) -> PathBuf {
     data.join("versions").join(version).join(if cfg!(windows) { "kiln.exe" } else { "kiln" })
 }
 
-fn fetch_old_kiln(exe: &std::path::Path, version: &str) -> anyhow::Result<()> {
-    if exe.is_file() {
-        return Ok(());
-    }
-    let asset = crate::suite::own_asset();
+fn stable_kiln_url(version: &str, asset: &str) -> anyhow::Result<String> {
     let release: serde_json::Value = ureq::get(format!("https://api.github.com/repos/{}/releases/tags/v{version}", crate::update::REPO))
         .header("User-Agent", "kiln-updater")
         .header("Accept", "application/vnd.github+json")
@@ -75,12 +72,20 @@ fn fetch_old_kiln(exe: &std::path::Path, version: &str) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("Kiln {version} could not be found online ({e}). Are you connected?"))?
         .body_mut()
         .read_json()?;
-    let url = release["assets"]
+    Ok(release["assets"]
         .as_array()
-        .and_then(|a| a.iter().find(|x| x["name"] == asset.as_str()))
+        .and_then(|a| a.iter().find(|x| x["name"] == asset))
         .and_then(|x| x["browser_download_url"].as_str())
         .with_context(|| format!("Kiln {version} has no download for this computer"))?
-        .to_string();
+        .to_string())
+}
+
+fn fetch_old_kiln(exe: &std::path::Path, version: &str) -> anyhow::Result<()> {
+    if exe.is_file() {
+        return Ok(());
+    }
+    let asset = crate::suite::own_asset();
+    let url = if crate::update::is_preview(version) { crate::update::preview_file(version, &asset) } else { stable_kiln_url(version, &asset)? };
     let data = ureq::get(&url)
         .header("User-Agent", "kiln-updater")
         .call()
@@ -245,7 +250,7 @@ impl Shell {
                 });
             }
             if get_old {
-                let _ = crate::open_target::open_target(&format!("{RELEASES}{pinned}"));
+                let _ = crate::open_target::open_target(&if crate::update::is_preview(&pinned) { PREVIEW_PAGE.to_string() } else { format!("{RELEASES}{pinned}") });
             }
             if leave {
                 self.request(Act::Project(None), ctx);

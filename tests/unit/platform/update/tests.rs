@@ -5,3 +5,92 @@ fn versions() {
     assert!(!super::newer("v0.1.0", "0.1.0"));
     assert!(!super::newer("0.0.9", "0.1.0"));
 }
+
+#[test]
+fn preview_versions_sort_before_their_release() {
+    assert!(super::newer("0.32.0-alpha.2", "0.32.0-alpha.1"));
+    assert!(super::newer("0.32.0-alpha.10", "0.32.0-alpha.9"));
+    assert!(super::newer("0.32.0-beta.1", "0.32.0-alpha.9"));
+    assert!(super::newer("0.32.0", "0.32.0-beta.3"));
+    assert!(super::newer("v0.32.0-alpha.1", "0.31.3"));
+    assert!(!super::newer("0.31.9", "0.32.0-alpha.1"));
+    assert!(!super::newer("0.32.0-alpha.1", "0.32.0"));
+}
+
+#[test]
+fn channel_of_a_version() {
+    use super::Channel;
+    assert_eq!(Channel::of("0.32.0-alpha.3"), Channel::Alpha);
+    assert_eq!(Channel::of("v0.32.0-beta.1"), Channel::Beta);
+    assert_eq!(Channel::of("0.32.0"), Channel::Stable);
+    assert!(super::is_preview("1.0.0-alpha.1") && !super::is_preview("1.0.0"));
+}
+
+fn manifest() -> serde_json::Value {
+    serde_json::json!({"builds": [
+        {"version": "0.32.0-beta.1", "channel": "beta", "notes": "b1",
+         "files": {"kiln-linux-x86_64": {"url": "https://x/0.32.0-beta.1/kiln-linux-x86_64", "sha256": "bb"},
+                   "kiln-blender-scripts.zip": {"url": "https://x/0.32.0-beta.1/kiln-blender-scripts.zip"}}},
+        {"version": "0.32.0-alpha.4", "channel": "alpha", "notes": "a4",
+         "files": {"kiln-linux-x86_64": {"url": "https://x/0.32.0-alpha.4/kiln-linux-x86_64", "sha256": "a4"}}},
+        {"version": "0.32.0-alpha.5", "channel": "alpha", "notes": "a5",
+         "files": {"kiln-windows-x86_64.exe": {"url": "https://x/0.32.0-alpha.5/kiln-windows-x86_64.exe"}}}
+    ]})
+}
+
+fn stable(ver: &str) -> super::Candidate {
+    super::Candidate {
+        ver: ver.into(),
+        channel: super::Channel::Stable,
+        url: "gh".into(),
+        scripts: None,
+        notes: String::new(),
+        sha256: None,
+    }
+}
+
+#[test]
+fn reads_the_preview_manifest() {
+    let c = super::preview_candidates(&manifest(), "kiln-linux-x86_64");
+    assert_eq!(c.len(), 2, "a build without this computer's file is skipped");
+    assert_eq!(c[0].ver, "0.32.0-beta.1");
+    assert_eq!(c[0].sha256.as_deref(), Some("bb"));
+    assert!(c[0].scripts.as_deref().is_some_and(|s| s.ends_with("kiln-blender-scripts.zip")));
+    assert_eq!(c[1].channel, super::Channel::Alpha);
+    assert!(super::preview_candidates(&serde_json::json!({}), "kiln-linux-x86_64").is_empty());
+}
+
+#[test]
+fn picks_the_newest_build_the_channel_takes() {
+    use super::Channel;
+    let all = || {
+        let mut v = super::preview_candidates(&manifest(), "kiln-linux-x86_64");
+        v.push(stable("0.31.3"));
+        v
+    };
+    assert_eq!(super::pick(all(), Channel::Alpha, "0.31.3").map(|c| c.ver), Some("0.32.0-beta.1".into()));
+    assert_eq!(super::pick(all(), Channel::Alpha, "0.32.0-alpha.1").map(|c| c.ver), Some("0.32.0-beta.1".into()));
+    assert_eq!(super::pick(all(), Channel::Beta, "0.31.3").map(|c| c.ver), Some("0.32.0-beta.1".into()));
+    assert_eq!(super::pick(all(), Channel::Stable, "0.31.2").map(|c| c.ver), Some("0.31.3".into()));
+    assert_eq!(super::pick(all(), Channel::Stable, "0.32.0-alpha.4"), None, "leaving alpha never downgrades");
+    let mut only_alpha = super::preview_candidates(&manifest(), "kiln-linux-x86_64");
+    only_alpha.retain(|c| c.channel == Channel::Alpha);
+    assert_eq!(super::pick(only_alpha.clone(), Channel::Beta, "0.31.3"), None);
+    assert_eq!(super::pick(only_alpha, Channel::Alpha, "0.31.3").map(|c| c.ver), Some("0.32.0-alpha.4".into()));
+    let mut with_release = all();
+    with_release.push(stable("0.32.0"));
+    assert_eq!(super::pick(with_release, Channel::Alpha, "0.32.0-beta.1").map(|c| c.ver), Some("0.32.0".into()));
+}
+
+#[test]
+fn reads_a_github_release() {
+    let r = serde_json::json!({"tag_name": "v0.31.3", "body": "notes", "assets": [
+        {"name": "kiln-linux-x86_64", "browser_download_url": "https://gh/l", "digest": "sha256:abc"},
+        {"name": "kiln-blender-scripts.zip", "browser_download_url": "https://gh/s"}]});
+    let c = super::stable_candidate(&r, "kiln-linux-x86_64").expect("release");
+    assert_eq!(
+        (c.ver.as_str(), c.url.as_str(), c.sha256.as_deref(), c.scripts.as_deref()),
+        ("0.31.3", "https://gh/l", Some("abc"), Some("https://gh/s"))
+    );
+    assert!(super::stable_candidate(&r, "kiln-windows-x86_64.exe").is_err());
+}

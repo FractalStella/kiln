@@ -82,6 +82,7 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | Program | Version | Licence | What it is | What Kiln uses it for | From | Checked |
 |---|---|---|---|---|---|---|
 | Kiln engine | Godot 4.7 + Kiln patches | MIT | the game engine | Forge (Studio edition) | kiln-releases | SHA256 from GitHub |
+| Kiln itself (updates) | each release | Kiln's | the program | the updater (src/platform/update.rs). Stable: kiln-releases. Alpha/Beta channel (Settings > Updates): also kiln.genofrac.com/downloads/preview/channels.json | kiln-releases, kiln.genofrac.com | SHA256 from GitHub or channels.json |
 | Export templates, Kiln build | Godot 4.7 + Kiln patches | MIT | per-platform game player (three downloads, each only when first exporting to it: Linux, Windows and slim 2D; web; Android) | exporting games | kiln-releases | SHA256 from GitHub |
 | C# pack | built with each engine release (Godot 4.7 .NET, Kiln's patches) | MIT | Godot's .NET build, its templates and NuGet packages | C# in Forge (optional) | kiln-releases | SHA256 from GitHub |
 | Roslyn language server | 5.11.0 | MIT | Microsoft's C# language server | C# editing help (completion, errors, go to definition) | NuGet | SHA256 |

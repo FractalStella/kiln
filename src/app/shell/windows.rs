@@ -365,6 +365,7 @@ impl Shell {
         }
         self.prefs.open_tabs = self.open.iter().filter(|m| !suite::is_instance(m.id)).map(|m| m.id.to_string()).collect();
         self.prefs.popped = self.popped.iter().map(|p| p.m.id.to_string()).collect();
+        self.prefs.update_channel = crate::update::chosen();
         if self.prefs != self.prefs_saved && self.prefs_at.elapsed() > Duration::from_secs(2) {
             match self.prefs.save(&dir) {
                 Ok(_) => self.prefs_saved = self.prefs.clone(),
