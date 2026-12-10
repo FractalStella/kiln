@@ -256,6 +256,7 @@ mod linked;
 mod pinned_version;
 #[path = "shell/projects_ui.rs"]
 mod projects_ui;
+use projects_ui::FileScan;
 #[path = "shell/renumber.rs"]
 mod renumber;
 pub mod tab_groups;
@@ -318,7 +319,7 @@ pub struct Shell {
     unsavable: Vec<String>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>,
     ws: crate::workspace::Workspace,
-    ws_files: Option<(Instant, PathBuf, Vec<(std::time::SystemTime, PathBuf, &'static Module)>)>,
+    ws_files: FileScan,
     projects_ui: projects_ui::ProjectUi,
     drop_choice: Option<PathBuf>,
     links: std::collections::HashMap<&'static str, PathBuf>,
@@ -486,7 +487,7 @@ impl Shell {
             session,
             dlg: None,
             projects_ui: Default::default(),
-            ws_files: None,
+            ws_files: FileScan::default(),
             drop_choice: None,
             links: Default::default(),
             crashed: None,

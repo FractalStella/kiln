@@ -20,15 +20,20 @@ fn every_group_has_a_column_at_any_width() {
     }
 }
 #[test]
-fn the_project_row_lists_only_modules_with_files_in_wall_order() {
+fn the_project_row_lists_only_modules_with_files_latest_first() {
     let wall: Vec<&'static crate::suite::Module> =
         ["pixel", "model", "story", "team"].iter().map(|id| crate::suite::module(id).unwrap()).collect();
     let mut used = std::collections::BTreeMap::new();
-    assert!(super::in_this_project(&wall, &used).is_empty());
+    let mut last = std::collections::BTreeMap::new();
+    assert!(super::in_this_project(&wall, &used, &last).is_empty());
     used.insert("story", 1usize);
     used.insert("pixel", 2);
-    let row: Vec<(&str, usize)> = super::in_this_project(&wall, &used).iter().map(|(m, n)| (m.id, *n)).collect();
-    assert_eq!(row, vec![("pixel", 2), ("story", 1)]);
+    let row = |last: &_| -> Vec<(&str, usize)> { super::in_this_project(&wall, &used, last).iter().map(|(m, n)| (m.id, *n)).collect() };
+    assert_eq!(row(&last), vec![("pixel", 2), ("story", 1)], "no times: wall order");
+    let t = std::time::SystemTime::UNIX_EPOCH;
+    last.insert("pixel", t + std::time::Duration::from_secs(10));
+    last.insert("story", t + std::time::Duration::from_secs(20));
+    assert_eq!(row(&last), vec![("story", 1), ("pixel", 2)], "the latest used comes first");
     assert_eq!((super::file_count(1), super::file_count(3)), ("1 file".to_string(), "3 files".to_string()));
 }
 

@@ -68,8 +68,13 @@ pub(super) fn rank(m: &suite::Module, f: &str) -> Option<u8> {
 pub(super) fn in_this_project(
     wall: &[&'static suite::Module],
     used: &std::collections::BTreeMap<&'static str, usize>,
+    last: &std::collections::BTreeMap<&'static str, SystemTime>,
 ) -> Vec<(&'static suite::Module, usize)> {
-    wall.iter().copied().filter_map(|m| used.get(suite::base_id(m.id)).map(|n| (m, *n))).collect()
+    let mut row: Vec<(&'static suite::Module, usize)> =
+        wall.iter().copied().filter_map(|m| used.get(suite::base_id(m.id)).map(|n| (m, *n))).collect();
+    // Most recently used first; the sort is stable, so ties keep the wall's order.
+    row.sort_by_key(|(m, _)| std::cmp::Reverse(last.get(suite::base_id(m.id)).copied()));
+    row
 }
 pub(super) fn file_count(n: usize) -> String {
     if n == 1 { "1 file".into() } else { format!("{n} files") }

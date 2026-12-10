@@ -11,25 +11,49 @@ pub fn thumb_path(dir: &Path, file: &Path) -> PathBuf {
 pub(super) fn file_name(p: &Path) -> String {
     p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())
 }
+type Decoded = Option<(u32, u32, Vec<u8>)>;
+
+// Thumbnails read and decoded on worker threads; the texture is made on the next frame after.
+#[derive(Default)]
+pub(super) struct Previews {
+    ready: std::collections::HashMap<PathBuf, (SystemTime, Option<egui::TextureHandle>)>,
+    loading: std::collections::HashMap<PathBuf, (SystemTime, std::sync::mpsc::Receiver<Decoded>)>,
+}
+
 impl Home {
     pub(super) fn preview(&mut self, ctx: &egui::Context, file: &Path) -> Option<egui::TextureHandle> {
         let path = thumb_path(self.thumbs.as_ref()?, file);
         let when = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
-        if let Some((t, tex)) = self.previews.get(file) {
-            if *t == when {
-                return tex.clone();
-            }
+        let cache = &mut self.previews;
+        if let Some((t, rx)) = cache.loading.get(file)
+            && let Ok(decoded) = rx.try_recv()
+        {
+            let t = *t;
+            let tex = decoded.map(|(w, h, px)| {
+                crate::ui::texture::upload(
+                    ctx,
+                    format!("thumb_{}", path.display()),
+                    [w as usize, h as usize],
+                    &px,
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+            cache.loading.remove(file);
+            cache.ready.insert(file.to_path_buf(), (t, tex));
         }
-        let tex = std::fs::read(&path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| {
-            crate::ui::texture::upload(
-                ctx,
-                format!("thumb_{}", path.display()),
-                [w as usize, h as usize],
-                &px,
-                egui::TextureOptions::LINEAR,
-            )
-        });
-        self.previews.insert(file.to_path_buf(), (when, tex.clone()));
-        tex
+        let shown = cache.ready.get(file).and_then(|(_, tex)| tex.clone());
+        let current = cache.ready.get(file).is_some_and(|(t, _)| *t == when);
+        if !current && !cache.loading.get(file).is_some_and(|(t, _)| *t == when) {
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(std::fs::read(&path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)));
+            });
+            cache.loading.insert(file.to_path_buf(), (when, rx));
+        }
+        if !cache.loading.is_empty() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        // An older thumbnail stays up while the new one loads.
+        shown
     }
 }

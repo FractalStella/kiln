@@ -64,9 +64,11 @@ pub struct Home {
     arranging: bool,
     picked: Vec<&'static str>,
     pub used: std::collections::BTreeMap<&'static str, usize>,
+    // When each module's newest file in the project was saved: "In this project" lists the latest first.
+    pub last_used: std::collections::BTreeMap<&'static str, SystemTime>,
     sparks: Vec<Spark>,
     seed: u32,
-    previews: std::collections::HashMap<PathBuf, (SystemTime, Option<egui::TextureHandle>)>,
+    previews: Previews,
     pub(crate) find: String,
     pub(crate) adding: bool,
     pub workspace: crate::workspace::Workspace,
@@ -89,6 +91,7 @@ impl Default for Home {
             arranging: false,
             picked: vec![],
             used: Default::default(),
+            last_used: Default::default(),
             sparks: vec![],
             seed: 0x2545_F491,
             previews: Default::default(),
@@ -239,7 +242,7 @@ impl Home {
                 self.project_strip(ui, &mut acts);
                 ui.add_space(12.0);
                 if f.is_empty() && in_project {
-                    let mine = in_this_project(&wall, &used);
+                    let mine = in_this_project(&wall, &used, &self.last_used);
                     if !mine.is_empty() {
                         heading(ui, &q, aw, "IN THIS PROJECT", "");
                         let per = (((aw + gap) / 230.0).floor() as usize).clamp(1, 5);

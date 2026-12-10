@@ -23,12 +23,23 @@ impl Shell {
             self.home.overview.tick(folder.as_deref(), &jam, ctx);
         }
         self.home.used.clear();
+        self.home.last_used.clear();
         if let Some(folder) = self.ws.current.clone() {
-            for (_, _, m) in self.project_files(&folder) {
+            for (t, _, m) in self.project_files(&folder) {
                 *self.home.used.entry(m.id).or_default() += 1;
+                let newest = self.home.last_used.entry(m.id).or_insert(t);
+                *newest = (*newest).max(t);
             }
-            if !self.games_here(&folder).is_empty() {
+            let games = self.games_here(&folder);
+            if !games.is_empty() {
                 *self.home.used.entry("engine").or_default() += 1;
+                // A game has no Kiln file: its folder's time stands for when it last changed.
+                if let Some(t) = games.iter().map(|g| mtime(g)).max() {
+                    self.home.last_used.insert("engine", t);
+                }
+            }
+            if self.ws_files.busy() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }
         }
         self.home.embers = !self.prefs.still;
