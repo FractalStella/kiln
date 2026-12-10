@@ -526,11 +526,12 @@ pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
     resp
 }
 
-/// `btn` for anything that can become button text: plain text gets its icon, styled text stays as styled.
 // A kit button that can be off: greyed out, and its disabled tooltip still shows.
 pub fn btn_if(ui: &mut egui::Ui, enabled: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
     ui.add_enabled_ui(enabled, |ui| btn_any(ui, text)).inner
 }
+
+/// `btn` for anything that can become button text: plain text gets its icon, styled text stays as styled.
 
 pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     match text.into() {

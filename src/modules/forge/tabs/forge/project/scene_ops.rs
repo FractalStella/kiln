@@ -440,7 +440,7 @@ impl Engine {
             }
             Ask::Confirm { msg, kind } => {
                 let yes = match kind {
-                    Ck::Delete(_) => "Delete",
+                    Ck::Delete(_) => "Delete the node and its children",
                     Ck::Close => "Close and lose the changes",
                     Ck::Reload => "Reload the saved scene",
                 };

@@ -685,21 +685,22 @@ impl Engine {
         let back_to: &str = match self.xf.x.under {
             Station::Code => "Back to Code",
             Station::Anvil => "Back to Play",
-            Station::Forge => "Back to Home",
+            Station::Forge => "Back to the project overview",
             _ => "Back to the Stage",
         };
         let mut next: Station = st;
         let mut close = false;
-        ui.add_space(8.0);
+        // The same header as Home's Add a module page.
+        let gap = theme::PAGE_GAP;
+        ui.add_space(gap * 0.5);
         ui.horizontal(|ui| {
-            ui.add_space(8.0);
             if crate::theme::btn(ui, back_to).on_hover_text("Close this page (Esc)").clicked() {
                 close = true;
             }
-            ui.add_space(8.0);
+            ui.add_space(gap);
             ui.label(RichText::new(title).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
             if is_content(st) {
-                ui.add_space(12.0);
+                ui.add_space(gap);
                 theme::segmented(
                     ui,
                     &mut next,
@@ -712,7 +713,7 @@ impl Engine {
                 );
             }
         });
-        ui.add_space(6.0);
+        ui.add_space(gap * 1.5);
         self.station_page(ui, ctx);
         if next != st {
             self.xf.station = next;

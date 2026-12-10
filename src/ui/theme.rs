@@ -18,6 +18,8 @@ pub use widgets::{
     menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent,
     slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
 };
+/// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
+pub const PAGE_GAP: f32 = 16.0;
 mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
