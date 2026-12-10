@@ -12,7 +12,7 @@ Do not run tests until task 4 (test split) is done; compile only.
    - [x] B3 split home.rs into src/app/home/ (wall.rs pure functions with tests), shell side in home_screen.rs, real paths, `folder()` fix
    - [x] B4 Group type in suite.rs; module colours from their group (replaces hearth::glaze)
    - [x] B5 wall: right-click menu and arrange mode on kit buttons, reorder within a group only, undo for wall changes, empty state
-   - [ ] B6 Add a module as a full page
+   - [x] B6 Add a module as a full page
    - [ ] B7 overview side column and welcome card
    - [ ] B8 In this project and thumbnails loaded in the background
    - [ ] B9 search fixes

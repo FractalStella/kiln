@@ -67,7 +67,6 @@ pub struct Home {
     pub(crate) adding: bool,
     pub workspace: crate::workspace::Workspace,
     add_find: String,
-    shots: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
     pub guide: crate::home::guide::Guide,
     pub examples: Vec<&'static str>,
 }
@@ -93,7 +92,6 @@ impl Default for Home {
             adding: false,
             workspace: Default::default(),
             add_find: String::new(),
-            shots: Default::default(),
             guide: Default::default(),
             examples: vec![],
         }
@@ -130,7 +128,11 @@ impl Home {
         let area = Rect::from_min_max(pos2(rect.left() + 24.0, rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
         let aw: f32 = area.width().min(1240.0);
         let area = Rect::from_min_size(area.min + vec2(((area.width() - aw) * 0.5).max(0.0), 0.0), vec2(aw, area.height()));
-        // The guide is a full page in place of the wall, not a window over it.
+        // Adding modules and the guide are full pages in place of the wall, not windows over it.
+        if self.adding {
+            self.add_page(ui, area, &missing, &mut acts);
+            return acts;
+        }
         if self.guide.open {
             let examples = std::mem::take(&mut self.examples);
             match self.guide.page(ui, area, &examples) {
@@ -615,9 +617,6 @@ impl Home {
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 ctx.request_repaint();
             }
-        }
-        if self.adding {
-            self.add_window(&ctx, &missing, &mut acts);
         }
         acts
     }

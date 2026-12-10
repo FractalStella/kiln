@@ -1,164 +1,130 @@
-// Adding modules back onto the wall.
+// "Add a module": a full page in place of the wall (not a window over it). Hidden modules are shown
+// as cards in their groups; a click puts one back on the wall and the page stays open.
 use super::*;
 
-// picture_of(id): each module's preview picture, embedded by build/app.rs.
-include!(concat!(env!("OUT_DIR"), "/module_pictures.rs"));
+const CARD_H: f32 = 64.0;
+const GAP: f32 = 10.0;
 
 impl Home {
-    pub(super) fn add_window(&mut self, ctx: &egui::Context, missing: &[&'static suite::Module], acts: &mut Vec<Act>) {
-        let mut open = true;
-        let screen = ctx.content_rect().size();
-        egui::Window::new("Add a module")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                theme::window_heat(ui);
-                let wide = (screen.x - 60.0).min(1180.0).max(300.0);
+    pub(super) fn add_page(&mut self, ui: &mut egui::Ui, area: Rect, missing: &[&'static suite::Module], acts: &mut Vec<Act>) {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            egui::ScrollArea::vertical().id_salt("home_add").auto_shrink([false, false]).show(ui, |ui| {
+                let wide = area.width();
                 ui.set_width(wide);
+                ui.horizontal(|ui| {
+                    if theme::btn(ui, "Back to Home").on_hover_text("Close this page (Esc)").clicked() {
+                        self.adding = false;
+                    }
+                    ui.add_space(GAP);
+                    ui.label(egui::RichText::new("Add a module").size(theme::text::TITLE).strong().color(theme::TEXT));
+                });
+                ui.add_space(GAP * 1.5);
                 if missing.is_empty() {
-                    ui.label("Every module is already on your wall.");
+                    ui.label(egui::RichText::new("Every module is already on your wall.").color(theme::TEXT_SECONDARY));
                     return;
                 }
                 let find = ui.add(
                     egui::TextEdit::singleline(&mut self.add_find)
                         .id(egui::Id::unique("home_add_find"))
                         .hint_text("Search modules: paint, sound, dialogue...")
-                        .desired_width(f32::INFINITY)
+                        .desired_width(wide.min(560.0))
                         .margin(egui::Margin::symmetric(10, 7)),
                 );
                 theme::autofocus(&find);
                 let f = self.add_find.trim().to_lowercase();
-                ui.add_space(6.0);
-                let cols = ((wide / 370.0).floor() as usize).max(1);
-                let cw = (wide - 14.0 - 10.0 * (cols as f32 - 1.0)) / cols as f32;
-                egui::ScrollArea::vertical()
-                    .max_height((screen.y - 180.0).max(240.0))
-                    .min_scrolled_height((screen.y - 180.0).max(240.0))
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        let mut shown = 0;
-                        if f.is_empty()
-                            && let Some(forge) = missing.iter().find(|m| m.id == "engine")
-                        {
-                            ui.label(
-                                egui::RichText::new("START HERE")
-                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
-                                    .color(theme::ACCENT),
-                            );
-                            ui.add_space(3.0);
-                            self.add_card(ui, forge, wide - 14.0, acts);
-                            ui.add_space(8.0);
-                            shown += 1;
-                        }
-                        for suite::Group { id: g, name: label, .. } in suite::GROUPS {
-                            let here: Vec<&&'static suite::Module> = missing
-                                .iter()
-                                .filter(|m| {
-                                    m.group == *g
-                                        && !(f.is_empty() && m.id == "engine")
-                                        && (f.is_empty()
-                                            || [m.title, m.tagline, m.blurb, label].iter().any(|t| t.to_lowercase().contains(&f)))
-                                })
-                                .collect();
-                            if here.is_empty() {
-                                continue;
+                ui.add_space(GAP);
+                let cols = ((wide / 300.0).floor() as usize).max(1);
+                let cw = (wide - GAP * (cols as f32 - 1.0)) / cols as f32;
+                let mut shown = 0;
+                for g in suite::GROUPS {
+                    let here = addable(missing, g, &f);
+                    if here.is_empty() {
+                        continue;
+                    }
+                    shown += here.len();
+                    ui.add_space(GAP * 0.5);
+                    ui.label(egui::RichText::new(g.name).size(theme::text::HEADING).strong().color(g.colour));
+                    ui.add_space(GAP * 0.5);
+                    for row in here.chunks(cols) {
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = GAP;
+                            for m in row {
+                                add_card(ui, m, cw, acts);
                             }
-                            shown += here.len();
-                            ui.add_space(4.0);
-                            ui.label(
-                                egui::RichText::new(*label)
-                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
-                                    .color(group_colour(g)),
-                            );
-                            ui.add_space(3.0);
-                            for row in here.chunks(cols) {
-                                ui.horizontal_top(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 10.0;
-                                    for m in row {
-                                        self.add_card(ui, m, cw, acts);
-                                    }
-                                });
-                                ui.add_space(8.0);
-                            }
-                        }
-                        if shown == 0 {
-                            ui.add_space(8.0);
-                            ui.label(egui::RichText::new("No module matches that.").color(theme::TEXT_MUTED));
-                        }
-                    });
+                        });
+                        ui.add_space(GAP);
+                    }
+                }
+                if shown == 0 {
+                    ui.label(egui::RichText::new("No module matches that.").color(theme::TEXT_MUTED));
+                }
             });
-        self.adding = open && !missing.is_empty();
+        });
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.adding = false;
+        }
         if !self.adding {
             self.add_find.clear();
         }
     }
+}
 
-    fn add_card(&mut self, ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec<Act>) {
-        let (pw, ph) = (112.0f32.min(w * 0.3), 70.0f32.min(w * 0.19));
-        let font = egui::FontId::proportional(crate::theme::text::BODY);
-        let text_w = (w - pw - 34.0).max(80.0);
-        let blurb = {
-            let mut job = egui::text::LayoutJob::simple(m.blurb.to_string(), font, theme::TEXT_SECONDARY, text_w);
-            job.wrap.max_rows = 3;
-            ui.painter().layout_job(job)
-        };
-        let (r, resp) = ui.allocate_exact_size(vec2(w, 100.0), egui::Sense::click());
-        if ui.is_rect_visible(r) {
-            let picture = self
-                .shots
-                .entry(m.id)
-                .or_insert_with(|| {
-                    picture_of(m.id).and_then(|b| crate::imgfmt::load(b).ok()).map(|i| {
-                        let i = i.to_rgba8();
-                        crate::ui::texture::upload(
-                            &ui.ctx(),
-                            format!("module_{}", m.id),
-                            [i.width() as usize, i.height() as usize],
-                            &i,
-                            egui::TextureOptions::LINEAR,
-                        )
-                    })
-                })
-                .clone();
-            let p = ui.painter();
-            let hot = resp.hovered();
-            brick_face(p, r, hot, false, false);
-            let view = Rect::from_min_size(pos2(r.left() + 10.0, r.center().y - ph * 0.5), vec2(pw, ph));
-            match picture {
-                Some(t) => {
-                    p.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
-                }
-                None => {
-                    p.rect_filled(view, 6.0, theme::BACKGROUND);
-                    hearth::mark(p, m.id, view.center(), 1.4, hearth::glaze(m.id));
-                }
-            }
-            p.rect_filled(Rect::from_min_size(view.left_bottom(), vec2(pw, 3.0)), 1.0, hearth::glaze(m.id));
-            let x = view.right() + 14.0;
-            theme::text_fit(
-                p,
-                pos2(x, r.top() + 19.0),
-                egui::Align2::LEFT_CENTER,
-                m.title,
-                egui::FontId::new(crate::theme::text::HEADING, theme::semibold()),
-                theme::TEXT,
-                text_w - 92.0,
-                false,
-            );
-            p.galley(pos2(x, r.top() + 34.0), blurb, theme::TEXT_SECONDARY);
-            p.text(
-                pos2(r.right() - 12.0, r.top() + 19.0),
-                egui::Align2::RIGHT_CENTER,
-                "+ Add",
-                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                if hot { theme::TEXT } else { theme::ACCENT },
-            );
-        }
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
-        if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            acts.push(Act::Add(m));
-        }
+// The hidden modules of one group that match the search, Forge first in its group (where to start).
+pub(super) fn addable(missing: &[&'static suite::Module], g: &suite::Group, f: &str) -> Vec<&'static suite::Module> {
+    let mut here: Vec<&'static suite::Module> = missing
+        .iter()
+        .copied()
+        .filter(|m| m.group == g.id && (f.is_empty() || [m.title, m.tagline, m.blurb, g.name].iter().any(|t| t.to_lowercase().contains(f))))
+        .collect();
+    here.sort_by_key(|m| m.id != "engine");
+    here
+}
+
+// One card: the module's icon in its group colour, its name, and one line of its description.
+fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec<Act>) {
+    let (r, resp) = ui.allocate_exact_size(vec2(w, CARD_H), egui::Sense::click());
+    if ui.is_rect_visible(r) {
+        let p = ui.painter();
+        let hot = resp.hovered();
+        let col = hearth::glaze(m.id);
+        p.rect_filled(r, 8.0, if hot { theme::SURFACE_RAISED } else { theme::SURFACE });
+        hearth::mark(p, m.id, pos2(r.left() + 30.0, r.center().y), 0.9, col);
+        let x = r.left() + 58.0;
+        let text_w = r.right() - x - 70.0;
+        theme::text_fit(
+            p,
+            pos2(x, r.top() + 22.0),
+            egui::Align2::LEFT_CENTER,
+            m.title,
+            egui::FontId::new(theme::text::BODY, theme::semibold()),
+            theme::TEXT,
+            text_w,
+            false,
+        );
+        theme::text_fit(
+            p,
+            pos2(x, r.top() + 42.0),
+            egui::Align2::LEFT_CENTER,
+            m.blurb,
+            egui::FontId::proportional(theme::text::SMALL),
+            theme::TEXT_SECONDARY,
+            text_w,
+            false,
+        );
+        p.text(
+            pos2(r.right() - 14.0, r.center().y),
+            egui::Align2::RIGHT_CENTER,
+            "+ Add",
+            egui::FontId::new(theme::text::BODY, theme::semibold()),
+            if hot { theme::TEXT } else { theme::ACCENT },
+        );
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
+    if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        acts.push(Act::Add(m));
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/unit/app/home/add.rs"]
+mod tests;
