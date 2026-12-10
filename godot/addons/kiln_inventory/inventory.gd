@@ -400,7 +400,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Adds a row to the open window's list: an item (with icon, rarity colour and description when [param id] is set), a detail and a button. For shops and crafting.
-func addadd_row(label: String, detail: String, button_text: String, button_name: String, enabled: bool, on_press: Callable, id: String = "") -> void:
+func add_row(label: String, detail: String, button_text: String, button_name: String, enabled: bool, on_press: Callable, id: String = "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	if id != "":

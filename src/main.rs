@@ -58,6 +58,7 @@ fn main() -> anyhow::Result<()> {
     let (mut open, mut auto, mut tab) = (None, None, None);
     let mut module = None;
     // Used by tools/build_engine.sh and tools/build_templates.sh: Kiln's logo in place of Godot's default pictures.
+    #[cfg(feature = "m-engine")]
     if args.len() >= 3 && args[1] == "--brand-godot" {
         let done = kiln_rs::modules::forge::branding::brand(std::path::Path::new(&args[2]))?;
         println!("Kiln logo written to {} Godot pictures", done.len());

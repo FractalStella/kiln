@@ -4,6 +4,7 @@
 // (was played at runtime by godot/export/kiln_fx.gd). Editor-only, so it adds nothing to exported games.
 #ifdef TOOLS_ENABLED
 
+#include "core/templates/local_vector.h"
 #include "core/io/resource_loader.h"
 #include "core/math/math_funcs.h"
 #include "core/object/class_db.h"
@@ -45,7 +46,7 @@ class KilnSounds : public EditorScenePostImportPlugin {
 	GDCLASS(KilnSounds, EditorScenePostImportPlugin);
 
 	static Ref<Animation> clip_named(AnimationPlayer *p_player, const String &p_clip) {
-		List<StringName> libraries;
+		LocalVector<StringName> libraries;
 		p_player->get_animation_library_list(&libraries);
 		for (const StringName &library_name : libraries) {
 			Ref<AnimationLibrary> library = p_player->get_animation_library(library_name);
@@ -199,11 +200,11 @@ class KilnRigImport : public EditorScenePostImportPlugin {
 			if (base == nullptr) {
 				continue;
 			}
-			List<StringName> libraries;
+			LocalVector<StringName> libraries;
 			player->get_animation_library_list(&libraries);
 			for (const StringName &library_name : libraries) {
 				Ref<AnimationLibrary> library = player->get_animation_library(library_name);
-				List<StringName> names;
+				LocalVector<StringName> names;
 				library->get_animation_list(&names);
 				Vector<StringName> once;
 				for (const StringName &name : names) {
@@ -212,7 +213,7 @@ class KilnRigImport : public EditorScenePostImportPlugin {
 						once.push_back(name);
 					}
 					for (int t = 0; t < animation->get_track_count(); t++) {
-						String path = animation->track_get_path(t);
+						String path = String(animation->track_get_path(t));
 						const String node_part = path.get_slice(":", 0);
 						// Godot names opacity tracks (KHR_animation_pointer) by the node's name only, which fails for
 						// layers under the skeleton: point them at the real node. (Godot importer bug.)

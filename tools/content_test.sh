@@ -30,7 +30,7 @@ check("frames made", call("frames_make", ["A", "res://sheet.png", 4, 2, "walk", 
 check("frames set fps", call("frames_set", ["A", "walk", "fps", 12])["ok"] and call("frames_info", ["A"])["anims"][0]["fps"] == 12)
 call("frames_set", ["A", "walk", "delete", 0]); check("frames delete", call("frames_info", ["A"])["anims"] == [])
 check("bus add", call("bus_add", ["Music"])["ok"]); b = call("bus_list")["buses"]; check("bus listed", b[-1]["n"] == "Music" and b[-1]["send"] == "Master")
-call("bus_set", [len(b) - 1, "db", -6]); call("bus_set", [len(b) - 1, "fx_add", "AudioEffectReverb"]); b = call("bus_list")["buses"]; check("bus db and effect", b[-1]["db"] == -6 and b[-1]["fx"] == ["AudioEffectReverb"])
+call("bus_set", [len(b) - 1, "db", -6]); call("bus_set", [len(b) - 1, "fx_add", "AudioEffectReverb"]); b = call("bus_list")["buses"]; check("bus db and effect", b[-1]["db"] == -6 and [f["c"] for f in b[-1]["fx"]] == ["AudioEffectReverb"])
 check("master cannot be removed", call("bus_set", [0, "remove", 0])["ok"] is False)
 check("bus saved", call("bus_save")["ok"])
 import time

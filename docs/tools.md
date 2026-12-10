@@ -3,6 +3,7 @@
 One line per tool in tools/.
 
 - `release.sh`: builds Linux, Windows and the Blender scripts (engines and export templates when godot/patches changed; web and Android templates only when the change can reach those games), then commits, tags and publishes to kiln-releases.
+- `release.sh --beta` (version X.Y.Z-beta.N): runs the full tests, builds, commits and tags here (no push) and uploads to kiln.genofrac.com/downloads/beta (files, releases.json, index.html); beta builds of Kiln update from there and Ember announces them.
 - `install.sh` (run by hand): release build, installs `kiln-native` on Linux; `--kiln` for the edition without the engine.
 - `s.sh PATTERN [path] [max-hits]`: search the sources; prints file, line and the text around each match, 40 hits at most.
 - `check.sh`: quick `cargo check` of both editions (Kiln Studio and Kiln, tests included); prints errors only. Uses one compile job per ~2 GB of free memory (KILN_JOBS overrides it).

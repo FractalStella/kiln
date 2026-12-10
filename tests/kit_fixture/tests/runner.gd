@@ -16,10 +16,10 @@ func _ready() -> void:
 	# --- save
 	S.reset_data()
 	var part := {"n": 3}
-	S.register("t_part", func() -> Dictionary: return part.duplicate(), func(state: Dictionary) -> void: part = state.duplicate())
+	S.register("t_part", func() -> Dictionary: return part.duplicate(), func(state: Dictionary) -> void: part.assign(state))
 	S.set_switch("a", true); S.set_var("gold", 7); INV.give("key", 2); U.seen["x"] = true
 	ok("save writes", S.save_game(3, {"chapter": 1}))
-	S.set_var("gold", 99); S.set_switch("a", false); part = {"n": 0}; INV.take("key", 2); U.seen.clear()
+	S.set_var("gold", 99); S.set_switch("a", false); part["n"] = 0; INV.take("key", 2); U.seen.clear()
 	ok("load reads", S.load_game(3))
 	ok("load restores vars and registered packages", S.get_var("gold") == 7 and S.get_switch("a") and part.get("n") == 3 and INV.count("key") == 2 and U.seen.has("x"))
 	S.reset_data()
@@ -248,7 +248,7 @@ func _ready() -> void:
 	ok("npc walks a path and arrives", arrived[0] and npc.global_position.distance_to(Vector2(20, 20)) < 1.0)
 	var A = get_node("/root/KilnAchievements")
 	var kept_goals = A.list
-	A.list = [_goal("rich", "", 5), _goal("door", "", 0), _goal("both", "", 0, ["rich", "door"]), _goal("never", "", 0)]
+	A.list.assign([_goal("rich", "", 5), _goal("door", "", 0), _goal("both", "", 0, ["rich", "door"]), _goal("never", "", 0)])
 	A.reset()
 	# Kept from the old condition test: later checks may lean on this save state.
 	S.reset_data()
@@ -265,7 +265,7 @@ func _ready() -> void:
 	A.set_state(kept_state)
 	ok("achievements state round trip", A.is_done("both") and A.counts["rich"] == 5)
 	A.reset()
-	A.list = kept_goals
+	A.list.assign(kept_goals)
 	InputMap.add_action("t_left")
 	InputMap.add_action("t_right")
 	InputMap.add_action("t_a")
@@ -857,23 +857,23 @@ func _ready() -> void:
 	ok("it settles back to rest", settle_state[0].length() < 0.01)
 	ok("presets can be overridden", KilnJiggle.settings("tail", {"drag": 0.9})["drag"] == 0.9 and KilnJiggle.settings("nope")["wobble"] == KilnJiggle.PRESETS["hair"]["wobble"])
 	var holder := Node2D.new()
-	var part := Node2D.new()
-	part.position = Vector2(10, 20)
-	holder.add_child(part)
+	var wobbly := Node2D.new()
+	wobbly.position = Vector2(10, 20)
+	holder.add_child(wobbly)
 	add_child(holder)
 	var jig := KilnJiggle.new()
 	jig.preset = "ear"
-	part.add_child(jig)
+	wobbly.add_child(jig)
 	await get_tree().process_frame
 	jig.push(Vector3(300, 0, 0), 0.016)
 	jig.push(Vector3(300, 0, 0), 0.016)
-	ok("a push moves the wobbling part", part.position.x > 10.0 and part.position.y == 20.0)
+	ok("a push moves the wobbling part", wobbly.position.x > 10.0 and wobbly.position.y == 20.0)
 	for i in 400:
 		jig.push(Vector3.ZERO, 0.016)
-	ok("and it returns to where it was", jig.is_settled() and absf(part.position.x - 10.0) < 0.05)
+	ok("and it returns to where it was", jig.is_settled() and absf(wobbly.position.x - 10.0) < 0.05)
 	jig.impulse(Vector3(0, 1, 0), 2.0)
 	jig.push(Vector3.ZERO, 0.016)
-	ok("impulse kicks the part", part.position.y != 20.0)
+	ok("impulse kicks the part", wobbly.position.y != 20.0)
 	jig.limit = 3.0
 	jig.push(Vector3(100000, 0, 0), 0.5)
 	ok("the wobble is kept inside its limit", jig.offset.length() <= 3.001)
@@ -995,7 +995,7 @@ func _ready() -> void:
 	ok("easing bends the curve", CT.value_at([{"t": 0, "value": 0.0}, {"t": 1, "value": 10.0}], 0.5, 0.0, "in") == 2.5 and CT.value_at([{"t": 0, "value": 0.0}, {"t": 1, "value": 10.0}], 0.5, 0.0, "step") == 0.0)
 	ok("start applies the first frame and its events", CT.start("intro") and S.get_var("cut_started") == 1 and mark.position == Vector2.ZERO)
 	CT.step(2.0)
-	ok("stepping moves the property track", mark.position.is_equal_approx(Vector2(20, 10)) and CT.subtitle == "Mira: Hello Sam.")
+	ok("stepping moves the property track", mark.position.is_equal_approx(Vector2(20, 10)) and CT.subtitle == "Mira: Hello {name}.")
 	ok("call keys fire once at their time", mark.poked == 7)
 	CT.step(0.5)
 	ok("one-shot keys do not fire twice", mark.poked == 7)
@@ -1163,14 +1163,14 @@ func _goals_saves_and_safe_area() -> void:
 	var A = get_node("/root/KilnAchievements")
 	var S = get_node("/root/KilnSave")
 	var kept = A.list
-	A.list = [_goal("t_a", "story", 0), _goal("t_b", "story", 0), _goal("t_c", "side", 0), _goal("t_d", "", 0)]
+	A.list.assign([_goal("t_a", "story", 0), _goal("t_b", "story", 0), _goal("t_c", "side", 0), _goal("t_d", "", 0)])
 	A.reset()
 	A.grant("t_b")
 	A.grant("t_c")
 	var by_tag: Dictionary = A.percent_by_tag()
 	ok("completion per tag", is_equal_approx(A.percent("story"), 0.5) and is_equal_approx(by_tag["side"], 1.0) and is_equal_approx(by_tag[""], 0.0) and is_equal_approx(A.percent(), 0.5))
 	A.reset()
-	A.list = kept
+	A.list.assign(kept)
 	var mine := Image.create(8, 6, false, Image.FORMAT_RGBA8)
 	mine.fill(Color(1, 0, 0))
 	ok("own slot picture taken", S.set_next_picture(mine) and S.save_game(7, {}))

@@ -6,6 +6,7 @@
 #   tools/release.sh 0.32.0 "What changed, written for users"
 #   tools/release.sh 0.32.0 "What changed" --engine      also rebuild both engines and the export templates
 #   tools/release.sh 0.32.0 "What changed" --no-engine   never rebuild the engines and templates
+#   tools/release.sh 0.32.0-beta.1 "What changed" --beta   a beta build for testers (see "Beta builds" below)
 #   Without a flag, the engines and templates are rebuilt only if godot/patches changed since the last tag; the web
 #   and Android templates only if a change can reach those games (see "Which export templates" below).
 #   The notes become the tag message and the text of the GitHub release.
@@ -28,6 +29,17 @@
 #   Java 17; Emscripten and the Android SDK are fetched into ../toolchains the first time (see tools/build_templates.sh);
 #   for the C# pack the .NET SDK (see tools/build_csharp.sh).
 #
+# Beta builds (--beta, version X.Y.Z-beta.N):
+#   1. Runs the full test suite (tools/test.sh full) and stops if anything fails.
+#   2. Builds Linux, Windows and the Blender scripts, plus both engines when godot/patches changed since the last tag
+#      (export templates and the C# pack are not rebuilt: betas use the ones from the last full release).
+#   3. Asks "Commit, tag and upload?". y: commits "Version X.Y.Z-beta.N" and tags it here (nothing is pushed), uploads
+#      the files to kiln.genofrac.com/downloads/beta/<version>/, and puts the build at the top of
+#      downloads/beta/releases.json (GitHub's releases format, newest first, last 12 kept) and downloads/beta/index.html.
+#   Kiln builds with a -beta version read that list for updates and for the engine (src/platform/update.rs), and Ember
+#   (the Discord bot, FractalStella/ember-bot) announces each new version in its builds channel.
+#   Needs: ssh access to the site (KILN_SITE_SSH, default fractal@163.172.53.10, key KILN_SITE_KEY, default ~/.ssh/duster).
+#
 # After it, by hand: the website (../kiln-site: VERSION and CHANGES in build.py, then ./deploy.sh fractal).
 #
 # Must keep: every release carries kiln-blender-scripts.zip under that exact name (the updater and the Windows setup
@@ -38,12 +50,29 @@ cd "$(dirname "$0")/.."
 : "${LLVM_MINGW:?set LLVM_MINGW to the llvm-mingw folder (the Windows builds need it)}"
 
 RELEASES_REPO=FractalStella/kiln-releases
+SITE_SSH="${KILN_SITE_SSH:-fractal@163.172.53.10}"
+SITE_KEY="${KILN_SITE_KEY:-$HOME/.ssh/duster}"
+SITE_DIR=/data/www/sites/kiln/downloads/beta
+SITE_URL=https://kiln.genofrac.com/downloads/beta
 version="${1:-}"
 notes="${2:-}"
-engine_flag="${3:-}"
+engine_flag=""
+beta=no
+for arg in "${@:3}"; do
+    case "$arg" in
+        --beta) beta=yes ;;
+        --engine|--no-engine) engine_flag="$arg" ;;
+        *) echo "Unknown option: $arg"; exit 2 ;;
+    esac
+done
 
-if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ -z "$notes" ]; then
-    echo 'usage: tools/release.sh X.Y.Z "what changed" [--engine|--no-engine]'
+if [ "$beta" = yes ]; then
+    if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]] || [ -z "$notes" ]; then
+        echo 'usage: tools/release.sh X.Y.Z-beta.N "what changed" --beta [--engine|--no-engine]'
+        exit 2
+    fi
+elif ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || [ -z "$notes" ]; then
+    echo 'usage: tools/release.sh X.Y.Z "what changed" [--engine|--no-engine] [--beta]'
     exit 2
 fi
 if [ -n "$(git status --porcelain)" ]; then
@@ -54,13 +83,23 @@ if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
     echo "The tag v$version already exists."
     exit 1
 fi
-if ! gh auth status >/dev/null 2>&1; then
-    echo "Sign in first: gh auth login"
-    exit 1
-fi
-if gh release view "v$version" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
-    echo "v$version already exists on $RELEASES_REPO."
-    exit 1
+if [ "$beta" = yes ]; then
+    ssh -i "$SITE_KEY" -o BatchMode=yes "$SITE_SSH" true || { echo "Cannot reach the website over ssh ($SITE_SSH)."; exit 1; }
+    if ssh -i "$SITE_KEY" "$SITE_SSH" test -e "$SITE_DIR/$version"; then
+        echo "$version is already on the website."
+        exit 1
+    fi
+    echo "== Tests (a beta is only built when everything passes)"
+    tools/test.sh full || { echo "Tests failed: no beta built. Logs: target/test-logs"; exit 1; }
+else
+    if ! gh auth status >/dev/null 2>&1; then
+        echo "Sign in first: gh auth login"
+        exit 1
+    fi
+    if gh release view "v$version" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+        echo "v$version already exists on $RELEASES_REPO."
+        exit 1
+    fi
 fi
 
 previous=$(git describe --tags --abbrev=0 2>/dev/null || true)
@@ -69,7 +108,6 @@ case "$engine_flag" in
     --no-engine) engine=no ;;
     "")
         if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- godot/patches; then engine=yes; else engine=no; fi ;;
-    *) echo "Unknown option: $engine_flag"; exit 2 ;;
 esac
 
 # Which export templates to rebuild with the engine. Patches that only change Linux/Windows start-up or how Forge
@@ -78,7 +116,9 @@ esac
 # through (the last 12, this one included) rebuilds every platform.
 templates=all
 desktop_only='^godot/patches/(linuxbsd\.patch|windows\.patch|kiln/)'
-if [ "$engine" = yes ] && [ "$engine_flag" != --engine ] && [ -n "$previous" ] \
+if [ "$beta" = yes ]; then
+    templates=none
+elif [ "$engine" = yes ] && [ "$engine_flag" != --engine ] && [ -n "$previous" ] \
     && ! git diff --name-only "$previous" HEAD -- godot/patches | grep -qvE "$desktop_only"; then
     recent=$(gh api "repos/$RELEASES_REPO/releases?per_page=11" --jq '[.[] | select(.draft | not) | .assets[].name] | join(" ")')
     if [[ " $recent " == *" kiln-templates-web.zip "* && " $recent " == *" kiln-templates-android.zip "* ]]; then
@@ -122,11 +162,14 @@ files=(dist/kiln-linux-x86_64 dist/kiln-windows-x86_64.exe dist/kiln-setup-windo
 
 if [ "$engine" = yes ]; then
     echo "== Engine, Linux"
-    tools/build_engine_linux.sh
+    GODOT_SRC="${GODOT_SRC_LINUX:-$PWD/../godot-src}" tools/build_engine_linux.sh
     echo "== Engine, Windows"
     TC="$LLVM_MINGW"
     PATH="$TC/bin:$PATH" SCONS_ARGS="use_mingw=yes use_llvm=yes ${SCONS_ARGS:-}" tools/build_engine_windows.sh
-    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz dist/kiln-templates-desktop.zip)
+    files+=(dist/kiln-engine-linux-x86_64.tar.gz dist/kiln-engine-windows-x86_64.tar.gz)
+fi
+if [ "$engine" = yes ] && [ "$templates" != none ]; then
+    files+=(dist/kiln-templates-desktop.zip)
     if [ "$templates" = all ]; then
         echo "== Export templates, every platform"
         platforms="linux windows web android"
@@ -158,6 +201,64 @@ echo
 echo "Built Kiln $version (engines: $engine$([ "$engine" = yes ] && echo ", templates: $templates")):"
 ls -la "${files[@]}"
 echo "Notes: $notes"
+if [ "$beta" = yes ]; then
+    read -r -p "Commit, tag (here only) and upload beta $version to the website now? [y/N] " answer || answer=""
+    if [ "$answer" != "y" ]; then
+        undo
+        exit 1
+    fi
+    git commit -q -am "Version $version"
+    git tag -a "v$version" -m "$notes"
+    ssh -i "$SITE_KEY" "$SITE_SSH" mkdir -p "$SITE_DIR/$version"
+    rsync -az --partial -e "ssh -i $SITE_KEY" "${files[@]}" "$SITE_SSH:$SITE_DIR/$version/"
+    list=$(mktemp -d)
+    curl -fsS "$SITE_URL/releases.json" -o "$list/old.json" 2>/dev/null || echo "[]" > "$list/old.json"
+    python3 - "$version" "$notes" "$SITE_URL" "$list" "${files[@]}" <<'PYLIST'
+import hashlib, html, json, os, sys
+version, notes, url, out, files = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:]
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return "sha256:" + h.hexdigest()
+assets = [{"name": os.path.basename(f), "browser_download_url": f"{url}/{version}/{os.path.basename(f)}",
+           "size": os.path.getsize(f), "digest": digest(f)} for f in files]
+entry = {"tag_name": "v" + version, "name": "Kiln " + version, "body": notes, "draft": False, "prerelease": True,
+         "html_url": url + "/", "assets": assets}
+old = [r for r in json.load(open(f"{out}/old.json")) if r.get("tag_name") != entry["tag_name"]]
+releases = [entry] + old[:11]
+json.dump(releases, open(f"{out}/releases.json", "w"), indent=1)
+link = lambda name: next((a["browser_download_url"] for a in assets if a["name"] == name), "#")
+rows = "".join(f'<li><a href="{html.escape(r["html_url"])}">{html.escape(r["name"])}</a></li>' for r in releases[1:])
+page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiln beta</title><link rel="stylesheet" href="/site.css">
+<main style="max-width:44rem;margin:3rem auto;padding:0 1rem"><h1>Kiln {html.escape(version)} (beta)</h1>
+<p>Beta builds are for testing. Kiln betas update themselves from inside the program.</p>
+<p><a class="btn btn-big btn-dark" href="{link('kiln-setup-windows-x86_64.exe')}">Windows installer</a>
+<a class="btn btn-big btn-dark" href="{link('kiln-linux-x86_64')}">Linux</a></p>
+<h2>What changed</h2><p style="white-space:pre-wrap">{html.escape(notes)}</p>
+<h2>Earlier betas</h2><ul>{rows or '<li>none yet</li>'}</ul>
+<p><a href="/">Back to Kiln</a> (stable release)</p></main>
+"""
+open(f"{out}/index.html", "w").write(page)
+keep = {r["tag_name"].lstrip("v") for r in releases}
+open(f"{out}/keep.txt", "w").write("\n".join(sorted(keep)) + "\n")
+PYLIST
+    rsync -az -e "ssh -i $SITE_KEY" "$list/releases.json" "$list/index.html" "$list/keep.txt" "$SITE_SSH:$SITE_DIR/"
+    # Betas that dropped off the list are removed from the website.
+    ssh -i "$SITE_KEY" "$SITE_SSH" "cd $SITE_DIR && for d in */; do grep -qxF -- \"\${d%/}\" keep.txt || rm -rf -- \"\$d\"; done; rm -f keep.txt"
+    for f in "${files[@]}"; do
+        n=$(basename "$f")
+        [ "$(curl -fsSL "$SITE_URL/$version/$n" | sha256sum | cut -d' ' -f1)" = "$(sha256sum "$f" | cut -d' ' -f1)" ] \
+            || { echo "Upload damaged: $n"; exit 1; }
+    done
+    rm -rf "$list"
+    echo "Published beta: $SITE_URL/ (Ember announces it within 5 minutes)."
+    echo "Not pushed: git push origin HEAD v$version when you want the commit and tag on GitHub."
+    exit 0
+fi
+
 read -r -p "Commit, tag, push and publish v$version now? [y/N] " answer || answer=""
 if [ "$answer" != "y" ]; then
     undo
