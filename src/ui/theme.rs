@@ -9,6 +9,8 @@ use glyphs::*;
 pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, kind_icon, lock_toggle, radio_eye, switch_icon, tab_bar};
 mod colours;
 pub use colours::*;
+mod rows;
+pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
@@ -379,6 +381,10 @@ pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl F
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/glyph_tests.rs"]
 mod glyph_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/row_tests.rs"]
+mod row_tests;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/overlap_tests.rs"]
