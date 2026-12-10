@@ -60,6 +60,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
+- Paint colour wheel, layer panel and new tools (QA-0006, 2026-12-10): seen only in windowless screenshots (colour_wheel, paint); never used with a mouse in a real window: dragging on the wheel (ring and square/triangle), the shape switch, the swatches and hex, layer previews updating while painting, the eye/clip/lock toggles and icon buttons, and the Move layer, Magic wand, Smudge and Blur tools (their feel, speed on big textures, undo). The new unit tests (tests/unit/ui/colour_wheel.rs, paint smudge/tests.rs, the wand test in paint lasso/tests.rs) were not run.
 - Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
 - SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.

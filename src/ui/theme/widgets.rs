@@ -816,6 +816,26 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
+/// An icon that switches a setting on or off: lit in the accent colour while on. Flips `on` when clicked.
+pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egui::Response {
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, tip));
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        if *on {
+            p.rect_filled(rect, 5.0, a(ACCENT, 40));
+        } else if resp.hovered() {
+            p.rect_filled(rect, 5.0, SURFACE_RAISED);
+        }
+        glyph(p, id, rect.center(), if *on { ACCENT } else { TEXT_MUTED });
+    }
+    resp.on_hover_text(tip)
+}
+
 pub fn icon_btn_if(ui: &mut egui::Ui, enabled: bool, id: &str, tip: &str) -> egui::Response {
     ui.add_enabled_ui(enabled, |ui| icon_btn(ui, id, tip)).inner
 }

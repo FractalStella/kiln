@@ -21,6 +21,7 @@ over the canvas; primary Export (PNG).
 
 ## Status
 - 2026-11-17 (2): right panel removed (owner: "move away from right panel UX"). Texture list became the top-left picker + New; colour became a popover; palette moved under the canvas; Adjust / Animate became floating cards; empty state has its own New texture / Import buttons.
+- 2026-12-10 (QA-0006): a Colour panel docked above Layers (paint/colour_panel.rs) with the shared colour wheel (ui::colour_wheel: hue ring around a square or a triangle, the shape kept in Paint's state), the two colours as swatches that pick which one the wheel edits, swap and hex; the popover on the tool column stays. Layers: previews (kept per layer uid and pixel version), an eye to show or hide, clip and lock as icon toggles, the buttons as icons under the list. New tools: Move layer (V; the selection when there is one), Magic wand (W; Fill's tolerance, holes and several parts allowed), Smudge (K) and Blur (N) with their own size and strength (paint/smudge.rs). "Primary" and "Secondary" are now called the brush colour and the second colour.
 - Hand-test: picker popover (open, double-click rename, right-click menu, New/Import cards), colour popover (secondary, hex), palette bar Shift+click remove, Adjust live preview + Apply in the card, Animate preview in the card, 1280x720 top bar fit.
 
 - 2026-11-28: Smooth brush (paint/soft.rs) and layers (paint/layers.rs).
