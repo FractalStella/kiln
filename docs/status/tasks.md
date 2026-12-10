@@ -18,7 +18,7 @@ Do not run tests until task 4 (test split) is done; compile only.
    - [x] B9 search fixes
    - [x] B10 sentence-case headings in the kit (theme::section), every screen
    - [x] B11 decoration drawn last and skipped on late frames, every screen (late frames: every screen through backdrop::shape; drawn last: Home only, other screens still add their cached heat-line mesh before their content)
-   - [ ] B12 tests, Home.md rewrite, screenshots, PR to release, code-reviewer and design-reviewer
+   - [~] B12 tests (done), Home.md rewrite (done), screenshots, PR to release, code-reviewer and design-reviewer
 2. Web export pages: `kiln-loader.js` + fullscreen/framed/embed/landing, readable code; plan in docs/architecture.md (Web export pages). Open points in questions.md.
 3. Forge feedback 2026-12-05: done on branch tasks-forge-feedback (log 2026-12-05), compiled and unit-tested. Left: drag a node out of the scene view onto an `@export` field (see questions.md).
 4. Tests: split unit tests so only the relevant ones run for a change, instead of the whole suite. Make tests/unit/ mirror src/ (e.g. tests/unit/gfx/gfx3d for src/gfx/gfx3d) so a change maps to its tests. Then running a module's tests must be one command (add it to docs/tools.md); CI already runs everything on pull requests to release or master. The engine tests in tools/ (kit_test.sh, xform_test.sh, stage_view_test.sh, content_test.sh, through engine_harness.py; they need KILN_GODOT) join the split so CI runs them. Also turn the tests/input scripts that are still useful into real tests (nothing runs them today, and their coordinates come from one 2540x1385 screen); delete the rest.

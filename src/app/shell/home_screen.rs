@@ -139,7 +139,9 @@ impl Shell {
 
     // Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) on Home undo and redo wall changes.
     fn home_undo_keys(&mut self, ctx: &egui::Context) {
-        if ctx.text_edit_focused() {
+        // Home's search box keeps the focus, so an empty search still lets Ctrl+Z undo the wall;
+        // while there is text, Ctrl+Z belongs to the text.
+        if ctx.text_edit_focused() && !self.home.find.is_empty() {
             return;
         }
         let redo = take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)
