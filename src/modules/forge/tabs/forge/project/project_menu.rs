@@ -38,8 +38,5 @@ impl Engine {
             acts.push(Act::ProjectPage(projset::Sub::Input));
             ui.close();
         }
-        ui.separator();
-        crate::theme::btn_if(ui, false, "Version control: use Git Tracker")
-            .on_disabled_hover_text("This is a pointer: open Git Tracker, or the Changes tab in Forge");
     }
 }
