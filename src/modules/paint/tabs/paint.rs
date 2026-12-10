@@ -1244,7 +1244,7 @@ impl Paint {
                 ui,
                 &mut self.opts.wrap,
                 "Wrap",
-                "Strokes that leave one edge come back on the other, for tiling textures",
+                "Strokes that leave one edge come back on the other, for tiling patterns",
             );
             crate::forge_ui::toggle(
                 ui,
@@ -1255,14 +1255,14 @@ impl Paint {
         });
     }
     fn new_dialog(&mut self, cx: &TabCtx) {
-        let name = format!("texture_{}", cx.shared.textures.len() + 1);
+        let name = format!("canvas_{}", cx.shared.textures.len() + 1);
         self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
     }
     fn doc_picker(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let (name, size) =
             match doc.as_ref().and_then(|d| cx.shared.texture(d.id).map(|t| (t.name.clone(), format!("{} × {}", d.buf.w, d.buf.h)))) {
                 Some(x) => x,
-                None => ("No texture".to_string(), String::new()),
+                None => ("No canvas".to_string(), String::new()),
             };
         let ng = ui.painter().layout_no_wrap(
             name.clone(),
@@ -1296,14 +1296,14 @@ impl Paint {
             crate::theme::TEXT_SECONDARY,
             EStroke::NONE,
         ));
-        let resp = resp.on_hover_text("Your textures: switch, make a new one, import a picture");
+        let resp = resp.on_hover_text("Your canvases: switch, make a new one, import a picture");
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
     }
     fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         ui.set_width(372.0);
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("Textures")
+                egui::RichText::new("Canvases")
                     .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
                     .color(crate::theme::TEXT),
             );
@@ -1317,8 +1317,8 @@ impl Paint {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 let cs = vec2(86.0, 104.0);
                 for (k, (g, l, tip)) in [
-                    ("plus", "New", "A blank texture"),
-                    ("import", "Import", "A picture as a new texture or into this one. Dropping an image on the window works too"),
+                    ("plus", "New", "A blank canvas"),
+                    ("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too"),
                 ]
                 .into_iter()
                 .enumerate()
@@ -1442,7 +1442,7 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = 8.0;
             let name = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map_or(String::new(), |t| t.name.clone());
             self.doc_picker(ui, cx, doc);
-            if crate::theme::quiet_button(ui, "+ New", "A new blank texture").clicked() {
+            if crate::theme::quiet_button(ui, "+ New", "A new blank canvas").clicked() {
                 self.new_dialog(cx);
             }
             if let Some(d) = doc.as_mut() {
@@ -1456,7 +1456,7 @@ impl Paint {
                 }
                 ui.separator();
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
-                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the texture repeated, to check seams (T)") {
+                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
                     self.fit_pending = true;
                 }
                 if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
@@ -1466,8 +1466,8 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let has = doc.is_some();
-                if crate::theme::enabled_group(ui, has, "There is no texture to export yet", |ui| {
-                    crate::theme::primary_button(ui, "export", "Export", "Save this texture as a PNG file")
+                if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
+                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a PNG file")
                 })
                 .inner
                 .clicked()
@@ -1481,20 +1481,20 @@ impl Paint {
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "New texture…").clicked() {
+                    if crate::theme::btn(ui, "New canvas…").clicked() {
                         act = Some("new");
                         ui.close();
                     }
                     if ui
                         .button("Import image…")
-                        .on_hover_text("As a new texture or into this one. Dropping an image on the window works too")
+                        .on_hover_text("An image as a new canvas or into this one. Dropping an image on the window works too")
                         .clicked()
                     {
                         act = Some("import");
                         ui.close();
                     }
                     ui.separator();
-                    crate::theme::enabled_group(ui, has, "There is no texture yet", |ui| {
+                    crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                         if crate::theme::btn(ui, "Rename…").clicked() {
                             act = Some("rename");
                             ui.close();
@@ -1507,14 +1507,14 @@ impl Paint {
                             act = Some("dup");
                             ui.close();
                         }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked()
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete canvas…").color(crate::theme::DANGER)).clicked()
                         {
                             act = Some("delete");
                             ui.close();
                         }
                         ui.separator();
                         if crate::theme::btn(ui, "Open in Generate…")
-                            .on_hover_text("Open Generate with this texture as the starting point")
+                            .on_hover_text("Open Generate with this canvas as the starting point")
                             .clicked()
                         {
                             act = Some("generate");
@@ -1523,7 +1523,7 @@ impl Paint {
                     });
                     if ui
                         .add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes"))
-                        .on_hover_text("Open the node graph of this texture's animation (pick an effect under Animate first)")
+                        .on_hover_text("Open the node graph of this canvas's animation (pick an effect under Animate first)")
                         .on_disabled_hover_text("Pick an effect under Animate (top bar) first")
                         .clicked()
                     {
@@ -1531,14 +1531,14 @@ impl Paint {
                         ui.close();
                     }
                 });
-                crate::theme::enabled_group(ui, has, "There is no texture yet", |ui| {
+                crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                     ui.separator();
                     if crate::theme::icon_text_button(
                         ui,
                         "animate",
                         "Animate",
                         self.dock == 2,
-                        "Quick texture animations: scroll, water, pulse, flipbook…",
+                        "Quick canvas animations: scroll, water, pulse, flipbook…",
                     )
                     .clicked()
                     {
@@ -1675,8 +1675,8 @@ impl Paint {
                 ui.horizontal(|ui| {
                     ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours "));
                     if ui
-                        .add_enabled(doc.is_some(), egui::Button::new("Extract from texture"))
-                        .on_disabled_hover_text("Open a texture first")
+                        .add_enabled(doc.is_some(), egui::Button::new("Extract from canvas"))
+                        .on_disabled_hover_text("Open a canvas first")
                         .clicked()
                     {
                         if let Some(d) = doc {
@@ -1863,7 +1863,7 @@ impl Paint {
 
     fn anim_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: Option<&Doc>) {
         let Some(d) = doc else {
-            ui.weak("No texture selected.");
+            ui.weak("No canvas selected.");
             return;
         };
         let mut qa = self.anims.get(&d.id).cloned().unwrap_or_default();
@@ -2105,7 +2105,7 @@ impl Paint {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
         let Some(d) = doc.as_mut() else {
-            return crate::theme::empty_state(ui, rect, "Start a texture", "", &["New texture…", "Import image…"]);
+            return crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import"]);
         };
         if self.fit_pending {
             self.fit(d);
@@ -2384,7 +2384,7 @@ impl Paint {
                 }
             },
             Dialog::Resize { mut w, mut h, mut mode } => {
-                win("Resize texture").show(ctx, |ui| {
+                win("Resize canvas").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h);
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)");
@@ -2421,7 +2421,7 @@ impl Paint {
                 }
             }
             Dialog::Rename { id, mut name } => {
-                win("Rename texture").show(ctx, |ui| {
+                win("Rename canvas").show(ctx, |ui| {
                     let r = ui.text_edit_singleline(&mut name);
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     if !enter {
@@ -2451,7 +2451,7 @@ impl Paint {
             }
             Dialog::Delete { id } => {
                 let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                win("Delete texture").show(ctx, |ui| {
+                win("Delete canvas").show(ctx, |ui| {
                     ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
                     ui.horizontal(|ui| {
                         if crate::theme::btn(ui, "Cancel").clicked() {
@@ -2474,16 +2474,16 @@ impl Paint {
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h } => {
-                win("Import image").show(ctx, |ui| {
+                win("Import").show(ctx, |ui| {
                     ui.label(format!("Source {}x{} - scaled with nearest-neighbour.", img.w, img.h));
                     ui.horizontal(|ui| {
                         ui.label("Name");
                         ui.text_edit_singleline(&mut name);
                     });
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut into, false, "As new texture");
-                        crate::theme::enabled_group(ui, doc.is_some(), "No texture is open", |ui| {
-                            ui.selectable_value(&mut into, true, "Into current texture")
+                        ui.selectable_value(&mut into, false, "As new canvas");
+                        crate::theme::enabled_group(ui, doc.is_some(), "No canvas is open", |ui| {
+                            ui.selectable_value(&mut into, true, "Into current canvas")
                         });
                     });
                     size_ui(ui, &mut w, &mut h);
@@ -2709,7 +2709,7 @@ impl Tab for Paint {
         "paint"
     }
     fn help(&self) -> &'static str {
-        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)"
+        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {

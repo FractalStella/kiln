@@ -1514,7 +1514,7 @@ fn screenshot_every_module() {
         }
         r.app.home.guide.open = false;
     }
-    // Paint's New texture window on its own.
+    // Paint's New canvas window on its own.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
         use crate::modules::paint::tabs::paint::new_texture;
         let mut form = new_texture::Form::new("texture_1".into(), Default::default());

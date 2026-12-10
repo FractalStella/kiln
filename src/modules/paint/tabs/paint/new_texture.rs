@@ -1,4 +1,4 @@
-//! Paint's New texture window (QA-0005): the size in pixels or print units, ready-made sizes (game, print, screen),
+//! Paint's New canvas window (QA-0005): the size in pixels or print units, ready-made sizes (game, print, screen),
 //! sizes the user saved, print resolution, colour space and what the texture starts filled with.
 
 use crate::modules::PictureTags;
@@ -244,7 +244,7 @@ impl Form {
     pub fn window(&mut self, ctx: &egui::Context, brush: [u8; 3], second: [u8; 3], gpu_max: u32) -> Outcome {
         self.max_side = MAX_SIDE.min(gpu_max.min(i32::MAX as u32) as i32);
         let mut out = Outcome::Open;
-        egui::Window::new("New texture").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+        egui::Window::new("New canvas").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
             ctx,
             |ui| {
                 ui.horizontal_top(|ui| {
@@ -300,7 +300,7 @@ impl Form {
         let mut out = Outcome::Open;
         egui::Grid::new("paint_new_texture").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
             ui.label("Name");
-            ui.add(egui::TextEdit::singleline(&mut self.name).hint_text("texture_1").desired_width(RIGHT_W - 110.0));
+            ui.add(egui::TextEdit::singleline(&mut self.name).hint_text("canvas_1").desired_width(RIGHT_W - 110.0));
             ui.end_row();
 
             ui.label("Unit");
@@ -330,7 +330,7 @@ impl Form {
             ui.label("Resolution");
             ui.horizontal(|ui| {
                 ui.add(theme::drag_value(&mut self.size.dpi).range(1..=4800).suffix(" px/in"))
-                    .on_hover_text("Pixels per inch: how big the texture prints. Sizes in mm, cm or in follow it");
+                    .on_hover_text("Pixels per inch: how big the canvas prints. Sizes in mm, cm or in follow it");
                 for dpi in DPI_CHOICES {
                     if ui.selectable_label(self.size.dpi == dpi, dpi.to_string()).on_hover_text(format!("{dpi} pixels per inch")).clicked()
                     {
@@ -398,7 +398,7 @@ impl Form {
             }
             let ok = self.size.fits_within(max);
             if theme::enabled_group(ui, ok, "The size is out of range", |ui| {
-                theme::primary_button(ui, "plus", "Create texture", "Make the texture and open it")
+                theme::primary_button(ui, "plus", "Create canvas", "Make the canvas and open it")
             })
             .inner
             .clicked()
