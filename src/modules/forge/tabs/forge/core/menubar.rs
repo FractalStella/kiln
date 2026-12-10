@@ -92,19 +92,8 @@ impl Engine {
                 cmds.layout = Some(chosen);
             }
         });
+        // Project settings and Export live on the bar's Settings and Ship buttons (user, 2026-12-10).
         ui.menu_button("Project", |ui| {
-            if ui
-                .button("Project settings...")
-                .on_hover_text("Name, icon, splash screen, window, physics, rendering, input, autoloads and more")
-                .clicked()
-            {
-                cmds.workspace = Some(docking::WORKSPACE_PROJECT);
-                ui.close();
-            }
-            if theme::menu_item(ui, "Export...").on_hover_text("Build the game for each platform").clicked() {
-                cmds.workspace = Some(docking::WORKSPACE_SHIP);
-                ui.close();
-            }
             self.menu_project_more(ui, acts);
         });
         ui.menu_button("Debug", |ui| {
