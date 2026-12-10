@@ -14,8 +14,8 @@ fn every_group_has_a_column_at_any_width() {
     for n in 1..=5 {
         let cols = super::columns(count, n, &[]);
         assert!(cols.len() <= n);
-        for (g, _) in crate::suite::GROUPS {
-            assert_eq!(cols.iter().flatten().filter(|x| *x == g).count(), 1, "{g} at {n} columns");
+        for g in crate::suite::GROUPS {
+            assert_eq!(cols.iter().flatten().filter(|x| **x == g.id).count(), 1, "{} at {n} columns", g.id);
         }
     }
 }
@@ -30,4 +30,19 @@ fn the_project_row_lists_only_modules_with_files_in_wall_order() {
     let row: Vec<(&str, usize)> = super::in_this_project(&wall, &used).iter().map(|(m, n)| (m.id, *n)).collect();
     assert_eq!(row, vec![("pixel", 2), ("story", 1)]);
     assert_eq!((super::file_count(1), super::file_count(3)), ("1 file".to_string(), "3 files".to_string()));
+}
+
+#[test]
+fn wall_history_undoes_and_redoes_one_change_at_a_time() {
+    let mut h = super::History::default();
+    h.changed(1, &1);
+    assert!(!h.can_undo(), "no change, no undo step");
+    h.changed(1, &2);
+    h.changed(2, &3);
+    assert_eq!(h.undo(3), Some(2));
+    assert_eq!(h.undo(2), Some(1));
+    assert_eq!(h.undo(1), None);
+    assert_eq!(h.redo(1), Some(2));
+    h.changed(2, &5);
+    assert_eq!(h.redo(5), None, "a new change drops the redo steps");
 }

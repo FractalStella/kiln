@@ -22,7 +22,8 @@ pub(super) fn module_menu(
                 ui.close();
             }
         } else if ui
-            .add_enabled(pins.len() < PIN_MAX, egui::Button::new("Pin to the top"))
+            .add_enabled_ui(pins.len() < PIN_MAX, |ui| crate::theme::btn(ui, "Pin to the top"))
+            .inner
             .on_disabled_hover_text("All six pins are taken. Drag this onto one to swap it in")
             .clicked()
         {

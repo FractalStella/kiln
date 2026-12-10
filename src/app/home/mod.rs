@@ -18,11 +18,10 @@ use std::{
 pub use thumbs::thumb_path;
 use thumbs::*;
 use wall::*;
-pub use wall::{PIN_MAX, ordered_groups, shelf_for};
+pub use wall::{History, PIN_MAX, WallState, ordered_groups};
 
 pub enum Act {
     MoveGroup(&'static str, i32),
-    Reshelve(&'static str, &'static str),
     SignIn,
     Pull,
     Fetch,
@@ -50,10 +49,11 @@ struct Spark {
 }
 pub struct Home {
     pub group_order: Vec<String>,
-    pub shelf_of: std::collections::BTreeMap<String, String>,
     pub overview: crate::overview::Overview,
     pub hidden_widgets: Vec<String>,
     pub embers: bool,
+    // Set by the shell: whether Ctrl+Z has a wall change to put back (shown on the empty wall).
+    pub can_undo: bool,
     pub thumbs: Option<PathBuf>,
     pub pins: Option<Vec<String>>,
     drag: Option<&'static str>,
@@ -76,10 +76,10 @@ impl Default for Home {
     fn default() -> Self {
         Home {
             group_order: vec![],
-            shelf_of: Default::default(),
             overview: Default::default(),
             hidden_widgets: vec![],
             embers: true,
+            can_undo: false,
             thumbs: None,
             pins: None,
             drag: None,
@@ -162,13 +162,12 @@ impl Home {
         }
         let pointer = ctx.input(|i| i.pointer.interact_pos());
         let mut drops: Vec<(Rect, usize)> = vec![];
-        let accent = |g: &str| wall.iter().find(|m| m.group == g).map_or(theme::ACCENT, |m| hearth::glaze(m.id));
         let best: Option<&'static suite::Module> = if f.is_empty() {
             None
         } else {
             suite::GROUPS
                 .iter()
-                .flat_map(|(g, _)| wall.iter().copied().filter(move |m| m.group == *g))
+                .flat_map(|g| wall.iter().copied().filter(move |m| m.group == g.id))
                 .filter_map(|m| rank(m, &f).map(|r| (r, m)))
                 .min_by_key(|x| x.0)
                 .map(|x| x.1)
@@ -403,15 +402,12 @@ impl Home {
                     ui.horizontal_wrapped(|ui| {
                         if self.arranging {
                             ui.label(
-                                egui::RichText::new("Click to pick. Drag to reorder, or onto another group to move it there")
+                                egui::RichText::new("Click to pick. Drag to reorder.")
                                     .color(theme::TEXT_SECONDARY),
                             );
                             let n = self.picked.len();
-                            if ui
-                                .add_enabled(n > 0, egui::Button::new(format!("Take {n} off the wall")))
-                                .on_disabled_hover_text("Pick modules first")
-                                .clicked()
-                            {
+                            let take = ui.add_enabled_ui(n > 0, |ui| crate::theme::btn(ui, &format!("Take {n} off the wall"))).inner;
+                            if take.on_disabled_hover_text("Pick modules first").clicked() {
                                 acts.push(Act::RemoveMany(std::mem::take(&mut self.picked)));
                             }
                             if crate::theme::btn(ui, "Pick all").clicked() {
@@ -422,8 +418,7 @@ impl Home {
                                 self.picked.clear();
                             }
                         } else {
-                            if ui
-                                .button("Arrange modules")
+                            if crate::theme::btn(ui, "Arrange modules")
                                 .on_hover_text("Take several off the wall at once, or change their order")
                                 .clicked()
                             {
@@ -434,9 +429,12 @@ impl Home {
                     });
                     ui.add_space(8.0);
                     let ncols = (((aw + 12.0) / 182.0).floor() as usize).clamp(1, SHELVES.len());
-                    let moved = self.shelf_of.clone();
-                    let shelf = |m: &suite::Module| shelf_for(m, &moved);
+                    // A module always stays in its own group (it names it in suite.rs, and takes its colour).
+                    let shelf = |m: &suite::Module| m.group;
                     let cols = columns(|g| wall.iter().filter(|m| shelf(m) == g).count(), ncols, &self.group_order);
+                    let used_groups: Vec<&str> =
+                        ordered_groups(&self.group_order).into_iter().filter(|g| wall.iter().any(|m| shelf(m) == *g)).collect();
+                    let (first_group, last_group) = (used_groups.first().copied(), used_groups.last().copied());
                     let cw = (aw - (ncols as f32 - 1.0) * 12.0) / ncols as f32;
                     let (rh, head_h, between) = (36.0f32, 28.0f32, 12.0f32);
                     let tall = cols
@@ -452,8 +450,8 @@ impl Home {
                         let x = zone.left() + ci as f32 * (cw + 12.0);
                         let mut y = zone.top();
                         for g in col {
-                            let Some((_, label)) = suite::GROUPS.iter().find(|x| x.0 == *g) else { continue };
-                            let tint = accent(g);
+                            let Some(label) = suite::group(g).map(|x| x.name) else { continue };
+                            let tint = group_colour(g);
                             theme::text_fit(
                                 &q,
                                 pos2(x + 2.0, y + 9.0),
@@ -469,22 +467,15 @@ impl Home {
                                     [("left", -1, "Move this group earlier"), ("right", 1, "Move this group later")].into_iter().enumerate()
                                 {
                                     let b = Rect::from_min_size(pos2(x + cw - 44.0 + k as f32 * 22.0, y), vec2(20.0, 18.0));
-                                    let hit =
-                                        ui.interact(b, ui.scope_id().with(("shelf_move", *g, k)), egui::Sense::click()).on_hover_text(tip);
+                                    let at_end = if step < 0 { first_group == Some(*g) } else { last_group == Some(*g) };
+                                    let hit = ui
+                                        .interact(b, ui.scope_id().with(("shelf_move", *g, k)), if at_end { egui::Sense::hover() } else { egui::Sense::click() })
+                                        .on_hover_text(if at_end { "Already at this end" } else { tip });
                                     hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}")));
                                     q.rect_filled(b, 4.0, if hit.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
-                                    theme::glyph(&q, glyph, b.center(), theme::TEXT_SECONDARY);
+                                    theme::glyph(&q, glyph, b.center(), if at_end { theme::TEXT_MUTED } else { theme::TEXT_SECONDARY });
                                     if hit.clicked() {
                                         acts.push(Act::MoveGroup(*g, step));
-                                    }
-                                }
-                                let head = Rect::from_min_size(pos2(x, y), vec2(cw - 48.0, head_h));
-                                if self.drag.is_some() && pointer.is_some_and(|at| head.contains(at)) {
-                                    q.rect_stroke(head, 5.0, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
-                                    if ctx.input(|i| i.pointer.any_released())
-                                        && let Some(id) = self.drag
-                                    {
-                                        acts.push(Act::Reshelve(id, *g));
                                     }
                                 }
                             }
@@ -546,14 +537,12 @@ impl Home {
                                     if resp.drag_started() {
                                         self.drag = Some(m.id);
                                     }
-                                    if self.drag.is_some_and(|d| d != m.id) && pointer.is_some_and(|at| r.contains(at)) {
+                                    let same_group = wall.iter().any(|x| Some(x.id) == self.drag && x.group == m.group);
+                                    if same_group && self.drag != Some(m.id) && pointer.is_some_and(|at| r.contains(at)) {
                                         q.line_segment([r.left_top(), r.right_top()], Stroke::new(2.5, theme::ACCENT));
                                         if ctx.input(|i| i.pointer.any_released())
                                             && let Some(from) = wall.iter().copied().find(|x| Some(x.id) == self.drag)
                                         {
-                                            if shelf(from) != shelf(m) {
-                                                acts.push(Act::Reshelve(from.id, shelf(m)));
-                                            }
                                             acts.push(Act::Move(from, m));
                                         }
                                     }
@@ -572,33 +561,18 @@ impl Home {
                     }
                 }
                 if wall.is_empty() && f.is_empty() {
-                    let (rr, _) = ui.allocate_exact_size(vec2(aw.min(560.0), 150.0), egui::Sense::hover());
-                    float_card(&q, rr);
-                    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(rr.shrink(22.0)));
-                    inner.label(
-                        egui::RichText::new(if missing.is_empty() { "No modules are installed" } else { "Nothing on the wall yet" })
-                            .font(egui::FontId::new(crate::theme::text::HEADING, theme::logo_font()))
-                            .color(theme::TEXT),
-                    );
-                    inner.add_space(4.0);
+                    let (rr, _) = ui.allocate_exact_size(vec2(aw, 240.0), egui::Sense::hover());
                     if missing.is_empty() {
-                        inner.label(
-                            egui::RichText::new("Install a Kiln module and it shows up here.")
-                                .size(crate::theme::text::BODY)
-                                .color(theme::TEXT_SECONDARY),
-                        );
-                    }
-                    inner.add_space(12.0);
-                    if !missing.is_empty()
-                        && theme::primary_button(&mut inner, "", "Add modules", "")
-                            .on_hover_text(format!(
-                                "{} {} you can add",
-                                missing.len(),
-                                if missing.len() == 1 { "module" } else { "modules" }
-                            ))
-                            .clicked()
-                    {
-                        self.adding = true;
+                        theme::empty_state(ui, rr, "No modules are installed", "Install a Kiln module and it shows up here.", &[]);
+                    } else {
+                        let body = if self.can_undo {
+                            "Add the modules you use and they show up here.\nCtrl+Z puts back what you just took off."
+                        } else {
+                            "Add the modules you use and they show up here."
+                        };
+                        if theme::empty_state(ui, rr, "Nothing on the wall yet", body, &["Add modules"]).is_some() {
+                            self.adding = true;
+                        }
                     }
                 }
                 if hole && !wall.is_empty() && f.is_empty() {

@@ -1277,7 +1277,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
         h.get_by_label(&format!("{} {}", m.title, m.tagline)).rect().center()
     };
     let wall_now = h.state().app.prefs.wall.clone();
-    let shelf = |id: &str| crate::shell::home::shelf_for(suite::MODULES.iter().find(|m| m.id == id).unwrap(), &Default::default());
+    let shelf = |id: &str| suite::module(id).unwrap().group;
     let (first, second) = wall_now
         .iter()
         .enumerate()
@@ -1293,6 +1293,12 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let after = h.state().app.prefs.wall.clone();
     let place = |id: &String| after.iter().position(|x| x == id).unwrap();
     assert!(place(&second) < place(&first), "dragging did not reorder: {after:?}");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, wall_now, "Ctrl+Z did not put the wall order back");
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, after, "Ctrl+Shift+Z did not redo the reorder");
     let mut h = build(all.clone(), 480.0, 600.0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");

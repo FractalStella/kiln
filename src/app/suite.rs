@@ -20,16 +20,33 @@ pub struct Module {
     pub reworked: bool,
 }
 
-pub const GROUPS: &[(&str, &str)] = &[
-    ("art", "ART"),
-    ("3d", "3D"),
-    ("levels", "LEVELS"),
-    ("sound", "SOUND"),
-    ("game", "GAME"),
-    ("writing", "WRITING"),
-    ("planning", "PLANNING"),
-    ("kiln", "KILN"),
+// A group of modules on the Home wall. Every module names its group and takes the group's colour,
+// so related tools look related. The order here is the wall's default order.
+pub struct Group {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub colour: eframe::egui::Color32,
+}
+
+pub const GROUPS: &[Group] = &[
+    Group { id: "art", name: "Art", colour: crate::theme::GROUP_2 },
+    Group { id: "planning", name: "Planning", colour: crate::theme::GROUP_3 },
+    Group { id: "3d", name: "3D", colour: crate::theme::GROUP_6 },
+    Group { id: "levels", name: "Levels", colour: crate::theme::GROUP_4 },
+    Group { id: "game", name: "Game", colour: crate::theme::GROUP_1 },
+    Group { id: "sound", name: "Sound", colour: crate::theme::GROUP_5 },
+    Group { id: "writing", name: "Writing", colour: crate::theme::GROUP_7 },
+    Group { id: "kiln", name: "Kiln", colour: crate::theme::GROUP_8 },
 ];
+
+pub fn group(id: &str) -> Option<&'static Group> {
+    GROUPS.iter().find(|g| g.id == id)
+}
+
+// A module's colour is its group's colour.
+pub fn colour_of(module_id: &str) -> Option<eframe::egui::Color32> {
+    module(module_id).and_then(|m| group(m.group)).map(|g| g.colour)
+}
 pub const MODULES: &[Module] = &[
     Module {
         id: "rig",

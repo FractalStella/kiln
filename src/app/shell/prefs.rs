@@ -27,7 +27,6 @@ pub struct Prefs {
     pub volume_down: f32,
     pub muted: bool,
     pub group_order: Vec<String>,
-    pub shelf_of: BTreeMap<String, String>,
     pub tab_groups: Vec<tab_groups::TabGroup>,
 }
 

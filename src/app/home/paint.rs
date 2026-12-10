@@ -2,14 +2,9 @@
 use super::*;
 
 pub(super) fn group_colour(g: &str) -> Color32 {
-    suite::MODULES.iter().find(|m| m.group == g).map_or(theme::ACCENT, |m| hearth::glaze(m.id))
+    suite::group(g).map_or(theme::ACCENT, |g| g.colour)
 }
 
-pub(super) fn float_card(p: &Painter, r: Rect) {
-    p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: theme::a(theme::BACKGROUND, 90) }.as_shape(r, 12));
-    p.rect_filled(r, 12.0, theme::SURFACE_SUNKEN);
-    p.rect_stroke(r, 12.0, Stroke::new(1.0, theme::a(theme::TEXT, 16)), egui::StrokeKind::Inside);
-}
 pub(super) fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     let g = hearth::glaze(m.id);
     p.rect_filled(r, 8.0, theme::BACKGROUND);

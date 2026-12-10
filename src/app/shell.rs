@@ -313,6 +313,7 @@ pub struct Shell {
     inst_tabs: HashMap<&'static str, Vec<usize>>,
     inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
+    home_undo: home::History<home::WallState>,
     saving_work: Option<(Act, Instant)>,
     unsavable: Vec<String>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>,
@@ -498,6 +499,7 @@ impl Shell {
             inst_tabs: HashMap::new(),
             inst_free: vec![],
             sundo: HashMap::new(),
+            home_undo: Default::default(),
         };
         crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();

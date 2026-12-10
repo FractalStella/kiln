@@ -4,6 +4,7 @@ use super::*;
 
 impl Shell {
     pub(super) fn home_screen(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, dt: f32) {
+        self.home_undo_keys(ctx);
         let wall: Vec<&'static Module> =
             self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id) && !suite::is_panel(m.id)).collect();
         let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> =
@@ -16,7 +17,6 @@ impl Shell {
         self.home.workspace = self.ws.clone();
         self.home.hidden_widgets = self.prefs.hidden_widgets.clone();
         self.home.group_order = self.prefs.group_order.clone();
-        self.home.shelf_of = self.prefs.shelf_of.clone();
         {
             let jam = self.ws.active().map_or_else(String::new, |p| p.about.jam.clone());
             let folder = self.ws.current.clone();
@@ -40,6 +40,7 @@ impl Shell {
             self.home.examples = self.example_ids();
             acts = self.home.ui(ui, &wall, &recent);
         });
+        let before = self.wall_state();
         for a in acts {
             match a {
                 home::Act::Open(m) => self.switch_to(Some(m)),
@@ -53,18 +54,11 @@ impl Shell {
                 home::Act::Fetch => self.home.overview.fetch(ctx),
                 home::Act::Widgets(hidden) => self.prefs.hidden_widgets = hidden,
                 home::Act::WelcomeSeen => self.home.overview.welcome = None,
-                home::Act::Reshelve(id, group) => {
-                    if suite::module(id).is_some_and(|m| m.group == group) {
-                        self.prefs.shelf_of.remove(id);
-                    } else {
-                        self.prefs.shelf_of.insert(id.to_string(), group.to_string());
-                    }
-                }
                 home::Act::MoveGroup(group, step) => {
                     let mut order: Vec<String> = home::ordered_groups(&self.prefs.group_order).into_iter().map(String::from).collect();
                     if let Some(at) = order.iter().position(|g| g == group) {
                         let used: Vec<usize> = (0..order.len())
-                            .filter(|k| *k == at || wall.iter().any(|m| home::shelf_for(m, &self.prefs.shelf_of) == order[*k]))
+                            .filter(|k| *k == at || wall.iter().any(|m| m.group == order[*k]))
                             .collect();
                         let here = used.iter().position(|k| *k == at).unwrap_or(0) as i32;
                         if let Some(other) = used.get((here + step).max(0) as usize) {
@@ -106,6 +100,8 @@ impl Shell {
                 home::Act::Project(ask) => self.project_ask(ask, ctx),
             }
         }
+        let after = self.wall_state();
+        self.home_undo.changed(before, &after);
         self.popped_windows(ctx, dt);
         self.palette_window(ctx);
         self.prefs_window(ctx);
@@ -128,5 +124,43 @@ impl Shell {
         if self.auto_shot.is_some() {
             ctx.request_repaint();
         }
+    }
+
+    // Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) on Home undo and redo wall changes.
+    fn home_undo_keys(&mut self, ctx: &egui::Context) {
+        if ctx.text_edit_focused() {
+            return;
+        }
+        let redo = take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)
+            || take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Y);
+        let undo = !redo && take_key(ctx, egui::Modifiers::COMMAND, egui::Key::Z);
+        let now = self.wall_state();
+        let back = if undo {
+            self.home_undo.undo(now)
+        } else if redo {
+            self.home_undo.redo(now)
+        } else {
+            None
+        };
+        if let Some(s) = back {
+            self.set_wall_state(s);
+        }
+        self.home.can_undo = self.home_undo.can_undo();
+    }
+
+    fn wall_state(&self) -> home::WallState {
+        home::WallState {
+            wall: self.prefs.wall.clone(),
+            off_wall: self.prefs.off_wall.clone(),
+            pins: self.prefs.pins.clone(),
+            group_order: self.prefs.group_order.clone(),
+        }
+    }
+
+    fn set_wall_state(&mut self, s: home::WallState) {
+        self.prefs.wall = s.wall;
+        self.prefs.off_wall = s.off_wall;
+        self.prefs.pins = s.pins;
+        self.prefs.group_order = s.group_order;
     }
 }

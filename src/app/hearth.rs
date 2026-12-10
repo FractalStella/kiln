@@ -7,46 +7,9 @@ pub const BRICK: Color32 = Color32::from_rgb(146, 60, 45);
 // not a role: picture (the soot-dark marks on the bricks)
 pub const INK: Color32 = Color32::from_rgb(28, 18, 16);
 
+// A module's colour: the colour of its group (suite::GROUPS). Not a module id: a neutral brick.
 pub fn glaze(id: &str) -> Color32 {
-    let c = match id {
-        "rig" => [220, 140, 122],
-        "model" => [70, 112, 186],
-        "level" => [104, 150, 132],
-        "paint" => [228, 158, 66],
-        "texture" => [196, 158, 82],
-        "story" => [160, 98, 162],
-        "translate" => [160, 98, 162],
-        "fonts" => [222, 206, 166],
-        "audio" => [70, 168, 156],
-        "cut" => [222, 106, 70],
-        "pixel" => [142, 184, 138],
-        "board" => [96, 150, 188],
-        "notes" => [216, 180, 94],
-        "mind" => [172, 140, 204],
-        "scribe" => [128, 158, 196],
-        "present" => [230, 162, 108],
-        "customize" => [236, 152, 112],
-        "database" => [98, 162, 128],
-        "assets" => [156, 166, 176],
-        "particles" => [214, 96, 150],
-        "brushes" => [196, 120, 200],
-        "tiles" => [72, 150, 170],
-        "ref" => [176, 160, 140],
-        "rooms" => [150, 118, 180],
-        "pose" => [222, 170, 110],
-        "foley" => [200, 122, 80],
-        "sfx" => [86, 190, 190],
-        "team" => [120, 170, 210],
-        "photo" => [222, 150, 90],
-        "vector" => [150, 190, 90],
-        "jams" => [236, 120, 96],
-        "playtest" => [200, 90, 90],
-        "ui" => [120, 180, 220],
-        "scenes" => [210, 130, 170],
-        "code" => [120, 200, 160],
-        _ => [180, 170, 160],
-    };
-    Color32::from_rgb(c[0], c[1], c[2])
+    crate::suite::colour_of(id).unwrap_or(crate::theme::TEXT_MUTED)
 }
 
 fn theme_ember() -> Color32 {

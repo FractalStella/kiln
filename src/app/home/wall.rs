@@ -22,11 +22,8 @@ pub(super) fn place_pin(pins: &[String], id: &str, at: usize) -> Vec<String> {
     v.insert(at.min(v.len()), id.to_string());
     v
 }
-pub fn shelf_for(m: &suite::Module, moved: &std::collections::BTreeMap<String, String>) -> &'static str {
-    moved.get(m.id).and_then(|g| suite::GROUPS.iter().find(|x| x.0 == g)).map_or(m.group, |x| x.0)
-}
 pub fn ordered_groups(saved: &[String]) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = saved.iter().filter_map(|g| suite::GROUPS.iter().find(|x| x.0 == g).map(|x| x.0)).collect();
+    let mut out: Vec<&'static str> = saved.iter().filter_map(|g| suite::group(g).map(|x| x.id)).collect();
     for g in SHELVES.iter().flat_map(|c| c.iter().copied()) {
         if !out.contains(&g) {
             out.push(g);
@@ -76,6 +73,56 @@ pub(super) fn in_this_project(
 }
 pub(super) fn file_count(n: usize) -> String {
     if n == 1 { "1 file".into() } else { format!("{n} files") }
+}
+
+// What a wall change can touch: the snapshot that Ctrl+Z on Home puts back.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct WallState {
+    pub wall: Vec<String>,
+    pub off_wall: Vec<String>,
+    pub pins: Option<Vec<String>>,
+    pub group_order: Vec<String>,
+}
+
+// Undo and redo for Home's wall: one step per change the user saw.
+pub struct History<T> {
+    undo: Vec<T>,
+    redo: Vec<T>,
+}
+
+impl<T> Default for History<T> {
+    fn default() -> Self {
+        Self { undo: vec![], redo: vec![] }
+    }
+}
+
+impl<T: PartialEq> History<T> {
+    const MAX: usize = 100;
+    // Record a change from `before` to `after`; nothing happens when they are the same.
+    pub fn changed(&mut self, before: T, after: &T) {
+        if before == *after {
+            return;
+        }
+        self.undo.push(before);
+        if self.undo.len() > Self::MAX {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+    }
+    // The state to go back to, given the state now.
+    pub fn undo(&mut self, now: T) -> Option<T> {
+        let back = self.undo.pop()?;
+        self.redo.push(now);
+        Some(back)
+    }
+    pub fn redo(&mut self, now: T) -> Option<T> {
+        let next = self.redo.pop()?;
+        self.undo.push(now);
+        Some(next)
+    }
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
 }
 
 #[cfg(test)]

@@ -52,7 +52,7 @@ impl Home {
                             ui.add_space(8.0);
                             shown += 1;
                         }
-                        for (g, label) in suite::GROUPS {
+                        for suite::Group { id: g, name: label, .. } in suite::GROUPS {
                             let here: Vec<&&'static suite::Module> = missing
                                 .iter()
                                 .filter(|m| {
