@@ -60,6 +60,8 @@ Every package below is only written or reviewed, never played in a running game 
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
+- Paint New texture window (QA-0005, 2026-12-10): seen only in windowless screenshots (paint_new, paint_new_a4); never clicked through in a real window. Not checked: Save size and Forget, the remembered last size between runs, creating an 8192 px texture (memory, GPU), the graphics-card limit greying, the colour picker. The new unit tests in tests/unit/modules/paint/tabs/paint/new_texture.rs were not run.
+- Picture tags in exported PNGs (QA-0005): pHYs and sRGB / gamma 1.0 chunks written by imgfmt::png_tagged (Paint Export, Paint's Forge sprite, Forge picture files, Godot material textures); not opened in another program to check the print size or colour handling. Godot ignores both chunks: a Linear texture is not imported as data in Godot by itself (no .import setting is written for it).
 - Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
 - SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.

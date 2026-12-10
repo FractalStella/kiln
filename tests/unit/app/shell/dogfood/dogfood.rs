@@ -1400,6 +1400,11 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
 }
 
 fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, id: &str) {
+    shoot_png_of(r, w, h, dir, id, |app, ui| eframe::App::ui(app, ui, frame));
+}
+
+/// Like `shoot_png`, drawing what `draw` draws instead of the whole app (a window on its own, for example).
+fn shoot_png_of(r: &mut Rig, w: u32, h: u32, dir: &str, id: &str, mut draw: impl FnMut(&mut Shell, &mut egui::Ui)) {
     let mut out = None;
     for f in 0..8 {
         let _ = tabs::take_notes();
@@ -1409,7 +1414,7 @@ fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, 
             time: Some(f as f64 * 0.033),
             ..Default::default()
         };
-        let mut result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame));
+        let mut result = r.ctx.run_ui(input, |ui| draw(&mut r.app, ui));
         {
             let mut rend = r.rs.renderer.write();
             for (tid, deltas) in &result.textures_delta.set {
@@ -1508,6 +1513,20 @@ fn screenshot_every_module() {
             shoot_png(&mut r, &mut frame, w, h, &dir, name);
         }
         r.app.home.guide.open = false;
+    }
+    // Paint's New texture window on its own.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
+        use crate::modules::paint::tabs::paint::new_texture;
+        let mut form = new_texture::Form::new("texture_1".into(), Default::default());
+        for (name, size) in [("paint_new", None), ("paint_new_a4", Some(new_texture::PRINT[1].size(300)))] {
+            if let Some(size) = size {
+                form.size = size;
+            }
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
+                let _ = form.window(ui.ctx(), [232, 222, 196], [37, 31, 25], new_texture::MAX_SIDE as u32);
+            });
+        }
     }
     for i in 0..r.app.tabs.len() {
         let id = r.app.tabs[i].id().to_string();
