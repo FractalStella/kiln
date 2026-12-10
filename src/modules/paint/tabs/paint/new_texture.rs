@@ -22,6 +22,8 @@ const LEFT_W: f32 = 230.0;
 const RIGHT_W: f32 = 380.0;
 const LIST_H: f32 = 380.0;
 const SWATCH: f32 = 26.0;
+/// The paper colour a new canvas starts with (a white page; Transparent is one click away).
+const PAPER: [u8; 3] = [255, 255, 255];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Unit {
@@ -224,8 +226,8 @@ pub enum Outcome {
 impl Form {
     /// Starts from the last size and choices used, or 1024 × 1024 px the first time.
     pub fn new(name: String, memory: Memory) -> Self {
-        let fill = memory.fill.unwrap_or(Fill::Clear);
-        let custom = if let Fill::Colour(c) = fill { c } else { [255, 255, 255] };
+        let fill = memory.fill.unwrap_or(Fill::Colour(PAPER));
+        let custom = if let Fill::Colour(c) = fill { c } else { PAPER };
         Self {
             name,
             size: memory.last.unwrap_or_default(),
@@ -422,7 +424,7 @@ impl Form {
     fn fills(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
         let choices: [(Fill, &str); 6] = [
             (Fill::Clear, "Transparent"),
-            (Fill::Colour([255, 255, 255]), "White"),
+            (Fill::Colour(PAPER), "White"),
             (Fill::Colour([0, 0, 0]), "Black"),
             (Fill::Colour(brush), "Brush colour"),
             (Fill::Colour(second), "Second colour"),

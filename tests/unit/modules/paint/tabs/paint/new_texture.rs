@@ -58,3 +58,10 @@ fn memory_reads_back_what_it_wrote() {
     assert!(back.linear);
     assert_eq!(back.fill, m.fill);
 }
+
+#[test]
+fn a_new_canvas_starts_white_until_you_pick_another_fill() {
+    assert_eq!(Form::new("c".into(), Memory::default()).fill, Fill::Colour([255, 255, 255]));
+    let kept = Memory { fill: Some(Fill::Clear), ..Memory::default() };
+    assert_eq!(Form::new("c".into(), kept).fill, Fill::Clear);
+}
