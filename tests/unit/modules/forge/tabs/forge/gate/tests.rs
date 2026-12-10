@@ -31,3 +31,20 @@ fn a_game_shows_its_icon_as_its_picture() {
     assert_eq!(picture.get_pixel(picture.width() / 2, picture.height() / 2).0, [255, 0, 0, 255]);
     let _ = std::fs::remove_dir_all(&game);
 }
+
+#[test]
+fn the_game_opened_last_comes_first() {
+    let root = std::env::temp_dir().join(format!("kiln_gate_order_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (a, b, c) = (root.join("a"), root.join("b"), root.join("c"));
+    for g in [&a, &b, &c] {
+        std::fs::create_dir_all(g.join(".kiln")).unwrap();
+    }
+    mark_opened(&a);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    mark_opened(&c);
+    let mut games = vec![a.clone(), b.clone(), c.clone()];
+    by_last_use(&mut games);
+    assert_eq!(games, vec![c, a, b], "newest first, never-opened games last");
+    let _ = std::fs::remove_dir_all(&root);
+}

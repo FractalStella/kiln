@@ -121,17 +121,12 @@ impl Home {
         // first, so it still shows behind the page, and are filled once the page is done.
         let rect = ui.max_rect();
         let p = ui.painter().clone();
-        let lines = p.add(egui::Shape::Noop);
+        let lines = theme::heat_lines_later(ui);
         crate::wallpaper::draw(ui, rect, "home");
         let sparks = p.add(egui::Shape::Noop);
         let acts = self.page(ui, wall, recent);
         let ctx = ui.ctx().clone();
-        if theme::heat_on() && rect.width() >= 40.0 && rect.height() >= 40.0 {
-            let (pattern, scale) = crate::backdrop::chosen();
-            if let Some(shape) = crate::backdrop::shape(&ctx, rect, &pattern, 0.9 * scale) {
-                p.set(lines, shape);
-            }
-        }
+        lines.fill(rect, 0.9);
         if self.embers {
             p.set(sparks, self.sparks(&ctx, rect));
         }

@@ -9,6 +9,8 @@ pub(crate) struct Gate {
     pub picked: bool,
     games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
     pictures: std::collections::HashMap<PathBuf, Option<egui::TextureHandle>>,
+    // Pictures being read on a worker thread: a game folder can hold a big icon, and the page must not wait for it.
+    loading: std::collections::HashMap<PathBuf, std::sync::mpsc::Receiver<Option<image::RgbaImage>>>,
 }
 
 pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
@@ -36,6 +38,54 @@ pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
         }
     }
     None
+}
+
+// Where Forge notes that a game was opened: in the game's private .kiln folder (git-ignored), so the project's
+// last-used game is known without a settings entry.
+fn opened_mark(game: &Path) -> PathBuf {
+    game.join(".kiln").join("last_opened")
+}
+
+pub(super) fn mark_opened(game: &Path) {
+    let _ = std::fs::write(opened_mark(game), "");
+}
+
+/// The game opened last first; games never opened keep their name order after it.
+pub(super) fn by_last_use(games: &mut [PathBuf]) {
+    let when = |g: &PathBuf| std::fs::metadata(opened_mark(g)).and_then(|m| m.modified()).ok();
+    games.sort_by(|a, b| when(b).cmp(&when(a)).then_with(|| a.cmp(b)));
+}
+
+// One game on the gate: its picture, its name and when it was last opened; the whole card opens it.
+fn game_card(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHandle>) -> egui::Response {
+    const PIC: f32 = 56.0;
+    let name = workspace::godot_name(game)
+        .unwrap_or_else(|| game.file_name().map_or_else(|| game.display().to_string(), |n| n.to_string_lossy().into_owned()));
+    let when = std::fs::metadata(opened_mark(game)).and_then(|m| m.modified()).ok();
+    let size = egui::vec2(ui.available_width().min(420.0), PIC + 16.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let p = ui.painter();
+    p.rect_filled(rect, 8.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+    let pic = egui::Rect::from_min_size(rect.min + egui::vec2(8.0, 8.0), egui::vec2(PIC, PIC));
+    match picture {
+        Some(t) => {
+            egui::Image::new(t).corner_radius(6.0).paint_at(ui, pic);
+        }
+        None => {
+            p.rect_filled(pic, 6.0, theme::SURFACE_SUNKEN);
+        }
+    }
+    let x = pic.right() + 12.0;
+    p.text(
+        egui::pos2(x, rect.center().y - 9.0),
+        egui::Align2::LEFT_CENTER,
+        &name,
+        egui::FontId::new(theme::text::HEADING, theme::semibold()),
+        theme::TEXT,
+    );
+    let sub = when.map_or_else(|| "Not opened in Kiln yet".to_string(), |t| format!("Opened {}", crate::util::time::ago_since(t)));
+    p.text(egui::pos2(x, rect.center().y + 11.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(theme::text::SMALL), theme::TEXT_SECONDARY);
+    resp.on_hover_text(game.display().to_string()).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 #[derive(Debug, PartialEq)]
@@ -71,6 +121,36 @@ pub(super) fn follow(first: bool, picked: bool, open: Option<&Path>, project: Op
 }
 
 impl Engine {
+    // The game's picture, read on a worker thread the first time; None until it arrives (or if the game has none).
+    fn game_picture_texture(&mut self, ctx: &egui::Context, game: &Path) -> Option<egui::TextureHandle> {
+        let gate = &mut self.xf.x.gate;
+        if let Some(t) = gate.pictures.get(game) {
+            return t.clone();
+        }
+        match gate.loading.get(game).map(|rx| rx.try_recv()) {
+            None => {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let (g, cx) = (game.to_path_buf(), ctx.clone());
+                std::thread::spawn(move || {
+                    let _ = tx.send(game_picture(&g));
+                    cx.request_repaint();
+                });
+                gate.loading.insert(game.to_path_buf(), rx);
+                None
+            }
+            Some(Err(std::sync::mpsc::TryRecvError::Empty)) => None,
+            Some(got) => {
+                gate.loading.remove(game);
+                let tex = got.ok().flatten().map(|small| {
+                    let size = [small.width() as usize, small.height() as usize];
+                    ctx.load_texture(game.display().to_string(), egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw()), Default::default())
+                });
+                gate.pictures.insert(game.to_path_buf(), tex.clone());
+                tex
+            }
+        }
+    }
+
     fn gate_games(&mut self, folder: &Path) -> Vec<PathBuf> {
         if let Some((seen, at, list)) = &self.xf.x.gate.games
             && seen == folder
@@ -78,7 +158,8 @@ impl Engine {
         {
             return list.clone();
         }
-        let list = workspace::games_in(folder);
+        let mut list = workspace::games_in(folder);
+        by_last_use(&mut list);
         self.xf.x.gate.games = Some((folder.to_path_buf(), Instant::now(), list.clone()));
         list
     }
@@ -144,8 +225,9 @@ impl Engine {
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16))).show(
             ui,
             |ui| {
-                theme::heat_lines(ui, ui.max_rect(), 0.5);
-                crate::wallpaper::draw(ui, ui.max_rect(), "engine_start");
+                let page = ui.max_rect();
+                let lines = theme::heat_lines_later(ui);
+                crate::wallpaper::draw(ui, page, "engine_start");
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     ui.vertical_centered(|ui| {
                         ui.add_space((ui.available_height() * 0.14).clamp(20.0, 120.0));
@@ -200,8 +282,7 @@ impl Engine {
                                 },
                             );
                             ui.add_space(16.0);
-                            if ui
-                                .button("Open a Godot game as a project…")
+                            if crate::theme::btn(ui, "Open a Godot game as a project…")
                                 .on_hover_text("It is added to the Kiln home as a project of its own")
                                 .clicked()
                             {
@@ -210,33 +291,11 @@ impl Engine {
                         } else {
                             title(ui, "Games in this project", "Open one to work on it.");
                             for game in &games {
-                                let name =
-                                    game.file_name().map_or_else(|| game.display().to_string(), |n| n.to_string_lossy().into_owned());
-                                let picture = self
-                                    .xf
-                                    .x
-                                    .gate
-                                    .pictures
-                                    .entry(game.clone())
-                                    .or_insert_with(|| {
-                                        game_picture(game).map(|small| {
-                                            let size = [small.width() as usize, small.height() as usize];
-                                            let pixels = egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw());
-                                            ui.ctx().load_texture(game.display().to_string(), pixels, Default::default())
-                                        })
-                                    })
-                                    .clone();
-                                let label = RichText::new(name).size(crate::theme::text::HEADING);
-                                let button = match &picture {
-                                    Some(texture) => {
-                                        let shown = egui::Image::new(texture).fit_to_exact_size(egui::vec2(28.0, 28.0));
-                                        egui::Button::image_and_text(shown, label)
-                                    }
-                                    None => egui::Button::new(label),
-                                };
-                                if ui.add(button.min_size(egui::vec2(320.0, 36.0))).on_hover_text(game.display().to_string()).clicked() {
+                                let picture = self.game_picture_texture(ui.ctx(), game);
+                                if game_card(ui, game, picture.as_ref()).clicked() {
                                     open = Some(game.clone());
                                 }
+                                ui.add_space(8.0);
                             }
                             ui.add_space(12.0);
                             if crate::theme::btn(ui, "Add another game…").clicked() {
@@ -245,6 +304,7 @@ impl Engine {
                         }
                     });
                 });
+                lines.fill(page, 0.5);
             },
         );
         if let Some(index) = template

@@ -24,7 +24,7 @@ mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
 pub use chrome::{
-    brick_motif, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_on, list_keys, rename_key, scroll_list,
+    brick_motif, delete_here, delete_twice, dialog_look, esc, focus_field, heat_lines, heat_lines_later, heat_on, list_keys, rename_key, scroll_list,
     scrollbar, set_heat, window_heat,
 };
 mod textcheck;

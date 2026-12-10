@@ -38,6 +38,7 @@ impl Engine {
         }
         super::newgame::ensure_default_icon(&path);
         super::newgame::keep_kiln_folder_private(&path);
+        super::gate::mark_opened(&path);
         if super::newgame::keep_generated_out_of_git(&path) {
             notify(Level::Info, "Kiln's own files (packages, samples, builds) are now ignored by git, so they are not pushed");
         }
