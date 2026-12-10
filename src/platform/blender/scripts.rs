@@ -6,8 +6,8 @@ pub const ASSET: &str = "kiln-blender-scripts.zip";
 const MOST: u64 = 8 << 20;
 
 pub fn url_for(version: &str) -> String {
-    if version.contains('-') {
-        return format!("{}/{version}/{ASSET}", crate::update::BETA_BASE);
+    if crate::update::is_preview(version) {
+        return crate::update::preview_file(version, ASSET);
     }
     format!("https://github.com/{}/releases/download/v{version}/{ASSET}", crate::update::REPO)
 }

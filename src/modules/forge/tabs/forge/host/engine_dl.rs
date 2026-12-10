@@ -65,9 +65,9 @@ pub(super) fn find_asset(list: &Value, name: &str) -> Option<(String, String, u6
 
 /// The newest kiln-releases release that has the file `name`: (version, url, size, SHA256 from GitHub). Export templates use it too.
 pub(super) fn release_asset(name: &str) -> anyhow::Result<Option<(String, String, u64, Option<String>)>> {
-    // A beta build looks in the beta list first: its engine is built from the beta's patches.
-    if crate::update::is_beta() && std::env::var("KILN_ENGINE_RELEASES_URL").is_err() {
-        if let Some(found) = find_asset(&Value::Array(crate::update::beta_releases()), name) {
+    // A test build (alpha or beta) looks among the test builds first: its engine is built from its own patches.
+    if std::env::var("KILN_ENGINE_RELEASES_URL").is_err() {
+        if let Some(found) = crate::update::own_preview_asset(name) {
             return Ok(Some(found));
         }
     }

@@ -251,6 +251,24 @@ impl Tab for Customize {
                         ],
                     );
                 });
+                f::slab(ui, "Updates", "", "import", |ui| {
+                    use crate::update::{self, Channel};
+                    let now = update::channel();
+                    ui.horizontal_wrapped(|ui| {
+                        for c in Channel::ALL {
+                            if theme::icon_text_button(ui, c.glyph(), c.label(), now == c, c.about()).clicked() && now != c {
+                                update::set_channel(if c == update::build_channel() { None } else { Some(c) });
+                                update::check(ui.ctx());
+                            }
+                        }
+                    });
+                    ui.label(RichText::new(now.about()).color(now.colour()));
+                    if update::chosen().is_some() {
+                        ui.label(
+                            RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION)).color(theme::TEXT_MUTED),
+                        );
+                    }
+                });
                 f::slab(ui, "Kiln look", "", "flame", |ui| {
                     if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
                         let keep = cfg.hidden.clone();

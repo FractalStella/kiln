@@ -504,6 +504,7 @@ impl Shell {
         };
         crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
+        crate::update::set_channel(s.prefs.update_channel);
         if s.data_dir.is_some() && !crate::update::is_dev_build() {
             crate::update::check(&cc.egui_ctx);
         }
@@ -1012,7 +1013,9 @@ fn update_ui(ui: &mut egui::Ui) {
             if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
                 let mut open = true;
                 let mut install = false;
-                egui::Window::new(format!("Kiln {ver} is ready"))
+                let kind = update::Channel::of(&ver);
+                let title = if kind == update::Channel::Stable { format!("Kiln {ver} is ready") } else { format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase()) };
+                egui::Window::new(title)
                     .open(&mut open)
                     .collapsible(false)
                     .resizable(true)
@@ -1092,8 +1095,10 @@ fn update_ui(ui: &mut egui::Ui) {
                 State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")),
                 _ => (format!("v{}", update::VERSION), "Click to check for updates".into()),
             };
+            let build = update::build_channel();
+            let col = if build == update::Channel::Stable { theme::TEXT_MUTED } else { build.colour() };
             if ui
-                .add(egui::Label::new(egui::RichText::new(txt).small().color(theme::TEXT_MUTED)).sense(egui::Sense::click()))
+                .add(egui::Label::new(egui::RichText::new(txt).small().color(col)).sense(egui::Sense::click()))
                 .on_hover_text(tip)
                 .clicked()
             {

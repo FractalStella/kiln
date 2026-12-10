@@ -28,6 +28,7 @@ pub struct Prefs {
     pub muted: bool,
     pub group_order: Vec<String>,
     pub tab_groups: Vec<tab_groups::TabGroup>,
+    pub update_channel: Option<crate::update::Channel>,
 }
 
 impl Prefs {
