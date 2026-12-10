@@ -143,3 +143,9 @@ Compiled, and the update unit tests pass. Not run:
 - Windows.
 - Engine archives in test builds (release_preview.sh builds them when godot/patches changed; update::own_preview_asset serves them to Forge): unit-tested only.
 - Kiln Beta (2026-12-10): a test build (alpha or beta version) calls itself "Kiln Beta" (update::app_name): window title and app id, its own data folder (~/.local/share/kiln-beta, %APPDATA%\Kiln Beta) seeded once from the normal Kiln's prefs, workspace and launcher files, and on Windows its own install folder, shortcuts and uninstall entry. Its icon is the logo with red and blue swapped (build/app.rs, from KILN_VERSION). Unit-tested (installer places and names) and the icon rendered; not run: a beta starting for the first time, the Windows setup, a beta switched back to Stable (it then uses the normal folder).
+
+## QA-0020: Messages page and engine messages
+Compiled (both editions) and unit-tested (record, copy text, crash detail, host-script check). Not run:
+- The Messages page in a window (layout, Esc, Back, the Copy buttons, a 300-line log in a row): no screenshot taken, nothing clicked.
+- A real engine stop: that the toast's click opens the page with the log tail, and that the saved .kiln/engine-crash.log path shows in it.
+- The fix for the repeated stops itself needs an engine whose kiln_host.gd cannot load: only the check on the log is tested, the retry loop is not.

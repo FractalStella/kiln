@@ -252,6 +252,8 @@ struct ModDoc {
 
 #[path = "shell/linked.rs"]
 mod linked;
+#[path = "shell/messages.rs"]
+mod messages;
 #[path = "shell/pinned_version.rs"]
 mod pinned_version;
 #[path = "shell/projects_ui.rs"]
@@ -327,6 +329,9 @@ pub struct Shell {
     unsaved: Option<Act>,
     allow_close: bool,
     toasts: Vec<Toast>,
+    // Every toast of this session with its full text, and whether the Messages page is open.
+    messages: Vec<messages::Message>,
+    messages_open: bool,
     last_focus: Option<egui::Id>,
     focus_by_key: bool,
     last_shown: Option<usize>,
@@ -465,6 +470,8 @@ impl Shell {
             unsaved: None,
             allow_close: false,
             toasts: vec![],
+            messages: vec![],
+            messages_open: false,
             last_focus: None,
             focus_by_key: false,
             last_shown: None,
