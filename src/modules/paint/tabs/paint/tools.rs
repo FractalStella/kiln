@@ -339,12 +339,60 @@ pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
         y0 = y0.min(sy);
         y1 = y1.max(sy);
     }
-    b.touch(Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1));
-    for (sy, a, z) in spans {
+    let seed = b.get(x, y);
+    b.touch(Rect::new(r0 - 1, y0 - 1, r1 - r0 + 3, y1 - y0 + 3));
+    let mut filled = vec![false; (b.w * b.h) as usize];
+    for &(sy, a, z) in &spans {
         for sx in a..=z {
+            filled[(sy * b.w + sx) as usize] = true;
             let i = ((sy * b.w + sx) * 4) as usize;
             b.px[i..i + 4].copy_from_slice(&col);
         }
+    }
+    fill_fringe(b, &filled, Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1), c.sel, seed, col);
+}
+
+/// How far the edge of a flood fill reaches into the soft pixels along a line, so no pale outline is left inside the shape.
+const FRINGE_REACH: i32 = 1;
+
+/// Colours the soft (anti-aliased) pixels that touch a filled area. A see-through one gets the fill laid behind it;
+/// a solid one is pulled toward the fill the closer it is to the colour that was filled, so a dark line stays dark.
+fn fill_fringe(b: &mut PixBuf, filled: &[bool], area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
+    let (w, h) = (b.w, b.h);
+    let mut ring: Vec<usize> = vec![];
+    for y in (area.y - FRINGE_REACH).max(0)..(area.y + area.h + FRINGE_REACH).min(h) {
+        for x in (area.x - FRINGE_REACH).max(0)..(area.x + area.w + FRINGE_REACH).min(w) {
+            if filled[(y * w + x) as usize] {
+                continue;
+            }
+            let near = (-FRINGE_REACH..=FRINGE_REACH).any(|dy| {
+                (-FRINGE_REACH..=FRINGE_REACH).any(|dx| {
+                    let (nx, ny) = (x + dx, y + dy);
+                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled[(ny * w + nx) as usize]
+                })
+            });
+            if near && sel.is_none_or(|s| s.contains(x, y)) {
+                ring.push((y * w + x) as usize);
+            }
+        }
+    }
+    for at in ring {
+        let i = at * 4;
+        let under = [b.px[i], b.px[i + 1], b.px[i + 2], b.px[i + 3]];
+        let apart = (0..4).map(|k| (under[k] as i32 - seed[k] as i32).abs()).max().unwrap_or(0) as f32 / 255.0;
+        if apart >= 1.0 {
+            continue;
+        }
+        let out = if under[3] < 255 {
+            // The line over the fill, as if the fill had been there first.
+            let top = under[3] as f32 / 255.0;
+            let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
+            [mix(0), mix(1), mix(2), under[3].max(col[3])]
+        } else {
+            let pull = 1.0 - apart;
+            std::array::from_fn(|k| (under[k] as f32 + (col[k] as f32 - under[k] as f32) * pull).round() as u8)
+        };
+        b.px[i..i + 4].copy_from_slice(&out);
     }
 }
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {
