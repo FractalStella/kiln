@@ -182,21 +182,6 @@ impl Engine {
                                 }
                             });
                         });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui
-                                .add_sized(
-                                    [90.0, 36.0],
-                                    egui::Button::new(RichText::new("Export…").size(crate::theme::text::BODY))
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .min_size(vec2(90.0, 36.0))
-                                        .corner_radius(8.0),
-                                )
-                                .on_hover_text("Build the game for a platform")
-                                .clicked()
-                            {
-                                go = Some(Station::Fire);
-                            }
-                        });
                     });
                     // "+ New game…" from the switcher: the starting points and the name, in place under the header.
                     if self.xf.x.wizard.open
