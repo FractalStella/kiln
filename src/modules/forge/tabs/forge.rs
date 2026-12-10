@@ -1122,7 +1122,7 @@ impl Engine {
         if !page && self.xf.station != forge::Station::Forge {
             self.xf.x.under = self.xf.station;
         }
-        let shown: forge::Station = if page { self.xf.x.under } else { self.xf.station };
+        let shown: forge::Station = self.xf.station;
         self.run_commands(&mut acts);
         self.shortcuts(&ctx, &mut acts);
         self.xf.x.dock_area = ui.max_rect();
@@ -1171,12 +1171,10 @@ impl Engine {
             forge::Station::Forge => {
                 self.station_page(ui, &ctx);
             }
+            _ if page => self.page_view(ui, &ctx),
             _ => {}
         }
         self.dock_overlay(ui);
-        if page {
-            self.page_window(&ctx);
-        }
         self.dialogs(&ctx, &mut acts);
         self.settings_window(&ctx);
         self.help_window(&ctx);

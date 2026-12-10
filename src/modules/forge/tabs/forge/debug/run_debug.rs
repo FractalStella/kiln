@@ -228,8 +228,7 @@ impl Engine {
             );
         });
         let live = running_instances();
-        if ui
-            .add_enabled(live > 0, egui::Button::new(format!("Close extra instances ({live})")))
+        if crate::theme::btn_if(ui, live > 0, &format!("Close extra instances ({live})"))
             .on_disabled_hover_text("No extra copies are running")
             .clicked()
         {

@@ -133,11 +133,11 @@ impl Engine {
             ui.add(egui::Label::new(RichText::new(TOUR[step].1).color(theme::TEXT_SECONDARY)).wrap());
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(step > 0, egui::Button::new("Back")).on_disabled_hover_text("This is the first note").clicked() {
+                if crate::theme::btn_if(ui, step > 0, "Back").on_disabled_hover_text("This is the first note").clicked() {
                     next = Some(step - 1);
                 }
                 let last = step + 1 == TOUR.len();
-                if crate::theme::btn_any(ui, if last { "Done" } else { "Next" }).clicked() {
+                if crate::theme::btn_any(ui, if last { "Finish the tour" } else { "Next" }).clicked() {
                     next = (!last).then_some(step + 1);
                 }
             });

@@ -206,6 +206,10 @@ impl Engine {
                 self.xf.x.scan_rx = None;
             }
         }
+        if self.xf.x.scan_rx.is_some() {
+            // A scan started by scan_files has no context to wake the window with.
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
         if self.xf.x.scan_rx.is_none() && (structural || self.files_at.elapsed() > Duration::from_secs(30)) {
             let (tx, rx) = mpsc::channel();
             let (r, c, cx) = (root.clone(), self.collapsed.clone(), ctx.clone());

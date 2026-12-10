@@ -353,7 +353,6 @@ impl Engine {
                                             open_scene = Some(relative);
                                         }
                                     } else {
-                                        ui.label(RichText::new("START HERE").size(crate::theme::text::SMALL).color(theme::ACCENT));
                                         ui.label(
                                             RichText::new("Make your first scene")
                                                 .size(crate::theme::text::HEADING)

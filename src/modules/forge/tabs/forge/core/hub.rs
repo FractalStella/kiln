@@ -2065,8 +2065,7 @@ impl Engine {
                                                     egui::TextEdit::singleline(&mut user).hint_text("Steam account").desired_width(140.0),
                                                 );
                                                 ui.data_mut(|d| d.insert_temp(uid, user.clone()));
-                                                if ui
-                                                    .add_enabled(!busy, egui::Button::new("Upload to Steam"))
+                                                if crate::theme::btn_if(ui, !busy, "Upload to Steam")
                                                     .on_disabled_hover_text("Wait until the current job is done")
                                                     .clicked()
                                                 {
@@ -2404,14 +2403,12 @@ impl Engine {
                                                 try_event = hs.ev_sel.clone();
                                                 do_save = true;
                                             }
-                                            let undo = ui
-                                                .add_enabled(hs.history.can_undo(), egui::Button::new("Undo"))
+                                            let undo = crate::theme::btn_if(ui, hs.history.can_undo(), "Undo")
                                                 .on_disabled_hover_text("No change to this event yet");
                                             if undo.clicked() && hs.history.undo(&mut hs.ev) {
                                                 hs.ev_dirty = true;
                                             }
-                                            let redo = ui
-                                                .add_enabled(hs.history.can_redo(), egui::Button::new("Redo"))
+                                            let redo = crate::theme::btn_if(ui, hs.history.can_redo(), "Redo")
                                                 .on_disabled_hover_text("Nothing was undone");
                                             if redo.clicked() && hs.history.redo(&mut hs.ev) {
                                                 hs.ev_dirty = true;

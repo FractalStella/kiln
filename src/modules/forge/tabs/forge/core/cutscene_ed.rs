@@ -218,13 +218,13 @@ impl CutsceneEditor {
             }
             ui.add(egui::TextEdit::singleline(&mut self.new_name).hint_text("new cutscene id").desired_width(140.0));
             let wanted = self.new_name.trim().to_string();
-            if ui.add_enabled(!wanted.is_empty() && !self.files.contains(&wanted), egui::Button::new("+ Cutscene")).clicked() {
+            if crate::theme::btn_if(ui, !wanted.is_empty() && !self.files.contains(&wanted), "+ Cutscene").clicked() {
                 self.open(project, &wanted);
                 self.save(project);
                 self.refresh_files(project);
                 self.new_name.clear();
             }
-            if ui.add_enabled(self.dirty, egui::Button::new("Save")).on_disabled_hover_text("Nothing changed").clicked() {
+            if crate::theme::btn_if(ui, self.dirty, "Save").on_disabled_hover_text("Nothing changed").clicked() {
                 self.save(project);
             }
         });

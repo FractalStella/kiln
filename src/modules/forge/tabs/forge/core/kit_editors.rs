@@ -136,13 +136,13 @@ impl KitEditors {
             ui.add(egui::TextEdit::singleline(&mut self.new_skin).hint_text("new look name").desired_width(160.0));
             let name = self.new_skin.trim().to_string();
             let free = !name.is_empty() && !names.contains(&name);
-            if ui.add_enabled(free, egui::Button::new("+ Look")).on_disabled_hover_text("Type a name that is not used yet").clicked() {
+            if crate::theme::btn_if(ui, free, "+ Look").on_disabled_hover_text("Type a name that is not used yet").clicked() {
                 self.skins["skins"][&name] = json!({});
                 self.skin = name;
                 self.new_skin.clear();
                 self.skins_dirty = true;
             }
-            if ui.add_enabled(self.skins_dirty, egui::Button::new("Save looks")).on_disabled_hover_text("Nothing changed").clicked() {
+            if crate::theme::btn_if(ui, self.skins_dirty, "Save looks").on_disabled_hover_text("Nothing changed").clicked() {
                 match super::narration_looks::write(project, &self.skins) {
                     Ok(()) => self.skins_dirty = false,
                     Err(why) => crate::modules::notify(crate::modules::Level::Error, format!("Could not save the looks: {why}")),
@@ -361,8 +361,7 @@ impl KitEditors {
         let mut remove = false;
         theme::row(ui, |ui| {
             ui.label(RichText::new(format!("{count} area(s)")).color(theme::TEXT_MUTED));
-            remove = ui
-                .add_enabled(self.selected < count, egui::Button::new(crate::theme::danger("Delete area")))
+            remove = crate::theme::btn_if(ui, self.selected < count, crate::theme::danger("Delete area"))
                 .on_disabled_hover_text("Click an area first")
                 .clicked();
         });
@@ -371,7 +370,7 @@ impl KitEditors {
             self.selected = self.selected.saturating_sub(1);
             self.regions_dirty = true;
         }
-        if ui.add_enabled(self.regions_dirty, egui::Button::new("Save areas")).on_disabled_hover_text("Nothing changed").clicked() {
+        if crate::theme::btn_if(ui, self.regions_dirty, "Save areas").on_disabled_hover_text("Nothing changed").clicked() {
             let text = serde_json::to_string_pretty(&self.document).unwrap_or_default();
             match crate::util::files::save_file(&file, text.as_bytes()) {
                 Ok(()) => self.regions_dirty = false,

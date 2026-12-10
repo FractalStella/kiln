@@ -269,8 +269,7 @@ impl Engine {
                         }
                     }
                     ui.separator();
-                    if ui
-                        .add_enabled(graph["can_undo"].as_bool() == Some(true), egui::Button::new("Undo"))
+                    if crate::theme::btn_if(ui, graph["can_undo"].as_bool() == Some(true), "Undo")
                         .on_disabled_hover_text("Nothing to undo yet")
                         .clicked()
                     {
@@ -638,7 +637,7 @@ impl Engine {
                 ui.add(egui::DragValue::new(&mut data.2).range(60.0..=4000.0).prefix("h "));
             });
             ui.add(egui::TextEdit::singleline(&mut data.3).hint_text("tint, such as #3a5a8a"));
-            if crate::theme::btn(ui, "Apply").clicked() {
+            if crate::theme::btn(ui, "Apply to the frame").clicked() {
                 edits.push(("frame_set", vec![json!(chosen), json!(data.0), json!(data.1), json!(data.2), json!(data.3)]));
                 ui.data_mut(|d| d.remove::<(String, f32, f32, String)>(id));
             } else {

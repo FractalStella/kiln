@@ -123,8 +123,7 @@ impl Engine {
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
         ui.menu_button("⋯", |ui| {
-            if ui
-                .add_enabled(!self.xf.x.lib.forward.is_empty(), egui::Button::new("Forward again"))
+            if crate::theme::btn_if(ui, !self.xf.x.lib.forward.is_empty(), "Forward again")
                 .on_disabled_hover_text("Nothing to go forward to")
                 .clicked()
             {

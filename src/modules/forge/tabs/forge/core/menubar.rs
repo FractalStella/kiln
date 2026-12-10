@@ -31,7 +31,7 @@ impl Engine {
                 cmds.save = true;
                 ui.close();
             }
-            if ui.add_enabled(has_scene, egui::Button::new("Export as MeshLibrary")).on_disabled_hover_text("Open a scene first").on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
+            if crate::theme::btn_if(ui, has_scene, "Export as MeshLibrary").on_disabled_hover_text("Open a scene first").on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
                 acts.push(Act::MeshLibrary);
                 ui.close();
             }
