@@ -1,6 +1,11 @@
 // Home: the screen Kiln opens on. This file draws the screen and returns what the user asked for as `Act`s;
 // the shell applies them. Pure wall logic is in wall.rs, drawing helpers in paint.rs.
 mod add;
+/// Home's search box: wall undo keys work while it has focus and is empty (it always has focus on Home).
+pub(crate) fn find_id() -> egui::Id {
+    egui::Id::unique("home_find")
+}
+
 pub mod guide;
 mod menu;
 mod paint;
@@ -220,6 +225,7 @@ impl Home {
                 let search = |ui: &mut egui::Ui, text: &mut String, w: f32| {
                     ui.add(
                         egui::TextEdit::singleline(text)
+                            .id(find_id())
                             .hint_text(hint)
                             .desired_width(w)
                             .font(egui::FontId::proportional(crate::theme::text::HEADING))
@@ -384,7 +390,7 @@ impl Home {
                             }
                             None => {
                                 let g = hearth::glaze(m.id);
-                                q.rect_filled(th, 5.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 26));
+                                q.rect_filled(th, 5.0, theme::a(g, 26));
                                 hearth::mark(&q, m.id, th.center(), 0.7, g);
                             }
                         }
@@ -514,7 +520,7 @@ impl Home {
                             q.rect_filled(
                                 Rect::from_min_size(pos2(x, y + 20.0), vec2(cw, 2.0)),
                                 1.0,
-                                Color32::from_rgba_unmultiplied(tint.r(), tint.g(), tint.b(), 150),
+                                theme::a(tint, 150),
                             );
                             y += head_h;
                             for m in wall.iter().copied().filter(|m| shelf(m) == *g) {
@@ -730,7 +736,7 @@ impl Home {
             // New, import and the pinned projects live in the project menu: one way to do each.
             if ui
                 .button(egui::RichText::new("New to making games?").color(theme::ACCENT))
-                .on_hover_text("Pick what you want to make and follow the steps; also explains the words")
+                .on_hover_text("Pick what you want to make and follow the steps")
                 .clicked()
             {
                 self.guide.open = true;

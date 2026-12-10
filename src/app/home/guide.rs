@@ -187,13 +187,18 @@ impl Guide {
 fn trail(p: &egui::Painter, left: egui::Pos2, steps: &[Step], size: f32) {
     let gap = size * 0.6;
     let mut prev: Option<egui::Pos2> = None;
+    let mut n = 0;
     for (k, step) in steps.iter().enumerate() {
-        let c = left + egui::vec2(size * 0.5 + k as f32 * (size + gap), 0.0);
+        // A module used by two steps in a row shows once: the trail is the modules, not the steps.
+        if k > 0 && steps[k - 1].module == step.module {
+            continue;
+        }
+        let c = left + egui::vec2(size * 0.5 + n as f32 * (size + gap), 0.0);
+        n += 1;
         let col = hearth::glaze(step.module);
         if let Some(a) = prev {
             p.line_segment([a + egui::vec2(size * 0.5, 0.0), c - egui::vec2(size * 0.5, 0.0)], egui::Stroke::new(2.0, theme::a(col, 120)));
         }
-        p.circle_filled(c, size * 0.5, theme::a(col, 40));
         hearth::mark(p, step.module, c, size / 36.0, col);
         prev = Some(c);
     }
@@ -262,8 +267,8 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
         for (k, step) in path.steps.iter().enumerate() {
             let col = hearth::glaze(step.module);
             let c = centre(k);
-            p.circle_filled(c, DISC * 0.5, theme::a(col, 40));
-            p.circle_stroke(c, DISC * 0.5, egui::Stroke::new(1.5, col));
+            p.circle_filled(c, DISC * 0.5, theme::BACKGROUND);
+            p.circle_stroke(c, DISC * 0.5, egui::Stroke::new(1.0, col));
             hearth::mark(p, step.module, c, DISC / 40.0, col);
             let badge = c + egui::vec2(DISC * 0.38, -DISC * 0.38);
             p.circle_filled(badge, 9.0, theme::BACKGROUND);
@@ -277,6 +282,9 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
         }
         ui.add_space(SPACE * 0.5);
     }
+    let tall_id = egui::Id::unique(("guide_card_h", path.steps.len()));
+    let tallest = if across { ui.ctx().data(|d| d.get_temp::<f32>(tall_id)).unwrap_or(0.0) } else { 0.0 };
+    let mut tallest_now = 0.0_f32;
     let mut card = |ui: &mut egui::Ui, k: usize, step: &Step| {
         let Some(module) = suite::module(step.module) else { return };
         // The same flat card as the plans: one fill, no outline (fewer boxes).
@@ -285,12 +293,10 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
         ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
             frame.show(ui, |ui| {
                 ui.set_width(inner);
-                ui.set_min_height(150.0);
                 if !across {
                     ui.horizontal(|ui| {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(DISC, DISC), egui::Sense::hover());
                         let col = hearth::glaze(step.module);
-                        ui.painter().circle_filled(r.center(), DISC * 0.5, theme::a(col, 40));
                         hearth::mark(ui.painter(), step.module, r.center(), DISC / 40.0, col);
                         ui.label(
                             RichText::new(format!("{}. {}", k + 1, step.title)).size(theme::text::HEADING).strong().color(theme::TEXT),
@@ -299,7 +305,6 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
                 } else {
                     ui.label(RichText::new(step.title).size(theme::text::HEADING).strong().color(theme::TEXT));
                 }
-                ui.label(RichText::new(module.title).small().color(hearth::glaze(step.module)));
                 ui.add_space(4.0);
                 ui.add(egui::Label::new(RichText::new(step.text).color(theme::TEXT_SECONDARY)).wrap());
                 ui.add_space(8.0);
@@ -307,10 +312,14 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
                     if theme::btn_any(ui, format!("Open {}", module.title)).clicked() {
                         go = Some(Go::Open(module));
                     }
-                    if examples.contains(&module.id) && theme::btn(ui, "Show me an example").clicked() {
+                    if examples.contains(&module.id) && theme::btn_any(ui, format!("Open a {} example", module.title)).clicked() {
                         go = Some(Go::Example(module));
                     }
                 });
+                // Measured before the stretch below, so the row can shrink again when the page widens.
+                tallest_now = tallest_now.max(ui.min_rect().height());
+                // Cards in a row take the height of the tallest one last frame, so the row is even.
+                ui.set_min_height(tallest);
             })
         });
     };
@@ -326,6 +335,9 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
             card(ui, k, step);
             ui.add_space(SPACE * 0.5);
         }
+    }
+    if across {
+        ui.ctx().data_mut(|d| d.insert_temp(tall_id, tallest_now));
     }
     go
 }

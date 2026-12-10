@@ -3,7 +3,8 @@
 use super::*;
 
 const CARD_H: f32 = 64.0;
-const GAP: f32 = 10.0;
+// The same spacing as the guide pages, so the two pages line up.
+const GAP: f32 = 16.0;
 
 impl Home {
     pub(super) fn add_page(&mut self, ui: &mut egui::Ui, area: Rect, missing: &[&'static suite::Module], acts: &mut Vec<Act>) {

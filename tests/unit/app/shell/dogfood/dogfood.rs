@@ -1234,7 +1234,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'sound' did not dim/hide unrelated modules");
     h.state_mut().app.home.find = "zzzznothing".into();
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("No module matches").next().is_some(), "no empty-search message");
+    assert!(h.query_all_by_label_contains("No module or recent file matches").next().is_some(), "no empty-search message");
     h.state_mut().app.home.find.clear();
     h.run_steps(4);
     let spots: Vec<(String, egui::Pos2)> = suite::MODULES

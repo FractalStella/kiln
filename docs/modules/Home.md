@@ -1,9 +1,18 @@
 # Home
-The screen Kiln opens on: reopen recent work or start a module.
+The screen Kiln opens on: reopen recent work, start a module, and see where the current project stands.
+Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 
 ## Design
 - The brick-shaped module tiles are Kiln's identity: keep them.
-- The modules get the room: Recent hides first when the window is narrow.
+- Modules sit in groups (Art, Planning, 3D, Levels, Game, Sound, Writing, Kiln). A module names its group in suite.rs and takes the group's colour, so related tools look related; the user can reorder modules inside a group and move whole groups, never move a module into another group.
+- Every wall change (add, take off, reorder, pins, group order) is one Ctrl+Z step on Home.
+- The guide and "Add a module" are full pages in place of the wall, not windows over it; Esc returns.
+- Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
+- Search: Enter opens the best module, else the first matching file; with no match the text stays and the page says so.
+- Decoration (heat lines, sparks) is drawn after the page and never slows it (docs/design.md).
 
 ## Architecture
-- Home only returns actions (open, add, pin, move...); the shell (src/app/shell.rs) carries them out, so Home never opens anything itself.
+- Home only returns actions (`Act`: open, add, pin, move...); the shell (src/app/shell/home_screen.rs) carries them out and keeps the wall's undo history, so Home never opens anything or writes settings itself.
+- Pure wall logic (pins, group columns, search, the undo history) is in home/wall.rs, tested without a window.
+- Project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives. Still on the UI thread: finding the project's games (`games_here`, every 5 s) and one file-time check per thumbnail card each frame.
+- Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).

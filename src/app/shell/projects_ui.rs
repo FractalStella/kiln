@@ -1063,19 +1063,28 @@ type ProjectFile = (std::time::SystemTime, PathBuf, &'static Module);
 pub(super) struct FileScan {
     have: Option<(Instant, PathBuf, Vec<ProjectFile>)>,
     running: Option<std::sync::mpsc::Receiver<(PathBuf, Vec<ProjectFile>)>>,
+    // Set by stale(): the next look lists again, even if a list was being made when the change came.
+    dirty: bool,
 }
 
 impl FileScan {
     const EVERY_S: f32 = 2.0;
     pub(super) fn get(&mut self, folder: &std::path::Path) -> Vec<ProjectFile> {
-        if let Some(rx) = &self.running
-            && let Ok((at, list)) = rx.try_recv()
-        {
-            self.have = Some((Instant::now(), at, list));
-            self.running = None;
+        if let Some(rx) = &self.running {
+            match rx.try_recv() {
+                Ok((at, list)) => {
+                    self.have = Some((Instant::now(), at, list));
+                    self.running = None;
+                }
+                // The worker died (a panic): forget it so the next look tries again instead of waiting forever.
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.running = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
         }
-        let fresh = self.have.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < Self::EVERY_S);
+        let fresh =
+            !self.dirty && self.have.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < Self::EVERY_S);
         if !fresh && self.running.is_none() {
+            self.dirty = false;
             let (tx, rx) = std::sync::mpsc::channel();
             let at = folder.to_path_buf();
             std::thread::spawn(move || {
@@ -1091,8 +1100,6 @@ impl FileScan {
     }
     // Something changed on disk: list again on the next look.
     pub(super) fn stale(&mut self) {
-        if let Some(c) = &mut self.have {
-            c.0 = Instant::now() - std::time::Duration::from_secs(60);
-        }
+        self.dirty = true;
     }
 }
