@@ -48,3 +48,23 @@ fn the_game_opened_last_comes_first() {
     assert_eq!(games, vec![c, a, b], "newest first, never-opened games last");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_game_brought_in_is_moved_into_the_project() {
+    let root = std::env::temp_dir().join(format!("kiln_bring_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let project = root.join("Project");
+    let outside = root.join("elsewhere").join("Racer");
+    std::fs::create_dir_all(project.join("Racer")).unwrap();
+    std::fs::create_dir_all(outside.join("scenes")).unwrap();
+    std::fs::write(outside.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(outside.join("scenes").join("a.tscn"), "x").unwrap();
+
+    let moved = bring_in(&project, &outside).expect("bring in");
+    assert_eq!(moved, project.join("Racer 2"), "the name is taken, so it gets a number");
+    assert!(moved.join("scenes").join("a.tscn").is_file(), "everything came along");
+    assert!(!outside.exists(), "moved, not copied");
+    assert_eq!(bring_in(&project, &moved).unwrap(), moved, "a game already inside stays where it is");
+    assert!(bring_in(&project, &root.join("elsewhere")).is_err(), "a folder with no game is refused");
+    let _ = std::fs::remove_dir_all(&root);
+}

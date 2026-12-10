@@ -7,7 +7,7 @@ use eframe::egui::RichText;
 pub(crate) struct Gate {
     pub(super) seen: Option<Option<PathBuf>>,
     pub picked: bool,
-    games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
+    pub(super) games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
     pictures: std::collections::HashMap<PathBuf, Option<egui::TextureHandle>>,
     // Pictures being read on a worker thread: a game folder can hold a big icon, and the page must not wait for it.
     loading: std::collections::HashMap<PathBuf, std::sync::mpsc::Receiver<Option<image::RgbaImage>>>,
@@ -56,36 +56,68 @@ pub(super) fn by_last_use(games: &mut [PathBuf]) {
     games.sort_by(|a, b| when(b).cmp(&when(a)).then_with(|| a.cmp(b)));
 }
 
-// One game on the gate: its picture, its name and when it was last opened; the whole card opens it.
-fn game_card(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHandle>) -> egui::Response {
-    const PIC: f32 = 56.0;
+// The switcher's list has a fixed id, so a screenshot can show it open.
+pub(crate) fn switcher_id() -> egui::Id {
+    egui::Id::unique("forge_game_switcher")
+}
+
+pub(super) enum Pick {
+    Game(PathBuf),
+    New,
+    BringIn,
+}
+
+// One game in the switcher: picture, name, and "Open now" or when it was last opened.
+fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHandle>, here: bool) -> egui::Response {
+    const PIC: f32 = 32.0;
     let name = workspace::godot_name(game)
         .unwrap_or_else(|| game.file_name().map_or_else(|| game.display().to_string(), |n| n.to_string_lossy().into_owned()));
-    let when = std::fs::metadata(opened_mark(game)).and_then(|m| m.modified()).ok();
-    let size = egui::vec2(ui.available_width().min(420.0), PIC + 16.0);
-    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(300.0), PIC + 12.0), egui::Sense::click());
     let p = ui.painter();
-    p.rect_filled(rect, 8.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
-    let pic = egui::Rect::from_min_size(rect.min + egui::vec2(8.0, 8.0), egui::vec2(PIC, PIC));
+    if here || resp.hovered() {
+        p.rect_filled(rect, 6.0, theme::SURFACE_RAISED);
+    }
+    let pic = egui::Rect::from_min_size(rect.min + egui::vec2(6.0, 6.0), egui::vec2(PIC, PIC));
     match picture {
         Some(t) => {
-            egui::Image::new(t).corner_radius(6.0).paint_at(ui, pic);
+            egui::Image::new(t).corner_radius(5.0).paint_at(ui, pic);
         }
         None => {
-            p.rect_filled(pic, 6.0, theme::SURFACE_SUNKEN);
+            p.rect_filled(pic, 5.0, theme::SURFACE_SUNKEN);
         }
     }
-    let x = pic.right() + 12.0;
-    p.text(
-        egui::pos2(x, rect.center().y - 9.0),
-        egui::Align2::LEFT_CENTER,
-        &name,
-        egui::FontId::new(theme::text::HEADING, theme::semibold()),
-        theme::TEXT,
-    );
-    let sub = when.map_or_else(|| "Not opened in Kiln yet".to_string(), |t| format!("Opened {}", crate::util::time::ago_since(t)));
-    p.text(egui::pos2(x, rect.center().y + 11.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(theme::text::SMALL), theme::TEXT_SECONDARY);
-    resp.on_hover_text(game.display().to_string()).on_hover_cursor(egui::CursorIcon::PointingHand)
+    let x = pic.right() + 10.0;
+    p.text(egui::pos2(x, rect.center().y - 8.0), egui::Align2::LEFT_CENTER, &name, egui::FontId::new(theme::text::BODY, theme::semibold()), theme::TEXT);
+    let when = std::fs::metadata(opened_mark(game)).and_then(|m| m.modified()).ok();
+    let sub = if here {
+        "Open now".to_string()
+    } else {
+        when.map_or_else(|| "Not opened in Kiln yet".to_string(), |t| format!("Opened {}", crate::util::time::ago_since(t)))
+    };
+    p.text(egui::pos2(x, rect.center().y + 9.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(theme::text::SMALL), theme::TEXT_SECONDARY);
+    if here {
+        p.text(egui::pos2(rect.right() - 12.0, rect.center().y), egui::Align2::RIGHT_CENTER, "✓", egui::FontId::proportional(theme::text::BODY), theme::ACCENT);
+    }
+    resp.on_hover_text(game.display().to_string())
+}
+
+/// Moves a Godot game into the Kiln project's folder and returns where it now is. A game already inside stays put;
+/// a name already taken gets a number ("Racer 2"). The move is a rename, or a full copy then delete across drives.
+pub(super) fn bring_in(project: &Path, picked: &Path) -> anyhow::Result<PathBuf> {
+    let game = workspace::godot_folder(picked)?;
+    if game.starts_with(project) {
+        return Ok(game);
+    }
+    anyhow::ensure!(!project.starts_with(&game), "{} holds this project: pick the game's own folder", game.display());
+    let base = game.file_name().map_or_else(|| "Game".to_string(), |n| n.to_string_lossy().into_owned());
+    let mut target = project.join(&base);
+    let mut n = 2;
+    while target.exists() {
+        target = project.join(format!("{base} {n}"));
+        n += 1;
+    }
+    crate::util::files::move_folder(&game, &target)?;
+    Ok(target)
 }
 
 #[derive(Debug, PartialEq)]
@@ -217,11 +249,10 @@ impl Engine {
         }
     }
 
-    pub(super) fn gate_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    pub(super) fn gate_page(&mut self, ui: &mut egui::Ui) {
         let project = workspace::current_folder();
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
         let mut open: Option<PathBuf> = None;
-        let mut template: Option<usize> = None;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(16))).show(
             ui,
             |ui| {
@@ -262,44 +293,23 @@ impl Engine {
                                     open = Some(open_now);
                                 }
                             }
-                        } else if games.is_empty() {
-                            title(
-                                ui,
-                                "This project has no game yet",
-                                "Pick a starting point. The game is made inside the project's folder.",
-                            );
-                            let width: f32 = ((ui.available_width().min(720.0) - 20.0) / 3.0).max(120.0);
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(width * 3.0 + 20.0, 90.0),
-                                egui::Layout::left_to_right(egui::Align::TOP),
-                                |ui| {
-                                    ui.spacing_mut().item_spacing.x = 10.0;
-                                    for index in 0..TEMPLATES.len() {
-                                        if Self::template_tile(ui, index, false, width) {
-                                            template = Some(index);
-                                        }
-                                    }
-                                },
-                            );
-                            ui.add_space(16.0);
-                            if crate::theme::btn(ui, "Open a Godot game as a project…")
-                                .on_hover_text("It is added to the Kiln home as a project of its own")
-                                .clicked()
-                            {
-                                crate::modules::mailbox::post("workspace", "import", String::new());
-                            }
-                        } else {
-                            title(ui, "Games in this project", "Open one to work on it.");
-                            for game in &games {
-                                let picture = self.game_picture_texture(ui.ctx(), game);
-                                if game_card(ui, game, picture.as_ref()).clicked() {
-                                    open = Some(game.clone());
+                        } else if let Some(folder) = project.as_deref() {
+                            if let Some(game) = games.first() {
+                                // A project with games never stops here: it opens the one used last (the switcher on
+                                // the game's page changes game).
+                                open = Some(game.clone());
+                            } else {
+                                title(
+                                    ui,
+                                    "This project has no game yet",
+                                    "Pick a starting point. The game is made inside the project's folder.",
+                                );
+                                self.xf.x.wizard.open = true;
+                                if let Some(made) = self.new_game_form(ui, folder) {
+                                    open = Some(made);
                                 }
-                                ui.add_space(8.0);
-                            }
-                            ui.add_space(12.0);
-                            if crate::theme::btn(ui, "Add another game…").clicked() {
-                                template = Some(0);
+                                ui.add_space(16.0);
+                                self.bring_in_button(ui);
                             }
                         }
                     });
@@ -307,26 +317,142 @@ impl Engine {
                 lines.fill(page, 0.5);
             },
         );
-        if let Some(index) = template
-            && let Some(folder) = project.clone()
+        if let Some(folder) = project.as_deref()
+            && let Some(game) = self.take_brought_in(folder)
         {
-            self.xf.x.wizard.chosen = games.is_empty();
-            self.xf.x.wizard.template = index;
-            self.xf.x.wizard.open = true;
-            self.xf.x.wizard.error.clear();
-            self.xf.x.wizard.folder = folder.to_string_lossy().into_owned();
-            self.xf.x.wizard.git = false;
-            if let Some(name) = folder.file_name() {
-                self.xf.x.wizard.name = name.to_string_lossy().into_owned();
-            }
+            open = Some(game);
         }
-        if let Some(path) = self.wizard_window(ctx) {
+        if open.is_some() {
             self.xf.x.gate.games = None;
-            open = Some(path);
+            self.xf.x.wizard = Default::default();
         }
         if let Some(path) = open {
             self.open_game(path);
         }
+    }
+
+    // Starting points and the name of a new game, in place on the page (no window). The game goes in `folder`
+    // (the Kiln project's folder) unless a test set another one.
+    pub(super) fn new_game_form(&mut self, ui: &mut egui::Ui, folder: &Path) -> Option<PathBuf> {
+        let w = &mut self.xf.x.wizard;
+        if w.folder.is_empty() {
+            w.folder = folder.to_string_lossy().into_owned();
+        }
+        let width: f32 = ((ui.available_width().min(720.0) - 20.0) / 3.0).max(120.0);
+        ui.allocate_ui_with_layout(egui::vec2(width * 3.0 + 20.0, 90.0), egui::Layout::left_to_right(egui::Align::TOP), |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            for index in 0..TEMPLATES.len() {
+                if Self::template_tile(ui, index, w.chosen && w.template == index, width) {
+                    w.focus = !w.chosen;
+                    w.template = index;
+                    w.chosen = true;
+                    w.error.clear();
+                }
+            }
+        });
+        if !w.chosen {
+            return None;
+        }
+        let mut made = None;
+        ui.add_space(10.0);
+        egui::Frame::new().fill(theme::SURFACE).corner_radius(8.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+            ui.set_width(width * 3.0 + 20.0 - 28.0);
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.label(RichText::new("Name").size(theme::text::SMALL).color(theme::TEXT_SECONDARY));
+                let name = ui.add(
+                    egui::TextEdit::singleline(&mut w.name)
+                        .id(egui::Id::unique("new_game_name"))
+                        .desired_width(f32::INFINITY)
+                        .font(egui::FontId::proportional(theme::text::HEADING)),
+                );
+                if std::mem::take(&mut w.focus) {
+                    name.request_focus();
+                }
+                let place = Path::new(&w.folder);
+                let shown = place.file_name().map_or_else(|| place.display().to_string(), |n| n.to_string_lossy().into_owned());
+                ui.label(
+                    RichText::new(format!("Goes in {shown} / {}", newgame::clean_name(&w.name)))
+                        .size(theme::text::SMALL)
+                        .color(theme::TEXT_MUTED),
+                );
+                if !w.error.is_empty() {
+                    ui.label(RichText::new(&w.error).color(theme::DANGER));
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Esc closes").size(theme::text::SMALL).color(theme::TEXT_MUTED));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let enter = name.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                            || name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if theme::primary_button(ui, "", "Create and open", "Make the game and open it (Enter)").clicked() || enter {
+                            let template = &TEMPLATES[w.template.min(TEMPLATES.len() - 1)];
+                            match newgame::create(Path::new(&w.folder), &w.name, template, w.git) {
+                                Ok(path) => made = Some(path),
+                                Err(error) => w.error = format!("{error:#}"),
+                            }
+                        }
+                    });
+                });
+            });
+        });
+        if theme::esc_pressed(ui.ctx()) {
+            *w = Default::default();
+        }
+        made
+    }
+
+    pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui) {
+        if theme::btn(ui, "Bring in a Godot game you have…").on_hover_text("Pick the game's folder: it is moved into this project").clicked() {
+            crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
+        }
+        ui.label(RichText::new("The game's folder is moved into this project").size(theme::text::SMALL).color(theme::TEXT_MUTED));
+    }
+
+    // A folder picked with "Bring in a Godot game you have…": moved into the project, then opened.
+    pub(super) fn take_brought_in(&mut self, project: &Path) -> Option<PathBuf> {
+        let picked = crate::ui::files::take_many("bring_in_game")?.pop()?;
+        match bring_in(project, &picked) {
+            Ok(game) => Some(game),
+            Err(e) => {
+                notify(Level::Error, format!("{e:#}"));
+                None
+            }
+        }
+    }
+
+    /// The game's name as a button: a list of the project's games to switch to, and the ways to add one.
+    pub(super) fn game_switcher(&mut self, ui: &mut egui::Ui, name: &str) -> Option<Pick> {
+        let button = egui::Button::new(RichText::new(format!("{name}  ▾")).size(theme::text::DISPLAY).strong().color(theme::TEXT))
+            .fill(theme::SURFACE)
+            .stroke(egui::Stroke::new(1.0, theme::BORDER))
+            .corner_radius(8.0);
+        let r = ui.add(button).on_hover_text("Switch game, or add one to this project");
+        let folder = workspace::current_folder()?;
+        let games = self.gate_games(&folder);
+        let mut pick = None;
+        egui::Popup::menu(&r).id(switcher_id()).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            ui.set_min_width(300.0);
+            for game in &games {
+                let here = self.proj.as_deref() == Some(game.as_path());
+                let picture = self.game_picture_texture(ui.ctx(), game);
+                if switcher_row(ui, game, picture.as_ref(), here).clicked() {
+                    if !here {
+                        pick = Some(Pick::Game(game.clone()));
+                    }
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if theme::menu_item(ui, "New game…").clicked() {
+                pick = Some(Pick::New);
+                ui.close();
+            }
+            if theme::menu_item(ui, "Bring in a Godot game you have…").on_hover_text("Pick the game's folder: it is moved into this project").clicked() {
+                pick = Some(Pick::BringIn);
+                ui.close();
+            }
+        });
+        pick
     }
 }
 

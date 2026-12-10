@@ -754,9 +754,6 @@ impl Engine {
             }
             Rk::Play => {
                 if v["ok"] == Value::Bool(true) {
-                    if let Some(project) = self.project() {
-                        home::mark_played(&project);
-                    }
                     self.game_release_all();
                     self.xf.x.game.focused_once = false;
                     self.xf.x.game.last_pos = None;

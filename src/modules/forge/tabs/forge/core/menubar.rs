@@ -4,7 +4,6 @@ use eframe::egui::{Rect, pos2, vec2};
 #[derive(Default)]
 pub(super) struct BarCmds {
     pub save: bool,
-    pub switch: bool,
     pub restart: bool,
     pub layout: Option<String>,
     pub workspace: Option<usize>,
@@ -37,10 +36,6 @@ impl Engine {
             }
             if theme::menu_item(ui, "Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
                 acts.push(Act::FindReplace);
-                ui.close();
-            }
-            if theme::menu_item(ui, "Games in this project...").on_hover_text("Switch Kiln projects from the Project menu on the Kiln home").clicked() {
-                cmds.switch = true;
                 ui.close();
             }
             self.menu_scene_more(ui, acts);

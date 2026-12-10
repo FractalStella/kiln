@@ -444,7 +444,6 @@ impl Engine {
                 self.xf.x.game.frame = (0, 0);
                 self.playing = true;
                 self.remote_at = Instant::now() - Duration::from_secs(5);
-                home::mark_played(&project);
             }
             Err(e) => {
                 notify(Level::Error, format!("{e:#}"));
