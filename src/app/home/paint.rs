@@ -8,7 +8,7 @@ pub(super) fn group_colour(g: &str) -> Color32 {
 pub(super) fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
     let g = hearth::glaze(m.id);
     p.rect_filled(r, 8.0, theme::BACKGROUND);
-    p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 20));
+    p.rect_filled(r, 8.0, theme::a(g, 20));
     p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
     p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, theme::a(theme::TEXT, 12)));
     hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);

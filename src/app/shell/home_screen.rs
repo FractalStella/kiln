@@ -7,13 +7,18 @@ impl Shell {
         self.home_undo_keys(ctx);
         let wall: Vec<&'static Module> =
             self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id) && !suite::is_panel(m.id)).collect();
-        let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> =
-            wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
-        recent.sort_by(|a, b| b.0.cmp(&a.0));
-        recent.truncate(12);
-        if let Some(folder) = self.ws.current.clone() {
-            recent = self.project_files(&folder);
-        }
+        // The project's files, read once per frame: they feed the recent list and the module counts.
+        let here = self.ws.current.clone().map(|folder| self.project_files(&folder));
+        let recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> = match &here {
+            Some(files) => files.clone(),
+            None => {
+                let mut r: Vec<_> =
+                    wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
+                r.sort_by(|a, b| b.0.cmp(&a.0));
+                r.truncate(12);
+                r
+            }
+        };
         self.home.workspace = self.ws.clone();
         self.home.hidden_widgets = self.prefs.hidden_widgets.clone();
         self.home.group_order = self.prefs.group_order.clone();
@@ -24,8 +29,8 @@ impl Shell {
         }
         self.home.used.clear();
         self.home.last_used.clear();
-        if let Some(folder) = self.ws.current.clone() {
-            for (t, _, m) in self.project_files(&folder) {
+        if let (Some(files), Some(folder)) = (here, self.ws.current.clone()) {
+            for (t, _, m) in files {
                 *self.home.used.entry(m.id).or_default() += 1;
                 let newest = self.home.last_used.entry(m.id).or_insert(t);
                 *newest = (*newest).max(t);
@@ -141,7 +146,9 @@ impl Shell {
     fn home_undo_keys(&mut self, ctx: &egui::Context) {
         // Home's search box keeps the focus, so an empty search still lets Ctrl+Z undo the wall;
         // while there is text, Ctrl+Z belongs to the text.
-        if ctx.text_edit_focused() && !self.home.find.is_empty() {
+        // Other boxes (Add a module search, project dialogs) keep their own Ctrl+Z.
+        let own_box = ctx.memory(|m| m.focused()) == Some(home::find_id());
+        if ctx.text_edit_focused() && (!own_box || !self.home.find.is_empty()) {
             return;
         }
         let redo = take_key(ctx, egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)

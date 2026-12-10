@@ -25,21 +25,28 @@ impl Home {
         let path = thumb_path(self.thumbs.as_ref()?, file);
         let when = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
         let cache = &mut self.previews;
-        if let Some((t, rx)) = cache.loading.get(file)
-            && let Ok(decoded) = rx.try_recv()
-        {
-            let t = *t;
+        // Collect every finished load, not only this file's: a card that left the page (search,
+        // project switch) would otherwise keep its load, and the 100 ms repaint, forever.
+        let mut done = Vec::new();
+        cache.loading.retain(|f, (t, rx)| match rx.try_recv() {
+            Ok(decoded) => {
+                done.push((f.clone(), *t, decoded));
+                false
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
+            Err(std::sync::mpsc::TryRecvError::Empty) => true,
+        });
+        for (f, t, decoded) in done {
             let tex = decoded.map(|(w, h, px)| {
                 crate::ui::texture::upload(
                     ctx,
-                    format!("thumb_{}", path.display()),
+                    format!("thumb_{}", f.display()),
                     [w as usize, h as usize],
                     &px,
                     egui::TextureOptions::LINEAR,
                 )
             });
-            cache.loading.remove(file);
-            cache.ready.insert(file.to_path_buf(), (t, tex));
+            cache.ready.insert(f, (t, tex));
         }
         let shown = cache.ready.get(file).and_then(|(_, tex)| tex.clone());
         let current = cache.ready.get(file).is_some_and(|(t, _)| *t == when);

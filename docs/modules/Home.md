@@ -14,5 +14,5 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 ## Architecture
 - Home only returns actions (`Act`: open, add, pin, move...); the shell (src/app/shell/home_screen.rs) carries them out and keeps the wall's undo history, so Home never opens anything or writes settings itself.
 - Pure wall logic (pins, group columns, search, the undo history) is in home/wall.rs, tested without a window.
-- Nothing slow runs on the UI thread: project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives.
+- Project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives. Still on the UI thread: finding the project's games (`games_here`, every 5 s) and one file-time check per thumbnail card each frame.
 - Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).

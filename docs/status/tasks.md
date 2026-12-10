@@ -17,7 +17,7 @@ Do not run tests until task 4 (test split) is done; compile only.
    - [x] B8 In this project and thumbnails loaded in the background
    - [x] B9 search fixes
    - [x] B10 sentence-case headings in the kit (theme::section), every screen
-   - [x] B11 decoration drawn last and skipped on late frames, every screen (late frames: every screen through backdrop::shape; drawn last: Home only, other screens still add their cached heat-line mesh before their content)
+   - [~] B11 decoration skipped on late frames: every screen (backdrop::shape). Drawn after the content: Home only. Next: the other screens that draw heat lines (they add the cached mesh before their content) reserve a slot with Shape::Noop the way Home::ui does.
    - [~] B12 tests (done), Home.md rewrite (done), screenshots, PR to release, code-reviewer and design-reviewer
 2. Web export pages: `kiln-loader.js` + fullscreen/framed/embed/landing, readable code; plan in docs/architecture.md (Web export pages). Open points in questions.md.
 3. Forge feedback 2026-12-05: done on branch tasks-forge-feedback (log 2026-12-05), compiled and unit-tested. Left: drag a node out of the scene view onto an `@export` field (see questions.md).
