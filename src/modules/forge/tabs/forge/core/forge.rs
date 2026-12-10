@@ -677,60 +677,55 @@ impl Engine {
         self.xf.x.content_on
     }
 
-    pub(super) fn page_window(&mut self, ctx: &egui::Context) {
+    // A station page (Cast, Moments, Flow, Ledger, Fire, Systems...) is a full page in place of the Stage, not a
+    // window over it (docs/design.md: popups are only for settings and tooltips). Back or Esc returns.
+    pub(super) fn page_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let st: Station = self.xf.station;
         let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
-        let whole: egui::Rect = ctx.content_rect();
-        let area: egui::Rect = egui::Rect::from_min_max(egui::pos2(whole.left(), whole.top() + 100.0), whole.max);
-        let default: egui::Vec2 = self.xf.x.page_size.map(|v| vec2(v.x.min(1200.0), v.y)).unwrap_or_else(|| {
-            vec2(
-                (area.width() * 0.6).clamp(520.0, 1100.0).min(area.width() - 24.0),
-                (area.height() * 0.8).clamp(380.0, 1000.0).min(area.height() - 24.0),
-            )
-        });
-        let mut open: bool = true;
+        let back_to: &str = match self.xf.x.under {
+            Station::Code => "Back to Code",
+            Station::Anvil => "Back to Play",
+            Station::Forge => "Back to the project overview",
+            _ => "Back to the Stage",
+        };
         let mut next: Station = st;
-        let resp = egui::Window::new(title)
-            .id(egui::Id::unique("engine_page_window"))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(true)
-            .max_width(1280.0)
-            .default_size(default)
-            .default_pos(area.center() - default * 0.5)
-            .constrain_to(area.shrink(6.0))
-            .frame(egui::Frame::window(&ctx.global_style()))
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                if is_content(st) {
-                    theme::segmented(
-                        ui,
-                        &mut next,
-                        &[
-                            (Station::Cast, "Cast", "Characters, outfits, expressions, voices"),
-                            (Station::Moments, "Moments", "Scenes, CGs and cutscenes"),
-                            (Station::Flow, "Flow", "The story map"),
-                            (Station::Ledger, "Ledger", "What the player can unlock"),
-                        ],
-                    );
-                    ui.add_space(4.0);
-                }
-                self.station_page(ui, ctx);
-            });
-        if let Some(r) = resp {
-            self.xf.x.page_size = Some(r.response.rect.size());
-        }
+        let mut close = false;
+        // The same header as Home's Add a module page.
+        let gap = theme::PAGE_GAP;
+        ui.add_space(gap * 0.5);
+        ui.horizontal(|ui| {
+            if crate::theme::btn(ui, back_to).on_hover_text("Close this page (Esc)").clicked() {
+                close = true;
+            }
+            ui.add_space(gap);
+            ui.label(RichText::new(title).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
+            if is_content(st) {
+                ui.add_space(gap);
+                theme::segmented(
+                    ui,
+                    &mut next,
+                    &[
+                        (Station::Cast, "Cast", "Characters, outfits, expressions, voices"),
+                        (Station::Moments, "Moments", "Scenes, CGs and cutscenes"),
+                        (Station::Flow, "Flow", "The story map"),
+                        (Station::Ledger, "Ledger", "What the player can unlock"),
+                    ],
+                );
+            }
+        });
+        ui.add_space(gap * 1.5);
+        self.station_page(ui, ctx);
         if next != st {
             self.xf.station = next;
         }
-        if !open || (theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input()) {
+        if close || (theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input()) {
             self.xf.station = self.xf.x.under;
         }
     }
 
     pub(super) fn station_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.xf.station == Station::Forge {
-            self.project_home(ui, ctx);
+            self.project_home(ui);
         } else {
             self.hub_ui(ctx, Some(ui));
         }

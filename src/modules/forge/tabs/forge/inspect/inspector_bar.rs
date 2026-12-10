@@ -149,8 +149,7 @@ impl Engine {
                         ui.close();
                     }
                     let clip: Option<(String, Vec<(String, i64, String)>)> = ui.data(|d| d.get_temp(clip_id));
-                    if ui
-                        .add_enabled(clip.is_some(), egui::Button::new("Paste Properties"))
+                    if crate::theme::btn_if(ui, clip.is_some(), "Paste Properties")
                         .on_hover_text(clip.as_ref().map_or(String::new(), |c| format!("Copied from a {}", c.0)))
                         .clicked()
                     {

@@ -34,3 +34,7 @@ Copied to `modules/kiln/` by tools/build_engine.sh and tools/build_templates.sh,
 | `editor_guard.patch` | Guards 7 places that call editor singletons (`EditorNode`, `EditorSettings`, `EditorUndoRedoManager`). | Kiln turns the editor flag on without loading the editor; those calls would crash. After a Godot update, search for new ones. |
 | `lightmap.patch` | After a bake, builds the lightmap texture directly and saves it as `.atlas.res`. | Godot normally imports the baked pictures through the editor's import system, which Kiln's engine does not have. |
 | `perf.patch` | The debugger sends performance numbers every 0.2 s instead of every 1 s. | Forge's performance graphs update smoothly. |
+
+## Pictures
+
+Both build scripts run `kiln-rs --brand-godot <checkout>` (src/modules/forge/branding.rs) before compiling: Godot's loading splash, fallback window icon, Windows .ico and Android launcher icons are redrawn from assets/icons/kiln.svg at their own sizes, so the Godot logo never shows in Kiln's engine or in an exported game. It stops if `main/app_icon.png` or `main/splash.png` is gone (Godot moved them). bin/kiln-patches.txt does not cover the logo: after changing kiln.svg, rebuild the engine and templates by hand.

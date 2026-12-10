@@ -18,6 +18,8 @@ case "$PLATFORM" in
 esac
 : "${GODOT_SRC:?set GODOT_SRC to a Godot 4.7-stable checkout}"
 STAMP="$(git rev-parse HEAD:godot/patches)"
+# Kiln's logo in place of Godot's default pictures (splash, window icon, Windows .ico, Android icons), at their own sizes.
+(cd "$KILN" && cargo run --release --quiet -- --brand-godot "$GODOT_SRC")
 cd "$GODOT_SRC"
 git checkout -- core scene servers platform
 rm -rf "platform/$PLATFORM/kiln"

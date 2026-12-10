@@ -160,8 +160,7 @@ impl Engine {
             }
             ui.separator();
             let selected: String = f.text.chars().skip(selection.0).take(selection.1 - selection.0).collect();
-            if ui
-                .add_enabled(!selected.trim().is_empty(), egui::Button::new("Work out the selection"))
+            if crate::theme::btn_if(ui, !selected.trim().is_empty(), "Work out the selection")
                 .on_disabled_hover_text("Select some text first")
                 .on_hover_text("Replace a sum such as 60 * 60 * 24 with its result")
                 .clicked()
@@ -170,8 +169,7 @@ impl Engine {
                 ui.close();
             }
             let gd = Engine::style_of(f) == crate::ember::Style::Gd && f.kind != FKind::Cs;
-            if ui
-                .add_enabled(gd && !selected.trim().is_empty(), egui::Button::new("Make a function from the selection"))
+            if crate::theme::btn_if(ui, gd && !selected.trim().is_empty(), "Make a function from the selection")
                 .on_disabled_hover_text("Select whole lines inside a function of a GDScript-style script")
                 .clicked()
             {
@@ -205,8 +203,7 @@ impl Engine {
                     ui.close();
                 }
             });
-            if ui
-                .add_enabled(!self.xf.x.ep.prefs.external_editor.trim().is_empty(), egui::Button::new("Open in the external editor"))
+            if crate::theme::btn_if(ui, !self.xf.x.ep.prefs.external_editor.trim().is_empty(), "Open in the external editor")
                 .on_disabled_hover_text("Set an external editor in Preferences first")
                 .on_hover_text("Set the command in Editor settings, Text editor")
                 .clicked()

@@ -604,8 +604,7 @@ impl Engine {
                         acts.push(Act::OpenFile(entry.path.clone()));
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(has_part, egui::Button::new("Attach to the selected node"))
+                    if crate::theme::btn_if(ui, has_part, "Attach to the selected node")
                         .on_disabled_hover_text("Select a node in the scene first")
                         .clicked()
                     {

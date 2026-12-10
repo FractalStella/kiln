@@ -288,7 +288,8 @@ pub const WORKSPACE_STORY: usize = 2;
 pub const WORKSPACE_PROJECT: usize = 6;
 pub const WORKSPACE_SHIP: usize = 5;
 pub const WORKSPACE_ANIM: usize = 7;
-pub const BAR_ORDER: [usize; 4] = [0, 1, WORKSPACE_STORY, 3];
+// No Home here: the Forge button at the left of the bar opens the game page (user, 2026-12-10).
+pub const BAR_ORDER: [usize; 3] = [1, WORKSPACE_STORY, 3];
 
 impl Engine {
     pub(super) fn workspace_now(&self) -> usize {

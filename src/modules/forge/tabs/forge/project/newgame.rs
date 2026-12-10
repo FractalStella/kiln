@@ -12,9 +12,7 @@ pub struct Template {
     #[cfg(test)]
     pub id: &'static str,
     pub title: &'static str,
-    pub blurb: &'static str,
     pub short: &'static str,
-    pub gets: &'static [&'static str],
     pub starter: Starter,
     pub size: (u32, u32),
     pub glyph: Glyph,
@@ -25,9 +23,7 @@ pub const TEMPLATES: &[Template] = &[
         #[cfg(test)]
         id: "two_d",
         title: "2D project",
-        blurb: "A flat world: sprites, tile maps, screens and menus.",
         short: "Sprites, tile maps, menus",
-        gets: &["One scene with a camera", "Canvas-item window scaling", "No other content"],
         starter: Starter::TwoD,
         size: (1280, 720),
         glyph: Glyph::Sprite,
@@ -36,9 +32,7 @@ pub const TEMPLATES: &[Template] = &[
         #[cfg(test)]
         id: "three_d",
         title: "3D project",
-        blurb: "A 3D world with a camera and a light.",
         short: "Models, lights, camera",
-        gets: &["One scene with a camera and a sun", "No other content"],
         starter: Starter::ThreeD,
         size: (1280, 720),
         glyph: Glyph::Mesh,
@@ -47,9 +41,7 @@ pub const TEMPLATES: &[Template] = &[
         #[cfg(test)]
         id: "empty",
         title: "Empty project",
-        blurb: "A single empty scene.",
         short: "A blank project",
-        gets: &["One empty scene"],
         starter: Starter::Empty,
         size: (1280, 720),
         glyph: Glyph::Empty,

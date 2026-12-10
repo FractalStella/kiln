@@ -407,8 +407,7 @@ fn signing_ui(ui: &mut egui::Ui, proj: &Path, ed: &mut Ed, index: usize, game: &
                 ui.add(egui::TextEdit::singleline(&mut ed.key_user).hint_text("key name (alias)").desired_width(150.0));
                 ui.add(egui::TextEdit::singleline(&mut ed.key_password).password(true).hint_text("password").desired_width(150.0));
                 let ready = Path::new(&ed.key_path).is_file() && !ed.key_user.trim().is_empty() && !ed.key_password.is_empty();
-                if ui
-                    .add_enabled(ready, egui::Button::new("Save"))
+                if crate::theme::btn_if(ui, ready, "Save")
                     .on_disabled_hover_text("Pick the file and fill in both fields")
                     .clicked()
                 {

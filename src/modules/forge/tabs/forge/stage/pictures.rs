@@ -461,8 +461,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PicState, proj: &Path) {
         }
         ui.horizontal(|ui| {
             let running = job.as_ref().is_some_and(|j| j.2.is_none());
-            if ui
-                .add_enabled(!running, egui::Button::new("Make smaller copies"))
+            if crate::theme::btn_if(ui, !running, "Make smaller copies")
                 .on_hover_text("Writes the copies, leaves the originals where they are")
                 .clicked()
             {

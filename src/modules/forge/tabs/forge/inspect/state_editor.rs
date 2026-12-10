@@ -82,8 +82,7 @@ impl Engine {
                 acts.push(Act::Call("sm_add", json!([sel.clone(), name, animation, spot.0, spot.1]), Rk::Quiet));
                 self.xf.x.states.new_name.clear();
             }
-            if ui
-                .add_enabled(!self.xf.x.states.sel.is_empty(), egui::Button::new(crate::theme::danger("Remove picked")))
+            if crate::theme::btn_if(ui, !self.xf.x.states.sel.is_empty(), crate::theme::danger("Remove picked"))
                 .on_disabled_hover_text("Pick states first")
                 .clicked()
             {

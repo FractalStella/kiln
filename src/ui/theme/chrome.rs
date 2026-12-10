@@ -11,6 +11,32 @@ pub fn heat_on() -> bool {
 }
 
 // Draws the user's chosen backdrop pattern (app/backdrop.rs) behind `rect`; caching and repaint live there.
+/// Heat lines drawn after the page (docs/design.md: decoration never slows the work): keep their place behind the
+/// page with `heat_lines_later(ui)`, draw the page, then `fill`. Skipped on a late frame like `heat_lines`.
+pub struct HeatSlot {
+    painter: egui::Painter,
+    slot: egui::layers::ShapeIdx,
+}
+
+pub fn heat_lines_later(ui: &egui::Ui) -> HeatSlot {
+    let painter = ui.painter().clone();
+    let slot = painter.add(egui::Shape::Noop);
+    HeatSlot { painter, slot }
+}
+
+impl HeatSlot {
+    pub fn fill(self, rect: Rect, strength: f32) {
+        if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
+            return;
+        }
+        let (pattern, scale) = crate::backdrop::chosen();
+        if let Some(shape) = crate::backdrop::shape(self.painter.ctx(), rect, &pattern, strength * scale) {
+            let clip = rect.intersect(self.painter.clip_rect());
+            self.painter.with_clip_rect(clip).set(self.slot, shape);
+        }
+    }
+}
+
 pub fn heat_lines(ui: &egui::Ui, rect: Rect, strength: f32) {
     if !heat_on() || rect.width() < 40.0 || rect.height() < 40.0 || strength <= 0.0 {
         return;

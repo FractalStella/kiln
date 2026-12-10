@@ -1,14 +1,8 @@
 use super::forge::{self, Station};
 use super::kinds::Glyph;
 use super::*;
-use eframe::egui::{Align2, Color32, FontId, Rect, RichText, Stroke, StrokeKind, vec2};
+use eframe::egui::{Align2, FontId, Rect, RichText, Stroke, StrokeKind, vec2};
 const NARROW: f32 = 780.0;
-
-pub(super) fn window_size(project: &Path) -> Option<(i64, i64)> {
-    let config: String = std::fs::read_to_string(project.join("project.godot")).ok()?;
-    let read = |key: &str| config.lines().find_map(|line| line.trim().strip_prefix(key)).and_then(|value| value.trim().parse::<i64>().ok());
-    Some((read("window/size/viewport_width=")?, read("window/size/viewport_height=")?))
-}
 
 pub(super) fn main_scene(project: &Path) -> Option<String> {
     let config: String = std::fs::read_to_string(project.join("project.godot")).ok()?;
@@ -16,22 +10,6 @@ pub(super) fn main_scene(project: &Path) -> Option<String> {
     Some(value.trim().trim_matches('"').to_string())
 }
 
-pub(super) fn mark_played(project: &Path) {
-    let old = project.join("kiln").join("played");
-    if std::fs::metadata(&old).is_ok_and(|m| m.len() == 0) {
-        let _ = std::fs::remove_file(old);
-    }
-    let marker = started_marker(project, "played");
-    if !marker.exists() {
-        let folder = project.join(".kiln").join("started");
-        let _ = std::fs::create_dir_all(&folder);
-        let _ = std::fs::write(project.join(".kiln").join(".gdignore"), "");
-        let _ = std::fs::write(marker, "yes\n");
-    }
-}
-pub(super) fn started_marker(project: &Path, name: &str) -> PathBuf {
-    project.join(".kiln").join("started").join(name)
-}
 
 fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime, PathBuf)> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = files
@@ -62,7 +40,7 @@ fn chip(ui: &mut egui::Ui, text: &str, warn: bool) {
 }
 
 fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(text.to_uppercase()).size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
+    ui.label(RichText::new(text).size(crate::theme::text::SMALL).strong().color(theme::TEXT_MUTED));
 }
 
 fn card(ui: &mut egui::Ui, title: &str, value: &str, body: impl FnOnce(&mut egui::Ui)) {
@@ -94,10 +72,11 @@ fn row_frame(ui: &mut egui::Ui, height: f32) -> (Rect, egui::Response, egui::Pai
 }
 
 impl Engine {
-    pub(super) fn project_home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    pub(super) fn project_home(&mut self, ui: &mut egui::Ui) {
         let Some(project) = self.project() else { return };
-        self.refresh_git(ctx);
-        let name: String = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        // The name the game gives itself (project.godot), as in the switcher's list; the folder name if it has none.
+        let name: String = crate::workspace::godot_name(&project)
+            .unwrap_or_else(|| project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
         let heat: forge::Heat = self.xf.heat.clone();
         let now: u64 = forge::secs(std::time::SystemTime::now());
         let content_on: bool = self.content_installed();
@@ -105,12 +84,8 @@ impl Engine {
         // These facts come from disk (project.godot, every kit file, markers): read them every two seconds, not every frame.
         #[derive(Clone)]
         struct DiskFacts {
-            scenes: usize,
             kits: usize,
             main: Option<String>,
-            size: Option<(i64, i64)>,
-            played: bool,
-            hidden_steps: bool,
             scripts: Vec<(std::time::SystemTime, PathBuf)>,
         }
         let facts: DiskFacts = {
@@ -120,12 +95,8 @@ impl Engine {
                 Some((when, facts)) if at - when < 2.0 => facts,
                 _ => {
                     let facts = DiskFacts {
-                        scenes: super::panels::scenes_in(&project).len(),
                         kits: super::hub::KITS.iter().filter(|kit| super::hub::kit_state(&project, kit.0) == "Installed").count(),
                         main: main_scene(&project),
-                        size: window_size(&project),
-                        played: started_marker(&project, "played").exists(),
-                        hidden_steps: started_marker(&project, "hide_start").exists(),
                         scripts: script_files(&self.files),
                     };
                     ui.data_mut(|d| d.insert_temp(key, (at, facts.clone())));
@@ -133,49 +104,24 @@ impl Engine {
                 }
             }
         };
-        let (scenes, kits): (usize, usize) = (facts.scenes, facts.kits);
-        let (cast_n, mom_n, ev_n, lit, problems): (usize, usize, usize, usize, usize) = self
-            .hub
-            .as_ref()
-            .map(|hub| {
-                (
-                    hub.cast.len(),
-                    hub.moments.len(),
-                    hub.events.len(),
-                    hub.ledger.iter().filter(|row| !row.3.is_empty()).count(),
-                    hub.ledger_problems.len(),
-                )
-            })
-            .unwrap_or_default();
+        let kits: usize = facts.kits;
         let scripts: Vec<(std::time::SystemTime, PathBuf)> = facts.scripts.clone();
         let main: Option<String> = facts.main.clone();
-        let size: Option<(i64, i64)> = facts.size;
         let kind: &'static str = super::start::project_kind(&project);
-        let git = self.xf.x.git.get(&project).cloned();
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
         if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready {
             self.xf.x.home_lint_at = Some(Instant::now());
             self.lint_project();
         }
-        let script_problems: usize = self.project_diags.len();
         let mut open_problem: Option<(PathBuf, u32)> = None;
-        let played: bool = facts.played;
-        let hidden_steps: bool = facts.hidden_steps;
-        let steps: [(&str, bool); 4] = [
-            ("Add a scene", scenes > 0),
-            ("Add a script", !scripts.is_empty()),
-            ("Press Play", played),
-            ("Export a build", heat.last_fire > 0),
-        ];
         let mut go: Option<Station> = None;
-        let mut play: bool = false;
-        let mut switch: bool = false;
+        let mut pick: Option<super::gate::Pick> = None;
+        let mut made: Option<PathBuf> = None;
         let mut install_missing: bool = false;
         let mut open_scene: Option<String> = None;
         let mut open_script: Option<PathBuf> = None;
         let mut new_scene: bool = false;
         let mut new_script: bool = false;
-        let mut hide_steps: bool = false;
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::SURFACE_SUNKEN).inner_margin(egui::Margin::same(22))).show(
             ui,
             |ui| {
@@ -186,87 +132,26 @@ impl Engine {
                         let beside: f32 = (ui.available_width() - 380.0).max(220.0).min(ui.available_width());
                         ui.vertical(|ui| {
                             ui.set_max_width(beside);
-                            ui.add(
-                                egui::Label::new(RichText::new(&name).size(crate::theme::text::DISPLAY).strong().color(theme::TEXT))
-                                    .truncate(),
-                            );
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(project.to_string_lossy())
-                                        .monospace()
-                                        .size(crate::theme::text::SMALL)
-                                        .color(theme::TEXT_MUTED),
-                                )
-                                .truncate(),
-                            );
+                            pick = self.game_switcher(ui, &name);
                             ui.add_space(4.0);
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing.x = 8.0;
                                 if !kind.is_empty() {
                                     chip(ui, kind, false);
                                 }
-                                if let Some((width, height)) = size {
-                                    chip(ui, &format!("{width} x {height}"), false);
-                                }
-                                if let Some(git) = &git {
-                                    if git.is_git {
-                                        chip(ui, &format!("{} · {}", git.branch, git.status()), git.dirty > 0);
-                                    }
-                                }
-                                if script_problems > 0 {
-                                    chip(
-                                        ui,
-                                        &format!("{script_problems} script problem{}", if script_problems == 1 { "" } else { "s" }),
-                                        true,
-                                    );
-                                }
                             });
                         });
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui
-                                .add_enabled(
-                                    engine_ready,
-                                    egui::Button::new(
-                                        RichText::new("▶  Play").size(crate::theme::text::BODY).strong().color(crate::theme::TEXT),
-                                    )
-                                    .fill(theme::PLAY)
-                                    .min_size(vec2(110.0, 36.0))
-                                    .corner_radius(8.0),
-                                )
-                                .on_hover_text("Run the game (F5)")
-                                .on_disabled_hover_text("The engine is still warming up")
-                                .clicked()
-                            {
-                                play = true;
-                            }
-                            if ui
-                                .add_sized(
-                                    [90.0, 36.0],
-                                    egui::Button::new(RichText::new("Export...").size(crate::theme::text::BODY))
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .min_size(vec2(90.0, 36.0))
-                                        .corner_radius(8.0),
-                                )
-                                .on_hover_text("Build the game for a platform")
-                                .clicked()
-                            {
-                                go = Some(Station::Fire);
-                            }
-                            if ui
-                                .add_sized(
-                                    [120.0, 36.0],
-                                    egui::Button::new(RichText::new("Games").size(crate::theme::text::BODY))
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .min_size(vec2(120.0, 36.0))
-                                        .corner_radius(8.0),
-                                )
-                                .on_hover_text("Open another project or create a new one")
-                                .clicked()
-                            {
-                                switch = true;
-                            }
-                        });
                     });
+                    // "+ New game…" from the switcher: the starting points and the name, in place under the header.
+                    if self.xf.x.wizard.open
+                        && let Some(folder) = crate::workspace::current_folder().or_else(|| project.parent().map(Path::to_path_buf))
+                    {
+                        ui.add_space(14.0);
+                        heading(ui, "New game");
+                        if let Some(game) = self.new_game_form(ui, &folder) {
+                            made = Some(game);
+                        }
+                    }
                     let missing: Vec<(&'static str, &'static str)> = {
                         let key = egui::Id::unique(("missing_packages", &project));
                         let now = ui.input(|i| i.time);
@@ -353,7 +238,6 @@ impl Engine {
                                             open_scene = Some(relative);
                                         }
                                     } else {
-                                        ui.label(RichText::new("START HERE").size(crate::theme::text::SMALL).color(theme::ACCENT));
                                         ui.label(
                                             RichText::new("Make your first scene")
                                                 .size(crate::theme::text::HEADING)
@@ -617,29 +501,6 @@ impl Engine {
                                 },
                             );
                             ui.add_space(10.0);
-                            card(ui, "History", git.as_ref().filter(|g| g.is_git).map_or("none", |g| g.branch.as_str()), |ui| {
-                                ui.label(
-                                    RichText::new(match &git {
-                                        Some(g) if g.is_git => format!("{} · {} ahead · {} changed", g.status(), g.ahead, g.dirty),
-                                        Some(_) => "No history yet. Make a project with git on to keep one.".to_string(),
-                                        None => "Checking...".to_string(),
-                                    })
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                                );
-                            });
-                            ui.add_space(10.0);
-                            card(ui, "Window", &size.map_or("default".to_string(), |(w, h)| format!("{w} x {h}")), |ui| {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "Main scene: {}",
-                                        main.as_deref().unwrap_or("not set").trim_start_matches("res://")
-                                    ))
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                                );
-                            });
-                            ui.add_space(10.0);
                             card(ui, "Packages", &format!("{kits} added"), |ui| {
                                 if ui
                                     .add(
@@ -653,84 +514,6 @@ impl Engine {
                                     go = Some(Station::Systems);
                                 }
                             });
-                            if content_on {
-                                ui.add_space(10.0);
-                                card(ui, "Content", &format!("{cast_n} characters"), |ui| {
-                                    ui.horizontal_wrapped(|ui| {
-                                        for (station, label) in [
-                                            (Station::Cast, format!("Cast {cast_n}")),
-                                            (Station::Moments, format!("Moments {mom_n}")),
-                                            (Station::Flow, format!("Events {ev_n}")),
-                                            (Station::Ledger, format!("Ledger {lit} of {mom_n}")),
-                                        ] {
-                                            if ui
-                                                .add(
-                                                    egui::Label::new(
-                                                        RichText::new(label).size(crate::theme::text::BODY).color(theme::ACCENT),
-                                                    )
-                                                    .sense(egui::Sense::click()),
-                                                )
-                                                .clicked()
-                                            {
-                                                go = Some(station);
-                                            }
-                                        }
-                                    });
-                                    if problems > 0 {
-                                        ui.label(
-                                            RichText::new(format!("{problems} problem(s) to fix in the Ledger"))
-                                                .size(crate::theme::text::BODY)
-                                                .color(crate::theme::WARNING),
-                                        );
-                                    }
-                                });
-                            }
-                            let all_done: bool = steps.iter().all(|step| step.1);
-                            if !all_done && !hidden_steps {
-                                ui.add_space(14.0);
-                                egui::Frame::NONE
-                                    .stroke(Stroke::new(1.0, theme::SURFACE_RAISED))
-                                    .corner_radius(10.0)
-                                    .inner_margin(egui::Margin::same(14))
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.horizontal(|ui| {
-                                            heading(ui, "Getting started");
-                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.add(egui::Button::new("Hide").min_size(vec2(0.0, 26.0))).clicked() {
-                                                    hide_steps = true;
-                                                }
-                                            });
-                                        });
-                                        let next: Option<usize> = steps.iter().position(|step| !step.1);
-                                        for (index, (label, done)) in steps.iter().enumerate() {
-                                            ui.horizontal(|ui| {
-                                                let (dot, _): (Rect, egui::Response) =
-                                                    ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-                                                if *done {
-                                                    ui.painter().circle_filled(dot.center(), 7.0, theme::ACCENT);
-                                                } else {
-                                                    ui.painter().circle_stroke(
-                                                        dot.center(),
-                                                        7.0,
-                                                        Stroke::new(
-                                                            2.0,
-                                                            if next == Some(index) { theme::ACCENT } else { theme::SURFACE_RAISED },
-                                                        ),
-                                                    );
-                                                }
-                                                let tone: Color32 = if *done {
-                                                    theme::TEXT_MUTED
-                                                } else if next == Some(index) {
-                                                    theme::TEXT
-                                                } else {
-                                                    theme::TEXT_SECONDARY
-                                                };
-                                                ui.label(RichText::new(*label).color(tone).strikethrough_if(*done));
-                                            });
-                                        }
-                                    });
-                            }
                         });
                     };
                     if stacked {
@@ -741,10 +524,6 @@ impl Engine {
                 });
             },
         );
-        if hide_steps {
-            let _ = std::fs::create_dir_all(project.join("kiln"));
-            let _ = std::fs::write(started_marker(&project, "hide_start"), "");
-        }
         if let Some(scene) = open_scene {
             self.xf.station = Station::Stage;
             self.open_scene(scene);
@@ -783,27 +562,31 @@ impl Engine {
                 }
             }
         }
-        if switch {
-            self.xf.x.start_open = true;
-        }
-        if play {
-            self.xf.station = Station::Anvil;
-            if !self.playing {
-                self.play(None);
+        match pick {
+            Some(super::gate::Pick::Game(game)) => self.open_game(game),
+            Some(super::gate::Pick::New) => {
+                self.xf.x.wizard = Default::default();
+                self.xf.x.wizard.open = true;
             }
-        } else if let Some(station) = go {
+            Some(super::gate::Pick::BringIn) => {
+                crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
+            }
+            None => {}
+        }
+        if let Some(game) = made {
+            self.xf.x.wizard = Default::default();
+            self.xf.x.gate.games = None;
+            self.open_game(game);
+        }
+        if let Some(folder) = crate::workspace::current_folder()
+            && let Some(game) = self.take_brought_in(&folder)
+        {
+            self.xf.x.gate.games = None;
+            self.open_game(game);
+        }
+        if let Some(station) = go {
             self.xf.station = station;
         }
-    }
-}
-
-trait StrikeIf {
-    fn strikethrough_if(self, on: bool) -> Self;
-}
-
-impl StrikeIf for RichText {
-    fn strikethrough_if(self, on: bool) -> Self {
-        if on { self.strikethrough() } else { self }
     }
 }
 

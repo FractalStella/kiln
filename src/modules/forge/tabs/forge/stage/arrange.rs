@@ -66,15 +66,14 @@ impl Engine {
             super::stage_overlay::toolbar_menu_icon(ui, button, "layers", crate::theme::INFO, "Arrange: lock, group, snap and measure");
         egui::Popup::menu(&arrange_resp).show(|ui| {
             for (label, on) in [("Lock selected", true), ("Unlock selected", false)] {
-                if ui.add_enabled(any, egui::Button::new(label)).on_disabled_hover_text("Select one or more nodes first").clicked() {
+                if crate::theme::btn_if(ui, any, label).on_disabled_hover_text("Select one or more nodes first").clicked() {
                     for path in &targets {
                         calls.push(("lock", json!([path, on])));
                     }
                     ui.close();
                 }
             }
-            if ui
-                .add_enabled(any, egui::Button::new("Group selected"))
+            if crate::theme::btn_if(ui, any, "Group selected")
                 .on_disabled_hover_text("Select one or more nodes first")
                 .on_hover_text("Clicking any child in the view picks the selected node instead")
                 .clicked()
@@ -82,15 +81,14 @@ impl Engine {
                 calls.push(("edit_group", json!([targets.clone(), true])));
                 ui.close();
             }
-            if ui.add_enabled(any, egui::Button::new("Ungroup selected")).on_disabled_hover_text("Select one or more nodes first").clicked()
+            if crate::theme::btn_if(ui, any, "Ungroup selected").on_disabled_hover_text("Select one or more nodes first").clicked()
             {
                 calls.push(("edit_group", json!([targets.clone(), false])));
                 ui.close();
             }
             ui.separator();
             if is3d
-                && ui
-                    .add_enabled(any, egui::Button::new("Snap to the floor"))
+                && crate::theme::btn_if(ui, any, "Snap to the floor")
                     .on_disabled_hover_text("Select one or more nodes first")
                     .on_hover_text("Drop the selection onto whatever is under it, or onto height 0")
                     .clicked()
@@ -109,16 +107,14 @@ impl Engine {
             if !is3d {
                 ui.checkbox(&mut self.xf.x.arrange.smart, "Smart snap")
                     .on_hover_text("Dragged nodes line up with the edges and middles of others, and with the screen");
-                if ui
-                    .add_enabled(any, egui::Button::new("Set the pivot with the next click"))
+                if crate::theme::btn_if(ui, any, "Set the pivot with the next click")
                     .on_disabled_hover_text("Select one or more nodes first")
                     .clicked()
                 {
                     self.xf.x.arrange.pivot_next = true;
                     ui.close();
                 }
-                if ui
-                    .add_enabled(any, egui::Button::new("Make bones from the selection"))
+                if crate::theme::btn_if(ui, any, "Make bones from the selection")
                     .on_disabled_hover_text("Select one or more nodes first")
                     .on_hover_text("Select the parts of a limb from its start to its end")
                     .clicked()
@@ -126,8 +122,7 @@ impl Engine {
                     calls.push(("make_bones", json!([targets.clone()])));
                     ui.close();
                 }
-                if ui
-                    .add_enabled(any, egui::Button::new("Centre on the selection"))
+                if crate::theme::btn_if(ui, any, "Centre on the selection")
                     .on_disabled_hover_text("Select one or more nodes first")
                     .clicked()
                 {
@@ -144,8 +139,7 @@ impl Engine {
                 ui.checkbox(&mut self.xf.x.arrange.surface, "Surface snap while moving")
                     .on_hover_text("A dragged node sticks to whatever is under the pointer");
             }
-            if ui
-                .add_enabled(any, egui::Button::new("Transform…"))
+            if crate::theme::btn_if(ui, any, "Transform…")
                 .on_disabled_hover_text("Select one or more nodes first")
                 .on_hover_text("Move, turn and resize the selection by exact amounts")
                 .clicked()
@@ -232,8 +226,7 @@ impl Engine {
                 });
             }
             ui.add_space(6.0);
-            if ui
-                .add_enabled(!targets.is_empty(), egui::Button::new("Apply"))
+            if crate::theme::btn_if(ui, !targets.is_empty(), "Transform the selection")
                 .on_disabled_hover_text("Select one or more nodes first")
                 .clicked()
             {

@@ -57,3 +57,34 @@ pub fn save_with(path: impl AsRef<Path>, fill: impl FnOnce(&mut std::fs::File) -
     }
     Ok(())
 }
+
+/// Moves a folder. A rename when it can; across drives a full copy into a temporary sibling, renamed into place,
+/// and only then the original is deleted, so a failed copy leaves the original as it was.
+pub fn move_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    let name = to.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let temporary = to.with_file_name(format!(".{name}.moving"));
+    let _ = std::fs::remove_dir_all(&temporary);
+    if let Err(e) = copy_all(from, &temporary) {
+        let _ = std::fs::remove_dir_all(&temporary);
+        return Err(e);
+    }
+    std::fs::rename(&temporary, to)?;
+    std::fs::remove_dir_all(from)
+}
+
+fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_all(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
+}
