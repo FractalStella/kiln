@@ -60,6 +60,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
+- Project menu labels (QA-0002, 2026-12-10): New project, Clone from Git, Open folder, Open Godot game, Godot games found, Project settings, Default folder, all as kit menu items with icons; compiled only, the open menu never seen on screen.
 - Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
 - SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.

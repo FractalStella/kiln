@@ -712,7 +712,7 @@ impl Shell {
         let window = egui::Modal::new(egui::Id::unique("kiln_from_git")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
-            ui.heading("Import from a Git address");
+            ui.heading("Clone from Git");
             let busy = form.job.is_some();
             let field = ui
                 .add_enabled(
