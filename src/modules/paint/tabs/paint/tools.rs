@@ -19,8 +19,14 @@ pub enum Tool {
     Select,
     Lasso,
     Text,
+    /// Moves the whole layer, or the selection when there is one (QA-0006).
+    Move,
+    /// Selects an area of similar colour (QA-0006).
+    Wand,
+    Smudge,
+    Blur,
 }
-pub const TOOLS: [(Tool, &str, char); 14] = [
+pub const TOOLS: [(Tool, &str, char); 18] = [
     (Tool::Brush, "Brush", 'P'),
     (Tool::Pencil, "Pixel pencil", 'B'),
     (Tool::Eraser, "Eraser", 'E'),
@@ -35,23 +41,31 @@ pub const TOOLS: [(Tool, &str, char); 14] = [
     (Tool::Select, "Select", 'M'),
     (Tool::Lasso, "Lasso", 'Q'),
     (Tool::Text, "Text", 'U'),
+    (Tool::Move, "Move layer", 'V'),
+    (Tool::Wand, "Magic wand", 'W'),
+    (Tool::Smudge, "Smudge", 'K'),
+    (Tool::Blur, "Blur", 'N'),
 ];
 pub fn hint(t: Tool) -> &'static str {
     match t {
         Tool::Brush => "Smooth brush: pressure, steadying, Shift+click for a straight line",
-        Tool::Pencil => "LMB primary - RMB secondary - hold Alt or I = pick",
+        Tool::Pencil => "Left mouse paints the brush colour, right mouse the second colour. Hold Alt or I to pick",
         Tool::Eraser => "Paints transparent",
         Tool::Fill => "Flood fill, tolerance in options",
-        Tool::Dither => "Mixes primary/secondary with a pattern",
+        Tool::Dither => "Mixes the brush colour and the second colour in a pattern",
         Tool::Spray => "Random scatter",
         Tool::Line => "Shift = 45 degree snap",
         Tool::Rect => "Shift = square",
         Tool::Ellipse => "Shift = circle",
-        Tool::Gradient => "Drag primary to secondary (dither optional)",
-        Tool::Pick => "LMB = primary, RMB = secondary - hold Alt or I to pick with any tool",
+        Tool::Gradient => "Drag from the brush colour to the second colour (dither optional)",
+        Tool::Pick => "Left click picks the brush colour, right click the second colour. Hold Alt or I to pick with any tool",
         Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears",
         Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside with Select to move it",
         Tool::Text => "Type the words in the options, then click to place them",
+        Tool::Move => "Drag to move the layer, or the selection if there is one. Ctrl = move a copy",
+        Tool::Wand => "Click to select the touching area of similar colour (tolerance in options)",
+        Tool::Smudge => "Drags colour along the stroke, like a finger in wet paint",
+        Tool::Blur => "Softens what the brush passes over",
     }
 }
 pub fn is_brush(t: Tool) -> bool {
@@ -84,6 +98,9 @@ pub struct Opts {
     pub grid: bool,
     pub tile: bool,
     pub gdither: bool,
+    /// Smudge and Blur: brush size in pixels, and how strongly each dab acts (0 to 1).
+    pub smear_size: f32,
+    pub smear_strength: f32,
 }
 impl Default for Opts {
     fn default() -> Self {
@@ -103,6 +120,8 @@ impl Default for Opts {
             grid: true,
             tile: false,
             gdither: true,
+            smear_size: 24.0,
+            smear_strength: 0.5,
         }
     }
 }
