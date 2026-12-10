@@ -112,18 +112,39 @@ impl Home {
         wall: &[&'static suite::Module],
         recent: &[(SystemTime, PathBuf, &'static suite::Module)],
     ) -> Vec<Act> {
+        // Decoration is drawn after the real content (docs/design.md): its places in the paint order are kept
+        // first, so it still shows behind the page, and are filled once the page is done.
+        let rect = ui.max_rect();
+        let p = ui.painter().clone();
+        let lines = p.add(egui::Shape::Noop);
+        crate::wallpaper::draw(ui, rect, "home");
+        let sparks = p.add(egui::Shape::Noop);
+        let acts = self.page(ui, wall, recent);
+        let ctx = ui.ctx().clone();
+        if theme::heat_on() && rect.width() >= 40.0 && rect.height() >= 40.0 {
+            let (pattern, scale) = crate::backdrop::chosen();
+            if let Some(shape) = crate::backdrop::shape(&ctx, rect, &pattern, 0.9 * scale) {
+                p.set(lines, shape);
+            }
+        }
+        if self.embers {
+            p.set(sparks, self.sparks(&ctx, rect));
+        }
+        acts
+    }
+
+    fn page(
+        &mut self,
+        ui: &mut egui::Ui,
+        wall: &[&'static suite::Module],
+        recent: &[(SystemTime, PathBuf, &'static suite::Module)],
+    ) -> Vec<Act> {
         let mut acts = vec![];
         let ctx = ui.ctx().clone();
         let rect = ui.max_rect();
         let missing: Vec<&'static suite::Module> =
             suite::MODULES.iter().filter(|m| suite::built(m.id) && !suite::is_panel(m.id) && !wall.iter().any(|w| w.id == m.id)).collect();
         let hole = !missing.is_empty() || wall.is_empty();
-        let p = ui.painter().clone();
-        theme::heat_lines(ui, rect, 0.9);
-        crate::wallpaper::draw(ui, rect, "home");
-        if self.embers {
-            self.sparks(&ctx, &p, rect);
-        }
         let f = self.find.trim().to_lowercase();
         let used = self.used.clone();
         let in_project = self.workspace.active().is_some();
@@ -652,9 +673,10 @@ impl Home {
         acts
     }
 
-    // Rising sparks: decoration only, drawn behind the wall.
-    fn sparks(&mut self, ctx: &egui::Context, p: &Painter, rect: Rect) {
-        let now = ctx.input(|i| i.time);
+    // Rising sparks: decoration only, drawn behind the wall. After a late frame no new spark starts.
+    fn sparks(&mut self, ctx: &egui::Context, rect: Rect) -> egui::Shape {
+        let (now, late) = ctx.input(|i| (i.time, i.unstable_dt > crate::backdrop::LATE_S));
+        let mut out = vec![];
         let bed = rect.bottom();
         let mut seed = self.seed;
         let mut rnd = || {
@@ -663,7 +685,7 @@ impl Home {
             seed ^= seed << 5;
             (seed >> 8) as f32 / 16_777_216.0
         };
-        if self.sparks.len() < 18 && rnd() < 0.08 {
+        if !late && self.sparks.len() < 18 && rnd() < 0.08 {
             let (x, rise, life, sway) = (rect.left() + rnd() * rect.width(), 18.0 + rnd() * 30.0, 4.0 + rnd() * 5.0, rnd() * 6.28);
             self.sparks.push(Spark { x, born: now, rise, life, sway });
         }
@@ -673,12 +695,13 @@ impl Home {
             let t = (now - k.born) as f32;
             let a = 1.0 - t / k.life;
             let at = pos2(k.x + (t * 1.3 + k.sway).sin() * 7.0, bed - t * k.rise);
-            p.circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8));
-            p.circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8));
+            out.push(egui::Shape::circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8)));
+            out.push(egui::Shape::circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8)));
         }
         if ctx.input(|i| i.focused) {
             ctx.request_repaint_after(std::time::Duration::from_millis(40));
         }
+        egui::Shape::Vec(out)
     }
 
     fn project_strip(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
