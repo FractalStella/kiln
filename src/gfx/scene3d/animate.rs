@@ -774,7 +774,7 @@ impl Animator {
         let top = ui.cursor().top();
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::TEXT_MUTED),
+                egui::RichText::new("Outliner").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Find…").desired_width(110.0));

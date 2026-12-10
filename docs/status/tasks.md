@@ -16,7 +16,7 @@ Do not run tests until task 4 (test split) is done; compile only.
    - [x] B7 overview side column and welcome card
    - [x] B8 In this project and thumbnails loaded in the background
    - [x] B9 search fixes
-   - [ ] B10 sentence-case headings in the kit (theme::section), every screen
+   - [x] B10 sentence-case headings in the kit (theme::section), every screen
    - [ ] B11 decoration drawn last and skipped on late frames, every screen
    - [ ] B12 tests, Home.md rewrite, screenshots, PR to release, code-reviewer and design-reviewer
 2. Web export pages: `kiln-loader.js` + fullscreen/framed/embed/landing, readable code; plan in docs/architecture.md (Web export pages). Open points in questions.md.

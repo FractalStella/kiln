@@ -938,12 +938,7 @@ impl Tab for Particles {
             |ui| {
                 theme::fixed_panel(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new("EMITTERS")
-                                .size(crate::theme::text::SMALL)
-                                .extra_letter_spacing(1.4)
-                                .color(theme::TEXT_MUTED),
-                        );
+                        ui.label(egui::RichText::new("Emitters").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if theme::tool_button(
                                 ui,

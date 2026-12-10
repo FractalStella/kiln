@@ -858,7 +858,7 @@ impl Studio {
         let sub = if self.recording() {
             "RECORDING".to_string()
         } else if self.s.lines.is_empty() {
-            "FREE TAKE".to_string()
+            "Free take".to_string()
         } else {
             format!("LINE {} OF {}", self.s.cur + 1, self.s.lines.len())
         };

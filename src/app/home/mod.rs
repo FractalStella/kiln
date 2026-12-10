@@ -247,7 +247,7 @@ impl Home {
                 if f.is_empty() && in_project {
                     let mine = in_this_project(&wall, &used, &self.last_used);
                     if !mine.is_empty() {
-                        heading(ui, &q, aw, "IN THIS PROJECT", "");
+                        heading(ui, &q, aw, "In this project", "");
                         let per = (((aw + gap) / 230.0).floor() as usize).clamp(1, 5);
                         let (cw, ch) = ((aw - (per as f32 - 1.0) * gap) / per as f32, 58.0f32);
                         let rows = mine.len().div_ceil(per);
@@ -280,7 +280,7 @@ impl Home {
                     }
                 }
                 if pin_row {
-                    heading(ui, &q, aw, "PINNED", "drag a module here");
+                    heading(ui, &q, aw, "Pinned", "drag a module here");
                     let per: usize = if aw >= 600.0 { PIN_MAX } else { 3 };
                     let slots = (pins.len() + 1).min(PIN_MAX);
                     let ph = 94.0f32;
@@ -319,7 +319,7 @@ impl Home {
                 let on_recent: Vec<&(SystemTime, PathBuf, &'static suite::Module)> =
                     recent.iter().filter(|x| wall.iter().any(|w| w.id == x.2.id)).collect();
                 if !on_recent.is_empty() {
-                    heading(ui, &q, aw, "RECENT FILES", "");
+                    heading(ui, &q, aw, "Recent files", "");
                     let card_h = 56.0f32;
                     let cw = (aw - (rcols as f32 - 1.0) * gap) / rcols as f32;
                     let (zone, _) = ui.allocate_exact_size(vec2(aw, card_h), egui::Sense::hover());
@@ -408,7 +408,7 @@ impl Home {
                     q.rect_filled(line, 0.0, theme::SURFACE_RAISED);
                     ui.add_space(8.0);
                     if in_project {
-                        heading(ui, &q, aw, "ALL MODULES", "");
+                        heading(ui, &q, aw, "All modules", "");
                     }
                     ui.horizontal_wrapped(|ui| {
                         if self.arranging {

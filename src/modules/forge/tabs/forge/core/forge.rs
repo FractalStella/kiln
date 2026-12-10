@@ -599,7 +599,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
         pa.text(
             pos2(x + 4.0, rect.top() + 12.0),
             egui::Align2::LEFT_CENTER,
-            title.to_uppercase(),
+            *title,
             egui::FontId::proportional(crate::theme::text::SMALL),
             theme::TEXT_MUTED,
         );

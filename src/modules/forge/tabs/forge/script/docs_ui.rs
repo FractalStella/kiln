@@ -160,7 +160,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
 
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.add_space(12.0);
-    ui.label(RichText::new(text.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::ACCENT));
+    ui.label(RichText::new(text).size(crate::theme::text::SMALL).color(theme::ACCENT));
     let y = ui.cursor().top();
     ui.painter().line_segment(
         [egui::pos2(ui.max_rect().left(), y), egui::pos2(ui.max_rect().right(), y)],
@@ -393,7 +393,7 @@ fn signature_spans(m: &docs::Member) -> Vec<Span> {
 }
 
 fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
-    ui.label(RichText::new(e.group.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::ACCENT));
+    ui.label(RichText::new(e.group.as_str()).size(crate::theme::text::SMALL).color(theme::ACCENT));
     ui.label(RichText::new(&e.title).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::TEXT));
     if !e.sig.is_empty() {
         ui.add_space(4.0);

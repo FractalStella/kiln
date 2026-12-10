@@ -857,7 +857,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         ui.painter().rect_filled(notch, 1.5, accent());
         ui.add(
             egui::Label::new(
-                egui::RichText::new(title.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(TEXT_SECONDARY),
+                egui::RichText::new(title).size(crate::theme::text::BODY).strong().color(TEXT_SECONDARY),
             )
             .truncate(),
         );
@@ -865,7 +865,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     }
     ui.add_space(10.0);
     let w = ui.available_width();
-    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(crate::theme::text::SMALL, semibold()), TEXT_SECONDARY);
+    let galley = ui.painter().layout_no_wrap(title.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT_SECONDARY);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 7.0, SURFACE);
@@ -874,15 +874,15 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);
     let shown = if galley.size().x > max_w {
-        elide(p, &title.to_uppercase(), &FontId::new(crate::theme::text::SMALL, semibold()), max_w, false)
+        elide(p, title, &FontId::new(crate::theme::text::BODY, semibold()), max_w, false)
     } else {
-        title.to_uppercase()
+        title.to_string()
     };
     p.text(
         rect.left_center() + vec2(18.0, 0.0),
         egui::Align2::LEFT_CENTER,
         shown,
-        FontId::new(crate::theme::text::SMALL, semibold()),
+        FontId::new(crate::theme::text::BODY, semibold()),
         TEXT_SECONDARY,
     );
     ui.add_space(4.0);

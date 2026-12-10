@@ -798,7 +798,7 @@ impl Engine {
             ui.horizontal(|ui| {
                 ui.add_space(10.0);
                 ui.label(
-                    RichText::new("ANIMATIONS").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
+                    RichText::new("Animations").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED),
                 );
             });
             for item in list {
@@ -1454,7 +1454,7 @@ impl Engine {
         }
         let Some((_, mut time, mut numbers)) = self.xf.x.dope.edit.clone() else { return };
         egui::ScrollArea::vertical().id_salt("anim_key_scroll").auto_shrink([false, true]).show(ui, |ui| {
-            ui.label(RichText::new("PICKED KEY").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
+            ui.label(RichText::new("Picked key").font(FontId::new(crate::theme::text::SMALL, theme::semibold())).color(theme::TEXT_MUTED));
             let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
                 ui.horizontal(|ui| {
                     ui.add_sized(
