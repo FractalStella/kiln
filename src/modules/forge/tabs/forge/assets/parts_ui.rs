@@ -484,7 +484,7 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
             acts.push(Act::Part(PartCmd::Pull(slug.clone())));
             ui.close();
         }
-        if crate::theme::btn(ui, "Send this game's improvements back to the saved asset…").clicked() {
+        if crate::theme::btn(ui, "Send changes back").on_hover_text("Send this game's improvements back to the saved asset").clicked() {
             acts.push(Act::Part(PartCmd::Push(slug)));
             ui.close();
         }
@@ -533,7 +533,7 @@ pub(super) fn scene_part_items(ui: &mut egui::Ui, project: &Path, res: &str, act
             acts.push(Act::Part(PartCmd::Push(slug.clone())));
             ui.close();
         }
-        if crate::theme::btn(ui, "Get the latest version of the asset…").clicked() {
+        if crate::theme::btn(ui, "Get latest version").on_hover_text("Get the latest version of the asset").clicked() {
             acts.push(Act::Part(PartCmd::Pull(slug)));
             ui.close();
         }
