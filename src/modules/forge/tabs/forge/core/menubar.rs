@@ -34,10 +34,6 @@ impl Engine {
                 acts.push(Act::MeshLibrary);
                 ui.close();
             }
-            if theme::menu_item(ui, "Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
-                acts.push(Act::FindReplace);
-                ui.close();
-            }
             self.menu_scene_more(ui, acts);
         });
         ui.menu_button("Edit", |ui| {
@@ -88,6 +84,12 @@ impl Engine {
             });
             self.menu_edit_more(ui, acts);
             ui.separator();
+            // In Edit, where most programs keep project-wide replace (user, 2026-12-10).
+            if theme::menu_item(ui, "Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
+                acts.push(Act::FindReplace);
+                ui.close();
+            }
+
             if let Some(chosen) = docking::layout_menu(ui, &layout_now, &layouts_now) {
                 cmds.layout = Some(chosen);
             }
