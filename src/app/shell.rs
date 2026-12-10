@@ -785,32 +785,6 @@ impl eframe::App for Shell {
                     *self.home.used.entry("engine").or_default() += 1;
                 }
             }
-            let mut names: Vec<String> = self.prefs.collections.clone();
-            if let Some(g) = crate::ui::files::game_project().map(|g| g.display().to_string()) {
-                if !names.contains(&g) {
-                    names.insert(0, g);
-                }
-            }
-            self.home.collections = names.clone();
-            self.home.collection = self.prefs.collection;
-            if self.home.shelf_mode {
-                if let Some(folder) = names.get(self.prefs.collection.min(names.len().saturating_sub(1))) {
-                    recent = self.shelf_docs(std::path::Path::new(folder));
-                } else {
-                    recent.clear();
-                }
-            }
-            if let Some(mut v) = crate::ui::files::take_many("collection_add") {
-                if let Some(p) = v.pop() {
-                    let s = p.display().to_string();
-                    if !self.prefs.collections.contains(&s) {
-                        self.prefs.collections.push(s);
-                    }
-                    self.prefs.collection =
-                        self.prefs.collections.len().saturating_sub(1) + usize::from(crate::ui::files::game_project().is_some());
-                    self.home.shelf_mode = true;
-                }
-            }
             self.home.embers = !self.prefs.still;
             self.home.pins = self.prefs.pins.clone();
             self.home.thumbs =
@@ -859,21 +833,6 @@ impl eframe::App for Shell {
                     home::Act::RemoveMany(ids) => {
                         self.prefs.wall.retain(|w| !ids.iter().any(|i| i == w));
                         self.prefs.off_wall.extend(ids.iter().map(|i| i.to_string()));
-                    }
-                    home::Act::AddCollection => crate::ui::files::pick_folder("collection_add", || {
-                        crate::ui::files::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
-                    }),
-                    home::Act::PickCollection(i) => self.prefs.collection = i,
-                    home::Act::RemoveCollection(i) => {
-                        let g = crate::ui::files::game_project().map(|g| g.display().to_string());
-                        let offset = usize::from(g.as_ref().is_some_and(|g| !self.prefs.collections.contains(g)));
-                        if i >= offset {
-                            let k = i - offset;
-                            if k < self.prefs.collections.len() {
-                                self.prefs.collections.remove(k);
-                            }
-                        }
-                        self.prefs.collection = 0;
                     }
                     home::Act::OpenCode(p, line) => {
                         if let Some(m) = suite::module("engine") {

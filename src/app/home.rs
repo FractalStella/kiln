@@ -22,9 +22,6 @@ pub enum Act {
     Add(&'static suite::Module),
     Remove(&'static suite::Module),
     OpenDialog,
-    AddCollection,
-    PickCollection(usize),
-    RemoveCollection(usize),
     Project(crate::workspace::Ask),
     Example(&'static suite::Module),
 }
@@ -45,12 +42,9 @@ pub struct Home {
     pub thumbs: Option<PathBuf>,
     pub pins: Option<Vec<String>>,
     drag: Option<&'static str>,
-    pub shelf_mode: bool,
     arranging: bool,
     picked: Vec<&'static str>,
     pub used: std::collections::BTreeMap<&'static str, usize>,
-    pub collections: Vec<String>,
-    pub collection: usize,
     sparks: Vec<Spark>,
     seed: u32,
     previews: std::collections::HashMap<PathBuf, (SystemTime, Option<egui::TextureHandle>)>,
@@ -74,12 +68,9 @@ impl Default for Home {
             thumbs: None,
             pins: None,
             drag: None,
-            shelf_mode: false,
             arranging: false,
             picked: vec![],
             used: Default::default(),
-            collections: vec![],
-            collection: 0,
             sparks: vec![],
             seed: 0x2545_F491,
             previews: Default::default(),
@@ -250,13 +241,12 @@ impl Home {
             self.arranging = false;
             self.picked.clear();
         }
-        let panel: Option<Rect> = None;
         let _unused = (rect.width() >= 880.0).then(|| {
             let w = (rect.width() * 0.27).clamp(300.0, 380.0);
             Rect::from_min_max(rect.min + vec2(24.0, 24.0), pos2(rect.left() + 24.0 + w, rect.bottom() - 24.0))
         });
         let area =
-            Rect::from_min_max(pos2(panel.map_or(rect.left() + 24.0, |p| p.right() + 32.0), rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
+            Rect::from_min_max(pos2(rect.left() + 24.0, rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
         let aw: f32 = area.width().min(1240.0);
         let area = Rect::from_min_size(area.min + vec2(((area.width() - aw) * 0.5).max(0.0), 0.0), vec2(aw, area.height()));
         // The guide is a full page in place of the wall, not a window over it.
@@ -770,135 +760,6 @@ impl Home {
                 ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
                 ctx.request_repaint();
             }
-        }
-        if let Some(pr) = panel {
-            float_card(&p, pr);
-            ui.scope_builder(egui::UiBuilder::new().max_rect(pr.shrink2(vec2(18.0, 18.0))), |ui| {
-                ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
-                ui.add_space(14.0);
-                ui.horizontal(|ui| {
-                    theme::segmented(
-                        ui,
-                        &mut self.shelf_mode,
-                        &[
-                            (false, "Recent", "Files you saved or opened in any module"),
-                            (true, "Shelf", "Every Kiln document inside a folder or game project, from all modules"),
-                        ],
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(egui::Button::new(egui::RichText::new("Open…").small()).frame(false))
-                            .on_hover_text("Open any Kiln file (Ctrl+O)")
-                            .clicked()
-                        {
-                            acts.push(Act::OpenDialog);
-                        }
-                    });
-                });
-                if self.shelf_mode {
-                    ui.horizontal(|ui| {
-                        if self.collections.is_empty() {
-                            ui.label(
-                                egui::RichText::new("Add a folder to see its files here.")
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                            );
-                        } else {
-                            let cur = self.collection.min(self.collections.len() - 1);
-                            egui::ComboBox::from_id_salt("home_collection")
-                                .selected_text(self.collections[cur].clone())
-                                .width(260.0)
-                                .show_ui(ui, |ui| {
-                                    for (i, n) in self.collections.iter().enumerate() {
-                                        if ui.selectable_label(i == cur, n).clicked() {
-                                            acts.push(Act::PickCollection(i));
-                                        }
-                                    }
-                                });
-                            if crate::theme::small(ui, crate::theme::danger("Remove"))
-                                .on_hover_text("Forget this collection (the files stay)")
-                                .clicked()
-                            {
-                                acts.push(Act::RemoveCollection(cur));
-                            }
-                        }
-                        if crate::theme::small(ui, "Add folder…").on_hover_text("Pick a folder of Kiln files").clicked() {
-                            acts.push(Act::AddCollection);
-                        }
-                    });
-                }
-                ui.add_space(4.0);
-                let rows: Vec<&(SystemTime, PathBuf, &'static suite::Module)> = recent
-                    .iter()
-                    .filter(|x| f.is_empty() || file_name(&x.1).to_lowercase().contains(&f) || x.2.title.to_lowercase().contains(&f))
-                    .collect();
-                if rows.is_empty() {
-                    ui.add_space(6.0);
-                    ui.label(
-                        egui::RichText::new(if !recent.is_empty() {
-                            "No recent file matches."
-                        } else if self.shelf_mode {
-                            "No Kiln files in this collection yet."
-                        } else {
-                            "No recent files"
-                        })
-                        .color(theme::TEXT_MUTED),
-                    );
-                }
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (t, file, m) in rows {
-                        let preview = self.preview(&ctx, file);
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 66.0), egui::Sense::click());
-                        let q = ui.painter();
-                        if resp.hovered() {
-                            q.rect_filled(r, 7.0, theme::SURFACE);
-                        }
-                        let th = Rect::from_min_size(pos2(r.left() + 6.0, r.top() + 7.0), vec2(82.0, 52.0));
-                        q.rect_filled(th, 4.0, theme::SURFACE);
-                        match preview {
-                            Some(tex) => {
-                                let s = tex.size_vec2();
-                                let k = (th.width() / s.x).max(th.height() / s.y);
-                                let uv = vec2(th.width() / (s.x * k), th.height() / (s.y * k));
-                                q.image(tex.id(), th, Rect::from_min_max(pos2(0.0, 0.0), uv.to_pos2()), theme::NO_TINT);
-                            }
-                            None => {
-                                q.rect_filled(th, 4.0, theme::a(hearth::glaze(m.id), 22));
-                                hearth::mark(q, m.id, th.center(), 0.7, hearth::glaze(m.id));
-                            }
-                        }
-                        q.rect_stroke(th, 4.0, Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
-                        q.rect_filled(
-                            Rect::from_min_size(th.left_bottom() - vec2(0.0, 3.0), vec2(th.width(), 3.0)),
-                            egui::CornerRadius { nw: 0, ne: 0, sw: 4, se: 4 },
-                            hearth::glaze(m.id),
-                        );
-                        let clip = q.with_clip_rect(Rect::from_min_max(r.min, pos2(r.right() - 8.0, r.max.y)));
-                        let tx = th.right() + 12.0;
-                        clip.text(
-                            pos2(tx, r.top() + 23.0),
-                            egui::Align2::LEFT_CENTER,
-                            file.file_stem().map_or_else(|| file_name(file), |n| n.to_string_lossy().to_string()),
-                            egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                            theme::TEXT,
-                        );
-                        clip.text(
-                            pos2(tx, r.top() + 43.0),
-                            egui::Align2::LEFT_CENTER,
-                            format!("{}  ·  {}", m.title, crate::util::time::ago_since(*t)),
-                            egui::FontId::proportional(crate::theme::text::BODY),
-                            theme::TEXT_MUTED,
-                        );
-                        if resp
-                            .on_hover_text(format!("{}\n{}", file.display(), folder(file)))
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .clicked()
-                        {
-                            acts.push(Act::OpenFile(m, file.clone()));
-                        }
-                    }
-                });
-            });
         }
         if self.adding {
             self.add_window(&ctx, &missing, &mut acts);
