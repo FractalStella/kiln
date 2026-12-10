@@ -1119,7 +1119,8 @@ impl Engine {
         }
         let page: bool =
             !matches!(self.xf.station, forge::Station::Stage | forge::Station::Code | forge::Station::Anvil | forge::Station::Forge);
-        if !page && self.xf.station != forge::Station::Forge {
+        // Remember where a page was opened from, Forge home included, so Back returns there.
+        if !page {
             self.xf.x.under = self.xf.station;
         }
         let shown: forge::Station = self.xf.station;

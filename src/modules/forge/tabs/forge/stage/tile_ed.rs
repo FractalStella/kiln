@@ -388,8 +388,10 @@ impl Engine {
                         self.tile_change(acts, "collision", json!([layer, shape]));
                     }
                 }
+                let enough = self.xf.x.tiles.points.len() > 2;
                 if ui
-                    .add_enabled(self.xf.x.tiles.points.len() > 2, egui::Button::new("Use the drawn shape").small())
+                    .add_enabled_ui(enough, |ui| crate::theme::small(ui, "Use the drawn shape"))
+                    .inner
                     .on_disabled_hover_text("Draw at least three points")
                     .clicked()
                 {

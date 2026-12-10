@@ -8,6 +8,13 @@ impl Engine {
             self.files.clear();
             return;
         };
+        // Tests draw one panel straight after a scan, with no frame loop to pick the result up: list in place.
+        if cfg!(test) {
+            self.files = watch::scan_rows(&root, &self.collapsed);
+            self.files_at = std::time::Instant::now();
+            self.xf.x.scan_rx = None;
+            return;
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         let collapsed = self.collapsed.clone();
         self.xf.x.scan_rx = Some(rx);

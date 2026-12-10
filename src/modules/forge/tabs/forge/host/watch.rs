@@ -171,7 +171,28 @@ pub(super) fn scan_rows(root: &Path, collapsed: &HashSet<PathBuf>) -> Vec<(PathB
 
 impl Engine {
     /// Runs every frame: one background watcher replaces the periodic project walks the UI thread used to do.
+    // Picks up a finished file scan. A worker that died (a panic) is dropped, so scans start again and the
+    // repaint below stops.
+    fn collect_scan(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.xf.x.scan_rx {
+            match rx.try_recv() {
+                Ok(rows) => {
+                    self.files = rows;
+                    self.files_at = Instant::now();
+                    self.xf.x.scan_rx = None;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => self.xf.x.scan_rx = None,
+                Err(mpsc::TryRecvError::Empty) => {
+                    // A scan started by scan_files has no context to wake the window with.
+                    ctx.request_repaint_after(Duration::from_millis(50));
+                }
+            }
+        }
+    }
+
     pub(super) fn watch_tick(&mut self, ctx: &egui::Context) {
+        // Before the no-host return: a scan of a folder opened without a host still lands.
+        self.collect_scan(ctx);
         let Some(root) = self.project() else {
             self.xf.x.watch = None;
             return;
@@ -198,17 +219,6 @@ impl Engine {
             modified.extend(b.modified.iter().cloned());
             modified.extend(b.added.iter().filter(|p| !p.is_dir()).cloned());
             self.xf.x.watch_rev += 1;
-        }
-        if let Some(rx) = &self.xf.x.scan_rx {
-            if let Ok(rows) = rx.try_recv() {
-                self.files = rows;
-                self.files_at = Instant::now();
-                self.xf.x.scan_rx = None;
-            }
-        }
-        if self.xf.x.scan_rx.is_some() {
-            // A scan started by scan_files has no context to wake the window with.
-            ctx.request_repaint_after(Duration::from_millis(50));
         }
         if self.xf.x.scan_rx.is_none() && (structural || self.files_at.elapsed() > Duration::from_secs(30)) {
             let (tx, rx) = mpsc::channel();
