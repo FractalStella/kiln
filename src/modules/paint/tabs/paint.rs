@@ -1220,6 +1220,12 @@ impl Paint {
                         self.clear_sel(d);
                     }
                     if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V").clicked() {
+                crate::forge_ui::toggle(
+                    ui,
+                    &mut o.gfade,
+                    "Fade out",
+                    "Fade the brush colour out to clear instead of to the second colour, so the drawing under it shows through",
+                );
                         self.paste(d);
                     }
                     if crate::theme::btn_any(ui, crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {

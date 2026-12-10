@@ -98,6 +98,8 @@ pub struct Opts {
     pub grid: bool,
     pub tile: bool,
     pub gdither: bool,
+    /// Gradient: fade the brush colour out to clear, so the drawing under it shows through.
+    pub gfade: bool,
     /// Smudge and Blur: brush size in pixels, and how strongly each dab acts (0 to 1).
     pub smear_size: f32,
     pub smear_strength: f32,
@@ -120,6 +122,7 @@ impl Default for Opts {
             grid: true,
             tile: false,
             gdither: true,
+            gfade: false,
             smear_size: 24.0,
             smear_strength: 0.5,
         }
@@ -299,15 +302,21 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
     let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32);
     let l2 = (dx * dx + dy * dy).max(1.0);
     let dith = c.o.gdither;
+    // The end colour, or the same colour with no alpha when the gradient fades out.
+    let to = if c.o.gfade { [a[0], a[1], a[2], 0] } else { o };
     b.px.par_chunks_mut(w * 4).enumerate().skip(r.y as usize).take(r.h as usize).for_each(|(y, row)| {
         for x in r.x..r.x + r.w {
             let t = (((x - x0) as f32 * dx + (y as i32 - y0) as f32 * dy) / l2).clamp(0.0, 1.0);
             let col = if dith {
-                if ops::bayer_t(x, y as i32) < t { o } else { a }
+                if ops::bayer_t(x, y as i32) < t { to } else { a }
             } else {
-                [0, 1, 2, 3].map(|k| (a[k] as f32 + (o[k] as f32 - a[k] as f32) * t).round() as u8)
+                [0, 1, 2, 3].map(|k| (a[k] as f32 + (to[k] as f32 - a[k] as f32) * t).round() as u8)
             };
-            row[x as usize * 4..x as usize * 4 + 4].copy_from_slice(&col);
+            // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
+            let at = x as usize * 4;
+            let under = [row[at], row[at + 1], row[at + 2], row[at + 3]];
+            let out = if col[3] == 255 { col } else { super::soft::over(under, [col[0], col[1], col[2]], col[3] as f32 / 255.0, false) };
+            row[at..at + 4].copy_from_slice(&out);
         }
     });
 }
