@@ -15,7 +15,7 @@ Do not run tests until task 4 (test split) is done; compile only.
    - [x] B6 Add a module as a full page
    - [x] B7 overview side column and welcome card
    - [x] B8 In this project and thumbnails loaded in the background
-   - [ ] B9 search fixes
+   - [x] B9 search fixes
    - [ ] B10 sentence-case headings in the kit (theme::section), every screen
    - [ ] B11 decoration drawn last and skipped on late frames, every screen
    - [ ] B12 tests, Home.md rewrite, screenshots, PR to release, code-reviewer and design-reviewer

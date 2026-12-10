@@ -80,6 +80,15 @@ pub(super) fn file_count(n: usize) -> String {
     if n == 1 { "1 file".into() } else { format!("{n} files") }
 }
 
+// The first file whose name contains the search text (lower case): what Enter opens when no module matches.
+// Inside a project `files` holds all the project's Kiln files, otherwise the recent ones.
+pub(super) fn first_file<'a>(
+    files: &'a [(SystemTime, PathBuf, &'static suite::Module)],
+    f: &str,
+) -> Option<&'a (SystemTime, PathBuf, &'static suite::Module)> {
+    files.iter().find(|x| file_name(&x.1).to_lowercase().contains(f))
+}
+
 // What a wall change can touch: the snapshot that Ctrl+Z on Home puts back.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct WallState {

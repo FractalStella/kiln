@@ -194,7 +194,8 @@ impl Home {
                 ui.set_width(aw);
                 ui.add_space(10.0);
                 let wide = aw >= 720.0;
-                let hint = if wall.is_empty() { "Find a file" } else { "Find a module or a file" };
+                // The hint says what Enter does: it opens the best match.
+                let hint = if wall.is_empty() { "Find a file: Enter opens it" } else { "Find a module or file: Enter opens it" };
                 let search = |ui: &mut egui::Ui, text: &mut String, w: f32| {
                     ui.add(
                         egui::TextEdit::singleline(text)
@@ -230,12 +231,14 @@ impl Home {
                         find.request_focus();
                     }
                     if find.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !f.is_empty() {
+                        // With no match the text stays, so it can be corrected; the message under the wall says why.
                         if let Some(m) = best {
                             acts.push(Act::Open(m));
-                        } else if let Some((_, file, m)) = recent.iter().find(|x| file_name(&x.1).to_lowercase().contains(&f)) {
-                            acts.push(Act::OpenFile(m, file.clone()));
+                            self.find.clear();
+                        } else if let Some(file) = first_file(recent, &f) {
+                            acts.push(Act::OpenFile(file.2, file.1.clone()));
+                            self.find.clear();
                         }
-                        self.find.clear();
                     }
                 }
                 ui.add_space(10.0);
@@ -600,10 +603,14 @@ impl Home {
                         self.adding = true;
                     }
                 }
-                if !f.is_empty() && !wall.is_empty() && !wall.iter().any(|m| hit(m)) {
+                if !f.is_empty() && !wall.iter().any(|m| hit(m)) && first_file(recent, &f).is_none() {
                     ui.add_space(20.0);
                     ui.label(
-                        egui::RichText::new("No module matches that. Press Enter to look for a file with that name.")
+                        egui::RichText::new(if in_project {
+                            "No module or project file matches."
+                        } else {
+                            "No module or recent file matches."
+                        })
                             .size(crate::theme::text::BODY)
                             .color(theme::TEXT_MUTED),
                     );

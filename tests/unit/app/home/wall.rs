@@ -51,3 +51,13 @@ fn wall_history_undoes_and_redoes_one_change_at_a_time() {
     h.changed(2, &5);
     assert_eq!(h.redo(5), None, "a new change drops the redo steps");
 }
+
+#[test]
+fn enter_finds_a_file_by_part_of_its_name() {
+    let m = crate::suite::module("pixel").unwrap();
+    let t = std::time::SystemTime::UNIX_EPOCH;
+    let files = vec![(t, std::path::PathBuf::from("/game/art/Hero_Walk.kpx"), m), (t, std::path::PathBuf::from("/game/art/tree.kpx"), m)];
+    assert_eq!(super::first_file(&files, "walk").map(|x| x.1.clone()), Some(files[0].1.clone()));
+    assert_eq!(super::first_file(&files, "tree").map(|x| x.1.clone()), Some(files[1].1.clone()));
+    assert!(super::first_file(&files, "art").is_none(), "only the name counts, not the folder");
+}
