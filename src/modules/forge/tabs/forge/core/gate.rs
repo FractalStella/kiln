@@ -12,14 +12,23 @@ pub(crate) struct Gate {
 }
 
 pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
-    for name in ["thumbnail.png", "icon.png", "icon.svg"] {
-        let path = game.join(name);
+    // The icon the game names in project.godot first, then the usual file names. Godot's stock robot never shows:
+    // Kiln's logo stands in for it (the game's own file is left as it is).
+    let named = std::fs::read_to_string(game.join("project.godot"))
+        .ok()
+        .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
+        .map(|v| v.trim().trim_matches('"').trim_start_matches("res://").to_string())
+        .filter(|v| !v.is_empty());
+    let candidates = named.into_iter().chain(["thumbnail.png", "icon.png", "icon.svg"].map(String::from));
+    for name in candidates {
+        let path = game.join(&name);
         if !path.is_file() {
             continue;
         }
         if name.ends_with(".svg") {
             let text = std::fs::read_to_string(&path).ok()?;
-            let (w, h, pixels) = crate::util::svg::rasterize(&text, 96, 96)?;
+            let text = if crate::modules::forge::branding::is_stock_godot_icon(&text) { super::newgame::KILN_LOGO } else { &text };
+            let (w, h, pixels) = crate::util::svg::rasterize(text, 96, 96)?;
             return image::RgbaImage::from_raw(w as u32, h as u32, pixels);
         }
         if let Ok(loaded) = image::open(&path) {
