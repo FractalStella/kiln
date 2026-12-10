@@ -143,16 +143,6 @@ fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
 
-pub(super) fn ago(now: u64, t: u64) -> String {
-    let d = now.saturating_sub(t);
-    match d {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", d / 60),
-        3600..=86399 => format!("{} h ago", d / 3600),
-        _ => format!("{} d ago", d / 86400),
-    }
-}
-
 // ---------------------------------------------------------------- Ledger wall
 fn thumb(ctx: &egui::Context, proj: &Path, rel: &str) -> Option<egui::TextureId> {
     let id = egui::Id::unique(("wall_thumb", rel));

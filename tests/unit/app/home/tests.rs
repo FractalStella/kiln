@@ -31,10 +31,3 @@ fn the_project_row_lists_only_modules_with_files_in_wall_order() {
     assert_eq!(row, vec![("pixel", 2), ("story", 1)]);
     assert_eq!((super::file_count(1), super::file_count(3)), ("1 file".to_string(), "3 files".to_string()));
 }
-#[test]
-fn ago_reads_naturally() {
-    let now = std::time::SystemTime::now();
-    assert_eq!(super::ago(now), "just now");
-    assert_eq!(super::ago(now - std::time::Duration::from_secs(7200)), "2 h ago");
-    assert_eq!(super::ago(now - std::time::Duration::from_secs(100_000)), "yesterday");
-}

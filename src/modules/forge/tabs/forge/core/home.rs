@@ -344,7 +344,7 @@ impl Engine {
                                                 .color(theme::TEXT),
                                         );
                                         ui.label(
-                                            RichText::new(format!("Edited {}", forge::ago(now, edited)))
+                                            RichText::new(format!("Edited {}", crate::util::time::ago(edited as i64, now as i64)))
                                                 .size(crate::theme::text::BODY)
                                                 .color(theme::TEXT_MUTED),
                                         );
@@ -421,7 +421,7 @@ impl Engine {
                                 painter.text(
                                     rect.right_center() - vec2(10.0, 0.0),
                                     Align2::RIGHT_CENTER,
-                                    forge::ago(now, edited),
+                                    crate::util::time::ago(edited as i64, now as i64),
                                     FontId::proportional(crate::theme::text::BODY),
                                     theme::TEXT_MUTED,
                                 );
@@ -475,7 +475,7 @@ impl Engine {
                                 painter.text(
                                     rect.right_center() - vec2(10.0, 0.0),
                                     Align2::RIGHT_CENTER,
-                                    forge::ago(now, forge::secs(*edited)),
+                                    crate::util::time::ago(forge::secs(*edited) as i64, now as i64),
                                     FontId::proportional(crate::theme::text::BODY),
                                     theme::TEXT_MUTED,
                                 );
@@ -571,7 +571,7 @@ impl Engine {
                                         RichText::new(if heat.last_fire == 0 {
                                             "Never exported".to_string()
                                         } else {
-                                            format!("Last export {}", forge::ago(now, heat.last_fire))
+                                            format!("Last export {}", crate::util::time::ago(heat.last_fire as i64, now as i64))
                                         })
                                         .size(crate::theme::text::BODY)
                                         .color(theme::TEXT_MUTED),
@@ -599,7 +599,7 @@ impl Engine {
                                                         go = Some(target);
                                                     }
                                                     ui.label(
-                                                        RichText::new(forge::ago(now, *changed))
+                                                        RichText::new(crate::util::time::ago(*changed as i64, now as i64))
                                                             .size(crate::theme::text::SMALL)
                                                             .color(theme::TEXT_MUTED),
                                                     );

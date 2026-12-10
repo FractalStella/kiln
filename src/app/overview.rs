@@ -268,7 +268,7 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
 
 use crate::util::time::unix_now as now;
 fn since(at: i64) -> String {
-    crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64))
+    crate::util::time::ago(at, crate::util::time::unix_now())
 }
 pub fn mine<'a>(team: &'a team::Team, text: &str, email: &str) -> bool {
     let Some(me) = team.mine() else { return false };

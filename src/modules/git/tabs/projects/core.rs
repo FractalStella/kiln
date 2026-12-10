@@ -263,19 +263,6 @@ pub struct Row {
     pub parents: Vec<usize>,
 }
 
-fn ago(t: i64) -> String {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    let s = (now - t).max(0);
-    match s {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", s / 60),
-        3600..=86399 => format!("{} h ago", s / 3600),
-        86400..=2591999 => format!("{} d ago", s / 86400),
-        2592000..=31535999 => format!("{} mo ago", s / 2592000),
-        _ => format!("{} y ago", s / 31536000),
-    }
-}
-
 pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
     let mut refs: HashMap<String, Vec<String>> = HashMap::new();
     let raw = git::run(
@@ -336,7 +323,7 @@ pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
             hash: c.id.chars().take(7).collect(),
             refs: refs.get(&c.id).cloned().unwrap_or_default(),
             subject: c.subject,
-            when: ago(c.when),
+            when: crate::util::time::ago(c.when, crate::util::time::unix_now()),
             author: c.author,
             email: c.email,
             col,

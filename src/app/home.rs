@@ -171,17 +171,6 @@ pub fn thumb_path(dir: &Path, file: &Path) -> PathBuf {
 fn file_name(p: &Path) -> String {
     p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())
 }
-pub fn ago(t: SystemTime) -> String {
-    let s = SystemTime::now().duration_since(t).map_or(0, |d| d.as_secs());
-    match s {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", s / 60),
-        3600..=86_399 => format!("{} h ago", s / 3600),
-        86_400..=172_799 => "yesterday".into(),
-        172_800..=2_591_999 => format!("{} days ago", s / 86_400),
-        _ => format!("{} weeks ago", s / 604_800),
-    }
-}
 fn folder(p: &Path) -> String {
     let d = p.parent().map(|d| d.display().to_string()).unwrap_or_default();
     match std::env::var("HOME") {
@@ -514,7 +503,7 @@ impl Home {
                             &q,
                             pos2(tx, r.center().y + 10.0),
                             egui::Align2::LEFT_CENTER,
-                            &format!("{}  ·  {}", m.title, ago(*when)),
+                            &format!("{}  ·  {}", m.title, crate::util::time::ago_since(*when)),
                             egui::FontId::proportional(crate::theme::text::BODY),
                             theme::TEXT_MUTED,
                             room,
@@ -896,7 +885,7 @@ impl Home {
                         clip.text(
                             pos2(tx, r.top() + 43.0),
                             egui::Align2::LEFT_CENTER,
-                            format!("{}  ·  {}", m.title, ago(*t)),
+                            format!("{}  ·  {}", m.title, crate::util::time::ago_since(*t)),
                             egui::FontId::proportional(crate::theme::text::BODY),
                             theme::TEXT_MUTED,
                         );
