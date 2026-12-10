@@ -18,6 +18,7 @@ mod buf;
 mod canvas;
 pub mod lasso;
 mod colour_panel;
+mod import_menu;
 mod layer_panel;
 mod layers;
 pub(crate) mod new_texture;
@@ -978,6 +979,9 @@ impl Paint {
         }
     }
     fn start_import(&mut self, p: &std::path::Path) {
+        self.start_import_as(p, false);
+    }
+    fn start_import_as(&mut self, p: &std::path::Path, into: bool) {
         let Ok(b) = std::fs::read(p) else {
             self.status = format!("Could not read {}", p.display());
             return;
@@ -988,7 +992,7 @@ impl Paint {
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
-        self.dialog = Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: false, w: iw, h: ih });
+        self.dialog = Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih });
     }
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> {
@@ -1455,6 +1459,7 @@ impl Paint {
                     }
                 }
                 ui.separator();
+                self.import_menu(ui, d);
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
                     self.fit_pending = true;
@@ -1486,7 +1491,7 @@ impl Paint {
                         ui.close();
                     }
                     if ui
-                        .button("Import image…")
+                        .button("Import…")
                         .on_hover_text("An image as a new canvas or into this one. Dropping an image on the window works too")
                         .clicked()
                     {
@@ -2722,6 +2727,7 @@ impl Tab for Paint {
         if let Some(p) = crate::ui::files::take("paint_img") {
             self.start_import(&p);
         }
+        self.take_imports(&mut doc);
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
         egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
