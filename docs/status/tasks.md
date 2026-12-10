@@ -13,7 +13,7 @@ Do not run tests until task 4 (test split) is done; compile only.
    - [x] B4 Group type in suite.rs; module colours from their group (replaces hearth::glaze)
    - [x] B5 wall: right-click menu and arrange mode on kit buttons, reorder within a group only, undo for wall changes, empty state
    - [x] B6 Add a module as a full page
-   - [ ] B7 overview side column and welcome card
+   - [x] B7 overview side column and welcome card
    - [ ] B8 In this project and thumbnails loaded in the background
    - [ ] B9 search fixes
    - [ ] B10 sentence-case headings in the kit (theme::section), every screen

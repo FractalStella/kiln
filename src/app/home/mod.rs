@@ -20,6 +20,10 @@ use thumbs::*;
 use wall::*;
 pub use wall::{History, PIN_MAX, WallState, ordered_groups};
 
+// The overview column inside a project: its width, and the room the page needs before it sits beside the wall.
+const SIDE_W: f32 = 250.0;
+const SIDE_MIN_AREA: f32 = 980.0;
+
 pub enum Act {
     MoveGroup(&'static str, i32),
     SignIn,
@@ -143,6 +147,13 @@ impl Home {
             self.examples = examples;
             return acts;
         }
+        // Inside a project on a wide window, the overview is a fixed column on the right with its own scroll;
+        // otherwise it goes under the wall.
+        let project_name = if f.is_empty() { self.workspace.active().map(|p| p.about.name.clone()) } else { None };
+        let side = (project_name.is_some() && area.width() >= SIDE_MIN_AREA)
+            .then(|| Rect::from_min_max(pos2(area.right() - SIDE_W, area.top()), area.max));
+        let area = side.map_or(area, |s| Rect::from_min_max(area.min, pos2(s.left() - 24.0, area.bottom())));
+        let aw = area.width();
         let gap = 10.0f32;
         let on_wall: Vec<&str> = wall.iter().map(|m| m.id).collect();
         let pin_row = !wall.is_empty() && (wall.len() > PIN_MAX || self.pins.is_some());
@@ -227,14 +238,6 @@ impl Home {
                 ui.add_space(10.0);
                 self.project_strip(ui, &mut acts);
                 ui.add_space(12.0);
-                if f.is_empty()
-                    && let Some(name) = self.workspace.active().map(|p| p.about.name.clone())
-                {
-                    let mut dos = vec![];
-                    self.overview.ui(ui, aw, &self.hidden_widgets, &name, &mut dos);
-                    acts.extend(dos.into_iter().map(from_overview));
-                    ui.add_space(4.0);
-                }
                 if f.is_empty() && in_project {
                     let mine = in_this_project(&wall, &used);
                     if !mine.is_empty() {
@@ -602,9 +605,27 @@ impl Home {
                             .color(theme::TEXT_MUTED),
                     );
                 }
+                if side.is_none()
+                    && let Some(name) = &project_name
+                {
+                    ui.add_space(20.0);
+                    let mut dos = vec![];
+                    self.overview.ui(ui, aw, &self.hidden_widgets, name, &mut dos);
+                    acts.extend(dos.into_iter().map(from_overview));
+                }
                 ui.add_space(40.0);
             });
         });
+        if let (Some(s), Some(name)) = (side, &project_name) {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(s), |ui| {
+                egui::ScrollArea::vertical().id_salt("home_side").auto_shrink([false, false]).show(ui, |ui| {
+                    ui.add_space(10.0);
+                    let mut dos = vec![];
+                    self.overview.ui(ui, s.width() - 8.0, &self.hidden_widgets, name, &mut dos);
+                    acts.extend(dos.into_iter().map(from_overview));
+                });
+            });
+        }
         if let Some(m) = self.drag.and_then(|id| wall.iter().copied().find(|m| m.id == id)) {
             if ctx.input(|i| i.pointer.any_released()) {
                 if let Some((_, k)) = pointer.and_then(|at| drops.iter().find(|d| d.0.contains(at))) {
