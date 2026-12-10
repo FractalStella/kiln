@@ -14,6 +14,7 @@ CI runs every test on each pull request to release or master; locally, run only 
 - Engine screens: `e2e_forge_review_screens`, `e2e_import_pane_screens` (need the engine).
 - Panels: `cargo test --release panel_overflow -- --ignored --nocapture` draws every workspace at 1600x900 and 1280x720 and lists panels and text that do not fit. Scrollable grids and timelines appear in its CUT lines by design.
 
+- Paint brush edges: `KILN_SHOTS=dir cargo test --release --lib brush_strokes_png -- --ignored` writes brush_strokes.png (hard round strokes from 2 to 130 px, then every ready-made brush).
 - Crash test: `cargo test --release monkey -- --ignored` (random input on every module).
 
 ## Godot exports

@@ -13,6 +13,7 @@ use std::{
 };
 
 mod anim;
+mod brush_panel;
 mod buf;
 mod canvas;
 pub mod lasso;
@@ -159,6 +160,12 @@ pub struct Paint {
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
+    /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
+    /// last save error.
+    brushes_mine: Vec<brush_panel::Mine>,
+    brush_previews: HashMap<String, egui::TextureHandle>,
+    brush_name: String,
+    brush_error: Option<String>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -253,6 +260,8 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         }
     }
 }
+/// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
+const TOOL_COLUMN_W: f32 = 48.0;
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
     let p = ui.painter();
@@ -372,6 +381,10 @@ impl Paint {
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
+            brushes_mine: brush_panel::load_mine(),
+            brush_previews: HashMap::new(),
+            brush_name: String::new(),
+            brush_error: None,
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
@@ -1037,19 +1050,26 @@ impl Paint {
             }
             if t == Tool::Brush || (t == Tool::Eraser && o.smooth) {
                 let b = &mut o.brush;
-                if t == Tool::Brush {
-                    ui.menu_button("Brushes ▾", |ui| {
-                        for (name, tip, preset) in soft::PRESETS {
-                            if crate::theme::btn_any(ui, name).on_hover_text(tip).clicked() {
-                                *b = preset;
-                                ui.close();
-                            }
-                        }
-                    });
-                }
+                // Picking a brush is in the docked Brushes panel (QA-0008); the bar holds the current brush's settings.
                 ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
                 ui.add(crate::theme::drag_value(&mut b.size).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
                     .on_hover_text("[ and ] change it");
+                if t == Tool::Brush {
+                    ui.label(egui::RichText::new("Round").color(crate::theme::TEXT_SECONDARY));
+                    let mut round = b.roundness * 100.0;
+                    if ui
+                        .add(crate::theme::drag_value(&mut round).range(5.0..=100.0).speed(0.5).max_decimals(0).suffix(" %"))
+                        .on_hover_text("100 % is a round tip; lower is a flat, calligraphy tip")
+                        .changed()
+                    {
+                        b.roundness = round / 100.0;
+                    }
+                    if b.roundness < 0.999 {
+                        ui.label(egui::RichText::new("Angle").color(crate::theme::TEXT_SECONDARY));
+                        ui.add(crate::theme::drag_value(&mut b.angle).range(-90.0..=90.0).speed(0.5).max_decimals(0).suffix("°"))
+                            .on_hover_text("The flat tip's angle");
+                    }
+                }
                 for (label, tip, value) in [
                     ("Hard", "How crisp the edge is", &mut b.hardness),
                     ("Opacity", "The darkest one stroke can get (number keys)", &mut b.opacity),
@@ -2640,24 +2660,28 @@ impl Tab for Paint {
         if let Some(p) = crate::ui::files::take("paint_img") {
             self.start_import(&p);
         }
-        egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
-        egui::Panel::bottom("paint_status").frame(crate::theme::bar_card()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
+        // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
+        egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
         egui::Panel::left("paint_tools")
-            .exact_size(46.0)
+            .exact_size(TOOL_COLUMN_W)
             .resizable(false)
-            .frame(crate::theme::card().inner_margin(egui::Margin::symmetric(4, 8)))
+            .frame(crate::theme::dock())
             .show(ui, |ui| self.tool_column(ui));
-        egui::Panel::top("paint_opts")
-            .frame(crate::theme::bar_card().fill(crate::theme::BACKGROUND))
-            .show(ui, |ui| self.tool_options(ui, &mut doc));
+        egui::Panel::top("paint_opts").frame(crate::theme::dock_bar()).show(ui, |ui| self.tool_options(ui, &mut doc));
         if self.layers_open
             && let Some(d) = doc.as_mut()
         {
             egui::Panel::right("paint_layers")
                 .default_size(230.0)
                 .size_range(200.0..=340.0)
-                .frame(crate::theme::card())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layer_panel(ui, d)));
+                .frame(crate::theme::dock())
+                .show(ui, |ui| {
+                    crate::theme::fixed_panel(ui, |ui| {
+                        self.brush_panel(ui);
+                        self.layer_panel(ui, d);
+                    })
+                });
         }
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
         match empty {

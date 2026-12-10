@@ -133,6 +133,15 @@ pub fn card() -> egui::Frame {
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))
 }
+/// A docked panel (docs/design.md, QA-0007): touches the window edges and the panels next to it, with no gap or
+/// shadow, one BORDER outline, and an inner margin so its content never sits on the edge.
+pub fn dock() -> egui::Frame {
+    egui::Frame::new().fill(SURFACE_SUNKEN).inner_margin(egui::Margin::same(8)).stroke(Stroke::new(1.0, BORDER))
+}
+/// A docked bar (top bar, options, status): `dock` with less height.
+pub fn dock_bar() -> egui::Frame {
+    dock().inner_margin(egui::Margin::symmetric(8, 6))
+}
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
     let mut out = font.to_vec();

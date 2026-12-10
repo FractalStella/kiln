@@ -21,6 +21,8 @@ over the canvas; primary Export (PNG).
 
 ## Status
 - 2026-11-17 (2): right panel removed (owner: "move away from right panel UX"). Texture list became the top-left picker + New; colour became a popover; palette moved under the canvas; Adjust / Animate became floating cards; empty state has its own New texture / Import buttons.
+- 2026-12-10 (QA-0007): Paint's panels (top bar, tool options, tool column, palette bar, right panel) use the docked frames theme::dock / dock_bar: they touch each other and the window edges, each outlined with BORDER, with an 8 px inner margin (design.md rule added). The tool column is 48 px.
+- 2026-12-10 (QA-0008): brush edges (soft.rs tip_cover): one-pixel anti-aliasing from a signed distance, 4 × 4 samples per pixel for tips under 2.5 px radius, and a soft band of (1 − hardness)² of the radius so hard brushes stay crisp when big. Flat tips: Soft::roundness and angle (Round and Angle in the options bar). Twelve ready-made brushes in five groups and a docked Brushes panel above the layers (paint/brush_panel.rs) with a sample stroke per brush; Save brush keeps the current settings in Mine, Kiln-wide in paint_brushes.json. The "Brushes ▾" menu is gone (the panel replaces it).
 - Hand-test: picker popover (open, double-click rename, right-click menu, New/Import cards), colour popover (secondary, hex), palette bar Shift+click remove, Adjust live preview + Apply in the card, Animate preview in the card, 1280x720 top bar fit.
 
 - 2026-11-28: Smooth brush (paint/soft.rs) and layers (paint/layers.rs).

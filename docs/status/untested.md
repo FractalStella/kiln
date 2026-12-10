@@ -60,6 +60,8 @@ Every package below is only written or reviewed, never played in a running game 
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
+- Paint docked panels (QA-0007, 2026-12-10): seen in a windowless screenshot (paint) only; not checked at other window sizes, with the right panel resized, or on other modules (only Paint uses theme::dock).
+- Paint brushes (QA-0008, 2026-12-10): edges checked in a rendered sample (brush_strokes_png) and a windowless Paint screenshot; never painted with a mouse or pen in a real window (feel, speed of the 4 × 4 sampling on small brushes, pressure with flat tips), Save brush and Forget never clicked, paint_brushes.json never written. The new unit tests (soft/tests.rs: big hard edge, small area, flat tip; brush_panel/tests.rs) were not run, except brush_strokes_png which ran.
 - Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
 - SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.
