@@ -105,19 +105,6 @@ impl Engine {
             }
         };
         let kits: usize = facts.kits;
-        let (cast_n, mom_n, ev_n, lit, problems): (usize, usize, usize, usize, usize) = self
-            .hub
-            .as_ref()
-            .map(|hub| {
-                (
-                    hub.cast.len(),
-                    hub.moments.len(),
-                    hub.events.len(),
-                    hub.ledger.iter().filter(|row| !row.3.is_empty()).count(),
-                    hub.ledger_problems.len(),
-                )
-            })
-            .unwrap_or_default();
         let scripts: Vec<(std::time::SystemTime, PathBuf)> = facts.scripts.clone();
         let main: Option<String> = facts.main.clone();
         let kind: &'static str = super::start::project_kind(&project);
@@ -527,38 +514,6 @@ impl Engine {
                                     go = Some(Station::Systems);
                                 }
                             });
-                            if content_on {
-                                ui.add_space(10.0);
-                                card(ui, "Content", &format!("{cast_n} characters"), |ui| {
-                                    ui.horizontal_wrapped(|ui| {
-                                        for (station, label) in [
-                                            (Station::Cast, format!("Cast {cast_n}")),
-                                            (Station::Moments, format!("Moments {mom_n}")),
-                                            (Station::Flow, format!("Events {ev_n}")),
-                                            (Station::Ledger, format!("Ledger {lit} of {mom_n}")),
-                                        ] {
-                                            if ui
-                                                .add(
-                                                    egui::Label::new(
-                                                        RichText::new(label).size(crate::theme::text::BODY).color(theme::ACCENT),
-                                                    )
-                                                    .sense(egui::Sense::click()),
-                                                )
-                                                .clicked()
-                                            {
-                                                go = Some(station);
-                                            }
-                                        }
-                                    });
-                                    if problems > 0 {
-                                        ui.label(
-                                            RichText::new(format!("{problems} problem(s) to fix in the Ledger"))
-                                                .size(crate::theme::text::BODY)
-                                                .color(crate::theme::WARNING),
-                                        );
-                                    }
-                                });
-                            }
                         });
                     };
                     if stacked {
