@@ -46,6 +46,7 @@ fn a_plugin_that_needs_a_kit_brings_it() {
         .unwrap();
     std::fs::write(d.join("addons/shopper/s.gd"), "extends Node\n").unwrap();
     set_enabled(&d, "shopper", true).unwrap();
-    assert!(d.join("addons/kiln_inventory/inventory.gd").is_file() && d.join("addons/kiln_save/save.gd").is_file());
+    // Inventory saves through KilnSave only when it is there, so it does not bring Save along.
+    assert!(d.join("addons/kiln_inventory/inventory.gd").is_file());
     let _ = std::fs::remove_dir_all(&d);
 }

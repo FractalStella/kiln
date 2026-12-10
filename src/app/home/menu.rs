@@ -21,11 +21,11 @@ pub(super) fn module_menu(
                 acts.push(Act::SetPins(pins.iter().filter(|x| *x != m.id).cloned().collect()));
                 ui.close();
             }
-        } else if ui
-            .add_enabled_ui(pins.len() < PIN_MAX, |ui| crate::theme::btn(ui, "Pin to the top"))
-            .inner
-            .on_disabled_hover_text("All six pins are taken. Drag this onto one to swap it in")
-            .clicked()
+        } else if crate::theme::enabled_group(ui, pins.len() < PIN_MAX, "All six pins are taken. Drag this onto one to swap it in", |ui| {
+            crate::theme::btn(ui, "Pin to the top")
+        })
+        .inner
+        .clicked()
         {
             acts.push(Act::SetPins(place_pin(pins, m.id, pins.len())));
             ui.close();

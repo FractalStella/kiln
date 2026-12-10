@@ -389,10 +389,8 @@ impl Engine {
                     }
                 }
                 let enough = self.xf.x.tiles.points.len() > 2;
-                if ui
-                    .add_enabled_ui(enough, |ui| crate::theme::small(ui, "Use the drawn shape"))
+                if crate::theme::enabled_group(ui, enough, "Draw at least three points", |ui| crate::theme::small(ui, "Use the drawn shape"))
                     .inner
-                    .on_disabled_hover_text("Draw at least three points")
                     .clicked()
                 {
                     let points: Vec<[f32; 2]> = self.xf.x.tiles.points.iter().map(|p| [p.0, p.1]).collect();

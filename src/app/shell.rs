@@ -533,7 +533,7 @@ impl Shell {
 }
 
 fn has_undo_buttons(module: &str) -> bool {
-    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets")
+    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets" | "translate")
 }
 
 fn press(raw: &mut egui::RawInput, key: egui::Key, mut modifiers: egui::Modifiers) {

@@ -1,12 +1,12 @@
 class_name KilnSceneMenu
 extends Control
 ## The title screen of a KilnSceneBook: one button per scene, then Quit. Opening a scene shows a
-## KilnScenePlayer over the menu; leaving it comes back here.
+## KilnSceneView over the menu; leaving it comes back here.
 
 @export var book: KilnSceneBook
 
 var _list: VBoxContainer
-var _player: KilnScenePlayer
+var _player: KilnSceneView
 
 
 func _ready() -> void:
@@ -60,7 +60,7 @@ func _ready() -> void:
 func open(index: int) -> void:
 	if _player != null:
 		_player.queue_free()
-	_player = KilnScenePlayer.new()
+	_player = KilnSceneView.new()
 	_player.book = book
 	_player.scene_index = index
 	_player.left.connect(_back)

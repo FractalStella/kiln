@@ -1,5 +1,5 @@
 class_name KilnScenesUI
-## Shared helpers for KilnSceneMenu and KilnScenePlayer: music that carries across scenes, and buttons.
+## Shared helpers for KilnSceneMenu and KilnSceneView: music that carries across scenes, and buttons.
 
 static var _music: AudioStreamPlayer
 

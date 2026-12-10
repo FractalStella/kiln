@@ -439,8 +439,11 @@ impl Home {
                                     .color(theme::TEXT_SECONDARY),
                             );
                             let n = self.picked.len();
-                            let take = ui.add_enabled_ui(n > 0, |ui| crate::theme::btn(ui, &format!("Take {n} off the wall"))).inner;
-                            if take.on_disabled_hover_text("Pick modules first").clicked() {
+                            let take = crate::theme::enabled_group(ui, n > 0, "Pick modules first", |ui| {
+                                crate::theme::btn(ui, &format!("Take {n} off the wall"))
+                            })
+                            .inner;
+                            if take.clicked() {
                                 acts.push(Act::RemoveMany(std::mem::take(&mut self.picked)));
                             }
                             if crate::theme::btn(ui, "Pick all").clicked() {

@@ -668,8 +668,14 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> 
 
 /// Same switch, returning the response (`changed()` is set when it flipped).
 pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), TEXT);
-    let (r, resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
+    // The label is cut with "…" when the switch would not fit (narrow side panels); hovering shows it whole.
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), TEXT);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((ui.available_width() - 48.0).max(24.0));
+    let g = ui.painter().layout_job(job);
+    let (r, mut resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
+    if g.elided {
+        resp = resp.on_hover_text(label);
+    }
     let name = if !label.is_empty() {
         label
     } else if !tip_body.is_empty() {

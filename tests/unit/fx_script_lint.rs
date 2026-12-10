@@ -47,7 +47,7 @@ fn e2e_every_generated_script_compiles_in_the_engine() {
     let engine: String = std::env::var("KILN_GODOT").expect("KILN_GODOT");
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
     let project = std::env::temp_dir().join(format!("kiln_script_check_{}", std::process::id()));
-    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(project.join("addons")).unwrap();
     std::fs::write(project.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"check\"\n").unwrap();
     // Every game package Kiln installs (godot/addons/<name>/, subfolders included) at res://addons/<name>/.
     let mut scripts: Vec<String> = vec![];

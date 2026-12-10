@@ -140,7 +140,7 @@ fn every_module_with_undo_buttons_answers_them() {
             }
         }
     }
-    println!("UNDO-BAR {seen} module views checked");
+    println!("UNDO-BAR {seen} module views checked, silent: {silent:?}");
     assert!(seen > 20 && silent.is_empty(), "the Undo button does nothing in {silent:?}");
 }
 #[test]

@@ -1,6 +1,6 @@
 class_name KilnSceneBook
 extends Resource
-## A set of scenes with its menu and look, played by KilnSceneMenu and KilnScenePlayer.
+## A set of scenes with its menu and look, played by KilnSceneMenu and KilnSceneView.
 
 @export var title := "My game"
 @export var scenes: Array[KilnScene] = []
