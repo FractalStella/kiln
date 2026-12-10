@@ -89,10 +89,6 @@ impl Engine {
                 acts.push(Act::FindReplace);
                 ui.close();
             }
-
-            if let Some(chosen) = docking::layout_menu(ui, &layout_now, &layouts_now) {
-                cmds.layout = Some(chosen);
-            }
         });
         // Project settings and Export live on the bar's Settings and Ship buttons (user, 2026-12-10).
         ui.menu_button("Project", |ui| {
@@ -114,6 +110,10 @@ impl Engine {
                 self.show_bottom = !self.show_bottom;
             }
             self.menu_editor_more(ui, acts);
+            // Panels and window layouts are a view setting, kept with the editor's (user, 2026-12-10; Godot: Editor > Editor Layout).
+            if let Some(chosen) = docking::layout_menu(ui, &layout_now, &layouts_now) {
+                cmds.layout = Some(chosen);
+            }
         });
         ui.menu_button("Help", |ui| {
             if theme::menu_item(ui, "Help and shortcuts...").clicked() {
