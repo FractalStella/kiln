@@ -1,9 +1,24 @@
+// Home: the screen Kiln opens on. This file draws the screen and returns what the user asked for as `Act`s;
+// the shell applies them. Pure wall logic is in wall.rs, drawing helpers in paint.rs.
+mod add;
+pub mod guide;
+mod menu;
+mod paint;
+mod thumbs;
+mod wall;
+
 use crate::{hearth, suite, theme};
 use eframe::egui::{self, Color32, Painter, Rect, Stroke, epaint::Shadow, pos2, vec2};
+use menu::*;
+use paint::*;
 use std::{
     path::{Path, PathBuf},
     time::SystemTime,
 };
+pub use thumbs::thumb_path;
+use thumbs::*;
+use wall::*;
+pub use wall::{PIN_MAX, ordered_groups, shelf_for};
 
 pub enum Act {
     MoveGroup(&'static str, i32),
@@ -53,7 +68,7 @@ pub struct Home {
     pub workspace: crate::workspace::Workspace,
     add_find: String,
     shots: std::collections::HashMap<&'static str, Option<egui::TextureHandle>>,
-    pub guide: crate::home_guide::Guide,
+    pub guide: crate::home::guide::Guide,
     pub examples: Vec<&'static str>,
 }
 
@@ -84,113 +99,8 @@ impl Default for Home {
         }
     }
 }
-pub const PIN_MAX: usize = 6;
-const PIN_START: [&str; PIN_MAX] = ["engine", "pixel", "board", "model", "paint", "audio"];
-const SHELVES: &[&[&str]] = &[&["art"], &["planning"], &["3d", "levels"], &["game", "sound"], &["writing", "kiln"]];
-fn shown_pins(saved: Option<&[String]>, on_wall: &[&str]) -> Vec<String> {
-    let ids: Vec<&str> = match saved {
-        Some(v) => v.iter().map(String::as_str).collect(),
-        None => PIN_START.to_vec(),
-    };
-    ids.into_iter().filter(|id| on_wall.contains(id)).take(PIN_MAX).map(String::from).collect()
-}
-fn place_pin(pins: &[String], id: &str, at: usize) -> Vec<String> {
-    let mut v = pins.to_vec();
-    if let Some(from) = v.iter().position(|x| x == id) {
-        v.remove(from);
-    } else if v.len() >= PIN_MAX {
-        v[at.min(PIN_MAX - 1)] = id.to_string();
-        return v;
-    }
-    v.insert(at.min(v.len()), id.to_string());
-    v
-}
-pub fn shelf_for(m: &suite::Module, moved: &std::collections::BTreeMap<String, String>) -> &'static str {
-    moved.get(m.id).and_then(|g| suite::GROUPS.iter().find(|x| x.0 == g)).map_or(m.group, |x| x.0)
-}
-pub fn ordered_groups(saved: &[String]) -> Vec<&'static str> {
-    let mut out: Vec<&'static str> = saved.iter().filter_map(|g| suite::GROUPS.iter().find(|x| x.0 == g).map(|x| x.0)).collect();
-    for g in SHELVES.iter().flat_map(|c| c.iter().copied()) {
-        if !out.contains(&g) {
-            out.push(g);
-        }
-    }
-    out
-}
-fn columns(count: impl Fn(&str) -> usize, ncols: usize, order: &[String]) -> Vec<Vec<&'static str>> {
-    let shelves: Vec<Vec<&'static str>> = if order.is_empty() {
-        SHELVES.iter().map(|c| c.to_vec()).collect()
-    } else {
-        ordered_groups(order).into_iter().map(|g| vec![g]).collect()
-    };
-    let stacks: Vec<Vec<&'static str>> =
-        shelves.into_iter().map(|c| c.into_iter().filter(|g| count(g) > 0).collect::<Vec<_>>()).filter(|c| !c.is_empty()).collect();
-    if stacks.len() <= ncols {
-        return stacks;
-    }
-    let mut out: Vec<(usize, Vec<&'static str>)> = vec![(0, vec![]); ncols.max(1)];
-    for stack in stacks {
-        if let Some(col) = out.iter_mut().min_by_key(|c| c.0) {
-            col.0 += stack.iter().map(|g| count(g) + 1).sum::<usize>();
-            col.1.extend(stack);
-        }
-    }
-    out.into_iter().map(|c| c.1).collect()
-}
-fn rank(m: &suite::Module, f: &str) -> Option<u8> {
-    let title = m.title.to_lowercase();
-    if title.starts_with(f) {
-        Some(0)
-    } else if title.contains(f) {
-        Some(1)
-    } else if m.tagline.to_lowercase().contains(f) {
-        Some(2)
-    } else if m.blurb.to_lowercase().contains(f) {
-        Some(3)
-    } else {
-        None
-    }
-}
-
-pub fn thumb_path(dir: &Path, file: &Path) -> PathBuf {
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    for b in file.display().to_string().bytes() {
-        h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
-    }
-    dir.join(format!("{h:016x}.png"))
-}
-fn file_name(p: &Path) -> String {
-    p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().to_string())
-}
-fn folder(p: &Path) -> String {
-    let d = p.parent().map(|d| d.display().to_string()).unwrap_or_default();
-    match std::env::var("HOME") {
-        Ok(h) if d.starts_with(&h) => format!("~{}", &d[h.len()..]),
-        _ => d,
-    }
-}
 
 impl Home {
-    fn preview(&mut self, ctx: &egui::Context, file: &Path) -> Option<egui::TextureHandle> {
-        let path = thumb_path(self.thumbs.as_ref()?, file);
-        let when = std::fs::metadata(&path).and_then(|m| m.modified()).ok()?;
-        if let Some((t, tex)) = self.previews.get(file) {
-            if *t == when {
-                return tex.clone();
-            }
-        }
-        let tex = std::fs::read(&path).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)).map(|(w, h, px)| {
-            crate::ui::texture::upload(
-                ctx,
-                format!("thumb_{}", path.display()),
-                [w as usize, h as usize],
-                &px,
-                egui::TextureOptions::LINEAR,
-            )
-        });
-        self.previews.insert(file.to_path_buf(), (when, tex.clone()));
-        tex
-    }
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -207,31 +117,7 @@ impl Home {
         theme::heat_lines(ui, rect, 0.9);
         crate::wallpaper::draw(ui, rect, "home");
         if self.embers {
-            let now = ctx.input(|i| i.time);
-            let bed = rect.bottom();
-            let mut seed = self.seed;
-            let mut rnd = || {
-                seed ^= seed << 13;
-                seed ^= seed >> 17;
-                seed ^= seed << 5;
-                (seed >> 8) as f32 / 16_777_216.0
-            };
-            if self.sparks.len() < 18 && rnd() < 0.08 {
-                let (x, rise, life, sway) = (rect.left() + rnd() * rect.width(), 18.0 + rnd() * 30.0, 4.0 + rnd() * 5.0, rnd() * 6.28);
-                self.sparks.push(Spark { x, born: now, rise, life, sway });
-            }
-            self.seed = seed;
-            self.sparks.retain(|k| ((now - k.born) as f32) < k.life);
-            for k in &self.sparks {
-                let t = (now - k.born) as f32;
-                let a = 1.0 - t / k.life;
-                let at = pos2(k.x + (t * 1.3 + k.sway).sin() * 7.0, bed - t * k.rise);
-                p.circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8));
-                p.circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8));
-            }
-            if ctx.input(|i| i.focused) {
-                ctx.request_repaint_after(std::time::Duration::from_millis(40));
-            }
+            self.sparks(&ctx, &p, rect);
         }
         let f = self.find.trim().to_lowercase();
         let used = self.used.clone();
@@ -241,20 +127,15 @@ impl Home {
             self.arranging = false;
             self.picked.clear();
         }
-        let _unused = (rect.width() >= 880.0).then(|| {
-            let w = (rect.width() * 0.27).clamp(300.0, 380.0);
-            Rect::from_min_max(rect.min + vec2(24.0, 24.0), pos2(rect.left() + 24.0 + w, rect.bottom() - 24.0))
-        });
-        let area =
-            Rect::from_min_max(pos2(rect.left() + 24.0, rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
+        let area = Rect::from_min_max(pos2(rect.left() + 24.0, rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
         let aw: f32 = area.width().min(1240.0);
         let area = Rect::from_min_size(area.min + vec2(((area.width() - aw) * 0.5).max(0.0), 0.0), vec2(aw, area.height()));
         // The guide is a full page in place of the wall, not a window over it.
         if self.guide.open {
             let examples = std::mem::take(&mut self.examples);
             match self.guide.page(ui, area, &examples) {
-                Some(crate::home_guide::Go::Open(m)) => acts.push(Act::Open(m)),
-                Some(crate::home_guide::Go::Example(m)) => acts.push(Act::Example(m)),
+                Some(crate::home::guide::Go::Open(m)) => acts.push(Act::Open(m)),
+                Some(crate::home::guide::Go::Example(m)) => acts.push(Act::Example(m)),
                 None => {}
             }
             self.examples = examples;
@@ -503,7 +384,7 @@ impl Home {
                             egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", file_name(file), m.title))
                         });
                         if resp
-                            .on_hover_text(format!("{}\n{}", file.display(), folder(file)))
+                            .on_hover_text(file.display().to_string())
                             .on_hover_cursor(egui::CursorIcon::PointingHand)
                             .clicked()
                         {
@@ -767,6 +648,35 @@ impl Home {
         acts
     }
 
+    // Rising sparks: decoration only, drawn behind the wall.
+    fn sparks(&mut self, ctx: &egui::Context, p: &Painter, rect: Rect) {
+        let now = ctx.input(|i| i.time);
+        let bed = rect.bottom();
+        let mut seed = self.seed;
+        let mut rnd = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            (seed >> 8) as f32 / 16_777_216.0
+        };
+        if self.sparks.len() < 18 && rnd() < 0.08 {
+            let (x, rise, life, sway) = (rect.left() + rnd() * rect.width(), 18.0 + rnd() * 30.0, 4.0 + rnd() * 5.0, rnd() * 6.28);
+            self.sparks.push(Spark { x, born: now, rise, life, sway });
+        }
+        self.seed = seed;
+        self.sparks.retain(|k| ((now - k.born) as f32) < k.life);
+        for k in &self.sparks {
+            let t = (now - k.born) as f32;
+            let a = 1.0 - t / k.life;
+            let at = pos2(k.x + (t * 1.3 + k.sway).sin() * 7.0, bed - t * k.rise);
+            p.circle_filled(at, 3.5, theme::a(theme::ACCENT, (34.0 * a) as u8));
+            p.circle_filled(at, 1.4, theme::a(theme::DECORATION, (200.0 * a) as u8));
+        }
+        if ctx.input(|i| i.focused) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(40));
+        }
+    }
+
     fn project_strip(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>) {
         use crate::workspace::rgb;
         let ws = &self.workspace;
@@ -805,167 +715,6 @@ impl Home {
             }
         });
     }
-
-    fn add_window(&mut self, ctx: &egui::Context, missing: &[&'static suite::Module], acts: &mut Vec<Act>) {
-        let mut open = true;
-        let screen = ctx.content_rect().size();
-        egui::Window::new("Add a module")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                theme::window_heat(ui);
-                let wide = (screen.x - 60.0).min(1180.0).max(300.0);
-                ui.set_width(wide);
-                if missing.is_empty() {
-                    ui.label("Every module is already on your wall.");
-                    return;
-                }
-                let find = ui.add(
-                    egui::TextEdit::singleline(&mut self.add_find)
-                        .id(egui::Id::unique("home_add_find"))
-                        .hint_text("Search modules: paint, sound, dialogue...")
-                        .desired_width(f32::INFINITY)
-                        .margin(egui::Margin::symmetric(10, 7)),
-                );
-                theme::autofocus(&find);
-                let f = self.add_find.trim().to_lowercase();
-                ui.add_space(6.0);
-                let cols = ((wide / 370.0).floor() as usize).max(1);
-                let cw = (wide - 14.0 - 10.0 * (cols as f32 - 1.0)) / cols as f32;
-                egui::ScrollArea::vertical()
-                    .max_height((screen.y - 180.0).max(240.0))
-                    .min_scrolled_height((screen.y - 180.0).max(240.0))
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        let mut shown = 0;
-                        if f.is_empty()
-                            && let Some(forge) = missing.iter().find(|m| m.id == "engine")
-                        {
-                            ui.label(
-                                egui::RichText::new("START HERE")
-                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
-                                    .color(theme::ACCENT),
-                            );
-                            ui.add_space(3.0);
-                            self.add_card(ui, forge, wide - 14.0, acts);
-                            ui.add_space(8.0);
-                            shown += 1;
-                        }
-                        for (g, label) in suite::GROUPS {
-                            let here: Vec<&&'static suite::Module> = missing
-                                .iter()
-                                .filter(|m| {
-                                    m.group == *g
-                                        && !(f.is_empty() && m.id == "engine")
-                                        && (f.is_empty()
-                                            || [m.title, m.tagline, m.blurb, label].iter().any(|t| t.to_lowercase().contains(&f)))
-                                })
-                                .collect();
-                            if here.is_empty() {
-                                continue;
-                            }
-                            shown += here.len();
-                            ui.add_space(4.0);
-                            ui.label(
-                                egui::RichText::new(*label)
-                                    .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
-                                    .color(group_colour(g)),
-                            );
-                            ui.add_space(3.0);
-                            for row in here.chunks(cols) {
-                                ui.horizontal_top(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 10.0;
-                                    for m in row {
-                                        self.add_card(ui, m, cw, acts);
-                                    }
-                                });
-                                ui.add_space(8.0);
-                            }
-                        }
-                        if shown == 0 {
-                            ui.add_space(8.0);
-                            ui.label(egui::RichText::new("No module matches that.").color(theme::TEXT_MUTED));
-                        }
-                    });
-            });
-        self.adding = open && !missing.is_empty();
-        if !self.adding {
-            self.add_find.clear();
-        }
-    }
-
-    fn add_card(&mut self, ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec<Act>) {
-        let (pw, ph) = (112.0f32.min(w * 0.3), 70.0f32.min(w * 0.19));
-        let font = egui::FontId::proportional(crate::theme::text::BODY);
-        let text_w = (w - pw - 34.0).max(80.0);
-        let blurb = {
-            let mut job = egui::text::LayoutJob::simple(m.blurb.to_string(), font, theme::TEXT_SECONDARY, text_w);
-            job.wrap.max_rows = 3;
-            ui.painter().layout_job(job)
-        };
-        let (r, resp) = ui.allocate_exact_size(vec2(w, 100.0), egui::Sense::click());
-        if ui.is_rect_visible(r) {
-            let picture = self
-                .shots
-                .entry(m.id)
-                .or_insert_with(|| {
-                    picture_of(m.id).and_then(|b| crate::imgfmt::load(b).ok()).map(|i| {
-                        let i = i.to_rgba8();
-                        crate::ui::texture::upload(
-                            &ui.ctx(),
-                            format!("module_{}", m.id),
-                            [i.width() as usize, i.height() as usize],
-                            &i,
-                            egui::TextureOptions::LINEAR,
-                        )
-                    })
-                })
-                .clone();
-            let p = ui.painter();
-            let hot = resp.hovered();
-            brick_face(p, r, hot, false, false);
-            let view = Rect::from_min_size(pos2(r.left() + 10.0, r.center().y - ph * 0.5), vec2(pw, ph));
-            match picture {
-                Some(t) => {
-                    p.image(t.id(), view, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), theme::NO_TINT);
-                }
-                None => {
-                    p.rect_filled(view, 6.0, theme::BACKGROUND);
-                    hearth::mark(p, m.id, view.center(), 1.4, hearth::glaze(m.id));
-                }
-            }
-            p.rect_filled(Rect::from_min_size(view.left_bottom(), vec2(pw, 3.0)), 1.0, hearth::glaze(m.id));
-            let x = view.right() + 14.0;
-            theme::text_fit(
-                p,
-                pos2(x, r.top() + 19.0),
-                egui::Align2::LEFT_CENTER,
-                m.title,
-                egui::FontId::new(crate::theme::text::HEADING, theme::semibold()),
-                theme::TEXT,
-                text_w - 92.0,
-                false,
-            );
-            p.galley(pos2(x, r.top() + 34.0), blurb, theme::TEXT_SECONDARY);
-            p.text(
-                pos2(r.right() - 12.0, r.top() + 19.0),
-                egui::Align2::RIGHT_CENTER,
-                "+ Add",
-                egui::FontId::new(crate::theme::text::BODY, theme::semibold()),
-                if hot { theme::TEXT } else { theme::ACCENT },
-            );
-        }
-        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
-        if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            acts.push(Act::Add(m));
-        }
-    }
-}
-
-fn group_colour(g: &str) -> Color32 {
-    suite::MODULES.iter().find(|m| m.group == g).map_or(theme::ACCENT, |m| hearth::glaze(m.id))
 }
 
 fn from_overview(d: crate::overview::Do) -> Act {
@@ -982,236 +731,3 @@ fn from_overview(d: crate::overview::Do) -> Act {
         Do::FromGit => Act::Project(crate::workspace::Ask::FromGit),
     }
 }
-
-include!(concat!(env!("OUT_DIR"), "/module_pictures.rs"));
-
-fn float_card(p: &Painter, r: Rect) {
-    p.add(Shadow { offset: [0, 6], blur: 20, spread: 0, color: theme::a(theme::BACKGROUND, 90) }.as_shape(r, 12));
-    p.rect_filled(r, 12.0, theme::SURFACE_SUNKEN);
-    p.rect_stroke(r, 12.0, Stroke::new(1.0, theme::a(theme::TEXT, 16)), egui::StrokeKind::Inside);
-}
-fn mark_well(p: &Painter, r: Rect, m: &suite::Module) {
-    let g = hearth::glaze(m.id);
-    p.rect_filled(r, 8.0, theme::BACKGROUND);
-    p.rect_filled(r, 8.0, Color32::from_rgba_unmultiplied(g.r(), g.g(), g.b(), 20));
-    p.line_segment([r.left_top() + vec2(6.0, 0.5), r.right_top() + vec2(-6.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 160)));
-    p.line_segment([r.left_bottom() + vec2(6.0, -0.5), r.right_bottom() + vec2(-6.0, -0.5)], Stroke::new(1.0, theme::a(theme::TEXT, 12)));
-    hearth::mark(p, m.id, r.center(), r.height() / 36.0 * 0.66, g);
-}
-fn in_this_project(
-    wall: &[&'static suite::Module],
-    used: &std::collections::BTreeMap<&'static str, usize>,
-) -> Vec<(&'static suite::Module, usize)> {
-    wall.iter().copied().filter_map(|m| used.get(suite::base_id(m.id)).map(|n| (m, *n))).collect()
-}
-fn file_count(n: usize) -> String {
-    if n == 1 { "1 file".into() } else { format!("{n} files") }
-}
-fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str, hot: bool) {
-    let g = hearth::glaze(m.id);
-    p.rect_filled(r, 9.0, theme::SURFACE);
-    p.rect_filled(r, 9.0, g.gamma_multiply(if hot { 0.22 } else { 0.13 }));
-    p.rect_stroke(r, 9.0, Stroke::new(1.5, g.gamma_multiply(if hot { 1.0 } else { 0.75 })), egui::StrokeKind::Inside);
-    let well = Rect::from_min_size(pos2(r.left() + 11.0, r.center().y - 18.0), vec2(36.0, 36.0));
-    mark_well(p, well, m);
-    let tx = well.right() + 12.0;
-    let room = r.right() - tx - 10.0;
-    theme::text_fit(
-        p,
-        pos2(tx, r.center().y - 10.0),
-        egui::Align2::LEFT_CENTER,
-        m.title,
-        egui::FontId::new(crate::theme::text::HEADING, theme::semibold()),
-        theme::TEXT,
-        room,
-        true,
-    );
-    theme::text_fit(
-        p,
-        pos2(tx, r.center().y + 11.0),
-        egui::Align2::LEFT_CENTER,
-        words,
-        egui::FontId::proportional(crate::theme::text::BODY),
-        theme::TEXT_SECONDARY,
-        room,
-        false,
-    );
-}
-fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
-    let (r, _) = ui.allocate_exact_size(vec2(w, 20.0), egui::Sense::hover());
-    let t = p.text(
-        pos2(r.left() + 2.0, r.center().y),
-        egui::Align2::LEFT_CENTER,
-        title,
-        egui::FontId::new(crate::theme::text::BODY, theme::logo_font()),
-        theme::ACCENT,
-    );
-    if !hint.is_empty() {
-        theme::text_fit(
-            p,
-            pos2(t.right() + 12.0, r.center().y),
-            egui::Align2::LEFT_CENTER,
-            hint,
-            egui::FontId::proportional(crate::theme::text::BODY),
-            theme::TEXT_MUTED,
-            r.right() - t.right() - 14.0,
-            false,
-        );
-    }
-    ui.add_space(6.0);
-}
-fn brick_face(p: &Painter, r: Rect, hot: bool, down: bool, lit: bool) {
-    p.rect_filled(
-        r,
-        8.0,
-        if down {
-            theme::SURFACE
-        } else if hot || lit {
-            theme::SURFACE_RAISED
-        } else {
-            theme::SURFACE
-        },
-    );
-    p.line_segment(
-        [r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)],
-        Stroke::new(1.0, theme::a(theme::TEXT, if down { 6 } else { 18 })),
-    );
-    p.line_segment(
-        [r.left_bottom() + vec2(8.0, -0.5), r.right_bottom() + vec2(-8.0, -0.5)],
-        Stroke::new(1.0, theme::a(theme::BACKGROUND, 150)),
-    );
-    p.rect_stroke(
-        r,
-        8.0,
-        if hot || lit { Stroke::new(1.5, crate::theme::a(crate::theme::ACCENT, 190)) } else { Stroke::new(1.0, theme::a(theme::TEXT, 14)) },
-        egui::StrokeKind::Inside,
-    );
-}
-fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down: bool, lit: bool) {
-    brick_face(p, r, hot, down, lit);
-    let well = Rect::from_min_size(pos2(r.left() + 5.0, r.center().y - 14.0), vec2(28.0, 28.0));
-    mark_well(p, well, m);
-    theme::text_fit(
-        p,
-        pos2(well.right() + 10.0, r.center().y),
-        egui::Align2::LEFT_CENTER,
-        m.title,
-        egui::FontId::new(crate::theme::text::BODY, theme::medium()),
-        if hot || lit { theme::TEXT } else { theme::TEXT_SECONDARY },
-        r.right() - well.right() - 16.0,
-        false,
-    );
-}
-fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: bool) {
-    p.add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: theme::a(theme::BACKGROUND, if hot { 120 } else { 90 }) }.as_shape(r, 9));
-    brick_face(p, r, hot, down, false);
-    let g = hearth::glaze(m.id);
-    p.rect_filled(Rect::from_min_size(pos2(r.left() + 9.0, r.bottom() - 3.5), vec2(r.width() - 18.0, 3.5)), 2.0, g);
-    mark_well(p, Rect::from_center_size(pos2(r.center().x, r.top() + 36.0), vec2(46.0, 46.0)), m);
-    theme::text_fit(
-        p,
-        pos2(r.center().x, r.bottom() - 19.0),
-        egui::Align2::CENTER_CENTER,
-        m.title,
-        egui::FontId::new(crate::theme::text::HEADING, theme::medium()),
-        if hot { theme::TEXT } else { theme::TEXT_SECONDARY },
-        r.width() - 12.0,
-        false,
-    );
-    if r.width() >= 80.0 {
-        p.text(
-            r.right_top() + vec2(-9.0, 7.0),
-            egui::Align2::RIGHT_TOP,
-            (k + 1).to_string(),
-            egui::FontId::proportional(crate::theme::text::SMALL),
-            theme::TEXT_MUTED,
-        );
-    }
-}
-fn module_menu(
-    resp: egui::Response,
-    m: &'static suite::Module,
-    recent: &[(SystemTime, PathBuf, &'static suite::Module)],
-    pins: &[String],
-    acts: &mut Vec<Act>,
-) {
-    let files: Vec<&PathBuf> = recent.iter().filter(|x| x.2.id == m.id).map(|x| &x.1).collect();
-    let at = pins.iter().position(|x| x == m.id);
-    resp.context_menu(|ui| {
-        ui.set_min_width(220.0);
-        if crate::theme::btn_any(ui, format!("Open Kiln {}", m.title)).clicked() {
-            acts.push(Act::Open(m));
-            ui.close();
-        }
-        if at.is_some() {
-            if crate::theme::btn(ui, "Unpin").clicked() {
-                acts.push(Act::SetPins(pins.iter().filter(|x| *x != m.id).cloned().collect()));
-                ui.close();
-            }
-        } else if ui
-            .add_enabled(pins.len() < PIN_MAX, egui::Button::new("Pin to the top"))
-            .on_disabled_hover_text("All six pins are taken. Drag this onto one to swap it in")
-            .clicked()
-        {
-            acts.push(Act::SetPins(place_pin(pins, m.id, pins.len())));
-            ui.close();
-        }
-        if !files.is_empty() {
-            ui.separator();
-            ui.label(egui::RichText::new("Recent files").small().color(theme::TEXT_MUTED));
-            for file in files.iter().take(6) {
-                if crate::theme::btn_any(ui, file_name(file)).on_hover_text(file.display().to_string()).clicked() {
-                    acts.push(Act::OpenFile(m, (*file).clone()));
-                    ui.close();
-                }
-            }
-        }
-        ui.separator();
-        if ui
-            .button(crate::theme::danger("Take off the wall"))
-            .on_hover_text("Hides this module from the wall. Its files stay where they are; add it back any time")
-            .clicked()
-        {
-            acts.push(Act::Remove(m));
-            ui.close();
-        }
-    });
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_ui(|ui| {
-        ui.set_max_width(320.0);
-        ui.label(
-            egui::RichText::new(format!("Kiln {}", m.title))
-                .font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font()))
-                .color(hearth::glaze(m.id)),
-        );
-        ui.label(m.blurb);
-        let keys = at.map_or(String::new(), |k| format!("Ctrl+{} · ", k + 1));
-        ui.label(
-            egui::RichText::new(if m.ext.is_empty() {
-                format!("{keys}Saved automatically · right-click for more")
-            } else {
-                format!("{keys}Saves .{} files · right-click for more", m.ext)
-            })
-            .small()
-            .color(theme::TEXT_MUTED),
-        );
-    });
-}
-fn slot(p: &Painter, r: Rect, hot: bool, label: &str) {
-    p.rect_filled(r, 8.0, theme::a(theme::BACKGROUND, 210));
-    p.line_segment([r.left_top() + vec2(8.0, 0.5), r.right_top() + vec2(-8.0, 0.5)], Stroke::new(1.0, theme::a(theme::BACKGROUND, 200)));
-    p.rect_stroke(
-        r,
-        8.0,
-        Stroke::new(1.0, if hot { crate::theme::a(crate::theme::ACCENT, 170) } else { theme::BORDER }),
-        egui::StrokeKind::Inside,
-    );
-    let col = if hot { theme::ACCENT } else { theme::TEXT_SECONDARY };
-    let g = p.layout_no_wrap(label.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::medium()), col);
-    let x = r.center().x - (g.size().x + 22.0) * 0.5;
-    theme::glyph(p, "plus", pos2(x + 7.0, r.center().y), col);
-    p.galley(pos2(x + 22.0, r.center().y - g.size().y * 0.5), g, col);
-}
-
-#[cfg(test)]
-#[path = "../../tests/unit/app/home/tests.rs"]
-mod tests;

@@ -220,8 +220,14 @@ fn plans(ui: &mut egui::Ui) -> Option<usize> {
                     p.rect_stroke(rect, 8.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
                 }
                 let inner = rect.shrink(SPACE);
-                let title = p.layout(path.title.to_string(), egui::FontId::new(theme::text::HEADING, theme::semibold()), theme::TEXT, inner.width());
-                let blurb = p.layout(path.blurb.to_string(), egui::FontId::proportional(theme::text::BODY), theme::TEXT_SECONDARY, inner.width());
+                let title = p.layout(
+                    path.title.to_string(),
+                    egui::FontId::new(theme::text::HEADING, theme::semibold()),
+                    theme::TEXT,
+                    inner.width(),
+                );
+                let blurb =
+                    p.layout(path.blurb.to_string(), egui::FontId::proportional(theme::text::BODY), theme::TEXT_SECONDARY, inner.width());
                 let under = inner.min + egui::vec2(0.0, title.size().y + 4.0);
                 p.galley(inner.min, title, theme::TEXT);
                 p.galley(under, blurb, theme::TEXT_SECONDARY);
@@ -248,7 +254,10 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
         let p = ui.painter();
         let centre = |k: usize| egui::pos2(rect.left() + w * 0.5 + k as f32 * (w + SPACE), rect.center().y);
         for k in 1..n {
-            p.line_segment([centre(k - 1) + egui::vec2(DISC * 0.5, 0.0), centre(k) - egui::vec2(DISC * 0.5, 0.0)], egui::Stroke::new(2.0, theme::BORDER));
+            p.line_segment(
+                [centre(k - 1) + egui::vec2(DISC * 0.5, 0.0), centre(k) - egui::vec2(DISC * 0.5, 0.0)],
+                egui::Stroke::new(2.0, theme::BORDER),
+            );
         }
         for (k, step) in path.steps.iter().enumerate() {
             let col = hearth::glaze(step.module);
@@ -258,7 +267,13 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
             hearth::mark(p, step.module, c, DISC / 40.0, col);
             let badge = c + egui::vec2(DISC * 0.38, -DISC * 0.38);
             p.circle_filled(badge, 9.0, theme::BACKGROUND);
-            p.text(badge, egui::Align2::CENTER_CENTER, (k + 1).to_string(), egui::FontId::new(theme::text::SMALL, theme::semibold()), theme::TEXT);
+            p.text(
+                badge,
+                egui::Align2::CENTER_CENTER,
+                (k + 1).to_string(),
+                egui::FontId::new(theme::text::SMALL, theme::semibold()),
+                theme::TEXT,
+            );
         }
         ui.add_space(SPACE * 0.5);
     }
@@ -267,33 +282,37 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
         // The same flat card as the plans: one fill, no outline (fewer boxes).
         let frame = egui::Frame::new().fill(theme::SURFACE).corner_radius(8.0).inner_margin(egui::Margin::same(SPACE as i8));
         let inner = w - SPACE * 2.0;
-        ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| frame.show(ui, |ui| {
-            ui.set_width(inner);
-            ui.set_min_height(150.0);
-            if !across {
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(DISC, DISC), egui::Sense::hover());
-                    let col = hearth::glaze(step.module);
-                    ui.painter().circle_filled(r.center(), DISC * 0.5, theme::a(col, 40));
-                    hearth::mark(ui.painter(), step.module, r.center(), DISC / 40.0, col);
-                    ui.label(RichText::new(format!("{}. {}", k + 1, step.title)).size(theme::text::HEADING).strong().color(theme::TEXT));
+        ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            frame.show(ui, |ui| {
+                ui.set_width(inner);
+                ui.set_min_height(150.0);
+                if !across {
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(DISC, DISC), egui::Sense::hover());
+                        let col = hearth::glaze(step.module);
+                        ui.painter().circle_filled(r.center(), DISC * 0.5, theme::a(col, 40));
+                        hearth::mark(ui.painter(), step.module, r.center(), DISC / 40.0, col);
+                        ui.label(
+                            RichText::new(format!("{}. {}", k + 1, step.title)).size(theme::text::HEADING).strong().color(theme::TEXT),
+                        );
+                    });
+                } else {
+                    ui.label(RichText::new(step.title).size(theme::text::HEADING).strong().color(theme::TEXT));
+                }
+                ui.label(RichText::new(module.title).small().color(hearth::glaze(step.module)));
+                ui.add_space(4.0);
+                ui.add(egui::Label::new(RichText::new(step.text).color(theme::TEXT_SECONDARY)).wrap());
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    if theme::btn_any(ui, format!("Open {}", module.title)).clicked() {
+                        go = Some(Go::Open(module));
+                    }
+                    if examples.contains(&module.id) && theme::btn(ui, "Show me an example").clicked() {
+                        go = Some(Go::Example(module));
+                    }
                 });
-            } else {
-                ui.label(RichText::new(step.title).size(theme::text::HEADING).strong().color(theme::TEXT));
-            }
-            ui.label(RichText::new(module.title).small().color(hearth::glaze(step.module)));
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(RichText::new(step.text).color(theme::TEXT_SECONDARY)).wrap());
-            ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                if theme::btn_any(ui, format!("Open {}", module.title)).clicked() {
-                    go = Some(Go::Open(module));
-                }
-                if examples.contains(&module.id) && theme::btn(ui, "Show me an example").clicked() {
-                    go = Some(Go::Example(module));
-                }
-            });
-        }));
+            })
+        });
     };
     if across {
         ui.horizontal_top(|ui| {
@@ -312,5 +331,5 @@ fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/app/home_guide/tests.rs"]
+#[path = "../../../tests/unit/app/home/guide.rs"]
 mod tests;

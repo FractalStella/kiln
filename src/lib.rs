@@ -6,7 +6,7 @@ pub mod lang;
 pub mod platform;
 pub mod services;
 pub mod ui;
-pub use app::{backdrop, hearth, home, home_guide, loader, overview, shell, suite, wallpaper};
+pub use app::{backdrop, hearth, home, loader, overview, shell, suite, wallpaper};
 pub use audio::sfx;
 pub use formats::{export, godot_props, import, psd, rigasset};
 pub use gfx::{gpu, screenfx, texgen};
