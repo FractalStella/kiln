@@ -1234,7 +1234,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'sound' did not dim/hide unrelated modules");
     h.state_mut().app.home.find = "zzzznothing".into();
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("No module matches").next().is_some(), "no empty-search message");
+    assert!(h.query_all_by_label_contains("No module or recent file matches").next().is_some(), "no empty-search message");
     h.state_mut().app.home.find.clear();
     h.run_steps(4);
     let spots: Vec<(String, egui::Pos2)> = suite::MODULES
@@ -1277,7 +1277,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
         h.get_by_label(&format!("{} {}", m.title, m.tagline)).rect().center()
     };
     let wall_now = h.state().app.prefs.wall.clone();
-    let shelf = |id: &str| crate::shell::home::shelf_for(suite::MODULES.iter().find(|m| m.id == id).unwrap(), &Default::default());
+    let shelf = |id: &str| suite::module(id).unwrap().group;
     let (first, second) = wall_now
         .iter()
         .enumerate()
@@ -1293,6 +1293,12 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let after = h.state().app.prefs.wall.clone();
     let place = |id: &String| after.iter().position(|x| x == id).unwrap();
     assert!(place(&second) < place(&first), "dragging did not reorder: {after:?}");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, wall_now, "Ctrl+Z did not put the wall order back");
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, after, "Ctrl+Shift+Z did not redo the reorder");
     let mut h = build(all.clone(), 480.0, 600.0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");
@@ -1494,6 +1500,14 @@ fn screenshot_every_module() {
         r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
         r.app.switch_to(None);
         shoot_png(&mut r, &mut frame, w, h, &dir, "wall");
+    }
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "guide")) {
+        r.app.switch_to(None);
+        for (name, plan) in [("guide", None), ("guide_plan", Some(0))] {
+            r.app.home.guide.show_at(plan);
+            shoot_png(&mut r, &mut frame, w, h, &dir, name);
+        }
+        r.app.home.guide.open = false;
     }
     for i in 0..r.app.tabs.len() {
         let id = r.app.tabs[i].id().to_string();

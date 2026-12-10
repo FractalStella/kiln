@@ -80,11 +80,7 @@ impl Shell {
         }
     }
     pub(super) fn project_files(&mut self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
-        let fresh = self.ws_files.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < 2.0);
-        if !fresh {
-            self.ws_files = Some((Instant::now(), folder.to_path_buf(), workspace::files(folder)));
-        }
-        self.ws_files.as_ref().map(|c| c.2.clone()).unwrap_or_default()
+        self.ws_files.get(folder)
     }
     fn session_now(&self) -> Session {
         let open = self
@@ -316,7 +312,7 @@ impl Shell {
         }
         self.project_path = Some(new.clone());
         crate::modules::set_project_path(self.project_path.clone());
-        self.ws_files = None;
+        self.ws_files.stale();
         if let Some(root) = self.ws.current.clone() {
             match crate::auto_export::rename_source(&root, &old, &new) {
                 Ok(moved) if !moved.is_empty() => {
@@ -559,7 +555,7 @@ impl Shell {
         self.export_results(ctx);
         if self.rebuild_seen != self.home.overview.changed {
             self.rebuild_seen = self.home.overview.changed;
-            self.ws_files = None;
+            self.ws_files.stale();
             self.queue_rebuild();
         }
         if self.ids_checked.elapsed().as_secs() >= 5 {
@@ -1056,5 +1052,54 @@ impl Shell {
                 self.projects_ui.settings = None;
             }
         }
+    }
+}
+
+type ProjectFile = (std::time::SystemTime, PathBuf, &'static Module);
+
+// The project's Kiln files, listed on a worker thread so a big folder never holds up a frame.
+// Until the first list arrives Home shows none; after that it shows the last list while a new one is made.
+#[derive(Default)]
+pub(super) struct FileScan {
+    have: Option<(Instant, PathBuf, Vec<ProjectFile>)>,
+    running: Option<std::sync::mpsc::Receiver<(PathBuf, Vec<ProjectFile>)>>,
+    // Set by stale(): the next look lists again, even if a list was being made when the change came.
+    dirty: bool,
+}
+
+impl FileScan {
+    const EVERY_S: f32 = 2.0;
+    pub(super) fn get(&mut self, folder: &std::path::Path) -> Vec<ProjectFile> {
+        if let Some(rx) = &self.running {
+            match rx.try_recv() {
+                Ok((at, list)) => {
+                    self.have = Some((Instant::now(), at, list));
+                    self.running = None;
+                }
+                // The worker died (a panic): forget it so the next look tries again instead of waiting forever.
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.running = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        let fresh =
+            !self.dirty && self.have.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < Self::EVERY_S);
+        if !fresh && self.running.is_none() {
+            self.dirty = false;
+            let (tx, rx) = std::sync::mpsc::channel();
+            let at = folder.to_path_buf();
+            std::thread::spawn(move || {
+                let list = workspace::files(&at);
+                let _ = tx.send((at, list));
+            });
+            self.running = Some(rx);
+        }
+        self.have.as_ref().filter(|c| c.1 == folder).map(|c| c.2.clone()).unwrap_or_default()
+    }
+    pub(super) fn busy(&self) -> bool {
+        self.running.is_some()
+    }
+    // Something changed on disk: list again on the next look.
+    pub(super) fn stale(&mut self) {
+        self.dirty = true;
     }
 }

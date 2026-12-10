@@ -157,7 +157,7 @@ impl Rig2d {
             return;
         }
         ui.set_min_width(330.0);
-        ui.label(egui::RichText::new("Wind").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
+        ui.label(egui::RichText::new("Wind").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Pushes every bone with Simulate on. Bone wind adds to it.");
         self.env_flag(
             ui,
@@ -202,7 +202,7 @@ impl Rig2d {
             }
         });
         ui.separator();
-        ui.label(egui::RichText::new("Gravity").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
+        ui.label(egui::RichText::new("Gravity").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         self.env_flag(
             ui,
             "Global gravity on",

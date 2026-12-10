@@ -1076,7 +1076,7 @@ impl Jams {
                         p.galley(rr.min + vec2(6.0, 3.0), g, crate::theme::TEXT);
                         if j.priority >= 3 {
                             let g = p.layout_no_wrap(
-                                PRIORITY[j.priority as usize].to_uppercase(),
+                                PRIORITY[j.priority as usize].to_string(),
                                 egui::FontId::new(crate::theme::text::SMALL, theme::semibold()),
                                 crate::theme::TEXT,
                             );
@@ -1191,7 +1191,7 @@ impl Jams {
                 let e = ui.add_sized(vec2(140.0, 22.0), egui::TextEdit::singleline(&mut self.buf[*fld]).hint_text("YYYY-MM-DD HH:MM").text_color(if ok { theme::TEXT } else { theme::ACCENT }));
                 if e.lost_focus() { if let Some(v) = from_local(&self.buf[*fld]) { match n { 0 => j.start = v, 1 => j.end = v, _ => j.voting = v } } }
                 let v = match n { 0 => j.start, 1 => j.end, _ => j.voting }; if v != 0 { ui.add(egui::Label::new(egui::RichText::new(nice(v)).small().color(theme::TEXT_MUTED)).truncate()); } }); }
-            ui.add_space(6.0); ui.label(head("YOUR ENTRY"));
+            ui.add_space(6.0); ui.label(head("Your entry"));
             egui::Grid::new("jam_entry").num_columns(2).spacing(vec2(10.0, 6.0)).show(ui, |ui| {
                 ui.label(soft("Game")); ui.add(egui::TextEdit::singleline(&mut j.game).hint_text("Working title").desired_width(220.0)); ui.end_row();
                 ui.label(soft("Page")); ui.horizontal(|ui| { ui.add(egui::TextEdit::singleline(&mut j.game_url).hint_text("https://you.itch.io/game").desired_width(190.0)); if !j.game_url.is_empty() && crate::theme::small(ui, "↗").on_hover_text("Open").clicked() { open_url(&j.game_url); } }); ui.end_row();
@@ -1205,7 +1205,7 @@ impl Jams {
             for (n, (d, s)) in j.checks.iter_mut().enumerate() { ui.horizontal(|ui| { ui.checkbox(d, ""); if crate::theme::icon_btn(ui, "close", "Remove").clicked() { drop = Some(n); } ui.add(egui::TextEdit::singleline(s).desired_width((ui.available_width() - 10.0).max(60.0))); }); } if let Some(n) = drop { j.checks.remove(n); }
             let e = ui.add(egui::TextEdit::singleline(&mut self.new_check).hint_text("Add a step, then Enter").desired_width((ui.available_width() - 10.0).max(60.0))); if e.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.new_check.trim().is_empty() { j.checks.push((false, std::mem::take(&mut self.new_check).trim().to_string())); e.request_focus(); }
             ui.add_space(6.0); ui.label(head("NOTES")); ui.add(egui::TextEdit::multiline(&mut j.notes).hint_text("Ideas, scope, links…").desired_rows(4).desired_width((ui.available_width() - 10.0).max(60.0)));
-            if !j.rules.is_empty() { ui.add_space(4.0); egui::CollapsingHeader::new(head("RULES FROM THE JAM PAGE")).id_salt("jam_rules").show(ui, |ui| { egui::Frame::new().fill(theme::BACKGROUND).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.label(egui::RichText::new(&j.rules).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)); }); }); }
+            if !j.rules.is_empty() { ui.add_space(4.0); egui::CollapsingHeader::new(head("Rules from the jam page")).id_salt("jam_rules").show(ui, |ui| { egui::Frame::new().fill(theme::BACKGROUND).corner_radius(6.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| { ui.set_width(ui.available_width()); ui.label(egui::RichText::new(&j.rules).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)); }); }); }
             ui.add_space(10.0); if self.confirm { ui.horizontal(|ui| { if crate::theme::btn_any(ui, egui::RichText::new("Really remove this jam?").color(theme::DANGER)).clicked() { act = Some("delete"); } if crate::theme::btn(ui, "Keep").clicked() { self.confirm = false; } }); } else if crate::theme::btn_any(ui, egui::RichText::new("Remove jam").color(theme::DANGER)).clicked() { self.confirm = true; }
         }); }));
         match act {
@@ -1452,7 +1452,7 @@ impl Tab for Jams {
                                 ui.set_width(ui.available_width());
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        egui::RichText::new("FOCUS")
+                                        egui::RichText::new("Focus")
                                             .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
                                             .color(theme::ACCENT),
                                     );

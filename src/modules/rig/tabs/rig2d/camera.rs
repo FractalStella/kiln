@@ -409,7 +409,7 @@ impl Rig2d {
             return;
         }
         ui.set_min_width(300.0);
-        ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
+        ui.label(egui::RichText::new("Camera").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Exports and Camera view use this framing.");
         ui.horizontal_wrapped(|ui| {
             for (n, w, h) in ASPECTS {

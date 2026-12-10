@@ -14,8 +14,9 @@ use std::{
     time::Instant,
 };
 
+// The boxes, in the order they are shown: what is most urgent first.
 pub const WIDGETS: [(&str, &str); 6] =
-    [("git", "Latest changes"), ("tasks", "Tasks"), ("team", "Team"), ("mine", "Mine"), ("bugs", "Playtest bugs"), ("jam", "Jam deadline")];
+    [("jam", "Jam deadline"), ("mine", "Mine"), ("tasks", "Tasks"), ("git", "Latest changes"), ("bugs", "Playtest bugs"), ("team", "Team")];
 
 #[derive(Clone, Default, Debug)]
 pub struct Commit {
@@ -268,7 +269,7 @@ pub fn gather(folder: &Path, jam: &str) -> Data {
 
 use crate::util::time::unix_now as now;
 fn since(at: i64) -> String {
-    crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64))
+    crate::util::time::ago(at, crate::util::time::unix_now())
 }
 pub fn mine<'a>(team: &'a team::Team, text: &str, email: &str) -> bool {
     let Some(me) = team.mine() else { return false };
@@ -436,8 +437,8 @@ impl Overview {
             ui.add_space(10.0);
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new("OVERVIEW").font(egui::FontId::new(crate::theme::text::BODY, theme::logo_font())).color(theme::ACCENT));
-            ui.menu_button(RichText::new("Widgets ▾").small(), |ui| {
+            ui.label(RichText::new(name).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
+            ui.menu_button(RichText::new("Show ▾").small(), |ui| {
                 for (id, title) in WIDGETS {
                     let mut on = !hidden.iter().any(|h| h == id);
                     if ui.checkbox(&mut on, title).changed() {
@@ -639,6 +640,7 @@ impl Overview {
             ));
         }
         cards.retain(|c| !hidden.iter().any(|h| h == c.0));
+        cards.sort_by_key(|c| WIDGETS.iter().position(|w| w.0 == c.0));
         let columns = ((width / 300.0).floor() as usize).clamp(1, 4);
         let each = (width - 10.0 * (columns as f32 - 1.0)) / columns as f32;
         let mut queue = cards.into_iter().peekable();
@@ -704,7 +706,12 @@ impl Overview {
                     {
                         acts.push(Do::Open(m));
                     }
-                    if crate::theme::btn(ui, "Got it").clicked() {
+                    if ui
+                        .add(egui::Label::new(RichText::new("Got it").color(theme::TEXT_SECONDARY).underline()).sense(egui::Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text("Hide this card")
+                        .clicked()
+                    {
                         acts.push(Do::CloseWelcome);
                     }
                 });

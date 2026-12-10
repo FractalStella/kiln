@@ -59,17 +59,6 @@ pub fn blame(path: &Path) -> BTreeMap<u32, BlameLine> {
     out
 }
 
-pub fn ago(when: i64, now: i64) -> String {
-    let s = (now - when).max(0);
-    match s {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", s / 60),
-        3600..=86399 => format!("{} h ago", s / 3600),
-        86400..=2_591_999 => format!("{} days ago", s / 86400),
-        2_592_000..=31_535_999 => format!("{} months ago", s / 2_592_000),
-        _ => format!("{} years ago", s / 31_536_000),
-    }
-}
 
 #[cfg(test)]
 #[path = "../../../tests/unit/ui/code/git_tests.rs"]

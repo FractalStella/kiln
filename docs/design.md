@@ -37,6 +37,7 @@
 - Everything lines up: one grid per screen, columns aligned to the left, no mix of alignments (for example the Home wall, and the rows in Settings).
 - Kiln's look comes from its forge theme (warm dark colours, the ember accent, moving heat lines) and the wallpaper, which dims behind panels. Colours come from the palette below.
 - Animations are quiet and never make you wait.
+- Decoration (heat lines, wallpaper, sparks) never slows the work: it is cheap to draw, drawn after the real content each frame, and skipped when the frame is already late or the window is not focused.
 - An error says what failed, where, and what to do next; clicking it opens that place.
 - Anything slower than a moment shows progress, and the screen stays usable meanwhile.
 - After a big action (import, export), the next step is on screen.

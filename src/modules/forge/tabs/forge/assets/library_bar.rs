@@ -483,7 +483,7 @@ pub(super) fn owner_line(ui: &mut egui::Ui, file: &Path) {
             });
         }
         Some(Some(Some((who, at)))) => {
-            let when = crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64));
+            let when = crate::util::time::ago(at, crate::util::time::unix_now());
             ui.label(RichText::new(format!("Last changed by {who}, {when}")).small().color(theme::TEXT_SECONDARY));
         }
         _ => {}

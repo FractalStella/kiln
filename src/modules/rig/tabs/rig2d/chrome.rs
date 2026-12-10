@@ -307,7 +307,7 @@ impl Rig2d {
                     }
                     ui.add_space(12.0);
                     ui.label(
-                        RichText::new("First steps").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED),
+                        RichText::new("First steps").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED),
                     );
                     for (n, g, head, body) in [
                         ("1", "open", "Open a layered file", "PSD, CLIP or PNG. Each layer becomes a part."),

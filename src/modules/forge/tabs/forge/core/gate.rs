@@ -180,7 +180,7 @@ impl Engine {
                             if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
                                 crate::modules::mailbox::post("workspace", "new", String::new());
                             }
-                            if crate::theme::btn_wide(ui, "Import a Godot project…", 230.0).clicked() {
+                            if crate::theme::btn_wide(ui, "Open a Godot game as a project…", 230.0).clicked() {
                                 crate::modules::mailbox::post("workspace", "import", String::new());
                             }
                             if let Some(open_now) = self.proj.clone() {
@@ -210,7 +210,7 @@ impl Engine {
                             );
                             ui.add_space(16.0);
                             if ui
-                                .button("Import a Godot project…")
+                                .button("Open a Godot game as a project…")
                                 .on_hover_text("It is added to the Kiln home as a project of its own")
                                 .clicked()
                             {

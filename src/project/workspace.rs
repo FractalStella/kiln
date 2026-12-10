@@ -353,7 +353,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ui.close();
     }
     if ui
-        .button("Import a Godot project…")
+        .button("Open a Godot game as a project…")
         .on_hover_text("Pick the game's folder. It becomes a Kiln project and its files stay where they are")
         .clicked()
     {

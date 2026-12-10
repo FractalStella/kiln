@@ -26,7 +26,7 @@ impl Engine {
         let mut budget: u32 = 3;
         egui::ScrollArea::vertical().id_salt("eng_frames").auto_shrink([false, false]).show(ui, |ui| {
             ui.label(
-                RichText::new("CUT FRAMES FROM A SPRITE SHEET")
+                RichText::new("Cut frames from a sprite sheet")
                     .font(FontId::new(crate::theme::text::SMALL, theme::semibold()))
                     .color(theme::TEXT_MUTED),
             );

@@ -13,9 +13,3 @@ fn edits_become_gutter_marks() {
     assert!(line_marks(head, head).is_empty());
 }
 
-#[test]
-fn ages_read_plainly() {
-    assert_eq!(ago(100, 110), "just now");
-    assert_eq!(ago(0, 7200), "2 h ago");
-    assert_eq!(ago(0, 86400 * 3), "3 days ago");
-}

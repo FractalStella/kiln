@@ -22,40 +22,6 @@ impl Shell {
         }
     }
 
-    /// Every Kiln document (any module) inside a collection folder, newest first.
-    pub(super) fn shelf_docs(&self, folder: &std::path::Path) -> Vec<(std::time::SystemTime, PathBuf, &'static Module)> {
-        fn walk(d: &std::path::Path, out: &mut Vec<PathBuf>, depth: u8) {
-            if depth > 5 || out.len() > 400 {
-                return;
-            }
-            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-                let p = e.path();
-                let n = e.file_name().to_string_lossy().to_string();
-                if n.starts_with('.') || n == "builds" {
-                    continue;
-                }
-                if p.is_dir() {
-                    walk(&p, out, depth + 1);
-                } else {
-                    out.push(p);
-                }
-            }
-        }
-        let mut files = vec![];
-        walk(folder, &mut files, 0);
-        let mut docs: Vec<(std::time::SystemTime, PathBuf, &'static Module)> = files
-            .into_iter()
-            .filter_map(|p| {
-                let _ext = p.extension()?.to_str()?.to_ascii_lowercase();
-                let m = suite::module_for(&p)?;
-                Some((mtime(&p), p, m))
-            })
-            .collect();
-        docs.sort_by(|a, b| b.0.cmp(&a.0));
-        docs.truncate(60);
-        docs
-    }
-
     pub(super) fn tabs_of(&self, m: &Module) -> Vec<usize> {
         if let Some(v) = self.inst_tabs.get(m.id) {
             return v.clone();

@@ -43,11 +43,11 @@ fn load() -> Saved {
 }
 
 const LIST: [(&str, &[(u8, &str)]); 5] = [
-    ("GAME ENGINE", &[(0, "export"), (8, "export")]),
-    ("KILN", &[(10, "assets")]),
-    ("IMAGES", &[(1, "dope"), (2, "layers"), (9, "layers")]),
-    ("ANIMATED", &[(3, "play"), (4, "play")]),
-    ("VIDEO", &[(5, "play"), (6, "play"), (7, "play")]),
+    ("Game engine", &[(0, "export"), (8, "export")]),
+    ("Kiln", &[(10, "assets")]),
+    ("Images", &[(1, "dope"), (2, "layers"), (9, "layers")]),
+    ("Animated", &[(3, "play"), (4, "play")]),
+    ("Video", &[(5, "play"), (6, "play"), (7, "play")]),
 ];
 fn fmt_of(k: u8) -> Option<Format> {
     match k {
@@ -116,7 +116,7 @@ fn row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool, enabled: bool) -> e
 }
 fn head(ui: &mut egui::Ui, t: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
+    ui.label(RichText::new(t).size(crate::theme::text::BODY).strong().color(theme::TEXT_SECONDARY));
 }
 fn tip(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).small().color(theme::TEXT_MUTED));
@@ -386,7 +386,7 @@ impl Rig2d {
 
     fn video_options(&mut self, ui: &mut egui::Ui, f: Format) {
         if !Format::video_available_ui(f) {
-            head(ui, "FFMPEG NEEDED");
+            head(ui, "FFmpeg needed");
             let found = crate::texgen::animenc::ffmpeg_found();
             ui.label(
                 RichText::new(if found {
