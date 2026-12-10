@@ -4,12 +4,6 @@ use super::*;
 use eframe::egui::{Align2, FontId, Rect, RichText, Stroke, StrokeKind, vec2};
 const NARROW: f32 = 780.0;
 
-pub(super) fn window_size(project: &Path) -> Option<(i64, i64)> {
-    let config: String = std::fs::read_to_string(project.join("project.godot")).ok()?;
-    let read = |key: &str| config.lines().find_map(|line| line.trim().strip_prefix(key)).and_then(|value| value.trim().parse::<i64>().ok());
-    Some((read("window/size/viewport_width=")?, read("window/size/viewport_height=")?))
-}
-
 pub(super) fn main_scene(project: &Path) -> Option<String> {
     let config: String = std::fs::read_to_string(project.join("project.godot")).ok()?;
     let value: &str = config.lines().find_map(|line| line.trim().strip_prefix("run/main_scene="))?;
@@ -92,7 +86,6 @@ impl Engine {
         struct DiskFacts {
             kits: usize,
             main: Option<String>,
-            size: Option<(i64, i64)>,
             scripts: Vec<(std::time::SystemTime, PathBuf)>,
         }
         let facts: DiskFacts = {
@@ -104,7 +97,6 @@ impl Engine {
                     let facts = DiskFacts {
                         kits: super::hub::KITS.iter().filter(|kit| super::hub::kit_state(&project, kit.0) == "Installed").count(),
                         main: main_scene(&project),
-                        size: window_size(&project),
                         scripts: script_files(&self.files),
                     };
                     ui.data_mut(|d| d.insert_temp(key, (at, facts.clone())));
@@ -128,7 +120,6 @@ impl Engine {
             .unwrap_or_default();
         let scripts: Vec<(std::time::SystemTime, PathBuf)> = facts.scripts.clone();
         let main: Option<String> = facts.main.clone();
-        let size: Option<(i64, i64)> = facts.size;
         let kind: &'static str = super::start::project_kind(&project);
         let engine_ready: bool = self.host.as_ref().is_some_and(|host| host.is_ready());
         if self.xf.x.home_lint_at.map_or(true, |t| t.elapsed() > Duration::from_secs(4)) && engine_ready {
@@ -522,17 +513,6 @@ impl Engine {
                                     }
                                 },
                             );
-                            ui.add_space(10.0);
-                            card(ui, "Window", &size.map_or("default".to_string(), |(w, h)| format!("{w} x {h}")), |ui| {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "Main scene: {}",
-                                        main.as_deref().unwrap_or("not set").trim_start_matches("res://")
-                                    ))
-                                    .size(crate::theme::text::BODY)
-                                    .color(theme::TEXT_MUTED),
-                                );
-                            });
                             ui.add_space(10.0);
                             card(ui, "Packages", &format!("{kits} added"), |ui| {
                                 if ui
