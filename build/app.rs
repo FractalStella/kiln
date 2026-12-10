@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 pub fn generate() {
     println!("cargo:rerun-if-changed=assets/icons/kiln.svg");
+    println!("cargo:rerun-if-env-changed=KILN_VERSION");
     println!("cargo:rerun-if-changed=assets/github_client_id.txt");
     println!("cargo:rerun-if-env-changed=KILN_GITHUB_CLIENT_ID");
     if std::env::var("KILN_GITHUB_CLIENT_ID").is_err()
@@ -27,7 +28,12 @@ fn app_icons() -> PathBuf {
     use resvg::{tiny_skia, usvg};
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("icons");
     std::fs::create_dir_all(&out).unwrap();
-    let data = std::fs::read("assets/icons/kiln.svg").expect("assets/icons/kiln.svg");
+    let mut data = std::fs::read("assets/icons/kiln.svg").expect("assets/icons/kiln.svg");
+    // Test builds (alpha, beta) get a blue logo, so "Kiln Beta" is told apart from Kiln at a glance.
+    let version = std::env::var("KILN_VERSION").unwrap_or_else(|_| std::env::var("CARGO_PKG_VERSION").unwrap_or_default());
+    if version.contains('-') {
+        data = blue(&String::from_utf8_lossy(&data)).into_bytes();
+    }
     let tree = usvg::Tree::from_data(&data, &usvg::Options::default()).expect("kiln.svg does not parse");
     let size = tree.size();
     let mut pngs: Vec<(u32, Vec<u8>)> = vec![];
@@ -55,6 +61,28 @@ fn app_icons() -> PathBuf {
     let path = out.join("kiln.ico");
     std::fs::write(&path, ico).unwrap();
     path
+}
+
+/// Swaps red and blue in every #rrggbb colour: the orange flame turns blue, light and dark stay light and dark.
+fn blue(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(i) = rest.find('#') {
+        out.push_str(&rest[..i]);
+        let hex = &rest[i + 1..];
+        if hex.len() >= 6 && hex[..6].chars().all(|c| c.is_ascii_hexdigit()) && !hex[6..].starts_with(|c: char| c.is_ascii_hexdigit()) {
+            out.push('#');
+            out.push_str(&hex[4..6]);
+            out.push_str(&hex[2..4]);
+            out.push_str(&hex[..2]);
+            rest = &hex[6..];
+        } else {
+            out.push('#');
+            rest = hex;
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn module_pictures() {

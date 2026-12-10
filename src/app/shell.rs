@@ -28,7 +28,7 @@ mod prefs;
 mod tab_table;
 #[allow(unused_imports)]
 use prefs::*;
-pub use prefs::{Prefs, data_dir, restore_geometry};
+pub use prefs::{Prefs, data_dir, restore_geometry, seed_test_build_dir};
 use tab_table::tab_blurb;
 pub(crate) use tab_table::tab_title;
 mod modules;

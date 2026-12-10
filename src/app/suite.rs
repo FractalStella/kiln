@@ -571,7 +571,8 @@ pub fn is_project(p: &Path) -> bool {
     module_for(p).is_some() || p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("kiln"))
 }
 pub fn window_title() -> String {
-    current().map_or("Kiln".to_string(), |m| format!("Kiln {}", m.title))
+    let app = crate::update::app_name();
+    current().map_or(app.to_string(), |m| format!("{app} {}", m.title))
 }
 pub fn own_asset() -> String {
     if cfg!(windows) { "kiln-windows-x86_64.exe".into() } else { "kiln-linux-x86_64".into() }

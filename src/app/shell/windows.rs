@@ -390,7 +390,7 @@ impl Shell {
         let t = if self.module.is_some() {
             format!("{name}{} \u{2014} {}", if self.dirty_shown { " \u{2022}" } else { "" }, suite::window_title())
         } else {
-            "Kiln".to_string()
+            crate::update::app_name().to_string()
         };
         if t != self.title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(t.clone()));

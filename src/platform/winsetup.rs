@@ -1,8 +1,13 @@
 use anyhow::Context as _;
 use std::path::{Path, PathBuf};
 
-pub const SHORTCUT: &str = "Kiln.lnk";
-const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Kiln";
+// A test build installs as "Kiln Beta" (update::app_name): its own folder, shortcuts and uninstall entry, next to Kiln.
+fn shortcut(name: &str) -> String {
+    format!("{name}.lnk")
+}
+fn key(name: &str) -> String {
+    format!(r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{name}")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Asked {
@@ -29,12 +34,12 @@ pub struct Places {
     pub menu: PathBuf,
     pub desktop: PathBuf,
 }
-pub fn places(local_app_data: &Path, app_data: &Path, profile: &Path) -> Places {
-    let folder = local_app_data.join("Programs").join("Kiln");
+pub fn places(local_app_data: &Path, app_data: &Path, profile: &Path, name: &str) -> Places {
+    let folder = local_app_data.join("Programs").join(name);
     Places {
         program: folder.join("kiln.exe"),
-        menu: app_data.join("Microsoft").join("Windows").join("Start Menu").join("Programs").join(SHORTCUT),
-        desktop: profile.join("Desktop").join(SHORTCUT),
+        menu: app_data.join("Microsoft").join("Windows").join("Start Menu").join("Programs").join(shortcut(name)),
+        desktop: profile.join("Desktop").join(shortcut(name)),
         folder,
     }
 }
@@ -50,10 +55,10 @@ pub fn shortcut_script(link: &Path, target: &Path) -> String {
         quoted(&target.parent().map(|p| p.display().to_string()).unwrap_or_default())
     )
 }
-pub fn registry_values(p: &Places, version: &str, bytes: u64) -> Vec<[String; 3]> {
-    let text = |name: &str, value: String| [name.to_string(), "REG_SZ".to_string(), value];
+pub fn registry_values(p: &Places, name: &str, version: &str, bytes: u64) -> Vec<[String; 3]> {
+    let text = |field: &str, value: String| [field.to_string(), "REG_SZ".to_string(), value];
     vec![
-        text("DisplayName", "Kiln".into()),
+        text("DisplayName", name.into()),
         text("DisplayVersion", version.into()),
         text("Publisher", "Fractal".into()),
         text("DisplayIcon", p.program.display().to_string()),
@@ -80,12 +85,13 @@ pub fn special_folder(kind: &str) -> Option<PathBuf> {
 }
 fn here() -> anyhow::Result<Places> {
     let var = |n: &str| std::env::var_os(n).map(PathBuf::from).with_context(|| format!("Windows did not say where {n} is"));
-    let mut p = places(&var("LOCALAPPDATA")?, &var("APPDATA")?, &var("USERPROFILE")?);
+    let name = crate::update::app_name();
+    let mut p = places(&var("LOCALAPPDATA")?, &var("APPDATA")?, &var("USERPROFILE")?, name);
     if let Some(desktop) = special_folder("Desktop") {
-        p.desktop = desktop.join(SHORTCUT);
+        p.desktop = desktop.join(shortcut(name));
     }
     if let Some(menu) = special_folder("Programs") {
-        p.menu = menu.join(SHORTCUT);
+        p.menu = menu.join(shortcut(name));
     }
     Ok(p)
 }
@@ -111,8 +117,9 @@ pub fn install(version: &str) -> anyhow::Result<PathBuf> {
         return Err(anyhow::anyhow!("Kiln was copied to {}, but no shortcut could be made.\n\n{}", p.program.display(), missed.join("\n")));
     }
     let bytes = std::fs::metadata(&p.program).map(|m| m.len()).unwrap_or(0);
-    for [name, kind, value] in registry_values(&p, version, bytes) {
-        run("reg", &["add", KEY, "/v", &name, "/t", &kind, "/d", &value, "/f"])?;
+    let app = crate::update::app_name();
+    for [name, kind, value] in registry_values(&p, app, version, bytes) {
+        run("reg", &["add", &key(app), "/v", &name, "/t", &kind, "/d", &value, "/f"])?;
     }
     Ok(p.program)
 }
@@ -121,13 +128,14 @@ pub fn uninstall() -> anyhow::Result<()> {
     for link in [&p.menu, &p.desktop] {
         let _ = std::fs::remove_file(link);
     }
-    let _ = run("reg", &["delete", KEY, "/f"]);
+    let _ = run("reg", &["delete", &key(crate::update::app_name()), "/f"]);
     let command = format!("ping 127.0.0.1 -n 3 >nul & del /f /q \"{}\" & rmdir \"{}\"", p.program.display(), p.folder.display());
     crate::quiet_command::quiet_command("cmd").args(["/C", &command]).spawn()?;
     Ok(())
 }
 
 pub fn handle(what: Asked, version: &str) -> bool {
+    let app = crate::update::app_name();
     let say = |title: &str, text: &str| {
         rfd::MessageDialog::new().set_title(title).set_description(text).set_buttons(rfd::MessageButtons::Ok).show();
     };
@@ -139,9 +147,9 @@ pub fn handle(what: Asked, version: &str) -> bool {
         Asked::Run => false,
         Asked::Install => {
             if !confirm(
-                "Install Kiln",
+                &format!("Install {app}"),
                 &format!(
-                    "Install Kiln {version} for you only?\n\nIt goes in your user folder, with Start menu and desktop shortcuts. No administrator rights are needed. To run it without installing, download the portable file instead."
+                    "Install {app} {version} for you only?\n\nIt goes in your user folder, with Start menu and desktop shortcuts. No administrator rights are needed. To run it without installing, download the portable file instead."
                 ),
             ) {
                 return true;
@@ -152,23 +160,23 @@ pub fn handle(what: Asked, version: &str) -> bool {
                         say(
                             "One extra part is missing",
                             &format!(
-                                "Kiln is installed, but the Blender helper scripts could not be downloaded. Only the Blender features need them. Run setup again when you are online.\n\n{e}"
+                                "{app} is installed, but the Blender helper scripts could not be downloaded. Only the Blender features need them. Run setup again when you are online.\n\n{e}"
                             ),
                         );
                     }
-                    if confirm("Kiln is installed", "Open Kiln now?") {
+                    if confirm(&format!("{app} is installed"), &format!("Open {app} now?")) {
                         let _ = crate::quiet_command::quiet_command(program).spawn();
                     }
                 }
-                Err(e) => say("Kiln could not be installed", &format!("{:#}", e)),
+                Err(e) => say(&format!("{app} could not be installed"), &format!("{:#}", e)),
             }
             true
         }
         Asked::Uninstall => {
-            if confirm("Remove Kiln", "Remove the Kiln program and its shortcuts?\n\nYour projects, documents and settings are kept.") {
+            if confirm(&format!("Remove {app}"), &format!("Remove the {app} program and its shortcuts?\n\nYour projects, documents and settings are kept.")) {
                 match uninstall() {
-                    Ok(()) => say("Kiln is removed", "Your files were not touched."),
-                    Err(e) => say("Kiln could not be removed", &format!("{:#}", e)),
+                    Ok(()) => say(&format!("{app} is removed"), "Your files were not touched."),
+                    Err(e) => say(&format!("{app} could not be removed"), &format!("{:#}", e)),
                 }
             }
             true

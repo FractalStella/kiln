@@ -142,3 +142,4 @@ Compiled, and the update unit tests pass. Not run:
 - The site's Test builds list. It stays hidden until channels.json exists on the server.
 - Windows.
 - Engine archives in test builds (release_preview.sh builds them when godot/patches changed; update::own_preview_asset serves them to Forge): unit-tested only.
+- Kiln Beta (2026-12-10): a test build (alpha or beta version) calls itself "Kiln Beta" (update::app_name): window title and app id, its own data folder (~/.local/share/kiln-beta, %APPDATA%\Kiln Beta) seeded once from the normal Kiln's prefs, workspace and launcher files, and on Windows its own install folder, shortcuts and uninstall entry. Its icon is the logo with red and blue swapped (build/app.rs, from KILN_VERSION). Unit-tested (installer places and names) and the icon rendered; not run: a beta starting for the first time, the Windows setup, a beta switched back to Stable (it then uses the normal folder).

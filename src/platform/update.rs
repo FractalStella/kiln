@@ -142,6 +142,12 @@ pub fn is_preview(version: &str) -> bool {
     Channel::of(version) != Channel::Stable
 }
 
+/// What this build calls itself: "Kiln Beta" for a test build (alpha or beta), so it installs, keeps its settings and
+/// shows up next to the normal Kiln instead of replacing it.
+pub fn app_name() -> &'static str {
+    if is_preview(VERSION) { "Kiln Beta" } else { "Kiln" }
+}
+
 // Builds run from target/ never update themselves: an update would replace the binary cargo just built.
 pub fn is_dev_build() -> bool {
     std::env::current_exe().map(|p| p.components().any(|c| c.as_os_str() == "target")).unwrap_or(true)
