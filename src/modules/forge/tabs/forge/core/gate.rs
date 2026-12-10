@@ -9,16 +9,7 @@ pub(crate) struct Gate {
     pub picked: bool,
     games: Option<(PathBuf, Instant, Vec<PathBuf>)>,
     pictures: std::collections::HashMap<PathBuf, Option<egui::TextureHandle>>,
-    pub(super) tour: Option<usize>,
 }
-
-pub(super) const TOUR: [(&str, &str); 5] = [
-    ("Scene", "Build levels here. The node tree is on the left, the Inspector on the right, and the view in the middle."),
-    ("Library", "Every file of the game sits in the Library at the bottom. Drag a picture, sound or scene into the view."),
-    ("Code", "Scripts open in the Code tab, with completion and error marks while you type."),
-    ("Play", "Play runs the game inside Kiln. Output and errors show at the bottom. Stop brings you back."),
-    ("Ship", "Ship builds the finished game. Settings and kits are in the menus at the top."),
-];
 
 pub(super) fn game_picture(game: &Path) -> Option<image::RgbaImage> {
     for name in ["thumbnail.png", "icon.png", "icon.svg"] {
@@ -136,29 +127,6 @@ impl Engine {
         }
     }
 
-    pub(super) fn tour_window(&mut self, ctx: &egui::Context) {
-        let Some(step) = self.xf.x.gate.tour else { return };
-        let step = step.min(TOUR.len() - 1);
-        let mut next = Some(step);
-        let mut open = true;
-        egui::Window::new("Show me around").open(&mut open).collapsible(false).resizable(false).default_width(380.0).show(ctx, |ui| {
-            ui.set_width(380.0);
-            ui.label(RichText::new(format!("{} of {}: {}", step + 1, TOUR.len(), TOUR[step].0)).strong().color(theme::TEXT));
-            ui.add(egui::Label::new(RichText::new(TOUR[step].1).color(theme::TEXT_SECONDARY)).wrap());
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if crate::theme::btn_if(ui, step > 0, "Back").on_disabled_hover_text("This is the first note").clicked() {
-                    next = Some(step - 1);
-                }
-                let last = step + 1 == TOUR.len();
-                if crate::theme::btn_any(ui, if last { "Finish the tour" } else { "Next" }).clicked() {
-                    next = (!last).then_some(step + 1);
-                }
-            });
-        });
-        self.xf.x.gate.tour = if open { next } else { None };
-    }
-
     pub(super) fn gate_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let project = workspace::current_folder();
         let games = project.as_deref().map(|f| self.gate_games(f)).unwrap_or_default();
@@ -265,9 +233,6 @@ impl Engine {
                             if crate::theme::btn(ui, "Add another game…").clicked() {
                                 template = Some(0);
                             }
-                            if crate::theme::btn(ui, "Show me around").on_hover_text("Five short notes on where things are").clicked() {
-                                self.xf.x.gate.tour = Some(0);
-                            }
                         }
                     });
                 });
@@ -286,7 +251,6 @@ impl Engine {
                 self.xf.x.wizard.name = name.to_string_lossy().into_owned();
             }
         }
-        self.tour_window(ctx);
         if let Some(path) = self.wizard_window(ctx) {
             self.xf.x.gate.games = None;
             open = Some(path);
