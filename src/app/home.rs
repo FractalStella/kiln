@@ -220,13 +220,6 @@ impl Home {
         let mut acts = vec![];
         let ctx = ui.ctx().clone();
         let rect = ui.max_rect();
-        let examples = std::mem::take(&mut self.examples);
-        match self.guide.show(&ctx, &examples) {
-            Some(crate::home_guide::Go::Open(m)) => acts.push(Act::Open(m)),
-            Some(crate::home_guide::Go::Example(m)) => acts.push(Act::Example(m)),
-            None => {}
-        }
-        self.examples = examples;
         let missing: Vec<&'static suite::Module> =
             suite::MODULES.iter().filter(|m| suite::built(m.id) && !suite::is_panel(m.id) && !wall.iter().any(|w| w.id == m.id)).collect();
         let hole = !missing.is_empty() || wall.is_empty();
@@ -277,6 +270,17 @@ impl Home {
             Rect::from_min_max(pos2(panel.map_or(rect.left() + 24.0, |p| p.right() + 32.0), rect.top() + 24.0), rect.max - vec2(24.0, 0.0));
         let aw: f32 = area.width().min(1240.0);
         let area = Rect::from_min_size(area.min + vec2(((area.width() - aw) * 0.5).max(0.0), 0.0), vec2(aw, area.height()));
+        // The guide is a full page in place of the wall, not a window over it.
+        if self.guide.open {
+            let examples = std::mem::take(&mut self.examples);
+            match self.guide.page(ui, area, &examples) {
+                Some(crate::home_guide::Go::Open(m)) => acts.push(Act::Open(m)),
+                Some(crate::home_guide::Go::Example(m)) => acts.push(Act::Example(m)),
+                None => {}
+            }
+            self.examples = examples;
+            return acts;
+        }
         let gap = 10.0f32;
         let on_wall: Vec<&str> = wall.iter().map(|m| m.id).collect();
         let pin_row = !wall.is_empty() && (wall.len() > PIN_MAX || self.pins.is_some());

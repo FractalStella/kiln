@@ -1495,6 +1495,14 @@ fn screenshot_every_module() {
         r.app.switch_to(None);
         shoot_png(&mut r, &mut frame, w, h, &dir, "wall");
     }
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "guide")) {
+        r.app.switch_to(None);
+        for (name, plan) in [("guide", None), ("guide_plan", Some(0))] {
+            r.app.home.guide.show_at(plan);
+            shoot_png(&mut r, &mut frame, w, h, &dir, name);
+        }
+        r.app.home.guide.open = false;
+    }
     for i in 0..r.app.tabs.len() {
         let id = r.app.tabs[i].id().to_string();
         if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == id)) {

@@ -1,4 +1,4 @@
-use crate::{suite, theme};
+use crate::{hearth, suite, theme};
 use eframe::egui::{self, RichText};
 
 pub struct Step {
@@ -113,28 +113,10 @@ pub const PATHS: [Path; 6] = [
     },
 ];
 
-pub const WORDS: [(&str, &str); 14] = [
-    ("Sprite", "A 2D picture in a game: a character, a coin, a tree."),
-    ("Sprite sheet", "Many frames of one animation arranged in a single picture."),
-    ("Tile / tileset", "A small square picture, and the set of them used to build levels."),
-    ("Texture", "A picture wrapped onto a 3D surface."),
-    ("Material", "How a surface looks: its texture, colour, shine."),
-    ("Mesh / model", "A 3D shape made of flat faces."),
-    ("Scene", "A group of things that belong together: a level, a menu, a character."),
-    ("Node", "One building block inside a scene, such as a picture, a sound or a camera."),
-    ("Script", "Written instructions that make something in the game behave."),
-    ("Collision", "The invisible shapes that stop things passing through each other."),
-    ("Asset", "Any file the game uses: art, sound, text."),
-    ("Blockout", "A level built from plain boxes to test its size and flow before the art."),
-    ("Playtest", "Having someone play it so you can see what goes wrong."),
-    ("Export / build", "Turning your project into a game other people can run."),
-];
-
 #[derive(Default)]
 pub struct Guide {
     pub open: bool,
     chosen: Option<usize>,
-    words: bool,
 }
 
 pub enum Go {
@@ -142,102 +124,191 @@ pub enum Go {
     Example(&'static suite::Module),
 }
 
+// The guide's own sizes: a plan card and a step's icon disc.
+const PLAN_H: f32 = 132.0;
+const DISC: f32 = 44.0;
+const SPACE: f32 = 16.0;
+
 impl Guide {
-    pub fn show(&mut self, ctx: &egui::Context, examples: &[&str]) -> Option<Go> {
-        if !self.open {
-            return None;
-        }
-        let mut open = true;
+    /// Opens the guide on a plan, for screenshots.
+    #[cfg(test)]
+    pub fn show_at(&mut self, plan: Option<usize>) {
+        self.open = true;
+        self.chosen = plan;
+    }
+    /// Draws the guide as a full page in `area` (in place of Home's wall). Returns what to open.
+    pub fn page(&mut self, ui: &mut egui::Ui, area: egui::Rect, examples: &[&str]) -> Option<Go> {
         let mut go = None;
-        let screen = ctx.content_rect().size();
-        egui::Window::new("New to making games?")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                theme::window_heat(ui);
-                let wide = (screen.x - 80.0).min(640.0).max(300.0);
-                ui.set_width(wide);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            egui::ScrollArea::vertical().id_salt("home_guide").auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_width(area.width());
                 ui.horizontal(|ui| {
-                    if ui.selectable_label(!self.words, "Where to start").clicked() {
-                        self.words = false;
+                    if theme::btn(ui, "Back to Home").on_hover_text("Close the guide (Esc)").clicked() {
+                        self.open = false;
                     }
-                    if ui.selectable_label(self.words, "What the words mean").clicked() {
-                        self.words = true;
-                    }
+                    ui.add_space(SPACE);
+                    ui.label(RichText::new("New to making games?").size(theme::text::TITLE).strong().color(theme::TEXT));
                 });
-                ui.separator();
-                egui::ScrollArea::vertical().max_height((screen.y - 220.0).max(160.0)).auto_shrink([false, true]).show(ui, |ui| {
-                    if self.words {
-                        for (word, means) in WORDS {
-                            ui.label(RichText::new(word).strong().color(theme::ACCENT));
-                            ui.add(egui::Label::new(RichText::new(means).color(theme::TEXT_SECONDARY)).wrap());
-                            ui.add_space(4.0);
-                        }
-                        return;
-                    }
-                    match self.chosen.and_then(|i| PATHS.get(i)) {
-                        None => {
-                            ui.label(RichText::new("What would you like to make?").size(crate::theme::text::HEADING).color(theme::TEXT));
-                            for (i, path) in PATHS.iter().enumerate() {
-                                if path_row(ui, path).clicked() {
-                                    self.chosen = Some(i);
-                                }
-                            }
-                        }
-                        Some(path) => {
-                            if crate::theme::btn(ui, "◀ Something else").clicked() {
-                                self.chosen = None;
-                            }
-                            ui.label(RichText::new(path.title).size(crate::theme::text::HEADING).strong().color(theme::TEXT));
-                            ui.label(RichText::new("You can skip steps.").small().color(theme::TEXT_MUTED));
-                            for (k, step) in path.steps.iter().enumerate() {
-                                let Some(module) = suite::module(step.module) else { continue };
-                                theme::card().show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    ui.label(RichText::new(format!("{}. {}", k + 1, step.title)).strong().color(theme::TEXT));
-                                    ui.add(egui::Label::new(RichText::new(step.text).color(theme::TEXT_SECONDARY)).wrap());
-                                    ui.horizontal(|ui| {
-                                        if crate::theme::btn_any(ui, format!("Open {}", module.title)).clicked() {
-                                            go = Some(Go::Open(module));
-                                        }
-                                        if examples.contains(&module.id) && crate::theme::btn(ui, "Show me an example").clicked() {
-                                            go = Some(Go::Example(module));
-                                        }
-                                    });
-                                });
-                            }
+                ui.add_space(SPACE * 1.5);
+                match self.chosen.and_then(|i| PATHS.get(i)) {
+                    None => {
+                        ui.label(RichText::new("What would you like to make?").size(theme::text::HEADING).color(theme::TEXT));
+                        ui.add_space(SPACE);
+                        if let Some(i) = plans(ui) {
+                            self.chosen = Some(i);
                         }
                     }
-                });
+                    Some(path) => {
+                        if theme::btn(ui, "All plans").clicked() {
+                            self.chosen = None;
+                        }
+                        ui.add_space(SPACE);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(path.title).size(theme::text::TITLE).strong().color(theme::TEXT));
+                            ui.label(RichText::new("You can skip steps.").color(theme::TEXT_MUTED));
+                        });
+                        ui.add_space(SPACE);
+                        go = steps(ui, path, examples);
+                    }
+                }
             });
-        if !open || go.is_some() {
+        });
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.open = false;
+        }
+        if go.is_some() {
             self.open = false;
         }
         go
     }
 }
 
-fn path_row(ui: &mut egui::Ui, path: &Path) -> egui::Response {
-    let wide = ui.available_width();
-    let room = (wide - 28.0).max(60.0);
-    let title =
-        ui.painter().layout(path.title.to_string(), egui::FontId::new(crate::theme::text::BODY, theme::semibold()), theme::TEXT, room);
-    let blurb =
-        ui.painter().layout(path.blurb.to_string(), egui::FontId::proportional(crate::theme::text::BODY), theme::TEXT_SECONDARY, room);
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(wide, title.size().y + blurb.size().y + 20.0), egui::Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
-    let p = ui.painter();
-    p.rect_filled(rect, 6.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
-    if resp.hovered() {
-        p.rect_stroke(rect, 6.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
+/// The modules of a plan as a row of coloured icons joined by a line: the plan at a glance.
+fn trail(p: &egui::Painter, left: egui::Pos2, steps: &[Step], size: f32) {
+    let gap = size * 0.6;
+    let mut prev: Option<egui::Pos2> = None;
+    for (k, step) in steps.iter().enumerate() {
+        let c = left + egui::vec2(size * 0.5 + k as f32 * (size + gap), 0.0);
+        let col = hearth::glaze(step.module);
+        if let Some(a) = prev {
+            p.line_segment([a + egui::vec2(size * 0.5, 0.0), c - egui::vec2(size * 0.5, 0.0)], egui::Stroke::new(2.0, theme::a(col, 120)));
+        }
+        p.circle_filled(c, size * 0.5, theme::a(col, 40));
+        hearth::mark(p, step.module, c, size / 36.0, col);
+        prev = Some(c);
     }
-    let at = rect.min + egui::vec2(14.0, 8.0);
-    let under = at + egui::vec2(0.0, title.size().y + 4.0);
-    p.galley(at, title, theme::TEXT);
-    p.galley(under, blurb, theme::TEXT_SECONDARY);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn columns(width: f32, min: f32) -> usize {
+    ((width + SPACE) / (min + SPACE)).floor().clamp(1.0, 3.0) as usize
+}
+
+fn plans(ui: &mut egui::Ui) -> Option<usize> {
+    let wide = ui.available_width();
+    let n = columns(wide, 300.0);
+    let w = (wide - SPACE * (n - 1) as f32) / n as f32;
+    let mut picked = None;
+    for row in PATHS.chunks(n).enumerate() {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = SPACE;
+            for (k, path) in row.1.iter().enumerate() {
+                let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, PLAN_H), egui::Sense::click());
+                resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, path.title));
+                let p = ui.painter();
+                p.rect_filled(rect, 8.0, if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
+                if resp.hovered() {
+                    p.rect_stroke(rect, 8.0, egui::Stroke::new(1.0, theme::ACCENT), egui::StrokeKind::Inside);
+                }
+                let inner = rect.shrink(SPACE);
+                let title = p.layout(path.title.to_string(), egui::FontId::new(theme::text::HEADING, theme::semibold()), theme::TEXT, inner.width());
+                let blurb = p.layout(path.blurb.to_string(), egui::FontId::proportional(theme::text::BODY), theme::TEXT_SECONDARY, inner.width());
+                let under = inner.min + egui::vec2(0.0, title.size().y + 4.0);
+                p.galley(inner.min, title, theme::TEXT);
+                p.galley(under, blurb, theme::TEXT_SECONDARY);
+                trail(p, egui::pos2(inner.left(), inner.bottom() - 14.0), path.steps, 28.0);
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    picked = Some(row.0 * n + k);
+                }
+            }
+        });
+        ui.add_space(SPACE);
+    }
+    picked
+}
+
+fn steps(ui: &mut egui::Ui, path: &Path, examples: &[&str]) -> Option<Go> {
+    let mut go = None;
+    let wide = ui.available_width();
+    let n = path.steps.len().max(1);
+    let across = wide >= 180.0 * n as f32;
+    let w = if across { (wide - SPACE * (n - 1) as f32) / n as f32 } else { wide };
+    // The path: one disc per step, joined by a line, numbered, in the step's module colour.
+    if across {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(wide, DISC + 8.0), egui::Sense::hover());
+        let p = ui.painter();
+        let centre = |k: usize| egui::pos2(rect.left() + w * 0.5 + k as f32 * (w + SPACE), rect.center().y);
+        for k in 1..n {
+            p.line_segment([centre(k - 1) + egui::vec2(DISC * 0.5, 0.0), centre(k) - egui::vec2(DISC * 0.5, 0.0)], egui::Stroke::new(2.0, theme::BORDER));
+        }
+        for (k, step) in path.steps.iter().enumerate() {
+            let col = hearth::glaze(step.module);
+            let c = centre(k);
+            p.circle_filled(c, DISC * 0.5, theme::a(col, 40));
+            p.circle_stroke(c, DISC * 0.5, egui::Stroke::new(1.5, col));
+            hearth::mark(p, step.module, c, DISC / 40.0, col);
+            let badge = c + egui::vec2(DISC * 0.38, -DISC * 0.38);
+            p.circle_filled(badge, 9.0, theme::BACKGROUND);
+            p.text(badge, egui::Align2::CENTER_CENTER, (k + 1).to_string(), egui::FontId::new(theme::text::SMALL, theme::semibold()), theme::TEXT);
+        }
+        ui.add_space(SPACE * 0.5);
+    }
+    let mut card = |ui: &mut egui::Ui, k: usize, step: &Step| {
+        let Some(module) = suite::module(step.module) else { return };
+        // The same flat card as the plans: one fill, no outline (fewer boxes).
+        let frame = egui::Frame::new().fill(theme::SURFACE).corner_radius(8.0).inner_margin(egui::Margin::same(SPACE as i8));
+        let inner = w - SPACE * 2.0;
+        ui.allocate_ui_with_layout(egui::vec2(w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| frame.show(ui, |ui| {
+            ui.set_width(inner);
+            ui.set_min_height(150.0);
+            if !across {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(DISC, DISC), egui::Sense::hover());
+                    let col = hearth::glaze(step.module);
+                    ui.painter().circle_filled(r.center(), DISC * 0.5, theme::a(col, 40));
+                    hearth::mark(ui.painter(), step.module, r.center(), DISC / 40.0, col);
+                    ui.label(RichText::new(format!("{}. {}", k + 1, step.title)).size(theme::text::HEADING).strong().color(theme::TEXT));
+                });
+            } else {
+                ui.label(RichText::new(step.title).size(theme::text::HEADING).strong().color(theme::TEXT));
+            }
+            ui.label(RichText::new(module.title).small().color(hearth::glaze(step.module)));
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(RichText::new(step.text).color(theme::TEXT_SECONDARY)).wrap());
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                if theme::btn_any(ui, format!("Open {}", module.title)).clicked() {
+                    go = Some(Go::Open(module));
+                }
+                if examples.contains(&module.id) && theme::btn(ui, "Show me an example").clicked() {
+                    go = Some(Go::Example(module));
+                }
+            });
+        }));
+    };
+    if across {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = SPACE;
+            for (k, step) in path.steps.iter().enumerate() {
+                card(ui, k, step);
+            }
+        });
+    } else {
+        for (k, step) in path.steps.iter().enumerate() {
+            card(ui, k, step);
+            ui.add_space(SPACE * 0.5);
+        }
+    }
+    go
 }
 
 #[cfg(test)]
