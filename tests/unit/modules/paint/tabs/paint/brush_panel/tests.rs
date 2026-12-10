@@ -25,7 +25,7 @@ fn brush_strokes_png() {
     let (w, h) = (900i32, 860i32);
     let mut b = PixBuf::new(w, h, vec![0; (w * h * 4) as usize]);
     b.begin();
-    let mut line = |b: &mut PixBuf, brush: Soft, y: f32| {
+    let line = |b: &mut PixBuf, brush: Soft, y: f32| {
         let brush = Soft { steady: 0.0, pressure_size: false, ..brush };
         let mut s = soft::Stroke::new((40.0, y), [255, 255, 255], false, false);
         s.dab(b, &brush, (40.0, y), 1.0, None);
