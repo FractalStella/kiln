@@ -584,6 +584,7 @@ impl Shell {
                         h,
                         rgba: Arc::new(px),
                         rev: 1,
+                        tags: serde_json::from_value(t["tags"].clone()).unwrap_or_default(),
                     });
                 }
             }

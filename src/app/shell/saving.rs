@@ -44,7 +44,7 @@ impl Shell {
             }
         }
         let meta: Vec<serde_json::Value> =
-            self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h})).collect();
+            self.shared.textures.iter().map(|t| serde_json::json!({"id": t.id, "name": t.name, "w": t.w, "h": t.h, "tags": t.tags})).collect();
         entries.push((
             "shared.json".into(),
             serde_json::to_vec(&serde_json::json!({"textures": meta, "next_id": self.shared.next_id})).unwrap_or_default(),

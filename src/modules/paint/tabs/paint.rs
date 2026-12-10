@@ -18,6 +18,7 @@ mod canvas;
 pub mod lasso;
 mod layer_panel;
 mod layers;
+pub(crate) mod new_texture;
 mod ops;
 mod soft;
 mod tools;
@@ -73,19 +74,12 @@ enum Drag {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Fill {
-    Clear,
-    Primary,
-    Secondary,
-    Noise,
-}
-#[derive(Clone, Copy, PartialEq)]
 enum ResizeMode {
     Scale,
     Crop,
 }
 enum Dialog {
-    New { name: String, w: i32, h: i32, fill: Fill },
+    New(Box<new_texture::Form>),
     Resize { w: i32, h: i32, mode: ResizeMode },
     Rename { id: u32, name: String },
     Delete { id: u32 },
@@ -900,9 +894,9 @@ impl Paint {
         });
         self.adj = [0.0; 4];
     }
-    fn export_png(&mut self, doc: &Doc, name: &str) {
+    fn export_png(&mut self, doc: &Doc, name: &str, tags: crate::modules::PictureTags) {
         let n = format!("{name}.png");
-        match crate::imgfmt::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8)
+        match crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
             .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
         {
             Ok(_) => {}
@@ -919,7 +913,7 @@ impl Paint {
             return;
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        let (iw, ih) = (w.min(4096) as i32, h.min(4096) as i32);
+        let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
         self.dialog = Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: false, w: iw, h: ih });
     }
 
@@ -1171,7 +1165,8 @@ impl Paint {
         });
     }
     fn new_dialog(&mut self, cx: &TabCtx) {
-        self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary });
+        let name = format!("texture_{}", cx.shared.textures.len() + 1);
+        self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
     }
     fn doc_picker(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let (name, size) =
@@ -1388,7 +1383,8 @@ impl Paint {
                 .clicked()
                 {
                     if let Some(d) = doc.as_ref() {
-                        self.export_png(d, if name.is_empty() { "texture" } else { &name });
+                        let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
+                        self.export_png(d, if name.is_empty() { "texture" } else { &name }, tags);
                     }
                 }
                 let id = doc.as_ref().map(|d| d.id);
@@ -2248,12 +2244,12 @@ impl Paint {
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
             ui.horizontal(|ui| {
                 ui.label("Width");
-                ui.add(crate::theme::drag_value(w).range(8..=4096));
+                ui.add(crate::theme::drag_value(w).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
                 ui.label("Height");
-                ui.add(crate::theme::drag_value(h).range(8..=4096));
+                ui.add(crate::theme::drag_value(h).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
             });
             ui.horizontal(|ui| {
-                for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096] {
+                for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, new_texture::MAX_SIDE] {
                     if crate::theme::small(ui, format!("{n}")).clicked() {
                         *w = n;
                         *h = n;
@@ -2262,49 +2258,24 @@ impl Paint {
             });
         };
         match dlg {
-            Dialog::New { mut name, mut w, mut h, mut fill } => {
-                win("New texture").show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Name");
-                        ui.text_edit_singleline(&mut name);
-                    });
-                    size_ui(ui, &mut w, &mut h);
-                    ui.horizontal(|ui| {
-                        ui.label("Fill");
-                        for (f, l) in [
-                            (Fill::Clear, "Transparent"),
-                            (Fill::Primary, "Primary"),
-                            (Fill::Secondary, "Secondary"),
-                            (Fill::Noise, "Grey noise"),
-                        ] {
-                            ui.selectable_value(&mut fill, f, l);
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            keep = false;
-                        }
-                        if crate::theme::btn(ui, "Create").clicked() {
-                            keep = false;
-                            let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096));
-                            let px = match fill {
-                                Fill::Clear => vec![0; (w * h * 4) as usize],
-                                Fill::Noise => Self::draw_noise(w, h),
-                                f => {
-                                    let c = rgba(if f == Fill::Primary { self.c1 } else { self.c2 });
-                                    c.iter().copied().cycle().take((w * h * 4) as usize).collect()
-                                }
-                            };
-                            let id = self.add_tex(cx, name.trim(), w, h, px);
-                            self.docs.remove(&id);
-                            *doc = None;
-                        }
-                    });
-                });
-                if keep {
-                    next = Some(Dialog::New { name, w, h, fill });
+            Dialog::New(mut form) => match form.window(ctx, self.c1, self.c2, cx.rs.device.limits().max_texture_dimension_2d) {
+                new_texture::Outcome::Open => next = Some(Dialog::New(form)),
+                // Cancel and Create close the window: `next` stays empty.
+                new_texture::Outcome::Cancel => {}
+                new_texture::Outcome::Create(made) => {
+                    let (w, h) = (made.w, made.h);
+                    let px = match made.fill {
+                        new_texture::Fill::Clear => vec![0; (w * h * 4) as usize],
+                        new_texture::Fill::Noise => Self::draw_noise(w, h),
+                        new_texture::Fill::Colour(c) => rgba(c).iter().copied().cycle().take((w * h * 4) as usize).collect(),
+                    };
+                    let name = if made.name.is_empty() { "texture" } else { made.name.as_str() };
+                    let id = self.add_tex(cx, name, w, h, px);
+                    cx.shared.set_texture_tags(id, made.tags);
+                    self.docs.remove(&id);
+                    *doc = None;
                 }
-            }
+            },
             Dialog::Resize { mut w, mut h, mut mode } => {
                 win("Resize texture").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h);
@@ -2410,8 +2381,8 @@ impl Paint {
                     });
                     size_ui(ui, &mut w, &mut h);
                     if crate::theme::btn(ui, "Source size").clicked() {
-                        w = img.w.clamp(8, 4096);
-                        h = img.h.clamp(8, 4096);
+                        w = img.w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
+                        h = img.h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
                     }
                     ui.horizontal(|ui| {
                         if crate::theme::btn(ui, "Cancel").clicked() {
@@ -2419,7 +2390,10 @@ impl Paint {
                         }
                         if crate::theme::btn(ui, "Import").clicked() {
                             keep = false;
-                            let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096));
+                            let (w, h) = (
+                                w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
+                                h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
+                            );
                             let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };
                             match (into, doc.as_mut()) {
                                 (true, Some(d)) => {
@@ -2616,11 +2590,12 @@ impl Tab for Paint {
         self.wanted_history = Some(redo);
         true
     }
-    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         let Some(doc) = self.cur.and_then(|id| self.docs.get(&id)) else { return vec![] };
         let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
+        let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
         vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
-            crate::imgfmt::png(w, h, &flat, image::ExtendedColorType::Rgba8).unwrap_or_default()
+            crate::imgfmt::png_tagged(w, h, &flat, tags).unwrap_or_default()
         })]
     }
     fn id(&self) -> &'static str {
