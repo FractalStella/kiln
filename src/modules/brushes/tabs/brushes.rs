@@ -22,6 +22,9 @@ const DRAW_TIME: f32 = 1.6;
 /// The smallest an app's preview gets; four apps share the column, so it is kept low.
 const PREVIEW_MIN_H: f32 = 90.0;
 
+/// Room for every app's 16 px badge and a 2 px gap, so the sliders of all setting rows start at the same x.
+const BADGES_W: f32 = APPS.len() as f32 * 18.0 - 2.0;
+
 fn badges(ui: &mut egui::Ui, apps: u8) {
     for (app, name) in APPS {
         if apps & app == 0 {
@@ -528,7 +531,8 @@ impl Brushes {
 
     fn setting_row(&mut self, ui: &mut egui::Ui, s: &'static settings::S) {
         let ctx = ui.ctx().clone();
-        ui.spacing_mut().slider_width = (ui.available_width() - 330.0).clamp(60.0, 220.0);
+        // The rest of the row: the 150 px label, the badges, the value box, Back to default and the gaps between.
+        ui.spacing_mut().slider_width = (ui.available_width() - 274.0 - BADGES_W).clamp(60.0, 220.0);
         ui.horizontal(|ui| {
             let changed = self.set[self.info.cur].vals.changed(s);
             ui.add_sized(
@@ -536,7 +540,7 @@ impl Brushes {
                 egui::Label::new(egui::RichText::new(s.label).color(if changed { theme::TEXT } else { theme::TEXT_SECONDARY })).truncate(),
             )
             .on_hover_text(s.help);
-            ui.allocate_ui_with_layout(vec2(56.0, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(vec2(BADGES_W, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 badges(ui, s.apps);
             });

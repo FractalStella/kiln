@@ -163,6 +163,7 @@ window=(
   app::shell::audit::command_search_opens_in_any_window_size
   app::shell::audit::monkey
   modules::panel_check::panel_overflow
+  modules::brushes::tabs::brushes::tests::every_settings_section_fits_its_panel
   modules::paint::tabs::paint::tests::brush_and_layers_work_through_the_real_tab
   modules::paint::tabs::paint::tests::selections_move_without_new_holes_and_clear_from_every_tool
   app::shell::dogfood::library_offers_the_latest_edit_not_a_stale_copy
