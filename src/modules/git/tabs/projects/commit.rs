@@ -451,10 +451,7 @@ impl Commit {
             }));
             if !self.files.is_empty()
                 && !merging
-                && ui
-                    .button(RichText::new("Discard all…").color(theme::DANGER))
-                    .on_hover_text("Put every file back to the last commit. You are asked first")
-                    .clicked()
+                && theme::btn(ui, "Discard all…").on_hover_text("Put every file back to the last commit. You are asked first").clicked()
             {
                 self.ask = Some(Danger::ResetAll);
             }

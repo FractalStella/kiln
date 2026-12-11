@@ -524,10 +524,7 @@ impl Playtest {
                                             view = Some(*s);
                                         }
                                         rr.context_menu(|ui| {
-                                            if ui
-                                                .button(eframe::egui::RichText::new("Remove picture").color(crate::theme::DANGER))
-                                                .clicked()
-                                            {
+                                            if crate::theme::btn(ui, "Remove picture").clicked() {
                                                 drop = Some(*s);
                                                 ui.close();
                                             }

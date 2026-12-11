@@ -209,3 +209,4 @@ Compiled only; no test run, no stroke looked at.
 Compiled; tests/unit/ui/theme (keys_tests, contrast_tests) run headless; nothing looked at in a window or screenshot.
 - Key caps (theme::keys): the Search button in the top bar and every kit button or menu entry whose label ends in a shortcut ("Duplicate   Ctrl+D" in Board, Mind, Present, Scribe, Ref, Database, Forge's stage menu and Quick open). Check their size, that the caps sit inside the button, and that menus are still wide enough.
 - "New to making games?" with the help icon; Home tiles without the red corner.
+- The 13 destructive buttons moved from red text to theme::btn (Playtest, Pose, Assets library, Team, Notes, Audio studio, Foley, Music, Rooms, Forge parts, Git projects and commit, autosave window): they now have a frame and a red delete icon; the ones inside context menus were not looked at. menu_item's red label turns TEXT on hover: not looked at.

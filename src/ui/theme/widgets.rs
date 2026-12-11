@@ -433,6 +433,8 @@ pub fn destroys(label: &str) -> bool {
         "Uninstall",
         "Sign out",
         "Reset all",
+        "Reset hard",
+        "Empty the",
         "Wipe",
         "Forget",
         "Cancel the merge",
@@ -620,6 +622,12 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
     } else {
         glyph(p, id, rect.left_center() + vec2(14.0, 0.0), if on { tint } else { a(tint, 70) });
     }
+    // Red text on the hover fill is too faint (DANGER on SURFACE_RAISED is 2.8:1): the red icon keeps the warning.
+    let gal = if ink == DANGER && resp.hovered() && on {
+        p.layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), TEXT)
+    } else {
+        gal
+    };
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, if on { ink } else { a(ink, 110) });
     if !keys.is_empty() {
         let w = crate::theme::keycaps_width(p, keys);

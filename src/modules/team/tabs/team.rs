@@ -383,11 +383,7 @@ impl Tab for TeamTab {
                         }
                     }
                     ui.add_space(10.0);
-                    if ui
-                        .button(egui::RichText::new("Remove from the team").color(theme::DANGER))
-                        .on_hover_text("Cards they own keep their name")
-                        .clicked()
-                    {
+                    if theme::btn(ui, "Remove from the team").on_hover_text("Cards they own keep their name").clicked() {
                         remove = Some(self.sel);
                     }
                     if !self.error.is_empty() {
