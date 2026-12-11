@@ -328,8 +328,62 @@ func _tick_lines3():
 					_bone_lines(n, ov, oc)
 				elif selected.has(n):
 					_volume_lines(n, hv, hc)
+		for n in tool_nodes:
+			if is_instance_valid(n) and n is Node3D and n.is_visible_in_tree() and n.has_method("_kiln_gizmo"):
+				var g := ScriptGizmo.new()
+				g.xf3 = n.global_transform
+				g.selected = selected.has(n)
+				n._kiln_gizmo(g)
+				hv.append_array(g.vs)
+				hc.append_array(g.cs)
 	_set_lines(outline_mesh, ov, oc)
 	_set_lines(helpers_mesh, hv, hc)
+
+# What a @tool script's _kiln_gizmo(gizmo) draws on in Forge's scene view, in the node's own space.
+class ScriptGizmo:
+	var selected := false
+	var xf3 := Transform3D.IDENTITY
+	var xf2 := Transform2D.IDENTITY
+	var vs := PackedVector3Array()
+	var cs := PackedColorArray()
+	var flat: Array = []
+
+	func line(from, to, color: Color = Color(1.0, 0.85, 0.35, 0.95)):
+		if from is Vector3:
+			vs.append(xf3 * from)
+			vs.append(xf3 * to)
+			cs.append(color)
+			cs.append(color)
+		else:
+			flat.append([xf2 * Vector2(from), xf2 * Vector2(to), color])
+
+	func circle(center, radius: float, color: Color = Color(1.0, 0.85, 0.35, 0.95)):
+		var prev = null
+		for i in 33:
+			var ang: float = TAU * float(i) / 32.0
+			var p = center
+			if center is Vector3:
+				p = center + Vector3(cos(ang), 0.0, sin(ang)) * radius
+			else:
+				p = center + Vector2(cos(ang), sin(ang)) * radius
+			if prev != null:
+				line(prev, p, color)
+			prev = p
+
+	func box(from, to, color: Color = Color(1.0, 0.85, 0.35, 0.95)):
+		if from is Vector3:
+			var c: Array = []
+			for i in 8:
+				c.append(Vector3(to.x if (i & 1) != 0 else from.x, to.y if (i & 2) != 0 else from.y, to.z if (i & 4) != 0 else from.z))
+			for e in [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]:
+				line(c[e[0]], c[e[1]], color)
+		else:
+			var a := Vector2(from)
+			var b := Vector2(to)
+			line(a, Vector2(b.x, a.y), color)
+			line(Vector2(b.x, a.y), b, color)
+			line(b, Vector2(a.x, b.y), color)
+			line(Vector2(a.x, b.y), a, color)
 
 class Gizmo2D extends Node2D:
 	var host
@@ -467,6 +521,14 @@ class Gizmo2D extends Node2D:
 					c += half_size
 				draw_rect(Rect2(c - half_size, half_size * 2.0), Color(0.85, 0.85, 0.9, 0.9), false, lw)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
+		for n in host.tool_nodes:
+			if is_instance_valid(n) and n is CanvasItem and n.is_visible_in_tree() and n.has_method("_kiln_gizmo"):
+				var g := ScriptGizmo.new()
+				g.xf2 = n.get_global_transform()
+				g.selected = host.sel_paths.has(host._path(n))
+				n._kiln_gizmo(g)
+				for seg in g.flat:
+					draw_line(seg[0], seg[1], seg[2], lw)
 
 func _tick_gizmo2():
 	if gizmo2 == null:

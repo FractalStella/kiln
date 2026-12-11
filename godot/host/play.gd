@@ -105,18 +105,25 @@ var run_opts: Dictionary = {}
 
 func _api_run_opts(a):
 	run_opts = a[0]
+	if playing:
+		_apply_run_opts()
 	return _ok()
 
 func _apply_run_opts() -> void:
 	debug_collisions_hint = bool(run_opts.get("collisions", false))
 	debug_paths_hint = bool(run_opts.get("paths", false))
 	debug_navigation_hint = bool(run_opts.get("navigation", false))
+	# KilnDebug (Kiln's engine module) reads it; reset at Stop so a settings save never writes it to project.godot.
+	ProjectSettings.set_setting("debug/kiln/debug_draw", bool(run_opts.get("debug_draw", false)))
+	if playing and current_scene != null:
+		for n in current_scene.find_children("*", "CanvasItem", true, false):
+			n.queue_redraw()
 var load_path := ""
 
 func _api_play(a):
 	paused = false
-	_apply_run_opts()
 	_api_stop(null)
+	_apply_run_opts()
 	_refresh_scripts()
 	load_path = str(a[0])
 	var e := ResourceLoader.load_threaded_request(load_path, "PackedScene", true, ResourceLoader.CACHE_MODE_REPLACE_DEEP)
@@ -185,6 +192,7 @@ func _api_stop(_a):
 			playing = false
 		_free_autoloads()
 		_restore_edit_groups()
+		ProjectSettings.set_setting("debug/kiln/debug_draw", false)
 	capture = "KilnQuad" if _composite() else "KilnView"
 	return _ok()
 
