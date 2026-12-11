@@ -225,7 +225,7 @@ fn control(prefs: &mut EditorPrefs, ui: &mut egui::Ui, id: &str) {
         "invert_x" => drop(ui.checkbox(&mut prefs.invert_x, "")),
         "invert_y" => drop(ui.checkbox(&mut prefs.invert_y, "")),
         "freelook_keys" => {
-            ui.selectable_value(&mut prefs.freelook_keys, 0, "W A S D");
+            ui.selectable_value(&mut prefs.freelook_keys, 0, "WASD");
             ui.selectable_value(&mut prefs.freelook_keys, 1, "Arrows");
         }
         "show_hidden" => drop(ui.checkbox(&mut prefs.show_hidden, "")),

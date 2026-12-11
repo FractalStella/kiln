@@ -1,5 +1,8 @@
 use super::*;
 
+/// Every row of the Settings menu is this wide, so the whole row is the click target.
+const SETTINGS_MENU_WIDTH: f32 = 230.0;
+
 impl Shell {
     pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
         let busy = self.unsaved.is_some() || !self.recover.is_empty();
@@ -33,14 +36,14 @@ impl Shell {
                         let mut panel: Option<&'static str> = None;
                         let settings = theme::icon_text_button(ui, "gear", "Settings", false, "Preferences, looks, team and Git");
                         egui::Popup::menu(&settings).show(|ui| {
-                            ui.set_min_width(230.0);
+                            ui.set_min_width(SETTINGS_MENU_WIDTH);
                             for (glyph, label, tip, target) in [
                                 ("paint", "Looks and storage", "Wallpapers, looks and what you imported", Some("customize")),
                                 ("gear", "Preferences", "Layout, interface size and how Kiln behaves", None),
                                 ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
                                 ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
                             ] {
-                                if theme::icon_text_button(ui, glyph, label, false, tip).clicked() {
+                                if theme::icon_text_button_min(ui, glyph, label, false, tip, SETTINGS_MENU_WIDTH).clicked() {
                                     match target {
                                         Some(t) => panel = Some(t),
                                         None => self.show_prefs = true,
@@ -101,29 +104,8 @@ impl Shell {
                         if self.ws.current.is_some()
                             && let Some(g) = self.home.overview.data.git.as_ref()
                         {
-                            let mut text = format!("Git  {}", g.branch.chars().take(14).collect::<String>());
-                            if g.dirty > 0 {
-                                text.push_str(&format!("  ● {}", g.dirty));
-                            }
-                            if g.ahead > 0 {
-                                text.push_str(&format!("  ↑{}", g.ahead));
-                            }
-                            let tip = match (g.dirty, g.ahead) {
-                                (0, 0) => "Everything is committed. Click for changes and history".to_string(),
-                                (d, a) => format!("{d} changed files, {a} commits not on the server yet. Click to commit, pull and push"),
-                            };
-                            if ui
-                                .add(
-                                    egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 {
-                                        theme::WARNING
-                                    } else {
-                                        theme::TEXT_SECONDARY
-                                    }))
-                                    .frame_when_inactive(false)
-                                    .min_size(vec2(0.0, 28.0)),
-                                )
-                                .on_hover_text(tip)
-                                .clicked()
+                            let chip = crate::overview::git_chip(g);
+                            if theme::icon_count_button(ui, "Git", chip.icon, chip.colour, chip.count, &chip.tip).clicked()
                                 && let Some(m) = suite::module("projects")
                             {
                                 self.switch_to(Some(m));

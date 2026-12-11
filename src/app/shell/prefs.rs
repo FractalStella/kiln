@@ -22,15 +22,13 @@ pub struct Prefs {
     pub last_by: BTreeMap<String, String>,
     pub popped: Vec<String>,
     pub popped_size: BTreeMap<String, [f32; 2]>,
-    pub collections: Vec<String>,
-    pub collection: usize,
     pub pins: Option<Vec<String>>,
     pub hidden_widgets: Vec<String>,
     pub volume_down: f32,
     pub muted: bool,
     pub group_order: Vec<String>,
-    pub shelf_of: BTreeMap<String, String>,
     pub tab_groups: Vec<tab_groups::TabGroup>,
+    pub update_channel: Option<crate::update::Channel>,
 }
 
 impl Prefs {
@@ -81,13 +79,37 @@ pub fn data_dir(test_mode: bool) -> Option<PathBuf> {
     if test_mode {
         return None;
     }
+    data_dir_for(crate::update::is_preview(crate::update::VERSION))
+}
+
+/// The normal Kiln's folder, or a test build's own one next to it (kiln-beta, "Kiln Beta").
+pub fn data_dir_for(test_build: bool) -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        return std::env::var("APPDATA").ok().map(|h| PathBuf::from(h).join("Kiln"));
+        return std::env::var("APPDATA").ok().map(|h| PathBuf::from(h).join(if test_build { "Kiln Beta" } else { "Kiln" }));
     }
     #[cfg(not(windows))]
     {
-        std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".local/share/kiln-native"))
+        std::env::var("HOME")
+            .ok()
+            .map(|h| PathBuf::from(h).join(if test_build { ".local/share/kiln-beta" } else { ".local/share/kiln-native" }))
+    }
+}
+
+/// A test build's first start: its own folder begins with the normal Kiln's settings, recent files and home layout
+/// (copies; later changes stay apart). Nothing happens once the folder exists, or for KILN_DATA_DIR.
+pub fn seed_test_build_dir() {
+    if !crate::update::is_preview(crate::update::VERSION) || std::env::var("KILN_DATA_DIR").is_ok() {
+        return;
+    }
+    let (Some(own), Some(normal)) = (data_dir_for(true), data_dir_for(false)) else { return };
+    if own.exists() || !normal.is_dir() {
+        return;
+    }
+    if std::fs::create_dir_all(&own).is_ok() {
+        for name in ["prefs.json", "workspace.json", "launcher.json"] {
+            let _ = std::fs::copy(normal.join(name), own.join(name));
+        }
     }
 }
 

@@ -31,7 +31,7 @@ pub(super) const STATIONS: &[(Station, &str, &str)] = &[
 
 pub(super) fn station_of_path(rel: &str) -> Station {
     let r = rel.replace('\\', "/");
-    if r == "kiln/cast.json" {
+    if r == "kiln/cast.tres" {
         Station::Cast
     } else if r == "kiln/moments.json" || r == "kiln/ledger.json" {
         Station::Moments
@@ -41,10 +41,11 @@ pub(super) fn station_of_path(rel: &str) -> Station {
         Station::Fire
     } else if r.ends_with(".gd") || r.ends_with(".kn") || r.ends_with(".cs") {
         Station::Code
+    } else if r.starts_with("kiln/") || r == "project.godot" {
+        // Game data, .tres resources included (gacha, relations, goals...).
+        Station::Systems
     } else if r.ends_with(".tscn") || r.ends_with(".scn") || r.ends_with(".tres") || r.ends_with(".res") {
         Station::Stage
-    } else if r.starts_with("kiln/") || r == "project.godot" {
-        Station::Systems
     } else {
         Station::Moments
     }
@@ -141,16 +142,6 @@ pub(super) fn gauge(ui: &mut egui::Ui, level: f32, width: f32) {
 fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
     let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t.clamp(0.0, 1.0)) as u8;
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
-}
-
-pub(super) fn ago(now: u64, t: u64) -> String {
-    let d = now.saturating_sub(t);
-    match d {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", d / 60),
-        3600..=86399 => format!("{} h ago", d / 3600),
-        _ => format!("{} d ago", d / 86400),
-    }
 }
 
 // ---------------------------------------------------------------- Ledger wall
@@ -305,15 +296,6 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::SURFACE_SUNKEN);
                     pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::TEXT_MUTED);
                     x += w + 12.0;
-                }
-                if let Some(tier) = m["tier"].as_str().filter(|t| !t.is_empty()) {
-                    pa.text(
-                        rect.right_bottom() + vec2(-8.0, -9.0),
-                        egui::Align2::RIGHT_CENTER,
-                        tier,
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::ACCENT,
-                    );
                 }
                 let is_hot = [m["path"].as_str(), m["thumb"].as_str()]
                     .iter()
@@ -609,7 +591,7 @@ pub(super) fn flow_ui(ui: &mut egui::Ui, nodes: &[FlowNode], edges: &[FlowEdge],
         pa.text(
             pos2(x + 4.0, rect.top() + 12.0),
             egui::Align2::LEFT_CENTER,
-            title.to_uppercase(),
+            *title,
             egui::FontId::proportional(crate::theme::text::SMALL),
             theme::TEXT_MUTED,
         );
@@ -682,65 +664,62 @@ impl Engine {
     pub(super) fn content_installed(&mut self) -> bool {
         if self.xf.x.content_at.elapsed() > Duration::from_secs(2) {
             self.xf.x.content_at = Instant::now();
-            self.xf.x.content_on = self.project().is_some_and(|project| super::hub::kit_state(&project, "hub") == "Installed");
+            self.xf.x.content_on = self
+                .project()
+                .is_some_and(|project| ["narration", "gallery"].iter().any(|kit| super::hub::kit_state(&project, kit) == "Installed"));
         }
         self.xf.x.content_on
     }
 
-    pub(super) fn page_window(&mut self, ctx: &egui::Context) {
+    // A station page (Cast, Moments, Flow, Ledger, Fire, Systems...) is a full page in place of the Stage, not a
+    // window over it (docs/design.md: popups are only for settings and tooltips). Back or Esc returns.
+    pub(super) fn page_view(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let st: Station = self.xf.station;
         let title: &str = super::docking::WORKSPACES[self.workspace_now().min(6)].0;
-        let whole: egui::Rect = ctx.content_rect();
-        let area: egui::Rect = egui::Rect::from_min_max(egui::pos2(whole.left(), whole.top() + 100.0), whole.max);
-        let default: egui::Vec2 = self.xf.x.page_size.map(|v| vec2(v.x.min(1200.0), v.y)).unwrap_or_else(|| {
-            vec2(
-                (area.width() * 0.6).clamp(520.0, 1100.0).min(area.width() - 24.0),
-                (area.height() * 0.8).clamp(380.0, 1000.0).min(area.height() - 24.0),
-            )
-        });
-        let mut open: bool = true;
+        let back_to: &str = match self.xf.x.under {
+            Station::Code => "Back to Code",
+            Station::Anvil => "Back to Play",
+            Station::Forge => "Back to the project overview",
+            _ => "Back to the Stage",
+        };
         let mut next: Station = st;
-        let resp = egui::Window::new(title)
-            .id(egui::Id::unique("engine_page_window"))
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(true)
-            .max_width(1280.0)
-            .default_size(default)
-            .default_pos(area.center() - default * 0.5)
-            .constrain_to(area.shrink(6.0))
-            .frame(egui::Frame::window(&ctx.global_style()))
-            .show(ctx, |ui| {
-                theme::dialog_look(ui);
-                if is_content(st) {
-                    theme::segmented(
-                        ui,
-                        &mut next,
-                        &[
-                            (Station::Cast, "Cast", "Characters, outfits, expressions, voices"),
-                            (Station::Moments, "Moments", "Scenes, CGs and cutscenes"),
-                            (Station::Flow, "Flow", "The story map"),
-                            (Station::Ledger, "Ledger", "What the player can unlock"),
-                        ],
-                    );
-                    ui.add_space(4.0);
-                }
-                self.station_page(ui, ctx);
-            });
-        if let Some(r) = resp {
-            self.xf.x.page_size = Some(r.response.rect.size());
-        }
+        let mut close = false;
+        // The same header as Home's Add a module page.
+        let gap = theme::PAGE_GAP;
+        ui.add_space(gap * 0.5);
+        ui.horizontal(|ui| {
+            if crate::theme::btn(ui, back_to).on_hover_text("Close this page (Esc)").clicked() {
+                close = true;
+            }
+            ui.add_space(gap);
+            ui.label(RichText::new(title).size(crate::theme::text::TITLE).strong().color(theme::TEXT));
+            if is_content(st) {
+                ui.add_space(gap);
+                theme::segmented(
+                    ui,
+                    &mut next,
+                    &[
+                        (Station::Cast, "Cast", "Characters, outfits, expressions, voices"),
+                        (Station::Moments, "Moments", "Scenes, CGs and cutscenes"),
+                        (Station::Flow, "Flow", "The story map"),
+                        (Station::Ledger, "Ledger", "What the player can unlock"),
+                    ],
+                );
+            }
+        });
+        ui.add_space(gap * 1.5);
+        self.station_page(ui, ctx);
         if next != st {
             self.xf.station = next;
         }
-        if !open || (theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input()) {
+        if close || (theme::esc_pressed(ctx) && !ctx.egui_wants_keyboard_input()) {
             self.xf.station = self.xf.x.under;
         }
     }
 
     pub(super) fn station_page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         if self.xf.station == Station::Forge {
-            self.project_home(ui, ctx);
+            self.project_home(ui);
         } else {
             self.hub_ui(ctx, Some(ui));
         }

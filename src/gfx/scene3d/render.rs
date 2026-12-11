@@ -1141,7 +1141,15 @@ impl Renderer {
                 continue;
             }
             if let Some((w, h, px)) = super::matmore::pack_maps(maps) {
-                let picture = crate::modules::SharedTex { id: 0, name: String::new(), w, h, rgba: std::sync::Arc::new(px), rev: 1 };
+                let picture = crate::modules::SharedTex {
+                    id: 0,
+                    name: String::new(),
+                    w,
+                    h,
+                    rgba: std::sync::Arc::new(px),
+                    rev: 1,
+                    tags: Default::default(),
+                };
                 let made = self.upload_texture(&picture);
                 packed.insert(m.id, (want, made));
             }
@@ -1851,6 +1859,7 @@ impl Renderer {
                 h: 512,
                 rgba: std::sync::Arc::new(super::uv_tools::checker_pixels(512)),
                 rev: 1,
+                tags: Default::default(),
             };
             let tg = self.upload_texture(&picture);
             self.checker_mat = Some(self.make_mat(&Material::new(0, "checker", Some(u32::MAX)), Some(&tg), [1.0; 3]));

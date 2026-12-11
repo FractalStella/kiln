@@ -678,7 +678,7 @@ impl Browse {
                                 ui.end_row();
                             });
                             ui.add_space(6.0);
-                            ui.label(head("RULES AT A GLANCE"));
+                            ui.label(head("Rules at a glance"));
                             let (nt, nc, _) = nsfw_badge(&l, info.as_ref());
                             ui.label(egui::RichText::new(&nt).color(nc));
                             if loading {
@@ -720,7 +720,7 @@ impl Browse {
                                     self.cache.info.remove(&u);
                                 }
                                 if !i.rules.is_empty() {
-                                    egui::CollapsingHeader::new(head("RULES FROM THE JAM PAGE"))
+                                    egui::CollapsingHeader::new(head("Rules from the jam page"))
                                         .id_salt("br_rules")
                                         .default_open(true)
                                         .show(ui, |ui| {

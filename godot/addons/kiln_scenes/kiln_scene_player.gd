@@ -1,4 +1,5 @@
-class_name KilnScenePlayer
+class_name KilnSceneView
+# Not KilnScenePlayer: that name belongs to the scene_player package, and a game can install both.
 extends Control
 ## Plays one scene of a KilnSceneBook: the character plays a clip per step, with the line,
 ## the speaker and the step's sounds. Next / Back buttons, Right / Enter / Space for next,
@@ -28,7 +29,7 @@ var _tween: Tween
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	if book == null or book.scenes.is_empty():
-		push_warning("KilnScenePlayer: no book, or a book without scenes")
+		push_warning("KilnSceneView: no book, or a book without scenes")
 		return
 	scene_index = clampi(scene_index, 0, book.scenes.size() - 1)
 	_bg_color = ColorRect.new()

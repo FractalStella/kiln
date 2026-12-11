@@ -2,6 +2,8 @@
 # Kiln release: builds everything on this machine and publishes it to FractalStella/kiln-releases.
 # The source repo (FractalStella/kiln) is private; builds go to that public repo, where Kiln's updater looks.
 #
+# Alpha and beta versions (X.Y.Z-alpha.N, X.Y.Z-beta.N) go to the website instead: see tools/release_preview.sh.
+#
 # Usage (from master, with everything committed):
 #   tools/release.sh 0.32.0 "What changed, written for users"
 #   tools/release.sh 0.32.0 "What changed" --engine      also rebuild both engines and the export templates
@@ -35,6 +37,7 @@
 # them (--engine) at least every 12 releases.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ "${1:-}" =~ -(alpha|beta)\. ]]; then exec tools/release_preview.sh "$@"; fi
 : "${LLVM_MINGW:?set LLVM_MINGW to the llvm-mingw folder (the Windows builds need it)}"
 
 RELEASES_REPO=FractalStella/kiln-releases

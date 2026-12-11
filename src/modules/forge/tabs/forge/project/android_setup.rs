@@ -205,8 +205,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut AndroidUi) {
             "https://developer.android.com/studio/terms. Installing accepts it for the packages Kiln installs.",
         );
         let busy = st.job.is_some();
-        if ui
-            .add_enabled(st.agreed && !busy && java.is_some(), egui::Button::new("Install the Android tools"))
+        if crate::theme::btn_if(ui, st.agreed && !busy && java.is_some(), "Install the Android tools")
             .on_disabled_hover_text("Needs Java and your agreement to the licence")
             .clicked()
         {

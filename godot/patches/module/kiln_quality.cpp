@@ -159,16 +159,16 @@ void KilnQuality::apply_settings(const Dictionary &s) {
 		rs->directional_shadow_atlas_set_size(int(number(s, shadows + "directional_shadow/size", 4096)), false);
 	}
 	if (s.has(shadows + "directional_shadow/soft_shadow_filter_quality")) {
-		rs->directional_soft_shadow_filter_set_quality(RS::ShadowQuality(int(number(s, shadows + "directional_shadow/soft_shadow_filter_quality", 2))));
+		rs->directional_soft_shadow_filter_set_quality(RSE::ShadowQuality(int(number(s, shadows + "directional_shadow/soft_shadow_filter_quality", 2))));
 	}
 	if (s.has(shadows + "positional_shadow/soft_shadow_filter_quality")) {
-		rs->positional_soft_shadow_filter_set_quality(RS::ShadowQuality(int(number(s, shadows + "positional_shadow/soft_shadow_filter_quality", 2))));
+		rs->positional_soft_shadow_filter_set_quality(RSE::ShadowQuality(int(number(s, shadows + "positional_shadow/soft_shadow_filter_quality", 2))));
 	}
 	const String env = "rendering/environment/";
 	if (s.has(env + "ssao/quality")) {
 		// Only quality and half size come from the preset; the rest keeps the project's own values.
 		rs->environment_set_ssao_quality(
-				RS::EnvironmentSSAOQuality(int(number(s, env + "ssao/quality", 1))),
+				RSE::EnvironmentSSAOQuality(int(number(s, env + "ssao/quality", 1))),
 				flag(s, env + "ssao/half_size", true),
 				project_number(env + "ssao/adaptive_target", 0.5),
 				int(project_number(env + "ssao/blur_passes", 2)),
@@ -176,13 +176,13 @@ void KilnQuality::apply_settings(const Dictionary &s) {
 				project_number(env + "ssao/fadeout_to", 300.0));
 	}
 	if (s.has(env + "ssr/roughness_quality")) {
-		rs->environment_set_ssr_roughness_quality(RS::EnvironmentSSRRoughnessQuality(int(number(s, env + "ssr/roughness_quality", 1))));
+		rs->environment_set_ssr_roughness_quality(RSE::EnvironmentSSRRoughnessQuality(int(number(s, env + "ssr/roughness_quality", 1))));
 	}
 	if (s.has(env + "volumetric_fog/volume_size")) {
 		rs->environment_set_volumetric_fog_volume_size(int(number(s, env + "volumetric_fog/volume_size", 64)), int(number(s, env + "volumetric_fog/volume_depth", 64)));
 	}
 	if (s.has("rendering/global_illumination/sdfgi/probe_ray_count")) {
-		rs->environment_set_sdfgi_ray_count(RS::EnvironmentSDFGIRayCount(int(number(s, "rendering/global_illumination/sdfgi/probe_ray_count", 1))));
+		rs->environment_set_sdfgi_ray_count(RSE::EnvironmentSDFGIRayCount(int(number(s, "rendering/global_illumination/sdfgi/probe_ray_count", 1))));
 	}
 	environment_switches.clear();
 	for (const char *effect : { "ssao", "glow", "ssr", "ssil", "sdfgi", "volumetric_fog" }) {

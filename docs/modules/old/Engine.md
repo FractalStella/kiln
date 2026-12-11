@@ -149,3 +149,8 @@ Export templates (`src/modules/engine/project/export.rs` `install_pack`): Kiln's
 
 ## Moved from Developer notes (to sort when this note is rewritten)
 - Games run in their own engine process and always attach the debugger: about 12% slower on script-heavy games. Debug menu > Run without the debugger turns it off, which also turns off the live inspector, breakpoints and profiler numbers.
+
+- Forge new-game form (QA-0010..0012, 2026-12-10): newgame::clean_name turns dots, slashes and other odd characters into "-" (not a blank); "Goes in Folder/Name" has no spaces around the slash; the "Esc closes" caption is a close cross (Esc still works); the bring-in hint says where the folder will be moved (the project's folder name, full path on hover).
+
+- Forge log 2026-12-10 (QA-0013/14): the new-game button says "Create" (plus icon comes from the label, before the word, in every module); "Bring in a Godot game you have…" is "Import from Godot" with the detail in its tooltip; Forge's "Open Godot game", "Send this game's improvements back…" and "Get the latest version…" buttons are short with tooltips.
+- 2026-12-11 (QA-0019, QA-0020; written in after the review of PRs #27 and #28): while a project is opening and the host does not exist yet, Forge's Forge page shows the loader instead of an empty page (forge.rs). When the host script fails to load (`play.rs` `host_script_failed`), Kiln no longer blames the graphics: no OpenGL fallback and no simpler renderer; the error toast names the script and carries the engine log (`notify_detail`), shown in full on the Messages page.

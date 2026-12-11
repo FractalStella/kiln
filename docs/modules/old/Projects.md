@@ -24,7 +24,7 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 
 - Card 239: Now called Git Tracker and follows the current project.
 - Card 286: Sign-in offered when GitHub refuses.
-- Card 287: Import from a Git address.
+- Card 287: Clone from a Git address (menu label "Clone from Git").
 - Card 289: Fetches when a tracked project opens.
 - G4: a failed save no longer marks a conflict resolved.
 - G16: Open in editor on Windows (not run on Windows).
@@ -42,3 +42,4 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 - 2026-12-02: one merge engine for every module (kiln_merge.rs); board_merge/story_merge removed. Pull/merge keep uncommitted work. See Decisions "Every module merges with git".
 
 - 2026-12-02: a project pinned to an older Kiln can open in that version (downloaded once to data/versions/<v>, own data folder).
+- Git chip in the top bar (QA-0015, owner chose option B of the mockups): label "Git", one state icon and a count, no branch text. Not started: dashed circle; saved: green check; changed files: amber pencil and the count; files to choose between: red warning triangle and the count; waiting to sync: teal sync arrows and the count. The hover tip says it in plain words and names the branch. State logic: `overview::git_chip`; drawn by `theme::icon_count_button`; the glyphs `dashed`, `pencil`, `warning`, `sync` are in theme/glyphs.rs. `Project` has `started` (first save made) and `conflicts`; a folder with nothing saved has the branch name or an empty one (it used to say "(no commits)").

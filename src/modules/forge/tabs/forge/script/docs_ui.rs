@@ -160,7 +160,7 @@ fn code_box(ui: &mut egui::Ui, code: &str) {
 
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.add_space(12.0);
-    ui.label(RichText::new(text.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::ACCENT));
+    ui.label(RichText::new(text).size(crate::theme::text::SMALL).color(theme::ACCENT));
     let y = ui.cursor().top();
     ui.painter().line_segment(
         [egui::pos2(ui.max_rect().left(), y), egui::pos2(ui.max_rect().right(), y)],
@@ -393,7 +393,7 @@ fn signature_spans(m: &docs::Member) -> Vec<Span> {
 }
 
 fn entry_page(ui: &mut egui::Ui, e: &docs::Entry, nav: &mut Option<Target>) {
-    ui.label(RichText::new(e.group.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::ACCENT));
+    ui.label(RichText::new(e.group.as_str()).size(crate::theme::text::SMALL).color(theme::ACCENT));
     ui.label(RichText::new(&e.title).font(egui::FontId::new(crate::theme::text::TITLE, theme::display())).color(theme::TEXT));
     if !e.sig.is_empty() {
         ui.add_space(4.0);
@@ -540,8 +540,8 @@ impl Engine {
             let Some(d) = d else { ui.label(RichText::new("Loading the reference…").color(theme::TEXT_MUTED)); ctx.request_repaint_after(std::time::Duration::from_millis(100)); return };
             let st = &mut self.xf.docs;
             ui.horizontal(|ui| {
-                if crate::forge_ui::tip(ui.add_enabled(!st.back.is_empty(), egui::Button::new("Back")).on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
-                if crate::forge_ui::tip(ui.add_enabled(!st.fwd.is_empty(), egui::Button::new("Forward")).on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
+                if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.back.is_empty(), "Back").on_disabled_hover_text("Nothing to go back to"), "Back", "Return to the page you were reading.").clicked() { step = -1; }
+                if crate::forge_ui::tip(crate::theme::btn_if(ui, !st.fwd.is_empty(), "Forward").on_disabled_hover_text("Nothing to go forward to"), "Forward", "Go to the page you came back from.").clicked() { step = 1; }
                 if crate::forge_ui::tip(crate::theme::btn(ui, "Home"), "Reference home", "The overview: the guide, the language, Kiln plugins and Godot classes.").clicked() { st.cur = None; st.top = true; }
                 let r = crate::forge_ui::tip(ui.add(egui::TextEdit::singleline(&mut st.query).hint_text("Search Ember, Kiln plugins, event commands and Godot classes").desired_width(f32::INFINITY)), "Search", "Type a word, a class (Node2D) or a member (CharacterBody2D.velocity). Everything is searched at once."); if r.changed() && !st.query.trim().is_empty() { st.cur = None; }
             });

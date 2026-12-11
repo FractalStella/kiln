@@ -48,6 +48,8 @@ if want android && [ -z "${ANDROID_HOME:-}" ]; then
   fi
   "$SDKMANAGER" --install "platform-tools" "build-tools;35.0.0" "platforms;android-35" "cmake;3.10.2.4988404" "ndk;28.1.13356709"
 fi
+# Kiln's logo in place of Godot's default pictures (splash, window icon, Windows .ico, Android icons), at their own sizes.
+(cd "$KILN" && cargo run --release --quiet -- --brand-godot "$SRC")
 cd "$SRC"
 # Kiln's game-side module (godot/patches/module) goes into every template, whatever build_engine.sh last built.
 rm -rf modules/kiln

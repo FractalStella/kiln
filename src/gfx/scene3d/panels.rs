@@ -2072,7 +2072,7 @@ impl BuildTab {
 
     fn scene_list(&mut self, ui: &mut egui::Ui, scene: &mut BuildScene, h: f32) {
         let top = ui.cursor().top();
-        ui.label(egui::RichText::new("OUTLINER").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(crate::theme::TEXT_MUTED));
+        ui.label(egui::RichText::new("Outliner").size(crate::theme::text::SMALL).color(crate::theme::TEXT_MUTED));
         if self.order.0 != scene.sgen || self.order.1.len() != scene.objects.len() {
             self.order = (scene.sgen, scene.ordered());
         }

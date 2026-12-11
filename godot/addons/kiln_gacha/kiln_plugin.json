@@ -1,11 +1,10 @@
 {
   "id": "gacha",
   "name": "Gacha",
-  "description": "Banners, soft and hard pity, 50/50 featured items, sparks, daily login and stamina.",
+  "description": "Banners with published odds, soft and hard pity, 50/50 featured items, sparks, a daily login, stamina and a currency shop.",
   "version": "1",
-  "requires": [
-    "save"
-  ],
+  "requires": [],
+  "reworked": false,
   "autoload": {
     "KilnGacha": "gacha.gd"
   }

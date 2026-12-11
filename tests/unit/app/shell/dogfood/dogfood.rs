@@ -1136,7 +1136,10 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
             .children_recursive()
             .find_map(|n| {
                 let a = n.accesskit_node();
-                (a.is_selected() == Some(true)).then(|| a.label()).flatten().and_then(|l| names.iter().position(|x| *x == l.as_str()))
+                (a.is_selected() == Some(true) || a.toggled() == Some(egui::accesskit::Toggled::True))
+                    .then(|| a.label())
+                    .flatten()
+                    .and_then(|l| names.iter().position(|x| *x == l.as_str()))
             })
             .map_or(u8::MAX, |i| i as u8)
     };
@@ -1234,7 +1237,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     assert!(h.query_all_by_label_contains("Rig ").next().is_none(), "search 'sound' did not dim/hide unrelated modules");
     h.state_mut().app.home.find = "zzzznothing".into();
     h.run_steps(4);
-    assert!(h.query_all_by_label_contains("No module matches").next().is_some(), "no empty-search message");
+    assert!(h.query_all_by_label_contains("No module or recent file matches").next().is_some(), "no empty-search message");
     h.state_mut().app.home.find.clear();
     h.run_steps(4);
     let spots: Vec<(String, egui::Pos2)> = suite::MODULES
@@ -1277,7 +1280,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
         h.get_by_label(&format!("{} {}", m.title, m.tagline)).rect().center()
     };
     let wall_now = h.state().app.prefs.wall.clone();
-    let shelf = |id: &str| crate::shell::home::shelf_for(suite::MODULES.iter().find(|m| m.id == id).unwrap(), &Default::default());
+    let shelf = |id: &str| suite::module(id).unwrap().group;
     let (first, second) = wall_now
         .iter()
         .enumerate()
@@ -1293,6 +1296,12 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let after = h.state().app.prefs.wall.clone();
     let place = |id: &String| after.iter().position(|x| x == id).unwrap();
     assert!(place(&second) < place(&first), "dragging did not reorder: {after:?}");
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, wall_now, "Ctrl+Z did not put the wall order back");
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z);
+    h.run_steps(3);
+    assert_eq!(h.state().app.prefs.wall, after, "Ctrl+Shift+Z did not redo the reorder");
     let mut h = build(all.clone(), 480.0, 600.0);
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("What are you making").next().is_some(), "narrow window broke the Home");
@@ -1394,6 +1403,11 @@ fn e2e_no_text_overlaps_on_home_and_every_module() {
 }
 
 fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, id: &str) {
+    shoot_png_of(r, w, h, dir, id, |app, ui| eframe::App::ui(app, ui, frame));
+}
+
+/// Like `shoot_png`, drawing what `draw` draws instead of the whole app (a window on its own, for example).
+fn shoot_png_of(r: &mut Rig, w: u32, h: u32, dir: &str, id: &str, mut draw: impl FnMut(&mut Shell, &mut egui::Ui)) {
     let mut out = None;
     for f in 0..8 {
         let _ = tabs::take_notes();
@@ -1403,7 +1417,7 @@ fn shoot_png(r: &mut Rig, frame: &mut eframe::Frame, w: u32, h: u32, dir: &str, 
             time: Some(f as f64 * 0.033),
             ..Default::default()
         };
-        let mut result = r.ctx.run_ui(input, |ui| eframe::App::ui(&mut r.app, ui, frame));
+        let mut result = r.ctx.run_ui(input, |ui| draw(&mut r.app, ui));
         {
             let mut rend = r.rs.renderer.write();
             for (tid, deltas) in &result.textures_delta.set {
@@ -1494,6 +1508,67 @@ fn screenshot_every_module() {
         r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
         r.app.switch_to(None);
         shoot_png(&mut r, &mut frame, w, h, &dir, "wall");
+    }
+    // Home inside a project: the wall with the overview column beside it.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "wall_project")) {
+        let root = std::env::temp_dir().join(format!("kiln-shot-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
+        r.app.ws.save_root = Some(root.clone());
+        let folder = r.app.ws.create("Shot project", &root, false).unwrap();
+        let ctx = r.ctx.clone();
+        r.app.request(Act::Project(Some(folder)), &ctx);
+        r.app.switch_to(None);
+        shoot_png(&mut r, &mut frame, w, h, &dir, "wall_project");
+        r.app.request(Act::Project(None), &ctx);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "guide")) {
+        r.app.switch_to(None);
+        for (name, plan) in [("guide", None), ("guide_plan", Some(0))] {
+            r.app.home.guide.show_at(plan);
+            shoot_png(&mut r, &mut frame, w, h, &dir, name);
+        }
+        r.app.home.guide.open = false;
+    }
+    // Paint's New canvas window on its own.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
+        use crate::modules::paint::tabs::paint::new_texture;
+        let mut form = new_texture::Form::new("texture_1".into(), Default::default());
+        for (name, size) in [("paint_new", None), ("paint_new_a4", Some(new_texture::PRINT[1].size(300)))] {
+            if let Some(size) = size {
+                form.size = size;
+            }
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::BACKGROUND);
+                let _ = form.window(ui.ctx(), [232, 222, 196], [37, 31, 25], new_texture::MAX_SIDE as u32);
+            });
+        }
+    }
+    // Paint's gradient presets and preview strip on their own, one shot per preset.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_gradient")) {
+        use crate::modules::paint::tabs::paint::gradient::{self, Fade};
+        for (name, mut mode) in
+            [("paint_gradient", Fade::Colours), ("paint_gradient_to_clear", Fade::ToClear), ("paint_gradient_from_clear", Fade::FromClear)]
+        {
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46], [40, 90, 200]));
+            });
+        }
+    }
+    // The colour wheel alone, both shapes.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
+        use crate::theme::colour_wheel::{self, Shape};
+        let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
+        shoot_png_of(&mut r, w, h, &dir, "colour_wheel", |_, ui| {
+            ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+            ui.horizontal(|ui| {
+                for shape in [Shape::Square, Shape::Triangle] {
+                    colour_wheel::wheel(ui, &mut hsv, shape, 240.0);
+                }
+            });
+        });
     }
     for i in 0..r.app.tabs.len() {
         let id = r.app.tabs[i].id().to_string();

@@ -1,5 +1,5 @@
 use crate::{
-    modules::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify, notify_detail},
     theme,
 };
 use eframe::egui::{self, Color32};
@@ -22,8 +22,12 @@ mod anim_panel;
 mod arrange;
 #[path = "forge/assets/asset_lib.rs"]
 mod asset_lib;
+#[path = "forge/core/battle_data.rs"]
+mod battle_data;
 #[path = "forge/core/bg.rs"]
 mod bg;
+#[path = "forge/core/cast_data.rs"]
+mod cast_data;
 #[path = "forge/project/class_cache.rs"]
 mod class_cache;
 #[path = "forge/script/code_extras.rs"]
@@ -54,6 +58,8 @@ mod flags;
 mod forge;
 #[path = "forge/anim/frame_strip.rs"]
 mod frame_strip;
+#[path = "forge/core/gacha_data.rs"]
+mod gacha_data;
 #[path = "forge/core/gate.rs"]
 mod gate;
 #[path = "forge/project/git_dock.rs"]
@@ -154,6 +160,8 @@ mod studio;
 mod tile_ed;
 #[path = "forge/core/time_data.rs"]
 mod time_data;
+#[path = "forge/core/tres_data.rs"]
+mod tres_data;
 #[path = "forge/core/types.rs"]
 mod types;
 #[path = "forge/inspect/vshader.rs"]
@@ -774,7 +782,7 @@ impl Engine {
         let _playing = self.playing;
         let (dirty, has_scene) = self.scene.as_ref().map_or((false, false), |s| (s.dirty, true));
         let on_start: bool = self.xf.x.start_open || self.proj.is_none();
-        let mut open_start: bool = false;
+        let mut go_home: bool = false;
         let ws_now: usize = self.workspace_now();
         let mut pick_workspace: Option<usize> = None;
         let mut layout_cmd: Option<String> = None;
@@ -816,8 +824,9 @@ impl Engine {
                         .and_then(|p| p.file_name())
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_else(|| "No project".into());
-                    if home_button(ui, "Forge", &format!("Back to your projects (now: {cur})")).clicked() {
-                        open_start = true;
+                    // The game's own home; other games are on the switcher there (the games page is gone).
+                    if home_button(ui, "Forge", &format!("{cur}: the game's home page")).clicked() {
+                        go_home = true;
                     }
                     if full_nav {
                         ui.add_space(6.0);
@@ -926,9 +935,6 @@ impl Engine {
         if tr.show_game {
             pick_workspace = Some(4);
         }
-        if bar.switch {
-            open_start = true;
-        }
         if bar.save {
             do_save = true;
         }
@@ -941,8 +947,8 @@ impl Engine {
         if let Some(w) = bar.workspace {
             pick_workspace = Some(w);
         }
-        if open_start {
-            self.xf.x.start_open = true;
+        if go_home {
+            self.xf.station = forge::Station::Forge;
         }
         if let Some(w) = pick_workspace {
             self.apply_workspace(w);
@@ -1023,7 +1029,7 @@ impl Engine {
             self.call("save", json!([]), Rk::Saved(false));
         }
         if self.xf.x.start_open || self.proj.is_none() {
-            self.gate_page(ui, &ctx);
+            self.gate_page(ui);
             return;
         }
         let avail = ui.available_rect_before_wrap();
@@ -1032,9 +1038,11 @@ impl Engine {
             return;
         }
         if !(running && ready) {
-            if self.xf.station == forge::Station::Forge {
+            // project_home needs the engine's host for the project path; before the host exists (project just created or
+            // opened) it drew nothing, so the loader below shows instead of an empty page.
+            if self.xf.station == forge::Station::Forge && self.project().is_some() {
                 self.heat_tick(&ctx);
-                self.project_home(ui, &ctx);
+                self.project_home(ui);
                 ctx.request_repaint_after(Duration::from_millis(100));
                 return;
             }
@@ -1119,10 +1127,11 @@ impl Engine {
         }
         let page: bool =
             !matches!(self.xf.station, forge::Station::Stage | forge::Station::Code | forge::Station::Anvil | forge::Station::Forge);
-        if !page && self.xf.station != forge::Station::Forge {
+        // Remember where a page was opened from, Forge home included, so Back returns there.
+        if !page {
             self.xf.x.under = self.xf.station;
         }
-        let shown: forge::Station = if page { self.xf.x.under } else { self.xf.station };
+        let shown: forge::Station = self.xf.station;
         self.run_commands(&mut acts);
         self.shortcuts(&ctx, &mut acts);
         self.xf.x.dock_area = ui.max_rect();
@@ -1171,12 +1180,10 @@ impl Engine {
             forge::Station::Forge => {
                 self.station_page(ui, &ctx);
             }
+            _ if page => self.page_view(ui, &ctx),
             _ => {}
         }
         self.dock_overlay(ui);
-        if page {
-            self.page_window(&ctx);
-        }
         self.dialogs(&ctx, &mut acts);
         self.settings_window(&ctx);
         self.help_window(&ctx);

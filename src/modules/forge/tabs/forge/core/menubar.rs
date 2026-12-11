@@ -4,7 +4,6 @@ use eframe::egui::{Rect, pos2, vec2};
 #[derive(Default)]
 pub(super) struct BarCmds {
     pub save: bool,
-    pub switch: bool,
     pub restart: bool,
     pub layout: Option<String>,
     pub workspace: Option<usize>,
@@ -31,16 +30,8 @@ impl Engine {
                 cmds.save = true;
                 ui.close();
             }
-            if ui.add_enabled(has_scene, egui::Button::new("Export as MeshLibrary")).on_disabled_hover_text("Open a scene first").on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
+            if crate::theme::btn_if(ui, has_scene, "Export as MeshLibrary").on_disabled_hover_text("Open a scene first").on_hover_text("Turns each MeshInstance3D child of this scene (with its collision) into a tile in a .meshlib file next to the scene, for GridMap").clicked() {
                 acts.push(Act::MeshLibrary);
-                ui.close();
-            }
-            if theme::menu_item(ui, "Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
-                acts.push(Act::FindReplace);
-                ui.close();
-            }
-            if theme::menu_item(ui, "Games in this project...").on_hover_text("Switch Kiln projects from the Project menu on the Kiln home").clicked() {
-                cmds.switch = true;
                 ui.close();
             }
             self.menu_scene_more(ui, acts);
@@ -93,23 +84,21 @@ impl Engine {
             });
             self.menu_edit_more(ui, acts);
             ui.separator();
+            // In Edit, where most programs keep project-wide replace (user, 2026-12-10).
+            if theme::menu_item(ui, "Find and replace in the project…")
+                .on_hover_text("Search every script, scene and text file; replace across all of them")
+                .clicked()
+            {
+                acts.push(Act::FindReplace);
+                ui.close();
+            }
+
             if let Some(chosen) = docking::layout_menu(ui, &layout_now, &layouts_now) {
                 cmds.layout = Some(chosen);
             }
         });
+        // Project settings and Export live on the bar's Settings and Ship buttons (user, 2026-12-10).
         ui.menu_button("Project", |ui| {
-            if ui
-                .button("Project settings...")
-                .on_hover_text("Name, icon, splash screen, window, physics, rendering, input, autoloads and more")
-                .clicked()
-            {
-                cmds.workspace = Some(docking::WORKSPACE_PROJECT);
-                ui.close();
-            }
-            if theme::menu_item(ui, "Export...").on_hover_text("Build the game for each platform").clicked() {
-                cmds.workspace = Some(docking::WORKSPACE_SHIP);
-                ui.close();
-            }
             self.menu_project_more(ui, acts);
         });
         ui.menu_button("Debug", |ui| {

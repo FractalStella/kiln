@@ -57,6 +57,13 @@ fn main() -> anyhow::Result<()> {
     }
     let (mut open, mut auto, mut tab) = (None, None, None);
     let mut module = None;
+    // Used by tools/build_engine.sh and tools/build_templates.sh: Kiln's logo in place of Godot's default pictures.
+    #[cfg(feature = "m-engine")]
+    if args.len() >= 3 && args[1] == "--brand-godot" {
+        let done = kiln_rs::modules::forge::branding::brand(std::path::Path::new(&args[2]))?;
+        println!("Kiln logo written to {} Godot pictures", done.len());
+        return Ok(());
+    }
     if args.len() >= 2 && args[1] == "--lsp" {
         let stdin = std::io::stdin();
         kiln_rs::lsp::serve(stdin.lock(), std::io::stdout());
@@ -82,12 +89,18 @@ fn main() -> anyhow::Result<()> {
         }
     }
     let test_mode = auto.is_some() || kiln_rs::dev_env("KILN_INPUT").is_ok();
+    if !test_mode {
+        shell::seed_test_build_dir();
+    }
     let data_dir = shell::data_dir(test_mode);
     shell::install_panic_hook(data_dir.clone().or_else(|| shell::data_dir(false)));
     let prefs = data_dir.as_deref().map(shell::Prefs::load).unwrap_or_default();
     let mut options = eframe::NativeOptions::default();
     let (size, pos) = shell::restore_geometry(&prefs);
-    let mut vp = eframe::egui::ViewportBuilder::default().with_inner_size(size).with_title("Kiln").with_maximized(prefs.maximized);
+    let mut vp = eframe::egui::ViewportBuilder::default()
+        .with_inner_size(size)
+        .with_title(kiln_rs::update::app_name())
+        .with_maximized(prefs.maximized);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/icons/kiln-256.png"))) {
         vp = vp.with_icon(std::sync::Arc::new(icon));
     }
@@ -115,7 +128,7 @@ fn main() -> anyhow::Result<()> {
         });
     }
     let r = eframe::run_native(
-        "Kiln",
+        kiln_rs::update::app_name(),
         options,
         Box::new(move |cc| Ok(Box::new(shell::Shell::new(cc, open.clone(), tab.clone(), module.clone(), auto.clone(), data_dir.clone())))),
     )

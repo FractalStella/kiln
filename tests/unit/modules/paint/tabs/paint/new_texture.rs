@@ -1,0 +1,67 @@
+use super::*;
+
+#[test]
+fn print_sizes_turn_into_pixels_at_their_resolution() {
+    let a4 = PRINT.iter().find(|p| p.name == "A4").unwrap().size(300);
+    assert_eq!(a4.px(), (2480, 3508));
+    let in_inches = Size { w: 2.0, h: 1.0, unit: Unit::In, dpi: 150 };
+    assert_eq!(in_inches.px(), (300, 150));
+    let in_cm = Size { w: 2.54, h: 2.54, unit: Unit::Cm, dpi: 300 };
+    assert_eq!(in_cm.px(), (300, 300));
+}
+
+#[test]
+fn a_print_size_at_screen_resolution_moves_to_print_resolution() {
+    let a5 = PRINT.iter().find(|p| p.name == "A5").unwrap();
+    assert_eq!(a5.size(PictureTags::SCREEN_DPI).dpi, 300);
+    assert_eq!(a5.size(600).dpi, 600);
+    assert_eq!(GAME[0].size(PictureTags::SCREEN_DPI).dpi, PictureTags::SCREEN_DPI);
+}
+
+#[test]
+fn changing_unit_keeps_the_pixel_size() {
+    let s = Size { w: 210.0, h: 297.0, unit: Unit::Mm, dpi: 300 };
+    for unit in Unit::ALL {
+        assert_eq!(s.in_unit(unit).px(), s.px(), "{unit:?}");
+    }
+}
+
+#[test]
+fn sizes_past_the_limit_do_not_fit() {
+    assert!(Size { w: 8192.0, h: 8192.0, unit: Unit::Px, dpi: 72 }.fits_within(MAX_SIDE));
+    assert!(!Size { w: 8193.0, h: 64.0, unit: Unit::Px, dpi: 72 }.fits_within(MAX_SIDE));
+    assert!(!Size { w: 4.0, h: 64.0, unit: Unit::Px, dpi: 72 }.fits_within(MAX_SIDE));
+    let a3 = PRINT.iter().find(|p| p.name == "A3").unwrap();
+    assert!(a3.size(300).fits_within(MAX_SIDE));
+    assert!(!a3.size(600).fits_within(MAX_SIDE));
+}
+
+#[test]
+fn the_first_size_is_1024_pixels_and_later_the_last_one_used() {
+    assert_eq!(Form::new("t".into(), Memory::default()).size.px(), (1024, 1024));
+    let last = Size { w: 100.0, h: 148.0, unit: Unit::Mm, dpi: 300 };
+    let remembered = Memory { last: Some(last), ..Default::default() };
+    assert_eq!(Form::new("t".into(), remembered).size, last);
+}
+
+#[test]
+fn memory_reads_back_what_it_wrote() {
+    let m = Memory {
+        saved: vec![SavedSize { name: "card".into(), size: Size { w: 63.0, h: 88.0, unit: Unit::Mm, dpi: 300 } }],
+        last: Some(Size::default()),
+        linear: true,
+        fill: Some(Fill::Colour([1, 2, 3])),
+    };
+    let back: Memory = serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
+    assert_eq!(back.saved, m.saved);
+    assert_eq!(back.last, m.last);
+    assert!(back.linear);
+    assert_eq!(back.fill, m.fill);
+}
+
+#[test]
+fn a_new_canvas_starts_white_until_you_pick_another_fill() {
+    assert_eq!(Form::new("c".into(), Memory::default()).fill, Fill::Colour([255, 255, 255]));
+    let kept = Memory { fill: Some(Fill::Clear), ..Memory::default() };
+    assert_eq!(Form::new("c".into(), kept).fill, Fill::Clear);
+}

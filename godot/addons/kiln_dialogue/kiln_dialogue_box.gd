@@ -127,7 +127,7 @@ func _shown(text: String) -> String:
 	return tr(text)
 
 
-func _on_line(speaker: Dictionary, text: String, _expression: String, portrait: Texture2D, _tags: Dictionary) -> void:
+func _on_line(speaker: Dictionary, text: String, expression: String, portrait: Texture2D, _tags: Dictionary) -> void:
 	var who := str(speaker.get("name", ""))
 	var opts := {"id": str(speaker.get("id", who)) + "|" + text}
 	if portrait != null:
@@ -135,6 +135,21 @@ func _on_line(speaker: Dictionary, text: String, _expression: String, portrait: 
 	var color := str(speaker.get("color", ""))
 	if Color.html_is_valid(color):
 		opts["color"] = Color.html(color)
+	# A game character with the same id (KilnCharacter in res://kiln/cast.tres) wins over the dialogue file's own copy:
+	# one place for names, colours and portraits, with outfits, animated portraits and typing speed.
+	var cast: KilnCast = narration().cast
+	var known: KilnCharacter = cast.character(str(speaker.get("id", ""))) if cast != null else null
+	if known != null:
+		who = known.name if known.name != "" else who
+		opts["color"] = known.color
+		var face: Texture2D = cast.portrait(known.id, expression if expression != "" else "default")
+		if face != null:
+			opts["portrait"] = face
+		if known.text_speed != 1.0:
+			opts["speed"] = known.text_speed
+		if known.blip != "":
+			opts["blip"] = known.blip
+			opts["blip_pitch"] = known.blip_pitch
 	opts["retranslate"] = func() -> Array: return [_shown(who), _shown(text)]
 	await narration().say(_shown(who), _shown(text), opts)
 	dialogue.advance()

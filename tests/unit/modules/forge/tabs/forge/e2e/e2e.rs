@@ -174,7 +174,7 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
     let dir = tmp("p2d");
     let mut h = app();
     click(&mut h, "2D project");
-    assert!(has(&h, "Create and open"), "new-project dialog did not open; visible: {:?}", labels(&h));
+    assert!(has(&h, "Create"), "new-project dialog did not open; visible: {:?}", labels(&h));
     {
         let w = &mut h.state_mut().eng.xf.x.wizard;
         w.name = "E2EGame".into();
@@ -182,7 +182,7 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
         w.git = false;
     }
     h.run_steps(2);
-    click(&mut h, "Create and open");
+    click(&mut h, "Create");
     until(&mut h, 20, "project.godot written", |_| dir.join("E2EGame").join("project.godot").is_file());
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     click(&mut h, "Scene");
@@ -206,7 +206,7 @@ fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
         w.git = false;
     }
     h.run_steps(2);
-    click(h, "Create and open");
+    click(h, "Create");
     until(h, 20, "project.godot written", |_| dir.join(name).join("project.godot").is_file());
     until(h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     dir.join(name)
@@ -450,7 +450,11 @@ fn e2e_dogfood_games_open_play_without_errors() {
     if !need_engine() {
         return;
     }
-    let games = std::env::var("KILN_GAMES").expect("set KILN_GAMES to game folders separated by ':'");
+    // Personal game folders: skipped (with a note) on machines that do not set them, like the engine tests above.
+    let Ok(games) = std::env::var("KILN_GAMES") else {
+        println!("SKIPPED: set KILN_GAMES to game folders separated by ':'");
+        return;
+    };
     for g in games.split(':').map(PathBuf::from).filter(|p| p.join("project.godot").is_file()) {
         let mut h = app();
         h.state_mut().eng.open_game(g.clone());
@@ -760,8 +764,8 @@ fn e2e_content_package_cast_moments_ledger() {
     wait_frames(&mut h, 1);
     click_last(&mut h, "Save changes");
     wait_frames(&mut h, 2);
-    let cast = std::fs::read_to_string(proj.join("kiln/cast.json")).unwrap_or_default();
-    assert!(cast.contains("New character"), "adding a character and pressing Save did not write kiln/cast.json: {cast}");
+    let cast = std::fs::read_to_string(proj.join("kiln/cast.tres")).unwrap_or_default();
+    assert!(cast.contains("New character"), "adding a character and pressing Save did not write kiln/cast.tres: {cast}");
     station(&mut h, MOMENTS);
     wait_frames(&mut h, 2);
     let mb = labels(&h);
@@ -1153,7 +1157,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     let mut h = app();
     new_game(&mut h, "2D project", "Workspaces");
     wait_frames(&mut h, 2);
-    for name in ["Home", "Scene", "Code", "Play", "Ship", "Settings", "Menu"] {
+    for name in ["Forge", "Scene", "Code", "Play", "Ship", "Settings", "Menu"] {
         assert!(has(&h, name) || name == "Menu", "the top bar misses {name:?}; visible: {:?}", labels(&h));
     }
     assert!(
@@ -1199,7 +1203,7 @@ fn e2e_workspace_tabs_set_station_bottom_panel_and_library_filter() {
     assert!(h.state().eng.xf.station != forge::Station::Systems && !has(&h, "Story"), "Story must not exist without the Content package");
     click(&mut h, "Settings");
     assert!(h.state().eng.xf.station == forge::Station::Systems);
-    click(&mut h, "Home");
+    click(&mut h, "Forge"); // the Forge button at the left of the bar opens the game page (no Home tab since 4f707338)
     assert!(h.state().eng.xf.station == forge::Station::Forge);
     click(&mut h, "Scene");
     assert!(h.state().eng.xf.station == forge::Station::Stage);
@@ -1523,7 +1527,7 @@ fn e2e_timings_report_for_open_play_and_stop() {
     }
     h.run_steps(2);
     let t0 = Instant::now();
-    click(&mut h, "Create and open");
+    click(&mut h, "Create");
     until(&mut h, 20, "project.godot written", |_| dir.join("Timed").join("project.godot").is_file());
     let t_files = t0.elapsed();
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
@@ -1573,7 +1577,10 @@ fn e2e_a_real_3d_game_loads_walks_plays_audio_and_reports_problems() {
     if !need_engine() {
         return;
     }
-    let src = PathBuf::from(std::env::var("KILN_REAL_GAME").expect("set KILN_REAL_GAME to a 3D game folder"));
+    let Ok(src) = std::env::var("KILN_REAL_GAME").map(PathBuf::from) else {
+        println!("SKIPPED: set KILN_REAL_GAME to a 3D game folder");
+        return;
+    };
     if !src.join("project.godot").is_file() {
         eprintln!("skipped: no {}", src.display());
         return;
@@ -2364,7 +2371,10 @@ fn e2e_the_scene_view_of_a_real_3d_game_fills_its_panel_and_shows_something() {
     if !need_engine() {
         return;
     }
-    let src = PathBuf::from(std::env::var("KILN_REAL_GAME").expect("set KILN_REAL_GAME to a 3D game folder"));
+    let Ok(src) = std::env::var("KILN_REAL_GAME").map(PathBuf::from) else {
+        println!("SKIPPED: set KILN_REAL_GAME to a 3D game folder");
+        return;
+    };
     if !src.join("project.godot").is_file() {
         eprintln!("skipped: no {}", src.display());
         return;
@@ -2461,7 +2471,9 @@ fn e2e_a_controller_press_reaches_the_running_game() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
+// Ship, Settings and Home are full pages in place of the Stage since cd162838 (docs/design.md: popups are only for
+// settings and tooltips); the Stage stays underneath and Esc goes back to it.
+fn e2e_ship_settings_and_home_are_pages_that_go_back_to_the_stage() {
     if !need_engine() {
         return;
     }
@@ -2470,7 +2482,7 @@ fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     assert!(has(&h, "+ Node"), "the Stage panels are missing before opening anything");
-    for (tip, want) in [("Home", forge::Station::Forge), ("Ship", forge::Station::Fire), ("Settings", forge::Station::Systems)] {
+    for (tip, want) in [("Forge", forge::Station::Forge), ("Ship", forge::Station::Fire), ("Settings", forge::Station::Systems)] {
         if want == forge::Station::Forge {
             station(&mut h, tip);
             wait_frames(&mut h, 1);
@@ -2484,7 +2496,12 @@ fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
         wait_frames(&mut h, 1);
         assert_eq!(h.state().eng.xf.station, want, "{tip} did not open its page");
         assert_eq!(h.state().eng.xf.x.under, forge::Station::Stage, "{tip} should keep the Stage underneath");
-        assert!(has(&h, "+ Node"), "{tip} replaced the Stage instead of floating over it");
+        assert!(!has(&h, "+ Node") && has(&h, "Back to the Stage"), "{tip} should be a full page with a way back");
+        if want == forge::Station::Fire {
+            click(&mut h, "Back to the Stage");
+            assert_eq!(h.state().eng.xf.station, forge::Station::Stage, "Back did not return to the Stage");
+            station(&mut h, tip);
+        }
     }
     h.event(egui::Event::Key {
         key: egui::Key::Escape,
@@ -2494,7 +2511,7 @@ fn e2e_ship_settings_and_home_float_over_the_stage_instead_of_replacing_it() {
         modifiers: egui::Modifiers::NONE,
     });
     h.run_steps(3);
-    assert_eq!(h.state().eng.xf.station, forge::Station::Stage, "Esc did not close the floating page");
+    assert_eq!(h.state().eng.xf.station, forge::Station::Stage, "Esc did not close the page");
 }
 
 #[test]
@@ -3002,7 +3019,7 @@ fn e2e_ui_meets_basic_usability_rules_on_every_screen() {
     new_game(&mut h, "2D project", "Usability");
     wait_frames(&mut h, 2);
     let mut report: Vec<String> = Vec::new();
-    for screen in ["Home", "Scene", "Code", "Play", "Ship", "Settings"] {
+    for screen in ["Forge", "Scene", "Code", "Play", "Ship", "Settings"] {
         click(&mut h, screen);
         wait_frames(&mut h, 1);
         for (w, hh) in [(800.0, 560.0), (1280.0, 720.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
@@ -4251,7 +4268,7 @@ fn e2e_ui_frame_time_with_a_big_scene_open() {
         h.run_steps(4);
     }
     if std::env::var("KILN_ALL_STATIONS").is_ok() {
-        for st in ["Home", "Scene", "Code", "Play", "Ship", "Settings"] {
+        for st in ["Forge", "Scene", "Code", "Play", "Ship", "Settings"] {
             station(&mut h, st);
             wait_frames(&mut h, 2);
             let t = Instant::now();
@@ -4579,23 +4596,24 @@ fn e2e_code_shows_problems_and_scene_shows_the_library_automatically() {
 
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
-fn e2e_ship_window_is_centred_and_not_full_width() {
+fn e2e_ship_page_fills_the_window_with_its_header() {
     if !need_engine() {
         return;
     }
     let mut h = app();
-    new_game(&mut h, "2D project", "ShipCentre");
+    new_game(&mut h, "2D project", "ShipPage");
     h.set_size(egui::vec2(2560.0, 1440.0));
     station(&mut h, STAGE);
     wait_frames(&mut h, 2);
     station(&mut h, "Ship");
     wait_frames(&mut h, 2);
     h.run_steps(4);
-    let close = h.get_by_label("Close window").rect();
-    let right = close.center().x + 18.0;
-    let width = 2.0 * (right - 1280.0);
-    assert!(width <= 1320.0 && width >= 400.0, "the Ship window is {width:.0} px wide (close button at {close:?})");
-    assert!((right - 1280.0).abs() < 700.0 && right < 2400.0, "the Ship window is not centred: right edge {right}");
+    // A full page since cd162838: its Back button sits at the top left, not on a centred window.
+    // "Back to ..." names the page it returns to (the Stage, or the project overview).
+    let back =
+        h.query_all_by_label_contains("Back to").next().unwrap_or_else(|| panic!("no Back button; visible: {:?}", labels(&h))).rect();
+    assert!(back.left() < 400.0 && back.top() < 300.0, "the Ship page header is not at the top left: {back:?}");
+    assert!(!has(&h, "+ Node"), "the Ship page should replace the Stage panels");
 }
 
 #[test]
@@ -4635,7 +4653,7 @@ fn e2e_home_lists_script_problems_and_opens_them() {
     let mut h = app();
     let proj = new_game(&mut h, "2D project", "HomeProblems");
     std::fs::write(proj.join("broken.gd"), "extends Node\nfunc _ready():\n\tvar x = (1 + \n").unwrap();
-    station(&mut h, "Home");
+    station(&mut h, "Forge");
     wait_frames(&mut h, 2);
     h.run_steps(4);
     let shown = wait_for(&mut h, 10, |h| h.query_all_by_label_contains("broken.gd:").next().is_some());
@@ -4677,7 +4695,8 @@ fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
     h.set_size(egui::vec2(1280.0, 720.0));
     h.run_steps(4);
     assert!(has(&h, "Node2D") && has(&h, "Control"), "the class tree is missing: {:?}", labels(&h));
-    h.get_by_label("Node2D").click();
+    // The dialog is drawn over the Stage, so its own row is the last "Node2D" on screen.
+    h.query_all_by_label("Node2D").last().unwrap().click();
     h.run_steps(2);
     for _ in 0..3 {
         if h.query_all_by_label("Sprite2D").count() > 0 {
@@ -4686,7 +4705,7 @@ fn e2e_create_node_dialog_searches_the_class_tree_and_creates_the_node() {
         h.run_steps(2);
     }
     let before = h.state().eng.scene.as_ref().map(|s| s.tree.to_string().matches("\"c\"").count()).unwrap_or(0);
-    h.get_by_label("Sprite2D").click();
+    h.query_all_by_label("Sprite2D").last().unwrap().click();
     h.run_steps(2);
     click(&mut h, "Create");
     wait_frames(&mut h, 2);
@@ -5015,9 +5034,9 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
         assert!(!has(&h, gone), "Forge still lists projects: {gone}");
     }
     click(&mut h, "2D project");
-    assert!(has(&h, "Create and open"), "{:?}", labels(&h));
+    assert!(has(&h, "Create"), "{:?}", labels(&h));
     h.run_steps(2);
-    click(&mut h, "Create and open");
+    click(&mut h, "Create");
     until(&mut h, 20, "the game is made inside the project", |h| {
         h.state().eng.proj.as_ref().is_some_and(|p| p.starts_with(&folder) && p.join("project.godot").is_file())
     });
@@ -5027,11 +5046,7 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     crate::workspace::announce(&Default::default());
     h.run_steps(5);
     assert!(h.state().eng.proj.is_none() && h.state().eng.host.is_none());
-    assert!(
-        h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Import a Godot project…"),
-        "{:?}",
-        labels(&h)
-    );
+    assert!(h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Open Godot game"), "{:?}", labels(&h));
     crate::workspace::announce(&inside);
     h.run_steps(5);
     assert_eq!(h.state().eng.proj.as_ref(), Some(&game), "coming back opens the project's game by itself");

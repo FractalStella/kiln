@@ -12,7 +12,7 @@ fn table_is_consistent() {
     exts.dedup();
     assert_eq!(exts.len(), en, "two modules share a file extension");
     for m in MODULES {
-        assert!(GROUPS.iter().any(|g| g.0 == m.group), "{} has no shelf", m.id);
+        assert!(group(m.group).is_some(), "{} has no group", m.id);
         assert!(m.tagline.len() <= 21, "{} tagline too long for its brick", m.id);
         assert!(!m.tabs.is_empty());
         for t in m.tabs {
@@ -58,4 +58,16 @@ fn opens_covers_the_old_tables() {
         }
     }
     assert_eq!(opening("PNG").len(), opening("png").len(), "case does not matter");
+}
+
+#[test]
+fn every_group_has_its_own_colour_and_modules_take_it() {
+    for (i, a) in GROUPS.iter().enumerate() {
+        assert!(GROUPS[i + 1..].iter().all(|b| b.colour != a.colour && b.id != a.id), "{} shares a colour or id", a.id);
+    }
+    let paint = module("paint").unwrap();
+    assert_eq!(colour_of("paint"), group(paint.group).map(|g| g.colour));
+    assert_eq!(colour_of("paint"), colour_of("pixel"), "two art modules, one colour");
+    assert_ne!(colour_of("paint"), colour_of("audio"));
+    assert_eq!(colour_of("no-such-module"), None);
 }

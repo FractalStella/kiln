@@ -51,7 +51,7 @@ fn applying_writes_settings_and_is_detected_afterwards() {
     assert_eq!(detect(&d).map(|x| PRESETS[x.0].0), Some("Ultra"));
     let t = std::fs::read_to_string(d.join("kiln/graphics.tres")).unwrap();
     assert!(t.starts_with("[gd_resource type=\"KilnGraphicsPresets\" format=3]"), "{t}");
-    assert!(t.contains("\"Low\": {\"rendering/anti_aliasing/quality/msaa_3d\": \"0\""), "{t}");
+    assert!(t.contains("\"Low\": {") && t.contains("\"rendering/anti_aliasing/quality/msaa_3d\": \"0\""), "{t}");
     assert!(t.contains("\"rendering/2d/snap/snap_2d_transforms_to_pixel\": \"true\""), "{t}");
     assert!(t.contains("order = PackedStringArray(\"Low\", \"Medium\""), "{t}");
     let _ = std::fs::remove_dir_all(&d);

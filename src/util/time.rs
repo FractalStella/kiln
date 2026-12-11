@@ -1,3 +1,25 @@
+// How long ago `when` was, in the one wording all of Kiln uses ("3 h ago", "yesterday"); both in Unix seconds.
+pub fn ago(when: i64, now: i64) -> String {
+    let s = (now - when).max(0);
+    match s {
+        0..=59 => "just now".into(),
+        60..=3599 => format!("{} min ago", s / 60),
+        3600..=86_399 => format!("{} h ago", s / 3600),
+        86_400..=172_799 => "yesterday".into(),
+        172_800..=1_209_599 => format!("{} days ago", s / 86_400),
+        1_209_600..=5_183_999 => format!("{} weeks ago", s / 604_800),
+        5_184_000..=31_535_999 => format!("{} months ago", s / 2_592_000),
+        _ if s < 63_072_000 => "a year ago".into(),
+        _ => format!("{} years ago", s / 31_536_000),
+    }
+}
+
+// `ago` for a file time (modified, saved).
+pub fn ago_since(t: std::time::SystemTime) -> String {
+    let when = t.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+    ago(when, unix_now())
+}
+
 pub fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }

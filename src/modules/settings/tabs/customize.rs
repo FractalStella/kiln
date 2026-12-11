@@ -251,6 +251,25 @@ impl Tab for Customize {
                         ],
                     );
                 });
+                f::slab(ui, "Updates", "", "import", |ui| {
+                    use crate::update::{self, Channel};
+                    let now = update::channel();
+                    ui.horizontal_wrapped(|ui| {
+                        for c in Channel::ALL {
+                            if theme::icon_text_button(ui, c.glyph(), c.label(), now == c, c.about()).clicked() && now != c {
+                                update::set_channel(if c == update::build_channel() { None } else { Some(c) });
+                                update::check(ui.ctx());
+                            }
+                        }
+                    });
+                    ui.label(RichText::new(now.about()).color(now.colour()));
+                    if update::chosen().is_some() {
+                        ui.label(
+                            RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION))
+                                .color(theme::TEXT_MUTED),
+                        );
+                    }
+                });
                 f::slab(ui, "Kiln look", "", "flame", |ui| {
                     if theme::quiet_button(ui, "Reset the look", "Back to the default effects and backgrounds").clicked() {
                         let keep = cfg.hidden.clone();
@@ -268,8 +287,9 @@ impl Tab for Customize {
                 pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
+                    f::toggle(ui, &mut cfg.show_adult, "Show adult backgrounds", "Shows adult backgrounds in the list. Off resets a picked one to the default.");
                     if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Each module gets one of your chosen pictures when you open it, and keeps it until you close it.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
-                        cfg.builtin_pool = wallpaper::choices().into_iter().map(|c| c.0).collect();
+                        cfg.builtin_pool = wallpaper::choices_for(cfg.show_adult).into_iter().map(|c| c.0).collect();
                     }
                     if cfg.builtin_random {
                         ui.horizontal_wrapped(|ui| {
@@ -283,7 +303,7 @@ impl Tab for Customize {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
                         let mut choices: Vec<(String, String)> = vec![(String::new(), "None".to_string())];
-                        choices.extend(wallpaper::choices());
+                        choices.extend(wallpaper::choices_for(cfg.show_adult));
                         if cfg.builtin_random { choices.retain(|c| !c.0.is_empty()); }
                         let mut remove_own: Option<String> = None;
                         for (id, name) in choices {
@@ -303,7 +323,7 @@ impl Tab for Customize {
                         if let Some(id) = remove_own { wallpaper::remove_own(&id); let fresh = wallpaper::config(); cfg.builtin_pool = fresh.builtin_pool; cfg.builtin = fresh.builtin; cfg.builtin_by = fresh.builtin_by; self.msg = "Picture removed".to_string(); }
                     });
                     if theme::quiet_button(ui, "Add your own pictures…", "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it").clicked() { crate::ui::files::pick_many("customize_own", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()); }
-                    f::field(ui, "Strength", "How strongly the built-in picture shows. Low keeps text easy to read.", |ui| { ui.add(theme::slider(&mut cfg.builtin_opacity, 0.02..=0.6).show_value(false)); });
+                    f::field(ui, "Strength", "How strongly the built-in picture shows. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false)); });
                 });
                 f::slab(ui, "Where to show it", "", "fit", |ui| {
                     for (key, label, tip) in WHERE {
@@ -331,7 +351,7 @@ impl Tab for Customize {
                 let fold_id: egui::Id = ui.scope_id().with("own_pictures_open");
                 let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold_id)).unwrap_or(false);
                 f::slab_fold(ui, &mut open, "Your own pictures", "A picture of your own for one screen; it shows as well as the background", "layers", |ui| {
-                    f::field(ui, "Strength", "How strongly your own pictures show.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); });
+                    f::field(ui, "Strength", "How strongly your own pictures show. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false)); });
                     for (key, note) in wallpaper::SLOTS {
                         ui.add_space(6.0);
                         ui.label(RichText::new(note).font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::TEXT_SECONDARY));
@@ -393,7 +413,7 @@ fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabl
             if ui.selectable_label(current == "none", "None").clicked() {
                 cfg.builtin_by.insert(key.to_string(), "none".to_string());
             }
-            for (id, name) in wallpaper::choices() {
+            for (id, name) in wallpaper::choices_for(cfg.show_adult) {
                 if ui.selectable_label(current == id, name).clicked() {
                     cfg.builtin_by.insert(key.to_string(), id.clone());
                 }

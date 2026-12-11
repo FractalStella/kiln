@@ -44,8 +44,13 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
 }
 
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
+    icon_text_button_min(ui, id, text, selected, tip, 0.0)
+}
+
+/// `icon_text_button` at least `min_width` wide: a menu of them stacks as equal rows, easy to hit.
+pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str, min_width: f32) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
-    let w = 35.0 + gal.size().x;
+    let w = (35.0 + gal.size().x).max(min_width);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
@@ -78,6 +83,35 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
         if selected { TEXT } else { col },
     );
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
+}
+
+/// Padding at the chip's ends and the width of its icon cell.
+const CHIP_PAD: f32 = 12.0;
+const CHIP_ICON: f32 = 14.0;
+
+/// A bordered button with a label, a state icon in the state's colour and, when `count` is above 0, that number
+/// (the top bar's Git chip: the state is told by icon and colour, the tip says it in words).
+pub fn icon_count_button(ui: &mut egui::Ui, label: &str, icon: &str, colour: Color32, count: usize, tip: &str) -> egui::Response {
+    let font = FontId::new(crate::theme::text::BODY, semibold());
+    let name = ui.painter().layout_no_wrap(label.to_string(), font.clone(), TEXT_SECONDARY);
+    let number = (count > 0).then(|| ui.painter().layout_no_wrap(count.to_string(), font, colour));
+    let w = CHIP_PAD + name.size().x + GAP + CHIP_ICON + number.as_ref().map_or(0.0, |n| GAP / 2.0 + n.size().x) + CHIP_PAD;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, ROW_H), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label}: {tip}")));
+    let p = ui.painter();
+    // Same fill as every other button in the bar (SURFACE_RAISED); hover and press go lighter.
+    let fill = if resp.is_pointer_button_down_on() || resp.hovered() { SURFACE_SELECTED } else { SURFACE_RAISED };
+    p.rect_filled(rect, 6.0, fill);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if resp.has_focus() { TEXT } else { BORDER }), StrokeKind::Inside);
+    let mut x = rect.min.x + CHIP_PAD;
+    let y = rect.center().y;
+    p.galley(pos2(x, y - name.size().y / 2.0), name.clone(), TEXT_SECONDARY);
+    x += name.size().x + GAP + CHIP_ICON / 2.0;
+    glyph(p, icon, pos2(x, y - 0.5), colour);
+    if let Some(n) = number {
+        p.galley(pos2(x + CHIP_ICON / 2.0 + GAP / 2.0, y - n.size().y / 2.0), n, colour);
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip)
 }
 
 pub fn parse_number(text: &str) -> Option<f64> {
@@ -526,6 +560,12 @@ pub fn chip_toggle(ui: &mut egui::Ui, on: &mut bool, text: &str) -> egui::Respon
     resp
 }
 
+// A kit button that can be off: greyed out, and its disabled tooltip still shows.
+// sbtn_on (spacing.rs) is the plain small egui button for dense rows; this one has the kit look.
+pub fn btn_if(ui: &mut egui::Ui, enabled: bool, text: impl Into<egui::WidgetText>) -> egui::Response {
+    ui.add_enabled_ui(enabled, |ui| btn_any(ui, text)).inner
+}
+
 /// `btn` for anything that can become button text: plain text gets its icon, styled text stays as styled.
 pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     match text.into() {
@@ -810,6 +850,26 @@ pub fn icon_btn(ui: &mut egui::Ui, id: &str, tip: &str) -> egui::Response {
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
+/// An icon that switches a setting on or off: lit in the accent colour while on. Flips `on` when clicked.
+pub fn icon_toggle(ui: &mut egui::Ui, on: &mut bool, id: &str, tip: &str) -> egui::Response {
+    let (rect, mut resp) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, tip));
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    if ui.is_rect_visible(rect) {
+        let p = ui.painter();
+        if *on {
+            p.rect_filled(rect, 5.0, a(ACCENT, 40));
+        } else if resp.hovered() {
+            p.rect_filled(rect, 5.0, SURFACE_RAISED);
+        }
+        glyph(p, id, rect.center(), if *on { ACCENT } else { TEXT_MUTED });
+    }
+    resp.on_hover_text(tip)
+}
+
 pub fn icon_btn_if(ui: &mut egui::Ui, enabled: bool, id: &str, tip: &str) -> egui::Response {
     ui.add_enabled_ui(enabled, |ui| icon_btn(ui, id, tip)).inner
 }
@@ -855,17 +915,12 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
         ui.painter().rect_filled(notch, 1.5, accent());
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(title.to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(TEXT_SECONDARY),
-            )
-            .truncate(),
-        );
+        ui.add(egui::Label::new(egui::RichText::new(title).size(crate::theme::text::BODY).strong().color(TEXT_SECONDARY)).truncate());
         return;
     }
     ui.add_space(10.0);
     let w = ui.available_width();
-    let galley = ui.painter().layout_no_wrap(title.to_uppercase(), FontId::new(crate::theme::text::SMALL, semibold()), TEXT_SECONDARY);
+    let galley = ui.painter().layout_no_wrap(title.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT_SECONDARY);
     let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), egui::Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, 7.0, SURFACE);
@@ -874,15 +929,15 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
     p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(8.0, 6.0), vec2(3.0, 12.0)), 1.5, accent());
     let max_w = (w - 28.0).max(20.0);
     let shown = if galley.size().x > max_w {
-        elide(p, &title.to_uppercase(), &FontId::new(crate::theme::text::SMALL, semibold()), max_w, false)
+        elide(p, title, &FontId::new(crate::theme::text::BODY, semibold()), max_w, false)
     } else {
-        title.to_uppercase()
+        title.to_string()
     };
     p.text(
         rect.left_center() + vec2(18.0, 0.0),
         egui::Align2::LEFT_CENTER,
         shown,
-        FontId::new(crate::theme::text::SMALL, semibold()),
+        FontId::new(crate::theme::text::BODY, semibold()),
         TEXT_SECONDARY,
     );
     ui.add_space(4.0);
@@ -945,4 +1000,12 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
             accent().gamma_multiply(0.75),
         );
     });
+}
+
+/// The red corner of a module or game package that is not reworked yet (`Module::reworked`, a package's
+/// `"reworked"` in kiln_plugin.json), in the top-right corner of [param r].
+pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
+    let size = 11.0;
+    let tip = egui::pos2(r.right() - 3.0, r.top() + 3.0);
+    p.add(egui::Shape::convex_polygon(vec![tip + egui::vec2(-size, 0.0), tip, tip + egui::vec2(0.0, size)], DANGER, egui::Stroke::NONE));
 }

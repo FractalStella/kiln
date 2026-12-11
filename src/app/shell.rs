@@ -28,7 +28,7 @@ mod prefs;
 mod tab_table;
 #[allow(unused_imports)]
 use prefs::*;
-pub use prefs::{Prefs, data_dir, restore_geometry};
+pub use prefs::{Prefs, data_dir, restore_geometry, seed_test_build_dir};
 use tab_table::tab_blurb;
 pub(crate) use tab_table::tab_title;
 mod modules;
@@ -49,6 +49,7 @@ use tab_strip::*;
 mod menus;
 #[allow(unused_imports)]
 use menus::*;
+mod home_screen;
 mod undo;
 #[allow(unused_imports)]
 use undo::*;
@@ -251,10 +252,13 @@ struct ModDoc {
 
 #[path = "shell/linked.rs"]
 mod linked;
+#[path = "shell/messages.rs"]
+mod messages;
 #[path = "shell/pinned_version.rs"]
 mod pinned_version;
 #[path = "shell/projects_ui.rs"]
 mod projects_ui;
+use projects_ui::FileScan;
 #[path = "shell/renumber.rs"]
 mod renumber;
 pub mod tab_groups;
@@ -312,11 +316,12 @@ pub struct Shell {
     inst_tabs: HashMap<&'static str, Vec<usize>>,
     inst_free: Vec<&'static Module>,
     sundo: HashMap<usize, ShellUndo>,
+    home_undo: home::History<home::WallState>,
     saving_work: Option<(Act, Instant)>,
     unsavable: Vec<String>,
     dlg: Option<(Dlg, std::sync::mpsc::Receiver<Option<PathBuf>>)>,
     ws: crate::workspace::Workspace,
-    ws_files: Option<(Instant, PathBuf, Vec<(std::time::SystemTime, PathBuf, &'static Module)>)>,
+    ws_files: FileScan,
     projects_ui: projects_ui::ProjectUi,
     drop_choice: Option<PathBuf>,
     links: std::collections::HashMap<&'static str, PathBuf>,
@@ -324,6 +329,9 @@ pub struct Shell {
     unsaved: Option<Act>,
     allow_close: bool,
     toasts: Vec<Toast>,
+    // Every toast of this session with its full text, and whether the Messages page is open.
+    messages: Vec<messages::Message>,
+    messages_open: bool,
     last_focus: Option<egui::Id>,
     focus_by_key: bool,
     last_shown: Option<usize>,
@@ -356,6 +364,7 @@ enum Cmd {
     Help,
     Prefs,
     About,
+    Messages,
     Here(usize),
     // Index into the current tab's `actions()`.
     Action(usize),
@@ -462,6 +471,8 @@ impl Shell {
             unsaved: None,
             allow_close: false,
             toasts: vec![],
+            messages: vec![],
+            messages_open: false,
             last_focus: None,
             focus_by_key: false,
             last_shown: None,
@@ -484,7 +495,7 @@ impl Shell {
             session,
             dlg: None,
             projects_ui: Default::default(),
-            ws_files: None,
+            ws_files: FileScan::default(),
             drop_choice: None,
             links: Default::default(),
             crashed: None,
@@ -497,9 +508,11 @@ impl Shell {
             inst_tabs: HashMap::new(),
             inst_free: vec![],
             sundo: HashMap::new(),
+            home_undo: Default::default(),
         };
         crate::ui::files::init(&cc.egui_ctx);
         crate::update::cleanup();
+        crate::update::set_channel(s.prefs.update_channel);
         if s.data_dir.is_some() && !crate::update::is_dev_build() {
             crate::update::check(&cc.egui_ctx);
         }
@@ -528,7 +541,7 @@ impl Shell {
 }
 
 fn has_undo_buttons(module: &str) -> bool {
-    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets")
+    !matches!(suite::base_id(module), "customize" | "projects" | "engine" | "assets" | "translate")
 }
 
 fn press(raw: &mut egui::RawInput, key: egui::Key, mut modifiers: egui::Modifiers) {
@@ -661,6 +674,10 @@ impl eframe::App for Shell {
             if !modal && take_key(ctx, m, egui::Key::Comma) {
                 self.show_prefs = true;
             }
+            // The Messages page is also reachable after its toast has gone (QA review F11).
+            if !modal && take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::M) {
+                self.messages_open = !self.messages_open;
+            }
             if !modal
                 && (take_key(ctx, m, egui::Key::K) || take_key(ctx, m, egui::Key::P) || take_key(ctx, egui::Modifiers::NONE, egui::Key::F3))
             {
@@ -758,176 +775,9 @@ impl eframe::App for Shell {
         self.link_bar(ui);
         self.rebuild_tick(ctx);
         let Some(_module) = self.module else {
-            let wall: Vec<&'static Module> =
-                self.prefs.wall.iter().filter_map(|w| suite::module(w)).filter(|m| suite::built(m.id) && !suite::is_panel(m.id)).collect();
-            let mut recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> =
-                wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
-            recent.sort_by(|a, b| b.0.cmp(&a.0));
-            recent.truncate(12);
-            if let Some(folder) = self.ws.current.clone() {
-                recent = self.project_files(&folder);
-            }
-            self.home.workspace = self.ws.clone();
-            self.home.hidden_widgets = self.prefs.hidden_widgets.clone();
-            self.home.group_order = self.prefs.group_order.clone();
-            self.home.shelf_of = self.prefs.shelf_of.clone();
-            {
-                let jam = self.ws.active().map_or_else(String::new, |p| p.about.jam.clone());
-                let folder = self.ws.current.clone();
-                self.home.overview.tick(folder.as_deref(), &jam, ctx);
-            }
-            self.home.used.clear();
-            if let Some(folder) = self.ws.current.clone() {
-                for (_, _, m) in self.project_files(&folder) {
-                    *self.home.used.entry(m.id).or_default() += 1;
-                }
-                if !self.games_here(&folder).is_empty() {
-                    *self.home.used.entry("engine").or_default() += 1;
-                }
-            }
-            let mut names: Vec<String> = self.prefs.collections.clone();
-            if let Some(g) = crate::ui::files::game_project().map(|g| g.display().to_string()) {
-                if !names.contains(&g) {
-                    names.insert(0, g);
-                }
-            }
-            self.home.collections = names.clone();
-            self.home.collection = self.prefs.collection;
-            if self.home.shelf_mode {
-                if let Some(folder) = names.get(self.prefs.collection.min(names.len().saturating_sub(1))) {
-                    recent = self.shelf_docs(std::path::Path::new(folder));
-                } else {
-                    recent.clear();
-                }
-            }
-            if let Some(mut v) = crate::ui::files::take_many("collection_add") {
-                if let Some(p) = v.pop() {
-                    let s = p.display().to_string();
-                    if !self.prefs.collections.contains(&s) {
-                        self.prefs.collections.push(s);
-                    }
-                    self.prefs.collection =
-                        self.prefs.collections.len().saturating_sub(1) + usize::from(crate::ui::files::game_project().is_some());
-                    self.home.shelf_mode = true;
-                }
-            }
-            self.home.embers = !self.prefs.still;
-            self.home.pins = self.prefs.pins.clone();
-            self.home.thumbs =
-                self.data_dir.as_ref().map(|d| d.join("thumbs")).or_else(|| crate::dev_env("KILN_SHOT_THUMBS").ok().map(PathBuf::from));
-            let mut acts = vec![];
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(theme::BACKGROUND)).show(ui, |ui| {
-                self.home.examples = self.example_ids();
-                acts = self.home.ui(ui, &wall, &recent);
-            });
-            for a in acts {
-                match a {
-                    home::Act::Open(m) => self.switch_to(Some(m)),
-                    home::Act::Example(m) => {
-                        self.switch_to(Some(m));
-                        self.request(Act::Example, ctx);
-                    }
-                    home::Act::SetPins(v) => self.prefs.pins = Some(v),
-                    home::Act::SignIn => crate::github_login::ask(self.home.overview.needs_sign_in.as_deref().unwrap_or("")),
-                    home::Act::Pull => self.home.overview.pull(ctx),
-                    home::Act::Fetch => self.home.overview.fetch(ctx),
-                    home::Act::Widgets(hidden) => self.prefs.hidden_widgets = hidden,
-                    home::Act::WelcomeSeen => self.home.overview.welcome = None,
-                    home::Act::Reshelve(id, group) => {
-                        if suite::module(id).is_some_and(|m| m.group == group) {
-                            self.prefs.shelf_of.remove(id);
-                        } else {
-                            self.prefs.shelf_of.insert(id.to_string(), group.to_string());
-                        }
-                    }
-                    home::Act::MoveGroup(group, step) => {
-                        let mut order: Vec<String> = home::ordered_groups(&self.prefs.group_order).into_iter().map(String::from).collect();
-                        if let Some(at) = order.iter().position(|g| g == group) {
-                            let used: Vec<usize> = (0..order.len())
-                                .filter(|k| *k == at || wall.iter().any(|m| home::shelf_for(m, &self.prefs.shelf_of) == order[*k]))
-                                .collect();
-                            let here = used.iter().position(|k| *k == at).unwrap_or(0) as i32;
-                            if let Some(other) = used.get((here + step).max(0) as usize) {
-                                order.swap(at, *other);
-                                self.prefs.group_order = order;
-                            }
-                        }
-                    }
-                    home::Act::Move(from, to) => {
-                        move_on_wall(&mut self.prefs.wall, from.id, to.id);
-                    }
-                    home::Act::RemoveMany(ids) => {
-                        self.prefs.wall.retain(|w| !ids.iter().any(|i| i == w));
-                        self.prefs.off_wall.extend(ids.iter().map(|i| i.to_string()));
-                    }
-                    home::Act::AddCollection => crate::ui::files::pick_folder("collection_add", || {
-                        crate::ui::files::Dialog::new().outside_projects().set_title("Folder to gather Kiln documents from")
-                    }),
-                    home::Act::PickCollection(i) => self.prefs.collection = i,
-                    home::Act::RemoveCollection(i) => {
-                        let g = crate::ui::files::game_project().map(|g| g.display().to_string());
-                        let offset = usize::from(g.as_ref().is_some_and(|g| !self.prefs.collections.contains(g)));
-                        if i >= offset {
-                            let k = i - offset;
-                            if k < self.prefs.collections.len() {
-                                self.prefs.collections.remove(k);
-                            }
-                        }
-                        self.prefs.collection = 0;
-                    }
-                    home::Act::OpenCode(p, line) => {
-                        if let Some(m) = suite::module("engine") {
-                            self.switch_to(Some(m));
-                            tabs::mailbox::post("engine_code", "open", format!("{line}\n{}", p.display()));
-                        }
-                    }
-                    home::Act::OpenFile(m, p) => {
-                        self.switch_to(Some(m));
-                        if self.project_path.as_deref() != Some(p.as_path()) {
-                            self.request(Act::Open(p), ctx);
-                        }
-                    }
-                    home::Act::Add(m) => {
-                        self.prefs.off_wall.retain(|w| w != m.id);
-                        if !self.prefs.wall.iter().any(|w| w == m.id) {
-                            self.prefs.wall.push(m.id.to_string());
-                        }
-                    }
-                    home::Act::Remove(m) => {
-                        self.prefs.off_wall.push(m.id.to_string());
-                        self.prefs.wall.retain(|w| w != m.id);
-                    }
-                    home::Act::OpenDialog => self.open_dialog(ctx),
-                    home::Act::Project(ask) => self.project_ask(ask, ctx),
-                }
-            }
-            self.popped_windows(ctx, dt);
-            self.palette_window(ctx);
-            self.prefs_window(ctx);
-            self.sheet_window(ctx);
-            self.about_window(ctx);
-            self.help_window(ctx);
-            self.session_windows(ctx);
-            crate::ui::files::place::window_for(ctx, |asked| !self.popped.iter().any(|p| suite::base_id(p.m.id) == asked));
-            self.library_inbox(ctx);
-            crate::platform::blender::ui::window(ctx);
-            self.project_windows(ctx);
-            self.switching_screen(ctx);
-            self.toasts(ctx);
-            self.remember_window(ctx);
-            self.autosave_tick();
-            self.poll_dialog(ctx);
-            if self.data_dir.is_some() {
-                self.update_title(ctx);
-            }
-            if self.auto_shot.is_some() {
-                ctx.request_repaint();
-            }
+            self.home_screen(ui, ctx, dt);
             return;
         };
-        if self.module.is_none() {
-            return;
-        }
         if self.frame % 60 == 0 {
             self.publish_assets();
         }
@@ -1175,7 +1025,13 @@ fn update_ui(ui: &mut egui::Ui) {
             if ctx.data(|d| d.get_temp::<bool>(flag)).unwrap_or(false) {
                 let mut open = true;
                 let mut install = false;
-                egui::Window::new(format!("Kiln {ver} is ready"))
+                let kind = update::Channel::of(&ver);
+                let title = if kind == update::Channel::Stable {
+                    format!("Kiln {ver} is ready")
+                } else {
+                    format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase())
+                };
+                egui::Window::new(title)
                     .open(&mut open)
                     .collapsible(false)
                     .resizable(true)
@@ -1255,8 +1111,10 @@ fn update_ui(ui: &mut egui::Ui) {
                 State::Failed(e) => (format!("v{}", update::VERSION), format!("Update check failed: {e}\nClick to retry")),
                 _ => (format!("v{}", update::VERSION), "Click to check for updates".into()),
             };
+            let build = update::build_channel();
+            let col = if build == update::Channel::Stable { theme::TEXT_MUTED } else { build.colour() };
             if ui
-                .add(egui::Label::new(egui::RichText::new(txt).small().color(theme::TEXT_MUTED)).sense(egui::Sense::click()))
+                .add(egui::Label::new(egui::RichText::new(txt).small().color(col)).sense(egui::Sense::click()))
                 .on_hover_text(tip)
                 .clicked()
             {

@@ -242,7 +242,7 @@ impl Engine {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(&task.name).strong());
                 ui.label(RichText::new(&task.command).monospace().size(crate::theme::text::BODY).color(theme::TEXT_MUTED));
-                if theme::sbtn(ui, "Run").clicked() {
+                if theme::sbtn(ui, "Run task").on_hover_text("Run this task's command in the project folder").clicked() {
                     run = Some(task.clone());
                 }
                 if theme::sbtn(ui, "×").on_hover_text("Remove this task").clicked() {
@@ -258,8 +258,7 @@ impl Engine {
             ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_task.0).hint_text("name").desired_width(120.0));
             ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_task.1).hint_text("command, e.g. git status").desired_width(260.0));
             let (name, command) = self.xf.x.tools.new_task.clone();
-            if ui
-                .add_enabled(!name.trim().is_empty() && !command.trim().is_empty(), egui::Button::new("Add"))
+            if crate::theme::btn_if(ui, !name.trim().is_empty() && !command.trim().is_empty(), "Add")
                 .on_disabled_hover_text("Fill in both")
                 .clicked()
             {
@@ -296,11 +295,7 @@ impl Engine {
             .color(theme::TEXT_MUTED),
         );
         let ready = self.host.as_ref().is_some_and(|h| h.is_ready()) && !scripts.is_empty() && self.xf.x.tools.waiting_tests.is_none();
-        if ui
-            .add_enabled(ready, egui::Button::new("Run the tests"))
-            .on_disabled_hover_text("Needs test scripts and a started engine")
-            .clicked()
-        {
+        if crate::theme::btn_if(ui, ready, "Run the tests").on_disabled_hover_text("Needs test scripts and a started engine").clicked() {
             if let Some(host) = &mut self.host {
                 self.xf.x.tools.waiting_tests = Some(host.eval(&test_runner(&scripts)));
             }
@@ -364,7 +359,7 @@ impl Engine {
         ui.add(egui::TextEdit::singleline(&mut self.xf.x.tools.new_snippet.2).hint_text("what it is (optional)").desired_width(380.0));
         let (word, body, about) = self.xf.x.tools.new_snippet.clone();
         let ok = word.trim().chars().all(|c| c.is_alphanumeric() || c == '_') && !word.trim().is_empty() && !body.trim().is_empty();
-        if ui.add_enabled(ok, egui::Button::new("Add snippet")).on_disabled_hover_text("A one-word name and some code").clicked() {
+        if crate::theme::btn_if(ui, ok, "Add snippet").on_disabled_hover_text("A one-word name and some code").clicked() {
             snippets.push(Snippet { word: word.trim().into(), body, about: about.trim().into() });
             self.xf.x.tools.new_snippet = Default::default();
             changed = true;

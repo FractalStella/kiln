@@ -135,8 +135,8 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
         super::kit_samples::write(project, k.0, k.1, k.2, k.4, KIT_README)?;
     }
     let kd = project.join("kiln");
-    for (n, t) in [("cast.json", "[]\n"), ("moments.json", "[]\n"), ("fire.json", "[]\n")] {
-        if sel.contains("hub") && !kd.join(n).exists() {
+    for (kit, n, t) in [("gallery", "moments.json", "[]\n"), ("gallery", "fire.json", "[]\n")] {
+        if sel.contains(kit) && !kd.join(n).exists() {
             let _ = std::fs::write(kd.join(n), t);
         }
     }
@@ -587,7 +587,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 ];
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
-    use crate::forge_ui::{Tone, card, chip, tip};
+    use crate::forge_ui::{Tone, card_marked, chip, tip};
     let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
     let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
@@ -618,7 +618,8 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
             "Update available" | "Incomplete" => Tone::Gold,
             _ => Tone::Plain,
         };
-        card(ui, "plug", if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED }, sel.contains(id), |ui| {
+        let not_reworked = crate::project::packages::package(id).is_some_and(|p| !p.reworked);
+        card_marked(ui, "plug", if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED }, sel.contains(id), not_reworked, |ui| {
             theme::row(ui, |ui| {
                 let mut on = sel.contains(id);
                 if tip(ui.checkbox(&mut on, ""), "Select", "Tick it, then press Install / update selected.").changed() {
@@ -633,9 +634,9 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     chip(ui, st, tone),
                     st,
                     match st {
-                        "Installed" => "The plugin is in this project and registered.",
+                        "Installed" => "The package is in this project and registered.",
                         "Update available" => "This project has an older copy. Install / update selected brings it up to date.",
-                        "Incomplete" => "Some of the plugin's files are missing. Install / update selected repairs it.",
+                        "Incomplete" => "Some of the package's files are missing. Install / update selected repairs it.",
                         _ => "Not in this project. Tick it and press Install / update selected.",
                     },
                 );
@@ -643,14 +644,14 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     tip(
                         chip(ui, "Not used yet", Tone::Gold),
                         "Not used yet",
-                        "No script, scene or event in this project uses this plugin, and no other plugin in use needs it. Use it or remove it.",
+                        "No script, scene or event in this project uses this package, and no other package in use needs it. Use it or remove it.",
                     );
                 }
                 if st != "Not installed"
                     && tip(
                         theme::sbtn(ui, "Remove"),
-                        "Remove this plugin",
-                        "Deletes its files and unregisters it. Plugins that need it stop working until you add it again.",
+                        "Remove this package",
+                        "Deletes its files and unregisters it. Packages that need it stop working until you add it again.",
                     )
                     .clicked()
                 {
@@ -1216,9 +1217,8 @@ pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, S
     let mut unknown = vec![];
     let ids: HashSet<String> = moments.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
     for f in files {
-        if f.file_name().is_some_and(|n| {
-            ["cast.json", "moments.json", "fire.json", "ledger.json", "build.json"].contains(&n.to_string_lossy().as_ref())
-        }) {
+        if f.file_name().is_some_and(|n| ["moments.json", "fire.json", "ledger.json", "build.json"].contains(&n.to_string_lossy().as_ref()))
+        {
             continue;
         }
         if let Ok(t) = std::fs::read_to_string(&f) {
@@ -1280,7 +1280,7 @@ impl Engine {
         self.hub = Some(HubState {
             tab: HTab::Kits,
             sel_kits: HashSet::new(),
-            cast: read_array(&kd.join("cast.json")),
+            cast: super::cast_data::read(&p),
             moments: read_array(&kd.join("moments.json")),
             fire: read_array(&kd.join("fire.json")),
             cast_sel: 0,
@@ -1321,7 +1321,7 @@ impl Engine {
         let kd = p.join("kiln");
         if h.dirty {
             let saved = [
-                save_json(&kd.join("cast.json"), &json!(h.cast)),
+                super::cast_data::save(&p, &h.cast),
                 save_json(&kd.join("moments.json"), &json!(h.moments)),
                 save_json(&kd.join("fire.json"), &json!(h.fire)),
             ];
@@ -1356,7 +1356,7 @@ impl Engine {
                         ui.set_max_width(wide);
                         ui.horizontal_wrapped(|ui| {
                             for (tab, label, tip) in [
-                                (HTab::Kits, "Plugins", "Switch plugins on for this project: the engine is blank until you do"),
+                                (HTab::Kits, "Packages", "Switch game packages on for this project: the engine is blank until you do"),
                                 (HTab::Cast, "Cast", "Characters"),
                                 (HTab::Moments, "Moments", "CGs, scenes and replays"),
                                 (HTab::Ledger, "Ledger", "What unlocks what"),
@@ -1368,7 +1368,7 @@ impl Engine {
                                 (HTab::Gacha, "Gacha", "Banners, pity and odds"),
                                 (HTab::Text, "Text", "Translations"),
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
-                                (HTab::Goals, "Goals", "Achievements"),
+                                (HTab::Goals, "Achievements", "Goals that unlock by themselves"),
                                 (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
                                 (HTab::Cutscenes, "Cutscenes", "Timeline editor for cutscenes"),
                             ] {
@@ -1488,7 +1488,7 @@ impl Engine {
                     if install {
                         match install_kits(&proj, &hs.sel_kits) {
                             Ok(_) => {
-                                notify(Level::Success, "Plugins added. Each has a sample scene: open “How to use” below to try it");
+                                notify(Level::Success, "Packages added. Each has a sample scene: open “How to use” below to try it");
                                 self.scan_files();
                             }
                             Err(e) => notify(Level::Error, format!("{e:#}")),
@@ -1631,12 +1631,7 @@ impl Engine {
                         if let Some(m) = hs.moments.get_mut(sel) {
                             ui.vertical(|ui| {
                                 let mut ch = false;
-                                for (k, l) in [
-                                    ("id", "Id (used by Unlock commands)"),
-                                    ("title", "Title"),
-                                    ("rarity", "Rarity"),
-                                    ("tier", "Patreon tier"),
-                                ] {
+                                for (k, l) in [("id", "Id (used by Unlock commands)"), ("title", "Title"), ("rarity", "Rarity")] {
                                     theme::row(ui, |ui| {
                                         crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&m[k]);
@@ -1891,7 +1886,7 @@ impl Engine {
                             if let Some(p) = hs.fire.get_mut(sel) {
                                 ui.vertical(|ui| {
                                     let mut ch = false;
-                                    for (k, l) in [("name", "Profile name"), ("tier", "Patreon tier (info)")] {
+                                    for (k, l) in [("name", "Profile name")] {
                                         theme::row(ui, |ui| {
                                             crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                             let mut s = show_val(&p[k]);
@@ -2065,8 +2060,7 @@ impl Engine {
                                                     egui::TextEdit::singleline(&mut user).hint_text("Steam account").desired_width(140.0),
                                                 );
                                                 ui.data_mut(|d| d.insert_temp(uid, user.clone()));
-                                                if ui
-                                                    .add_enabled(!busy, egui::Button::new("Upload to Steam"))
+                                                if crate::theme::btn_if(ui, !busy, "Upload to Steam")
                                                     .on_disabled_hover_text("Wait until the current job is done")
                                                     .clicked()
                                                 {
@@ -2404,14 +2398,12 @@ impl Engine {
                                                 try_event = hs.ev_sel.clone();
                                                 do_save = true;
                                             }
-                                            let undo = ui
-                                                .add_enabled(hs.history.can_undo(), egui::Button::new("Undo"))
+                                            let undo = crate::theme::btn_if(ui, hs.history.can_undo(), "Undo")
                                                 .on_disabled_hover_text("No change to this event yet");
                                             if undo.clicked() && hs.history.undo(&mut hs.ev) {
                                                 hs.ev_dirty = true;
                                             }
-                                            let redo = ui
-                                                .add_enabled(hs.history.can_redo(), egui::Button::new("Redo"))
+                                            let redo = crate::theme::btn_if(ui, hs.history.can_redo(), "Redo")
                                                 .on_disabled_hover_text("Nothing was undone");
                                             if redo.clicked() && hs.history.redo(&mut hs.ev) {
                                                 hs.ev_dirty = true;
@@ -2547,7 +2539,7 @@ impl Engine {
 
     fn save_hub_data(&self, proj: &Path, hs: &HubState) {
         let kd = proj.join("kiln");
-        save_json(&kd.join("cast.json"), &json!(hs.cast));
+        super::cast_data::save(proj, &hs.cast);
         save_json(&kd.join("moments.json"), &json!(hs.moments));
         save_json(&kd.join("fire.json"), &json!(hs.fire));
         if let Some(f) = &hs.ev_sel {
@@ -2695,10 +2687,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
     }
     log(format!("Removed {removed} file(s) of left-out content"));
     write_json(&stage.join("kiln").join("moments.json"), &json!(kept))?;
-    write_json(
-        &stage.join("kiln").join("build.json"),
-        &json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": profile["languages"], "tier": profile["tier"]}),
-    )?;
+    write_json(&stage.join("kiln").join("build.json"), &json!({"profile": name, "censor": censor, "languages": profile["languages"]}))?;
     let preset_name = profile["preset"].as_str().unwrap_or("").to_string();
     let presets = crate::modules::git::tabs::projects::core::godot_presets(&stage);
     let pr = presets
@@ -2714,7 +2703,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
         let mut last = PathBuf::new();
         for l in &langs {
             log(format!("— language {l}"));
-            let mut bj = json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": [l], "tier": profile["tier"]});
+            let mut bj = json!({"profile": name, "censor": censor, "languages": [l]});
             bj["version"] = profile["version"].clone();
             write_json(&stage.join("kiln").join("build.json"), &bj)?;
             let out = super::export::build(&stage, &pr, profile, &l2)?;

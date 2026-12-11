@@ -166,9 +166,7 @@ impl Engine {
                         ui.close();
                     }
                     let clip: Option<(i64, String)> = ui.data(|d| d.get_temp(clip_id));
-                    if item.t != 24
-                        && ui.add_enabled(clip.as_ref().is_some_and(|c| c.0 == item.t), egui::Button::new("Paste Value")).clicked()
-                    {
+                    if item.t != 24 && crate::theme::btn_if(ui, clip.as_ref().is_some_and(|c| c.0 == item.t), "Paste Value").clicked() {
                         if let Some((_, value)) = clip {
                             acts.push(Act::SetProp(item.n.clone(), value));
                         }

@@ -169,7 +169,7 @@ impl SceneDefs {
             ui.add(egui::TextEdit::singleline(&mut self.new_bank).hint_text("new bank name").desired_width(160.0));
             let name = self.new_bank.trim().to_string();
             let free = !name.is_empty() && !banks.contains(&name);
-            if ui.add_enabled(free, egui::Button::new("+ Bank")).on_disabled_hover_text("Type a name that is not used yet").clicked() {
+            if crate::theme::btn_if(ui, free, "+ Bank").on_disabled_hover_text("Type a name that is not used yet").clicked() {
                 if !self.document["voice_banks"].is_object() {
                     self.document["voice_banks"] = json!({});
                 }
@@ -199,7 +199,7 @@ impl SceneDefs {
         theme::row(ui, |ui| {
             ui.add(egui::TextEdit::singleline(&mut self.new_overlay).hint_text("new overlay name").desired_width(160.0));
             let name = self.new_overlay.trim().to_string();
-            if ui.add_enabled(!name.is_empty(), egui::Button::new("+ Overlay")).on_disabled_hover_text("Type a name first").clicked() {
+            if crate::theme::btn_if(ui, !name.is_empty(), "+ Overlay").on_disabled_hover_text("Type a name first").clicked() {
                 if !self.document["overlays"].is_object() {
                     self.document["overlays"] = json!({});
                 }
@@ -228,7 +228,7 @@ impl SceneDefs {
         if self.document != before {
             self.dirty = true;
         }
-        if ui.add_enabled(self.dirty, egui::Button::new("Save scene file")).on_disabled_hover_text("Nothing changed").clicked() {
+        if crate::theme::btn_if(ui, self.dirty, "Save scene file").on_disabled_hover_text("Nothing changed").clicked() {
             let text = serde_json::to_string_pretty(&self.document).unwrap_or_default();
             if let Some(folder) = file.parent() {
                 let _ = std::fs::create_dir_all(folder);

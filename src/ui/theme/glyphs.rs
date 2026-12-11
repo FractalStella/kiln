@@ -1059,6 +1059,32 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         "check" => {
             p.add(Shape::line(vec![pt(-5.5, 0.5), pt(-1.5, 4.5), pt(6.0, -4.5)], Stroke::new(2.0, col)));
         }
+        // Git chip states: nothing saved yet, files changed, needs a choice, waiting to sync.
+        "dashed" => {
+            for k in 0..8 {
+                let a0 = k as f32 * TAU / 8.0;
+                p.add(Shape::line(arc(0.0, 0.0, 6.0, a0, a0 + TAU / 16.0 * 1.2), thin));
+            }
+        }
+        "pencil" => {
+            l((-5.5, 5.5), (-4.5, 2.0), st);
+            l((-5.5, 5.5), (-2.0, 4.5), st);
+            l((-4.5, 2.0), (3.5, -6.0), st);
+            l((-2.0, 4.5), (6.0, -3.5), st);
+            l((3.5, -6.0), (6.0, -3.5), st);
+        }
+        "warning" => {
+            p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(7.0, 5.5), pt(-7.0, 5.5)], st));
+            l((0.0, -2.0), (0.0, 1.5), st);
+            p.circle_filled(pt(0.0, 3.6), 0.9, col);
+        }
+        "sync" => {
+            for half in [0.0, PI] {
+                p.add(Shape::line(arc(0.0, 0.0, 5.4, half + 0.3, half + PI - 0.9), st));
+                let e = pt(5.4 * (half + PI - 0.9).cos(), 5.4 * (half + PI - 0.9).sin());
+                p.add(Shape::convex_polygon(vec![e + vec2(-2.4, -2.4), e + vec2(2.4, -2.4), e + vec2(0.0, 2.4)], col, Stroke::NONE));
+            }
+        }
         "gear" => {
             p.circle_stroke(c, 4.6, st);
             p.circle_stroke(c, 1.8, thin);

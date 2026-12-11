@@ -102,7 +102,7 @@ fn sample_project(root: &Path, name: &str, three_d: bool) -> PathBuf {
     std::fs::create_dir_all(dir.join("scenes")).unwrap();
     std::fs::create_dir_all(dir.join("scripts")).unwrap();
     let class: &str = if three_d { "Node3D" } else { "Node2D" };
-    std::fs::write(dir.join("project.godot"), "config_version=5\n[application]\nconfig/name=\"x\"\nrun/main_scene=\"res://scenes/smithy.tscn\"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n").unwrap();
+    std::fs::write(dir.join("project.godot"), format!("config_version=5\n[application]\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/smithy.tscn\"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n")).unwrap();
     for scene in ["smithy", "village", "title_screen"] {
         std::fs::write(dir.join(format!("scenes/{scene}.tscn")), format!("[gd_scene format=3]\n\n[node name=\"Main\" type=\"{class}\"]\n"))
             .unwrap();
@@ -121,6 +121,53 @@ fn engine_in(projects: Vec<PathBuf>, current: Option<PathBuf>, start: bool) -> E
     engine.xf.station = forge::Station::Forge;
     engine.scan_files();
     engine
+}
+
+#[test]
+#[ignore = "screenshots: run by hand and look at the pictures"]
+fn game_switcher_screenshots() {
+    let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
+    std::fs::create_dir_all(&dir).unwrap();
+    let out: PathBuf = PathBuf::from(&dir);
+    let root: PathBuf = std::env::temp_dir().join(format!("kiln-switch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let a: PathBuf = sample_project(&root, "Platformer", false);
+    let b: PathBuf = sample_project(&root, "Menu test", false);
+    let c: PathBuf = sample_project(&root, "Boss rush", true);
+    for g in [&c, &b, &a] {
+        std::fs::create_dir_all(g.join(".kiln")).unwrap();
+        super::gate::mark_opened(g);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    crate::workspace::announce(&crate::workspace::Workspace { current: Some(root.clone()), ..Default::default() });
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    // No engine runs in a test: a stand-in path lets the game's home page draw (it does not need the engine).
+    let on_home = |open_list: bool, new_game: bool| {
+        let mut e = engine_in(vec![a.clone(), b.clone(), c.clone()], Some(a.clone()), false);
+        e.bin = Some(PathBuf::from("/nonexistent/kiln-engine"));
+        e.xf.x.wizard.open = new_game;
+        e.xf.x.wizard.chosen = new_game;
+        e.xf.x.wizard.template = 1;
+        e.xf.x.wizard.name = "Racer".into();
+        (e, open_list)
+    };
+    for (name, (mut engine, open_list)) in
+        [("switcher_closed", on_home(false, false)), ("switcher_open", on_home(true, false)), ("switcher_new_game", on_home(false, true))]
+    {
+        // A fresh context per picture: an open list would otherwise stay open in the next one.
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        png(&rs, &ctx, (1400, 900), &out.join(format!("{name}.png")), |ui| {
+            if open_list {
+                egui::Popup::open_id(ui.ctx(), super::gate::switcher_id());
+            }
+            let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+            engine.ui(ui, &mut cx);
+        });
+    }
+    crate::workspace::announce(&Default::default());
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]

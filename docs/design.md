@@ -1,5 +1,10 @@
 # Design
 
+## Two scopes (Fractal, 2026-12-11)
+- Global scope: everything outside a module (Home, the shell, Settings, the shared library, messages). Kiln's own rules below apply as written.
+- Module scope: inside a module, the habits of the apps that module's people already use come first. Someone who paints expects what painting apps do, someone who models expects what modelling apps do. Kiln has specialists coming from those apps, one per module, so when a rule below would make a module feel foreign to them, the field's standard wins inside that module. Write the exception in the module's note (docs/modules/<Name>.md) so it is a choice, not an accident.
+- Before following or adding a rule, ask how it affects a specialist using that module.
+
 - Icons stand on their own next to their label, in their group's colour (no tinted box behind them).
 - Surfaces are one flat colour (no gradients, gloss or glow). Depth comes only from a soft shadow under cards and a lit top edge. Only what is active or selected stands out.
 - Not: grey, navy, flat generic cards, gradients, gloss, intro animations, cartoon art.
@@ -8,14 +13,15 @@
 - Each module's layout fits its job, modelled on the app people already use for it, so users know where to click without being told.
 - The work gets the room: the scene, game or document fills the screen; tools take as little space as they can.
 - Panels (inspector, library, output) are docks: they can be opened, moved, floated and hidden, and open at their smallest useful size.
-- Popups are only for settings and tooltips. Everything else is a dock or a full screen, and stays that way between versions.
+- Popups where the field's standard apps use them: making a new file (New canvas), import and export options, settings, confirmations, tooltips. A module, a tool panel, a list to work in or a document is never a popup: it is a tab, a window, a dock or a full screen, and stays that way between versions.
 - Every change can be undone with Ctrl+Z, in every module. A delete that cannot be undone (a file on disk) asks first.
 - One Ctrl+Z undoes one step the user saw happen, never several at once or something invisible (a selection, a scroll); if the change is off-screen, the view moves to show it.
 - Nothing happens unasked: no sound starts, no window opens and no dialog appears unless the user did something to cause it.
 - The project handles the in-between steps: Kiln knows where sources, exports and assets go, and files them there itself. It asks only when the answer matters to the person (where a finished export goes), never what the project already decides.
 - The current project is the world: recent files, git, search and lists show this project only, unless the user asks for more (the shared library is the exception).
 - Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
-- Fewer boxes: separate areas with space and a slightly different shade, not outlines. At most one border style; never a box inside a box.
+- Fewer boxes: inside a panel, separate areas with a margin and a slightly different shade, not outlines. At most one border style; never a box inside a box. Margins are inside panels; between docks there is no gap (next rule).
+- Docked panels (tool column, bars, side panels) touch the window edges and each other with no gap: vertical panels run from top to bottom, horizontal ones from left to right, and they resize together when one changes. Each is outlined with the one border (BORDER), with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007; 2026-12-11.)
 - Text sizes, one per role:
   - Small, 11: secondary details (shortcut keys, hints, metadata).
   - Body, 13: most text (buttons, labels, lists).
@@ -37,17 +43,18 @@
 - Everything lines up: one grid per screen, columns aligned to the left, no mix of alignments (for example the Home wall, and the rows in Settings).
 - Kiln's look comes from its forge theme (warm dark colours, the ember accent, moving heat lines) and the wallpaper, which dims behind panels. Colours come from the palette below.
 - Animations are quiet and never make you wait.
+- Decoration (heat lines, wallpaper, sparks) never slows the work: it is cheap to draw, drawn after the real content each frame, and skipped when the frame is already late or the window is not focused.
 - An error says what failed, where, and what to do next; clicking it opens that place.
 - Anything slower than a moment shows progress, and the screen stays usable meanwhile.
 - After a big action (import, export), the next step is on screen.
-- Status stays true: nothing claims done or pending when it isn't.
+- Status stays true: nothing claims done or pending when it isn't. A module or game package that has not been through the rework yet (`Module::reworked`, `"reworked"` in kiln_plugin.json) has a small red corner on its card (`theme::not_reworked_corner`), with no text.
 - An empty screen says what to do next, with the button for it.
 - Icons and colour over plain lists of text: every action that can have an icon gets one, and related things share a colour. On/off settings are toggles. One filled main-action button per screen.
 - Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
 
 
-## Shortcuts every module shares
-A module may add its own keys, never give one of these another meaning.
+## Shortcuts
+There is no single shortcut table for all of Kiln: each module maps its keys like the standard apps of its field (module scope, above). Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
 | Keys | Does |
 |---|---|
@@ -55,34 +62,41 @@ A module may add its own keys, never give one of these another meaning.
 | Ctrl+S / Ctrl+Shift+S | Save / save as |
 | Ctrl+O | Open |
 | Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
-| Ctrl+D | Duplicate |
-| Ctrl+A | Select all |
-| Ctrl+F | Find |
-| Delete | Delete the selection |
-| F2 | Rename |
-| Esc | Cancel, or clear the selection |
 | F1 | Help for this module |
-| Shift while dragging | Constrain (straight lines, keep proportions) |
+
+Defaults for a module whose field has no stronger habit (a module follows its field instead when it differs, and says so in its note):
+
+| Keys | Usual meaning | Example of a module that differs |
+|---|---|---|
+| Ctrl+D | Duplicate | Paint: deselect, as in painting apps |
+| Ctrl+A | Select all | A 3D module may add things, as modelling apps do |
+| Ctrl+F | Find | |
+| Delete | Delete the selection | |
+| F2 | Rename | |
+| Esc | Cancel, or clear the selection | |
+| Shift while dragging | Constrain (straight lines, keep proportions) | |
 
 ## Colours
-Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09. Contrast checks (light text on ACCENT_FILL 4.9:1, TEXT_MUTED on SURFACE_RAISED 4.5:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
+Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09.
+
+Contrast: every group colour is at least 7:1 on SURFACE. Three pairs are under 4.5:1 on purpose (the owner's raised-contrast decision, QA-0018): light text on ACCENT_FILL (4.1:1), TEXT_MUTED on SURFACE_RAISED (4.1:1) and TEXT_MUTED on SURFACE_SELECTED (3.5:1). Keep text on them short and not small.
 
 Surfaces, darkest to lightest (warm, like coal and copper):
-- BACKGROUND #100908: the window's back
-- SURFACE_SUNKEN #16100e: inputs, meters
-- SURFACE #211816: panels, cards
-- SURFACE_RAISED #432019: hovered or on top
-- SURFACE_SELECTED #482a1d: selected card
-- BORDER #744931: the one border style
+- BACKGROUND #0c0605: the window's back
+- SURFACE_SUNKEN #110b09: inputs, meters
+- SURFACE #160f0d: panels, cards
+- SURFACE_RAISED #6a3425: buttons and anything on top, at rest
+- SURFACE_SELECTED #7a3c2a: a hovered or pressed button, and the background of a selected card. It is only a slight lift over SURFACE_RAISED, so a selection is marked by the ACCENT edge or bar, not by this shade (Fractal, 2026-12-11).
+- BORDER #a8714f: the one border style (3:1 or more on SURFACE: QA-0018)
 
 Text:
-- TEXT #f6ece0: main text
-- TEXT_SECONDARY #cebdaf: secondary text
-- TEXT_MUTED #a08c80: hints, dim labels
+- TEXT #fff4e8: main text
+- TEXT_SECONDARY #e0d0c2: secondary text
+- TEXT_MUTED #b8a396: hints, dim labels
 
 Accents:
 - ACCENT #ff7a2e: the main accent: selection, focus (the ember orange)
-- ACCENT_FILL #b63f00: the one filled main-action button per screen
+- ACCENT_FILL #d44a00: the one filled main-action button per screen
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:

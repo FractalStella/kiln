@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""channels.json for Kiln's test builds (tools/release_preview.sh uses it; src/platform/update.rs and the site read it).
+  preview_manifest.py check OLD VERSION
+      fails unless VERSION is newer than every build in OLD.
+  preview_manifest.py add OLD NEW VERSION CHANNEL NOTES SITE FOLDER KEEP FILE...
+      writes NEW: OLD with VERSION first (url, sha256 and size of each FILE in FOLDER), the newest KEEP builds only;
+      prints the versions it dropped, one per line, so their folders can be removed."""
+import datetime, hashlib, json, os, re, sys
+
+
+def key(v):
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?", v.strip())
+    if not m:
+        raise SystemExit(f"not a version: {v}")
+    rank = {"alpha": 0, "beta": 1, None: 2}[m.group(4)]
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), rank, int(m.group(5) or 0))
+
+
+def load(path):
+    with open(path) as f:
+        data = json.load(f)
+    data.setdefault("builds", [])
+    return data
+
+
+def check(old, version):
+    builds = load(old)["builds"]
+    newest = max((b["version"] for b in builds), key=key, default=None)
+    if newest and key(version) <= key(newest):
+        raise SystemExit(f"{version} is not newer than {newest}, the newest test build on the site.")
+
+
+def add(old, new, version, channel, notes, site, folder, keep, files):
+    data = load(old)
+    entry = {
+        "version": version,
+        "channel": channel,
+        "date": datetime.date.today().isoformat(),
+        "notes": notes,
+        "files": {},
+    }
+    for name in files:
+        path = os.path.join(folder, name)
+        with open(path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        entry["files"][name] = {"url": f"{site.rstrip('/')}/{version}/{name}", "sha256": digest, "size": os.path.getsize(path)}
+    builds = [b for b in data["builds"] if b.get("version") != version] + [entry]
+    builds.sort(key=lambda b: key(b["version"]), reverse=True)
+    data["builds"], dropped = builds[:keep], builds[keep:]
+    with open(new, "w") as f:
+        json.dump(data, f, indent=1)
+        f.write("\n")
+    for b in dropped:
+        print(b["version"])
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["check"] and len(a) == 3:
+        check(a[1], a[2])
+    elif a[:1] == ["add"] and len(a) >= 10:
+        add(a[1], a[2], a[3], a[4], a[5], a[6], a[7], int(a[8]), a[9:])
+    else:
+        raise SystemExit(__doc__)

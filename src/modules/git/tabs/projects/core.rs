@@ -22,6 +22,10 @@ pub struct Project {
     pub detail: String,
     pub branch: String,
     pub dirty: usize,
+    /// Files that need the user's choice (a merge both sides changed).
+    pub conflicts: usize,
+    /// False until the first save: the folder is under git but nothing is saved yet.
+    pub started: bool,
     pub ahead: usize,
     pub behind: usize,
     pub remote: String,
@@ -143,6 +147,8 @@ pub fn scan(root: &Path) -> Vec<Project> {
 
 pub fn fill_git(p: &mut Project) {
     p.dirty = 0;
+    p.conflicts = 0;
+    p.started = false;
     p.ahead = 0;
     p.behind = 0;
     p.branch.clear();
@@ -151,8 +157,10 @@ pub fn fill_git(p: &mut Project) {
         return;
     }
     let Ok(status) = git::status(&p.path) else { return };
+    p.started = status.head.is_some();
+    // No branch text for a folder with nothing saved: the chip tells that with its icon.
     p.branch = match (&status.head, &status.branch) {
-        (None, _) => "(no commits)".into(),
+        (None, b) => b.clone().unwrap_or_default(),
         (Some(_), Some(b)) => b.clone(),
         (Some(_), None) => "HEAD".into(),
     };
@@ -160,6 +168,7 @@ pub fn fill_git(p: &mut Project) {
     p.behind = status.behind;
     p.remote = git::remote_url(&p.path, "origin").unwrap_or_default();
     p.dirty = status.changes.len();
+    p.conflicts = status.changes.iter().filter(|c| c.conflicted).count();
 }
 
 pub fn changes(path: &Path) -> Vec<(char, String)> {
@@ -263,19 +272,6 @@ pub struct Row {
     pub parents: Vec<usize>,
 }
 
-fn ago(t: i64) -> String {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-    let s = (now - t).max(0);
-    match s {
-        0..=59 => "just now".into(),
-        60..=3599 => format!("{} min ago", s / 60),
-        3600..=86399 => format!("{} h ago", s / 3600),
-        86400..=2591999 => format!("{} d ago", s / 86400),
-        2592000..=31535999 => format!("{} mo ago", s / 2592000),
-        _ => format!("{} y ago", s / 31536000),
-    }
-}
-
 pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
     let mut refs: HashMap<String, Vec<String>> = HashMap::new();
     let raw = git::run(
@@ -336,7 +332,7 @@ pub fn graph(path: &Path, limit: usize) -> Vec<Row> {
             hash: c.id.chars().take(7).collect(),
             refs: refs.get(&c.id).cloned().unwrap_or_default(),
             subject: c.subject,
-            when: ago(c.when),
+            when: crate::util::time::ago(c.when, crate::util::time::unix_now()),
             author: c.author,
             email: c.email,
             col,

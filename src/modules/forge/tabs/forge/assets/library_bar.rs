@@ -123,8 +123,7 @@ impl Engine {
 
     fn library_more(&mut self, ui: &mut egui::Ui, acts: &mut Vec<Act>, project: &Path) {
         ui.menu_button("⋯", |ui| {
-            if ui
-                .add_enabled(!self.xf.x.lib.forward.is_empty(), egui::Button::new("Forward again"))
+            if crate::theme::btn_if(ui, !self.xf.x.lib.forward.is_empty(), "Forward again")
                 .on_disabled_hover_text("Nothing to go forward to")
                 .clicked()
             {
@@ -483,7 +482,7 @@ pub(super) fn owner_line(ui: &mut egui::Ui, file: &Path) {
             });
         }
         Some(Some(Some((who, at)))) => {
-            let when = crate::home::ago(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at.max(0) as u64));
+            let when = crate::util::time::ago(at, crate::util::time::unix_now());
             ui.label(RichText::new(format!("Last changed by {who}, {when}")).small().color(theme::TEXT_SECONDARY));
         }
         _ => {}

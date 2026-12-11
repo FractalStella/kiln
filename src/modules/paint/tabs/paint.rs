@@ -13,17 +13,27 @@ use std::{
 };
 
 mod anim;
+mod brush_panel;
 mod buf;
 mod canvas;
+mod colour_panel;
+mod edit_menu;
+mod float;
+pub mod gradient;
+mod import_menu;
 pub mod lasso;
 mod layer_panel;
 mod layers;
+pub(crate) mod new_texture;
 mod ops;
+mod smudge;
 mod soft;
+mod tool_panel;
 mod tools;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
+use float::{Float, Mv};
 use ops::Img;
 use tools::*;
 
@@ -45,13 +55,6 @@ struct Doc {
     view: Option<PixBuf>,
 }
 
-struct Mv {
-    sx: i32,
-    sy: i32,
-    copy: bool,
-    fl: Img,
-    shaped: Option<lasso::Shape>,
-}
 struct Draw {
     soft: Vec<((f32, f32), (f32, f32), soft::Stroke)>,
     from: (f32, f32),
@@ -65,6 +68,25 @@ struct Draw {
     o: [u8; 4],
     new_sel: bool,
     mv: Option<Mv>,
+    /// A Smudge or Blur stroke under way.
+    smear: Option<smudge::Smear>,
+}
+/// Puts a picked-up piece at (nx, ny) over the picture as it was when the drag began, clearing where it came from
+/// unless it is a copy. Returns the piece's lasso shape at its new place, if it has one.
+fn place_moved(buf: &mut PixBuf, m: &Mv, nx: i32, ny: i32, wrap: bool) -> Option<lasso::Shape> {
+    buf.revert();
+    // The layer as it was without the piece, so a piece carried again leaves no new hole behind it.
+    float::restore(buf, &m.base, Rect::new(m.sx, m.sy, m.fl.w, m.fl.h));
+    match &m.shaped {
+        Some(shape) => {
+            lasso::stamp(buf, &m.fl, nx, ny);
+            Some(shape.moved_to(nx, ny))
+        }
+        None => {
+            blit(buf, &m.fl, nx, ny, false, wrap);
+            None
+        }
+    }
 }
 enum Drag {
     Pan { start: Pos2, pan0: egui::Vec2 },
@@ -73,19 +95,12 @@ enum Drag {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Fill {
-    Clear,
-    Primary,
-    Secondary,
-    Noise,
-}
-#[derive(Clone, Copy, PartialEq)]
 enum ResizeMode {
     Scale,
     Crop,
 }
 enum Dialog {
-    New { name: String, w: i32, h: i32, fill: Fill },
+    New(Box<new_texture::Form>),
     Resize { w: i32, h: i32, mode: ResizeMode },
     Rename { id: u32, name: String },
     Delete { id: u32 },
@@ -102,6 +117,8 @@ struct Saved {
     palette: Vec<[u8; 3]>,
     cur: Option<u32>,
     tool: Tool,
+    /// The shape inside the colour wheel's hue ring.
+    wheel: crate::theme::colour_wheel::Shape,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -116,6 +133,7 @@ impl Default for Saved {
             palette: default_palette(),
             cur: None,
             tool: Tool::Brush,
+            wheel: Default::default(),
         }
     }
 }
@@ -141,6 +159,8 @@ pub struct Paint {
     drag: Option<Drag>,
     sel: Option<Rect>,
     shape: Option<lasso::Shape>,
+    /// The lifted selection that stays floating between drags (see float.rs).
+    float: Option<Float>,
     outline: Vec<(f32, f32)>,
     words: String,
     word_size: f32,
@@ -159,6 +179,14 @@ pub struct Paint {
     anims: HashMap<u32, QuickAnim>,
     dialog: Option<Dialog>,
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
+    /// Layer previews by layer uid, with the pixel version they show.
+    layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
+    /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
+    /// last save error.
+    brushes_mine: Vec<brush_panel::Mine>,
+    brush_previews: HashMap<String, egui::TextureHandle>,
+    brush_name: String,
+    brush_error: Option<String>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -167,11 +195,18 @@ pub struct Paint {
     spring: Option<(Tool, Instant, bool)>,
     dock: u8,
     edit2: bool,
+    /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
+    wheel: crate::theme::colour_wheel::Shape,
+    wheel_hsv: crate::theme::colour_wheel::Hsv,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
+    colour_open: bool,
+    brushes_open: bool,
     layers_open: bool,
+    /// The Tool properties dock (QA-0027).
+    props_open: bool,
 }
 
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
@@ -183,6 +218,22 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
             p.circle_filled(c + vec2(-3.5, 3.5), 3.2, col);
         }
         Tool::Pencil => crate::theme::glyph(p, "pen", c, col),
+        Tool::Move => crate::theme::glyph(p, "move", c, col),
+        Tool::Wand => {
+            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(2.0, -2.0)], EStroke::new(2.0, col));
+            for (x, y) in [(4.5, -4.5), (1.0, -6.5), (6.5, -1.0)] {
+                p.circle_filled(c + vec2(x, y), 1.2, col);
+            }
+        }
+        Tool::Smudge => {
+            p.line_segment([c + vec2(-2.0, 6.0), c + vec2(3.0, -4.0)], EStroke::new(3.0, col));
+            p.add(egui::Shape::line(vec![c + vec2(-6.0, -2.0), c + vec2(-3.0, -5.0), c + vec2(0.0, -2.0), c + vec2(3.0, -5.0)], s));
+        }
+        Tool::Blur => {
+            p.circle_filled(c + vec2(0.0, 1.5), 4.5, col.gamma_multiply(0.45));
+            p.circle_stroke(c + vec2(0.0, 1.5), 4.5, s);
+            p.line_segment([c + vec2(0.0, -6.5), c + vec2(0.0, -3.0)], s);
+        }
         Tool::Eraser => crate::theme::glyph(p, "eraser", c, col),
         Tool::Fill => crate::theme::glyph(p, "bucket", c, col),
         Tool::Dither => {
@@ -253,6 +304,8 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
         }
     }
 }
+/// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
+const TOOL_COLUMN_W: f32 = 48.0;
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
     let p = ui.painter();
@@ -354,6 +407,7 @@ impl Paint {
             drag: None,
             sel: None,
             shape: None,
+            float: None,
             outline: vec![],
             words: String::new(),
             word_size: 24.0,
@@ -372,6 +426,11 @@ impl Paint {
             anims: HashMap::new(),
             dialog: None,
             thumbs: HashMap::new(),
+            layer_thumbs: HashMap::new(),
+            brushes_mine: brush_panel::load_mine(),
+            brush_previews: HashMap::new(),
+            brush_name: String::new(),
+            brush_error: None,
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
@@ -380,11 +439,16 @@ impl Paint {
             spring: None,
             dock: 0,
             edit2: false,
+            wheel: s.wheel,
+            wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
             line_from: None,
             kept: HashMap::new(),
+            colour_open: true,
+            brushes_open: true,
             layers_open: true,
+            props_open: true,
         }
     }
 
@@ -502,17 +566,7 @@ impl Paint {
             if self.thumbs.get(&t.id).is_some_and(|(r, _)| *r == t.rev) {
                 continue;
             }
-            let s = (56.0 / t.w.max(t.h) as f32).min(1.0);
-            let (tw, th) = (((t.w as f32 * s) as usize).max(1), ((t.h as f32 * s) as usize).max(1));
-            let mut px = Vec::with_capacity(tw * th * 4);
-            for y in 0..th {
-                let sy = (y * t.h as usize / th).min(t.h as usize - 1);
-                for x in 0..tw {
-                    let sx = (x * t.w as usize / tw).min(t.w as usize - 1);
-                    let i = (sy * t.w as usize + sx) * 4;
-                    px.extend_from_slice(&t.rgba[i..i + 4]);
-                }
-            }
+            let (tw, th, px) = ops::thumb(t.w as usize, t.h as usize, &t.rgba, 56);
             let img = egui::ColorImage::from_rgba_unmultiplied([tw, th], &px);
             self.thumbs.insert(t.id, (t.rev, ctx.load_texture(format!("paint_thumb_{}", t.id), img, egui::TextureOptions::NEAREST)));
         }
@@ -578,29 +632,35 @@ impl Paint {
         }
         let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
         let tool = self.tool;
+        if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
+            self.float = None;
+        }
         doc.buf.guard = self.guard_for_tool();
         doc.buf.begin();
         self.push_recent(if button == 2 { self.c2 } else { self.c1 });
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
-        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None };
+        let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, smear: None };
         let (sel, mut rng) = (self.sel, self.rng);
         let eo = self.eff_opts();
         {
             let mut c = Ctx { o: &eo, sel, rng: &mut rng };
             match tool {
+                // Inside a selection the lasso carries it like the rectangle does; anywhere else it starts a new one.
                 Tool::Lasso => {
-                    self.sel = None;
-                    self.shape = None;
-                    self.outline = vec![at];
+                    if self.inside_selection(x, y) {
+                        d.mv = Some(self.carry(doc, ctrl));
+                    } else {
+                        self.deselect();
+                        self.outline = vec![at];
+                    }
                 }
                 Tool::Text => match lasso::text(&self.words, self.word_size, a, true) {
                     Some(image) => lasso::stamp(&mut doc.buf, &image, x, y),
                     None => self.status = "Type some words in the options first".into(),
                 },
                 Tool::Select => {
-                    let shaped = self.shape.clone().filter(|shape| Some(shape.area) == sel);
-                    if let Some(s) = sel.filter(|s| s.contains(x, y) && shaped.as_ref().is_none_or(|shape| shape.holds(x, y))) {
-                        d.mv = Some(Mv { sx: s.x, sy: s.y, copy: ctrl, fl: lasso::crop(&doc.buf, s, shaped.as_ref()), shaped });
+                    if self.inside_selection(x, y) {
+                        d.mv = Some(self.carry(doc, ctrl));
                     } else {
                         self.sel = None;
                         d.new_sel = true;
@@ -608,6 +668,16 @@ impl Paint {
                 }
                 Tool::Fill => {
                     flood(&mut doc.buf, &c, x, y, a);
+                }
+                Tool::Move => d.mv = Some(self.carry(doc, ctrl)),
+                Tool::Wand => {
+                    let spans = ops::flood_spans(&doc.buf.px, doc.buf.w, doc.buf.h, x, y, eo.tol, None);
+                    self.shape = lasso::Shape::from_spans(&spans);
+                    self.sel = self.shape.as_ref().map(|s| s.area);
+                }
+                Tool::Smudge | Tool::Blur => {
+                    let kind = if tool == Tool::Smudge { smudge::Kind::Smudge } else { smudge::Kind::Blur };
+                    d.smear = Some(smudge::Smear::new(&mut doc.buf, kind, at, eo.smear_size, eo.smear_strength, sel));
                 }
                 t if self.is_soft(t) => {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
@@ -629,7 +699,7 @@ impl Paint {
         }
         self.rng = rng;
         self.drag = Some(Drag::Draw(d));
-        if matches!(tool, Tool::Fill | Tool::Text) {
+        if matches!(tool, Tool::Fill | Tool::Text | Tool::Wand) {
             self.end_draw(doc);
         }
     }
@@ -644,10 +714,15 @@ impl Paint {
             return;
         };
         d.raw = fine;
-        if d.tool == Tool::Lasso {
+        if d.tool == Tool::Lasso && d.mv.is_none() {
             if self.outline.last().is_none_or(|p| (p.0 - fine.0).hypot(p.1 - fine.1) >= 0.7) {
                 self.outline.push(fine);
             }
+            self.rng = rng;
+            return;
+        }
+        if let Some(smear) = &mut d.smear {
+            smear.move_to(&mut doc.buf, fine, sel);
             self.rng = rng;
             return;
         }
@@ -688,6 +763,7 @@ impl Paint {
                         to,
                         eo.size as f32,
                         eo.fill_shape && d.tool != Tool::Line,
+                        eo.round,
                         [d.a[0], d.a[1], d.a[2]],
                         sel,
                     );
@@ -700,32 +776,30 @@ impl Paint {
                     doc.buf.revert();
                     gradient(&mut doc.buf, &c, d.x0, d.y0, x, y, d.a, d.o);
                 }
-                Tool::Select => {
+                Tool::Select | Tool::Lasso => {
                     if d.new_sel {
                         let (w, h) = (doc.buf.w, doc.buf.h);
                         let (ax, bx) = (d.x0.min(x).max(0), d.x0.max(x).min(w - 1));
                         let (ay, by) = (d.y0.min(y).max(0), d.y0.max(y).min(h - 1));
                         new_sel = Some(Rect::new(ax, ay, bx - ax + 1, by - ay + 1));
-                    } else if let (Some(m), Some(s)) = (&d.mv, sel) {
-                        doc.buf.revert();
+                    } else if let (Some(m), Some(_)) = (&d.mv, sel) {
                         let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
-                        let from = Rect::new(m.sx, m.sy, s.w, s.h);
-                        match &m.shaped {
-                            Some(shape) => {
-                                if !m.copy {
-                                    lasso::clear(&mut doc.buf, from, Some(shape));
-                                }
-                                lasso::stamp(&mut doc.buf, &m.fl, nx, ny);
-                                self.shape = Some(shape.moved_to(nx, ny));
-                            }
-                            None => {
-                                if !m.copy {
-                                    tools::clear_rect(&mut doc.buf, from);
-                                }
-                                blit(&mut doc.buf, &m.fl, nx, ny, false, wrap);
-                            }
+                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
+                            self.shape = Some(shape);
                         }
-                        new_sel = Some(Rect::new(nx, ny, s.w, s.h));
+                        new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
+                    }
+                }
+                // The layer, or the selection when there is one; the selection follows it.
+                Tool::Move => {
+                    if let Some(m) = &d.mv {
+                        let (nx, ny) = (m.sx + x - d.x0, m.sy + y - d.y0);
+                        if let Some(shape) = place_moved(&mut doc.buf, m, nx, ny, wrap) {
+                            self.shape = Some(shape);
+                        }
+                        if sel.is_some() {
+                            new_sel = Some(Rect::new(nx, ny, m.fl.w, m.fl.h));
+                        }
                     }
                 }
                 _ => {}
@@ -741,8 +815,9 @@ impl Paint {
         let Some(d) = self.drag.take() else { return };
         match d {
             Drag::Draw(mut d) => {
-                if d.tool == Tool::Lasso {
-                    self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h);
+                if d.tool == Tool::Lasso && d.mv.is_none() {
+                    // A click, or a loop too small to see, is a click away: it clears the selection.
+                    self.shape = lasso::Shape::from_outline(&self.outline, doc.buf.w, doc.buf.h).filter(|s| s.area.w * s.area.h > 1);
                     self.sel = self.shape.as_ref().map(|s| s.area);
                     self.outline.clear();
                 }
@@ -763,9 +838,37 @@ impl Paint {
                     Self::mark_changed(doc);
                 }
                 doc.buf.guard = None;
+                // A carried selection stays floating: the next drag moves the same piece.
+                self.float = match (d.mv, self.sel) {
+                    (Some(mv), Some(at)) if !self.opts.wrap => {
+                        Some(Float { doc: doc.id, layer: doc.stack.active, version: doc.buf.version, at, mv })
+                    }
+                    _ => None,
+                };
             }
             _ => {}
         }
+    }
+    fn inside_selection(&self, x: i32, y: i32) -> bool {
+        self.sel.is_some_and(|s| s.contains(x, y)) && self.active_shape().is_none_or(|shape| shape.holds(x, y))
+    }
+    /// The piece a Select, Lasso or Move drag carries: the one still floating from the last drag, or the selection
+    /// (the whole layer when nothing is selected) lifted now.
+    fn carry(&self, doc: &Doc, copy: bool) -> Mv {
+        let sel = self.sel;
+        if let (Some(f), Some(at)) = (&self.float, sel) {
+            if f.doc == doc.id && f.layer == doc.stack.active && f.version == doc.buf.version && f.at == at && !self.opts.wrap {
+                return Mv { sx: at.x, sy: at.y, ..f.mv.clone() };
+            }
+        }
+        Mv::lift(&doc.buf, sel.unwrap_or(doc.buf.full()), self.active_shape(), copy)
+    }
+    /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D (as in painting apps; the
+    /// module-scope rule in docs/design.md) and Edit > Deselect.
+    fn deselect(&mut self) {
+        self.sel = None;
+        self.shape = None;
+        self.float = None;
     }
     fn sample_xy(&self, doc: &Doc, x: i32, y: i32) -> Option<(i32, i32)> {
         if self.opts.tile {
@@ -826,7 +929,8 @@ impl Paint {
         self.shape.clone().filter(|shape| Some(shape.area) == self.sel)
     }
     fn guard_for_tool(&self) -> Option<lasso::Shape> {
-        if matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Text) { None } else { self.active_shape() }
+        // Tools that move or pick the selection itself are not held inside it.
+        if matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Text | Tool::Move | Tool::Wand) { None } else { self.active_shape() }
     }
     fn transform_selection(&mut self, doc: &mut Doc) {
         let Some(area) = self.sel else {
@@ -900,9 +1004,9 @@ impl Paint {
         });
         self.adj = [0.0; 4];
     }
-    fn export_png(&mut self, doc: &Doc, name: &str) {
+    fn export_png(&mut self, doc: &Doc, name: &str, tags: crate::modules::PictureTags) {
         let n = format!("{name}.png");
-        match crate::imgfmt::png(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), image::ExtendedColorType::Rgba8)
+        match crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
             .map(|b| crate::ui::files::save_bytes(move || crate::ui::files::Dialog::new().add_filter("PNG", &["png"]).set_file_name(&n), b))
         {
             Ok(_) => {}
@@ -910,6 +1014,9 @@ impl Paint {
         }
     }
     fn start_import(&mut self, p: &std::path::Path) {
+        self.start_import_as(p, false);
+    }
+    fn start_import_as(&mut self, p: &std::path::Path, into: bool) {
         let Ok(b) = std::fs::read(p) else {
             self.status = format!("Could not read {}", p.display());
             return;
@@ -919,8 +1026,9 @@ impl Paint {
             return;
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
-        let (iw, ih) = (w.min(4096) as i32, h.min(4096) as i32);
-        self.dialog = Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: false, w: iw, h: ih });
+        let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
+        self.dialog =
+            Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih });
     }
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> {
@@ -967,28 +1075,17 @@ impl Paint {
                 self.swap_colors();
             }
             ui.add_space(6.0);
-            let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-            let lit = self.layers_open;
-            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Layers"));
-            if lit || toggle.hovered() {
-                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
-            }
-            crate::forge_ui::icon(
-                ui.painter(),
-                "layers2",
-                spot.center(),
-                if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-            );
-            if toggle.on_hover_text("Show or hide the layers panel").clicked() {
-                self.layers_open = !self.layers_open;
-            }
+            panel_toggle(ui, &mut self.props_open, "gear", "Tool properties");
+            panel_toggle(ui, &mut self.colour_open, "paint", "Colour");
+            panel_toggle(ui, &mut self.brushes_open, "brush", "Brushes");
+            panel_toggle(ui, &mut self.layers_open, "layers2", "Layers");
         });
     }
     fn colour_popover(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(250.0);
         ui.horizontal(|ui| {
-            crate::theme::segmented(ui, &mut self.edit2, &[(false, "Primary", "Left mouse"), (true, "Secondary", "Right mouse")]);
-            if crate::theme::quiet_button(ui, "Swap", "Swap primary and secondary (X)").clicked() {
+            crate::theme::segmented(ui, &mut self.edit2, &[(false, "Brush colour", "Left mouse"), (true, "Second colour", "Right mouse")]);
+            if crate::theme::quiet_button(ui, "Swap", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
         });
@@ -1020,164 +1117,15 @@ impl Paint {
         }
         ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
     }
-    fn tool_options(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let t = self.tool;
-            let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
-            ui.label(
-                egui::RichText::new(name)
-                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::TEXT),
-            )
-            .on_hover_text(hint(t));
-            let o = &mut self.opts;
-            if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
-            }
-            if t == Tool::Brush || (t == Tool::Eraser && o.smooth) {
-                let b = &mut o.brush;
-                if t == Tool::Brush {
-                    ui.menu_button("Brushes ▾", |ui| {
-                        for (name, tip, preset) in soft::PRESETS {
-                            if crate::theme::btn_any(ui, name).on_hover_text(tip).clicked() {
-                                *b = preset;
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-                ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::drag_value(&mut b.size).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
-                    .on_hover_text("[ and ] change it");
-                for (label, tip, value) in [
-                    ("Hard", "How crisp the edge is", &mut b.hardness),
-                    ("Opacity", "The darkest one stroke can get (number keys)", &mut b.opacity),
-                    ("Flow", "How fast colour builds up", &mut b.flow),
-                    ("Steady", "Smooths out a shaky hand", &mut b.steady),
-                ] {
-                    let mut percent = *value * 100.0;
-                    ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
-                    if ui
-                        .add(
-                            crate::theme::drag_value(&mut percent)
-                                .range(if label == "Flow" || label == "Opacity" {
-                                    1.0..=100.0
-                                } else {
-                                    0.0..=95.0 + if label == "Hard" { 5.0 } else { 0.0 }
-                                })
-                                .speed(0.5)
-                                .max_decimals(0)
-                                .suffix("%"),
-                        )
-                        .on_hover_text(tip)
-                        .changed()
-                    {
-                        *value = percent / 100.0;
-                    }
-                }
-                ui.menu_button("Pen ▾", |ui| {
-                    ui.checkbox(&mut b.pressure_size, "Pressure changes size");
-                    ui.checkbox(&mut b.pressure_opacity, "Pressure changes strength");
-                });
-            } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
-                crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
-            }
-            if matches!(t, Tool::Rect | Tool::Ellipse) {
-                crate::forge_ui::toggle(ui, &mut o.fill_shape, "Filled", "");
-            }
-            if t == Tool::Fill {
-                ui.label(egui::RichText::new("Tolerance").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5).suffix(" %"));
-            }
-            if t == Tool::Dither {
-                egui::ComboBox::from_id_salt("dpat")
-                    .selected_text(match o.dpat {
-                        Dpat::Checker => "Checker",
-                        Dpat::Bayer => "Bayer 4x4",
-                        Dpat::HLines => "Scanlines",
-                        Dpat::VLines => "Columns",
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut o.dpat, Dpat::Checker, "Checker");
-                        ui.selectable_value(&mut o.dpat, Dpat::Bayer, "Bayer 4x4 (density)");
-                        ui.selectable_value(&mut o.dpat, Dpat::HLines, "Scanlines");
-                        ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns");
-                    });
-                if o.dpat == Dpat::Bayer {
-                    ui.label(egui::RichText::new("Density").color(crate::theme::TEXT_SECONDARY));
-                    ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625));
-                }
-            }
-            if t == Tool::Spray {
-                ui.label(egui::RichText::new("Density").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0));
-            }
-            if t == Tool::Gradient {
-                crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", "");
-            }
-            if t == Tool::Text {
-                ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(180.0));
-                ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
-            }
-            if t == Tool::Select {
-                if let Some(d) = doc.as_mut() {
-                    if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C").clicked() {
-                        self.copy_sel(d);
-                    }
-                    if crate::theme::btn(ui, "Cut").on_hover_text("Ctrl+X").clicked() {
-                        self.copy_sel(d);
-                        self.clear_sel(d);
-                    }
-                    if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V").clicked() {
-                        self.paste(d);
-                    }
-                    if crate::theme::btn_any(ui, crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
-                        self.clear_sel(d);
-                    }
-                    if crate::theme::btn(ui, "All").on_hover_text("Select all (Ctrl+A)").clicked() {
-                        self.sel = Some(d.buf.full());
-                    }
-                    if crate::theme::btn(ui, "None").on_hover_text("Deselect (Esc)").clicked() {
-                        self.sel = None;
-                    }
-                    ui.separator();
-                    ui.add(egui::DragValue::new(&mut self.turn).range(-180.0..=180.0).suffix("°").prefix("Turn "));
-                    ui.add(egui::DragValue::new(&mut self.grow[0]).range(-800.0..=800.0).suffix("%").prefix("Wide "));
-                    ui.add(egui::DragValue::new(&mut self.grow[1]).range(-800.0..=800.0).suffix("%").prefix("Tall "));
-                    let changed = self.turn != 0.0 || self.grow != [100.0, 100.0];
-                    let apply = ui.add_enabled(changed && self.sel.is_some(), egui::Button::new("Transform"));
-                    if apply.on_disabled_hover_text("Select something, then change a number").clicked() {
-                        self.transform_selection(d);
-                    }
-                }
-            }
-            crate::forge_ui::toggle(ui, &mut self.opts.sym_x, "Mirror X", "Draw the same on the other half");
-            crate::forge_ui::toggle(ui, &mut self.opts.sym_y, "Mirror Y", "Draw the same upside down");
-            crate::forge_ui::toggle(
-                ui,
-                &mut self.opts.wrap,
-                "Wrap",
-                "Strokes that leave one edge come back on the other, for tiling textures",
-            );
-            crate::forge_ui::toggle(
-                ui,
-                &mut self.pen_pressure,
-                "Pressure",
-                "Brush size follows touch/pen force when the windowing system reports it",
-            );
-        });
-    }
     fn new_dialog(&mut self, cx: &TabCtx) {
-        self.dialog = Some(Dialog::New { name: format!("texture_{}", cx.shared.textures.len() + 1), w: 64, h: 64, fill: Fill::Secondary });
+        let name = format!("canvas_{}", cx.shared.textures.len() + 1);
+        self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
     }
     fn doc_picker(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         let (name, size) =
             match doc.as_ref().and_then(|d| cx.shared.texture(d.id).map(|t| (t.name.clone(), format!("{} × {}", d.buf.w, d.buf.h)))) {
                 Some(x) => x,
-                None => ("No texture".to_string(), String::new()),
+                None => ("No canvas".to_string(), String::new()),
             };
         let ng = ui.painter().layout_no_wrap(
             name.clone(),
@@ -1211,14 +1159,14 @@ impl Paint {
             crate::theme::TEXT_SECONDARY,
             EStroke::NONE,
         ));
-        let resp = resp.on_hover_text("Your textures: switch, make a new one, import a picture");
+        let resp = resp.on_hover_text("Your canvases: switch, make a new one, import a picture");
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
     }
     fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
         ui.set_width(372.0);
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new("Textures")
+                egui::RichText::new("Canvases")
                     .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
                     .color(crate::theme::TEXT),
             );
@@ -1232,8 +1180,8 @@ impl Paint {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 let cs = vec2(86.0, 104.0);
                 for (k, (g, l, tip)) in [
-                    ("plus", "New", "A blank texture"),
-                    ("import", "Import", "A picture as a new texture or into this one. Dropping an image on the window works too"),
+                    ("plus", "New", "A blank canvas"),
+                    ("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too"),
                 ]
                 .into_iter()
                 .enumerate()
@@ -1357,7 +1305,7 @@ impl Paint {
             ui.spacing_mut().item_spacing.x = 8.0;
             let name = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map_or(String::new(), |t| t.name.clone());
             self.doc_picker(ui, cx, doc);
-            if crate::theme::quiet_button(ui, "+ New", "A new blank texture").clicked() {
+            if crate::theme::quiet_button(ui, "+ New", "A new blank canvas").clicked() {
                 self.new_dialog(cx);
             }
             if let Some(d) = doc.as_mut() {
@@ -1370,8 +1318,10 @@ impl Paint {
                     }
                 }
                 ui.separator();
+                self.edit_menu(ui, d);
+                self.import_menu(ui);
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
-                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the texture repeated, to check seams (T)") {
+                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
                     self.fit_pending = true;
                 }
                 if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
@@ -1381,34 +1331,35 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let has = doc.is_some();
-                if crate::theme::enabled_group(ui, has, "There is no texture to export yet", |ui| {
-                    crate::theme::primary_button(ui, "export", "Export", "Save this texture as a PNG file")
+                if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
+                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a PNG file")
                 })
                 .inner
                 .clicked()
                 {
                     if let Some(d) = doc.as_ref() {
-                        self.export_png(d, if name.is_empty() { "texture" } else { &name });
+                        let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
+                        self.export_png(d, if name.is_empty() { "texture" } else { &name }, tags);
                     }
                 }
                 let id = doc.as_ref().map(|d| d.id);
                 let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
                 let mut act: Option<&'static str> = None;
                 crate::theme::more_menu(ui, "More", |ui| {
-                    if crate::theme::btn(ui, "New texture…").clicked() {
+                    if crate::theme::btn(ui, "New canvas…").clicked() {
                         act = Some("new");
                         ui.close();
                     }
                     if ui
-                        .button("Import image…")
-                        .on_hover_text("As a new texture or into this one. Dropping an image on the window works too")
+                        .button("Import…")
+                        .on_hover_text("An image as a new canvas or into this one. Dropping an image on the window works too")
                         .clicked()
                     {
                         act = Some("import");
                         ui.close();
                     }
                     ui.separator();
-                    crate::theme::enabled_group(ui, has, "There is no texture yet", |ui| {
+                    crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                         if crate::theme::btn(ui, "Rename…").clicked() {
                             act = Some("rename");
                             ui.close();
@@ -1421,14 +1372,14 @@ impl Paint {
                             act = Some("dup");
                             ui.close();
                         }
-                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete texture…").color(crate::theme::DANGER)).clicked()
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete canvas…").color(crate::theme::DANGER)).clicked()
                         {
                             act = Some("delete");
                             ui.close();
                         }
                         ui.separator();
                         if crate::theme::btn(ui, "Open in Generate…")
-                            .on_hover_text("Open Generate with this texture as the starting point")
+                            .on_hover_text("Open Generate with this canvas as the starting point")
                             .clicked()
                         {
                             act = Some("generate");
@@ -1437,7 +1388,7 @@ impl Paint {
                     });
                     if ui
                         .add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes"))
-                        .on_hover_text("Open the node graph of this texture's animation (pick an effect under Animate first)")
+                        .on_hover_text("Open the node graph of this canvas's animation (pick an effect under Animate first)")
                         .on_disabled_hover_text("Pick an effect under Animate (top bar) first")
                         .clicked()
                     {
@@ -1445,14 +1396,14 @@ impl Paint {
                         ui.close();
                     }
                 });
-                crate::theme::enabled_group(ui, has, "There is no texture yet", |ui| {
+                crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                     ui.separator();
                     if crate::theme::icon_text_button(
                         ui,
                         "animate",
                         "Animate",
                         self.dock == 2,
-                        "Quick texture animations: scroll, water, pulse, flipbook…",
+                        "Quick canvas animations: scroll, water, pulse, flipbook…",
                     )
                     .clicked()
                     {
@@ -1589,8 +1540,8 @@ impl Paint {
                 ui.horizontal(|ui| {
                     ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours "));
                     if ui
-                        .add_enabled(doc.is_some(), egui::Button::new("Extract from texture"))
-                        .on_disabled_hover_text("Open a texture first")
+                        .add_enabled(doc.is_some(), egui::Button::new("Extract from canvas"))
+                        .on_disabled_hover_text("Open a canvas first")
                         .clicked()
                     {
                         if let Some(d) = doc {
@@ -1777,7 +1728,7 @@ impl Paint {
 
     fn anim_panel(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: Option<&Doc>) {
         let Some(d) = doc else {
-            ui.weak("No texture selected.");
+            ui.weak("No canvas selected.");
             return;
         };
         let mut qa = self.anims.get(&d.id).cloned().unwrap_or_default();
@@ -1959,6 +1910,7 @@ impl Paint {
                             }
                             K::Y => self.redo(doc),
                             K::A => self.sel = Some(doc.buf.full()),
+                            K::D => self.deselect(),
                             K::C if !copied => self.copy_sel(doc),
                             K::X if !copied => {
                                 self.copy_sel(doc);
@@ -1999,7 +1951,7 @@ impl Paint {
                         }
                         K::Delete | K::Backspace => self.clear_sel(doc),
                         K::Escape => {
-                            self.sel = None;
+                            self.deselect();
                             self.adj = [0.0; 4];
                         }
                         _ => {}
@@ -2019,7 +1971,7 @@ impl Paint {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, crate::theme::BACKGROUND);
         let Some(d) = doc.as_mut() else {
-            return crate::theme::empty_state(ui, rect, "Start a texture", "", &["New texture…", "Import image…"]);
+            return crate::theme::empty_state(ui, rect, "Start a canvas", "", &["New canvas…", "Import"]);
         };
         if self.fit_pending {
             self.fit(d);
@@ -2098,7 +2050,10 @@ impl Paint {
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
         }
-        self.handle_keys(ui, d);
+        // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
+        if self.dialog.is_none() {
+            self.handle_keys(ui, d);
+        }
         if resp.hovered() {
             ctx.set_cursor_icon(if space {
                 egui::CursorIcon::Grab
@@ -2190,17 +2145,34 @@ impl Paint {
             let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
             let mut pts = vec![a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];
             if let Some(shape) = self.active_shape() {
-                pts = shape.outline.iter().map(|p| tp(s.x as f32 + p.0, s.y as f32 + p.1)).collect();
-                pts.extend(pts.first().copied());
+                if !shape.edges.is_empty() {
+                    // A wand selection can have holes and several parts: its border is drawn line by line.
+                    for (a, b) in shape.edges.iter() {
+                        let line = [tp(s.x as f32 + a.0, s.y as f32 + a.1), tp(s.x as f32 + b.0, s.y as f32 + b.1)];
+                        painter.line_segment(line, EStroke::new(2.0, crate::theme::BACKGROUND));
+                        painter.line_segment(line, EStroke::new(1.0, crate::theme::TEXT));
+                    }
+                    pts.clear();
+                } else {
+                    pts = shape.outline.iter().map(|p| tp(s.x as f32 + p.0, s.y as f32 + p.1)).collect();
+                    pts.extend(pts.first().copied());
+                }
             }
             painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, crate::theme::BACKGROUND), 5.0, 4.0));
             painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, crate::theme::TEXT), &[5.0], &[4.0], 4.5));
         }
         if let (Some((mx, my)), None) = (self.mouse, &self.drag) {
             if resp.hovered() && !space {
-                if self.is_soft(self.tool) {
+                let round = if self.is_soft(self.tool) {
+                    Some(self.opts.brush.size)
+                } else if matches!(self.tool, Tool::Smudge | Tool::Blur) {
+                    Some(self.opts.smear_size)
+                } else {
+                    None
+                };
+                if let Some(size) = round {
                     if let Some(at) = ctx.input(|i| i.pointer.hover_pos()) {
-                        let r = self.opts.brush.size * 0.5 * self.zoom;
+                        let r = size * 0.5 * self.zoom;
                         painter.circle_stroke(at, r + 1.0, EStroke::new(1.0, crate::theme::BACKGROUND));
                         painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
                     }
@@ -2248,12 +2220,12 @@ impl Paint {
         let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
             ui.horizontal(|ui| {
                 ui.label("Width");
-                ui.add(crate::theme::drag_value(w).range(8..=4096));
+                ui.add(crate::theme::drag_value(w).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
                 ui.label("Height");
-                ui.add(crate::theme::drag_value(h).range(8..=4096));
+                ui.add(crate::theme::drag_value(h).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
             });
             ui.horizontal(|ui| {
-                for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096] {
+                for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, new_texture::MAX_SIDE] {
                     if crate::theme::small(ui, format!("{n}")).clicked() {
                         *w = n;
                         *h = n;
@@ -2262,51 +2234,26 @@ impl Paint {
             });
         };
         match dlg {
-            Dialog::New { mut name, mut w, mut h, mut fill } => {
-                win("New texture").show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Name");
-                        ui.text_edit_singleline(&mut name);
-                    });
-                    size_ui(ui, &mut w, &mut h);
-                    ui.horizontal(|ui| {
-                        ui.label("Fill");
-                        for (f, l) in [
-                            (Fill::Clear, "Transparent"),
-                            (Fill::Primary, "Primary"),
-                            (Fill::Secondary, "Secondary"),
-                            (Fill::Noise, "Grey noise"),
-                        ] {
-                            ui.selectable_value(&mut fill, f, l);
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        if crate::theme::btn(ui, "Cancel").clicked() {
-                            keep = false;
-                        }
-                        if crate::theme::btn(ui, "Create").clicked() {
-                            keep = false;
-                            let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096));
-                            let px = match fill {
-                                Fill::Clear => vec![0; (w * h * 4) as usize],
-                                Fill::Noise => Self::draw_noise(w, h),
-                                f => {
-                                    let c = rgba(if f == Fill::Primary { self.c1 } else { self.c2 });
-                                    c.iter().copied().cycle().take((w * h * 4) as usize).collect()
-                                }
-                            };
-                            let id = self.add_tex(cx, name.trim(), w, h, px);
-                            self.docs.remove(&id);
-                            *doc = None;
-                        }
-                    });
-                });
-                if keep {
-                    next = Some(Dialog::New { name, w, h, fill });
+            Dialog::New(mut form) => match form.window(ctx, self.c1, self.c2, cx.rs.device.limits().max_texture_dimension_2d) {
+                new_texture::Outcome::Open => next = Some(Dialog::New(form)),
+                // Cancel and Create close the window: `next` stays empty.
+                new_texture::Outcome::Cancel => {}
+                new_texture::Outcome::Create(made) => {
+                    let (w, h) = (made.w, made.h);
+                    let px = match made.fill {
+                        new_texture::Fill::Clear => vec![0; (w * h * 4) as usize],
+                        new_texture::Fill::Noise => Self::draw_noise(w, h),
+                        new_texture::Fill::Colour(c) => rgba(c).iter().copied().cycle().take((w * h * 4) as usize).collect(),
+                    };
+                    let name = if made.name.is_empty() { "texture" } else { made.name.as_str() };
+                    let id = self.add_tex(cx, name, w, h, px);
+                    cx.shared.set_texture_tags(id, made.tags);
+                    self.docs.remove(&id);
+                    *doc = None;
                 }
-            }
+            },
             Dialog::Resize { mut w, mut h, mut mode } => {
-                win("Resize texture").show(ctx, |ui| {
+                win("Resize canvas").show(ctx, |ui| {
                     size_ui(ui, &mut w, &mut h);
                     ui.horizontal(|ui| {
                         ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)");
@@ -2343,7 +2290,7 @@ impl Paint {
                 }
             }
             Dialog::Rename { id, mut name } => {
-                win("Rename texture").show(ctx, |ui| {
+                win("Rename canvas").show(ctx, |ui| {
                     let r = ui.text_edit_singleline(&mut name);
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     if !enter {
@@ -2373,7 +2320,7 @@ impl Paint {
             }
             Dialog::Delete { id } => {
                 let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
-                win("Delete texture").show(ctx, |ui| {
+                win("Delete canvas").show(ctx, |ui| {
                     ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
                     ui.horizontal(|ui| {
                         if crate::theme::btn(ui, "Cancel").clicked() {
@@ -2396,22 +2343,22 @@ impl Paint {
                 }
             }
             Dialog::Import { mut name, img, mut into, mut w, mut h } => {
-                win("Import image").show(ctx, |ui| {
+                win("Import").show(ctx, |ui| {
                     ui.label(format!("Source {}x{} - scaled with nearest-neighbour.", img.w, img.h));
                     ui.horizontal(|ui| {
                         ui.label("Name");
                         ui.text_edit_singleline(&mut name);
                     });
                     ui.horizontal(|ui| {
-                        ui.selectable_value(&mut into, false, "As new texture");
-                        crate::theme::enabled_group(ui, doc.is_some(), "No texture is open", |ui| {
-                            ui.selectable_value(&mut into, true, "Into current texture")
+                        ui.selectable_value(&mut into, false, "As new canvas");
+                        crate::theme::enabled_group(ui, doc.is_some(), "No canvas is open", |ui| {
+                            ui.selectable_value(&mut into, true, "Into current canvas")
                         });
                     });
                     size_ui(ui, &mut w, &mut h);
                     if crate::theme::btn(ui, "Source size").clicked() {
-                        w = img.w.clamp(8, 4096);
-                        h = img.h.clamp(8, 4096);
+                        w = img.w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
+                        h = img.h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
                     }
                     ui.horizontal(|ui| {
                         if crate::theme::btn(ui, "Cancel").clicked() {
@@ -2419,7 +2366,10 @@ impl Paint {
                         }
                         if crate::theme::btn(ui, "Import").clicked() {
                             keep = false;
-                            let (w, h) = (w.clamp(8, 4096), h.clamp(8, 4096));
+                            let (w, h) = (
+                                w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
+                                h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
+                            );
                             let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };
                             match (into, doc.as_mut()) {
                                 (true, Some(d)) => {
@@ -2616,18 +2566,19 @@ impl Tab for Paint {
         self.wanted_history = Some(redo);
         true
     }
-    fn forge_files(&mut self, stem: &str, _cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
+    fn forge_files(&mut self, stem: &str, cx: &mut TabCtx) -> Vec<crate::auto_export::ForgeFile> {
         let Some(doc) = self.cur.and_then(|id| self.docs.get(&id)) else { return vec![] };
         let (w, h, flat) = (doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
+        let tags = cx.shared.texture(doc.id).map(|t| t.tags).unwrap_or_default();
         vec![crate::auto_export::ForgeFile::later("sprites", format!("{stem}.png"), move || {
-            crate::imgfmt::png(w, h, &flat, image::ExtendedColorType::Rgba8).unwrap_or_default()
+            crate::imgfmt::png_tagged(w, h, &flat, tags).unwrap_or_default()
         })]
     }
     fn id(&self) -> &'static str {
         "paint"
     }
     fn help(&self) -> &'static str {
-        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a texture (or into the current one)"
+        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
@@ -2640,24 +2591,57 @@ impl Tab for Paint {
         if let Some(p) = crate::ui::files::take("paint_img") {
             self.start_import(&p);
         }
-        egui::Panel::top("paint_top").frame(crate::theme::bar_card()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
-        egui::Panel::bottom("paint_status").frame(crate::theme::bar_card()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
+        self.take_imports(&mut doc);
+        // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
+        egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
         egui::Panel::left("paint_tools")
-            .exact_size(46.0)
+            .exact_size(TOOL_COLUMN_W)
             .resizable(false)
-            .frame(crate::theme::card().inner_margin(egui::Margin::symmetric(4, 8)))
+            .frame(crate::theme::dock())
             .show(ui, |ui| self.tool_column(ui));
-        egui::Panel::top("paint_opts")
-            .frame(crate::theme::bar_card().fill(crate::theme::BACKGROUND))
-            .show(ui, |ui| self.tool_options(ui, &mut doc));
-        if self.layers_open
+        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share the
+        // right column and touch from top to bottom; the last one open takes the rest of the height.
+        if (self.colour_open || self.brushes_open || self.layers_open)
             && let Some(d) = doc.as_mut()
         {
-            egui::Panel::right("paint_layers")
+            egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(egui::Frame::NONE).show(ui, |ui| {
+                let open = [self.colour_open, self.brushes_open, self.layers_open];
+                let last = open.iter().rposition(|o| *o).unwrap_or(0);
+                for (k, is_open) in open.into_iter().enumerate() {
+                    if !is_open {
+                        continue;
+                    }
+                    let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
+                    let mut body = |ui: &mut egui::Ui| {
+                        crate::theme::fixed_panel(ui, |ui| match k {
+                            0 => self.colour_panel(ui),
+                            1 => self.brush_panel(ui),
+                            _ => self.layer_panel(ui, d),
+                        })
+                    };
+                    if k == last {
+                        egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
+                    } else {
+                        // fixed_panel does not report its height, so the dock gets a starting height to drag from.
+                        let start = if k == 0 { 300.0 } else { 220.0 };
+                        egui::Panel::top(id)
+                            .resizable(true)
+                            .default_size(start)
+                            .size_range(120.0..=640.0)
+                            .frame(crate::theme::dock())
+                            .show(ui, |ui| body(ui));
+                    }
+                }
+            });
+        }
+        // Added after the layers dock so it sits between that dock and the canvas.
+        if self.props_open && doc.is_some() {
+            egui::Panel::right("paint_tool_props")
                 .default_size(230.0)
                 .size_range(200.0..=340.0)
-                .frame(crate::theme::card())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layer_panel(ui, d)));
+                .frame(crate::theme::dock())
+                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc)));
         }
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
         match empty {
@@ -2694,6 +2678,7 @@ impl Tab for Paint {
             palette: self.palette.clone(),
             cur: self.cur,
             tool: self.tool,
+            wheel: self.wheel,
         };
         let mut anims: Vec<serde_json::Value> = self
             .anims
@@ -2749,6 +2734,7 @@ impl Tab for Paint {
             self.palette = s.palette;
             self.cur = s.cur;
             self.tool = s.tool;
+            self.wheel = s.wheel;
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() {
@@ -2760,5 +2746,24 @@ impl Tab for Paint {
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
+    }
+}
+
+/// A show / hide button for one of Paint's docks, at the foot of the tool column.
+fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
+    let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+    let lit = *open;
+    toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
+    // Hover and "on" share the lifted shade (as every button does); "on" is marked by the accent bar (docs/design.md).
+    if lit || toggle.hovered() {
+        ui.painter().rect_filled(spot, 5.0, crate::theme::SURFACE_SELECTED);
+    }
+    if lit {
+        let bar = egui::Rect::from_min_size(spot.left_top() + egui::vec2(0.0, 4.0), egui::vec2(3.0, spot.height() - 8.0));
+        ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
+    }
+    crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
+    if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {
+        *open = !*open;
     }
 }

@@ -4393,7 +4393,7 @@ func _api_lint(a):
 		return _ok({"diags": tool.call("validate", str(a[0]), str(a[1]))})
 	# Engines built before KilnLint only had this; remove with the other kiln_<name> fallbacks.
 	if has_method("kiln_validate_script"):
-		return _ok({"diags": kiln_validate_script(str(a[0]), str(a[1]))})
+		return _ok({"diags": call("kiln_validate_script", str(a[0]), str(a[1]))})
 	return _err("This engine build cannot check scripts. Run the installer again.")
 
 func _api_complete(a):
@@ -6157,11 +6157,15 @@ func _api_anchors(a):
 	if not (n is Control):
 		return _err("Not a screen part")
 	var old: Dictionary = {}
-	for pn in ANCHOR_PROPS:
+	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
 		old[pn] = n.get(pn)
+	# Like Godot's editor: a preset switches the part to anchors layout (1), or Godot ignores and hides the anchors.
+	if int(n.get("layout_mode")) != 1:
+		n.set("layout_mode", 1)
+	n.set("anchors_preset", int(a[1]))
 	n.set_anchors_and_offsets_preset(int(a[1]), Control.PRESET_MODE_MINSIZE, 0)
 	var entries: Array = []
-	for pn in ANCHOR_PROPS:
+	for pn in ["layout_mode", "anchors_preset"] + ANCHOR_PROPS:
 		if n.get(pn) != old[pn]:
 			entries.append({"k": "prop", "obj": n, "name": pn, "old": old[pn], "new": n.get(pn), "nomerge": true})
 	if entries.size() > 0:

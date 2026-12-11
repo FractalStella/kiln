@@ -297,15 +297,27 @@ pub fn cached(id: &str, rect: Rect, screen: Rect, time: f64, strength: f32) -> s
 
 // Animated patterns repaint at ~25 fps, and only while the window is focused, to spare the CPU in the background.
 pub fn paint(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, id: &str, strength: f32) {
-    let (time, focused, screen) = ctx.input(|i| (i.time, i.focused, i.content_rect()));
+    if let Some(made) = shape(ctx, rect, id, strength) {
+        painter.add(made);
+    }
+}
+
+// Decoration never slows the work (docs/design.md): after a late frame the lines stay where they were
+// (the cached mesh is reused) instead of moving on, so the next frame does no extra work.
+pub fn shape(ctx: &egui::Context, rect: Rect, id: &str, strength: f32) -> Option<Shape> {
+    let (now, late, focused, screen) = ctx.input(|i| (i.time, i.unstable_dt > LATE_S, i.focused, i.content_rect()));
+    let held = egui::Id::unique("backdrop_time");
+    let time = if late { ctx.data(|d| d.get_temp::<f64>(held)).unwrap_or(now) } else { now };
+    ctx.data_mut(|d| d.insert_temp(held, time));
     if focused && animated(id) {
         ctx.request_repaint_after(std::time::Duration::from_millis(40));
     }
     let made = cached(id, rect, screen, time, strength);
-    if !made.is_empty() {
-        painter.add(Shape::Mesh(made));
-    }
+    (!made.is_empty()).then_some(Shape::Mesh(made))
 }
+
+// A frame slower than this (20 fps) counts as late.
+pub const LATE_S: f32 = 0.05;
 
 #[cfg(test)]
 #[path = "../../tests/unit/app/backdrop/tests.rs"]

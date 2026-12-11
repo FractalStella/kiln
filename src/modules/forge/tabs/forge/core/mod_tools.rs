@@ -151,7 +151,7 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
                     Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
                 }
             }
-            if ui.add_enabled(has_key, egui::Button::new("Sign a mod…")).clicked() {
+            if crate::theme::btn_if(ui, has_key, "Sign a mod…").clicked() {
                 crate::ui::files::pick("mod_sign", || {
                     crate::ui::files::Dialog::new().outside_projects().set_title("A mod to sign").add_filter("Mod", &["zip"])
                 });

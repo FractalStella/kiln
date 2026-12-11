@@ -2563,7 +2563,7 @@ impl Board {
                     ui.add_space(6.0);
                     let done_kids = children.iter().filter(|x| x.2).count();
                     ui.label(head(&if children.is_empty() {
-                        "SUB-TASKS".to_string()
+                        "Sub-tasks".to_string()
                     } else {
                         format!("SUB-TASKS  {done_kids}/{}", children.len())
                     }));
@@ -2713,7 +2713,7 @@ impl Board {
                         }
                     });
                     ui.add_space(6.0);
-                    ui.label(head("WORK FILES"));
+                    ui.label(head("Work files"));
                     let mut unlink = None;
                     for (n, link) in c.files.iter().enumerate() {
                         ui.horizontal(|ui| {
@@ -3091,7 +3091,7 @@ impl Board {
             });
             ui.separator();
             ui.label(
-                egui::RichText::new("LABELS")
+                egui::RichText::new("Labels")
                     .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
                     .color(theme::TEXT_MUTED),
             );
@@ -3118,7 +3118,7 @@ impl Board {
             });
             ui.separator();
             ui.label(
-                egui::RichText::new("COLUMNS")
+                egui::RichText::new("Columns")
                     .font(egui::FontId::new(crate::theme::text::SMALL, theme::semibold()))
                     .color(theme::TEXT_MUTED),
             );

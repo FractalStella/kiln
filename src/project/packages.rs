@@ -12,6 +12,8 @@ pub struct Package {
     pub description: &'static str,
     /// Ids of the packages it needs.
     pub requires: &'static [&'static str],
+    /// False until the package has been through the rework ("reworked" in kiln_plugin.json); Forge marks it.
+    pub reworked: bool,
     /// (autoload name, script file) when it registers an autoload.
     pub autoload: Option<(&'static str, &'static str)>,
     pub manifest: &'static str,

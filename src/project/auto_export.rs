@@ -54,10 +54,10 @@ impl ForgeFile {
 
 pub fn picture(shared: &crate::modules::Shared, id: Option<u32>, stem: &str) -> Option<ForgeFile> {
     let texture = shared.texture(id?)?;
-    let (w, h, pixels) = (texture.w, texture.h, texture.rgba.clone());
+    let (w, h, pixels, tags) = (texture.w, texture.h, texture.rgba.clone(), texture.tags);
     let name: String = texture.name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
     Some(ForgeFile::later("textures", format!("{stem} {}.png", name.trim()), move || {
-        crate::imgfmt::png(w, h, &pixels, image::ExtendedColorType::Rgba8).unwrap_or_default()
+        crate::imgfmt::png_tagged(w, h, &pixels, tags).unwrap_or_default()
     }))
 }
 

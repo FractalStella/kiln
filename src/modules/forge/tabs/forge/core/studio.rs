@@ -168,12 +168,10 @@ pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
             out.insert(text_key(t), t.to_string());
         }
     };
-    if let Some(Value::Array(a)) = read("cast.json") {
-        for c in &a {
-            add(c["name"].as_str());
-            for e in c["expressions"].as_array().into_iter().flatten() {
-                add(e["label"].as_str());
-            }
+    for c in super::cast_data::read(project) {
+        add(c["name"].as_str());
+        for clip in c["voice_clips"].as_array().into_iter().flatten() {
+            add(clip["title"].as_str());
         }
     }
     if let Some(Value::Array(a)) = read("moments.json") {
@@ -189,7 +187,7 @@ pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
         }
         add(Some("Achievement"));
     }
-    if let Some(g) = read("gacha.json") {
+    if let Some(g) = super::gacha_data::read(project) {
         for (_, it) in g["items"].as_object().into_iter().flatten() {
             add(it["name"].as_str());
         }
@@ -395,8 +393,7 @@ pub(super) struct Studio {
 
 impl Studio {
     pub fn load(&mut self, p: &Path) {
-        let kd = p.join("kiln");
-        self.gacha = std::fs::read_to_string(kd.join("gacha.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
+        self.gacha = super::gacha_data::read(p).unwrap_or_else(|| json!({"currencies": {"gems": {"name": "Gems", "start": 0}}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}));
         self.goals = super::goals_data::read(p);
         self.source = extract_texts(p);
         self.langs = languages(p);
@@ -466,7 +463,7 @@ pub(super) fn gacha_ui(ui: &mut egui::Ui, st: &mut Studio, proj: &Path) {
         }
     });
     if save {
-        super::hub::save_json(&proj.join("kiln").join("gacha.json"), &st.gacha);
+        super::gacha_data::save(proj, &st.gacha);
     }
 }
 

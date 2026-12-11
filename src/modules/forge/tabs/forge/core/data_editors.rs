@@ -102,7 +102,6 @@ const PHASES: &[Fl] = &[
     fl("actions", "Use actions", T::Objs(ACTION)),
     fl("say", "Say", T::Text),
     fl("music", "Music", T::Path),
-    fl("commands", "Run", T::Cmds),
 ];
 const SKILLS: &[Fl] = &[
     fl("name", "Name", T::Text),
@@ -135,8 +134,6 @@ const TROOPS: &[Fl] = &[
     fl("can_escape", "Can escape", T::BoolOn),
     fl("background", "Background picture", T::Path),
     fl("music", "Music", T::Path),
-    fl("win", "On win", T::Cmds),
-    fl("lose", "On loss", T::Cmds),
 ];
 const ITEMS: &[Fl] = &[
     fl("id", "Id", T::Text),
@@ -216,7 +213,7 @@ pub(super) const DOCS: &[Doc] = &[
     Doc {
         id: "battle",
         title: "Battles",
-        file: "kiln/battle.json",
+        file: super::battle_data::FILE,
         kit: "battle",
         sections: &[
             ("actors", "Party", Shape::Keyed(ACTORS)),
@@ -449,7 +446,7 @@ fn edit_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, files: &[String], id:
             let mut name: String = ui.data(|d| d.get_temp(new_id)).unwrap_or_default();
             theme::row(ui, |ui| {
                 ui.add(egui::TextEdit::singleline(&mut name).hint_text(hint).desired_width(140.0));
-                if ui.add_enabled(!name.trim().is_empty() && !map.contains_key(name.trim()), egui::Button::new("+ Add")).clicked() {
+                if crate::theme::btn_if(ui, !name.trim().is_empty() && !map.contains_key(name.trim()), "+ Add").clicked() {
                     map.insert(name.trim().to_string(), json!({}));
                     name.clear();
                 }
@@ -491,7 +488,7 @@ fn stats_field(ui: &mut egui::Ui, obj: &mut Value, fd: &Fl, id: egui::Id, any: b
     theme::row(ui, |ui| {
         ui.add_space(24.0);
         ui.add(egui::TextEdit::singleline(&mut name).hint_text("name").desired_width(126.0));
-        if ui.add_enabled(!name.trim().is_empty() && !map.contains_key(name.trim()), egui::Button::new("+ Add")).clicked() {
+        if crate::theme::btn_if(ui, !name.trim().is_empty() && !map.contains_key(name.trim()), "+ Add").clicked() {
             map.insert(name.trim().to_string(), if any { json!("") } else { json!(0) });
             name.clear();
         }
@@ -618,8 +615,11 @@ impl DataEditors {
     fn load(&mut self, project: &Path) {
         let doc = &DOCS[self.doc];
         let shape = doc.sections[0].2;
-        // Relationships and Time are Godot resources (relations_data.rs, time_data.rs); the other documents are JSON.
-        self.data = if doc.id == "relations" {
+        // Battles, Relationships and Time are Godot resources (battle_data.rs, relations_data.rs, time_data.rs); the
+        // other documents are JSON.
+        self.data = if doc.id == "battle" {
+            super::battle_data::read(project)
+        } else if doc.id == "relations" {
             super::relations_data::read(project)
         } else if doc.id == "time" {
             super::time_data::read(project)
@@ -643,7 +643,9 @@ impl DataEditors {
     }
 
     fn save(&mut self, project: &Path) {
-        let text = if DOCS[self.doc].id == "relations" {
+        let text = if DOCS[self.doc].id == "battle" {
+            super::battle_data::to_tres(&self.data)
+        } else if DOCS[self.doc].id == "relations" {
             super::relations_data::to_tres(&self.data)
         } else if DOCS[self.doc].id == "time" {
             super::time_data::to_tres(&self.data)
@@ -705,7 +707,7 @@ impl DataEditors {
                     }
                 }
             }
-            if ui.add_enabled(self.dirty, egui::Button::new("Save")).on_disabled_hover_text("Nothing changed").clicked() {
+            if crate::theme::btn_if(ui, self.dirty, "Save").on_disabled_hover_text("Nothing changed").clicked() {
                 self.save(project);
             }
         });
@@ -758,7 +760,7 @@ impl DataEditors {
                 ui.add(egui::TextEdit::singleline(&mut self.new_id).hint_text("new id").desired_width(150.0));
                 let wanted = self.new_id.trim().to_string();
                 let free = !wanted.is_empty() && (as_list || !names.contains(&wanted));
-                if ui.add_enabled(free, egui::Button::new("+ New")).on_disabled_hover_text("Type an id that is not used").clicked() {
+                if crate::theme::btn_if(ui, free, "+ New").on_disabled_hover_text("Type an id that is not used").clicked() {
                     add = Some(wanted);
                 }
             });
@@ -777,7 +779,7 @@ impl DataEditors {
                     if !as_list {
                         let wanted = self.new_id.trim().to_string();
                         let free = !wanted.is_empty() && !names.contains(&wanted);
-                        if ui.add_enabled(free, egui::Button::new("Rename to the id typed on the left")).clicked() {
+                        if crate::theme::btn_if(ui, free, "Rename to the id typed on the left").clicked() {
                             rename = Some(wanted);
                         }
                     }

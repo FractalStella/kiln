@@ -153,8 +153,7 @@ fn scene_ext(text: &str) -> String {
 }
 
 fn run(ui: &mut egui::Ui, acts: &mut Vec<Act>, label: &str, enabled: bool, cmd: Cmd) {
-    if ui
-        .add_enabled(enabled, egui::Button::new(label))
+    if crate::theme::btn_if(ui, enabled, label)
         .on_disabled_hover_text(if label.starts_with("Reopen") { "No scene was closed" } else { "Open a scene first" })
         .clicked()
     {
@@ -421,25 +420,35 @@ impl Engine {
                     }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                     theme::row(ui, |ui| {
-                        if (theme::primary_button(ui, "", "OK", "Enter").clicked() || enter) && !text.trim().is_empty() {
+                        // The button says what happens (docs/design.md), not "OK".
+                        let label = match kind {
+                            Tk::SaveAs | Tk::SaveBranch(_) | Tk::SaveRes { .. } => "Save",
+                            Tk::Dup(_) => "Duplicate",
+                            Tk::Rename(_) => "Rename",
+                        };
+                        if (theme::primary_button(ui, "", label, "Enter").clicked() || enter) && !text.trim().is_empty() {
                             done = true;
                         }
                         if crate::theme::btn(ui, "Cancel").clicked() {
                             keep = false;
                         }
                     });
-                    let _ = kind;
                     if theme::esc_pressed(ctx) {
                         keep = false;
                     }
                 });
             }
-            Ask::Confirm { msg, .. } => {
+            Ask::Confirm { msg, kind } => {
+                let yes = match kind {
+                    Ck::Delete(_) => "Delete the node and its children",
+                    Ck::Close => "Close and lose the changes",
+                    Ck::Reload => "Reload the saved scene",
+                };
                 egui::Window::new("Are you sure?").collapsible(false).anchor(anchor, [0.0, 0.0]).show(ctx, |ui| {
                     theme::dialog_look(ui);
                     ui.label(msg.as_str());
                     ui.horizontal(|ui| {
-                        if theme::primary_button(ui, "", "Yes", "Enter").clicked() || theme::enter_ctx(ctx) {
+                        if theme::primary_button(ui, "", yes, "Enter").clicked() || theme::enter_ctx(ctx) {
                             done = true;
                         }
                         if crate::theme::btn(ui, "Cancel").clicked() || theme::esc_pressed(ctx) {

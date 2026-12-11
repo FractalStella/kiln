@@ -11,7 +11,7 @@ fn temp_project() -> PathBuf {
         &[json!({"id": "rich", "name": "Rich", "target": 100}), json!({"id": "all", "name": "All", "needs": ["rich"]})],
     )
     .unwrap();
-    std::fs::write(d.join("kiln/gacha.json"), r#"{"banners":[{"id":"b","name":"B","cost":{"currency":"gems","amount":1},"top":"5","mid":"4","rates":{"5":0.01,"4":0.1,"3":0.89},"pool":{"5":["a"]},"featured":{},"pity":{"hard":90}}]}"#).unwrap();
+    super::gacha_data::save(&d, &serde_json::from_str(r#"{"banners":[{"id":"b","name":"B","cost":{"currency":"gems","amount":1},"top":"5","mid":"4","rates":{"5":0.01,"4":0.1,"3":0.89},"pool":{"5":["a"]},"featured":{},"pity":{"hard":90}}]}"#).unwrap());
     d
 }
 #[test]

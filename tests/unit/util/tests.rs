@@ -83,3 +83,23 @@ fn days_refuses_dates_that_do_not_exist() {
     assert_eq!(days("2026-02-31"), None);
     assert_eq!(civil(days("2026-11-13").unwrap()), (2026, 11, 13));
 }
+
+#[test]
+fn ago_reads_the_same_everywhere() {
+    let day = 86_400;
+    for (secs, said) in [
+        (0, "just now"),
+        (59, "just now"),
+        (120, "2 min ago"),
+        (7200, "2 h ago"),
+        (day + 5, "yesterday"),
+        (3 * day, "3 days ago"),
+        (15 * day, "2 weeks ago"),
+        (90 * day, "3 months ago"),
+        (400 * day, "a year ago"),
+        (800 * day, "2 years ago"),
+    ] {
+        assert_eq!(ago(1_000_000_000 - secs, 1_000_000_000), said, "{secs} s");
+    }
+    assert_eq!(ago(10, 5), "just now", "a time in the future reads as now");
+}

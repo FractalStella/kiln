@@ -1,11 +1,26 @@
 use super::*;
 
 impl Engine {
+    // Lists the project's files again on a worker thread (a big game would stall the frame); the old rows stay
+    // on screen until watch_tick picks up the new ones. A newer request replaces one still running.
     pub(super) fn scan_files(&mut self) {
-        self.files_at = Instant::now();
-        self.files.clear();
-        let Some(root) = self.host.as_ref().map(|h| h.project.clone()).or_else(|| self.proj.clone()) else { return };
-        self.files = watch::scan_rows(&root, &self.collapsed);
+        let Some(root) = self.host.as_ref().map(|h| h.project.clone()).or_else(|| self.proj.clone()) else {
+            self.files.clear();
+            return;
+        };
+        // Tests draw one panel straight after a scan, with no frame loop to pick the result up: list in place.
+        if cfg!(test) {
+            self.files = watch::scan_rows(&root, &self.collapsed);
+            self.files_at = std::time::Instant::now();
+            self.xf.x.scan_rx = None;
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let collapsed = self.collapsed.clone();
+        self.xf.x.scan_rx = Some(rx);
+        std::thread::spawn(move || {
+            let _ = tx.send(watch::scan_rows(&root, &collapsed));
+        });
     }
 
     pub(super) fn remote_props_of(props: &[dbg::Var]) -> Vec<(String, String)> {
@@ -429,7 +444,6 @@ impl Engine {
                 self.xf.x.game.frame = (0, 0);
                 self.playing = true;
                 self.remote_at = Instant::now() - Duration::from_secs(5);
-                home::mark_played(&project);
             }
             Err(e) => {
                 notify(Level::Error, format!("{e:#}"));

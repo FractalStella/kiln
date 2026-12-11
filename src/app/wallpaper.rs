@@ -21,7 +21,7 @@ pub const SLOTS: [(&str, &str); 10] = [
     ("engine_story", "Engine story pages (Content package)"),
     ("loading", "Boot screen while a game loads"),
 ];
-pub const BUILTIN: [(&str, &str, &[u8]); 10] = [
+pub const BUILTIN: [(&str, &str, &[u8]); 11] = [
     ("forge_smith", "Ember by Fractal", include_bytes!("../../assets/backgrounds/forge_smith.jpg")),
     ("ember_pauline", "Ember by MissPauline", include_bytes!("../../assets/backgrounds/ember_pauline.jpg")),
     ("ember_sweaterweather", "Ember by SweaterWeather", include_bytes!("../../assets/backgrounds/ember_sweaterweather.jpg")),
@@ -30,9 +30,16 @@ pub const BUILTIN: [(&str, &str, &[u8]); 10] = [
     ("ember_nehneh_lounge", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_lounge.jpg")),
     ("ember_nehneh_chibi", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_chibi.jpg")),
     ("ember_nehneh_goggles", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_goggles.jpg")),
+    ("ember_nehneh_nsfw", "Ember by NehNeh", include_bytes!("../../assets/backgrounds/ember_nehneh_nsfw.jpg")),
     ("ember_glow", "Ember glow", &[]),
     ("deep_slate", "Deep slate", &[]),
 ];
+
+// Backgrounds only shown when "Show adult backgrounds" is on. To add one, put it in BUILTIN and list its id here.
+pub const ADULT: [&str; 1] = ["ember_nehneh_nsfw"];
+pub fn is_adult(id: &str) -> bool {
+    ADULT.contains(&id)
+}
 
 fn gradient_of(id: &str) -> Option<([u8; 3], [u8; 3])> {
     match id {
@@ -122,13 +129,19 @@ pub fn remove_own(id: &str) {
     set_config(c);
 }
 pub fn choices() -> Vec<(String, String)> {
-    BUILTIN.iter().map(|b| (b.0.to_string(), b.1.to_string())).chain(own_pictures()).collect()
+    choices_for(config().show_adult)
+}
+pub fn choices_for(show_adult: bool) -> Vec<(String, String)> {
+    BUILTIN.iter().filter(|b| show_adult || !is_adult(b.0)).map(|b| (b.0.to_string(), b.1.to_string())).chain(own_pictures()).collect()
 }
 pub fn builtin_name(id: &str) -> String {
     choices().into_iter().find(|c| c.0 == id).map_or_else(|| id.to_string(), |c| c.1)
 }
 
 pub fn builtin_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
+    if is_adult(id) && !config().show_adult {
+        return None;
+    }
     if let Some(path) = own_path(id) {
         return BUILTIN_CACHE.with(|cache| {
             cache
@@ -199,6 +212,24 @@ pub fn draw_here(ui: &egui::Ui, rect: Rect) {
     }
 }
 
+/// The Strength sliders run 0 to 1. 0 draws nothing at all; 1 is the most the picture may show while
+/// the interface on top stays readable, so the cap is on the alpha and not on the slider.
+pub const BUILTIN_MAX_ALPHA: f32 = 0.4;
+pub const OWN_MAX_ALPHA: f32 = 0.7;
+/// 0.3 of the cap is the old default look (alpha 0.12).
+pub const DEFAULT_BUILTIN_STRENGTH: f32 = 0.3;
+pub const DEFAULT_OWN_STRENGTH: f32 = 0.5;
+
+/// The picture's alpha for a slider value in 0..=1.
+pub fn picture_alpha(strength: f32, max_alpha: f32) -> f32 {
+    strength.clamp(0.0, 1.0) * max_alpha
+}
+
+/// True when the slider is at the bottom: the picture is not drawn.
+pub fn alpha_off(strength: f32) -> bool {
+    strength <= 0.0
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub on: bool,
@@ -228,19 +259,34 @@ pub struct Config {
     #[serde(default)]
     pub builtin: String,
     #[serde(default = "faint")]
-    pub builtin_opacity: f32,
+    pub builtin_strength: f32,
     #[serde(default = "art_off")]
     pub builtin_off: Vec<String>,
     #[serde(default)]
     pub builtin_views: bool,
     #[serde(default)]
     pub builtin_by: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub show_adult: bool,
+}
+impl Config {
+    // With adult backgrounds off, a pick made earlier falls back to the default background and the pool forgets them.
+    pub fn drop_adult(&mut self) {
+        if self.show_adult {
+            return;
+        }
+        if is_adult(&self.builtin) {
+            self.builtin = Config::default().builtin;
+        }
+        self.builtin_by.retain(|_, v| !is_adult(v));
+        self.builtin_pool.retain(|v| !is_adult(v));
+    }
 }
 fn art_off() -> Vec<String> {
     vec!["art".into(), "3d".into(), "levels".into()]
 }
 fn faint() -> f32 {
-    0.12
+    DEFAULT_BUILTIN_STRENGTH
 }
 fn balanced() -> u8 {
     1
@@ -258,17 +304,18 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             on: true,
-            opacity: 0.35,
+            opacity: DEFAULT_OWN_STRENGTH,
             zoom: 1.0,
             heat: true,
             ligatures: true,
             hidden: vec![],
             view_quality: 1,
             builtin: String::new(),
-            builtin_opacity: 0.12,
+            builtin_strength: DEFAULT_BUILTIN_STRENGTH,
             builtin_off: art_off(),
             builtin_views: false,
             builtin_by: Default::default(),
+            show_adult: false,
             builtin_random: false,
             builtin_pool: vec![],
             pattern: first_pattern(),
@@ -293,12 +340,15 @@ pub fn config() -> Config {
             .and_then(|d| std::fs::read_to_string(d.join("config.json")).ok())
             .and_then(|t| serde_json::from_str(&t).ok())
             .unwrap_or_default();
+        let mut loaded: Config = loaded;
+        loaded.drop_adult();
         *guard = Some(loaded);
     }
     guard.clone().unwrap_or_default()
 }
 
-pub fn set_config(c: Config) {
+pub fn set_config(mut c: Config) {
+    c.drop_adult();
     if let Some(d) = dir() {
         let _ = std::fs::create_dir_all(&d);
         if let Ok(t) = serde_json::to_string_pretty(&c) {
@@ -393,8 +443,11 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
     let uv_w = rect.width() / shown_size.x;
     let uv_h = rect.height() / shown_size.y;
     let uv = Rect::from_min_max(pos2((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5), pos2((1.0 + uv_w) * 0.5, (1.0 + uv_h) * 0.5));
-    let strength: f32 = cfg.opacity.clamp(0.05, 1.0);
-    painter.image(tex.id(), rect, uv, crate::theme::NO_TINT.gamma_multiply(strength));
+    let alpha: f32 = picture_alpha(cfg.opacity, OWN_MAX_ALPHA);
+    if alpha <= 0.0 {
+        return;
+    }
+    painter.image(tex.id(), rect, uv, crate::theme::NO_TINT.gamma_multiply(alpha));
 }
 
 pub fn apply_look(ctx: &egui::Context) {
@@ -577,6 +630,9 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
     {
         return;
     }
+    if alpha_off(cfg.builtin_strength) {
+        return;
+    }
     let Some(tex) = builtin_texture(ctx, &pick) else { return };
     let full: Rect = ctx.content_rect();
     if full.width() < 40.0 || full.height() < 40.0 {
@@ -592,8 +648,9 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
         pieces = pieces.into_iter().flat_map(|p| subtract(p, hole)).collect();
     }
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("kiln_builtin_background")));
-    let tint: Color32 = crate::theme::NO_TINT.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6));
-    let faint: Color32 = crate::theme::TEXT.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6) * 0.3);
+    let alpha: f32 = picture_alpha(cfg.builtin_strength, BUILTIN_MAX_ALPHA);
+    let tint: Color32 = crate::theme::NO_TINT.gamma_multiply(alpha);
+    let faint: Color32 = crate::theme::TEXT.gamma_multiply(alpha * 0.3);
     let mut faint_pieces: Vec<Rect> = vec![];
     for dim in dims {
         pieces = pieces.into_iter().flat_map(|p| subtract(p, *dim)).collect();

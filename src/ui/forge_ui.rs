@@ -474,6 +474,18 @@ pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
 
 /// A row card: a recessed icon well on the left and free content beside it. `lit` puts an ember edge on it.
 pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    card_marked(ui, icon_id, icon_col, lit, false, add)
+}
+
+/// [`card`] with the red corner of something not reworked yet (`theme::not_reworked_corner`) when `not_reworked`.
+pub fn card_marked<R>(
+    ui: &mut egui::Ui,
+    icon_id: &str,
+    icon_col: Color32,
+    lit: bool,
+    not_reworked: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     let frame = egui::Frame::NONE
         .fill(SURFACE_SUNKEN)
         .corner_radius(10)
@@ -499,6 +511,9 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
         [rect.left_top() + vec2(10.0, 0.5), rect.right_top() + vec2(-10.0, 0.5)],
         Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
+    if not_reworked {
+        crate::theme::not_reworked_corner(ui.painter(), rect);
+    }
     r.inner
 }
 
@@ -668,8 +683,14 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> 
 
 /// Same switch, returning the response (`changed()` is set when it flipped).
 pub fn toggle_resp(ui: &mut egui::Ui, on: &mut bool, label: &str, tip_body: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), TEXT);
-    let (r, resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
+    // The label is cut with "…" when the switch would not fit (narrow side panels); hovering shows it whole.
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_string(), FontId::new(crate::theme::text::BODY, theme::medium()), TEXT);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((ui.available_width() - 48.0).max(24.0));
+    let g = ui.painter().layout_job(job);
+    let (r, mut resp) = ui.allocate_exact_size(vec2(40.0 + g.size().x + 8.0, 22.0), Sense::click());
+    if g.elided {
+        resp = resp.on_hover_text(label);
+    }
     let name = if !label.is_empty() {
         label
     } else if !tip_body.is_empty() {

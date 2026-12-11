@@ -712,7 +712,7 @@ impl Engine {
                     entries.push(Entry {
                         payload: format!("moment:{id}"),
                         title,
-                        sub: first_text(moment, &["tier"]).unwrap_or_else(|| "moment".into()),
+                        sub: "moment".into(),
                         glyph: Glyph::Sprite,
                         thumb: picture,
                         path: None,
@@ -1648,14 +1648,14 @@ Double-click to open. Drop files on it to move them in.",
                                             ui.close();
                                         }
                                         let is_main: bool = self.main_scene().as_deref() == Some(relative.as_str());
-                                        if ui
-                                            .add_enabled(
-                                                !is_main,
-                                                egui::Button::new(if is_main { "This is the main scene" } else { "Set as main scene" }),
-                                            )
-                                            .on_disabled_hover_text("It is already the main scene")
-                                            .on_hover_text("The scene Play starts from")
-                                            .clicked()
+                                        if crate::theme::btn_if(
+                                            ui,
+                                            !is_main,
+                                            if is_main { "This is the main scene" } else { "Set as main scene" },
+                                        )
+                                        .on_disabled_hover_text("It is already the main scene")
+                                        .on_hover_text("The scene Play starts from")
+                                        .clicked()
                                         {
                                             acts.push(Act::SetMainScene(relative.clone()));
                                             ui.close();

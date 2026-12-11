@@ -97,6 +97,27 @@ fn encode_png(
     image::codecs::png::PngEncoder::new_with_quality(&mut out, compression, filter).write_image(px, w, h, color)?;
     Ok(out)
 }
+/// An RGBA picture as PNG with its print resolution (pHYs) and colour space: sRGB colours (sRGB chunk) or linear
+/// data (gamma 1.0), so other programs print it at the right size and do not colour-correct data.
+pub fn png_tagged(w: u32, h: u32, rgba: &[u8], tags: crate::modules::PictureTags) -> anyhow::Result<Vec<u8>> {
+    use anyhow::Context;
+    // pHYs counts pixels per metre; an inch is 0.0254 m.
+    let per_metre = (tags.dpi as f64 / 0.0254).round() as u32;
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w, h);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_pixel_dims(Some(png::PixelDimensions { xppu: per_metre, yppu: per_metre, unit: png::Unit::Meter }));
+    if tags.linear {
+        enc.set_source_gamma(png::ScaledFloat::new(1.0));
+    } else {
+        enc.set_source_srgb(png::SrgbRenderingIntent::Perceptual);
+    }
+    let mut writer = enc.write_header().context("writing the PNG header")?;
+    writer.write_image_data(rgba).context("writing the PNG pixels")?;
+    writer.finish().context("finishing the PNG")?;
+    Ok(out)
+}
 pub fn decode_rgba(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let rgba = load(bytes).ok()?.to_rgba8();
     Some((rgba.width(), rgba.height(), rgba.into_raw()))

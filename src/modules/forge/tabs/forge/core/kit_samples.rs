@@ -44,21 +44,21 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnAchievements unlocks goals. They are listed in res://kiln/achievements.tres.",
             "var goals := _plugin(\"KilnAchievements\")\ngoals.load_data()\ngoals.grant(\"sample\")\n_say(\"Done: \" + str(goals.done_ids()))",
         ),
-        "puzzle" => (
-            "KilnPuzzle is a match-three board. Boards are in res://kiln/puzzles.json.",
-            "var puzzle := _plugin(\"KilnPuzzle\")\npuzzle.reload()\nvar result: String = await puzzle.run(\"gems\")\n_say(\"Result: \" + result)",
+        "match_three" => (
+            "KilnMatchThree is a match-three minigame. Boards are in res://kiln/match_three.tres.",
+            "var game := _plugin(\"KilnMatchThree\")\ngame.reload()\nvar result: String = await game.run(\"gems\")\n_say(\"Result: \" + result + \", best \" + str(game.best(\"gems\")))",
         ),
         "gacha" => (
-            "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.json.",
+            "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.tres.",
             "var shop := _plugin(\"KilnGacha\")\nshop.load_data()\nshop.add_currency(\"gems\", 100)\n_say(\"You now have \" + str(shop.balance(\"gems\")) + \" gems. Open banners: \" + str(shop.open_banners()))",
         ),
         "mods" => (
             "KilnMods loads .zip packs from the mods folder.",
             "var mods := _plugin(\"KilnMods\")\n_say(\"Mods are read from: \" + str(mods.folders()) + \". Found: \" + str(mods.scan().keys()))",
         ),
-        "hub" => (
-            "KilnHub keeps characters, CGs and the unlock ledger.",
-            "var cast := _plugin(\"KilnHub\")\ncast.load_all()\n_say(\"Characters you can see: \" + str(cast.visible_ids()))",
+        "gallery" => (
+            "KilnGallery keeps CGs, scene replays and music, and what the player has unlocked.",
+            "var gallery := _plugin(\"KilnGallery\")\ngallery.load_all()\n_say(\"Unlocked: \" + str(gallery.unlocked_ids()) + \" of \" + str(gallery.moment_ids()))",
         ),
         "battle" => (
             "KilnBattle runs turn-based fights from data in res://kiln.",
@@ -80,7 +80,31 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
-fn data(kit: &str) -> Option<(&'static str, &'static str)> {
+fn data(kit: &str) -> Option<(&'static str, String)> {
+    // Resource samples go through the same writers as Forge's editors, so they cannot drift from the format.
+    match kit {
+        "relations" => {
+            return Some((
+                super::relations_data::FILE,
+                super::relations_data::to_tres(&serde_json::json!({"sam": {"name": "Sam", "levels": [], "max": 100}})),
+            ));
+        }
+        "achievements" => {
+            return Some((
+                super::goals_data::FILE,
+                super::goals_data::to_tres(&[
+                    serde_json::json!({"id": "sample", "name": "First try", "desc": "Pressed the sample button"}),
+                ]),
+            ));
+        }
+        "match_three" => {
+            let mut tres = crate::project::tres::Tres::new("res://addons/kiln_match_three");
+            let level = tres.sub("level_1", "level.gd", vec![("id", crate::project::tres::text("gems")), ("target", "600".into())]);
+            let levels = tres.list("level.gd", &[level]);
+            return Some(("kiln/match_three.tres", tres.finish("KilnMatchThreeLevels", "levels.gd", vec![("levels", levels)])));
+        }
+        _ => {}
+    }
     Some(match kit {
         "events" => (
             "events/common/hello.json",
@@ -94,17 +118,9 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
             "kiln/quests.json",
             "{\"sample\": {\"title\": \"Sample quest\", \"desc\": \"Shows how a quest looks\", \"steps\": [{\"id\": \"look\", \"text\": \"Look at the journal\"}]}}\n",
         ),
-        "relations" => (
-            "kiln/relations.tres",
-            "[gd_resource type=\"Resource\" script_class=\"KilnPeople\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/person.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/people.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"person_1\"]\nscript = ExtResource(\"e1\")\nid = \"sam\"\nname = \"Sam\"\nmax_points = 100\n\n[resource]\nscript = ExtResource(\"e2\")\npeople = Array[ExtResource(\"e1\")]([SubResource(\"person_1\")])\n",
-        ),
-        "achievements" => (
-            "kiln/achievements.tres",
-            "[gd_resource type=\"Resource\" script_class=\"KilnGoals\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goal.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goals.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"goal_1\"]\nscript = ExtResource(\"e1\")\nid = \"sample\"\nname = \"First try\"\ndescription = \"Pressed the sample button\"\n\n[resource]\nscript = ExtResource(\"e2\")\ngoals = Array[ExtResource(\"e1\")]([SubResource(\"goal_1\")])\n",
-        ),
-        "puzzle" => ("kiln/puzzles.json", "{\"gems\": {\"width\": 8, \"height\": 8, \"colors\": 5, \"moves\": 20, \"target\": 600}}\n"),
         _ => return None,
     })
+    .map(|(file, text): (&'static str, &'static str)| (file, text.to_string()))
 }
 
 pub(super) fn unwrap_plugins(code: &str) -> String {

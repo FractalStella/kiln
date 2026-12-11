@@ -131,7 +131,7 @@ impl Code {
             let (line, _) = crate::ui::code::text::line_col(&d.text, d.cursor);
             let dirty = d.git.contains_key(&(line as u32));
             if let Some(b) = self.checks.blames.get(&path).and_then(|m| m.get(&(line as u32))).filter(|_| !dirty) {
-                let when = git::ago(b.when, super::now_unix());
+                let when = crate::util::time::ago(b.when, super::now_unix());
                 notes.entry(line as u32).or_insert((format!("{}, {when}: {}", b.author, b.summary), theme::TEXT_MUTED));
             }
         }

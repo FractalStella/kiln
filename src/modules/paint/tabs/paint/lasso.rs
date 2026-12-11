@@ -7,6 +7,9 @@ pub struct Shape {
     pub area: Rect,
     pub bits: Arc<Vec<bool>>,
     pub outline: Arc<Vec<(f32, f32)>>,
+    /// The border as separate lines, relative to `area`, for shapes with holes or several parts (magic wand);
+    /// empty when `outline` draws it.
+    pub edges: Arc<Vec<((f32, f32), (f32, f32))>>,
 }
 
 impl Shape {
@@ -15,7 +18,12 @@ impl Shape {
     }
 
     pub fn moved_to(&self, x: i32, y: i32) -> Shape {
-        Shape { area: Rect::new(x, y, self.area.w, self.area.h), bits: self.bits.clone(), outline: self.outline.clone() }
+        Shape {
+            area: Rect::new(x, y, self.area.w, self.area.h),
+            bits: self.bits.clone(),
+            outline: self.outline.clone(),
+            edges: self.edges.clone(),
+        }
     }
 
     pub fn from_outline(points: &[(f32, f32)], width: i32, height: i32) -> Option<Shape> {
@@ -46,7 +54,27 @@ impl Shape {
             }
         }
         let outline = points.iter().map(|p| (p.0 - x0 as f32, p.1 - y0 as f32)).collect();
-        bits.iter().any(|b| *b).then(|| Shape { area, bits: Arc::new(bits), outline: Arc::new(outline) })
+        bits.iter().any(|b| *b).then(|| Shape { area, bits: Arc::new(bits), outline: Arc::new(outline), edges: Arc::default() })
+    }
+
+    /// A shape from rows of filled spans (y, first x, last x), as a flood fill finds them.
+    pub fn from_spans(spans: &[(i32, i32, i32)]) -> Option<Shape> {
+        let (mut x0, mut x1, mut y0, mut y1) = (i32::MAX, i32::MIN, i32::MAX, i32::MIN);
+        for &(y, a, z) in spans {
+            (x0, x1, y0, y1) = (x0.min(a), x1.max(z), y0.min(y), y1.max(y));
+        }
+        if spans.is_empty() {
+            return None;
+        }
+        let area = Rect::new(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+        let mut bits = vec![false; (area.w * area.h) as usize];
+        for &(y, a, z) in spans {
+            for x in a..=z {
+                bits[((y - y0) * area.w + x - x0) as usize] = true;
+            }
+        }
+        let edges = border(&bits, area.w, area.h);
+        Some(Shape { area, bits: Arc::new(bits), outline: Arc::default(), edges: Arc::new(edges) })
     }
 }
 
@@ -194,3 +222,39 @@ pub fn text(words: &str, size: f32, colour: [u8; 4], smooth: bool) -> Option<Img
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/lasso/tests.rs"]
 mod tests;
+
+/// The lines between filled and empty cells, joined into runs along each row and column.
+fn border(bits: &[bool], w: i32, h: i32) -> Vec<((f32, f32), (f32, f32))> {
+    let on = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && bits[(y * w + x) as usize];
+    let mut out = vec![];
+    // Horizontal lines at y (between rows y - 1 and y), then vertical lines at x.
+    for y in 0..=h {
+        let mut run: Option<i32> = None;
+        for x in 0..=w {
+            let edge = x < w && on(x, y) != on(x, y - 1);
+            match (edge, run) {
+                (true, None) => run = Some(x),
+                (false, Some(a)) => {
+                    out.push(((a as f32, y as f32), (x as f32, y as f32)));
+                    run = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    for x in 0..=w {
+        let mut run: Option<i32> = None;
+        for y in 0..=h {
+            let edge = y < h && on(x, y) != on(x - 1, y);
+            match (edge, run) {
+                (true, None) => run = Some(y),
+                (false, Some(a)) => {
+                    out.push(((x as f32, a as f32), (x as f32, y as f32)));
+                    run = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}

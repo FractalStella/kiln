@@ -2118,7 +2118,7 @@ impl Tab for Rooms {
             plan.add_opening(at, false, 0.5);
         }
         plan.add_opening(glam::vec2(2.5, 0.0), true, 0.5);
-        plan.add_block(glam::vec2(7.2, 1.2), glam::vec2(1.2, 1.2));
+        plan.add_block(glam::vec2(9.5, 0.3), glam::vec2(1.2, 1.2)); // in a corner, clear of the room name drawn at the centre
         plan.add_block(glam::vec2(9.2, 6.2), glam::vec2(1.0, 0.8));
         self.doc.mode = 0;
     }

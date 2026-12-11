@@ -65,6 +65,12 @@ pub(super) fn find_asset(list: &Value, name: &str) -> Option<(String, String, u6
 
 /// The newest kiln-releases release that has the file `name`: (version, url, size, SHA256 from GitHub). Export templates use it too.
 pub(super) fn release_asset(name: &str) -> anyhow::Result<Option<(String, String, u64, Option<String>)>> {
+    // A test build (alpha or beta) looks among the test builds first: its engine is built from its own patches.
+    if std::env::var("KILN_ENGINE_RELEASES_URL").is_err() {
+        if let Some(found) = crate::update::own_preview_asset(name) {
+            return Ok(Some(found));
+        }
+    }
     let list: Value = ureq::get(releases_url())
         .header("User-Agent", "kiln-engine")
         .header("Accept", "application/vnd.github+json")

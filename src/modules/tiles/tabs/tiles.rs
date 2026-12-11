@@ -1064,7 +1064,7 @@ impl Tiles {
     fn sheet_panel(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let draw = self.mode == Mode::Draw;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("TILESET").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
+            ui.label(egui::RichText::new("Tileset").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let r = theme::tool_button(ui, "plus", false, "Add a tileset", "", "Draw a new one, or import a PNG sheet");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
@@ -1237,7 +1237,7 @@ impl Tiles {
     }
     fn layers_panel(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("LAYERS").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
+            ui.label(egui::RichText::new("Layers").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::tool_button(ui, "plus", false, "Add a layer", "", "A new empty layer on top").clicked() {
                     self.todo.push("layer");

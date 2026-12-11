@@ -13,6 +13,7 @@ impl Engine {
             return;
         }
         let scene: Option<String> = self.crash.scene.take();
+        let log: Vec<String> = self.host.as_ref().and_then(|h| h.log.lock().ok().map(|l| l.clone())).unwrap_or_default();
         self.stop();
         self.crash.booting = None;
         if self.retry_without_opengl(scene.clone()) {
@@ -26,7 +27,11 @@ impl Engine {
             notify(Level::Warn, "The engine froze while starting. Trying again");
         } else {
             self.status = "The engine froze while starting 3 times in a row. Press Try again".into();
-            notify(Level::Error, "The engine will not start. Open the Output panel to see why, then use Debug, Restart the engine");
+            notify_detail(
+                Level::Error,
+                "The engine will not start. Use Debug, Restart the engine to try again",
+                Some(super::play::crash_detail(&log, &super::play::crash_reason(&log))),
+            );
         }
     }
 
@@ -754,9 +759,6 @@ impl Engine {
             }
             Rk::Play => {
                 if v["ok"] == Value::Bool(true) {
-                    if let Some(project) = self.project() {
-                        home::mark_played(&project);
-                    }
                     self.game_release_all();
                     self.xf.x.game.focused_once = false;
                     self.xf.x.game.last_pos = None;

@@ -9,17 +9,19 @@ func _ready() -> void:
 	var S = get_node("/root/KilnSave")
 	var E = get_node("/root/KilnEvents")
 	var U = get_node("/root/KilnNarration")
-	var H = get_node("/root/KilnHub")
+	var H = get_node("/root/KilnNarration").cast
+	var GL = get_node("/root/KilnGallery")
+	GL.lock_all()
 	var M = get_node("/root/KilnMaps")
 	var INV = get_node("/root/KilnInventory")
 	U.test_mode = true
 	# --- save
 	S.reset_data()
 	var part := {"n": 3}
-	S.register("t_part", func() -> Dictionary: return part.duplicate(), func(state: Dictionary) -> void: part = state.duplicate())
+	S.register("t_part", func() -> Dictionary: return part.duplicate(), func(state: Dictionary) -> void: part.assign(state))
 	S.set_switch("a", true); S.set_var("gold", 7); INV.give("key", 2); U.seen["x"] = true
 	ok("save writes", S.save_game(3, {"chapter": 1}))
-	S.set_var("gold", 99); S.set_switch("a", false); part = {"n": 0}; INV.take("key", 2); U.seen.clear()
+	S.set_var("gold", 99); S.set_switch("a", false); part["n"] = 0; INV.take("key", 2); U.seen.clear()
 	ok("load reads", S.load_game(3))
 	ok("load restores vars and registered packages", S.get_var("gold") == 7 and S.get_switch("a") and part.get("n") == 3 and INV.count("key") == 2 and U.seen.has("x"))
 	S.reset_data()
@@ -55,14 +57,15 @@ func _ready() -> void:
 	await E.run([{"c": "common", "name": "intro"}, {"c": "unlock", "moment": "cg_a"}, {"c": "unlock", "moment": "cg_b"}], "t6")
 	ok("common event", S.get_var("intro_runs") == 1 and U.backlog.size() >= 1 and U.backlog[-1]["who"] == "Mira")
 	# --- hub
-	ok("hub loads", H.moments.size() == 4 and H.cast.size() == 2)
-	ok("tags hide moment", H.visible_ids() == ["cg_a", "cg_c"] and not H.is_visible("cg_b"))
-	ok("tier hides higher tier moment", not H.is_visible("cg_t2") and H.tier_rank("tier2") == 2)
-	ok("unlock + completion", H.is_unlocked("cg_a") and is_equal_approx(H.completion(), 0.5))
-	ok("censor variant", H.variant_path("cg_b").ends_with("intro_censored.json") and H.variant_path("cg_a").ends_with("intro.json"))
-	S.set_setting("filters", ["romance"])
-	ok("player filter", H.visible_ids() == ["cg_c"])
-	S.set_setting("filters", [])
+	ok("cast and gallery load", GL.moments.size() == 4 and H.characters.size() == 2 and GL.moment_ids() == ["cg_a", "cg_b", "cg_c", "cg_d"])
+	ok("unlock + completion", GL.is_unlocked("cg_a") and GL.is_unlocked("cg_b") and is_equal_approx(GL.completion(), 0.5))
+	ok("censor variant", GL.variant_path("cg_b").ends_with("intro_censored.json") and GL.variant_path("cg_a").ends_with("none.kdlg"))
+	S.reset_data()
+	ok("unlocks belong to the player: a new game keeps them", GL.is_unlocked("cg_a") and FileAccess.file_exists(GL.PLAYER_FILE))
+	var gallery_kept: Dictionary = GL.get_state()
+	GL.lock_all()
+	GL.set_state(gallery_kept)
+	ok("gallery state round trip", GL.is_unlocked("cg_b"))
 	ok("character name", H.character_name("mira") == "Mira")
 	# --- event node pages
 	var ev := KilnEvent.new()
@@ -95,9 +98,10 @@ func _ready() -> void:
 	ok("vn rollback restores state and replays", S.get_var("n") == 11 and S.get_var("done") == true)
 	await V.play([{"c": "set_var", "name": "q", "value": 1}, {"c": "label", "name": "x"}, {"c": "set_var", "name": "q", "op": "+=", "value": 1}, {"c": "if", "cond": {"var": ["q", "<", 4]}, "then": [{"c": "jump", "name": "x"}]}])
 	ok("vn top-level jump", S.get_var("q") == 4)
-	# --- puzzle
-	var P = get_node("/root/KilnPuzzle")
-	P.puzzles = {"t": {"width": 6, "height": 6, "colors": 4, "moves": 5, "target": 100000}}
+	# --- match three
+	var P = get_node("/root/KilnMatchThree")
+	P.levels = {"t": {"width": 6, "height": 6, "colors": 4, "moves": 5, "target": 100000}}
+	P.set_state({})
 	var board = P.start("t", {}, 11)
 	ok("puzzle starts with no matches and a move", board.find_matches().is_empty() and board.has_move())
 	var move: Array = board.hint()
@@ -111,7 +115,13 @@ func _ready() -> void:
 	P.auto = true
 	var outcome: String = await P.run("t")
 	ok("puzzle auto play ends", outcome == "win" or outcome == "lose")
+	ok("the best score is kept for the player", P.best("t") > 0 and FileAccess.file_exists(P.PLAYER_FILE))
+	S.reset_data()
+	ok("a new game keeps best scores", P.best("t") > 0)
 	P.auto = false
+	var level := KilnMatchThreeLevel.new()
+	level.layout = PackedStringArray(["#..."])
+	ok("a level gives its settings to the board", level.to_config()["layout"] == ["#..."] and level.to_config()["width"] == 8)
 
 	# --- gacha
 	var G = get_node("/root/KilnGacha")
@@ -137,7 +147,7 @@ func _ready() -> void:
 	var d2: Dictionary = G.daily_login(100)
 	var d3: Dictionary = G.daily_login(101)
 	ok("gacha daily login", d1.has("reward") and d2.is_empty() and d3["streak"] == 2 and G.balance("gems") == 130)
-	S.set_flag("stamina_base", 100)
+	G.stamina = {"base": 100}
 	ok("gacha stamina spend and regen", G.spend_stamina(40, 1000.0) and G.stamina_now(1000.0) == 60 and G.stamina_now(1000.0 + 600.0) == 70 and not G.spend_stamina(80, 1000.0))
 	# --- scene player
 	var root2 := Node2D.new()
@@ -248,7 +258,7 @@ func _ready() -> void:
 	ok("npc walks a path and arrives", arrived[0] and npc.global_position.distance_to(Vector2(20, 20)) < 1.0)
 	var A = get_node("/root/KilnAchievements")
 	var kept_goals = A.list
-	A.list = [_goal("rich", "", 5), _goal("door", "", 0), _goal("both", "", 0, ["rich", "door"]), _goal("never", "", 0)]
+	A.list.assign([_goal("rich", "", 5), _goal("door", "", 0), _goal("both", "", 0, ["rich", "door"]), _goal("never", "", 0)])
 	A.reset()
 	# Kept from the old condition test: later checks may lean on this save state.
 	S.reset_data()
@@ -265,7 +275,7 @@ func _ready() -> void:
 	A.set_state(kept_state)
 	ok("achievements state round trip", A.is_done("both") and A.counts["rich"] == 5)
 	A.reset()
-	A.list = kept_goals
+	A.list.assign(kept_goals)
 	InputMap.add_action("t_left")
 	InputMap.add_action("t_right")
 	InputMap.add_action("t_a")
@@ -482,14 +492,17 @@ func _ready() -> void:
 	B.use_skill(B.party[1], "call", B.party[1])
 	ok("a skill with summon brings a foe", B.foes.size() == 2)
 	var boss: Dictionary = B.make_enemy("brute", "Brute")
-	boss["data"] = {"hp": 100, "phases": [{"hp_below": 0.5, "actions": [{"skill": "venom"}], "say": "Enough!", "commands": [{"c": "set_var", "name": "phase_two", "value": 1}]}]}
+	boss["data"] = {"hp": 100, "phases": [{"hp_below": 0.5, "actions": [{"skill": "venom"}], "say": "Enough!"}]}
 	boss["max_hp"] = 100
 	boss["hp"] = 100
+	var phases_told: Array = []
+	var on_phase := func(_enemy: Dictionary, index: int, entry: Dictionary) -> void: phases_told.append([index, entry.get("say", "")])
+	B.phase_started.connect(on_phase)
 	B.hurt(boss, 60)
-	ok("a boss changes phase once below the threshold", boss["phase"] == 1 and boss["actions"][0]["skill"] == "venom" and B._pending_commands.size() == 1)
+	ok("a boss changes phase once below the threshold", boss["phase"] == 1 and boss["actions"][0]["skill"] == "venom" and phases_told == [[1, "Enough!"]])
 	B.hurt(boss, 5)
-	ok("a phase triggers only once", B._pending_commands.size() == 1)
-	B._pending_commands.clear()
+	ok("a phase triggers only once", phases_told.size() == 1)
+	B.phase_started.disconnect(on_phase)
 	var melee_back: Dictionary = B.make_enemy("slime", "S")
 	melee_back["data"] = {"row": "back", "hp": 20}
 	ok("the row comes from the fighter data", B._row_of(melee_back) == "back")
@@ -542,6 +555,7 @@ func _ready() -> void:
 	var won: String = await B.run("slimes", ["hero", "mira"])
 	ok("auto battle is won", won == "win" and B.last_rewards["exp"] == 12 and B.last_rewards["gold"] == 8)
 	ok("rewards reach the inventory", INV.money == 8 and B.actor_record("hero").get("exp", 0) == 2)
+	ok("a level-up raises max HP at once", B.level_of("hero") == 2 and B.party[0]["max_hp"] == 70)
 	ok("hp is kept after the battle", B.actor_record("hero")["hp"] > 0 and B.actor_record("hero")["hp"] <= 60)
 	B.heal_party(["hero", "mira"])
 	ok("heal_party resets stored hp", not B.actor_record("hero").has("hp"))
@@ -553,15 +567,21 @@ func _ready() -> void:
 	var lost: String = await B.run("wall", ["hero"])
 	ok("a stronger enemy wins", lost == "lose" and B.actor_record("hero")["hp"] == 0)
 	S.reset_data()
+	var outcomes: Array = []
+	var on_finish := func(r: String) -> void: outcomes.append(r)
+	B.finished.connect(on_finish)
 	await E.run([{"c": "battle", "troop": "bat", "party": ["hero", "mira"]}], "bt")
-	ok("battle command sets the result and runs the win list", S.get_var("battle_result") == "win" and S.get_var("won_bat") == 1 and INV.count("potion") == 1)
+	ok("the battle command fights and drops reach the bag", outcomes == ["win"] and INV.count("potion") == 1)
 	S.reset_data()
 	B.rng.seed = 5
 	await E.run([{"c": "battle", "troop": "wall", "party": ["mira"]}], "bt2")
-	ok("losing without a handler raises game_over", S.get_var("battle_result") == "lose" and S.get_switch("game_over"))
-	S.reset_data()
-	await E.run([{"c": "battle", "troop": "wall", "party": ["mira"], "can_lose": true}], "bt3")
-	ok("can_lose avoids game_over", not S.get_switch("game_over"))
+	ok("a loss is only told, nothing else is written", outcomes == ["win", "lose"] and not S.get_switch("game_over") and S.get_var("battle_result", "") == "")
+	B.finished.disconnect(on_finish)
+	var battle_kept: Dictionary = B.get_state()
+	B.set_state({})
+	ok("a new game forgets levels", B.level_of("mira") == 1 and B.actor_record("mira").is_empty())
+	B.set_state(battle_kept)
+	ok("a load puts the party's hp back", B.actor_record("mira").has("hp"))
 	S.reset_data()
 	B.heal_party(["hero", "mira"])
 	var finished_flag: Array = [""]
@@ -745,31 +765,30 @@ func _ready() -> void:
 	await E.run([{"c": "relation", "who": "mira", "set": 60}], "r1")
 	ok("relation command sets points", R.points("mira") == 60 and R.level("mira") == "Close")
 	# --- gallery extras
-	S.reset_data()
-	H.load_all()
-	ok("tracks load in order", H.track_ids() == ["title", "secret", "bonus"])
-	ok("always tracks are open, others wait", H.is_track_unlocked("title") and not H.is_track_unlocked("secret") and not H.is_track_unlocked("bonus"))
-	H.unlock("cg_a")
-	ok("a track opens with its moment", H.is_track_unlocked("secret"))
-	H.unlock_track("bonus")
-	ok("unlock_track opens a track", H.is_track_unlocked("bonus"))
-	await E.run([{"c": "unlock", "track": "bonus"}], "ut")
-	S.reset_data()
+	GL.lock_all()
+	GL.load_all()
+	ok("tracks load in order", GL.track_ids() == ["title", "secret", "bonus"])
+	ok("always tracks are open, others wait", GL.is_track_unlocked("title") and not GL.is_track_unlocked("secret") and not GL.is_track_unlocked("bonus"))
+	GL.unlock("cg_a")
+	ok("a track opens with its moment", GL.is_track_unlocked("secret"))
+	GL.unlock_track("bonus")
+	ok("unlock_track opens a track", GL.is_track_unlocked("bonus"))
+	GL.lock_all()
 	await E.run([{"c": "unlock", "track": "bonus"}], "ut2")
-	ok("unlock command takes a track", H.is_track_unlocked("bonus"))
-	S.reset_data()
-	H.set_unlock_all(true)
-	ok("unlock-all opens everything", H.is_unlocked("cg_c") and H.is_track_unlocked("secret") and not H.is_unlocked("nonsense"))
-	H.set_unlock_all(false)
-	ok("and switches off again", not H.is_unlocked("cg_c"))
-	H.unlock_everything()
-	ok("unlock_everything fills the ledger", H.is_unlocked("cg_a") and H.is_unlocked("cg_t2") and H.is_track_unlocked("bonus"))
-	H.lock_all()
-	ok("lock_all empties it", not H.is_unlocked("cg_a"))
-	H.apply_option("cg_a", 1)
-	ok("a scene option sets its variables", S.get_var("outfit") == "night")
-	H.unlock("cg_a")
-	var GAL = KilnGallery.new()
+	ok("unlock command takes a track", GL.is_track_unlocked("bonus"))
+	GL.lock_all()
+	GL.set_unlock_all(true)
+	ok("unlock-all opens everything", GL.is_unlocked("cg_c") and GL.is_track_unlocked("secret") and not GL.is_unlocked("nonsense"))
+	GL.set_unlock_all(false)
+	ok("and switches off again", not GL.is_unlocked("cg_c"))
+	GL.unlock_everything()
+	ok("unlock_everything fills the ledger", GL.is_unlocked("cg_a") and GL.is_unlocked("cg_d") and GL.is_track_unlocked("bonus"))
+	GL.lock_all()
+	ok("lock_all empties it", not GL.is_unlocked("cg_a"))
+	var replays: Array = []
+	GL.replay_starting.connect(func(id: String, option: Dictionary) -> void: replays.append([id, option.get("label", "")]))
+	GL.unlock("cg_a")
+	var GAL = KilnGalleryView.new()
 	GAL.show_unlock_all = true
 	add_child(GAL)
 	await get_tree().process_frame
@@ -777,14 +796,14 @@ func _ready() -> void:
 	GAL.find_child("UnlockAll", true, false).button_pressed = true
 	await get_tree().process_frame
 	ok("the unlock-all switch opens the locked cards", not GAL.find_child("Moment_cg_c", true, false).disabled)
-	H.set_unlock_all(false)
+	GL.set_unlock_all(false)
 	(func() -> void: await GAL.open_moment("cg_a")).call()
 	await get_tree().process_frame
 	ok("a moment with options asks which one", GAL.find_child("Option_1", true, false) != null)
 	GAL.find_child("Option_1", true, false).pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	ok("choosing plays it with those variables", S.get_var("outfit") == "night" and GAL.find_child("OptionPicker", true, false) == null)
+	ok("choosing tells the game which version replays", replays == [["cg_a", "Night"]] and GAL.find_child("OptionPicker", true, false) == null)
 	GAL.queue_free()
 	var room = KilnMusicRoom.new()
 	add_child(room)
@@ -828,7 +847,7 @@ func _ready() -> void:
 	ok("mod items merge into the kit", items2.items.has("ice") and items2.item_name("potion") == "Frost potion" and items2.items.has("sword"))
 	var quests2 = get_node("/root/KilnQuests")
 	ok("mod quests merge too", quests2.quests.has("snow") and quests2.quests.has("cat"))
-	ok("mod music joins the music room list", H.tracks.has("snow_song") and H.is_track_unlocked("snow_song"))
+	ok("mod music joins the music room list", GL.tracks.has("snow_song") and GL.is_track_unlocked("snow_song"))
 	TranslationServer.set_locale("es")
 	ok("mod language tables add lines", tr("Snow") == "nieve" and tr("Hello there") == "Hola")
 	TranslationServer.set_locale("en")
@@ -857,23 +876,23 @@ func _ready() -> void:
 	ok("it settles back to rest", settle_state[0].length() < 0.01)
 	ok("presets can be overridden", KilnJiggle.settings("tail", {"drag": 0.9})["drag"] == 0.9 and KilnJiggle.settings("nope")["wobble"] == KilnJiggle.PRESETS["hair"]["wobble"])
 	var holder := Node2D.new()
-	var part := Node2D.new()
-	part.position = Vector2(10, 20)
-	holder.add_child(part)
+	var wobbly := Node2D.new()
+	wobbly.position = Vector2(10, 20)
+	holder.add_child(wobbly)
 	add_child(holder)
 	var jig := KilnJiggle.new()
 	jig.preset = "ear"
-	part.add_child(jig)
+	wobbly.add_child(jig)
 	await get_tree().process_frame
 	jig.push(Vector3(300, 0, 0), 0.016)
 	jig.push(Vector3(300, 0, 0), 0.016)
-	ok("a push moves the wobbling part", part.position.x > 10.0 and part.position.y == 20.0)
+	ok("a push moves the wobbling part", wobbly.position.x > 10.0 and wobbly.position.y == 20.0)
 	for i in 400:
 		jig.push(Vector3.ZERO, 0.016)
-	ok("and it returns to where it was", jig.is_settled() and absf(part.position.x - 10.0) < 0.05)
+	ok("and it returns to where it was", jig.is_settled() and absf(wobbly.position.x - 10.0) < 0.05)
 	jig.impulse(Vector3(0, 1, 0), 2.0)
 	jig.push(Vector3.ZERO, 0.016)
-	ok("impulse kicks the part", part.position.y != 20.0)
+	ok("impulse kicks the part", wobbly.position.y != 20.0)
 	jig.limit = 3.0
 	jig.push(Vector3(100000, 0, 0), 0.5)
 	ok("the wobble is kept inside its limit", jig.offset.length() <= 3.001)
@@ -995,7 +1014,7 @@ func _ready() -> void:
 	ok("easing bends the curve", CT.value_at([{"t": 0, "value": 0.0}, {"t": 1, "value": 10.0}], 0.5, 0.0, "in") == 2.5 and CT.value_at([{"t": 0, "value": 0.0}, {"t": 1, "value": 10.0}], 0.5, 0.0, "step") == 0.0)
 	ok("start applies the first frame and its events", CT.start("intro") and S.get_var("cut_started") == 1 and mark.position == Vector2.ZERO)
 	CT.step(2.0)
-	ok("stepping moves the property track", mark.position.is_equal_approx(Vector2(20, 10)) and CT.subtitle == "Mira: Hello Sam.")
+	ok("stepping moves the property track", mark.position.is_equal_approx(Vector2(20, 10)) and CT.subtitle == "Mira: Hello {name}.")
 	ok("call keys fire once at their time", mark.poked == 7)
 	CT.step(0.5)
 	ok("one-shot keys do not fire twice", mark.poked == 7)
@@ -1074,26 +1093,48 @@ func _ready() -> void:
 		var three_pulls: Array = LiveOps.pull("now", 3)
 		ok("banners in one pity group share the counter", three_pulls.size() == 3 and int(LiveOps.pity_state("old")["since_top"]) == counted + 3 and int(LiveOps.banner_state("old")["total"]) == 0 and int(LiveOps.banner_state("now")["total"]) == 3)
 		LiveOps.data["banners"] = kept_banners
-		var no_ads: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}})
-		LiveOps.ad_handler = func() -> bool: return true
-		var gems_before: int = LiveOps.balance("gems")
-		var first_ad: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}}, 1)
-		var second_ad: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}}, 1)
-		ok("an ad pays once up to the daily limit", no_ads["reason"] == "no_ads" and first_ad["ok"] and second_ad["reason"] == "limit" and LiveOps.balance("gems") == gems_before + 5)
-		LiveOps.ad_handler = Callable()
-	var kept_cast: Dictionary = H.cast
-	H.cast = {"mira": {"name": "Mira", "voice_clips": [{"id": "hi", "title": "Hello", "path": ""}, {"id": "secret", "title": "Secret", "unlock": "never_seen_moment"}], "outfits": {"coat": {}, "gown": {"unlock": "never_seen_moment"}}}}
-	var unlocked_all: bool = H.unlock_all_enabled()
-	H.set_unlock_all(false)
+		LiveOps.pity["std"] = {"since_top": 0, "since_mid": 0, "lost_5050": false, "total": 300, "spark": 300}
+		ok("a spark only gives the banner's own items", not LiveOps.claim_spark("std", "not_in_banner") and LiveOps.claim_spark("std", "a5") and not LiveOps.spark_ready("std"))
+		LiveOps.add_currency("shards", 25)
+		var bought_once: Dictionary = LiveOps.buy("pack")
+		ok("the shop sells for a currency up to its limit", bought_once["ok"] and LiveOps.balance("shards") == 15 and LiveOps.buy("pack")["reason"] == "limit")
+		var gacha_kept: Dictionary = LiveOps.get_state()
+		LiveOps.set_state({})
+		ok("a new game empties pity, purchases and the wallet", LiveOps.pity.is_empty() and LiveOps.times_bought("pack") == 0 and LiveOps.balance("shards") == 0)
+		LiveOps.set_state(gacha_kept)
+		ok("a load puts them back", LiveOps.times_bought("pack") == 1 and LiveOps.balance("shards") == 15)
+		var gacha_screen := KilnGachaStore.new()
+		add_child(gacha_screen)
+		ok("the gacha store lists banners and offers", gacha_screen.find_child("Pull_std_1", true, false) != null and gacha_screen.find_child("Buy_pack", true, false) != null)
+		gacha_screen.queue_free()
+	var kept_cast: Dictionary = H.characters
+	var voiced := KilnCharacter.new()
+	voiced.id = "mira"
+	voiced.name = "Mira"
+	voiced.voice_clips = [{"id": "hi", "title": "Hello", "path": ""}, {"id": "secret", "title": "Secret", "unlock": "never_seen_moment"}]
+	voiced.outfits = {"coat": {}, "gown": {"unlock": "never_seen_moment"}}
+	H.characters = {"mira": voiced}
+	var unlocked_all: bool = GL.unlock_all_enabled()
+	GL.set_unlock_all(false)
 	ok("voice clips list and lock like the music room", H.voice_ids() == ["mira/hi", "mira/secret"] and H.is_voice_unlocked("mira/hi") and not H.is_voice_unlocked("mira/secret") and H.voice_clip("mira/hi")["artist"] == "Mira")
 	ok("the wardrobe only dresses what is unlocked", H.set_outfit("mira", "coat") and H.outfit("mira") == "coat" and not H.set_outfit("mira", "gown") and H.outfit("mira") == "coat" and H.set_outfit("mira", "") and H.outfit("mira") == "")
+	H.set_outfit("mira", "coat")
+	var narration_kept: Dictionary = U.get_state()
+	H.set_outfit("mira", "")
+	U.set_state(narration_kept)
+	ok("the outfit worn is saved with Narration", H.outfit("mira") == "coat")
+	var said_before: int = U.backlog.size()
+	await U.say(voiced, "Hi there.", {"face": "default"})
+	await U.say_as("mira", "default", "Again.")
+	ok("a line can be said by a character or its id", U.backlog.size() == said_before + 2 and U.backlog[-2]["who"] == "Mira" and U.backlog[-1]["who"] == "Mira" and U.character_options(voiced).has("color"))
+	H.set_outfit("mira", "")
 	var booth := KilnMusicRoom.new()
 	booth.voices = true
 	add_child(booth)
 	ok("the voice room lists the clips", booth.find_child("Track_mira_hi", true, false) != null and booth.find_child("Track_mira_secret", true, false).disabled)
 	booth.queue_free()
-	H.set_unlock_all(unlocked_all)
-	H.cast = kept_cast
+	GL.set_unlock_all(unlocked_all)
+	H.characters = kept_cast
 	var marked: String = U.format_markup("[ruby=kan]word[/ruby] end")
 	ok("ruby text puts the reading above the word", marked.contains("[cell][center][font_size=") and marked.contains("kan[/font_size]") and marked.ends_with(" end") and U.plain_text("[ruby=kan]word[/ruby]") == "word")
 	ok("a skin changes the text box look", U.apply_skin({"font_size": 30, "border": "#00ff00"}) and int(U.skin["font_size"]) == 30 and str(U.skin["border"]) == "#00ff00" and str(U.skin["text"]) == "#ffffff")
@@ -1132,6 +1173,16 @@ func _ready() -> void:
 	maker.set_choices({"body": {"pick": 7}, "hat": {"pick": 0, "tint": "ff0000"}})
 	ok("saved choices come back and bad ones are ignored", maker.choices["body"]["pick"] == 1 and maker.choices["hat"]["tint"] == "ff0000")
 	ok("a picture of the right size is composed", maker.compose_image().get_size() == Vector2i(8, 8))
+	var CP = get_node("/root/KilnCreatedPortraits")
+	var made_picture := ImageTexture.create_from_image(maker.compose_image())
+	CP.remember("mira", maker.choices.duplicate(true), "", made_picture)
+	ok("a made portrait is handed to the cast", H.portrait("mira") == made_picture and CP.last_choices()["hat"]["tint"] == "ff0000")
+	var made_state: Dictionary = CP.get_state()
+	CP.set_state({})
+	ok("a new game takes the made portrait back", H.portrait("mira") != made_picture and CP.made.is_empty())
+	CP.set_state(made_state)
+	ok("a load keeps the creator's choices", CP.made.has("mira"))
+	CP.set_state({})
 	maker.free()
 	var puppet := Node2D.new()
 	var dot := Polygon2D.new()
@@ -1163,14 +1214,14 @@ func _goals_saves_and_safe_area() -> void:
 	var A = get_node("/root/KilnAchievements")
 	var S = get_node("/root/KilnSave")
 	var kept = A.list
-	A.list = [_goal("t_a", "story", 0), _goal("t_b", "story", 0), _goal("t_c", "side", 0), _goal("t_d", "", 0)]
+	A.list.assign([_goal("t_a", "story", 0), _goal("t_b", "story", 0), _goal("t_c", "side", 0), _goal("t_d", "", 0)])
 	A.reset()
 	A.grant("t_b")
 	A.grant("t_c")
 	var by_tag: Dictionary = A.percent_by_tag()
 	ok("completion per tag", is_equal_approx(A.percent("story"), 0.5) and is_equal_approx(by_tag["side"], 1.0) and is_equal_approx(by_tag[""], 0.0) and is_equal_approx(A.percent(), 0.5))
 	A.reset()
-	A.list = kept
+	A.list.assign(kept)
 	var mine := Image.create(8, 6, false, Image.FORMAT_RGBA8)
 	mine.fill(Color(1, 0, 0))
 	ok("own slot picture taken", S.set_next_picture(mine) and S.save_game(7, {}))

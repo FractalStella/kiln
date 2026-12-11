@@ -1,0 +1,62 @@
+//! A selection lifted off the layer and carried around: the piece, and the layer as it is with the piece taken out.
+use super::buf::{PixBuf, Rect};
+use super::lasso;
+use super::ops::Img;
+use std::sync::Arc;
+
+/// A picked-up piece. `base` is the whole layer with the piece's source cleared (or left alone for a copy), so
+/// moving the piece again puts back what was under it instead of cutting a new hole each time.
+#[derive(Clone)]
+pub struct Mv {
+    pub sx: i32,
+    pub sy: i32,
+    pub fl: Img,
+    pub shaped: Option<lasso::Shape>,
+    pub base: Arc<Vec<u8>>,
+}
+
+/// A lifted piece that stays floating after the drag ends, so the next drag carries it on.
+pub struct Float {
+    pub doc: u32,
+    pub layer: usize,
+    /// The layer's `version` when the drag ended: any other change to the layer drops the float.
+    pub version: u64,
+    pub at: Rect,
+    pub mv: Mv,
+}
+
+impl Mv {
+    pub fn lift(buf: &PixBuf, from: Rect, shaped: Option<lasso::Shape>, copy: bool) -> Mv {
+        let mut base = buf.px.clone();
+        if !copy {
+            let area = from.clip(buf.w, buf.h);
+            for y in area.y..area.y + area.h {
+                for x in area.x..area.x + area.w {
+                    if shaped.as_ref().is_none_or(|s| s.holds(x, y)) {
+                        let i = ((y * buf.w + x) * 4) as usize;
+                        base[i..i + 4].fill(0);
+                    }
+                }
+            }
+        }
+        Mv { sx: from.x, sy: from.y, fl: lasso::crop(buf, from, shaped.as_ref()), shaped, base: Arc::new(base) }
+    }
+}
+
+/// Puts the layer back as `base` has it inside `area`.
+pub fn restore(buf: &mut PixBuf, base: &[u8], area: Rect) {
+    let area = area.clip(buf.w, buf.h);
+    if area.is_empty() || base.len() != buf.px.len() {
+        return;
+    }
+    buf.touch(area);
+    for y in area.y..area.y + area.h {
+        let i = ((y * buf.w + area.x) * 4) as usize;
+        let n = (area.w * 4) as usize;
+        buf.px[i..i + n].copy_from_slice(&base[i..i + n]);
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/float/tests.rs"]
+mod tests;

@@ -159,7 +159,7 @@ impl Rig2d {
         });
         crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a layer or bone on the canvas or in the lists.");
         ui.add_space(6.0);
-        ui.label(RichText::new("Shortcuts").size(crate::theme::text::SMALL).extra_letter_spacing(1.4).color(theme::TEXT_MUTED));
+        ui.label(RichText::new("Shortcuts").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
         ui.add_space(2.0);
         {
             let tools: &[(&str, &str)] = if self.qa.simple {

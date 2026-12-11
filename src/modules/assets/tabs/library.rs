@@ -956,9 +956,7 @@ impl Library {
         };
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(4.0);
-            ui.label(
-                RichText::new(it.kind.label().to_uppercase()).size(crate::theme::text::SMALL).extra_letter_spacing(1.2).color(accent()),
-            );
+            ui.label(RichText::new(it.kind.label()).size(crate::theme::text::SMALL).color(accent()));
             if self.rename_buf.0 != Some(it.key) {
                 self.rename_buf = (Some(it.key), it.name.clone());
             }

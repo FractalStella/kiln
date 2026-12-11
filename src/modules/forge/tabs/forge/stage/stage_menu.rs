@@ -58,7 +58,7 @@ impl Engine {
                 });
             }
             ui.separator();
-            if ui.add_enabled(has_selection, egui::Button::new("Frame it   F")).on_disabled_hover_text("Select a node first").clicked() {
+            if crate::theme::btn_if(ui, has_selection, "Frame it   F").on_disabled_hover_text("Select a node first").clicked() {
                 acts.push(Act::Call("focus", json!([self.sel.clone()]), Rk::Focus));
                 ui.close();
             }
@@ -66,16 +66,11 @@ impl Engine {
                 acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
                 ui.close();
             }
-            if ui
-                .add_enabled(has_selection, egui::Button::new("Duplicate   Ctrl+D"))
-                .on_disabled_hover_text("Select a node first")
-                .clicked()
-            {
+            if crate::theme::btn_if(ui, has_selection, "Duplicate   Ctrl+D").on_disabled_hover_text("Select a node first").clicked() {
                 acts.push(Act::Call("dup", json!([self.sel.clone()]), Rk::Mut));
                 ui.close();
             }
-            if ui
-                .add_enabled(has_selection, egui::Button::new(crate::theme::danger("Delete   Del")))
+            if crate::theme::btn_if(ui, has_selection, crate::theme::danger("Delete   Del"))
                 .on_disabled_hover_text("Select a node first")
                 .clicked()
             {

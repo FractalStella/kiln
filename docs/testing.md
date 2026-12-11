@@ -21,10 +21,11 @@ tests/unit mirrors src, and a test's name is its path (src/gfx/rig2d → `gfx::r
 - The CI tests on a branch, by hand: `gh workflow run tests.yml --ref <branch>`.
 
 ## Screens (no window)
-- Every module: `KILN_SHOTS=dir cargo test --release screenshot_every_module -- --ignored` (optional KILN_SHOT_TABS=a,b and KILN_SHOT_SIZE=1920x1080). Look at the PNGs.
+- Every module: `KILN_SHOTS=dir cargo test --release screenshot_every_module -- --ignored` (optional KILN_SHOT_TABS=a,b, which also takes the Home shots wall, wall_project and guide, paint_new for Paint's New texture window alone, colour_wheel for the colour wheel alone in both shapes, and paint_gradient for Paint's gradient presets and preview strip (three shots), and KILN_SHOT_SIZE=1920x1080). Look at the PNGs.
 - Engine screens: `e2e_forge_review_screens`, `e2e_import_pane_screens` (need the engine).
 - Panels: `cargo test --release panel_overflow -- --ignored --nocapture` draws every workspace at 1600x900 and 1280x720 and lists panels and text that do not fit. Scrollable grids and timelines appear in its CUT lines by design.
 
+- Paint brush edges: `KILN_SHOTS=dir cargo test --release --lib brush_strokes_png -- --ignored` writes brush_strokes.png (hard round strokes from 2 to 130 px, then every ready-made brush).
 - Crash test: `cargo test --release monkey -- --ignored` (random input on every module).
 
 ## Godot exports

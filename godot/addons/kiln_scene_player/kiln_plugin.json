@@ -6,9 +6,9 @@
   "requires": [
     "save",
     "narration",
-    "hub",
     "vn",
     "censor"
   ],
+  "reworked": false,
   "autoload": {}
 }

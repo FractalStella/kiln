@@ -3,9 +3,6 @@ use super::*;
 #[test]
 #[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn every_projects_button_can_be_clicked_without_a_crash() {
-    unsafe {
-        std::env::set_var("PATH", "");
-    }
     let root = std::env::temp_dir().join(format!("kiln_projects_buttons_{}", std::process::id()));
     let game = root.join("game");
     let _ = std::fs::remove_dir_all(&root);
@@ -17,6 +14,10 @@ fn every_projects_button_can_be_clicked_without_a_crash() {
     vcs::stage(&game, "project.godot").unwrap();
     vcs::commit_staged(&game, "start", false).unwrap();
     std::fs::write(game.join("new.txt"), "x").unwrap();
+    // After the git setup above: with no PATH, the buttons cannot start outside programs (editors, file managers).
+    unsafe {
+        std::env::set_var("PATH", "");
+    }
     let (_, rs) = crate::test_support::gpu::headless();
     let gpu = crate::test_support::gpu::headless().0;
     let mut shared = crate::modules::Shared::default();

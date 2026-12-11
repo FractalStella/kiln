@@ -175,8 +175,7 @@ pub(super) fn globals_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> 
         let name: String = more.global_name.trim().replace(' ', "_");
         let fits: bool =
             !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !list.iter().any(|entry| entry.0 == name);
-        if ui
-            .add_enabled(fits, egui::Button::new("Add shader global"))
+        if crate::theme::btn_if(ui, fits, "Add shader global")
             .on_disabled_hover_text("Type a new name using letters, numbers and _")
             .clicked()
         {
@@ -240,8 +239,7 @@ pub(super) fn overrides_ui(ui: &mut egui::Ui, more: &mut More, project: &Path, s
                 });
             ui.add(egui::TextEdit::singleline(&mut more.over_value).hint_text("value as written in the file").desired_width(180.0));
             let ready: bool = more.over_setting.contains('/') && !more.over_feature.is_empty() && !more.over_value.trim().is_empty();
-            if ui
-                .add_enabled(ready, egui::Button::new("Add override"))
+            if crate::theme::btn_if(ui, ready, "Add override")
                 .on_disabled_hover_text("Fill in a setting with a / in it, a feature and a value")
                 .clicked()
             {
@@ -280,8 +278,7 @@ pub(super) fn remaps_ui(ui: &mut egui::Ui, more: &mut More, project: &Path) -> O
         ui.add(egui::TextEdit::singleline(&mut more.remap_locale).hint_text("es").desired_width(50.0));
         let ready: bool =
             more.remap_from.starts_with("res://") && more.remap_to.starts_with("res://") && !more.remap_locale.trim().is_empty();
-        if ui
-            .add_enabled(ready, egui::Button::new("Add remap"))
+        if crate::theme::btn_if(ui, ready, "Add remap")
             .on_disabled_hover_text("Both paths must start with res://, with a language code")
             .clicked()
         {

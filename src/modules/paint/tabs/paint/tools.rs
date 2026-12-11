@@ -19,8 +19,14 @@ pub enum Tool {
     Select,
     Lasso,
     Text,
+    /// Moves the whole layer, or the selection when there is one (QA-0006).
+    Move,
+    /// Selects an area of similar colour (QA-0006).
+    Wand,
+    Smudge,
+    Blur,
 }
-pub const TOOLS: [(Tool, &str, char); 14] = [
+pub const TOOLS: [(Tool, &str, char); 18] = [
     (Tool::Brush, "Brush", 'P'),
     (Tool::Pencil, "Pixel pencil", 'B'),
     (Tool::Eraser, "Eraser", 'E'),
@@ -35,23 +41,31 @@ pub const TOOLS: [(Tool, &str, char); 14] = [
     (Tool::Select, "Select", 'M'),
     (Tool::Lasso, "Lasso", 'Q'),
     (Tool::Text, "Text", 'U'),
+    (Tool::Move, "Move layer", 'V'),
+    (Tool::Wand, "Magic wand", 'W'),
+    (Tool::Smudge, "Smudge", 'K'),
+    (Tool::Blur, "Blur", 'N'),
 ];
 pub fn hint(t: Tool) -> &'static str {
     match t {
         Tool::Brush => "Smooth brush: pressure, steadying, Shift+click for a straight line",
-        Tool::Pencil => "LMB primary - RMB secondary - hold Alt or I = pick",
+        Tool::Pencil => "Left mouse paints the brush colour, right mouse the second colour. Hold Alt or I to pick",
         Tool::Eraser => "Paints transparent",
         Tool::Fill => "Flood fill, tolerance in options",
-        Tool::Dither => "Mixes primary/secondary with a pattern",
+        Tool::Dither => "Mixes the brush colour and the second colour in a pattern",
         Tool::Spray => "Random scatter",
         Tool::Line => "Shift = 45 degree snap",
         Tool::Rect => "Shift = square",
         Tool::Ellipse => "Shift = circle",
-        Tool::Gradient => "Drag primary to secondary (dither optional)",
-        Tool::Pick => "LMB = primary, RMB = secondary - hold Alt or I to pick with any tool",
+        Tool::Gradient => "Drag from the brush colour to the second colour (dither optional)",
+        Tool::Pick => "Left click picks the brush colour, right click the second colour. Hold Alt or I to pick with any tool",
         Tool::Select => "Drag to select - drag inside to move (Ctrl = copy) - Ctrl+C/X/V - Del clears",
         Tool::Lasso => "Draw around any shape. Painting stays inside it. Drag inside with Select to move it",
         Tool::Text => "Type the words in the options, then click to place them",
+        Tool::Move => "Drag to move the layer, or the selection if there is one. Ctrl = move a copy",
+        Tool::Wand => "Click to select the touching area of similar colour (tolerance in options)",
+        Tool::Smudge => "Drags colour along the stroke, like a finger in wet paint",
+        Tool::Blur => "Softens what the brush passes over",
     }
 }
 pub fn is_brush(t: Tool) -> bool {
@@ -84,6 +98,11 @@ pub struct Opts {
     pub grid: bool,
     pub tile: bool,
     pub gdither: bool,
+    /// Gradient: colour to colour, or with one end invisible so the drawing shows through.
+    pub gmode: super::gradient::Fade,
+    /// Smudge and Blur: brush size in pixels, and how strongly each dab acts (0 to 1).
+    pub smear_size: f32,
+    pub smear_strength: f32,
 }
 impl Default for Opts {
     fn default() -> Self {
@@ -103,6 +122,9 @@ impl Default for Opts {
             grid: true,
             tile: false,
             gdither: true,
+            gmode: super::gradient::Fade::Colours,
+            smear_size: 24.0,
+            smear_strength: 0.5,
         }
     }
 }
@@ -280,15 +302,19 @@ pub fn gradient(b: &mut PixBuf, c: &Ctx, x0: i32, y0: i32, x1: i32, y1: i32, a: 
     let (dx, dy) = ((x1 - x0) as f32, (y1 - y0) as f32);
     let l2 = (dx * dx + dy * dy).max(1.0);
     let dith = c.o.gdither;
+    let (a, to) = super::gradient::ends(c.o.gmode, a, o);
     b.px.par_chunks_mut(w * 4).enumerate().skip(r.y as usize).take(r.h as usize).for_each(|(y, row)| {
         for x in r.x..r.x + r.w {
             let t = (((x - x0) as f32 * dx + (y as i32 - y0) as f32 * dy) / l2).clamp(0.0, 1.0);
-            let col = if dith {
-                if ops::bayer_t(x, y as i32) < t { o } else { a }
-            } else {
-                [0, 1, 2, 3].map(|k| (a[k] as f32 + (o[k] as f32 - a[k] as f32) * t).round() as u8)
-            };
-            row[x as usize * 4..x as usize * 4 + 4].copy_from_slice(&col);
+            let col = if dith { if ops::bayer_t(x, y as i32) < t { to } else { a } } else { super::gradient::mix(a, to, t) };
+            // Laid over what is there by its alpha, never replacing it: a gradient with some clear in it keeps the drawing.
+            let at = x as usize * 4;
+            let under = [row[at], row[at + 1], row[at + 2], row[at + 3]];
+            if col[3] == 0 {
+                continue;
+            }
+            let out = if col[3] == 255 { col } else { super::soft::over(under, [col[0], col[1], col[2]], col[3] as f32 / 255.0, false) };
+            row[at..at + 4].copy_from_slice(&out);
         }
     });
 }
@@ -311,12 +337,91 @@ pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
         y0 = y0.min(sy);
         y1 = y1.max(sy);
     }
-    b.touch(Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1));
-    for (sy, a, z) in spans {
+    let seed = b.get(x, y);
+    b.touch(Rect::new(r0 - 1, y0 - 1, r1 - r0 + 3, y1 - y0 + 3));
+    let area = Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1);
+    let mut filled = FillMask::new(area);
+    for &(sy, a, z) in &spans {
         for sx in a..=z {
+            filled.set(sx, sy);
             let i = ((sy * b.w + sx) * 4) as usize;
             b.px[i..i + 4].copy_from_slice(&col);
         }
+    }
+    fill_fringe(b, &filled, area, c.sel, seed, col);
+}
+
+/// How far the edge of a flood fill reaches into the soft pixels along a line, so no pale outline is left inside the shape.
+const FRINGE_REACH: i32 = 1;
+
+/// Which pixels a flood fill covered, only over the filled area and the fringe around it (not the whole canvas:
+/// one flag per pixel of an 8192² canvas would be 64 MB on every fill).
+struct FillMask {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    on: Vec<bool>,
+}
+
+impl FillMask {
+    fn new(area: Rect) -> Self {
+        let (x, y) = (area.x - FRINGE_REACH, area.y - FRINGE_REACH);
+        let (w, h) = (area.w + 2 * FRINGE_REACH, area.h + 2 * FRINGE_REACH);
+        FillMask { x, y, w, h, on: vec![false; (w.max(0) * h.max(0)) as usize] }
+    }
+    fn index(&self, x: i32, y: i32) -> Option<usize> {
+        let (lx, ly) = (x - self.x, y - self.y);
+        (lx >= 0 && ly >= 0 && lx < self.w && ly < self.h).then(|| (ly * self.w + lx) as usize)
+    }
+    fn set(&mut self, x: i32, y: i32) {
+        if let Some(i) = self.index(x, y) {
+            self.on[i] = true;
+        }
+    }
+    fn get(&self, x: i32, y: i32) -> bool {
+        self.index(x, y).is_some_and(|i| self.on[i])
+    }
+}
+
+/// Colours the soft (anti-aliased) pixels that touch a filled area. A see-through one gets the fill laid behind it;
+/// a solid one is pulled toward the fill the closer it is to the colour that was filled, so a dark line stays dark.
+fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
+    let (w, h) = (b.w, b.h);
+    let mut ring: Vec<usize> = vec![];
+    for y in (area.y - FRINGE_REACH).max(0)..(area.y + area.h + FRINGE_REACH).min(h) {
+        for x in (area.x - FRINGE_REACH).max(0)..(area.x + area.w + FRINGE_REACH).min(w) {
+            if filled.get(x, y) {
+                continue;
+            }
+            let near = (-FRINGE_REACH..=FRINGE_REACH).any(|dy| {
+                (-FRINGE_REACH..=FRINGE_REACH).any(|dx| {
+                    let (nx, ny) = (x + dx, y + dy);
+                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled.get(nx, ny)
+                })
+            });
+            if near && sel.is_none_or(|s| s.contains(x, y)) {
+                ring.push((y * w + x) as usize);
+            }
+        }
+    }
+    for at in ring {
+        let i = at * 4;
+        let under = [b.px[i], b.px[i + 1], b.px[i + 2], b.px[i + 3]];
+        let apart = (0..4).map(|k| (under[k] as i32 - seed[k] as i32).abs()).max().unwrap_or(0) as f32 / 255.0;
+        if apart >= 1.0 {
+            continue;
+        }
+        let out = if under[3] < 255 {
+            // The line over the fill, as if the fill had been there first.
+            let top = under[3] as f32 / 255.0;
+            let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
+            [mix(0), mix(1), mix(2), under[3].max(col[3])]
+        } else {
+            let pull = 1.0 - apart;
+            std::array::from_fn(|k| (under[k] as f32 + (col[k] as f32 - under[k] as f32) * pull).round() as u8)
+        };
+        b.px[i..i + 4].copy_from_slice(&out);
     }
 }
 pub fn blit(b: &mut PixBuf, img: &Img, x0: i32, y0: i32, blend: bool, wrap: bool) {
