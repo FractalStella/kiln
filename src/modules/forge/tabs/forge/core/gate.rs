@@ -384,11 +384,11 @@ impl Engine {
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    // The close cross replaces an "Esc closes" caption; Esc still works.
-                    if theme::icon_btn(ui, "close", "Close the new game form").clicked() {
-                        close = true;
-                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // Far right; it replaces an "Esc closes" caption, and Esc still works.
+                        if theme::icon_btn(ui, "close", "Close the new game form").clicked() {
+                            close = true;
+                        }
                         let enter = name.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
                             || name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         if theme::primary_button(ui, "", "Create", "Make the game and open it (Enter)").clicked() || enter {
