@@ -1,4 +1,4 @@
-extends SceneTree
+extends "core.gd"
 
 var capture := "KilnView"
 var quad: bool = false
@@ -18,17 +18,11 @@ var pip_view: SubViewport
 var pip_cam: Camera3D
 var pip_rect: TextureRect
 var pip_frame: ColorRect
-var view: SubViewport
-var scene: Node
 var scene_path := ""
-var undo_stack := []
-var redo_stack := []
-var dirty := false
 var cam3: Camera3D
 var sun3: DirectionalLight3D
 var cam2 := {"zoom": 1.0, "ox": 0.0, "oy": 0.0}
 var cam3s := {"yaw": 0.6, "pitch": 0.5, "dist": 8.0, "tx": 0.0, "ty": 0.0, "tz": 0.0}
-var size := Vector2i(1280, 720)
 var game_px := Vector2i(0, 0)
 var show_grid: bool = true
 var show_gizmos: bool = true
@@ -49,7 +43,6 @@ var outline_mesh: ArrayMesh
 var helpers_mesh: ArrayMesh
 var gizmo2: Node2D
 var env_default: Environment
-var kiln_tools := KilnTools.new()
 var kiln_lint := KilnLint.new()
 
 func _initialize():
@@ -80,21 +73,6 @@ func _initialize():
 	debug_navigation_hint = false
 	debug_paths_hint = false
 
-func _apply_project_render_settings():
-	var msaa_modes := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
-	view.msaa_3d = msaa_modes[clampi(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)), 0, 3)]
-	view.msaa_2d = msaa_modes[clampi(int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_2d", 0)), 0, 3)]
-	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/screen_space_aa", 0)) == 1 else Viewport.SCREEN_SPACE_AA_DISABLED
-	view.use_taa = bool(ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_taa", false))
-	view.use_debanding = bool(ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_debanding", false))
-	view.mesh_lod_threshold = float(ProjectSettings.get_setting("rendering/mesh_lod/lod_change/threshold_pixels", 1.0))
-	view.positional_shadow_atlas_size = int(ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/atlas_size", 4096))
-	view.canvas_item_default_texture_filter = clampi(int(ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_filter", 1)), 0, 3) as Viewport.DefaultCanvasItemTextureFilter
-	view.canvas_item_default_texture_repeat = clampi(int(ProjectSettings.get_setting("rendering/textures/canvas_textures/default_texture_repeat", 0)), 0, 2) as Viewport.DefaultCanvasItemTextureRepeat
-	view.snap_2d_transforms_to_pixel = bool(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_transforms_to_pixel", false))
-	view.snap_2d_vertices_to_pixel = bool(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_vertices_to_pixel", false))
-	view.use_hdr_2d = bool(ProjectSettings.get_setting("rendering/viewport/hdr_2d", false))
-
 func api(method: String, json: String) -> String:
 	var a = null
 	if json != "":
@@ -105,24 +83,6 @@ func api(method: String, json: String) -> String:
 	if method != "cam3" and method != "stats" and method != "lint" and method != "complete" and method != "lookup" and method != "hint":
 		lines_dirty = true
 	return JSON.stringify(call(name, a))
-
-func _ok(extra := {}) -> Dictionary:
-	var d := {"ok": true, "dirty": dirty, "can_undo": undo_stack.size() > 0, "can_redo": redo_stack.size() > 0, "undo_n": undo_stack.size(), "redo_n": redo_stack.size()}
-	d.merge(extra)
-	return d
-
-func _err(msg: String) -> Dictionary:
-	return {"ok": false, "err": msg}
-
-func _node(path: String) -> Node:
-	if scene == null:
-		return null
-	if path == "." or path == "":
-		return scene
-	return scene.get_node_or_null(path)
-
-func _path(n: Node) -> String:
-	return str(scene.get_path_to(n))
 
 func _unshare_resources(n: Node):
 	# A copy of a node must not share its built-in shapes, materials and curves with the original (or with another scene it was pasted from).
@@ -169,22 +129,6 @@ func _stash_current():
 	scene = null
 	while stash_order.size() > STASH_LIMIT:
 		_drop_stash(stash_order[0])
-
-func _instanced_times(root: Node) -> Dictionary:
-	var out := {}
-	var all := [root]
-	_desc(root, all)
-	for n in all:
-		var file: String = n.scene_file_path
-		if file != "" and not out.has(file):
-			out[file] = FileAccess.get_modified_time(file)
-		if n == root and file != "":
-			var packed = ResourceLoader.load(file, "PackedScene", ResourceLoader.CACHE_MODE_REUSE)
-			if packed is PackedScene:
-				var base = packed.get_state().get_node_instance(0)
-				if base is PackedScene and base.resource_path != "":
-					out[base.resource_path] = FileAccess.get_modified_time(base.resource_path)
-	return out
 
 func _take_stash(path: String) -> bool:
 	if not scene_stash.has(path):
@@ -255,12 +199,6 @@ func _build_cam(is3: bool):
 		_apply_cam3()
 	_apply_cam2()
 	_apply_canvas_cull()
-
-var mode2d := false
-var force3d := false
-
-func _view3() -> bool:
-	return (scene is Node3D or force3d) and not mode2d
 
 func _apply_canvas_cull():
 	view.canvas_cull_mask = 0 if _view3() else 0xFFFFFFFF
@@ -554,7 +492,6 @@ func _apply_2d_override():
 	view.size_2d_override = Vector2i(maxi(pw, 1), maxi(ph, 1))
 	view.size_2d_override_stretch = false
 
-
 func _api_open(a):
 	var fresh: bool = a.size() > 1 and str(a[1]) == "fresh"
 	if scene != null and scene_path != str(a[0]):
@@ -600,11 +537,6 @@ func _api_new(a):
 	if e != OK:
 		return _err("Could not save: " + error_string(e))
 	return _api_open([a[0]])
-
-func _desc(n: Node, out: Array):
-	for c in n.get_children():
-		out.append(c)
-		_desc(c, out)
 
 func _tree(n: Node) -> Dictionary:
 	var d := {"n": str(n.name), "c": n.get_class(), "p": _path(n), "s": n.get_script() != null, "sp": (n.get_script().resource_path if n.get_script() != null else ""), "i": n != scene and n.scene_file_path != "", "k": []}
@@ -661,16 +593,6 @@ func _node_label(n: Node) -> String:
 	if scene.is_ancestor_of(n):
 		return str(scene.get_path_to(n))
 	return "[" + n.get_class() + "]"
-
-func _is_node_array(v) -> bool:
-	if not (v is Array):
-		return false
-	if v.is_typed() and v.get_typed_builtin() == TYPE_OBJECT:
-		return ClassDB.is_parent_class(str(v.get_typed_class_name()), "Node")
-	for e in v:
-		if e is Node:
-			return true
-	return false
 
 func _show(v, t: int) -> String:
 	if v == null:
@@ -829,46 +751,6 @@ func _api_props(a):
 				item["r"] = true
 		out.append(item)
 	return _ok({"props": out, "cls": o.get_class()})
-
-func _parse(o: Object, name: String, text: String):
-	var t := TYPE_NIL
-	for p in o.get_property_list():
-		if p.name == name:
-			t = p.type
-			break
-	match t:
-		TYPE_STRING:
-			return text
-		TYPE_STRING_NAME:
-			return StringName(text)
-		TYPE_NODE_PATH:
-			return NodePath(text)
-		TYPE_OBJECT:
-			if text == "":
-				return null
-			if text.begins_with("res://"):
-				return load(text)
-			if scene != null:
-				var picked = scene if text == "." else scene.get_node_or_null(text)
-				if picked != null:
-					return picked
-			return o.get(name)
-		TYPE_ARRAY:
-			var cur = o.get(name)
-			if _is_node_array(cur) and scene != null:
-				var arr = cur.duplicate()
-				arr.clear()
-				for part in text.strip_edges().trim_prefix("[").trim_suffix("]").split(","):
-					var path := part.strip_edges()
-					if path == "":
-						continue
-					var node = scene if path == "." else scene.get_node_or_null(path)
-					if node != null:
-						arr.append(node)
-				return arr
-			return str_to_var(text)
-		_:
-			return str_to_var(text)
 
 var records_made := 0
 
@@ -1133,19 +1015,6 @@ func _surface_points(mesh: Mesh, into: Transform3D, count: int) -> PackedVector3
 		var v := random.randf()
 		var point: Vector3 = faces[face * 3] * (1.0 - u) + faces[face * 3 + 1] * (u * (1.0 - v)) + faces[face * 3 + 2] * (u * v)
 		out.append(into * point)
-	return out
-
-func _renderer_notes(n: Node) -> Array:
-	var method: String = str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method"))
-	var out := []
-	if method == "forward_plus" or not (n is WorldEnvironment) or n.environment == null:
-		return out
-	var missing := ["ssr_enabled", "ssil_enabled", "sdfgi_enabled", "volumetric_fog_enabled"]
-	if method == "mobile":
-		missing.append("ssao_enabled")
-	for key in missing:
-		if key in n.environment and bool(n.environment.get(key)):
-			out.append(key.trim_suffix("_enabled").to_upper().replace("_", " ") + " is not available with this project's renderer, so the game will not show it.")
 	return out
 
 func _api_add_custom(a):
@@ -1643,25 +1512,6 @@ func _api_add(a):
 	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
 	return _ok({"path": _path(n)})
 
-func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
-	kiln_tools.set_scripting(false)
-	var n: Node = ps.instantiate(state) if state >= 0 else ps.instantiate()
-	kiln_tools.set_scripting(true)
-	return n
-
-func _scene_uses(path: String, target: String, depth: int) -> bool:
-	if depth > 12:
-		return false
-	for d in ResourceLoader.get_dependencies(path):
-		var dep: String = d.get_slice("::", 2) if d.contains("::") else d
-		if dep == "" or dep.begins_with("uid://"):
-			dep = ResourceUID.get_id_path(ResourceUID.text_to_id(d.get_slice("::", 0))) if d.begins_with("uid://") else dep
-		if dep == target:
-			return true
-		if (dep.ends_with(".tscn") or dep.ends_with(".scn")) and _scene_uses(dep, target, depth + 1):
-			return true
-	return false
-
 func _api_instance(a):
 	var parent = _node(a[0])
 	var ps = load(a[1])
@@ -2082,13 +1932,6 @@ func _api_info(a):
 		return _ok({"k": "3d", "o": [so.x, so.y], "ax": axes, "u": units, "rg": rings, "w": [o.x, o.y, o.z], "bs": bs})
 	return _ok({"k": ""})
 
-func _all_nodes() -> Array:
-	var out := []
-	if scene != null:
-		out.append(scene)
-		_desc(scene, out)
-	return out
-
 func _api_pick(a):
 	if scene == null:
 		return {"path": ""}
@@ -2270,8 +2113,6 @@ func _api_placeholder(a):
 	n.set_scene_instance_load_placeholder(on)
 	_record({"k": "call", "obj": n, "old_method": "set_scene_instance_load_placeholder", "old_args": [not on], "new_method": "set_scene_instance_load_placeholder", "new_args": [on]})
 	return _ok()
-
-var xsnap := {"on": false, "move": 8.0, "rot": 15.0, "scale": 0.1, "local": false}
 
 func _api_snap(a):
 	var d: Dictionary = a[0]
@@ -2744,10 +2585,6 @@ func _tile_data_info(ts: TileSet, data: TileData, coords: Vector2i) -> Dictionar
 		else:
 			bits.append(-2)
 	return {"coords": [coords.x, coords.y], "shapes": shapes, "navigation": nav, "occlusion": occ, "terrain_set": data.terrain_set, "terrain": data.terrain, "bits": bits, "probability": data.probability}
-
-func _square(ts: TileSet) -> PackedVector2Array:
-	var half: Vector2 = Vector2(ts.tile_size) * 0.5
-	return PackedVector2Array([Vector2(-half.x, -half.y), Vector2(half.x, -half.y), Vector2(half.x, half.y), Vector2(-half.x, half.y)])
 
 func _api_tileset_edit(a):
 	var n = _node(a[0])
@@ -3346,20 +3183,6 @@ func _api_pick_rect(a):
 				out.append(_path(n))
 	return _ok({"paths": out})
 
-func _col(b: Basis, i: int) -> Vector3:
-	match i:
-		0:
-			return b.x
-		1:
-			return b.y
-		_:
-			return b.z
-
-func _snapf(v: float, step: float) -> float:
-	if bool(xsnap["on"]) and step > 0.0:
-		return snappedf(v, step)
-	return v
-
 func _api_node_methods(a):
 	var out := []
 	if scene_packed != null:
@@ -3922,8 +3745,6 @@ func _api_anim_len(a):
 	an.length = float(a[2])
 	_record_anim(an, before)
 	return _ok()
-
-var playing := false
 var autoload_nodes := []
 var edit_groups := []
 
@@ -4232,9 +4053,6 @@ func _api_add_sound(a):
 	n.owner = scene
 	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
 	return _ok({"path": _path(n)})
-
-func _tname(t: int) -> String:
-	return type_string(t) if t != TYPE_NIL else "Variant"
 
 func _api_class_info(a):
 	var c: String = a[0]
@@ -5033,43 +4851,6 @@ func _api_step(_a):
 	return _ok()
 
 var render_measure: bool = false
-var tool_mode: bool = false
-var tool_nodes: Array = []
-var tool_tick: int = 0
-
-func _set_tool_mode(on: bool):
-	if on == tool_mode:
-		return
-	tool_mode = on
-	kiln_tools.set_editor_hint(on)
-	tool_nodes.clear()
-
-func _scan_tool_nodes():
-	tool_nodes.clear()
-	if scene == null or not tool_mode:
-		return
-	var stack: Array = [scene]
-	while stack.size() > 0:
-		var n: Node = stack.pop_back()
-		var sc = n.get_script()
-		if sc != null and sc.has_method("is_tool") and sc.is_tool():
-			tool_nodes.append(n)
-		for c in n.get_children():
-			stack.append(c)
-
-func _run_tool_scripts(delta: float):
-	if not tool_mode or scene == null or playing:
-		return
-	tool_tick += 1
-	if tool_tick % 30 == 1:
-		_scan_tool_nodes()
-	for n in tool_nodes:
-		if is_instance_valid(n) and n.is_inside_tree():
-			if n.has_method("_process") and n.is_processing():
-				n._process(delta)
-			if n.has_method("_physics_process") and n.is_physics_processing():
-				n._physics_process(delta)
-
 
 func _api_stats(_a):
 	var rvp: RID = root.get_viewport_rid()
@@ -5106,9 +4887,6 @@ func _theme_open(path: String) -> Theme:
 		theme_cache[path] = res
 		return res
 	return null
-
-func _col_arr(c: Color) -> Array:
-	return [c.r, c.g, c.b, c.a]
 
 func _theme_box(b: StyleBox) -> Dictionary:
 	var d := {"class": b.get_class()}
@@ -5697,14 +5475,6 @@ func _api_history(_a):
 	for e in undo_stack:
 		out.append(_entry_label(e))
 	return {"undo": out, "redo": redo_stack.size()}
-
-func _is_locked(n: Node) -> bool:
-	var cur: Node = n
-	while cur != null and cur != scene.get_parent():
-		if cur.has_meta("_edit_lock_"):
-			return true
-		cur = cur.get_parent()
-	return false
 
 func _api_lock(a):
 	var n = _node(a[0])
@@ -6498,7 +6268,6 @@ func _api_meta(a):
 	n.set_meta(str(a[1]), a[2])
 	dirty = true
 	return _ok()
-
 
 var res_clip: Resource
 var edit_res: Resource
