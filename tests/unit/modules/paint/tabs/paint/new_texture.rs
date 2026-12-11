@@ -80,9 +80,8 @@ fn the_turn_button_names_which_way_the_canvas_stands() {
     assert_eq!(a4.turned().orientation(), Orientation::Landscape);
     assert_eq!(a4.turned().turned(), a4);
     assert_eq!(Size::default().orientation(), Orientation::Square);
-    for o in [Orientation::Portrait, Orientation::Landscape, Orientation::Square] {
-        assert!(!crate::theme::infer_glyph(o.label()).is_empty(), "{o:?} has no icon");
-    }
+    let glyphs = [Orientation::Portrait, Orientation::Landscape, Orientation::Square].map(Orientation::glyph);
+    assert_eq!(glyphs, ["portrait", "landscape", "square_page"]);
 }
 
 #[test]

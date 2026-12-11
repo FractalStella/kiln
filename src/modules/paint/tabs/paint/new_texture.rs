@@ -112,7 +112,7 @@ impl Size {
     }
 }
 
-/// Which way a canvas stands, shown on the button that turns it (QA-0050).
+/// Which way a canvas stands, shown by the Orientation toggles that turn it (QA-0050).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Orientation {
     Portrait,
@@ -129,7 +129,14 @@ impl Orientation {
             Orientation::Square
         }
     }
-    /// The button's label; theme::btn draws the matching page icon for it.
+    /// The page icon (theme glyph) drawn for it.
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Orientation::Portrait => "portrait",
+            Orientation::Landscape => "landscape",
+            Orientation::Square => "square_page",
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             Orientation::Portrait => "Portrait",
@@ -254,6 +261,8 @@ pub struct Form {
     max_side: i32,
     /// The saved size forgotten last and where it was, so Undo can bring it back.
     forgotten: Option<(usize, SavedSize)>,
+    /// The ready-made size clicked last, so only its row is highlighted when two have the same size.
+    preset: Option<&'static str>,
 }
 
 pub struct Made {
@@ -286,6 +295,7 @@ impl Form {
             error: None,
             max_side: MAX_SIDE,
             forgotten: None,
+            preset: None,
         }
     }
 
@@ -348,9 +358,13 @@ impl Form {
                 theme::section(ui, title);
                 for p in list {
                     let size = p.picked(self.size.dpi, self.size.orientation());
-                    let picked = self.size.unit == size.unit && self.size.w == size.w && self.size.h == size.h;
+                    let picked = self.size.unit == size.unit
+                        && self.size.w == size.w
+                        && self.size.h == size.h
+                        && self.preset.is_none_or(|n| n == p.name);
                     if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
                         self.size = size;
+                        self.preset = Some(p.name);
                         self.forgotten = None;
                     }
                 }
@@ -376,23 +390,14 @@ impl Form {
             let (d, unit) = (self.size.unit.decimals(), self.size.unit.short());
             let speed = if self.size.unit == Unit::Px { 1.0 } else { 0.1 };
             ui.label("Width");
-            ui.horizontal(|ui| {
-                ui.add(
-                    theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")),
-                );
-                let now = self.size.orientation();
-                let tip = match now {
-                    Orientation::Portrait => "Portrait: taller than wide. Click to turn it landscape",
-                    Orientation::Landscape => "Landscape: wider than tall. Click to turn it portrait",
-                    Orientation::Square => "Square: width and height are the same",
-                };
-                if theme::btn(ui, now.label()).on_hover_text(tip).clicked() {
-                    self.size = self.size.turned();
-                }
-            });
+            ui.add(theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")));
             ui.end_row();
             ui.label("Height");
             ui.add(theme::drag_value(&mut self.size.h).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")));
+            ui.end_row();
+
+            ui.label("Orientation");
+            self.orientation_pair(ui);
             ui.end_row();
 
             ui.label("Resolution");
@@ -485,6 +490,24 @@ impl Form {
             }
         });
         out
+    }
+
+    /// Portrait and Landscape as a pair of page toggles; the one the canvas stands in is picked, and the other turns
+    /// it (swaps width and height). A square canvas picks neither and cannot be turned.
+    fn orientation_pair(&mut self, ui: &mut egui::Ui) {
+        let now = self.size.orientation();
+        theme::enabled_group(ui, now != Orientation::Square, "Already square: width and height are the same", |ui| {
+            ui.horizontal(|ui| {
+                for (o, tip) in [
+                    (Orientation::Portrait, "Portrait: taller than wide (swaps width and height)"),
+                    (Orientation::Landscape, "Landscape: wider than tall (swaps width and height)"),
+                ] {
+                    if theme::icon_text_button(ui, o.glyph(), o.label(), now == o, tip).clicked() && now != o {
+                        self.size = self.size.turned();
+                    }
+                }
+            });
+        });
     }
 
     fn fills(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
