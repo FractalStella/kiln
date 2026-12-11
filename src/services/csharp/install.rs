@@ -201,6 +201,10 @@ pub fn install_template(setup: &Setup, into: Option<PathBuf>) -> anyhow::Result<
 }
 
 fn find_pack() -> anyhow::Result<(String, Option<String>)> {
+    // A test build (alpha or beta) takes the C# pack of the test builds first, like the engine: it is built from the same patches.
+    if let Some((_, url, _, sha)) = crate::update::own_preview_asset(PACK_NAME) {
+        return Ok((url, sha.map(|s| s.to_lowercase())));
+    }
     let list: serde_json::Value = ureq::get(RELEASES)
         .header("User-Agent", "kiln-csharp")
         .header("Accept", "application/vnd.github+json")

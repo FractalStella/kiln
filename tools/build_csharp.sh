@@ -31,7 +31,7 @@ templates() {
 
 echo "== C# engine, Linux"
 GODOT_SRC="$SRC" KILN_MONO=yes tools/build_engine.sh linuxbsd
-"$SRC/bin/godot.linuxbsd.editor.x86_64.mono" --headless --generate-mono-glue "$SRC/modules/mono/glue"
+"$SRC/bin/godot.linuxbsd.editor.x86_64.mono" --headless --rendering-driver dummy --generate-mono-glue "$SRC/modules/mono/glue"
 python3 "$SRC/modules/mono/build_scripts/build_assemblies.py" --godot-output-dir="$SRC/bin" \
     --push-nupkgs-local "$NUPKGS" --godot-platform=linuxbsd
 templates "$SRC" platform=linuxbsd
