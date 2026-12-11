@@ -344,9 +344,12 @@ func reload_kits() -> void:
 		if node != null and node.has_method("reload"):
 			node.reload()
 	install_translations()
-	var hub := get_node_or_null("/root/KilnHub")
-	if hub != null:
-		hub.load_all()
+	var gallery := get_node_or_null("/root/KilnGallery")
+	if gallery != null:
+		gallery.load_all()
+	var narration := get_node_or_null("/root/KilnNarration")
+	if narration != null:
+		narration.cast.load_all()
 
 
 # Merges a mod's list or dictionary onto a kit's own: entries with the same "id" (or key) are replaced.

@@ -138,9 +138,6 @@ func speak(line: String) -> void:
 		var player_node := _ensure_voice()
 		player_node.stream = load(path)
 		player_node.play()
-		var hub := get_node_or_null("/root/KilnHub")
-		if hub != null:
-			hub.hear_voice(path)
 
 
 func _setup_censor() -> void:

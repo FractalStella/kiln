@@ -97,7 +97,10 @@ fn main() -> anyhow::Result<()> {
     let prefs = data_dir.as_deref().map(shell::Prefs::load).unwrap_or_default();
     let mut options = eframe::NativeOptions::default();
     let (size, pos) = shell::restore_geometry(&prefs);
-    let mut vp = eframe::egui::ViewportBuilder::default().with_inner_size(size).with_title(kiln_rs::update::app_name()).with_maximized(prefs.maximized);
+    let mut vp = eframe::egui::ViewportBuilder::default()
+        .with_inner_size(size)
+        .with_title(kiln_rs::update::app_name())
+        .with_maximized(prefs.maximized);
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/icons/kiln-256.png"))) {
         vp = vp.with_icon(std::sync::Arc::new(icon));
     }

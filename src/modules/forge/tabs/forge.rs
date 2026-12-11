@@ -22,8 +22,12 @@ mod anim_panel;
 mod arrange;
 #[path = "forge/assets/asset_lib.rs"]
 mod asset_lib;
+#[path = "forge/core/battle_data.rs"]
+mod battle_data;
 #[path = "forge/core/bg.rs"]
 mod bg;
+#[path = "forge/core/cast_data.rs"]
+mod cast_data;
 #[path = "forge/project/class_cache.rs"]
 mod class_cache;
 #[path = "forge/script/code_extras.rs"]
@@ -54,6 +58,8 @@ mod flags;
 mod forge;
 #[path = "forge/anim/frame_strip.rs"]
 mod frame_strip;
+#[path = "forge/core/gacha_data.rs"]
+mod gacha_data;
 #[path = "forge/core/gate.rs"]
 mod gate;
 #[path = "forge/project/git_dock.rs"]

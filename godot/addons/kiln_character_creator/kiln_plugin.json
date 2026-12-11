@@ -1,0 +1,13 @@
+{
+  "id": "character_creator",
+  "name": "Character creator",
+  "description": "The player stacks and tints parts (hair, clothes...) to make a portrait, kept with the save.",
+  "version": "1",
+  "requires": [
+    "narration"
+  ],
+  "reworked": false,
+  "autoload": {
+    "KilnCreatedPortraits": "created_portraits.gd"
+  }
+}

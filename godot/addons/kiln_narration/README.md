@@ -14,6 +14,8 @@ Optional packages it uses when they are there:
 Everything that waits is a coroutine:
 ```gdscript
 await KilnNarration.say("Mira", "Hello [b]you[/b].", {"portrait": tex, "id": "intro_1"})
+await KilnNarration.say(mira, "Hello.", {"face": "smile"})   # a KilnCharacter: its name, colour, portrait, speed
+await KilnNarration.say_as("mira", "smile", "Hello.")        # the same from a character id
 var pick: int = await KilnNarration.choose(["Stay", "Leave"], "What now?", 5.0)   # 5 s timer, then the first one
 await KilnNarration.fade(Color.BLACK, 0.5)
 KilnNarration.toast("Saved")
@@ -24,5 +26,33 @@ KilnNarration.open_slots("save")
 
 Player controls: click, Enter or Space goes on; holding Ctrl skips read lines (define an input action `kiln_skip` to use another key); the mouse wheel up opens the backlog; Auto, Skip and Log buttons sit at the top right.
 
+## Characters
+Characters are a **KilnCharacters** resource, `res://kiln/cast.tres`, holding one **KilnCharacter** each: id, name, name colour, portraits per expression (a picture, or a Rig / Model scene drawn live with its idle and talk animations), typing speed, lip-sync mouths, outfits, voice folder and voice-room clips. Edit it in the inspector or in Forge (Hub > Cast). At run time they are `KilnNarration.cast` (a **KilnCast**):
+```gdscript
+KilnNarration.cast.character_name("mira")
+KilnNarration.cast.portrait("mira", "smile")
+KilnNarration.cast.set_outfit("mira", "coat")   # outfits locked by a gallery moment open with KilnGallery
+```
+A dialogue line (.kdlg) whose speaker id matches a character uses that character's name, colour and portraits. The outfits worn are saved with Narration's state.
+
 ## Looks
 Text box looks are Godot resources: a **KilnNarrationLooks** saved as `res://kiln/narration_looks.tres`, holding **KilnNarrationSkin** looks (colours, box edges, picture, font, typing sound) and the name of the active one. Edit it in the inspector or in Kiln's Forge (Systems > Text boxes). Players can pick a look in the settings screen when there are several; `KilnNarration.apply_skin(name_or_look)` switches in code, and KilnEvents' `{"c": "skin", "name": "Night"}` from an event.
+
+## In a game
+A short scene with a choice, then a fade to the next map:
+```gdscript
+# intro.gd
+@export var mira: KilnCharacter   # drag the character in from res://kiln/cast.tres
+
+func _ready() -> void:
+	await KilnNarration.say(mira, "You're finally awake.", {"face": "smile"})
+	var pick: int = await KilnNarration.choose(["Where am I?", "Who are you?"])
+	if pick == 0:
+		await KilnNarration.say(mira, "The old lighthouse.")
+	else:
+		await KilnNarration.say(mira, "A friend. For now.", {"face": "sly"})
+	await KilnNarration.fade(Color.BLACK, 0.5)
+	get_tree().change_scene_to_file("res://maps/lighthouse.tscn")
+	KilnNarration.fade_in(0.5)
+```
+For longer branching scenes, write them in Story and play them with a KilnDialogueBox (Dialogue package).

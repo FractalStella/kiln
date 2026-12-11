@@ -2,13 +2,13 @@ class_name KilnMusicRoom
 extends Control
 ## Kiln Kit: a music room generated from res://kiln/music.json, a list of
 ##   {"id": "title", "title": "Opening", "artist": "Mira", "path": "res://music/title.ogg", "unlock": "always" | a moment id}
-## A track without an unlock rule opens with KilnHub.unlock_track(id) or the events command {"c": "unlock", "track": "title"}.
+## A track without an unlock rule opens with KilnGallery.unlock_track(id). Unlocks are KilnGallery's.
 
 signal closed
 signal track_started(id: String)
 
 @export var title_text := "Music room"
-## Set to true to make this a voice room: it lists the cast's voice clips instead of music.
+## Set to true to make this a voice room: it lists the cast's voice clips (KilnNarration.cast, Narration package) instead of music.
 @export var voices := false
 
 var current := ""
@@ -23,7 +23,10 @@ func _t(text: String) -> String:
 
 
 func _hub() -> Node:
-	return get_node_or_null("/root/KilnHub")
+	if not voices:
+		return get_node_or_null("/root/KilnGallery")
+	var narration := get_node_or_null("/root/KilnNarration")
+	return narration.cast if narration != null else null
 
 
 func _ready() -> void:

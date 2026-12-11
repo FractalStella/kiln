@@ -1,0 +1,159 @@
+[gd_resource type="Resource" script_class="KilnBattleSetup" load_steps=23 format=3]
+
+[ext_resource type="Script" path="res://addons/kiln_battle/battle_actor.gd" id="e1"]
+[ext_resource type="Script" path="res://addons/kiln_battle/battle_enemy.gd" id="e2"]
+[ext_resource type="Script" path="res://addons/kiln_battle/battle_skill.gd" id="e3"]
+[ext_resource type="Script" path="res://addons/kiln_battle/battle_state.gd" id="e4"]
+[ext_resource type="Script" path="res://addons/kiln_battle/battle_troop.gd" id="e5"]
+[ext_resource type="Script" path="res://addons/kiln_battle/battle_setup.gd" id="e6"]
+
+[sub_resource type="Resource" id="actors_1"]
+script = ExtResource("e1")
+id = "hero"
+name = "Hero"
+hp = 60
+mp = 12
+stats = {"attack": 14, "defense": 4, "magic": 8, "speed": 9, "luck": 0}
+skills = ["fire", "mend"]
+growth = {"hp": 10, "attack": 2}
+exp_base = 10
+
+[sub_resource type="Resource" id="actors_2"]
+script = ExtResource("e1")
+id = "mira"
+name = "Mira"
+hp = 40
+mp = 20
+stats = {"attack": 6, "defense": 2, "magic": 12, "speed": 7, "luck": 0}
+skills = ["mend"]
+growth = {"hp": 6}
+exp_base = 10
+
+[sub_resource type="Resource" id="enemies_1"]
+script = ExtResource("e2")
+id = "slime"
+name = "Slime"
+hp = 20
+stats = {"attack": 6, "defense": 1, "speed": 3}
+exp = 6
+gold = 4
+weak = {"fire": 2.0}
+actions = [{"skill": "attack", "weight": 3}, {"skill": "goo", "weight": 2, "hp_below": 0.9}]
+
+[sub_resource type="Resource" id="enemies_2"]
+script = ExtResource("e2")
+id = "bat"
+name = "Bat"
+hp = 12
+stats = {"attack": 5, "defense": 0, "speed": 12}
+exp = 4
+gold = 2
+drops = [{"item": "potion", "chance": 1.0}]
+immune = ["poison"]
+
+[sub_resource type="Resource" id="enemies_3"]
+script = ExtResource("e2")
+id = "brute"
+name = "Brute"
+hp = 400
+stats = {"attack": 60, "defense": 10, "speed": 1}
+exp = 1
+gold = 1
+
+[sub_resource type="Resource" id="skills_1"]
+script = ExtResource("e3")
+id = "fire"
+name = "Fire"
+mp = 3
+target = "one_foe"
+type = "damage"
+stat = "magic"
+base = 4
+scale = 1.5
+element = "fire"
+hit = 1.0
+
+[sub_resource type="Resource" id="skills_2"]
+script = ExtResource("e3")
+id = "goo"
+name = "Goo"
+target = "one_foe"
+type = "states"
+states = [{"state": "sleep", "chance": 1.0, "turns": 2}]
+
+[sub_resource type="Resource" id="skills_3"]
+script = ExtResource("e3")
+id = "venom"
+name = "Venom"
+mp = 2
+target = "all_foes"
+type = "states"
+states = [{"state": "poison", "chance": 1.0, "turns": 3}]
+
+[sub_resource type="Resource" id="skills_4"]
+script = ExtResource("e3")
+id = "mend"
+name = "Mend"
+mp = 2
+target = "one_ally"
+type = "heal"
+stat = "magic"
+base = 10
+scale = 1.0
+
+[sub_resource type="Resource" id="skills_5"]
+script = ExtResource("e3")
+id = "raise"
+name = "Raise"
+mp = 5
+target = "one_ally"
+type = "revive"
+fraction = 0.5
+
+[sub_resource type="Resource" id="states_1"]
+script = ExtResource("e4")
+id = "poison"
+name = "Poison"
+turns = 3
+dot = 0.1
+
+[sub_resource type="Resource" id="states_2"]
+script = ExtResource("e4")
+id = "sleep"
+name = "Asleep"
+turns = 2
+skip = true
+wake_on_hit = true
+
+[sub_resource type="Resource" id="states_3"]
+script = ExtResource("e4")
+id = "weak"
+name = "Weakened"
+turns = 3
+mods = {"attack": 0.5}
+
+[sub_resource type="Resource" id="troops_1"]
+script = ExtResource("e5")
+id = "slimes"
+enemies = ["slime", "slime"]
+can_escape = true
+
+[sub_resource type="Resource" id="troops_2"]
+script = ExtResource("e5")
+id = "bat"
+enemies = ["bat"]
+can_escape = false
+
+[sub_resource type="Resource" id="troops_3"]
+script = ExtResource("e5")
+id = "wall"
+enemies = ["brute"]
+can_escape = false
+
+[resource]
+script = ExtResource("e6")
+actors = Array[ExtResource("e1")]([SubResource("actors_1"), SubResource("actors_2")])
+enemies = Array[ExtResource("e2")]([SubResource("enemies_1"), SubResource("enemies_2"), SubResource("enemies_3")])
+skills = Array[ExtResource("e3")]([SubResource("skills_1"), SubResource("skills_2"), SubResource("skills_3"), SubResource("skills_4"), SubResource("skills_5")])
+states = Array[ExtResource("e4")]([SubResource("states_1"), SubResource("states_2"), SubResource("states_3")])
+troops = Array[ExtResource("e5")]([SubResource("troops_1"), SubResource("troops_2"), SubResource("troops_3")])

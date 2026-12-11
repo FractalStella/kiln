@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Kiln Kit: how the story plays on screen: text box with typewriter, choices, NVL page, backlog, settings and save/load screens, fades, shake, toasts.
+## Kiln Kit: how the story plays on screen: text box with typewriter, choices, NVL page, backlog, settings and save/load screens, fades, shake, toasts,
+## and the characters (KilnNarration.cast, see KilnCast).
 ## Autoload name: KilnNarration. Everything that waits is a coroutine: `await KilnNarration.say("Mira", "Hello")`.
 
 signal advanced
@@ -27,6 +28,8 @@ var _nvl_entries: Array = []
 var _ruby: RegEx = null
 var _tags: RegEx = null
 
+## The characters (names, portraits, outfits, voice clips): see KilnCast.
+var cast: KilnCast = null
 var test_mode := false
 var test_choice := 0
 var auto_mode := false
@@ -62,17 +65,22 @@ var seen := {}
 
 ## What Narration keeps between sessions: the read lines. For a game's own save system.
 func get_state() -> Dictionary:
-	return {"seen": seen.duplicate()}
+	return {"seen": seen.duplicate(), "worn": cast.worn.duplicate() if cast != null else {}}
 
 
 ## Puts back what [method get_state] returned ({} empties it, as for a new game).
 func set_state(state: Dictionary) -> void:
 	seen = state.get("seen", {}).duplicate()
+	if cast != null:
+		cast.worn = state.get("worn", {}).duplicate()
 
 
 func _ready() -> void:
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	cast = KilnCast.new()
+	cast.name = "Cast"
+	add_child(cast)
 	_build()
 	load_skins()
 	_connect_kits.call_deferred()
@@ -491,8 +499,42 @@ func _nvl_add(who: String, text: String) -> void:
 	_nvl_redraw()
 
 
-## Shows a line with the typewriter and waits until the player advances. opts can hold color, portrait and voice. Lines are added to the backlog.
-func say(who: String, text: String, opts: Dictionary = {}) -> void:
+## Shows a line with the typewriter and waits until the player advances. [param who] is a name shown as it is, or a
+## KilnCharacter: then its name, colour, portrait and typing speed are used, and opts "face" picks the expression.
+## opts can also hold color, portrait, voice, speed and id (and override the character's). Lines go to the backlog.
+func say(who: Variant, text: String, opts: Dictionary = {}) -> void:
+	if who is KilnCharacter:
+		var full := character_options(who, str(opts.get("face", "default")))
+		full.merge(opts, true)
+		await _say(tr(who.name if who.name != "" else who.id), text, full)
+	else:
+		await _say(str(who), text, opts)
+
+
+## Shows a line spoken by the character with this id (see KilnCast), for code that only has the id (lines from data).
+func say_as(id: String, face: String, text: String, opts: Dictionary = {}) -> void:
+	var known: KilnCharacter = cast.character(id) if cast != null else null
+	if known == null:
+		push_warning("KilnNarration: no character called '%s' in res://kiln/cast.tres" % id)
+		await _say(id, text, opts)
+		return
+	var with_face := opts.duplicate()
+	with_face["face"] = face
+	await say(known, text, with_face)
+
+
+## The say options a character brings: its name colour, its portrait for [param face], its typing speed.
+func character_options(who: KilnCharacter, face: String = "default") -> Dictionary:
+	var out := {"color": who.color}
+	var picture: Texture2D = cast.portrait_of(who, face) if cast != null else null
+	if picture != null:
+		out["portrait"] = picture
+	if who.text_speed != 1.0:
+		out["speed"] = who.text_speed
+	return out
+
+
+func _say(who: String, text: String, opts: Dictionary) -> void:
 	backlog.append({"who": who, "text": text, "voice": str(opts.get("voice", ""))})
 	if backlog.size() > 500:
 		backlog.pop_front()
@@ -544,9 +586,8 @@ func _wait_advance() -> void:
 
 
 func _talk(talking: bool) -> void:
-	var hub := get_node_or_null("/root/KilnHub")
-	if hub != null and _portrait != null and _portrait.visible:
-		hub.portrait_talking(_portrait.texture, talking)
+	if cast != null and _portrait != null and _portrait.visible:
+		cast.portrait_talking(_portrait.texture, talking)
 
 
 func _finish_typing() -> void:

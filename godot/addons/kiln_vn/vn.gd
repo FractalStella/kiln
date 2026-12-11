@@ -80,7 +80,8 @@ func _set_mouth(wanted: float, delta: float) -> void:
 		return
 	var face := str(chars[speaker].get("face", "default"))
 	var tex: Texture2D = null
-	var mouths: Dictionary = hub.character(speaker).get("mouths", {}).get(face, {})
+	var who: KilnCharacter = hub.character(speaker)
+	var mouths: Dictionary = who.mouths.get(face, {}) if who != null else {}
 	if step > 0 and not mouths.is_empty():
 		var pick := str(mouths.get(vowel_now, "")) if vowel_now != "" else ""
 		if pick == "":
@@ -101,8 +102,10 @@ func _events() -> Node:
 	return get_node_or_null("/root/KilnEvents")
 
 
-func _hub() -> Node:
-	return get_node_or_null("/root/KilnHub")
+# The characters, kept by the Narration package (KilnNarration.cast).
+func _hub() -> KilnCast:
+	var narration := get_node_or_null("/root/KilnNarration")
+	return narration.cast if narration != null else null
 
 
 func _fast() -> bool:

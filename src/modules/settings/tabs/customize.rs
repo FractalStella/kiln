@@ -265,7 +265,8 @@ impl Tab for Customize {
                     ui.label(RichText::new(now.about()).color(now.colour()));
                     if update::chosen().is_some() {
                         ui.label(
-                            RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION)).color(theme::TEXT_MUTED),
+                            RichText::new(format!("This build is {} ({}).", update::build_channel().label(), update::VERSION))
+                                .color(theme::TEXT_MUTED),
                         );
                     }
                 });

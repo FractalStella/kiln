@@ -19,7 +19,11 @@ pub fn brand(godot: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let mut done = vec![];
     for rel in MUST {
         let path = godot.join(rel);
-        anyhow::ensure!(path.is_file(), "{} is missing: Godot moved its default pictures, update src/modules/forge/branding.rs", path.display());
+        anyhow::ensure!(
+            path.is_file(),
+            "{} is missing: Godot moved its default pictures, update src/modules/forge/branding.rs",
+            path.display()
+        );
     }
     let mut pngs: Vec<PathBuf> = MUST.iter().chain(MAYBE).map(|r| godot.join(r)).filter(|p| p.is_file()).collect();
     android_icons(&godot.join(ANDROID), &mut pngs);
@@ -70,7 +74,8 @@ pub(crate) fn picture(w: u32, h: u32, kind: Kind) -> anyhow::Result<image::RgbaI
         Kind::Centred => 0.5,
     };
     let side = ((w.min(h) as f32 * share).round() as u32).max(1);
-    let (lw, lh, px) = crate::util::svg::rasterize(LOGO, side, side).ok_or_else(|| anyhow::anyhow!("assets/icons/kiln.svg does not draw"))?;
+    let (lw, lh, px) =
+        crate::util::svg::rasterize(LOGO, side, side).ok_or_else(|| anyhow::anyhow!("assets/icons/kiln.svg does not draw"))?;
     let logo = image::RgbaImage::from_raw(lw as u32, lh as u32, px).ok_or_else(|| anyhow::anyhow!("logo size"))?;
     image::imageops::overlay(&mut out, &logo, ((w - lw as u32) / 2) as i64, ((h - lh as u32) / 2) as i64);
     Ok(out)

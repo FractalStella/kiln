@@ -1,21 +1,18 @@
 extends Node
 ## Kiln Kit: gacha / loot pulls with published odds, soft and hard pity, featured items, guarantees, spark, duplicates, daily login and stamina.
-## Autoload name: KilnGacha. Data: res://kiln/gacha.json (edited in Kiln: Hub > Gacha). Offline: everything is decided on the device.
+## Autoload name: KilnGacha. Data: res://kiln/gacha.tres, a KilnGachaSetup (edited in the inspector or in Kiln: Hub > Gacha).
+## Offline: everything is decided on the device. Everything the player has (wallet, items, pity, login streak, stamina,
+## purchases) is this package's own state: get_state() / set_state(), saved with every slot when KilnSave is there.
 
 signal pulled(banner_id: String, results: Array)
 signal bought(offer_id: String)
 signal store_closed
 
-var payment_handler := Callable()
-var ad_handler := Callable()
 var now_override := -1.0
 var last_error := ""
 var _store_layer: CanvasLayer = null
-var _store_list: VBoxContainer = null
-var _store_wallet: Label = null
-var _store_message: Label = null
 
-const FILE := "res://kiln/gacha.json"
+const FILE := "res://kiln/gacha.tres"
 
 var data := {"currencies": {}, "items": {}, "banners": [], "daily": [], "stamina": {"max": 120, "regen_seconds": 360}}
 var rng := RandomNumberGenerator.new()
@@ -38,14 +35,22 @@ func _register_commands() -> void:
 
 ## Re-reads kiln/gacha.json.
 func load_data() -> void:
-	if FileAccess.file_exists(FILE):
-		var p = JSON.parse_string(FileAccess.get_file_as_string(FILE))
-		if p is Dictionary:
-			data.merge(p, true)
+	if ResourceLoader.exists(FILE):
+		var setup: Variant = load(FILE)
+		if setup is KilnGachaSetup:
+			data.merge(setup.to_data(), true)
 
 
-## Currencies ("cur:<id>") and owned items ("own:<id>"): name -> count. Saved with KilnSave slots when it is there.
+## Currencies ("cur:<id>") and owned items ("own:<id>"): name -> count.
 var counts := {}
+## Pity counters per banner or pity group (see pity_state).
+var pity := {}
+## The login streak: {"last": day number, "streak": days}.
+var login := {}
+## Stamina after it was last spent: {"base": amount, "at": unix time}.
+var stamina := {}
+## Shop purchases per offer: {offer id: {"period", "count"}}.
+var purchases := {}
 
 
 func _count(key: String) -> int:
@@ -58,14 +63,18 @@ func _add(key: String, amount: int) -> void:
 		counts.erase(key)
 
 
-## What Gacha keeps between sessions: wallets and owned items. For a game's own save system.
+## What Gacha keeps between sessions: wallet, owned items, pity, login streak, stamina and purchases.
 func get_state() -> Dictionary:
-	return {"counts": counts.duplicate()}
+	return {"counts": counts.duplicate(), "pity": pity.duplicate(true), "login": login.duplicate(), "stamina": stamina.duplicate(), "purchases": purchases.duplicate(true)}
 
 
 ## Puts back what [method get_state] returned ({} empties it, as for a new game).
 func set_state(state: Dictionary) -> void:
 	counts = state.get("counts", {}).duplicate()
+	pity = state.get("pity", {}).duplicate(true)
+	login = state.get("login", {}).duplicate()
+	stamina = state.get("stamina", {}).duplicate()
+	purchases = state.get("purchases", {}).duplicate(true)
 
 
 func _save() -> Node:
@@ -158,10 +167,7 @@ func _state_of(store: Dictionary, id: String) -> Dictionary:
 
 
 func _store() -> Dictionary:
-	var f: Dictionary = _save().data["flags"]
-	if not f.has("gacha"):
-		f["gacha"] = {}
-	return f["gacha"]
+	return pity
 
 
 ## The pity counters of a banner: pulls since the last top and mid rarity, a lost 50/50, total pulls and spark.
@@ -251,7 +257,6 @@ func pull(banner_id: String, count: int = 1) -> Array:
 		return []
 	var cost: Dictionary = b.get("cost", {"currency": "gems", "amount": 160})
 	var total := int(cost.get("amount", 160)) * count
-	var s := _save()
 	if balance(str(cost.get("currency", "gems"))) < total:
 		last_error = "currency"
 		return []
@@ -283,9 +288,18 @@ func spark_ready(banner_id: String) -> bool:
 	return int(b.get("spark", 0)) > 0 and int(banner_state(banner_id)["spark"]) >= int(b.get("spark", 0))
 
 
-## Spends the spark of a banner to get the chosen item. Returns false when it is not ready.
+## Spends the spark of a banner to get the chosen item, one of the banner's own. Returns false when it is not ready
+## or the banner does not offer that item.
 func claim_spark(banner_id: String, item_id: String) -> bool:
 	if not spark_ready(banner_id):
+		return false
+	var b := banner(banner_id)
+	var offered := false
+	for list_name in ["pool", "featured"]:
+		for rarity in b.get(list_name, {}):
+			if (b[list_name][rarity] as Array).has(item_id):
+				offered = true
+	if not offered:
 		return false
 	var st := banner_state(banner_id)
 	st["spark"] = int(st["spark"]) - int(banner(banner_id).get("spark", 0))
@@ -354,15 +368,13 @@ func today() -> int:
 
 ## Counts today's login: raises the streak (or restarts it after a missed day) and pays the day's reward. Returns {} if already claimed today, else {streak, reward}.
 func daily_login(day_override: int = -1) -> Dictionary:
-	var s := _save()
 	var day := day_override if day_override >= 0 else today()
-	var last := int(s.get_flag("daily_last", -1))
+	var last := int(login.get("last", -1))
 	if last == day:
 		return {}
-	var streak := int(s.get_flag("daily_streak", 0))
+	var streak := int(login.get("streak", 0))
 	streak = streak + 1 if last == day - 1 else 1
-	s.set_flag("daily_last", day)
-	s.set_flag("daily_streak", streak)
+	login = {"last": day, "streak": streak}
 	var sched: Array = data.get("daily", [])
 	if sched.is_empty():
 		return {"streak": streak}
@@ -376,11 +388,10 @@ func daily_login(day_override: int = -1) -> Dictionary:
 
 ## Stamina right now, counting what has regenerated since it was last spent.
 func stamina_now(now_override: float = -1.0) -> int:
-	var s := _save()
 	var cfg: Dictionary = data["stamina"]
 	var mx := int(cfg.get("max", 120))
-	var base := int(s.get_flag("stamina_base", mx))
-	var at := float(s.get_flag("stamina_at", 0.0))
+	var base := int(stamina.get("base", mx))
+	var at := float(stamina.get("at", 0.0))
 	var now := now_override if now_override >= 0.0 else Time.get_unix_time_from_system()
 	if base >= mx or at <= 0.0:
 		return mini(base, mx)
@@ -389,12 +400,10 @@ func stamina_now(now_override: float = -1.0) -> int:
 
 ## Spends stamina if there is enough. Returns false when there is not.
 func spend_stamina(amount: int, now_override: float = -1.0) -> bool:
-	var s := _save()
 	var cur := stamina_now(now_override)
 	if cur < amount:
 		return false
-	s.set_flag("stamina_base", cur - amount)
-	s.set_flag("stamina_at", now_override if now_override >= 0.0 else Time.get_unix_time_from_system())
+	stamina = {"base": cur - amount, "at": now_override if now_override >= 0.0 else Time.get_unix_time_from_system()}
 	return true
 
 
@@ -423,7 +432,7 @@ func _period(entry: Dictionary) -> String:
 
 ## How many times the player bought the offer.
 func times_bought(offer_id: String) -> int:
-	var record: Dictionary = _save().get_flag("shop:" + offer_id, {})
+	var record: Dictionary = purchases.get(offer_id, {})
 	return int(record.get("count", 0)) if str(record.get("period", "")) == _period(offer(offer_id)) else 0
 
 
@@ -438,8 +447,6 @@ func buy_block(offer_id: String) -> String:
 	var limit := int(entry.get("limit", 0))
 	if limit > 0 and times_bought(offer_id) >= limit:
 		return "limit"
-	if str(entry.get("product", "")) != "":
-		return "" if payment_handler.is_valid() else "no_payment"
 	var cost: Dictionary = entry.get("cost", {})
 	if not cost.is_empty() and balance(str(cost.get("currency", "gems"))) < int(cost.get("amount", 0)):
 		return "currency"
@@ -448,55 +455,22 @@ func buy_block(offer_id: String) -> String:
 
 ## A sentence for a buy_block reason.
 static func block_text(reason: String) -> String:
-	return {"": "", "unknown": "Not sold here", "soon": "Not open yet", "ended": "No longer sold", "limit": "Sold out for now", "no_payment": "Payments are not set up in this game", "currency": "Not enough to pay", "declined": "The payment did not go through", "busy": "A purchase is already running"}.get(reason, reason)
+	return {"": "", "unknown": "Not sold here", "soon": "Not open yet", "ended": "No longer sold", "limit": "Sold out for now", "currency": "Not enough to pay"}.get(reason, reason)
 
 
-var _buying := false
-
-
-## Buys the offer: pays its price and grants what it gives. Returns a result Dictionary.
+## Buys the offer: pays its price in a currency and grants what it gives. Returns {"ok", "reason"}.
 func buy(offer_id: String) -> Dictionary:
-	if _buying:
-		return {"ok": false, "reason": "busy"}
 	var reason := buy_block(offer_id)
 	if reason != "":
 		return {"ok": false, "reason": reason}
 	var entry := offer(offer_id)
-	_buying = true
-	if str(entry.get("product", "")) != "":
-		var paid: Variant = await payment_handler.call(str(entry["product"]), entry)
-		if not (paid is bool and paid):
-			_buying = false
-			return {"ok": false, "reason": "declined"}
-	else:
-		var cost: Dictionary = entry.get("cost", {})
-		if not cost.is_empty():
-			add_currency(str(cost.get("currency", "gems")), -int(cost.get("amount", 0)))
-	var record := {"period": _period(entry), "count": times_bought(offer_id) + 1}
-	_save().set_flag("shop:" + offer_id, record)
+	var cost: Dictionary = entry.get("cost", {})
+	if not cost.is_empty():
+		add_currency(str(cost.get("currency", "gems")), -int(cost.get("amount", 0)))
+	purchases[offer_id] = {"period": _period(entry), "count": times_bought(offer_id) + 1}
 	grant(entry.get("gives", {}))
-	_buying = false
 	bought.emit(offer_id)
 	return {"ok": true, "reason": ""}
-
-
-## Grants [param reward] for watching an ad, up to [param daily_limit] times a day.
-func watch_ad(reward: Dictionary, daily_limit: int = 5) -> Dictionary:
-	if not ad_handler.is_valid():
-		return {"ok": false, "reason": "no_ads"}
-	var store := _store()
-	var seen: Dictionary = store.get("ads", {"day": -1, "count": 0})
-	if int(seen["day"]) != today():
-		seen = {"day": today(), "count": 0}
-	if int(seen["count"]) >= daily_limit:
-		return {"ok": false, "reason": "limit"}
-	var watched: bool = await ad_handler.call()
-	if not watched:
-		return {"ok": false, "reason": "skipped"}
-	seen["count"] = int(seen["count"]) + 1
-	store["ads"] = seen
-	grant(reward)
-	return {"ok": true, "left": daily_limit - int(seen["count"])}
 
 
 ## Gives currencies and items from a gives Dictionary.
@@ -520,17 +494,23 @@ static func left_text(seconds: float) -> String:
 	return "%d minutes left" % maxi(1, int(seconds / 60.0))
 
 
-## Opens the store window.
+## Opens a KilnGachaStore over the game and returns when the player closes it.
 func open_store() -> void:
 	var ui := get_node_or_null("/root/KilnNarration")
 	if ui != null and ui.test_mode:
 		return
-	_build_store()
-	refresh_store()
+	if _store_layer != null:
+		return
+	_store_layer = CanvasLayer.new()
+	_store_layer.layer = 62
+	add_child(_store_layer)
+	var screen := KilnGachaStore.new()
+	screen.closed.connect(close_store)
+	_store_layer.add_child(screen)
 	await store_closed
 
 
-## Closes the store window.
+## Closes the store window opened by open_store.
 func close_store() -> void:
 	if _store_layer == null:
 		return
@@ -539,144 +519,11 @@ func close_store() -> void:
 	store_closed.emit()
 
 
-func _build_store() -> void:
-	if _store_layer != null:
-		return
-	_store_layer = CanvasLayer.new()
-	_store_layer.layer = 62
-	add_child(_store_layer)
-	var shade := ColorRect.new()
-	shade.color = Color(0.04, 0.03, 0.03, 0.96)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_store_layer.add_child(shade)
-	var column := VBoxContainer.new()
-	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	column.offset_left = 24
-	column.offset_top = 20
-	column.offset_right = -24
-	column.offset_bottom = -20
-	_store_layer.add_child(column)
-	var head := HBoxContainer.new()
-	column.add_child(head)
-	_store_wallet = Label.new()
-	_store_wallet.name = "Wallet"
-	_store_wallet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_store_wallet.clip_text = true
-	head.add_child(_store_wallet)
-	var close := Button.new()
-	close.name = "Close"
-	close.text = "Close"
-	close.pressed.connect(close_store)
-	head.add_child(close)
-	_store_message = Label.new()
-	_store_message.name = "Message"
-	_store_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(_store_message)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	column.add_child(scroll)
-	_store_list = VBoxContainer.new()
-	_store_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_store_list)
-
-
 ## The display name of the currency [param id].
 func currency_name(id: String) -> String:
 	return str(data["currencies"].get(id, {}).get("name", id))
 
 
-func _item_name(id: String) -> String:
+## The display name of the item [param id].
+func item_name(id: String) -> String:
 	return str(data["items"].get(id, {}).get("name", id))
-
-
-func _heading(text: String) -> void:
-	var label := Label.new()
-	label.text = text
-	_store_list.add_child(label)
-
-
-func _row(text: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	var label := Label.new()
-	label.text = text
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row.add_child(label)
-	_store_list.add_child(row)
-	return row
-
-
-func _action(row: HBoxContainer, id: String, text: String, reason: String, run: Callable) -> void:
-	var button := Button.new()
-	button.name = id
-	button.text = text
-	button.disabled = reason != ""
-	button.tooltip_text = block_text(reason)
-	button.pressed.connect(run)
-	row.add_child(button)
-
-
-## Rebuilds the store window.
-func refresh_store() -> void:
-	if _store_layer == null:
-		return
-	var wallet: Array = (data["currencies"] as Dictionary).keys().map(func(c: String) -> String: return "%s %d" % [currency_name(c), balance(c)])
-	_store_wallet.text = "   ".join(PackedStringArray(wallet))
-	for child in _store_list.get_children():
-		_store_list.remove_child(child)
-		child.queue_free()
-	var banners := open_banners()
-	if not banners.is_empty():
-		_heading("Banners")
-	for b in banners:
-		var id := str(b.get("id", ""))
-		var cost: Dictionary = b.get("cost", {"currency": "gems", "amount": 160})
-		var money := str(cost.get("currency", "gems"))
-		var note := left_text(time_left(b))
-		var row := _row("%s\n%s" % [str(b.get("name", id)), note] if note != "" else str(b.get("name", id)))
-		for count in [1, 10]:
-			var price: int = int(cost.get("amount", 160)) * int(count)
-			_action(row, "Pull_%s_%d" % [id, count], "Pull %d: %d %s" % [count, price, currency_name(money)], "" if balance(money) >= price else "currency", func() -> void: _store_pull(id, count))
-		if spark_ready(id):
-			for wanted in b.get("featured", {}).get(str(b.get("top", "5")), []):
-				var pick := str(wanted)
-				_action(_row("Spark: " + _item_name(pick)), "Spark_" + pick, "Claim", "", func() -> void:
-					claim_spark(id, pick)
-					refresh_store())
-	var shown := offers().filter(func(o: Dictionary) -> bool: return window_state(o) != "ended")
-	if not shown.is_empty():
-		_heading("Shop")
-	for entry in shown:
-		var offer_id := str(entry.get("id", ""))
-		var lines: Array = [str(entry.get("name", offer_id))]
-		if str(entry.get("desc", "")) != "":
-			lines.append(str(entry["desc"]))
-		if int(entry.get("limit", 0)) > 0:
-			lines.append("%d of %d bought" % [times_bought(offer_id), int(entry["limit"])])
-		var price_text := str(entry.get("price_label", "Buy"))
-		var pay: Dictionary = entry.get("cost", {})
-		if str(entry.get("product", "")) == "":
-			price_text = "Free" if pay.is_empty() or int(pay.get("amount", 0)) <= 0 else "%d %s" % [int(pay["amount"]), currency_name(str(pay.get("currency", "gems")))]
-		_action(_row("\n".join(PackedStringArray(lines))), "Buy_" + offer_id, price_text, buy_block(offer_id), func() -> void: _store_buy(offer_id))
-		var blocked := buy_block(offer_id)
-		if blocked != "":
-			_row(block_text(blocked)).modulate = Color(1, 1, 1, 0.6)
-
-
-func _store_pull(banner_id: String, count: int) -> void:
-	var results := pull(banner_id, count)
-	if results.is_empty():
-		_store_message.text = block_text(last_error)
-	else:
-		var names: Array = results.map(func(r: Dictionary) -> String: return "%s (%s)%s" % [_item_name(str(r["item"])), r["rarity"], " new" if r["new"] else ""])
-		_store_message.text = ", ".join(PackedStringArray(names))
-	refresh_store()
-
-
-func _store_buy(offer_id: String) -> void:
-	var result: Dictionary = await buy(offer_id)
-	if _store_layer == null:
-		return
-	_store_message.text = "Bought %s" % str(offer(offer_id).get("name", offer_id)) if result["ok"] else block_text(str(result["reason"]))
-	refresh_store()

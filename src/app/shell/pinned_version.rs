@@ -85,7 +85,8 @@ fn fetch_old_kiln(exe: &std::path::Path, version: &str) -> anyhow::Result<()> {
         return Ok(());
     }
     let asset = crate::suite::own_asset();
-    let url = if crate::update::is_preview(version) { crate::update::preview_file(version, &asset) } else { stable_kiln_url(version, &asset)? };
+    let url =
+        if crate::update::is_preview(version) { crate::update::preview_file(version, &asset) } else { stable_kiln_url(version, &asset)? };
     let data = ureq::get(&url)
         .header("User-Agent", "kiln-updater")
         .call()
@@ -250,7 +251,11 @@ impl Shell {
                 });
             }
             if get_old {
-                let _ = crate::open_target::open_target(&if crate::update::is_preview(&pinned) { PREVIEW_PAGE.to_string() } else { format!("{RELEASES}{pinned}") });
+                let _ = crate::open_target::open_target(&if crate::update::is_preview(&pinned) {
+                    PREVIEW_PAGE.to_string()
+                } else {
+                    format!("{RELEASES}{pinned}")
+                });
             }
             if leave {
                 self.request(Act::Project(None), ctx);

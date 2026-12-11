@@ -102,7 +102,6 @@ const PHASES: &[Fl] = &[
     fl("actions", "Use actions", T::Objs(ACTION)),
     fl("say", "Say", T::Text),
     fl("music", "Music", T::Path),
-    fl("commands", "Run", T::Cmds),
 ];
 const SKILLS: &[Fl] = &[
     fl("name", "Name", T::Text),
@@ -135,8 +134,6 @@ const TROOPS: &[Fl] = &[
     fl("can_escape", "Can escape", T::BoolOn),
     fl("background", "Background picture", T::Path),
     fl("music", "Music", T::Path),
-    fl("win", "On win", T::Cmds),
-    fl("lose", "On loss", T::Cmds),
 ];
 const ITEMS: &[Fl] = &[
     fl("id", "Id", T::Text),
@@ -216,7 +213,7 @@ pub(super) const DOCS: &[Doc] = &[
     Doc {
         id: "battle",
         title: "Battles",
-        file: "kiln/battle.json",
+        file: super::battle_data::FILE,
         kit: "battle",
         sections: &[
             ("actors", "Party", Shape::Keyed(ACTORS)),
@@ -618,8 +615,11 @@ impl DataEditors {
     fn load(&mut self, project: &Path) {
         let doc = &DOCS[self.doc];
         let shape = doc.sections[0].2;
-        // Relationships and Time are Godot resources (relations_data.rs, time_data.rs); the other documents are JSON.
-        self.data = if doc.id == "relations" {
+        // Battles, Relationships and Time are Godot resources (battle_data.rs, relations_data.rs, time_data.rs); the
+        // other documents are JSON.
+        self.data = if doc.id == "battle" {
+            super::battle_data::read(project)
+        } else if doc.id == "relations" {
             super::relations_data::read(project)
         } else if doc.id == "time" {
             super::time_data::read(project)
@@ -643,7 +643,9 @@ impl DataEditors {
     }
 
     fn save(&mut self, project: &Path) {
-        let text = if DOCS[self.doc].id == "relations" {
+        let text = if DOCS[self.doc].id == "battle" {
+            super::battle_data::to_tres(&self.data)
+        } else if DOCS[self.doc].id == "relations" {
             super::relations_data::to_tres(&self.data)
         } else if DOCS[self.doc].id == "time" {
             super::time_data::to_tres(&self.data)

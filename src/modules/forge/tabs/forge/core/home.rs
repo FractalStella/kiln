@@ -10,7 +10,6 @@ pub(super) fn main_scene(project: &Path) -> Option<String> {
     Some(value.trim().trim_matches('"').to_string())
 }
 
-
 fn script_files(files: &[(PathBuf, usize, bool)]) -> Vec<(std::time::SystemTime, PathBuf)> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = files
         .iter()

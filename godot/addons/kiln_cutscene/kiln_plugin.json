@@ -6,6 +6,7 @@
   "requires": [
     "save"
   ],
+  "reworked": false,
   "autoload": {
     "KilnCutscene": "cutscene.gd"
   }

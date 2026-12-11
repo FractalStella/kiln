@@ -39,7 +39,18 @@ fn e2e_every_plugin_sample_loads_in_the_engine() {
         );
         if matches!(
             kit.0,
-            "save" | "time" | "relations" | "achievements" | "gacha" | "mods" | "hub" | "battle" | "online" | "vn" | "maps" | "cutscene"
+            "save"
+                | "time"
+                | "relations"
+                | "achievements"
+                | "gacha"
+                | "mods"
+                | "gallery"
+                | "battle"
+                | "online"
+                | "vn"
+                | "maps"
+                | "cutscene"
         ) {
             script += &format!("\tn_{0}._try()\n\tawait process_frame\n\tprint(\"SAMPLERAN {0}: \", n_{0}._result.text)\n", kit.0);
         }

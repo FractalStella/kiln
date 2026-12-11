@@ -56,7 +56,13 @@ fn kit_data_and_stories_are_extracted() {
     std::fs::create_dir_all(d.join("dialogue")).unwrap();
     std::fs::write(d.join("kiln/items.json"), r#"[{"id":"p","name":"Potion","desc":"Heals"}]"#).unwrap();
     std::fs::write(d.join("kiln/quests.json"), r#"{"q":{"title":"Lost cat","steps":[{"id":"a","text":"Ask"}]}}"#).unwrap();
-    std::fs::write(d.join("kiln/battle.json"), r#"{"actors":{"h":{"name":"Hero"}},"skills":{"f":{"name":"Fire"}},"states":{"s":{"name":"Asleep"}},"enemies":{"e":{"name":"Slime"}}}"#).unwrap();
+    std::fs::write(
+        d.join("kiln/battle.tres"),
+        super::super::battle_data::to_tres(
+            &serde_json::json!({"actors":{"h":{"name":"Hero"}},"skills":{"f":{"name":"Fire"}},"states":{"s":{"name":"Asleep"}},"enemies":{"e":{"name":"Slime"}}}),
+        ),
+    )
+    .unwrap();
     std::fs::write(d.join("kiln/music.json"), r#"[{"id":"t","title":"Opening","artist":"Mira"}]"#).unwrap();
     std::fs::write(
         d.join("kiln/relations.tres"),

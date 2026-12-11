@@ -16,11 +16,11 @@ mod anim;
 mod brush_panel;
 mod buf;
 mod canvas;
-pub mod lasso;
 mod colour_panel;
 mod float;
 pub mod gradient;
 mod import_menu;
+pub mod lasso;
 mod layer_panel;
 mod layers;
 pub(crate) mod new_texture;
@@ -1021,7 +1021,8 @@ impl Paint {
         };
         let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
         let (iw, ih) = (w.min(new_texture::MAX_SIDE as u32) as i32, h.min(new_texture::MAX_SIDE as u32) as i32);
-        self.dialog = Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih });
+        self.dialog =
+            Some(Dialog::Import { name, img: Img { w: w as i32, h: h as i32, d }, into: into && self.cur.is_some(), w: iw, h: ih });
     }
 
     fn draw_noise(w: i32, h: i32) -> Vec<u8> {
@@ -2618,17 +2619,13 @@ impl Tab for Paint {
         if self.layers_open
             && let Some(d) = doc.as_mut()
         {
-            egui::Panel::right("paint_layers")
-                .default_size(230.0)
-                .size_range(200.0..=340.0)
-                .frame(crate::theme::dock())
-                .show(ui, |ui| {
-                    crate::theme::fixed_panel(ui, |ui| {
-                        self.colour_panel(ui);
-                        self.brush_panel(ui);
-                        self.layer_panel(ui, d);
-                    })
-                });
+            egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::dock()).show(ui, |ui| {
+                crate::theme::fixed_panel(ui, |ui| {
+                    self.colour_panel(ui);
+                    self.brush_panel(ui);
+                    self.layer_panel(ui, d);
+                })
+            });
         }
         // Added after the layers dock so it sits between that dock and the canvas.
         if self.props_open && doc.is_some() {
