@@ -212,5 +212,5 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PluginUi, proj: &Path) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/plugins/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/assets/plugins/tests.rs"]
 mod tests;

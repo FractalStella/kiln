@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn takes_clips_deletes_and_the_script_can_be_undone() {
     let mut st = Studio::new();
     st.remember();

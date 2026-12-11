@@ -11,7 +11,7 @@ fn gizmo_maths_snaps_hits_and_scales() {
     assert!(inside_quad(pos2(5.0, 5.0), &quad) && !inside_quad(pos2(15.0, 5.0), &quad));
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: prints timings"]
 fn how_long_a_view_takes() {
     let sc = Scene::new(0);
     let t = std::time::Instant::now();

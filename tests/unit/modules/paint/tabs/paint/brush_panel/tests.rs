@@ -19,7 +19,7 @@ fn saved_brushes_read_back() {
 /// Writes brush_strokes.png into KILN_SHOTS: hard round strokes at 2, 4, 8, 32 and 130 px, then every ready-made
 /// brush, white on clear, to look at the edges (QA-0008).
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn brush_strokes_png() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     let (w, h) = (900i32, 860i32);

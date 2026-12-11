@@ -535,5 +535,5 @@ pub(crate) fn merge_scene(base: &str, local: &str, incoming: &str) -> anyhow::Re
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/merge/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/merge/tests.rs"]
 mod tests;

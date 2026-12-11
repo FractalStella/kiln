@@ -456,11 +456,11 @@ impl Dbg {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/dbg/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/dbg/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/dbg/live.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/dbg/live.rs"]
 mod live;
 
 pub fn object_fields(data: &[Var]) -> Vec<(u64, Vec<(String, Var)>)> {

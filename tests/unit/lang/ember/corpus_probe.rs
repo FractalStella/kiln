@@ -13,7 +13,7 @@ fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn probe_corpus_parse_and_round_trip() {
     let Ok(dirs) = std::env::var("KILN_CORPUS") else { return };
     let mut all = vec![];

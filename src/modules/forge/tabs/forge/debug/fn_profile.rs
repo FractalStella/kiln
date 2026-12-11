@@ -72,5 +72,5 @@ impl Functions {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/fn_profile/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/fn_profile/tests.rs"]
 mod tests;

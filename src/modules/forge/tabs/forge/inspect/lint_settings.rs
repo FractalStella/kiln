@@ -34,5 +34,5 @@ pub(super) fn options_for(project: Option<&Path>, file: &Path) -> LintOptions {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/lint_settings/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/lint_settings/tests.rs"]
 mod tests;

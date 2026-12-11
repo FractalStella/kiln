@@ -107,5 +107,5 @@ pub(super) fn save(project: &Path, file: &str, text: &str, what: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/tres_data/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/tres_data/tests.rs"]
 mod tests;

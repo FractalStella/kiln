@@ -291,5 +291,5 @@ pub fn search(query: &str) -> Vec<&'static Kind> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/kinds/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/kinds/tests.rs"]
 mod tests;

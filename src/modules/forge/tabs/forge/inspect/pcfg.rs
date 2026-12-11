@@ -265,5 +265,5 @@ pub fn version_warning(project: &std::path::Path) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/pcfg/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/pcfg/tests.rs"]
 mod tests;

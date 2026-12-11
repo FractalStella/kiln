@@ -435,7 +435,7 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/library_bar/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/assets/library_bar/tests.rs"]
 mod tests;
 
 pub(super) fn module_badge(painter: &egui::Painter, at: egui::Pos2, size: f32, path: &Path) -> bool {

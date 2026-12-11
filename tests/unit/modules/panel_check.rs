@@ -1,5 +1,5 @@
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn panel_overflow() {
     use eframe::egui;
     let (gpu, rs) = crate::test_support::gpu::headless();

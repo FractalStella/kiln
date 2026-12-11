@@ -13,7 +13,7 @@ fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn probe_rewrite_every_script_through_csharp_like() {
     let Ok(root) = std::env::var("KILN_REWRITE") else { return };
     let root = std::path::PathBuf::from(root);

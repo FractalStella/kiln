@@ -508,5 +508,5 @@ fn round_value(v: &Value) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/cutscene_ed/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/cutscene_ed/tests.rs"]
 mod tests;

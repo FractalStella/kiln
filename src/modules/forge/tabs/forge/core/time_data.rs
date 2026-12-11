@@ -120,5 +120,5 @@ pub(super) fn from_tres(file: &str) -> Value {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/time_data/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/time_data/tests.rs"]
 mod tests;

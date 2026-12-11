@@ -179,5 +179,5 @@ pub(super) fn too_long(table: &BTreeMap<String, String>, capacity: usize) -> Vec
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/loc_extra/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/loc_extra/tests.rs"]
 mod tests;

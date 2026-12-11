@@ -232,7 +232,7 @@ pub fn create(parent: &Path, raw_name: &str, template: &Template, git: bool) -> 
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/newgame/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/newgame/tests.rs"]
 mod tests;
 
 static TIDIED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());

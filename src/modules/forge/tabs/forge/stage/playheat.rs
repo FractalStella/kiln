@@ -230,5 +230,5 @@ impl PlayHeat {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/playheat.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/playheat/playheat.rs"]
 mod tests;

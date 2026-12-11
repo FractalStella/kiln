@@ -1,5 +1,5 @@
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_godot_exports() {
     use crate::gfx::scene3d::{emesh::make_box, glb, model::*};
     use crate::gfx::shaderdef::{ShaderDef, generate_godot_shader, publish_shaders};

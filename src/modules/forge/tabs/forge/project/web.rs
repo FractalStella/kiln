@@ -1364,5 +1364,5 @@ pub(super) fn build_web(project: &Path, log: &(dyn Fn(String) + Sync)) -> anyhow
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/web/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/web/tests.rs"]
 mod tests;

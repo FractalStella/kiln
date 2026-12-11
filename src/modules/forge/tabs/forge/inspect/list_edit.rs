@@ -276,5 +276,5 @@ pub(crate) fn layers_editor(ui: &mut egui::Ui, value: i64) -> Option<i64> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/list_edit.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/list_edit/list_edit.rs"]
 mod tests;

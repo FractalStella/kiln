@@ -93,7 +93,7 @@ pub fn matching(text: &str, style: Style, cursor: usize) -> Option<(usize, usize
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/brackets_tests.rs"]
+#[path = "../../../tests/unit/ui/code/brackets/tests.rs"]
 mod tests;
 
 pub const PAIR_COLOURS: [eframe::egui::Color32; 3] = [crate::theme::DECORATION, crate::theme::GROUP_7, crate::theme::GROUP_6];

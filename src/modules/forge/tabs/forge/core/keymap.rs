@@ -290,5 +290,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/keymap/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/keymap/tests.rs"]
 mod tests;

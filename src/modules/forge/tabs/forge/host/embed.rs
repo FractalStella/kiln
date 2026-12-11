@@ -367,5 +367,5 @@ fn chrono_free_now() -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/embed/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/embed/tests.rs"]
 mod tests;

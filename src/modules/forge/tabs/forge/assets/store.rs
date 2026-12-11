@@ -159,5 +159,5 @@ pub(super) fn checks_ui(ui: &mut egui::Ui, project: &Path, title: &str, specs: &
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/store/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/assets/store/tests.rs"]
 mod tests;

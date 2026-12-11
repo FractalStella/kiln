@@ -44,5 +44,5 @@ pub fn relative(root: &Path, p: &Path) -> String {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/code/tabs/code/tree_tests.rs"]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/tree/tests.rs"]
 mod tests;

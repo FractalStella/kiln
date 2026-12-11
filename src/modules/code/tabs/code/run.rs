@@ -336,5 +336,5 @@ pub fn terminal_command(plan: &Plan) -> portable_pty::CommandBuilder {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/code/tabs/code/run_tests.rs"]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/run/tests.rs"]
 mod tests;

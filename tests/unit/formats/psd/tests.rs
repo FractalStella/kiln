@@ -34,7 +34,7 @@ fn round_trips_through_the_importer() {
 /// Writes target/character.psd, a layered sample character for the Rig screenshots
 /// (run with --ignored, then KILN_SHOT_FILE=target/character.psd for the rig2d shot).
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn make_sample_layered_character() {
     fn blob(w: u32, h: u32, colour: [u8; 3], round: bool) -> Vec<u8> {
         let mut out = vec![0u8; (w * h * 4) as usize];

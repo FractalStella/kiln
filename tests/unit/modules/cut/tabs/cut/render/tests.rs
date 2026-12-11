@@ -92,7 +92,7 @@ fn keyframes_and_masks() {
     assert_eq!(mask_alpha(&inv, 0.0, 8, 8, true)[0], 255);
 }
 #[test]
-#[ignore]
+#[ignore = "needs ffmpeg"]
 fn ffmpeg_runs_the_graph() {
     let dir = std::env::temp_dir().join(format!("kiln-cut-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

@@ -125,5 +125,5 @@ pub(super) fn split_quoted(inner: &str) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/relations_data/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/relations_data/tests.rs"]
 mod tests;
