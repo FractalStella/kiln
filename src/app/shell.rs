@@ -1016,7 +1016,8 @@ fn screenshot(ctx: &egui::Context, p: PathBuf, exit: bool) {
     });
 }
 
-fn update_ui(ui: &mut egui::Ui) {
+/// `compact`: the bar is narrow, so the idle version chip (not an action) is left out rather than drawn over the tabs.
+fn update_ui(ui: &mut egui::Ui, compact: bool) {
     use crate::update::{self, State};
     let ctx = ui.ctx().clone();
     match update::state() {
@@ -1124,6 +1125,7 @@ fn update_ui(ui: &mut egui::Ui) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
         }
+        _ if compact => {}
         st => {
             let (txt, tip) = match &st {
                 State::Checking => ("checking…".to_string(), "Looking for a newer version".to_string()),

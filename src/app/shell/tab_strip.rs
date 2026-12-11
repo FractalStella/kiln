@@ -111,7 +111,7 @@ impl Shell {
                                 self.switch_to(Some(m));
                             }
                         }
-                        update_ui(ui);
+                        update_ui(ui, full.width() < 700.0);
                         if module.is_some() {
                             let mut acts = vec![];
                             if self.home.overview.data.git.as_ref().is_some_and(|g| g.behind > 0) || self.home.overview.busy().1 {
@@ -237,7 +237,9 @@ impl Shell {
                 };
                 let seg = (idx.len() > 1).then(|| {
                     let lo = full.left() + reserve + seg_w * 0.5;
-                    let cx = full.center().x.clamp(lo, (full.right() - right_w - 12.0 - seg_w * 0.5).max(lo));
+                    // The right side wins when there is too little room: the picker may crowd the tabs but never runs under the File button.
+                    let hi = full.right() - right_w - 12.0 - seg_w * 0.5;
+                    let cx = full.center().x.clamp(lo, hi.max(lo)).min(hi);
                     egui::Rect::from_center_size(egui::pos2(cx, full.center().y), vec2(seg_w, 28.0))
                 });
                 let tabs_end = seg.map_or(full.right() - right_w, |r| r.left() - 14.0);
