@@ -7,7 +7,7 @@ fn every_bin_item_has_a_way_to_make_its_preview() {
     assert_eq!(drawn("anim:zoomin").unwrap().dimensions(), (W * FRAMES as u32, H));
 }
 #[test]
-#[ignore]
+#[ignore = "needs ffmpeg"]
 fn ffmpeg_makes_every_preview() {
     let dir = std::env::temp_dir().join(format!("kiln-cut-thumbtest-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

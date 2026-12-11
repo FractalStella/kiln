@@ -196,5 +196,5 @@ pub(crate) fn sync(project: &Path) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/class_cache/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/class_cache/tests.rs"]
 mod tests;

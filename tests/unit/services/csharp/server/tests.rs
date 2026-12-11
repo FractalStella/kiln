@@ -12,7 +12,7 @@ fn until(server: &mut Server, seconds: u64, mut found: impl FnMut(&mut Server, V
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs .NET"]
 fn the_real_checker_completes_lints_and_fixes() {
     let setup = super::super::setup().expect("setup");
     assert!(setup.can_edit(), "set KILN_CSHARP_DATA to a folder with dotnet and the checker");

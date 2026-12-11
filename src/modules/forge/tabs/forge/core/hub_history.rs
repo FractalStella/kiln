@@ -69,5 +69,5 @@ fn same_shape(a: &Value, b: &Value) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/hub_history/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/hub_history/tests.rs"]
 mod tests;

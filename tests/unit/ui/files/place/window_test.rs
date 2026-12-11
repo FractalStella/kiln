@@ -2,7 +2,7 @@ use super::*;
 use egui_kittest::{Harness, kittest::Queryable};
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_save_window_puts_files_in_the_project() {
     let project = std::env::temp_dir().join(format!("kiln-savewin-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&project);

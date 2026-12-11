@@ -22,6 +22,34 @@ fn percent(ui: &mut egui::Ui, label: &str, tip: &str, value: &mut f32, range: st
     });
 }
 
+fn setting(v: &crate::gfx::brush::settings::Vals, id: &str) -> f32 {
+    v.num(id)
+}
+
+/// A brush setting kept in percent (0 to 100), shown as a percentage field.
+fn percent_of(ui: &mut egui::Ui, v: &mut crate::gfx::brush::settings::Vals, id: &str, label: &str, tip: &str, range: std::ops::RangeInclusive<f32>) {
+    let mut p = v.num(id) / 100.0;
+    let before = p;
+    percent(ui, label, tip, &mut p, range);
+    if p != before {
+        v.set(id, p * 100.0);
+    }
+}
+
+/// Switches pen pressure on or off as a source of one of the brush's dynamics; `min` is how low it goes when on.
+fn pressure(ui: &mut egui::Ui, v: &mut crate::gfx::brush::settings::Vals, id: &str, label: &str, min: f32) {
+    use crate::gfx::brush::settings::PRESS;
+    let mut d = v.dynm(id);
+    let mut on = d.src & PRESS != 0;
+    if crate::forge_ui::toggle(ui, &mut on, label, "") {
+        d.src = if on { d.src | PRESS } else { d.src & !PRESS };
+        if on && d.min <= 0.0 {
+            d.min = min;
+        }
+        v.d.insert(id.into(), d);
+    }
+}
+
 impl Paint {
     pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let t = self.tool;
@@ -31,27 +59,66 @@ impl Paint {
             crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
         }
         if t == Tool::Brush || (t == Tool::Eraser && o.smooth) {
-            let b = &mut o.brush;
-            // Picking a brush is in the docked Brushes panel (QA-0008); this holds the current brush's settings.
+            let b = &mut o.brush.vals;
+            // Picking a brush is in the docked Brushes panel (QA-0008); this holds the current brush's main settings.
+            // Its other settings (tip picture, grain, dual tip, spray, colour jitter...) are edited in the Brushes
+            // module, which shares the brush library.
+            let size = setting(b, "size");
             field(ui, "Size", |ui| {
-                ui.add(crate::theme::drag_value(&mut b.size).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
-                    .on_hover_text("[ and ] change it");
+                let mut v = size;
+                if ui
+                    .add(crate::theme::drag_value(&mut v).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
+                    .on_hover_text("[ and ] change it")
+                    .changed()
+                {
+                    b.set("size", v);
+                }
             });
             if t == Tool::Brush {
-                percent(ui, "Round", "100 % is a round tip; lower is a flat, calligraphy tip", &mut b.roundness, 5.0..=100.0);
-                if b.roundness < 0.999 {
+                percent_of(ui, b, "roundness", "Round", "100 % is a round tip; lower is a flat, calligraphy tip", 5.0..=100.0);
+                if setting(b, "roundness") < 99.9 {
+                    let mut angle = setting(b, "angle");
                     field(ui, "Angle", |ui| {
-                        ui.add(crate::theme::drag_value(&mut b.angle).range(-90.0..=90.0).speed(0.5).max_decimals(0).suffix("°"))
-                            .on_hover_text("The flat tip's angle");
+                        if ui
+                            .add(crate::theme::drag_value(&mut angle).range(-90.0..=90.0).speed(0.5).max_decimals(0).suffix("°"))
+                            .on_hover_text("The flat tip's angle")
+                            .changed()
+                        {
+                            b.set("angle", angle);
+                        }
                     });
                 }
             }
-            percent(ui, "Hard", "How crisp the edge is", &mut b.hardness, 0.0..=100.0);
-            percent(ui, "Opacity", "The darkest one stroke can get (number keys)", &mut b.opacity, 1.0..=100.0);
-            percent(ui, "Flow", "How fast colour builds up", &mut b.flow, 1.0..=100.0);
-            percent(ui, "Steady", "Smooths out a shaky hand", &mut b.steady, 0.0..=95.0);
-            crate::forge_ui::toggle(ui, &mut b.pressure_size, "Pressure changes size", "");
-            crate::forge_ui::toggle(ui, &mut b.pressure_opacity, "Pressure changes strength", "");
+            percent_of(ui, b, "hardness", "Hard", "How crisp the edge is", 0.0..=100.0);
+            percent_of(ui, b, "opacity", "Opacity", "The darkest one stroke can get (number keys)", 1.0..=100.0);
+            percent_of(ui, b, "flow", "Flow", "How fast colour builds up", 1.0..=100.0);
+            percent_of(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", 0.0..=95.0);
+            pressure(ui, b, "size_dyn", "Pressure changes size", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN);
+            pressure(ui, b, "opacity_dyn", "Pressure changes strength", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN);
+            if t == Tool::Brush
+                && crate::theme::btn(ui, "Edit in Brushes")
+                    .on_hover_text("Open this brush in the Brushes module: tip picture, grain, dual tip, spray and every other setting")
+                    .clicked()
+            {
+                crate::gfx::brush::library::send_to_editor(&o.brush);
+                crate::modules::request_tab("brushes");
+            }
+            let b = &mut o.brush.vals;
+            if t == Tool::Brush {
+                // The same choice as the Brushes module's "Paint draws it like", shown with the apps' badges.
+                let app = b.pick("paint_app").min(3);
+                field(ui, "Draws like", |ui| {
+                    use crate::gfx::brush::settings::{APPS, paint_app_index};
+                    // Right to left, so the badges read in the Brushes module's order.
+                    for &(bit, name) in APPS.iter().rev() {
+                        let k = paint_app_index(bit);
+                        let tip = if k == 0 { "Paint's own rules: flow builds up to the opacity".to_string() } else { format!("Paint this brush the way {name} does") };
+                        if crate::gfx::brush::badge::pick(ui, bit, app == k, 22.0).on_hover_text(format!("{name}: {tip}")).clicked() {
+                            b.set("paint_app", k as f32);
+                        }
+                    }
+                });
+            }
         } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
             field(ui, "Size", |ui| {
                 ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");

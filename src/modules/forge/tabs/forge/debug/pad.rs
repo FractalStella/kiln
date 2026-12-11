@@ -241,5 +241,5 @@ pub fn names() -> Vec<String> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/pad/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/pad/tests.rs"]
 mod tests;

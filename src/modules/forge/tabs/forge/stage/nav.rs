@@ -308,7 +308,7 @@ impl Mapper {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/nav/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/nav/tests.rs"]
 mod tests;
 
 #[derive(Clone, Copy, Debug)]
@@ -422,5 +422,5 @@ pub fn nearest_edge(points: &[(f32, f32)], at: (f32, f32), closed: bool) -> Opti
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/nav/more_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/nav/more_tests.rs"]
 mod more_tests;

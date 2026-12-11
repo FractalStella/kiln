@@ -61,5 +61,5 @@ pub(super) fn original(base: &Base, name: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/runtime_xform/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/runtime_xform/tests.rs"]
 mod tests;

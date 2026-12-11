@@ -285,6 +285,18 @@ impl PixBuf {
     }
 }
 
+impl crate::gfx::brush::live::Canvas for PixBuf {
+    fn size(&self) -> (i32, i32) {
+        (self.w, self.h)
+    }
+    fn get(&self, x: i32, y: i32) -> [u8; 4] {
+        PixBuf::get(self, x, y)
+    }
+    fn put(&mut self, x: i32, y: i32, px: [u8; 4]) {
+        PixBuf::put(self, x, y, px)
+    }
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/buf/tests.rs"]
 mod tests;

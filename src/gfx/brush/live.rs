@@ -1,0 +1,378 @@
+//! A stroke painted live onto an RGBA picture, one pen move at a time (Paint). The stroke keeps what was under
+//! every pixel it touched, so each stamp redraws those pixels from the original and nothing is painted twice.
+
+use super::engine::{self, BEHIND, CLEAR, Finish, Look, Pics, Planner, Pt, Px, Store};
+use super::model::Brush;
+use super::settings::{CSP, KILN, PC, PS, paint_app};
+use std::collections::HashMap;
+
+/// The picture a stroke paints on.
+pub trait Canvas {
+    fn size(&self) -> (i32, i32);
+    fn get(&self, x: i32, y: i32) -> [u8; 4];
+    fn put(&mut self, x: i32, y: i32, px: [u8; 4]);
+}
+
+/// A rectangle (x, y, w, h) the stroke stays inside, such as a selection.
+pub type Clip = Option<[i32; 4]>;
+
+/// Pen moves closer than this (in pixels) to the last one are skipped for the stroke's speed.
+const SPEED_SPAN: f32 = 24.0;
+
+#[derive(Clone, Copy)]
+struct Cell {
+    base: [u8; 4],
+    px: Px,
+}
+
+/// What the copies of one stroke share (Paint's mirror and wrap copies): one random seed, so they match, and one
+/// map of touched pixels, so where copies overlap they paint as one stroke and redrawing one never undoes another.
+#[derive(Clone)]
+pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
+
+struct Shared {
+    seed: u32,
+    cells: HashMap<(i32, i32), Cell>,
+    /// Set by the first copy to finish, which clears the stroke before every copy draws itself again.
+    cleared: bool,
+}
+
+impl Group {
+    pub fn new() -> Group {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let seed = N.fetch_add(1, Ordering::Relaxed);
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::new(), cleared: false })))
+    }
+    fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut g)
+    }
+}
+impl Default for Group {
+    fn default() -> Self {
+        Group::new()
+    }
+}
+
+pub struct Stroke {
+    brush: Brush,
+    app: u8,
+    pics: std::sync::Arc<Pics>,
+    look: Look,
+    erase: bool,
+    keep_alpha: bool,
+    fin: Finish,
+    group: Group,
+    planner: Planner,
+    /// The steadied points so far, to draw the stroke again once its length is known.
+    points: Vec<Pt>,
+    /// Where the steadied pen is.
+    pub pen: (f32, f32),
+    started: bool,
+}
+
+impl Stroke {
+    /// `colour` paints, `second` is the other colour (for brushes that mix towards it).
+    pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
+        let app = paint_app(&brush.vals);
+        let f = |c: [u8; 3]| c.map(|v| v as f32 / 255.0);
+        let seed = group.with(|g| g.seed);
+        Stroke {
+            brush: brush.clone(),
+            app,
+            pics: pictures(brush),
+            look: Look { main: f(colour), second: f(second), bg: 3 },
+            erase,
+            keep_alpha,
+            fin: Finish::new(app, brush),
+            group: group.clone(),
+            planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
+            points: vec![],
+            pen: at,
+            started: false,
+        }
+    }
+
+    /// A stamp where the pen is: the stroke's first, or one more where the pen rests.
+    pub fn dab(&mut self, c: &mut dyn Canvas, at: (f32, f32), pressure: f32, clip: Clip) {
+        let p = Pt { x: at.0, y: at.1, p: pressure.clamp(0.0, 1.0), tilt: 0.0, az: 0.0, speed: 0.05 };
+        self.pen = at;
+        if !self.started {
+            self.started = true;
+            self.points.push(p);
+            self.walk(c, p, p, clip);
+            return;
+        }
+        let group = self.group.clone();
+        let dabs = group.with(|g| {
+            let mut dabs = vec![];
+            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+            self.planner.stamp_at(&self.brush, &self.look, p, &under, &mut dabs);
+            dabs
+        });
+        self.lay(c, &dabs, clip);
+    }
+
+    /// The pen moved. `steady` false skips the steadying, for the first and last points.
+    pub fn move_to(&mut self, c: &mut dyn Canvas, to: (f32, f32), pressure: f32, clip: Clip, steady: bool) {
+        if !self.started {
+            self.dab(c, to, pressure, clip);
+            return;
+        }
+        let amount = if steady { (self.brush.num(self.app, "stabilize") / 100.0).clamp(0.0, 0.95) } else { 0.0 };
+        let follow = 1.0 - amount;
+        let to = (self.pen.0 + (to.0 - self.pen.0) * follow, self.pen.1 + (to.1 - self.pen.1) * follow);
+        self.pen = to;
+        let Some(&last) = self.points.last() else { return };
+        let far = (to.0 - last.x).hypot(to.1 - last.y);
+        let p = Pt { x: to.0, y: to.1, p: pressure.clamp(0.0, 1.0), tilt: 0.0, az: 0.0, speed: (far / SPEED_SPAN).clamp(0.05, 1.0) };
+        self.points.push(p);
+        self.walk(c, last, p, clip);
+    }
+
+    /// The pen lifted: draws the stroke again if its look depends on its whole length (taper end, running out of
+    /// paint) and adds wet edges. Call it on every copy of the stroke, after the last `move_to` of every copy: the
+    /// first copy to finish clears the stroke for all of them.
+    pub fn finish(&mut self, c: &mut dyn Canvas, clip: Clip) {
+        let app = self.app;
+        let again = needs_length(app, &self.brush);
+        if again {
+            let total = self.points.windows(2).map(|p| (p[1].x - p[0].x).hypot(p[1].y - p[0].y)).sum::<f32>();
+            let seed = self.group.with(|g| {
+                if !g.cleared {
+                    g.cleared = true;
+                    for cell in g.cells.values_mut() {
+                        cell.px = Px::default();
+                    }
+                }
+                g.seed
+            });
+            self.planner = Planner::new(app, &self.brush, 1.0, seed, Some(total), usize::MAX);
+            let points = std::mem::take(&mut self.points);
+            let group = self.group.clone();
+            let dabs = group.with(|g| {
+                let mut dabs = vec![];
+                let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+                if let Some(&first) = points.first() {
+                    self.planner.walk(&self.brush, &self.look, first, first, &under, &mut dabs);
+                }
+                for p in points.windows(2) {
+                    self.planner.walk(&self.brush, &self.look, p[0], p[1], &under, &mut dabs);
+                }
+                dabs
+            });
+            self.points = points;
+            group.with(|g| {
+                let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
+                engine::paint(app, &self.brush, &self.pics, &mut store, &dabs);
+            });
+        }
+        if (again || engine::has_edges(app, &self.brush, true))
+            && let Some(r) = self.bounds()
+        {
+            self.show(c, r, true);
+        }
+    }
+
+    fn walk(&mut self, c: &mut dyn Canvas, a: Pt, z: Pt, clip: Clip) {
+        let group = self.group.clone();
+        let dabs = group.with(|g| {
+            let mut dabs = vec![];
+            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
+            self.planner.walk(&self.brush, &self.look, a, z, &under, &mut dabs);
+            dabs
+        });
+        self.lay(c, &dabs, clip);
+    }
+
+    /// Paints the stamps and shows the pixels they changed.
+    fn lay(&mut self, c: &mut dyn Canvas, dabs: &[engine::Dab], clip: Clip) {
+        if dabs.is_empty() {
+            return;
+        }
+        let touched = self.group.with(|g| {
+            let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
+            engine::paint(self.app, &self.brush, &self.pics, &mut store, dabs)
+        });
+        if let Some((x0, y0, x1, y1)) = touched {
+            self.show(c, (x0 as i32, y0 as i32, x1 as i32, y1 as i32), false);
+        }
+    }
+
+    /// Every pixel the stroke touched, as (x0, y0, x1, y1) inclusive.
+    fn bounds(&self) -> Option<(i32, i32, i32, i32)> {
+        self.group.with(|g| {
+            g.cells.keys().fold(None, |r, &(x, y)| {
+                Some(r.map_or((x, y, x, y), |(a, b, c, d): (i32, i32, i32, i32)| (a.min(x), b.min(y), c.max(x), d.max(y))))
+            })
+        })
+    }
+
+    /// Writes the stroke over what was under it, in the rectangle `r` (inclusive) and as far around it as a wet
+    /// edge reaches. With edges, the blur reads a ring twice as wide as it writes, so the written pixels see every
+    /// neighbour the blur needs.
+    fn show(&mut self, c: &mut dyn Canvas, r: (i32, i32, i32, i32), done: bool) {
+        let (app, b) = (self.app, &self.brush);
+        let edges = engine::has_edges(app, b, done);
+        let (cw, ch) = c.size();
+        let pad = if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
+        let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
+        let (x0, y0, x1, y1) = window(pad * 2);
+        let (wx0, wy0, wx1, wy1) = window(pad);
+        if x0 > x1 || y0 > y1 {
+            return;
+        }
+        let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+        let at = |x: usize, y: usize| (x0 + x as i32, y0 + y as i32);
+        let fin = &self.fin;
+        let mut out = vec![];
+        self.group.with(|g| {
+            let mut a = vec![0.0f32; w * h];
+            for y in 0..h {
+                for x in 0..w {
+                    if let Some(cell) = g.cells.get(&at(x, y)) {
+                        a[y * w + x] = fin.dual(cell.px.a, cell.px.dual);
+                    }
+                }
+            }
+            let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
+            for y in 0..h {
+                for x in 0..w {
+                    let (px, py) = at(x, y);
+                    if px < wx0 || px > wx1 || py < wy0 || py > wy1 {
+                        continue;
+                    }
+                    let Some(cell) = g.cells.get(&(px, py)) else { continue };
+                    let i = y * w + x;
+                    let al = fin.alpha(a[i], px as usize, py as usize);
+                    let col = engine::colour(&cell.px, dark[i]);
+                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha)));
+                }
+            }
+        });
+        for (x, y, v) in out {
+            c.put(x, y, v);
+        }
+    }
+}
+
+/// The brush's tip, grain and second tip, made once and kept for the next strokes: the built-in grains are
+/// generated, which is too slow to do at every pen-down.
+fn pictures(b: &Brush) -> std::sync::Arc<Pics> {
+    use std::sync::{Arc, Mutex};
+    const KEPT: usize = 8;
+    static CACHE: Mutex<Vec<(String, Arc<Pics>)>> = Mutex::new(vec![]);
+    let key = format!(
+        "{:?}|{}|{}",
+        b.pics.iter().map(|p| (&p.builtin, digest(&p.png))).collect::<Vec<_>>(),
+        b.vals.pick("tip_kind"),
+        b.vals.num("hardness")
+    );
+    let Ok(mut cache) = CACHE.lock() else { return Arc::new(Pics::of(b)) };
+    if let Some(p) = cache.iter().find(|(k, _)| *k == key) {
+        return p.1.clone();
+    }
+    let made = Arc::new(Pics::of(b));
+    cache.insert(0, (key, made.clone()));
+    cache.truncate(KEPT);
+    made
+}
+
+fn digest(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+/// Whether the brush's look depends on the stroke's whole length, so Paint draws it again when the pen lifts.
+pub fn needs_length(app: u8, b: &Brush) -> bool {
+    let taper = matches!(app, CSP | PC | KILN) && (b.num(app, "taper_start") > 0.0 || b.num(app, "taper_end") > 0.0);
+    let charge = (app == PC && (b.num(app, "pc_charge") < 100.0 || b.num(app, "pc_falloff") > 0.0))
+        || (matches!(app, PS | KILN) && b.on(app, "mix_on") && b.num(app, "paint_amount") < 100.0);
+    let pick = (matches!(app, CSP | PS | KILN) && b.on(app, "mix_on")) || (app == PC && (b.num(app, "pc_pull") > 0.0 || b.num(app, "pc_dilution") > 0.0));
+    taper || charge || pick
+}
+
+/// The colour under a point before the stroke, for brushes that pick paint up.
+fn under_at(cells: &HashMap<(i32, i32), Cell>, c: &dyn Canvas, x: f32, y: f32) -> [f32; 3] {
+    let (w, h) = c.size();
+    let (x, y) = ((x.floor() as i32).clamp(0, (w - 1).max(0)), (y.floor() as i32).clamp(0, (h - 1).max(0)));
+    let px = cells.get(&(x, y)).map_or_else(|| c.get(x, y), |cell| cell.base);
+    // A clear pixel counts as white paper, like the Brushes module's previews.
+    let a = px[3] as f32 / 255.0;
+    [0, 1, 2].map(|k| px[k] as f32 / 255.0 * a + (1.0 - a))
+}
+
+struct Cells<'a> {
+    cells: &'a mut HashMap<(i32, i32), Cell>,
+    canvas: &'a dyn Canvas,
+    clip: Clip,
+}
+impl Store for Cells<'_> {
+    fn size(&self) -> (usize, usize) {
+        let (w, h) = self.canvas.size();
+        (w.max(0) as usize, h.max(0) as usize)
+    }
+    fn get(&mut self, x: usize, y: usize) -> Option<Px> {
+        let (x, y) = (x as i32, y as i32);
+        if self.clip.is_some_and(|[cx, cy, cw, ch]| x < cx || y < cy || x >= cx + cw || y >= cy + ch) {
+            return None;
+        }
+        let canvas = self.canvas;
+        Some(self.cells.entry((x, y)).or_insert_with(|| Cell { base: canvas.get(x, y), px: Px::default() }).px)
+    }
+    fn set(&mut self, x: usize, y: usize, px: Px) {
+        if let Some(cell) = self.cells.get_mut(&(x as i32, y as i32)) {
+            cell.px = px;
+        }
+    }
+}
+
+/// One stroke pixel over what was under it: colour `col` at opacity `al`, in the brush's blend mode.
+pub fn onto(under: [u8; 4], col: [f32; 3], al: f32, blend: usize, erase: bool, keep_alpha: bool) -> [u8; 4] {
+    if al <= 0.0 {
+        return under;
+    }
+    if erase || blend == CLEAR {
+        return erased(under, al);
+    }
+    let rgb = col.map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8);
+    if blend == BEHIND {
+        if keep_alpha {
+            return under;
+        }
+        let stroke = [rgb[0], rgb[1], rgb[2], (al * 255.0).round() as u8];
+        return over(stroke, [under[0], under[1], under[2]], under[3] as f32 / 255.0, false);
+    }
+    let ua = under[3] as f32 / 255.0;
+    let mixed: [u8; 3] = std::array::from_fn(|k| {
+        let ub = under[k] as f32 / 255.0;
+        let v = col[k] * (1.0 - ua) + engine::blend(blend, col[k], ub) * ua;
+        (v * 255.0).round().clamp(0.0, 255.0) as u8
+    });
+    over(under, mixed, al, keep_alpha)
+}
+
+/// `colour` at `alpha` over `under` (straight alpha). `keep_alpha` keeps the pixel's own alpha.
+pub fn over(under: [u8; 4], colour: [u8; 3], alpha: f32, keep_alpha: bool) -> [u8; 4] {
+    let da = under[3] as f32 / 255.0;
+    let sa = alpha.clamp(0.0, 1.0);
+    if keep_alpha {
+        let c: [u8; 3] = std::array::from_fn(|k| (under[k] as f32 + (colour[k] as f32 - under[k] as f32) * sa).round() as u8);
+        return [c[0], c[1], c[2], under[3]];
+    }
+    let out = sa + da * (1.0 - sa);
+    if out <= 0.0 {
+        return [0; 4];
+    }
+    let c: [u8; 3] =
+        std::array::from_fn(|k| ((colour[k] as f32 * sa + under[k] as f32 * da * (1.0 - sa)) / out).round().clamp(0.0, 255.0) as u8);
+    [c[0], c[1], c[2], (out * 255.0).round() as u8]
+}
+
+pub fn erased(under: [u8; 4], amount: f32) -> [u8; 4] {
+    let a = (under[3] as f32 * (1.0 - amount.clamp(0.0, 1.0))).round() as u8;
+    if a == 0 { [0; 4] } else { [under[0], under[1], under[2], a] }
+}

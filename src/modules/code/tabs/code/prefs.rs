@@ -341,5 +341,5 @@ pub const PALETTE_EXTRA: &[(&str, &str)] = &[
 ];
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/code/tabs/code/prefs_tests.rs"]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/prefs/tests.rs"]
 mod tests;

@@ -137,5 +137,5 @@ fn ember_source_of(root: &Path, res: &str) -> Option<(String, Vec<u32>)> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/known_messages/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/known_messages/tests.rs"]
 mod tests;

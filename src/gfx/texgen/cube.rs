@@ -80,7 +80,6 @@ fn mk(lab: &Lab) -> Pipe {
                 },
             ),
             e(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
-            e(3, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
         ],
     });
     let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -188,7 +187,7 @@ impl CubePreview {
             fw: [fw[0], fw[1], fw[2], 0.0],
             rt: [rt[0], rt[1], rt[2], 0.0],
             up: [up[0], up[1], up[2], 0.0],
-            p: [o.reps.max(1) as f32, o.nearest as u32 as f32, 0.7, 0.0],
+            p: [o.reps.max(1) as f32, 0.0, 0.7, 0.0],
             size: [px as f32, py as f32, 0.0, 0.0],
         };
         let g = &lab.gpu;
@@ -204,8 +203,8 @@ impl CubePreview {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(tile_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&pipe.near) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&pipe.lin) },
+                // One sampler per texture: wgpu (GL) rejects a texture sampled with two samplers.
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(if o.nearest { &pipe.near } else { &pipe.lin }) },
             ],
         });
         let tv = &self.tgt.as_ref().unwrap().view;

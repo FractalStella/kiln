@@ -2,7 +2,7 @@ use super::*;
 // Needs a Moho-exported glTF rig, which cannot ship in the repo (someone's game asset).
 // Run: KILN_RIG_GLTF=<rig .gltf> cargo test matches_reference_skinning -- --ignored
 #[test]
-#[ignore]
+#[ignore = "needs KILN_RIG_GLTF"]
 fn matches_reference_skinning() {
     let path = std::env::var("KILN_RIG_GLTF").expect("set KILN_RIG_GLTF to a Moho-exported .gltf rig");
     let p = std::path::Path::new(&path);

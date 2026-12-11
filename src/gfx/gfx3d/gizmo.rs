@@ -288,5 +288,5 @@ pub fn draw(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/gfx/scene3d/gizmo/tests.rs"]
+#[path = "../../../tests/unit/gfx/gfx3d/gizmo/tests.rs"]
 mod tests;

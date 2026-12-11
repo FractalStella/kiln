@@ -719,9 +719,9 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/presets_ed/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/presets_ed/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/presets_ed/godot_file_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/presets_ed/godot_file_tests.rs"]
 mod godot_file_tests;

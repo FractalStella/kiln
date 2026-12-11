@@ -284,5 +284,5 @@ pub fn recolor(job: &mut LayoutJob, text: &str, spans: &[(usize, usize, Color32)
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/highlight_tests.rs"]
+#[path = "../../../tests/unit/ui/code/highlight/tests.rs"]
 mod tests;

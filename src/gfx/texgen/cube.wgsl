@@ -8,8 +8,7 @@ struct CU {
 };
 @group(0) @binding(0) var<uniform> U: CU;
 @group(0) @binding(1) var tile: texture_2d<f32>;
-@group(0) @binding(2) var s_near: sampler;
-@group(0) @binding(3) var s_lin: sampler;
+@group(0) @binding(2) var samp: sampler;
 
 struct VOut { @builtin(position) pos: vec4<f32> };
 @vertex fn vs_main(@builtin(vertex_index) i: u32) -> VOut {
@@ -31,8 +30,7 @@ fn shade_ray(ndc: vec2<f32>, bg: vec3<f32>) -> vec3<f32> {
     else if (tn.y >= tn.z) { let s = sign(p.y); uv = vec2<f32>(p.x, s * p.z); shade = select(0.62, 1.0, s > 0.0); }
     else { let s = sign(p.z); uv = vec2<f32>(s * p.x, -p.y); shade = 0.76; }
     let q = (uv / h * 0.5 + vec2<f32>(0.5)) * U.p.x;
-    var c = textureSampleLevel(tile, s_near, q, 0.0);
-    if (U.p.y < 0.5) { c = textureSampleLevel(tile, s_lin, q, 0.0); }
+    let c = textureSampleLevel(tile, samp, q, 0.0);
     return mix(bg, c.rgb * shade, c.a);
 }
 

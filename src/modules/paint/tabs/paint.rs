@@ -183,7 +183,7 @@ pub struct Paint {
     layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
     /// last save error.
-    brushes_mine: Vec<brush_panel::Mine>,
+    brushes_mine: brush_panel::Mine,
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
@@ -682,13 +682,15 @@ impl Paint {
                 t if self.is_soft(t) => {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let keep = doc.stack.list[doc.stack.active].keep_alpha;
+                    let group = soft::Group::new();
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
-                        let mut stroke = soft::Stroke::new(mirrored(start, flip, shift, w, h), [a[0], a[1], a[2]], t == Tool::Eraser, keep);
-                        let first = soft::Soft { steady: 0.0, ..eo.brush };
-                        stroke.dab(&mut doc.buf, &eo.brush, mirrored(start, flip, shift, w, h), self.force(), sel);
+                        let from = mirrored(start, flip, shift, w, h);
+                        let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
+                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser, keep, &group);
+                        stroke.dab(&mut doc.buf, from, self.force(), sel);
                         if start != at {
-                            stroke.move_to(&mut doc.buf, &first, mirrored(at, flip, shift, w, h), self.force(), sel);
+                            stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
                         }
                         d.soft.push((flip, shift, stroke));
                     }
@@ -729,7 +731,7 @@ impl Paint {
         if !d.soft.is_empty() {
             let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
             for (flip, shifted, stroke) in &mut d.soft {
-                stroke.move_to(&mut doc.buf, &eo.brush, mirrored(fine, *flip, *shifted, w, h), force, sel);
+                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted, w, h), force, sel, true);
             }
             doc.buf.keep_inside_guard();
             self.rng = rng;
@@ -823,10 +825,12 @@ impl Paint {
                 }
                 if !d.soft.is_empty() {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-                    let last = soft::Soft { steady: 0.0, ..self.eff_opts().brush };
                     let (force, sel) = (self.force(), self.sel);
                     for (flip, shift, stroke) in &mut d.soft {
-                        stroke.move_to(&mut doc.buf, &last, mirrored(d.raw, *flip, *shift, w, h), force, sel);
+                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift, w, h), force, sel, false);
+                    }
+                    for (_, _, stroke) in &mut d.soft {
+                        stroke.finish(&mut doc.buf, sel);
                     }
                     self.line_from = Some(d.raw);
                 }
@@ -1934,13 +1938,15 @@ impl Paint {
                                 .iter()
                                 .position(|k| k == key)
                                 .map_or(10, |i| i + 1);
-                            self.opts.brush.opacity = n as f32 / 10.0;
+                            self.opts.brush.vals.set("opacity", n as f32 * 10.0);
                         }
                         K::OpenBracket if self.is_soft(self.tool) => {
-                            self.opts.brush.size = (self.opts.brush.size - (self.opts.brush.size / 8.0).max(1.0)).max(1.0)
+                            let s = self.opts.brush.vals.num("size");
+                            self.opts.brush.vals.set("size", (s - (s / 8.0).max(1.0)).max(1.0))
                         }
                         K::CloseBracket if self.is_soft(self.tool) => {
-                            self.opts.brush.size = (self.opts.brush.size + (self.opts.brush.size / 8.0).max(1.0)).min(500.0)
+                            let s = self.opts.brush.vals.num("size");
+                            self.opts.brush.vals.set("size", (s + (s / 8.0).max(1.0)).min(500.0))
                         }
                         K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1),
                         K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
@@ -2164,7 +2170,7 @@ impl Paint {
         if let (Some((mx, my)), None) = (self.mouse, &self.drag) {
             if resp.hovered() && !space {
                 let round = if self.is_soft(self.tool) {
-                    Some(self.opts.brush.size)
+                    Some(self.opts.brush.vals.num("size"))
                 } else if matches!(self.tool, Tool::Smudge | Tool::Blur) {
                     Some(self.opts.smear_size)
                 } else {

@@ -49,5 +49,5 @@ pub fn enable_plugin(game: &Path, dir: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/project/godot.rs"]
+#[path = "../../tests/unit/project/godot/tests.rs"]
 mod tests;

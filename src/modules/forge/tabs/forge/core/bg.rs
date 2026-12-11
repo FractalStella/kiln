@@ -55,5 +55,5 @@ pub(super) fn forget(prefix: &str) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/bg/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/bg/tests.rs"]
 mod tests;

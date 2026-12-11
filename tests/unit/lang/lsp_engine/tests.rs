@@ -63,7 +63,7 @@ fn node_paths_are_offered_relative_to_the_node_that_has_the_script() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
     if crate::lint_worker::engine_binary().is_none() {
         return;
@@ -84,7 +84,7 @@ fn e2e_a_loose_script_and_an_unsaved_script_are_answered_by_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_csharp_style_scripts_are_completed_defined_and_marked_by_the_engine() {
     if crate::lint_worker::engine_binary().is_none() {
         return;

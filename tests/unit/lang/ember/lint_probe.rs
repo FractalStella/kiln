@@ -1,5 +1,5 @@
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn probe_which_syntax_errors_the_lint_sees() {
     for src in [
         "extends Node\nfunc _ready():\n\tvar a = [1, 2\n",
@@ -13,7 +13,7 @@ fn probe_which_syntax_errors_the_lint_sees() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn probe_false_alarms_on_valid_scripts() {
     let Ok(dirs) = std::env::var("KILN_LINT_DIRS") else { return };
     let db = super::ide::Db::new();

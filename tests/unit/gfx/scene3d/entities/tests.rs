@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "needs KILN_LEVEL_OUT"]
 fn level_extras_bundle() {
     let Ok(out) = std::env::var("KILN_LEVEL_OUT") else { return };
     let mut s = BuildScene::default();

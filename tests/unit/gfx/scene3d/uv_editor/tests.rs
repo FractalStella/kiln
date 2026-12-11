@@ -61,10 +61,24 @@ fn round_projection_wraps() {
     assert!(m.faces.iter().all(|f| f.uv.iter().all(|u| u[1] >= -0.001 && u[1] <= 1.001)));
 }
 #[test]
-fn layout_png_decodes() {
+fn layout_png_draws_the_uv_edges_and_leaves_faces_empty() {
     let mut m = emesh::make_box(2.0, 2.0, 2.0);
     let all: Vec<usize> = (0..6).collect();
     unwrap_grid(&mut m, &all, 0.0);
-    let b = layout_png(&m, &all, 64, 64);
-    assert!(crate::imgfmt::decode_rgba(&b).is_some_and(|(_, _, p)| p.chunks(4).any(|c| c[3] == 255)));
+    let (w, h) = (64u32, 64u32);
+    let (_, _, px) = crate::imgfmt::decode_rgba(&layout_png(&m, &all, w, h)).unwrap();
+    // The same mapping as layout_png: u 0..1 to pixels 0..w-1, v upwards.
+    let alpha = |u: f32, v: f32| {
+        let (x, y) = ((u * (w - 1) as f32) as u32, ((1.0 - v) * (h - 1) as f32) as u32);
+        px[((y * w + x) * 4 + 3) as usize]
+    };
+    for &i in &all {
+        let f = &m.faces[i];
+        for uv in &f.uv {
+            assert_eq!(alpha(uv[0], uv[1]), 255, "face {i}: corner {uv:?} is drawn");
+        }
+        let n = f.uv.len() as f32;
+        let mid = f.uv.iter().fold([0.0, 0.0], |a, b| [a[0] + b[0] / n, a[1] + b[1] / n]);
+        assert_eq!(alpha(mid[0], mid[1]), 0, "face {i}: only the edges are drawn, the inside stays clear");
+    }
 }

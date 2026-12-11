@@ -140,5 +140,5 @@ pub fn source_line_of(source: &str, gd_line: usize) -> Option<usize> {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/lang/ember/cs_bridge_tests.rs"]
+#[path = "../../../tests/unit/lang/ember/cs_bridge/tests.rs"]
 mod tests;

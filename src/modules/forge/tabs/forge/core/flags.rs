@@ -369,5 +369,5 @@ pub(super) fn ui(
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/flags/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/flags/tests.rs"]
 mod tests;

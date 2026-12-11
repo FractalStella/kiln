@@ -274,5 +274,5 @@ pub(super) fn coverage(project: &Path, source: &BTreeMap<String, String>, langs:
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/po/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/po/tests.rs"]
 mod tests;

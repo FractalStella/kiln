@@ -176,5 +176,5 @@ pub(super) fn default_target(project: &Path, map_file: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/map_import/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/map_import/tests.rs"]
 mod tests;

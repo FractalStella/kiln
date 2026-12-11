@@ -89,5 +89,5 @@ impl Loaded<'_> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/project/entries.rs"]
+#[path = "../../tests/unit/project/entries/tests.rs"]
 mod tests;

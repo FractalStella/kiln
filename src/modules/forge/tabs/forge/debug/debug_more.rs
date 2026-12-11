@@ -229,7 +229,7 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug_more/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/debug_more/tests.rs"]
 mod tests;
 
 pub(super) fn member_setter(name: &str, value: &str) -> String {

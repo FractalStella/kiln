@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "needs KILN_SYNC_A and KILN_SYNC_B and KILN_SYNC_DIR"]
 fn live_sync_end_to_end() {
     let (Ok(a), Ok(b), Ok(dir)) = (std::env::var("KILN_SYNC_A"), std::env::var("KILN_SYNC_B"), std::env::var("KILN_SYNC_DIR")) else {
         return;

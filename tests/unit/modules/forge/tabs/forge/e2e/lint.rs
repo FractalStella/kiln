@@ -35,7 +35,7 @@ fn line_of_cursor(h: &H, path: &Path) -> usize {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_engines_answer_stays_while_typing_and_is_never_replaced_by_the_quick_check() {
     if !need_engine() {
         return;
@@ -68,7 +68,7 @@ fn e2e_the_engines_answer_stays_while_typing_and_is_never_replaced_by_the_quick_
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_completion_comes_from_godots_own_completion() {
     if !need_engine() {
         return;
@@ -141,7 +141,7 @@ fn engine_works_in(h: &mut H) -> bool {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_hover_and_definition_come_from_godot() {
     if !need_engine() {
         return;
@@ -171,7 +171,7 @@ fn e2e_hover_and_definition_come_from_godot() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_changing_warning_settings_reaches_the_running_engine() {
     if !need_engine() {
         return;
@@ -204,7 +204,7 @@ fn e2e_changing_warning_settings_reaches_the_running_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_problems_panel_names_the_checker_and_can_ignore_a_warning() {
     if !need_engine() {
         return;
@@ -227,7 +227,7 @@ fn e2e_the_problems_panel_names_the_checker_and_can_ignore_a_warning() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_quick_check_takes_over_when_the_engine_cannot_answer() {
     if !need_engine() {
         return;
@@ -258,7 +258,7 @@ fn e2e_the_quick_check_takes_over_when_the_engine_cannot_answer() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ember_files_are_checked_by_the_engine_and_marked_on_the_right_line() {
     if !need_engine() {
         return;
@@ -277,7 +277,7 @@ fn e2e_ember_files_are_checked_by_the_engine_and_marked_on_the_right_line() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_project_check_only_asks_the_engine_again_when_something_changed() {
     if !need_engine() {
         return;
@@ -316,7 +316,7 @@ fn e2e_the_project_check_only_asks_the_engine_again_when_something_changed() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_built_in_movement_properties_are_not_reported_as_missing() {
     if !need_engine() {
         return;
@@ -361,7 +361,7 @@ fn complete_at(h: &mut H, path: &Path, text: &str) -> Vec<String> {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_engine_completion_knows_enums_inner_classes_preloads_scene_nodes_and_array_elements() {
     if !need_engine() {
         return;
@@ -383,7 +383,7 @@ fn e2e_engine_completion_knows_enums_inner_classes_preloads_scene_nodes_and_arra
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_the_engine_checks_arguments_to_engine_methods_and_typed_collections() {
     if !need_engine() {
         return;
