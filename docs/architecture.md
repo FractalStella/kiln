@@ -96,7 +96,7 @@ src/
 Moving out of modules, because several modules use them (decided 2026-12-07): fd (file dialogs) to ui/files; office csv and md to formats (drawing markdown to ui/markdown); the spell dictionary to util/proof; ShaderDef and published shaders to gfx/shaderdef; audio decoding to audio/decode; Story's file format (model, expressions, Ink import) to formats/dialogue; Rig 2D's document, import types, runtime and liquid to gfx/rig2d (replacing the lib.rs aliases doc, model, rig); the library API to project/assets (its png and slug wrappers replaced, material_tres into scene3d's glb export); the humanoid bones and clips to gfx/gfx3d/humanoid; scene3d, animate and world (the Model/Level editor, also used by Assets and formats) to gfx/scene3d as one block, Model and Level keeping thin tabs. The git and Godot-project code Forge and the Git Tracker share waits for refactor.md's git-program task. The crate::tabs alias goes.
 
 ## Assets and docs
-- `kiln_host.gd` (6,939 lines, now `godot/host/`) to be split by job later.
+- `godot/host/`: Forge's host script, split by job into 17 files chained by `extends` (core at the bottom, kiln_host.gd on top with `api()` and `_process`); a file only calls what is in itself or below it. build/host.rs bundles them as HOST_FILES.
 
 ## Module interface `Tab`
 `src/modules/mod.rs` `Tab`: reviewed method by method with the user; decisions and what is left are in docs/refactor.md ("Review the Tab trait", "One undo", "One export on save"). Examples are built at runtime from that code (no files in git). Later: each module names its own card picture in its code (`assets/modules/<id>.png`) instead of the folder scan in `build.rs`.
