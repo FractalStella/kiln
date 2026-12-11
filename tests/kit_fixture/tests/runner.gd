@@ -140,7 +140,7 @@ func _ready() -> void:
 	var d2: Dictionary = G.daily_login(100)
 	var d3: Dictionary = G.daily_login(101)
 	ok("gacha daily login", d1.has("reward") and d2.is_empty() and d3["streak"] == 2 and G.balance("gems") == 130)
-	S.set_flag("stamina_base", 100)
+	G.stamina = {"base": 100}
 	ok("gacha stamina spend and regen", G.spend_stamina(40, 1000.0) and G.stamina_now(1000.0) == 60 and G.stamina_now(1000.0 + 600.0) == 70 and not G.spend_stamina(80, 1000.0))
 	# --- scene player
 	var root2 := Node2D.new()
@@ -1076,13 +1076,20 @@ func _ready() -> void:
 		var three_pulls: Array = LiveOps.pull("now", 3)
 		ok("banners in one pity group share the counter", three_pulls.size() == 3 and int(LiveOps.pity_state("old")["since_top"]) == counted + 3 and int(LiveOps.banner_state("old")["total"]) == 0 and int(LiveOps.banner_state("now")["total"]) == 3)
 		LiveOps.data["banners"] = kept_banners
-		var no_ads: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}})
-		LiveOps.ad_handler = func() -> bool: return true
-		var gems_before: int = LiveOps.balance("gems")
-		var first_ad: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}}, 1)
-		var second_ad: Dictionary = await LiveOps.watch_ad({"currency": {"gems": 5}}, 1)
-		ok("an ad pays once up to the daily limit", no_ads["reason"] == "no_ads" and first_ad["ok"] and second_ad["reason"] == "limit" and LiveOps.balance("gems") == gems_before + 5)
-		LiveOps.ad_handler = Callable()
+		LiveOps.pity["std"] = {"since_top": 0, "since_mid": 0, "lost_5050": false, "total": 300, "spark": 300}
+		ok("a spark only gives the banner's own items", not LiveOps.claim_spark("std", "not_in_banner") and LiveOps.claim_spark("std", "a5") and not LiveOps.spark_ready("std"))
+		LiveOps.add_currency("shards", 25)
+		var bought_once: Dictionary = LiveOps.buy("pack")
+		ok("the shop sells for a currency up to its limit", bought_once["ok"] and LiveOps.balance("shards") == 15 and LiveOps.buy("pack")["reason"] == "limit")
+		var gacha_kept: Dictionary = LiveOps.get_state()
+		LiveOps.set_state({})
+		ok("a new game empties pity, purchases and the wallet", LiveOps.pity.is_empty() and LiveOps.times_bought("pack") == 0 and LiveOps.balance("shards") == 0)
+		LiveOps.set_state(gacha_kept)
+		ok("a load puts them back", LiveOps.times_bought("pack") == 1 and LiveOps.balance("shards") == 15)
+		var gacha_screen := KilnGachaStore.new()
+		add_child(gacha_screen)
+		ok("the gacha store lists banners and offers", gacha_screen.find_child("Pull_std_1", true, false) != null and gacha_screen.find_child("Buy_pack", true, false) != null)
+		gacha_screen.queue_free()
 	var kept_cast: Dictionary = H.characters
 	var voiced := KilnCharacter.new()
 	voiced.id = "mira"

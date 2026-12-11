@@ -49,7 +49,7 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "var puzzle := _plugin(\"KilnPuzzle\")\npuzzle.reload()\nvar result: String = await puzzle.run(\"gems\")\n_say(\"Result: \" + result)",
         ),
         "gacha" => (
-            "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.json.",
+            "KilnGacha keeps currencies, banners and a daily login. The setup is in res://kiln/gacha.tres.",
             "var shop := _plugin(\"KilnGacha\")\nshop.load_data()\nshop.add_currency(\"gems\", 100)\n_say(\"You now have \" + str(shop.balance(\"gems\")) + \" gems. Open banners: \" + str(shop.open_banners()))",
         ),
         "mods" => (

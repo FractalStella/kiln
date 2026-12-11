@@ -33,11 +33,10 @@ fn extracts_cast_moments_goals_and_items() {
     super::super::cast_data::save(&d, &[json!({"id": "a", "name": "Mira", "voice_clips": [{"id": "s", "title": "Smile"}]})]);
     std::fs::write(d.join("kiln/moments.json"), r#"[{"id":"m","title":"Beach day"}]"#).unwrap();
     super::super::goals_data::write(&d, &[json!({"id": "rich", "name": "Rich", "desc": "Hold gold"})]).unwrap();
-    std::fs::write(
-        d.join("kiln/gacha.json"),
-        r#"{"items":{"x":{"name":"Sword"}},"banners":[{"name":"Standard"}],"currencies":{"gems":{"name":"Gems"}}}"#,
-    )
-    .unwrap();
+    super::super::gacha_data::save(
+        &d,
+        &json!({"items": {"x": {"name": "Sword"}}, "banners": [{"name": "Standard"}], "currencies": {"gems": {"name": "Gems"}}}),
+    );
     let o = extract_texts(&d);
     for t in ["Mira", "Smile", "Beach day", "Rich", "Hold gold", "Sword", "Standard", "Gems", "Achievement"] {
         assert!(o.contains_key(&text_key(t)), "{t}");

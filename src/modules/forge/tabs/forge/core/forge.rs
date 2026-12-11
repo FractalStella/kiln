@@ -41,10 +41,11 @@ pub(super) fn station_of_path(rel: &str) -> Station {
         Station::Fire
     } else if r.ends_with(".gd") || r.ends_with(".kn") || r.ends_with(".cs") {
         Station::Code
+    } else if r.starts_with("kiln/") || r == "project.godot" {
+        // Game data, .tres resources included (gacha, relations, goals...).
+        Station::Systems
     } else if r.ends_with(".tscn") || r.ends_with(".scn") || r.ends_with(".tres") || r.ends_with(".res") {
         Station::Stage
-    } else if r.starts_with("kiln/") || r == "project.godot" {
-        Station::Systems
     } else {
         Station::Moments
     }

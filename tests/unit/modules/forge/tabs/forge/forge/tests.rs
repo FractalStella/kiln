@@ -15,7 +15,7 @@ fn paths_belong_to_stations() {
     assert_eq!(station_of_path("events/intro.json"), Station::Flow);
     assert_eq!(station_of_path("scripts/a.gd"), Station::Code);
     assert_eq!(station_of_path("maps/town.tscn"), Station::Stage);
-    assert_eq!(station_of_path("kiln/gacha.json"), Station::Systems);
+    assert_eq!(station_of_path("kiln/gacha.tres"), Station::Systems);
     assert_eq!(station_of_path("art/cg1.png"), Station::Moments);
 }
 #[test]

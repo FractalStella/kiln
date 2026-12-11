@@ -56,6 +56,8 @@ mod flags;
 mod forge;
 #[path = "forge/anim/frame_strip.rs"]
 mod frame_strip;
+#[path = "forge/core/gacha_data.rs"]
+mod gacha_data;
 #[path = "forge/core/gate.rs"]
 mod gate;
 #[path = "forge/project/git_dock.rs"]
