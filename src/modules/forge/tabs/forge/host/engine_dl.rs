@@ -227,16 +227,12 @@ impl Engine {
                 f::callout(
                     ui,
                     Tone::Rust,
-                    "KILN_GODOT points to an engine built from other engine patches. Rebuild it with tools/build_engine.sh.",
+                    "KILN_GODOT points to an engine that does not match this Kiln. Rebuild it with tools/build_engine.sh.",
                 );
                 return;
             }
             if stale && state() != Dl::Done {
-                f::callout(
-                    ui,
-                    Tone::Gold,
-                    "The installed engine was made for another Kiln version, so Forge cannot use it. Download the one that matches.",
-                );
+                f::callout(ui, Tone::Gold, "The installed engine was made for another Kiln version, so Forge cannot use it.");
                 ui.add_space(6.0);
             }
             let dest = engine::install_dir();
@@ -253,8 +249,10 @@ impl Engine {
                     ui.ctx().request_repaint_after(Duration::from_millis(200));
                 }
                 (Some(_), Dl::Found { ver, size }) => {
-                    f::callout(ui, Tone::Teal, "A separate download, installed once.");
-                    ui.add_space(6.0);
+                    if !stale {
+                        f::callout(ui, Tone::Teal, "A separate download, installed once.");
+                        ui.add_space(6.0);
+                    }
                     if let Some(dest) = dest {
                         if theme::primary_button(
                             ui,
@@ -282,8 +280,12 @@ impl Engine {
                         f::callout(
                             ui,
                             Tone::Rust,
-                            "The newest released engine is still for another Kiln version. Update Kiln, then try again.",
+                            "The newest released engine is still for another Kiln version. Update Kiln, then look again.",
                         );
+                        ui.add_space(6.0);
+                        if theme::primary_button(ui, "", "Look again", "Look for an engine that matches this Kiln").clicked() {
+                            check(ui.ctx());
+                        }
                     } else {
                         f::callout(ui, Tone::Moss, "The engine is installed. Open a project to start it.");
                     }
