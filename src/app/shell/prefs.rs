@@ -90,7 +90,9 @@ pub fn data_dir_for(test_build: bool) -> Option<PathBuf> {
     }
     #[cfg(not(windows))]
     {
-        std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(if test_build { ".local/share/kiln-beta" } else { ".local/share/kiln-native" }))
+        std::env::var("HOME")
+            .ok()
+            .map(|h| PathBuf::from(h).join(if test_build { ".local/share/kiln-beta" } else { ".local/share/kiln-native" }))
     }
 }
 

@@ -85,7 +85,10 @@ impl Engine {
             self.menu_edit_more(ui, acts);
             ui.separator();
             // In Edit, where most programs keep project-wide replace (user, 2026-12-10).
-            if theme::menu_item(ui, "Find and replace in the project…").on_hover_text("Search every script, scene and text file; replace across all of them").clicked() {
+            if theme::menu_item(ui, "Find and replace in the project…")
+                .on_hover_text("Search every script, scene and text file; replace across all of them")
+                .clicked()
+            {
                 acts.push(Act::FindReplace);
                 ui.close();
             }

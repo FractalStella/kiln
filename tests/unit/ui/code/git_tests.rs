@@ -12,4 +12,3 @@ fn edits_become_gutter_marks() {
     assert!(gone.values().any(|k| *k == REMOVED));
     assert!(line_marks(head, head).is_empty());
 }
-

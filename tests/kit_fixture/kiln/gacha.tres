@@ -1,0 +1,96 @@
+[gd_resource type="Resource" script_class="KilnGachaSetup" load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://addons/kiln_gacha/gacha_currency.gd" id="c"]
+[ext_resource type="Script" path="res://addons/kiln_gacha/gacha_item.gd" id="i"]
+[ext_resource type="Script" path="res://addons/kiln_gacha/gacha_banner.gd" id="b"]
+[ext_resource type="Script" path="res://addons/kiln_gacha/gacha_daily.gd" id="d"]
+[ext_resource type="Script" path="res://addons/kiln_gacha/gacha_offer.gd" id="o"]
+[ext_resource type="Script" path="res://addons/kiln_gacha/gacha_setup.gd" id="s"]
+
+[sub_resource type="Resource" id="cur_1"]
+script = ExtResource("c")
+id = "gems"
+name = "Gems"
+start = 1600
+
+[sub_resource type="Resource" id="cur_2"]
+script = ExtResource("c")
+id = "shards"
+name = "Shards"
+
+[sub_resource type="Resource" id="item_1"]
+script = ExtResource("i")
+id = "a5"
+name = "A"
+rarity = "5"
+shards = 50
+
+[sub_resource type="Resource" id="item_2"]
+script = ExtResource("i")
+id = "b5"
+name = "B"
+rarity = "5"
+
+[sub_resource type="Resource" id="item_3"]
+script = ExtResource("i")
+id = "c5"
+name = "C"
+rarity = "5"
+
+[sub_resource type="Resource" id="item_4"]
+script = ExtResource("i")
+id = "d4"
+name = "D4"
+
+[sub_resource type="Resource" id="item_5"]
+script = ExtResource("i")
+id = "e4"
+name = "E4"
+
+[sub_resource type="Resource" id="item_6"]
+script = ExtResource("i")
+id = "f3"
+name = "F3"
+
+[sub_resource type="Resource" id="item_7"]
+script = ExtResource("i")
+id = "g3"
+name = "G3"
+
+[sub_resource type="Resource" id="ban_1"]
+script = ExtResource("b")
+id = "std"
+name = "Standard"
+pool = {"5": ["a5", "b5", "c5"], "4": ["d4", "e4"], "3": ["f3", "g3"]}
+featured = {"5": ["a5"]}
+spark = 300
+
+[sub_resource type="Resource" id="day_1"]
+script = ExtResource("d")
+currency = "gems"
+amount = 50
+
+[sub_resource type="Resource" id="day_2"]
+script = ExtResource("d")
+currency = "gems"
+amount = 80
+
+[sub_resource type="Resource" id="offer_1"]
+script = ExtResource("o")
+id = "pack"
+name = "Shard pack"
+cost_currency = "shards"
+cost_amount = 10
+gives = {"currency": {"gems": 20}}
+limit = 1
+limit_period = "day"
+
+[resource]
+script = ExtResource("s")
+currencies = Array[ExtResource("c")]([SubResource("cur_1"), SubResource("cur_2")])
+items = Array[ExtResource("i")]([SubResource("item_1"), SubResource("item_2"), SubResource("item_3"), SubResource("item_4"), SubResource("item_5"), SubResource("item_6"), SubResource("item_7")])
+banners = Array[ExtResource("b")]([SubResource("ban_1")])
+daily = Array[ExtResource("d")]([SubResource("day_1"), SubResource("day_2")])
+stamina_max = 100
+stamina_regen_seconds = 60
+shop = Array[ExtResource("o")]([SubResource("offer_1")])

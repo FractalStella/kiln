@@ -6,6 +6,7 @@
   "requires": [
     "inventory"
   ],
+  "reworked": false,
   "autoload": {
     "KilnShops": "shops.gd"
   }

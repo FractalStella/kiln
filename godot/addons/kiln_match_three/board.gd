@@ -1,4 +1,7 @@
+class_name KilnMatchThreeBoard
 extends RefCounted
+## The rules of one match-three board, without any screen: swaps, matches, cascades, scoring, hints and reshuffles.
+## KilnMatchThree uses it; a game can also drive one itself for its own puzzle screen.
 
 const EMPTY := -1
 const WALL := -2
@@ -284,7 +287,7 @@ func finished() -> bool:
 	return (target > 0 and score >= target) or moves_left <= 0
 
 
-## A Dictionary with the board, score and moves for saving.
+## "won", "lost", "stuck" (no move left) or "playing".
 func state() -> String:
 	if target > 0 and score >= target:
 		return "won"

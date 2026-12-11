@@ -31,7 +31,7 @@ pub(super) const STATIONS: &[(Station, &str, &str)] = &[
 
 pub(super) fn station_of_path(rel: &str) -> Station {
     let r = rel.replace('\\', "/");
-    if r == "kiln/cast.json" {
+    if r == "kiln/cast.tres" {
         Station::Cast
     } else if r == "kiln/moments.json" || r == "kiln/ledger.json" {
         Station::Moments
@@ -41,10 +41,11 @@ pub(super) fn station_of_path(rel: &str) -> Station {
         Station::Fire
     } else if r.ends_with(".gd") || r.ends_with(".kn") || r.ends_with(".cs") {
         Station::Code
+    } else if r.starts_with("kiln/") || r == "project.godot" {
+        // Game data, .tres resources included (gacha, relations, goals...).
+        Station::Systems
     } else if r.ends_with(".tscn") || r.ends_with(".scn") || r.ends_with(".tres") || r.ends_with(".res") {
         Station::Stage
-    } else if r.starts_with("kiln/") || r == "project.godot" {
-        Station::Systems
     } else {
         Station::Moments
     }
@@ -295,15 +296,6 @@ pub(super) fn wall(ui: &mut egui::Ui, hs: &hub::HubState, proj: &Path, heat: &He
                     pa.rect_filled(Rect::from_min_size(pos2(x, rect.bottom() - 15.0), vec2(w + 8.0, 12.0)), 3.0, theme::SURFACE_SUNKEN);
                     pa.galley(pos2(x + 4.0, rect.bottom() - 14.0), g, theme::TEXT_MUTED);
                     x += w + 12.0;
-                }
-                if let Some(tier) = m["tier"].as_str().filter(|t| !t.is_empty()) {
-                    pa.text(
-                        rect.right_bottom() + vec2(-8.0, -9.0),
-                        egui::Align2::RIGHT_CENTER,
-                        tier,
-                        egui::FontId::proportional(crate::theme::text::SMALL),
-                        theme::ACCENT,
-                    );
                 }
                 let is_hot = [m["path"].as_str(), m["thumb"].as_str()]
                     .iter()
@@ -672,7 +664,9 @@ impl Engine {
     pub(super) fn content_installed(&mut self) -> bool {
         if self.xf.x.content_at.elapsed() > Duration::from_secs(2) {
             self.xf.x.content_at = Instant::now();
-            self.xf.x.content_on = self.project().is_some_and(|project| super::hub::kit_state(&project, "hub") == "Installed");
+            self.xf.x.content_on = self
+                .project()
+                .is_some_and(|project| ["narration", "gallery"].iter().any(|kit| super::hub::kit_state(&project, kit) == "Installed"));
         }
         self.xf.x.content_on
     }

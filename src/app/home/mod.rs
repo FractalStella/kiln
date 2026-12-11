@@ -425,11 +425,7 @@ impl Home {
                         resp.widget_info(|| {
                             egui::WidgetInfo::labeled(egui::Role::Button, true, &format!("{} {}", file_name(file), m.title))
                         });
-                        if resp
-                            .on_hover_text(file.display().to_string())
-                            .on_hover_cursor(egui::CursorIcon::PointingHand)
-                            .clicked()
-                        {
+                        if resp.on_hover_text(file.display().to_string()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             acts.push(Act::OpenFile(m, file.clone()));
                         }
                     }
@@ -444,10 +440,7 @@ impl Home {
                     }
                     ui.horizontal_wrapped(|ui| {
                         if self.arranging {
-                            ui.label(
-                                egui::RichText::new("Click to pick. Drag to reorder.")
-                                    .color(theme::TEXT_SECONDARY),
-                            );
+                            ui.label(egui::RichText::new("Click to pick. Drag to reorder.").color(theme::TEXT_SECONDARY));
                             let n = self.picked.len();
                             let take = crate::theme::enabled_group(ui, n > 0, "Pick modules first", |ui| {
                                 crate::theme::btn(ui, &format!("Take {n} off the wall"))
@@ -515,7 +508,11 @@ impl Home {
                                     let b = Rect::from_min_size(pos2(x + cw - 44.0 + k as f32 * 22.0, y), vec2(20.0, 18.0));
                                     let at_end = if step < 0 { first_group == Some(*g) } else { last_group == Some(*g) };
                                     let hit = ui
-                                        .interact(b, ui.scope_id().with(("shelf_move", *g, k)), if at_end { egui::Sense::hover() } else { egui::Sense::click() })
+                                        .interact(
+                                            b,
+                                            ui.scope_id().with(("shelf_move", *g, k)),
+                                            if at_end { egui::Sense::hover() } else { egui::Sense::click() },
+                                        )
                                         .on_hover_text(if at_end { "Already at this end" } else { tip });
                                     hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{tip}: {label}")));
                                     q.rect_filled(b, 4.0, if hit.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE });
@@ -525,11 +522,7 @@ impl Home {
                                     }
                                 }
                             }
-                            q.rect_filled(
-                                Rect::from_min_size(pos2(x, y + 20.0), vec2(cw, 2.0)),
-                                1.0,
-                                theme::a(tint, 150),
-                            );
+                            q.rect_filled(Rect::from_min_size(pos2(x, y + 20.0), vec2(cw, 2.0)), 1.0, theme::a(tint, 150));
                             y += head_h;
                             for m in wall.iter().copied().filter(|m| shelf(m) == *g) {
                                 let r = Rect::from_min_size(pos2(x, y), vec2(cw, rh));
@@ -646,8 +639,8 @@ impl Home {
                         } else {
                             "No module or recent file matches."
                         })
-                            .size(crate::theme::text::BODY)
-                            .color(theme::TEXT_MUTED),
+                        .size(crate::theme::text::BODY)
+                        .color(theme::TEXT_MUTED),
                     );
                 }
                 if side.is_none()

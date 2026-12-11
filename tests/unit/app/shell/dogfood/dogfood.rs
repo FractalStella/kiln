@@ -1136,7 +1136,10 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
             .children_recursive()
             .find_map(|n| {
                 let a = n.accesskit_node();
-                (a.is_selected() == Some(true) || a.toggled() == Some(egui::accesskit::Toggled::True)).then(|| a.label()).flatten().and_then(|l| names.iter().position(|x| *x == l.as_str()))
+                (a.is_selected() == Some(true) || a.toggled() == Some(egui::accesskit::Toggled::True))
+                    .then(|| a.label())
+                    .flatten()
+                    .and_then(|l| names.iter().position(|x| *x == l.as_str()))
             })
             .map_or(u8::MAX, |i| i as u8)
     };

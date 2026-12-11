@@ -4,5 +4,6 @@
   "description": "A simple first-person player: mouse look, walk, run, jump and ladders, with remappable actions.",
   "version": "1",
   "requires": [],
+  "reworked": false,
   "autoload": {}
 }

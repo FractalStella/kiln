@@ -118,7 +118,10 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     let ctx = egui::Context::default();
     let press = |paint: &mut Paint, doc: &mut Doc, mods: egui::Modifiers, key: egui::Key| {
         let raw = egui::RawInput {
-            events: vec![egui::Event::ModifiersChanged(mods), egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: mods }],
+            events: vec![
+                egui::Event::ModifiersChanged(mods),
+                egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: mods },
+            ],
             ..Default::default()
         };
         let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));

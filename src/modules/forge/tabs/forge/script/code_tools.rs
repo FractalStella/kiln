@@ -295,10 +295,7 @@ impl Engine {
             .color(theme::TEXT_MUTED),
         );
         let ready = self.host.as_ref().is_some_and(|h| h.is_ready()) && !scripts.is_empty() && self.xf.x.tools.waiting_tests.is_none();
-        if crate::theme::btn_if(ui, ready, "Run the tests")
-            .on_disabled_hover_text("Needs test scripts and a started engine")
-            .clicked()
-        {
+        if crate::theme::btn_if(ui, ready, "Run the tests").on_disabled_hover_text("Needs test scripts and a started engine").clicked() {
             if let Some(host) = &mut self.host {
                 self.xf.x.tools.waiting_tests = Some(host.eval(&test_runner(&scripts)));
             }

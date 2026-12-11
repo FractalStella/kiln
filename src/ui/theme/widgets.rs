@@ -915,12 +915,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
         ui.painter().rect_filled(notch, 1.5, accent());
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(title).size(crate::theme::text::BODY).strong().color(TEXT_SECONDARY),
-            )
-            .truncate(),
-        );
+        ui.add(egui::Label::new(egui::RichText::new(title).size(crate::theme::text::BODY).strong().color(TEXT_SECONDARY)).truncate());
         return;
     }
     ui.add_space(10.0);
@@ -1005,4 +1000,19 @@ pub fn top_bar(ui: &mut egui::Ui, id: &str, left: impl FnOnce(&mut egui::Ui), ri
             accent().gamma_multiply(0.75),
         );
     });
+}
+
+/// The red corner of a module or game package that is not reworked yet (`Module::reworked`, a package's
+/// `"reworked"` in kiln_plugin.json), in the top-right corner of [param r].
+pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
+    let size = 11.0;
+    let tip = egui::pos2(r.right() - 3.0, r.top() + 3.0);
+    p.add(egui::Shape::convex_polygon(vec![tip + egui::vec2(-size, 0.0), tip, tip + egui::vec2(0.0, size)], DANGER, egui::Stroke::NONE));
+}
+
+/// The same red corner as a small inline mark (for rows of widgets).
+pub fn not_reworked_mark(ui: &mut egui::Ui) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+    not_reworked_corner(ui.painter(), r);
+    resp
 }

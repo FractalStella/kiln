@@ -8,6 +8,7 @@
     "narration",
     "events"
   ],
+  "reworked": false,
   "autoload": {
     "KilnVN": "vn.gd"
   }

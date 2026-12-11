@@ -281,9 +281,9 @@ func _localised(text: String) -> String:
 
 func _show_line(key: Dictionary) -> void:
 	var who := str(key.get("who", ""))
-	var hub := get_node_or_null("/root/KilnHub")
-	if who != "" and hub != null and not hub.character(who).is_empty():
-		who = hub.character_name(who)
+	var narration := get_node_or_null("/root/KilnNarration")
+	if who != "" and narration != null and narration.cast.character(who) != null:
+		who = narration.cast.character_name(who)
 	var text := _localised(str(key.get("text", "")))
 	if _label == null and not test_mode:
 		_build_label()

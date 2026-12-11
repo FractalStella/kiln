@@ -34,7 +34,8 @@ fn the_git_chip_shows_one_state_in_plain_words() {
         remote: String::new(),
         commits: vec![],
     };
-    let icons = [g(false, 0, 3, 0, 0), g(true, 1, 3, 0, 0), g(true, 0, 2, 1, 0), g(true, 0, 0, 0, 2), g(true, 0, 0, 0, 0)].map(|x| git_chip(&x));
+    let icons =
+        [g(false, 0, 3, 0, 0), g(true, 1, 3, 0, 0), g(true, 0, 2, 1, 0), g(true, 0, 0, 0, 2), g(true, 0, 0, 0, 0)].map(|x| git_chip(&x));
     assert_eq!(icons.each_ref().map(|c| (c.icon, c.count)), [("dashed", 0), ("warning", 1), ("pencil", 2), ("sync", 2), ("check", 0)]);
     for c in &icons {
         let t = c.tip.to_lowercase();

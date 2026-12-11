@@ -1082,8 +1082,7 @@ impl FileScan {
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
         }
-        let fresh =
-            !self.dirty && self.have.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < Self::EVERY_S);
+        let fresh = !self.dirty && self.have.as_ref().is_some_and(|c| c.1 == folder && c.0.elapsed().as_secs_f32() < Self::EVERY_S);
         if !fresh && self.running.is_none() {
             self.dirty = false;
             let (tx, rx) = std::sync::mpsc::channel();

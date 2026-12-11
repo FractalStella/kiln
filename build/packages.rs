@@ -38,12 +38,13 @@ pub fn generate() {
         files(&d, &d, &mut list);
         let fl: Vec<String> = list.iter().map(|(rel, p)| format!("({rel:?}, include_str!({:?}))", p.display().to_string())).collect();
         code += &format!(
-            "    Package {{ id: {}, dir: {:?}, name: {}, description: {}, requires: &[{}], autoload: {autoload}, manifest: include_str!({:?}), files: &[{}] }},\n",
+            "    Package {{ id: {}, dir: {:?}, name: {}, description: {}, requires: &[{}], reworked: {}, autoload: {autoload}, manifest: include_str!({:?}), files: &[{}] }},\n",
             s("id"),
             d.file_name().unwrap().to_string_lossy(),
             s("name"),
             s("description"),
             requires.join(", "),
+            m["reworked"].as_bool().unwrap_or(false),
             manifest.display().to_string(),
             fl.join(", ")
         );

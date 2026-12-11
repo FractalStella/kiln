@@ -6,5 +6,6 @@
   "requires": [
     "narration"
   ],
+  "reworked": false,
   "autoload": {}
 }
