@@ -143,3 +143,8 @@ Compiled, and the update unit tests pass. Not run:
 - Windows.
 - Engine archives in test builds (release_preview.sh builds them when godot/patches changed; update::own_preview_asset serves them to Forge): unit-tested only.
 - Kiln Beta (2026-12-10): a test build (alpha or beta version) calls itself "Kiln Beta" (update::app_name): window title and app id, its own data folder (~/.local/share/kiln-beta, %APPDATA%\Kiln Beta) seeded once from the normal Kiln's prefs, workspace and launcher files, and on Windows its own install folder, shortcuts and uninstall entry. Its icon is the logo with red and blue swapped (build/app.rs, from KILN_VERSION). Unit-tested (installer places and names) and the icon rendered; not run: a beta starting for the first time, the Windows setup, a beta switched back to Stable (it then uses the normal folder).
+
+## QA-0015, QA-0018 (2026-12-11, branch claude/qa-cards-b-8)
+- Git chip: state logic unit-tested (overview tests); the chip was seen only in windowless screenshots if listed in the PR. Not tried: a real merge conflict (conflict state), a repo with an unpushed or unpulled change (sync state), Windows.
+- Raised colours (colours.rs, widget strokes in theme.rs): the contrast ratios are unit-tested; every screen was NOT looked at, only the shots named in the PR. Places that draw text with raw alpha on SURFACE_RAISED may read differently now (the raised surface is much lighter).
+

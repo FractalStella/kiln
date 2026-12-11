@@ -66,24 +66,24 @@ A module may add its own keys, never give one of these another meaning.
 | Shift while dragging | Constrain (straight lines, keep proportions) |
 
 ## Colours
-Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09. Contrast checks (light text on ACCENT_FILL 4.9:1, TEXT_MUTED on SURFACE_RAISED 4.5:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
+Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09. Contrast checks (light text on ACCENT_FILL 4.1:1, TEXT_MUTED on SURFACE_RAISED 4.1:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
 
 Surfaces, darkest to lightest (warm, like coal and copper):
-- BACKGROUND #100908: the window's back
-- SURFACE_SUNKEN #16100e: inputs, meters
-- SURFACE #211816: panels, cards
-- SURFACE_RAISED #432019: hovered or on top
-- SURFACE_SELECTED #482a1d: selected card
-- BORDER #744931: the one border style
+- BACKGROUND #0c0605: the window's back
+- SURFACE_SUNKEN #110b09: inputs, meters
+- SURFACE #160f0d: panels, cards
+- SURFACE_RAISED #6a3425: buttons, hovered or on top
+- SURFACE_SELECTED #7a3c2a: selected card
+- BORDER #a8714f: the one border style (3:1 or more on SURFACE: QA-0018)
 
 Text:
-- TEXT #f6ece0: main text
-- TEXT_SECONDARY #cebdaf: secondary text
-- TEXT_MUTED #a08c80: hints, dim labels
+- TEXT #fff4e8: main text
+- TEXT_SECONDARY #e0d0c2: secondary text
+- TEXT_MUTED #b8a396: hints, dim labels
 
 Accents:
 - ACCENT #ff7a2e: the main accent: selection, focus (the ember orange)
-- ACCENT_FILL #b63f00: the one filled main-action button per screen
+- ACCENT_FILL #d44a00: the one filled main-action button per screen
 - DECORATION #e8b65e: small details only: outlines, ornaments (the old gold)
 
 States:
