@@ -1,5 +1,11 @@
 use super::*;
 
+enum SaveStep {
+    Saved,
+    Working,
+    Waiting,
+}
+
 impl Shell {
     pub(super) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.help;
@@ -118,6 +124,19 @@ impl Shell {
                 }
             }
         }
+        if self.unsaved_popped().is_none() {
+            self.unsaved_window(ctx);
+        }
+    }
+
+    pub(super) fn unsaved_popped(&self) -> Option<&'static str> {
+        match self.unsaved {
+            Some(Act::CloseTab(id) | Act::NewIn(id)) if self.is_popped(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub(super) fn unsaved_window(&mut self, ctx: &egui::Context) {
         if let Some(act) = self.unsaved.clone() {
             let mut choice = None;
             let m = egui::Modal::new(egui::Id::unique("kiln_unsaved")).show(ctx, |ui| {
@@ -132,7 +151,7 @@ impl Shell {
                 let what = match act {
                     Act::Close => "before closing",
                     Act::CloseTab(_) => "before closing its tab",
-                    Act::New => "before starting a new one",
+                    Act::New | Act::NewIn(_) => "before starting a new one",
                     Act::Example => "before opening the example",
                     Act::Open(_) => "before opening another file",
                     Act::Project(_) => "before switching projects",
@@ -147,7 +166,7 @@ impl Shell {
                     .map(|m| m.title.to_string())
                     .collect();
                 let here = match act {
-                    Act::CloseTab(id) => {
+                    Act::CloseTab(id) | Act::NewIn(id) => {
                         let n = if self.module.is_some_and(|m| m.id == id) {
                             name.clone()
                         } else {
@@ -170,7 +189,7 @@ impl Shell {
                 }
                 // Tabs that edit files in place (Code, Forge) name the files.
                 let covered: Vec<&'static Module> = match act {
-                    Act::CloseTab(id) => suite::module(id).into_iter().collect(),
+                    Act::CloseTab(id) | Act::NewIn(id) => suite::module(id).into_iter().collect(),
                     Act::Close | Act::Recover(_) | Act::Project(_) => suite::MODULES.iter().collect(),
                     _ => self.module.into_iter().collect(),
                 };
@@ -204,36 +223,25 @@ impl Shell {
                 Some(0) => {
                     let todo = match act {
                         Act::Close | Act::Recover(_) | Act::Project(_) => self.dirty_modules(),
-                        Act::CloseTab(id) => suite::module(id).into_iter().collect(),
+                        Act::CloseTab(id) | Act::NewIn(id) => suite::module(id).into_iter().collect(),
                         _ => self.module.into_iter().collect(),
                     };
                     let mut waiting = false;
                     let mut working = false;
                     for m in todo {
-                        self.switch_to(Some(m));
-                        if let Some(saved) = self.save_linked() {
-                            if saved {
-                                continue;
-                            }
-                            self.unsaved = None;
-                            waiting = true;
-                            break;
-                        }
-                        if self.tab_work(m) {
-                            for i in self.tabs_of(m) {
-                                self.tabs[i].save_files();
-                            }
-                            working = true;
-                            continue;
-                        }
-                        if self.project_path.is_some() {
-                            self.save_project(ctx, false);
-                        } else if self.save_into_project() == Some(true) {
+                        let step = if self.is_popped(m.id) {
+                            self.with_module(m, |s| s.save_before(m, ctx, &act))
                         } else {
-                            self.unsaved = None;
-                            self.begin_save_dialog(ctx, Some(act.clone()));
-                            waiting = true;
-                            break;
+                            self.switch_to(Some(m));
+                            self.save_before(m, ctx, &act)
+                        };
+                        match step {
+                            SaveStep::Saved => {}
+                            SaveStep::Working => working = true,
+                            SaveStep::Waiting => {
+                                waiting = true;
+                                break;
+                            }
                         }
                     }
                     if working && !waiting {
@@ -259,6 +267,30 @@ impl Shell {
                 _ => {}
             }
         }
+    }
+
+    fn save_before(&mut self, m: &'static Module, ctx: &egui::Context, act: &Act) -> SaveStep {
+        if let Some(saved) = self.save_linked() {
+            if saved {
+                return SaveStep::Saved;
+            }
+            self.unsaved = None;
+            return SaveStep::Waiting;
+        }
+        if self.tab_work(m) {
+            for i in self.tabs_of(m) {
+                self.tabs[i].save_files();
+            }
+            return SaveStep::Working;
+        }
+        if self.project_path.is_some() {
+            self.save_project(ctx, false);
+        } else if self.save_into_project() != Some(true) {
+            self.unsaved = None;
+            self.begin_save_dialog(ctx, Some(act.clone()));
+            return SaveStep::Waiting;
+        }
+        SaveStep::Saved
     }
 
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {

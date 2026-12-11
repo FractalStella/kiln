@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-11 (QA-0060, QA-0062, QA-0065): only compiled, nothing looked at on screen. Rig's inspector now scrolls only up and down and opens wider (260 to 360 px), with the shortcut keys in one column; Rig's Close file button (shell `Act::NewIn`, also Ctrl+N in a popped-out window); the Save changes? ask for a popped-out module now shows in that module's window, and saving it from there no longer switches the main window to it. Check: Rig at 1100 px and 1920 px wide, Close file with and without unsaved changes (docked and popped out), close a popped-out tab with unsaved changes from the main tab strip, its own Close button and the window's cross.
 - 2026-12-11 (PR #45): `kiln_events` say line-id fix not parse-checked or run (no engine in the cloud); texgen cube preview single-sampler change not compiled in the cloud (no ALSA libs) and not looked at on a GPU. Being verified on the owner's machine.
 
 ## Game packages (godot/addons): none checked in a real game
