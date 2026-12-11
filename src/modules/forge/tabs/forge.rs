@@ -58,6 +58,8 @@ mod flags;
 mod forge;
 #[path = "forge/anim/frame_strip.rs"]
 mod frame_strip;
+#[path = "forge/host/frame_tex.rs"]
+mod frame_tex;
 #[path = "forge/core/gacha_data.rs"]
 mod gacha_data;
 #[path = "forge/core/gate.rs"]
@@ -344,7 +346,7 @@ pub struct Engine {
     host: Option<Host>,
     starting: Option<mpsc::Receiver<anyhow::Result<Host>>>,
     status: String,
-    tex: Option<egui::TextureHandle>,
+    tex: Option<frame_tex::FrameTexture>,
     frame_size: (usize, usize),
     want: (u32, u32),
     want_since: Instant,
@@ -449,21 +451,6 @@ fn scene_by_uid(root: &Path, uid: &str) -> Option<String> {
     None
 }
 
-pub(crate) fn engine_out_of_date(bin: &std::path::Path) -> bool {
-    let ours = env!("KILN_ENGINE_PATCHES");
-    let built = std::fs::read_to_string(bin.with_file_name("kiln-patches.txt")).unwrap_or_default();
-    !ours.is_empty() && !built.trim().is_empty() && built.trim() != ours
-}
-
-fn bin_path() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|p| p.is_file()) {
-        return Some(p);
-    }
-    crate::shell::data_dir(false)
-        .map(|d| d.join("engine").join(if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" }))
-        .filter(|p| p.is_file())
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/unit/modules/forge/tabs/forge/e2e/e2e.rs"]
 mod e2e;
@@ -493,7 +480,7 @@ fn make() -> Engine {
             xf.x.gate.picked = shot.is_some();
             xf
         },
-        bin: bin_path(),
+        bin: crate::platform::engine::binary(),
         proj: projects.first().cloned(),
         projects,
         host: None,

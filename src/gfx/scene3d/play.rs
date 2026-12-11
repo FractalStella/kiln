@@ -576,6 +576,8 @@ impl BuildTab {
     }
 }
 
+/// A Godot editor to open the scene in: KILN_GODOT, then the user's own Godot. Not `platform::engine`: this is about
+/// the user's editor, not Kiln's engine.
 pub fn godot_exe() -> Option<std::path::PathBuf> {
     if let Ok(p) = std::env::var("KILN_GODOT") {
         let p = std::path::PathBuf::from(p);

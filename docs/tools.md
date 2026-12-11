@@ -11,7 +11,7 @@ One line per tool in tools/.
 - `gdcheck.sh`: check that godot/host/*.gd and godot/tools/*.gd parse; run after editing them.
 - `kitcheck.sh`: check that every game package in godot/addons/ parses; run after editing them.
 - `build_windows.sh`: cross-build Kiln for Windows on Linux with llvm-mingw (release.sh uses it).
-- `build_engine.sh linuxbsd|windows`: apply godot/patches to a Godot 4.7 checkout (`GODOT_SRC`, required) and build the engine there (`KILN_MONO=yes`: the C# engine), incrementally; writes bin/kiln-patches.txt so Kiln can tell when the engine is out of date. Run it after pulling changes to godot/patches.
+- `build_engine.sh linuxbsd|windows`: apply godot/patches to a Godot 4.7 checkout (`GODOT_SRC`, required) and build the engine there (`KILN_MONO=yes`: the C# engine), incrementally; writes bin/kiln-patches.txt (an id of every patch file but README.md); Kiln refuses an engine whose id differs from its own. Run it after pulling changes to godot/patches.
 - `build_engine_linux.sh` / `build_engine_windows.sh`: clone Godot 4.7 if needed, build with build_engine.sh, and pack the engine as a download.
 - `build_templates.sh`: build Kiln's export templates (Linux, Windows, web, Android and the slim 2D players; KILN_TEMPLATES_PLATFORMS picks some) from the patched engine into dist/templates; fetches Emscripten and the Android SDK into ../toolchains the first time (Android also needs Java 17).
 - `slim_templates.sh [2d|small] [linux|windows]`: build a smaller release template without 3D/VR (2d) or a few modules (small).
