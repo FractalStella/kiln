@@ -8,6 +8,7 @@ pub(super) struct RunOpts {
     pub collisions: bool,
     pub paths: bool,
     pub navigation: bool,
+    pub debug_draw: bool,
     pub sync_scene: bool,
     pub keep_server: bool,
     pub break_on_errors: bool,
@@ -36,7 +37,7 @@ fn set_opts(o: RunOpts) {
 }
 
 pub(super) fn host_json(o: &RunOpts) -> Value {
-    json!({"collisions": o.collisions, "paths": o.paths, "navigation": o.navigation})
+    json!({"collisions": o.collisions, "paths": o.paths, "navigation": o.navigation, "debug_draw": o.debug_draw})
 }
 
 pub(super) fn instance_args(project: &Path, scene: &str, o: &RunOpts, port: Option<u16>, index: usize) -> Vec<String> {
@@ -140,25 +141,31 @@ impl Engine {
             ui.close();
         }
         let mut o = opts();
-        let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger);
+        let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger, o.debug_draw);
         ui.separator();
         crate::forge_ui::toggle(
             ui,
             &mut o.collisions,
             "Visible collision shapes",
-            "Draw collision shapes in the running game (applies on the next Play)",
+            "Draw collision shapes in the running game: 2D shapes update at once, 3D shapes from the next Play",
         );
         crate::forge_ui::toggle(
             ui,
             &mut o.paths,
             "Visible paths",
-            "Draw Path and Curve nodes in the running game (applies on the next Play)",
+            "Draw Path and Curve nodes in the running game: 2D paths update at once, 3D paths from the next Play",
         );
         crate::forge_ui::toggle(
             ui,
             &mut o.navigation,
             "Visible navigation",
-            "Draw navigation meshes and regions (applies on the next Play)",
+            "Draw navigation meshes and regions (from the next Play)",
+        );
+        crate::forge_ui::toggle(
+            ui,
+            &mut o.debug_draw,
+            "Visible debug lines",
+            "Show the lines your scripts draw with KilnDebug.line() and KilnDebug.line_2d() in the running game, at once",
         );
         crate::forge_ui::toggle(
             ui,
@@ -179,12 +186,12 @@ impl Engine {
             "Run without the debugger",
             "Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)",
         );
-        crate::forge_ui::toggle(ui, &mut o.on_top, "Keep Kiln on top", "");
+        crate::forge_ui::toggle(ui, &mut o.on_top, "Keep Kiln on top", "Kiln's window stays above the game's window");
         crate::forge_ui::toggle(
             ui,
             &mut o.movie,
             "Record a movie on the next Play",
-            "Godot's Movie Maker: the game runs at a fixed frame rate and every frame is saved to a video file (.avi or .png frames). The game does not run in real time while recording.",
+            "Movie Maker: the game runs at a fixed frame rate and every frame is saved to a video file (.avi or .png frames). The game does not run in real time while recording.",
         );
         if o.movie {
             if o.movie_fps == 0 {
@@ -254,10 +261,16 @@ impl Engine {
                 egui::WindowLevel::Normal
             }));
         }
-        if self.playing && (before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation) {
-            notify(Level::Info, "Visible shapes apply the next time you press Play");
-        }
+        let live_changed = before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation || before.8 != o.debug_draw;
         o.sent = opts().sent;
+        if self.playing && (before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation) {
+            notify(Level::Info, "2D shapes and paths update now; 3D shapes, 3D paths and navigation show from the next Play");
+        }
+        if self.playing && live_changed {
+            let j = host_json(&o);
+            self.call("run_opts", json!([j.clone()]), Rk::Quiet);
+            o.sent = Some(j.to_string());
+        }
         set_opts(o);
         if let Some(s) = custom {
             self.play(Some(s));

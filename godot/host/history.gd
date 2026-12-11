@@ -1,0 +1,294 @@
+extends "core.gd"
+
+func _unshare_resources(n: Node):
+	# A copy of a node must not share its built-in shapes, materials and curves with the original (or with another scene it was pasted from).
+	for info in n.get_property_list():
+		if info.type != TYPE_OBJECT or not (int(info.usage) & PROPERTY_USAGE_STORAGE) or info.name == "script":
+			continue
+		var v = n.get(info.name)
+		if v is Resource and not (v is Script):
+			var rp: String = v.resource_path
+			var own: String = rp.get_slice("::", 0)
+			if rp == "" or (rp.contains("::") and (own.ends_with(".tscn") or own.ends_with(".scn"))):
+				n.set(info.name, v.duplicate())
+	if n.scene_file_path == "" or n == scene:
+		for c in n.get_children():
+			_unshare_resources(c)
+
+func _own_tree(n: Node):
+	if n != scene:
+		n.owner = scene
+	if n.scene_file_path == "" or n == scene:
+		_own_branch(n, scene)
+
+func _record_call(label: String, target: Object, old_method: String, old_args: Array, new_method: String, new_args: Array):
+	_record({"k": "call", "obj": target, "label": label, "old_method": old_method, "old_args": old_args, "new_method": new_method, "new_args": new_args})
+
+func _record_prop(target: Object, prop, old, now, nomerge := false):
+	_record({"k": "prop", "obj": target, "name": prop, "old": old, "new": now, "nomerge": nomerge})
+
+func _anim_restore(an: Animation, snapshot: Animation):
+	while an.get_track_count() > 0:
+		an.remove_track(0)
+	for i in snapshot.get_track_count():
+		snapshot.copy_track(i, an)
+	an.length = snapshot.length
+	an.loop_mode = snapshot.loop_mode
+	an.step = snapshot.step
+
+func _record_anim(an: Animation, before: Animation):
+	_record_call("animation", self, "_anim_restore", [an, before], "_anim_restore", [an, an.duplicate(true)])
+
+var records_made := 0
+
+func _path_snapshot() -> Dictionary:
+	var props := []
+	var tracks := []
+	if scene == null:
+		return {"props": props, "tracks": tracks}
+	var all := [scene]
+	_desc(scene, all)
+	for x in all:
+		if x != scene and x.owner != scene:
+			continue
+		for p in x.get_property_list():
+			if not (p.usage & PROPERTY_USAGE_STORAGE):
+				continue
+			if p.type == TYPE_NODE_PATH:
+				var np: NodePath = x.get(p.name)
+				var t = _path_target(x, np)
+				if t != null:
+					props.append([x, p.name, t, np.get_concatenated_subnames(), -1])
+			elif p.type == TYPE_ARRAY:
+				var arr = x.get(p.name)
+				if arr is Array:
+					for i in arr.size():
+						if arr[i] is NodePath:
+							var t2 = _path_target(x, arr[i])
+							if t2 != null:
+								props.append([x, p.name, t2, arr[i].get_concatenated_subnames(), i])
+		if x is AnimationMixer:
+			var root = x.get_node_or_null(x.root_node)
+			if root == null:
+				continue
+			for lib_name in x.get_animation_library_list():
+				var lib: AnimationLibrary = x.get_animation_library(lib_name)
+				if lib == null or (lib.resource_path != "" and not lib.resource_path.contains("::")):
+					continue
+				for anim_name in lib.get_animation_list():
+					var anim: Animation = lib.get_animation(anim_name)
+					if anim == null or (anim.resource_path != "" and not anim.resource_path.contains("::")):
+						continue
+					for i in anim.get_track_count():
+						var tp: NodePath = anim.track_get_path(i)
+						var t3 = _path_target(root, tp)
+						if t3 != null:
+							tracks.append([anim, i, t3, tp.get_concatenated_subnames(), root])
+	return {"props": props, "tracks": tracks}
+
+func _path_target(from: Node, np: NodePath):
+	if np.is_empty() or np.is_absolute() or np.get_name_count() == 0:
+		return null
+	var names := PackedStringArray()
+	for i in np.get_name_count():
+		names.append(str(np.get_name(i)))
+	return from.get_node_or_null(NodePath("/".join(names)))
+
+func _path_with(from: Node, to: Node, sub: String) -> NodePath:
+	var text := str(from.get_path_to(to))
+	if sub != "":
+		text += ":" + sub
+	return NodePath(text)
+
+func _path_fix(snap: Dictionary) -> Array:
+	var out := []
+	for e in snap["props"]:
+		var x = e[0]
+		var t = e[2]
+		if not is_instance_valid(x) or not is_instance_valid(t) or not x.is_inside_tree() or not t.is_inside_tree():
+			continue
+		var now := _path_with(x, t, e[3])
+		if e[4] < 0:
+			var old = x.get(e[1])
+			if old != now:
+				x.set(e[1], now)
+				out.append({"k": "prop", "obj": x, "name": e[1], "old": old, "new": now, "nomerge": true})
+		else:
+			var old_arr: Array = x.get(e[1])
+			if e[4] < old_arr.size() and old_arr[e[4]] != now:
+				var arr: Array = old_arr.duplicate()
+				arr[e[4]] = now
+				x.set(e[1], arr)
+				out.append({"k": "prop", "obj": x, "name": e[1], "old": old_arr, "new": arr, "nomerge": true})
+	for e in snap["tracks"]:
+		var anim: Animation = e[0]
+		var t = e[2]
+		var root = e[4]
+		if not is_instance_valid(t) or not is_instance_valid(root) or not t.is_inside_tree() or not root.is_inside_tree():
+			continue
+		var before: NodePath = anim.track_get_path(e[1])
+		var now := _path_with(root, t, e[3])
+		if before != now:
+			anim.track_set_path(e[1], now)
+			out.append({"k": "call", "obj": anim, "old_method": "track_set_path", "old_args": [e[1], before], "new_method": "track_set_path", "new_args": [e[1], now]})
+	return out
+
+func _paths_follow(made_before: int, snap: Dictionary):
+	var fixes := _path_fix(snap)
+	if fixes.is_empty():
+		return
+	var done := []
+	var count := mini(records_made - made_before, undo_stack.size())
+	for i in count:
+		done.push_front(undo_stack.pop_back())
+	done.append_array(fixes)
+	_record({"k": "multi", "entries": done})
+
+func _record(entry: Dictionary):
+	var now := Time.get_ticks_msec()
+	if entry["k"] == "prop" and undo_stack.size() > 0 and not entry.get("nomerge", false):
+		var last: Dictionary = undo_stack[-1]
+		if last["k"] == "prop" and last["obj"] == entry["obj"] and last["name"] == entry["name"] and now - int(last.get("t", 0)) < 500:
+			last["new"] = entry["new"]
+			last["t"] = now
+			redo_stack.clear()
+			dirty = true
+			return
+	entry["t"] = now
+	records_made += 1
+	undo_stack.append(entry)
+	if undo_stack.size() > 200:
+		undo_stack.pop_front()
+	redo_stack.clear()
+	dirty = true
+
+func _rm(n: Node) -> Dictionary:
+	var e := {"k": "tree", "node": n, "present": true}
+	_toggle(e)
+	return e
+
+func _added(n: Node) -> Dictionary:
+	return {"k": "tree", "node": n, "parent": n.get_parent(), "idx": n.get_index(), "present": true, "owned": []}
+
+func _adopt(parent: Node, n: Node) -> Dictionary:
+	parent.add_child(n, true)
+	n.owner = scene
+	_record(_added(n))
+	return _ok({"path": _path(n)})
+
+func _toggle(e: Dictionary):
+	var n: Node = e["node"]
+	if e["present"]:
+		var p: Node = n.get_parent()
+		e["parent"] = p
+		e["idx"] = n.get_index()
+		e["owned"] = _owned_by(n, scene)
+		p.remove_child(n)
+		e["present"] = false
+	else:
+		var p: Node = e["parent"]
+		p.add_child(n, true)
+		p.move_child(n, min(int(e["idx"]), p.get_child_count() - 1))
+		n.owner = scene
+		for d in e["owned"]:
+			d.owner = scene
+		e["present"] = true
+
+func _api_undo(_a):
+	if undo_stack.is_empty():
+		return _ok()
+	var e: Dictionary = undo_stack.pop_back()
+	_apply(e, true)
+	redo_stack.append(e)
+	if not bool(e.get("res_only", false)):
+		dirty = true
+	return _ok()
+
+func _api_clear_redo(_a):
+	redo_stack.clear()
+	return _ok()
+
+func _api_redo(_a):
+	if redo_stack.is_empty():
+		return _ok()
+	var e: Dictionary = redo_stack.pop_back()
+	_apply(e, false)
+	undo_stack.append(e)
+	if not bool(e.get("res_only", false)):
+		dirty = true
+	return _ok()
+
+func _apply(e: Dictionary, backwards: bool):
+	match e["k"]:
+		"prop":
+			e["obj"].set(e["name"], e["old"] if backwards else e["new"])
+		"tree":
+			_toggle(e)
+		"reparent":
+			var n: Node = e["node"]
+			var p: Node = e["old_parent"] if backwards else e["new_parent"]
+			var i: int = e["old_idx"] if backwards else e["new_idx"]
+			n.get_parent().remove_child(n)
+			p.add_child(n, true)
+			_own_tree(n)
+			p.move_child(n, min(i, p.get_child_count() - 1))
+		"multi":
+			var list: Array = e["entries"]
+			if backwards:
+				for i in range(list.size() - 1, -1, -1):
+					_apply(list[i], true)
+			else:
+				for sub in list:
+					_apply(sub, false)
+		"call":
+			var method: String = e["old_method"] if backwards else e["new_method"]
+			var args: Array = e["old_args"] if backwards else e["new_args"]
+			e["obj"].callv(method, args)
+
+func _entry_label(e: Dictionary) -> String:
+	var k: String = str(e.get("k", ""))
+	if k == "prop":
+		var o = e["obj"]
+		if not is_instance_valid(o):
+			return "Change"
+		var who: String = str(o.name) if o is Node else str(o.get_class())
+		return "Set " + str(e["name"]).replace("_", " ") + " of " + who
+	if k == "tree":
+		var n = e["node"]
+		var nm: String = str(n.name) if is_instance_valid(n) else "part"
+		return ("Add " if e["present"] else "Delete ") + nm
+	if k == "reparent":
+		return "Move " + (str(e["node"].name) if is_instance_valid(e["node"]) else "part")
+	if k == "multi":
+		return str(e.get("label", "Layout change"))
+	if k == "call":
+		return "Edit " + str(e.get("label", "settings"))
+	return k
+
+func _api_history(_a):
+	var out: Array = []
+	for e in undo_stack:
+		out.append(_entry_label(e))
+	return {"undo": out, "redo": redo_stack.size()}
+
+func _owned_by(n: Node, by: Node) -> Array:
+	var all := []
+	_desc(n, all)
+	return all.filter(func(d): return d.owner == by)
+
+func _own_branch(n: Node, root: Node, only_unowned := false):
+	for c in n.get_children():
+		if not only_unowned or c.owner == null:
+			c.owner = root
+		if c.scene_file_path == "":
+			_own_branch(c, root, only_unowned)
+
+func _ml_do(n: Node, list: Array):
+	n.scene_file_path = ""
+	for d in list:
+		d.owner = scene
+
+func _ml_undo(n: Node, f: String, list: Array):
+	for d in list:
+		d.owner = n
+	n.scene_file_path = f

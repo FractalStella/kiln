@@ -13,7 +13,7 @@ When moving to a new Godot version, check each line below: drop a patch Godot no
 | `kiln_platform.*` | Platform glue shared by the two `godot_<platform>.cpp` entry points. |
 | `kiln_lint.h` | `KilnLint`: Godot's own GDScript parser and analyzer for errors, completion, lookup and hints. |
 | `kiln_gltf.h` | `KilnRigImport`: fixes Rig 2D characters (.glb) on import: plain transparency, Kiln's layer order, blend modes (from material extras), opacity tracks under the skeleton and the camera zoom (two Godot importer bugs), show/hide keys, clips that play once. `KilnSounds`: sounds placed on Rig 2D and Model clips become Godot audio tracks. Editor-only. Replaced godot/export/kiln_rig_import.gd and the sound half of kiln_fx.gd. |
-| `kiln_tools.h` | `KilnTools`: engine internals the host script needs but GDScript cannot reach (scripting off, editor mode, uid cache, missing classes, configuration warnings, shader node info, light and occlusion baking). |
+| `kiln_tools.h` | `KilnTools`: engine internals the host script needs but GDScript cannot reach (scripting off, editor mode, uid cache, missing classes, configuration warnings, shader node info, light and occlusion baking, and the host's heavy loops: scene tree listing, surface snap, particle surface points, 3D gizmo and outline lines). Editor-only (`TOOLS_ENABLED`): not in export templates. |
 
 ## module/ (Kiln's game-side C++, a Godot module)
 
@@ -22,6 +22,7 @@ Copied to `modules/kiln/` by tools/build_engine.sh and tools/build_templates.sh,
 | File | What it is |
 |---|---|
 | `kiln_quality.*` | `KilnQuality` (singleton) and `KilnGraphicsPresets`: the graphics presets players pick in a game (res://kiln/graphics.tres, written by Forge's Project > Graphics), the choice kept in user://kiln_graphics.cfg. Was the graphics package. |
+| `kiln_debug.*` | `KilnDebug` (singleton): debug lines from game code, `KilnDebug.line(from, to, color, seconds)` and `line_2d`, drawn by an internal `KilnDebugDraw` node under the root while the `debug/kiln/debug_draw` project setting is on (Forge's Visible debug lines switch sets it). Empty in release exports (`DEBUG_ENABLED`). |
 
 ## Patches to Godot's files
 
