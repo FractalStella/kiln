@@ -134,10 +134,7 @@ fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec
         }
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
-    let mut tip = format!("{}\nClick adds it and goes back to Home. Ctrl+Click adds it and stays here.", m.blurb);
-    if !m.reworked {
-        tip = format!("{tip}\n{}", crate::theme::NOT_REWORKED_TIP);
-    }
+    let tip = format!("{}\nClick adds it and goes back to Home. Ctrl+Click adds it and stays here.", m.blurb);
     if resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
         acts.push(Act::Add(m));
         return true;
