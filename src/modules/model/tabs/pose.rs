@@ -335,11 +335,7 @@ impl Tab for Pose {
                         todo_l.push("dupscene");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(nsc > 1, egui::Button::new(egui::RichText::new("Delete this scene").color(theme::DANGER)))
-                        .on_disabled_hover_text("The last scene has to stay")
-                        .clicked()
-                    {
+                    if theme::btn_if(ui, nsc > 1, "Delete this scene").on_disabled_hover_text("The last scene has to stay").clicked() {
                         todo_l.push("delscene");
                         ui.close();
                     }

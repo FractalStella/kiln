@@ -1806,11 +1806,7 @@ impl Tab for Rooms {
                     }
                 });
                 theme::more_menu(ui, "More", |ui| {
-                    if ui
-                        .button(egui::RichText::new("Empty the room").color(theme::DANGER))
-                        .on_hover_text("Take every piece out (Ctrl+Z brings them back)")
-                        .clicked()
-                    {
+                    if theme::btn(ui, "Empty the room").on_hover_text("Take every piece out (Ctrl+Z brings them back)").clicked() {
                         todo.push("empty");
                         ui.close();
                     }

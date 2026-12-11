@@ -44,6 +44,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const SPRING: Duration = Duration::from_millis(250);
+const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
 
 struct Doc {
     id: u32,
@@ -113,6 +114,8 @@ struct Saved {
     opts: Opts,
     c1: [u8; 3],
     c2: [u8; 3],
+    /// The brush colour and the second colour set to transparent (QA-0045): painting with it erases.
+    clear: [bool; 2],
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     cur: Option<u32>,
@@ -129,6 +132,7 @@ impl Default for Saved {
             opts: Opts::default(),
             c1: [0xe8, 0xde, 0xc4],
             c2: [0x25, 0x1f, 0x19],
+            clear: [false; 2],
             recent: vec![],
             palette: default_palette(),
             cur: None,
@@ -148,6 +152,9 @@ pub struct Paint {
     opts: Opts,
     c1: [u8; 3],
     c2: [u8; 3],
+    /// The brush colour and the second colour set to transparent (QA-0045): every tool erases with it. The RGB stays,
+    /// so picking the colour again in the wheel brings it back.
+    clear: [bool; 2],
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     hex1: String,
@@ -207,6 +214,10 @@ pub struct Paint {
     layers_open: bool,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
+    /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
+    flip_view: bool,
+    /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
+    flip_w: Option<f32>,
 }
 
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
@@ -396,6 +407,7 @@ impl Paint {
             opts: s.opts,
             c1: s.c1,
             c2: s.c2,
+            clear: s.clear,
             recent: vec![],
             palette: s.palette,
             hex1: ops::rgb2hex(s.c1),
@@ -449,6 +461,8 @@ impl Paint {
             brushes_open: true,
             layers_open: true,
             props_open: true,
+            flip_view: false,
+            flip_w: None,
         }
     }
 
@@ -460,7 +474,18 @@ impl Paint {
             .get(&id)
             .and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h))
             .unwrap_or_else(|| (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec())));
-        Some(Doc { id, buf, gpu: GpuDoc::new(&self.gpu.device, w, h), rev: t.rev, push_at: Cell::new(None), stack, view: None })
+        Some(self.doc_from(id, t.rev, stack, buf))
+    }
+    fn doc_from(&self, id: u32, rev: u32, stack: layers::Stack, buf: PixBuf) -> Doc {
+        let (w, h) = (buf.w, buf.h);
+        Doc { id, buf, gpu: GpuDoc::new(&self.gpu.device, w, h), rev, push_at: Cell::new(None), stack, view: None }
+    }
+    /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
+    /// unpublished strokes are kept (dropping it lost them).
+    fn park(&mut self, doc: &mut Option<Doc>) {
+        if let Some(d) = doc.take() {
+            self.docs.insert(d.id, d);
+        }
     }
     fn publish(doc: &mut Doc, cx: &mut TabCtx) {
         doc.stack.same_size(doc.buf.w, doc.buf.h);
@@ -581,12 +606,13 @@ impl Paint {
         self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
     }
     fn to_texel(&self, p: Pos2) -> (i32, i32) {
-        let o = self.canvas_rect.min + self.pan;
-        (((p.x - o.x) / self.zoom).floor() as i32, ((p.y - o.y) / self.zoom).floor() as i32)
+        let (x, y) = self.to_texel_f(p);
+        (x.floor() as i32, y.floor() as i32)
     }
     fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
         let o = self.canvas_rect.min + self.pan;
-        ((p.x - o.x) / self.zoom, (p.y - o.y) / self.zoom)
+        let x = (p.x - o.x) / self.zoom;
+        (self.flip_w.map_or(x, |w| w - x), (p.y - o.y) / self.zoom)
     }
     fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0);
@@ -595,6 +621,7 @@ impl Paint {
     }
 
     fn set_color(&mut self, n: u8, c: [u8; 3]) {
+        self.clear[usize::from(n == 2)] = false;
         if n == 2 {
             self.c2 = c;
             self.hex2 = ops::rgb2hex(c);
@@ -609,9 +636,19 @@ impl Paint {
         self.recent.truncate(14);
     }
     fn swap_colors(&mut self) {
-        let (a, b) = (self.c1, self.c2);
+        let (a, b, clear) = (self.c1, self.c2, self.clear);
         self.set_color(1, b);
         self.set_color(2, a);
+        self.clear = [clear[1], clear[0]];
+    }
+    /// Makes colour `n` (1 brush, 2 second) transparent (QA-0045).
+    fn set_clear(&mut self, n: u8) {
+        self.clear[usize::from(n == 2)] = true;
+    }
+    /// Colour `n` (1 brush, 2 second) as the tools paint it: fully transparent when it is set to transparent.
+    fn paint_colour(&self, n: u8) -> [u8; 4] {
+        let second = n == 2;
+        if self.clear[usize::from(second)] { [0; 4] } else { rgba(if second { self.c2 } else { self.c1 }) }
     }
 
     fn eff_opts(&self) -> Opts {
@@ -630,14 +667,16 @@ impl Paint {
             }
             return;
         }
-        let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
+        let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
             self.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
         doc.buf.begin();
-        self.push_recent(if button == 2 { self.c2 } else { self.c1 });
+        if a[3] != 0 {
+            self.push_recent(if button == 2 { self.c2 } else { self.c1 });
+        }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, smear: None };
         let (sel, mut rng) = (self.sel, self.rng);
@@ -654,7 +693,9 @@ impl Paint {
                         self.outline = vec![at];
                     }
                 }
-                Tool::Text => match lasso::text(&self.words, self.word_size, a, true) {
+                // Transparent text cuts the words out of the layer (QA-0045).
+                Tool::Text => match lasso::text(&self.words, self.word_size, if a[3] == 0 { [0, 0, 0, 255] } else { a }, true) {
+                    Some(image) if a[3] == 0 => lasso::cut(&mut doc.buf, &image, x, y),
                     Some(image) => lasso::stamp(&mut doc.buf, &image, x, y),
                     None => self.status = "Type some words in the options first".into(),
                 },
@@ -687,7 +728,7 @@ impl Paint {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                         let from = mirrored(start, flip, shift, w, h);
                         let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
-                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser, keep, &group);
+                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
                         stroke.dab(&mut doc.buf, from, self.force(), sel);
                         if start != at {
                             stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
@@ -766,7 +807,7 @@ impl Paint {
                         eo.size as f32,
                         eo.fill_shape && d.tool != Tool::Line,
                         eo.round,
-                        [d.a[0], d.a[1], d.a[2]],
+                        (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
                         sel,
                     );
                 }
@@ -885,7 +926,12 @@ impl Paint {
     }
     fn pick_at(&mut self, doc: &Doc, x: i32, y: i32, button: u8) {
         let Some((x, y)) = self.sample_xy(doc, x, y) else { return };
-        let p = doc.buf.get(x, y);
+        let p = doc.stack.seen(&doc.buf, x, y);
+        // An empty pixel picks transparent, so the picker can take the eraser colour back (QA-0045).
+        if p[3] == 0 {
+            self.set_clear(button);
+            return;
+        }
         let c = [p[0], p[1], p[2]];
         self.set_color(button, c);
         self.push_recent(c);
@@ -1057,9 +1103,9 @@ impl Paint {
             let p = ui.painter();
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
-            p.rect_filled(back, 3.0, c32(self.c2));
+            colour_panel::swatch(p, back, self.c2, self.clear[1]);
             p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
-            p.rect_filled(front, 3.0, c32(self.c1));
+            colour_panel::swatch(p, front, self.c1, self.clear[0]);
             p.rect_stroke(
                 front,
                 3.0,
@@ -1071,11 +1117,7 @@ impl Paint {
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .align(egui::RectAlign::RIGHT_START)
                 .show(|ui| self.colour_popover(ui));
-            if ui
-                .add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::TEXT_SECONDARY)).frame(false))
-                .on_hover_text("Swap primary and secondary (X)")
-                .clicked()
-            {
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
             ui.add_space(6.0);
@@ -1089,9 +1131,10 @@ impl Paint {
         ui.set_min_width(250.0);
         ui.horizontal(|ui| {
             crate::theme::segmented(ui, &mut self.edit2, &[(false, "Brush colour", "Left mouse"), (true, "Second colour", "Right mouse")]);
-            if crate::theme::quiet_button(ui, "Swap", "Swap the brush colour and the second colour (X)").clicked() {
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
+            self.clear_button(ui);
         });
         ui.add_space(4.0);
         let n = if self.edit2 { 2 } else { 1 };
@@ -1331,6 +1374,9 @@ impl Paint {
                 if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
                     self.fit_pending = true;
                 }
+                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", "F", FLIP_TIP).clicked() {
+                    self.flip_view = !self.flip_view;
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -1512,7 +1558,11 @@ impl Paint {
             if pal.is_empty() {
                 ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
             }
-            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette").clicked()
+            if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
+                crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette")
+            })
+            .inner
+            .clicked()
                 && !self.palette.contains(&self.c1)
             {
                 self.palette.push(self.c1);
@@ -1951,6 +2001,7 @@ impl Paint {
                         K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1),
                         K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
                         K::H => self.opts.grid = !self.opts.grid,
+                        K::F => self.flip_view = !self.flip_view,
                         K::T => {
                             self.opts.tile = !self.opts.tile;
                             self.fit_pending = true;
@@ -1983,6 +2034,7 @@ impl Paint {
             self.fit(d);
             self.fit_pending = false;
         }
+        self.flip_w = self.flip_view.then_some(d.buf.w as f32);
         let ctx = ui.ctx().clone();
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
@@ -2103,6 +2155,9 @@ impl Paint {
         if self.adj != [0.0; 4] {
             flags |= canvas::F_ADJ;
         }
+        if self.flip_view {
+            flags |= canvas::F_FLIP_X;
+        }
         let u = U {
             canvas_origin: [o.x * ppp, o.y * ppp],
             zoom: self.zoom * ppp,
@@ -2121,8 +2176,9 @@ impl Paint {
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
         let z = self.zoom;
-        let tp = |x: f32, y: f32| pos2(o.x + x * z, o.y + y * z);
         let (w, h) = (d.buf.w as f32, d.buf.h as f32);
+        let flip = self.flip_view;
+        let tp = |x: f32, y: f32| pos2(o.x + (if flip { w - x } else { x }) * z, o.y + y * z);
         if self.opts.sym_x || self.opts.sym_y {
             let st = EStroke::new(1.0, crate::theme::INFO);
             if self.opts.sym_x {
@@ -2190,7 +2246,7 @@ impl Paint {
                     };
                     let off = -((sz - 1) / 2);
                     let r =
-                        ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
+                        ERect::from_two_pos(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
                     painter.rect_stroke(r, 0.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                     painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, crate::theme::BACKGROUND), egui::StrokeKind::Outside);
                 }
@@ -2200,10 +2256,10 @@ impl Paint {
             if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
                 crate::texgen::ui::loupe(
                     &painter,
-                    ERect::from_min_max(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)),
+                    ERect::from_two_pos(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)),
                     rect,
                     self.c1,
-                    d.buf.get(sx, sy),
+                    d.stack.seen(&d.buf, sx, sy),
                 );
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             }
@@ -2252,10 +2308,16 @@ impl Paint {
                         new_texture::Fill::Colour(c) => rgba(c).iter().copied().cycle().take((w * h * 4) as usize).collect(),
                     };
                     let name = if made.name.is_empty() { "texture" } else { made.name.as_str() };
+                    // A filled canvas starts as its fill in a Background layer under an empty layer to draw on, so
+                    // drawing never lands in the background (QA-0053). A clear one needs no background.
+                    let background = (!matches!(made.fill, new_texture::Fill::Clear)).then(|| px.clone());
                     let id = self.add_tex(cx, name, w, h, px);
                     cx.shared.set_texture_tags(id, made.tags);
-                    self.docs.remove(&id);
-                    *doc = None;
+                    if let (Some(fill), Some(rev)) = (background, cx.shared.texture(id).map(|t| t.rev)) {
+                        let (stack, live) = layers::Stack::with_background(w, h, fill);
+                        self.docs.insert(id, self.doc_from(id, rev, stack, live));
+                    }
+                    self.park(doc);
                 }
             },
             Dialog::Resize { mut w, mut h, mut mode } => {
@@ -2391,9 +2453,8 @@ impl Paint {
                                     Self::mark_changed(d);
                                 }
                                 _ => {
-                                    let id = self.add_tex(cx, name.trim(), w, h, out.d);
-                                    self.docs.remove(&id);
-                                    *doc = None;
+                                    self.add_tex(cx, name.trim(), w, h, out.d);
+                                    self.park(doc);
                                 }
                             }
                         }
@@ -2584,7 +2645,7 @@ impl Tab for Paint {
         "paint"
     }
     fn help(&self) -> &'static str {
-        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
+        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview      F - flip view\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
@@ -2680,6 +2741,7 @@ impl Tab for Paint {
             opts: self.opts.clone(),
             c1: self.c1,
             c2: self.c2,
+            clear: self.clear,
             recent: self.recent.clone(),
             palette: self.palette.clone(),
             cur: self.cur,
@@ -2736,6 +2798,7 @@ impl Tab for Paint {
             self.opts = s.opts;
             self.set_color(1, s.c1);
             self.set_color(2, s.c2);
+            self.clear = s.clear;
             self.recent = s.recent;
             self.palette = s.palette;
             self.cur = s.cur;

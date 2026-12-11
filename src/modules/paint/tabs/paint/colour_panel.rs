@@ -9,6 +9,18 @@ use eframe::egui;
 /// The wheel's largest size; it shrinks with a narrow panel.
 const WHEEL_MAX: f32 = 220.0;
 const SWATCH: f32 = 28.0;
+/// One square of the checkerboard that shows the transparent colour.
+const CHECK: f32 = 5.0;
+const SWATCH_ROUND: f32 = 3.0;
+
+/// A colour swatch, or a checkerboard when the colour is set to transparent (QA-0045).
+pub(super) fn swatch(p: &egui::Painter, rect: egui::Rect, colour: [u8; 3], clear: bool) {
+    if clear {
+        crate::ui::canvas2d::checker_with(p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::SURFACE_RAISED);
+    } else {
+        p.rect_filled(rect, SWATCH_ROUND, c32(colour));
+    }
+}
 
 impl Paint {
     pub(super) fn colour_panel(&mut self, ui: &mut egui::Ui) {
@@ -30,7 +42,7 @@ impl Paint {
             for (second, c, name) in [(false, self.c1, "Brush colour (left mouse)"), (true, self.c2, "Second colour (right mouse)")] {
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
                 let on = self.edit2 == second;
-                ui.painter().rect_filled(rect.shrink(3.0), 3.0, c32(c));
+                swatch(ui.painter(), rect.shrink(3.0), c, self.clear[usize::from(second)]);
                 let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
                 ui.painter().rect_stroke(
                     rect.shrink(1.0),
@@ -42,9 +54,10 @@ impl Paint {
                     self.edit2 = second;
                 }
             }
-            if crate::theme::icon_btn(ui, "mirror", "Swap the brush colour and the second colour (X)").clicked() {
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
+            self.clear_button(ui);
             let hex = if self.edit2 { &mut self.hex2 } else { &mut self.hex1 };
             let r = ui.add(egui::TextEdit::singleline(hex).desired_width(70.0).hint_text("#ff7a2e")).on_hover_text("The colour as hex");
             if r.lost_focus() {
@@ -62,5 +75,23 @@ impl Paint {
             self.wheel = shape;
         });
         ui.add_space(4.0);
+    }
+
+    /// A checkerboard swatch beside the two colours: it sets the colour being edited to transparent, so every brush
+    /// and tool erases with it (QA-0045).
+    pub(super) fn clear_button(&mut self, ui: &mut egui::Ui) {
+        let (n, on) = if self.edit2 { (2, self.clear[1]) } else { (1, self.clear[0]) };
+        let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
+        swatch(ui.painter(), rect.shrink(6.0), [0; 3], true);
+        let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
+        ui.painter().rect_stroke(rect.shrink(5.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Outside);
+        let tip = if self.edit2 {
+            "Make the second colour transparent: every brush and tool erases with it"
+        } else {
+            "Make the brush colour transparent: every brush and tool erases with it"
+        };
+        if r.on_hover_text(tip).clicked() {
+            self.set_clear(n);
+        }
     }
 }

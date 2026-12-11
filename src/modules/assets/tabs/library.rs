@@ -729,8 +729,7 @@ impl Library {
                         acts.push("none");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(!deletable.is_empty(), egui::Button::new(RichText::new("Delete selected…").color(DANGER)))
+                    if crate::theme::btn_if(ui, !deletable.is_empty(), "Delete selected…")
                         .on_disabled_hover_text("Pick textures or imported files. Other items are deleted where they were made")
                         .on_hover_text("Textures and imported files (Del)")
                         .clicked()
