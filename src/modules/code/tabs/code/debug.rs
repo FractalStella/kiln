@@ -836,5 +836,5 @@ fn var_tree(ui: &mut egui::Ui, vars: &HashMap<i64, Vec<Var>>, reference: i64, ex
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/code/tabs/code/debug_tests.rs"]
+#[path = "../../../../../tests/unit/modules/code/tabs/code/debug/tests.rs"]
 mod tests;

@@ -268,5 +268,5 @@ impl Drop for Terminal {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/terminal_tests.rs"]
+#[path = "../../../tests/unit/ui/code/terminal/tests.rs"]
 mod tests;

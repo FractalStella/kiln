@@ -306,7 +306,7 @@ pub(super) fn tab_blurb(id: &str) -> &'static str {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/app/shell/tab_table.rs"]
+#[path = "../../../tests/unit/app/shell/tab_table/tests.rs"]
 mod tests;
 
 // A tab's name by its id ("foley" -> "Sounds"); empty if the id is not in the table.

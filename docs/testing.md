@@ -2,6 +2,17 @@
 
 CI runs every test on each pull request to release or master; locally, run only the tests for what you changed.
 
+## By part: tools/test.sh
+tests/unit mirrors src, and a test's name is its path (src/gfx/rig2d → `gfx::rig2d::`), so a part is a name prefix. Forge's files skip their folder in the name (forge.rs pulls them in with `#[path]`): src/modules/forge/tabs/forge/debug/console.rs → `modules::forge::tabs::forge::console::`; tools/test.sh knows this. A path that matches no test fails.
+- `tools/test.sh` (same as `--changed`): the parts changed since origin/release. Docs and tools only: nothing. A module: that module. godot/ or an engine script: `engine`. Anything else (shared code, Cargo.*, build/, tests/unit/support): `all`.
+- `tools/test.sh <module>` (rig, paint, ...): src/modules/<module> plus the shared engines it imports (`crate::gfx::*`, `audio`, `formats`, `lang`, `services`).
+- `tools/test.sh engine`: Forge, every `e2e_*` test and tools/*_test.sh. Needs the patched engine (`KILN_GODOT`).
+- `tools/test.sh shared`: everything outside src/modules. `window`: the slow whole-app checks. `all`: everything.
+- `tools/test.sh src/gfx/rig2d` (or a tests/unit path): that folder or file.
+- Window checks and `e2e_*` tests of the chosen part run too. Without an engine they are skipped with a note, except in the `engine` group, which then fails.
+- Every test marked `slow` must be in the window list of tools/test.sh; the script stops if one is missing.
+- Ignored tests say why: `needs ...` (an engine, a variable, a program, a controller), `slow` (run by `window`), `screenshots`, `renders ...` and `dev tool` (run by hand), `reads a real ...` (a file on your computer), or a known bug in docs/status/broken.md.
+
 ## One test
 - Engine tests need the patched Godot binary: `KILN_GODOT=<path>`.
 - A test file in tests/unit/ is hooked into its module with `#[cfg(test)] #[path = "..."] mod name;`.

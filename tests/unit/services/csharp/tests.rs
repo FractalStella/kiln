@@ -1,7 +1,7 @@
 use super::*;
 #[test]
-#[ignore]
-fn a_csharp_game_builds_runs_and_gets_engine_completion() {
+#[ignore = "needs .NET and the patched engine"]
+fn e2e_a_csharp_game_builds_runs_and_gets_engine_completion() {
     let setup = super::setup().expect("setup");
     assert!(setup.ready(), "{:?}", setup.parts());
     let root = std::env::temp_dir().join(format!("kiln-cs-game-{}", std::process::id()));

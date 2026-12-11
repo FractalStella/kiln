@@ -1,53 +1,59 @@
 extends CanvasLayer
-
-# Mods: packs a player drops into a folder add items, quests, characters, text, events and scripts to the game.
-# A mod is a .zip (or a .pck with a same-named .json manifest beside it) in `mods/` next to the game or in the user folder
-# (user://mods). Inside, everything lives under
-#   res://kiln_mods/<id>/mod.json      {"id": "winter", "name": "Winter pack", "version": "1.0", "author": "...",
-#                                       "requires": ["base"], "order": 10, "script": "res://kiln_mods/winter/mod.gd"}
-#   res://kiln_mods/<id>/items.json, battle.json, quests.json, relations.json, music.json, moments.json, cast.json
-#   res://kiln_mods/<id>/i18n/<lang>.json  {"original line": "translated line"}, added to Godot's translations
-# Data from a mod is merged on top of the game's own (same id replaces). Files in the pack that use the game's own paths
-# (res://events/..., res://scenes/...) replace those files. An optional script is instanced and gets `mod_ready(mods)`.
-# New mods start enabled; the ones a player switches off are kept in the KilnSave setting mods_disabled.
-# Mods can run code: only install packs from people you trust.
-# Signing: a zip may carry kiln_mods/<id>/mod.sig, an RSA-SHA256 signature (base64) of every other file in the pack
-#   (sorted by name, name + bytes). With res://kiln/mods_key.pub in the game, `signed` is checked; `require_signed`
-#   refuses unsigned or tampered packs. Kiln signs packs in Build > Mods.
-# Script check: with `check_scripts` on, a mod script that touches files, the network, the OS, threads or loads other
-#   code is refused. GDScript has no real sandbox; this is a source check that stops the obvious cases.
-# Hot enabling: set_enabled(id, on, true) applies at once; packs that replace game files need a restart to turn off.
+## Kiln Kit: mods. Players drop packs into a folder to add items, quests, characters, music, text and scripts.
+## Autoload name: KilnMods. A mod is a .zip (or, with kiln/mods/check_scripts off, a .pck with a same-named .json
+## manifest beside it) in user://mods or in mods/ next to the game. Inside, everything lives under
+##   kiln_mods/<id>/mod.json   {"id": "winter", "name": "Winter pack", "version": "1.0", "author": "...",
+##                              "requires": ["base"], "order": 10, "script": "res://kiln_mods/winter/mod.gd"}
+##   kiln_mods/<id>/<kind>.json for items, quests, battle, relations, music, moments, cast, match_three;
+##   <kind>.tres (the game's own resource type) for battle, relations, cast, match_three
+##   kiln_mods/<id>/i18n/<lang>.json   {"original line": "translated line"}, added to Godot's translations
+## A mod's data is merged on top of the game's own (the same id replaces). Files at the game's own paths
+## (res://scenes/...) replace those files. An optional script is instanced and gets mod_ready(mods).
+## Packages that read mod data join the group "kiln_mod_readers" and are called (mods_changed()) after every load.
+## Mods start enabled; the ones the player switches off are kept in user://mods.cfg.
+## Project Settings: kiln/mods/require_signed refuses packs without a valid signature (needs res://kiln/mods_key.pub,
+## made in Forge's Build > Mods); kiln/mods/check_scripts (on by default) refuses packs whose scripts touch files,
+## the network, the OS or threads. That is a check of the source text, not a sandbox: mods can run code.
+## The window is a KilnModsView: open_manager() shows one, or set `view` to your own.
 
 ## Emitted after mods were loaded, with the ids that are active.
 signal loaded(ids: Array)
 
 const FOLDERS := ["user://mods"]
+const SETTINGS_FILE := "user://mods.cfg"
+const KEY_PATH := "res://kiln/mods_key.pub"
+const READERS := "kiln_mod_readers"
+const BANNED := ["OS.", "FileAccess", "DirAccess", "HTTPRequest", "HTTPClient", "StreamPeer", "PacketPeer", "TCPServer",
+	"UDPServer", "WebSocket", "ENet", "IP.", "ProjectSettings", "ClassDB", "Engine.get_singleton", "Expression",
+	"JavaScriptBridge", "ResourceLoader", "set_script", "Thread", "Mutex", "Semaphore", "GDExtension", "load(\"user://",
+	"Crypto", "quit(", "str_to_var", "bytes_to_var"]
 
+## Mods found by scan(), by id: their manifest plus path, folder, signed and replaces_files.
 var found := {}
+## Ids of the mods loaded now, in load order.
 var active: Array = []
+## Why mods were refused or failed, as sentences.
 var errors: Array = []
+## From Project Settings > kiln/mods/require_signed.
+var require_signed := false
+## From Project Settings > kiln/mods/check_scripts.
+var check_scripts := true
+## True once a mod that replaces game files was switched off: that only goes away after a restart.
+var needs_restart := false
+## The mods window; null until open_manager() makes one, or set it to your own KilnModsView.
+var view: KilnModsView = null
 var window_open := false
-var _root: Control = null
-var _list: VBoxContainer = null
 var _mounted := {}
 var _extra := {}
-var require_signed := false
-var check_scripts := true
-var needs_restart := false
-const KEY_PATH := "res://kiln/mods_key.pub"
-const BANNED := ["OS.", "FileAccess", "DirAccess", "HTTPRequest", "HTTPClient", "StreamPeer", "PacketPeer", "TCPServer",
-	"UDPServer", "WebSocket", "ENet", "ProjectSettings", "ClassDB", "Engine.get_singleton", "Expression", "JavaScriptBridge",
-	"ResourceLoader", "set_script", "Thread", "Mutex", "Semaphore", "GDExtension", "load(\"user://", "Crypto", "quit("]
+var _translations: Array[Translation] = []
 
 
 func _ready() -> void:
 	layer = 63
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	require_signed = bool(ProjectSettings.get_setting("kiln/mods/require_signed", false))
+	check_scripts = bool(ProjectSettings.get_setting("kiln/mods/check_scripts", true))
 	load_all()
-
-
-func _save() -> Node:
-	return get_node_or_null("/root/KilnSave")
 
 
 ## The folders searched for mods.
@@ -59,10 +65,11 @@ func folders() -> Array:
 	return out
 
 
-## Finds the mods in those folders and reads their manifests.
+## Finds the mods in those folders, reads their manifests and checks signatures and scripts.
 func scan() -> Dictionary:
 	found.clear()
 	errors.clear()
+	var folders_used := {}
 	for folder in folders():
 		var dir := DirAccess.open(folder)
 		if dir == null:
@@ -72,18 +79,30 @@ func scan() -> Dictionary:
 			if ext != "pck" and ext != "zip":
 				continue
 			var path: String = folder.path_join(file_name)
+			if ext == "pck" and check_scripts:
+				errors.append(tr("%s is a .pck, whose scripts cannot be checked, so it was not loaded") % file_name)
+				continue
 			var info := _peek(path)
 			if info.is_empty():
-				errors.append("%s has no mod.json under kiln_mods" % file_name)
+				errors.append(tr("%s has no mod.json under kiln_mods") % file_name)
 				continue
 			info["path"] = path
 			info["signed"] = verify(path, str(info["folder"])) if ext == "zip" else false
 			if require_signed and not info["signed"]:
-				errors.append("%s is not signed by this game's maker, so it was not loaded" % file_name)
+				errors.append(tr("%s is not signed by this game's maker, so it was not loaded") % file_name)
 				continue
 			if found.has(info["id"]):
-				errors.append("%s uses the id %s that %s already has" % [file_name, info["id"], found[info["id"]]["path"].get_file()])
+				errors.append(tr("%s uses the id %s that %s already has") % [file_name, info["id"], found[info["id"]]["path"].get_file()])
 				continue
+			if folders_used.has(info["folder"]):
+				errors.append(tr("%s uses the folder kiln_mods/%s that %s already has") % [file_name, info["folder"], folders_used[info["folder"]]])
+				continue
+			if check_scripts:
+				var problems := pack_problems(path)
+				if not problems.is_empty():
+					errors.append(tr("%s was not loaded: %s") % [file_name, "; ".join(problems)])
+					continue
+			folders_used[info["folder"]] = file_name
 			found[info["id"]] = info
 	return found
 
@@ -95,7 +114,7 @@ func _peek(path: String) -> Dictionary:
 			return {}
 		var replaces := Array(zip.get_files()).any(func(n: String) -> bool: return not n.begins_with("kiln_mods/"))
 		for entry in zip.get_files():
-			if entry.begins_with("kiln_mods/") and entry.ends_with("/mod.json"):
+			if entry.begins_with("kiln_mods/") and entry.ends_with("/mod.json") and entry.count("/") == 2:
 				var parsed: Variant = JSON.parse_string(zip.read_file(entry).get_string_from_utf8())
 				zip.close()
 				var info := _clean(parsed, entry.split("/")[1])
@@ -107,7 +126,11 @@ func _peek(path: String) -> Dictionary:
 	var sidecar := path.get_basename() + ".json"
 	if not FileAccess.file_exists(sidecar):
 		return {}
-	return _clean(JSON.parse_string(FileAccess.get_file_as_string(sidecar)), path.get_file().get_basename())
+	var info := _clean(JSON.parse_string(FileAccess.get_file_as_string(sidecar)), path.get_file().get_basename())
+	if not info.is_empty():
+		# A .pck's file list cannot be read before it is mounted, so assume it replaces game files.
+		info["replaces_files"] = true
+	return info
 
 
 func _clean(parsed: Variant, folder: String) -> Dictionary:
@@ -119,14 +142,18 @@ func _clean(parsed: Variant, folder: String) -> Dictionary:
 	info["name"] = str(info.get("name", info["id"]))
 	info["version"] = str(info.get("version", "1"))
 	info["order"] = int(info.get("order", 100))
-	info["requires"] = info.get("requires", [])
+	var requires: Variant = info.get("requires", [])
+	info["requires"] = Array(requires).map(func(r: Variant) -> String: return str(r)) if requires is Array else []
 	return info
 
 
-## Mods the player switched off.
+# ---- enabled list ----------------------------------------------------------------------
+## Mods the player switched off (kept in user://mods.cfg).
 func disabled_ids() -> Array:
-	var s := _save()
-	var stored: Variant = s.get_setting("mods_disabled", []) if s != null else []
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_FILE) != OK:
+		return []
+	var stored: Variant = cfg.get_value("mods", "disabled", [])
 	return stored if stored is Array else []
 
 
@@ -135,16 +162,18 @@ func is_enabled(id: String) -> bool:
 	return not disabled_ids().has(id)
 
 
-## Switches a mod on or off from the next start.
+## Switches a mod on or off; with [param live] it applies at once, otherwise from the next start.
 func set_enabled(id: String, on: bool, live: bool = false) -> void:
 	var ids: Array = disabled_ids().duplicate()
 	if on:
 		ids.erase(id)
 	elif not ids.has(id):
 		ids.append(id)
-	var s := _save()
-	if s != null:
-		s.set_setting("mods_disabled", ids)
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_FILE)
+	cfg.set_value("mods", "disabled", ids)
+	cfg.save(SETTINGS_FILE + ".tmp")
+	DirAccess.rename_absolute(SETTINGS_FILE + ".tmp", SETTINGS_FILE)
 	if live:
 		apply_now()
 
@@ -162,7 +191,8 @@ func load_order() -> Array:
 	return ids
 
 
-## Mounts the enabled mods in order, checks [code]requires[/code], starts their scripts and reloads the plugins.
+# ---- loading ---------------------------------------------------------------------------
+## Mounts the enabled mods in order, checks [code]requires[/code], starts their scripts and tells the packages.
 func load_all() -> void:
 	scan()
 	active.clear()
@@ -173,21 +203,26 @@ func load_all() -> void:
 	while progress and not wanted.is_empty():
 		progress = false
 		for id in wanted.duplicate():
-			var missing: Array = found[id]["requires"].filter(func(r: String) -> bool: return not ready_ids.has(r) and not found.has(r))
-			var waiting: Array = found[id]["requires"].filter(func(r: String) -> bool: return found.has(r) and not ready_ids.has(r))
+			var requires: Array = found[id]["requires"]
+			var missing := requires.filter(func(r: String) -> bool: return not found.has(r))
+			var off := requires.filter(func(r: String) -> bool: return found.has(r) and not is_enabled(r))
+			var waiting := requires.filter(func(r: String) -> bool: return found.has(r) and is_enabled(r) and not ready_ids.has(r))
 			if not missing.is_empty():
-				errors.append("%s needs %s which is not installed" % [id, ", ".join(missing)])
-				wanted.erase(id)
-				progress = true
+				errors.append(tr("%s needs %s, which is not installed") % [id, ", ".join(missing)])
+			elif not off.is_empty():
+				errors.append(tr("%s needs %s, which is switched off") % [id, ", ".join(off)])
 			elif waiting.is_empty():
 				if _mount(id):
 					ready_ids.append(id)
-				wanted.erase(id)
-				progress = true
+			else:
+				continue
+			wanted.erase(id)
+			progress = true
 	for id in wanted:
-		errors.append("%s cannot load: its requirements depend on each other or on a mod that failed" % id)
+		errors.append(tr("%s cannot load: its requirements need each other, or one of them failed") % id)
 	active = ready_ids
-	reload_kits()
+	install_translations()
+	get_tree().call_group(READERS, "mods_changed")
 	for id in active:
 		_start_script(id)
 	loaded.emit(active)
@@ -197,22 +232,96 @@ func _mount(id: String) -> bool:
 	var info: Dictionary = found[id]
 	if not _mounted.has(info["path"]):
 		if not ProjectSettings.load_resource_pack(info["path"], true):
-			errors.append("%s could not be opened" % info["path"].get_file())
+			errors.append(tr("%s could not be opened") % info["path"].get_file())
 			return false
 		_mounted[info["path"]] = true
 	return true
 
 
-## The banned names a script source uses (empty when it passes the check).
+## Applies the enabled/disabled list now: stops scripts of mods turned off and loads every mod's data again.
+func apply_now() -> void:
+	for id in active.duplicate():
+		if not is_enabled(id):
+			var node := get_node_or_null("Script_" + id)
+			if node != null:
+				node.queue_free()
+			if bool(found.get(id, {}).get("replaces_files", false)):
+				needs_restart = true
+	load_all()
+
+
+func _start_script(id: String) -> void:
+	var path := str(found[id].get("script", ""))
+	if path == "" or has_node("Script_" + id):
+		return
+	if check_scripts and not path.begins_with("res://"):
+		# Only the pack's own files were checked; the game's res:// files are the game's own code.
+		errors.append(tr("%s: script %s is outside the game and the pack, so it was not run") % [id, path])
+		return
+	if not ResourceLoader.exists(path):
+		errors.append(tr("%s: script %s is missing") % [id, path])
+		return
+	var script: Variant = load(path)
+	if script == null or not (script is GDScript):
+		errors.append(tr("%s: script %s does not load") % [id, path])
+		return
+	var node: Node = script.new()
+	node.name = "Script_" + id
+	add_child(node)
+	if node.has_method("mod_ready"):
+		node.mod_ready(self)
+
+
+# ---- checks ----------------------------------------------------------------------------
+## The banned names a script source uses (empty when it passes the check). Spaces and line breaks are taken out and
+## single quotes read as double ones first, so "OS .execute" and load('user://...') are caught too.
 static func script_problems(source: String) -> Array:
+	var squeezed := source.replace(" ", "").replace("\t", "").replace("\n", "").replace("\r", "").replace("\\", "").replace("'", "\"")
 	var out: Array = []
 	for word in BANNED:
-		if source.contains(word):
+		if squeezed.contains(word):
 			out.append(word)
 	return out
 
 
-## The bytes a signature covers: every file but mod.sig, sorted, each as name then content.
+## What stops a zip pack from loading with check_scripts on: every script in it (.gd files and scripts inside
+## scenes and resources) is checked, and code that cannot be read (compiled scripts, native libraries) is refused.
+static func pack_problems(path: String) -> Array:
+	var out: Array = []
+	var zip := ZIPReader.new()
+	if zip.open(path) != OK:
+		return [TranslationServer.translate("it cannot be opened")]
+	for n in zip.get_files():
+		var ext := n.get_extension().to_lower()
+		if ext in ["gdc", "gde", "gdextension", "so", "dll", "dylib", "cs"]:
+			out.append(TranslationServer.translate("%s cannot be checked") % n)
+			continue
+		var text := ""
+		if ext == "gd":
+			text = zip.read_file(n).get_string_from_utf8()
+		elif ext in ["tscn", "tres", "scn", "res"]:
+			if ext in ["scn", "res"]:
+				out.append(TranslationServer.translate("%s is a binary scene or resource, which cannot be checked") % n)
+				continue
+			text = zip.read_file(n).get_string_from_utf8()
+			if not text.contains("GDScript") and not text.contains("[ext_resource"):
+				continue
+		else:
+			continue
+		var words := script_problems(text)
+		if not words.is_empty():
+			out.append(TranslationServer.translate("%s uses %s") % [n, ", ".join(words)])
+		if ext in ["tscn", "tres"]:
+			for line in text.split("\n"):
+				if line.begins_with("[ext_resource") and line.contains("path=\"") and not line.contains("path=\"res://"):
+					out.append(TranslationServer.translate("%s points at a file outside the game and the pack") % n)
+					break
+	zip.close()
+	return out
+
+
+## The bytes a signature covers: every file but mod.sig, sorted by name, each as the name's length, the name,
+## the content's length and the content (lengths as 8 bytes, little-endian), so file boundaries cannot be moved.
 static func signed_bytes(path: String, folder: String) -> PackedByteArray:
 	var zip := ZIPReader.new()
 	var out := PackedByteArray()
@@ -221,10 +330,21 @@ static func signed_bytes(path: String, folder: String) -> PackedByteArray:
 	var names: Array = Array(zip.get_files()).filter(func(n: String) -> bool: return n != "kiln_mods/%s/mod.sig" % folder and not n.ends_with("/"))
 	names.sort()
 	for n in names:
-		out.append_array(n.to_utf8_buffer())
-		out.append_array(zip.read_file(n))
+		var name_bytes: PackedByteArray = n.to_utf8_buffer()
+		var content := zip.read_file(n)
+		out.append_array(_length(name_bytes.size()))
+		out.append_array(name_bytes)
+		out.append_array(_length(content.size()))
+		out.append_array(content)
 	zip.close()
 	return out
+
+
+static func _length(n: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(8)
+	b.encode_u64(0, n)
+	return b
 
 
 ## True when the pack's mod.sig matches this game's public key.
@@ -249,60 +369,35 @@ func verify(path: String, folder: String) -> bool:
 	return Crypto.new().verify(HashingContext.HASH_SHA256, hashing.finish(), signature, key)
 
 
-## Applies the enabled/disabled list now: stops scripts of mods turned off and reloads every mod's data.
-func apply_now() -> void:
-	var before: Array = active.duplicate()
-	for id in before:
-		if not is_enabled(id):
-			var node := get_node_or_null("Script_" + id)
-			if node != null:
-				node.queue_free()
-			if bool(found.get(id, {}).get("replaces_files", false)):
-				needs_restart = true
-	load_all()
-
-
-func _start_script(id: String) -> void:
-	var path := str(found[id].get("script", ""))
-	if path == "" or has_node("Script_" + id):
-		return
-	if not ResourceLoader.exists(path):
-		errors.append("%s: script %s is missing" % [id, path])
-		return
-	if check_scripts:
-		var problems := script_problems(FileAccess.get_file_as_string(path))
-		if not problems.is_empty():
-			errors.append("%s: the script uses %s, which mods may not use" % [id, ", ".join(problems)])
-			return
-	var script: Variant = load(path)
-	if script == null or not (script is GDScript):
-		errors.append("%s: script %s does not load" % [id, path])
-		return
-	var node: Node = script.new()
-	node.name = "Script_" + id
-	add_child(node)
-	if node.has_method("mod_ready"):
-		node.mod_ready(self)
-
-
 # ---- merged data ------------------------------------------------------------------------
-## The data files named [param kind] from every active mod.
-func extra(kind: String) -> Array:
+## Each active mod's [param kind] data, in load order: per mod, its <kind>.tres (as {"resource": res}) and then its
+## <kind>.json (as {"data": parsed}).
+func layers(kind: String) -> Array:
 	if _extra.has(kind):
 		return _extra[kind]
 	var out: Array = []
 	for id in active:
-		var path := "res://kiln_mods/%s/%s.json" % [found[id]["folder"], kind]
-		if FileAccess.file_exists(path):
-			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var base := "res://kiln_mods/%s/%s" % [found[id]["folder"], kind]
+		if ResourceLoader.exists(base + ".tres"):
+			var res: Resource = load(base + ".tres")
+			if res != null:
+				out.append({"resource": res})
+		if FileAccess.file_exists(base + ".json"):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
 			if parsed != null:
-				out.append(parsed)
+				out.append({"data": parsed})
 	_extra[kind] = out
 	return out
 
 
-## The language tables mods add.
-var _translations: Array[Translation] = []
+## The data files named [param kind] (<kind>.json) from every active mod, in load order.
+func extra(kind: String) -> Array:
+	return layers(kind).filter(func(l: Dictionary) -> bool: return l.has("data")).map(func(l: Dictionary) -> Variant: return l["data"])
+
+
+## The resources named [param kind] (<kind>.tres) from every active mod, in load order.
+func resources(kind: String) -> Array:
+	return layers(kind).filter(func(l: Dictionary) -> bool: return l.has("resource")).map(func(l: Dictionary) -> Variant: return l["resource"])
 
 
 ## Adds the active mods' language tables to Godot's translations (replacing the ones added before).
@@ -320,6 +415,7 @@ func install_translations() -> void:
 		_translations.append(t)
 
 
+## The active mods' language tables, {lang: {original: translation}}.
 func i18n_tables() -> Dictionary:
 	var out := {}
 	for id in active:
@@ -337,23 +433,8 @@ func i18n_tables() -> Dictionary:
 	return out
 
 
-## Asks the plugins to re-read their data so they see the mods.
-func reload_kits() -> void:
-	for kit_name in ["KilnInventory", "KilnBattle", "KilnQuests", "KilnRelations"]:
-		var node := get_node_or_null("/root/" + kit_name)
-		if node != null and node.has_method("reload"):
-			node.reload()
-	install_translations()
-	var gallery := get_node_or_null("/root/KilnGallery")
-	if gallery != null:
-		gallery.load_all()
-	var narration := get_node_or_null("/root/KilnNarration")
-	if narration != null:
-		narration.cast.load_all()
-
-
-# Merges a mod's list or dictionary onto a kit's own: entries with the same "id" (or key) are replaced.
-## Merges a mod's list or dictionary onto yours: the same [code]id[/code] (or key) replaces, new ones are added.
+## Merges a mod's list or dictionary onto yours: in a list, an entry with the same [code]id[/code] replaces yours;
+## in a dictionary, the same key is merged key by key (nested dictionaries too, lists are replaced). New ones are added.
 static func merge_entries(base: Variant, over: Variant) -> Variant:
 	if base is Array and over is Array:
 		var out: Array = base.duplicate()
@@ -376,70 +457,32 @@ static func merge_entries(base: Variant, over: Variant) -> Variant:
 	return over
 
 
-## Your data with every active mod's [param kind] data merged on top.
-func merged(kind: String, base: Variant) -> Variant:
+## Your data with every active mod's [param kind] data merged on top, mod by mod in load order: its <kind>.tres,
+## turned into data by [param from_resource] (skipped when it is not given), then its <kind>.json.
+func merged(kind: String, base: Variant, from_resource: Callable = Callable()) -> Variant:
 	var out: Variant = base
-	for add in extra(kind):
-		out = merge_entries(out, add) if out != null else add
+	for layer in layers(kind):
+		var add: Variant = layer.get("data")
+		if layer.has("resource"):
+			add = from_resource.call(layer["resource"]) if from_resource.is_valid() else null
+		if add != null:
+			out = merge_entries(out, add) if out != null else add
 	return out
 
 
 # ---- window -------------------------------------------------------------------------------
-## Opens the mods window with a checkbox per mod.
+## Shows the mods window (a KilnModsView: yours when [code]view[/code] is set).
 func open_manager() -> void:
 	if window_open:
 		return
 	window_open = true
-	_root = Control.new()
-	_root.name = "KilnModManager"
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dim)
-	var centre := CenterContainer.new()
-	centre.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(centre)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(600, 420)
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.12, 0.094, 0.086, 0.97)
-	box.border_color = Color(1.0, 0.48, 0.18)
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(10)
-	box.content_margin_left = 20
-	box.content_margin_right = 20
-	box.content_margin_top = 16
-	box.content_margin_bottom = 16
-	panel.add_theme_stylebox_override("panel", box)
-	centre.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	panel.add_child(column)
-	var heading := Label.new()
-	heading.text = "Mods"
-	heading.add_theme_font_size_override("font_size", 22)
-	column.add_child(heading)
-	var note := Label.new()
-	note.name = "Note"
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.text = "Put .pck or .zip mods in the mods folder. Changes apply the next time the game starts. Mods can run code: only keep ones you trust."
-	column.add_child(note)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(0, 240)
-	column.add_child(scroll)
-	_list = VBoxContainer.new()
-	_list.name = "List"
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
-	var close := Button.new()
-	close.name = "Close"
-	close.text = "Close"
-	close.pressed.connect(close_manager)
-	column.add_child(close)
-	add_child(_root)
-	_refresh_window()
+	if view == null or not is_instance_valid(view):
+		view = KilnModsView.new()
+		view.name = "KilnModManager"
+		add_child(view)
+	view.closed.connect(close_manager, CONNECT_ONE_SHOT)
+	view.show()
+	view.refresh()
 
 
 ## Closes the mods window.
@@ -447,32 +490,12 @@ func close_manager() -> void:
 	if not window_open:
 		return
 	window_open = false
-	if _root != null:
-		_root.queue_free()
-		_root = null
-	_list = null
-
-
-func _refresh_window() -> void:
-	if _list == null:
+	if view == null or not is_instance_valid(view):
 		return
-	for child in _list.get_children():
-		_list.remove_child(child)
-		child.queue_free()
-	for id in found:
-		var info: Dictionary = found[id]
-		var row := CheckBox.new()
-		row.name = "Mod_" + id
-		row.text = "%s  v%s%s" % [info["name"], info["version"], ("  by " + str(info["author"])) if info.has("author") else ""]
-		row.button_pressed = is_enabled(id)
-		row.toggled.connect(func(on: bool) -> void: set_enabled(id, on, true))
-		_list.add_child(row)
-	if found.is_empty():
-		var none := Label.new()
-		none.text = "No mods found."
-		_list.add_child(none)
-	for problem in errors:
-		var bad := Label.new()
-		bad.text = str(problem)
-		bad.modulate = Color(1.0, 0.7, 0.4)
-		_list.add_child(bad)
+	if view.closed.is_connected(close_manager):
+		view.closed.disconnect(close_manager)
+	if view.get_parent() == self:
+		view.queue_free()
+		view = null
+	else:
+		view.hide()

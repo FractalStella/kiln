@@ -190,5 +190,5 @@ pub(super) fn ui(ui: &mut egui::Ui, r: &Report) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/lean/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/lean/tests.rs"]
 mod tests;

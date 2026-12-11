@@ -159,5 +159,5 @@ pub(super) fn editor_script(source: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/addons/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/assets/addons/tests.rs"]
 mod tests;

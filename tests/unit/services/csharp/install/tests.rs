@@ -11,7 +11,7 @@ fn pack(path: &Path, files: &[&str]) {
     builder.into_inner().unwrap().finish().unwrap();
 }
 #[test]
-#[ignore]
+#[ignore = "needs a C# pack: set KILN_CSHARP_PACK"]
 fn the_real_package_installs() {
     let archive = PathBuf::from(std::env::var("KILN_CSHARP_PACK").expect("KILN_CSHARP_PACK"));
     let d = std::env::temp_dir().join(format!("kiln-csreal-{}", std::process::id()));

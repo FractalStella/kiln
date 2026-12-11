@@ -252,5 +252,5 @@ pub fn problems(m: &Machine, size: (u32, u32), colours: &[(Rgba, usize)]) -> Vec
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/pixel_retro/tests.rs"]
+#[path = "../../../../../tests/unit/modules/pixel/tabs/pixel/retro/tests.rs"]
 mod tests;

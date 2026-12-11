@@ -411,5 +411,5 @@ pub use crate::ui::egui_util::rgb;
 mod tests;
 
 #[cfg(test)]
-#[path = "../../tests/unit/project/library/tests.rs"]
+#[path = "../../tests/unit/project/workspace/library.rs"]
 mod library_tests;

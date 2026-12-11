@@ -78,5 +78,5 @@ pub(super) fn live(info: &Value, cam3: &Cam3, cam2: &[f32; 3], ortho: bool, size
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/gizmo_live/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/gizmo_live/tests.rs"]
 mod tests;

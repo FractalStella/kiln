@@ -496,7 +496,7 @@ fn generic_classes_and_methods_compile_with_their_type_names_erased() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_ref_out_and_operator_overloads_run_in_the_engine() {
     let Some(engine) = crate::lint_worker::engine_binary() else { return };
     let source = "public partial class Check : SceneTree\n{\n    public class Money\n    {\n        public int cents = 0;\n        public static Money Of(int c)\n        {\n            var m = new Money();\n            m.cents = c;\n            return m;\n        }\n        public static Money operator +(Money a, Money b)\n        {\n            return Money.Of(a.cents + b.cents);\n        }\n        public static bool operator ==(Money a, Money b)\n        {\n            return a.cents == b.cents;\n        }\n    }\n    public void Swap(ref int a, ref int b)\n    {\n        var held = a;\n        a = b;\n        b = held;\n    }\n    public bool TryHalf(int n, out int half)\n    {\n        half = n / 2;\n        return n % 2 == 0;\n    }\n    public void _Initialize()\n    {\n        var x = 1;\n        var y = 2;\n        Swap(ref x, ref y);\n        if (TryHalf(8, out var h))\n        {\n            GD.Print(\"HALF \", h);\n        }\n        Money total = Money.Of(5);\n        total += Money.Of(7);\n        var same = total == Money.Of(12);\n        GD.Print(\"RESULT \", x, \" \", y, \" \", total.cents, \" \", same);\n        Quit();\n    }\n}\n";

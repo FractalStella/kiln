@@ -1,7 +1,7 @@
 use super::*;
 use eframe::{App, wgpu};
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn ui_shots() {
     let Ok(dir) = crate::dev_env("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();

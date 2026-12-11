@@ -15,13 +15,24 @@ fn slugs() {
     assert_eq!(slug_s("???"), "x");
 }
 #[test]
-fn sample_shape() {
+fn sample_links_are_real_and_every_node_can_be_reached() {
     let d = sample();
-    assert_eq!(d.graphs.len(), 2);
-    assert_eq!(d.graphs[0].nodes.len(), 17);
-    assert_eq!(d.graphs[1].nodes.len(), 4);
-    assert_eq!(d.characters.len(), 2);
-    assert_eq!(d.variables.len(), 3);
+    assert_eq!(d.clone().drop_broken_links(), 0, "every port points at a node of its own graph");
+    for g in &d.graphs {
+        let mut seen = std::collections::HashSet::from([g.start.clone()]);
+        let mut todo = vec![g.start.clone()];
+        while let Some(id) = todo.pop() {
+            for (_, to) in g.node(&id).unwrap().targets() {
+                if seen.insert(to.to_string()) {
+                    todo.push(to.to_string());
+                }
+            }
+        }
+        for n in g.nodes.iter().filter(|n| n.ty.has_input()) {
+            assert!(seen.contains(&n.id), "{}: the {} node {} can never be reached", g.name, n.ty.name(), n.id);
+        }
+    }
+    assert!(d.graphs.iter().all(|g| g.node(&g.start).is_some_and(|n| n.ty == Ty::Start)), "each graph starts at its Start node");
 }
 #[test]
 fn ports_roundtrip() {

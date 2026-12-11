@@ -13,8 +13,8 @@ fn a_project_root_is_the_nearest_folder_with_project_godot() {
 }
 
 #[test]
-#[ignore]
-fn the_worker_answers_validate_complete_hint_and_lookup_with_a_real_engine() {
+#[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_the_worker_answers_validate_complete_hint_and_lookup_with_a_real_engine() {
     let Some(engine) = engine_binary() else { return };
     let root: PathBuf = std::env::temp_dir().join(format!("kiln-worker-real-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

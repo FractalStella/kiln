@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn write_clip_sample() {
     let Ok(d) = std::env::var("KILN_DUMP") else { return };
     let p = figure_prop(1, 0.0, 0.0);

@@ -223,5 +223,5 @@ pub fn ui(ui: &mut egui::Ui, st: &mut DeskUi, project: &Path, ctx: &egui::Contex
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/desk_export/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/project/desk_export/tests.rs"]
 mod tests;

@@ -13,7 +13,7 @@ fn setup() -> (egui::Context, egui_wgpu::RenderState, Shell, eframe::Frame) {
     (ctx, rs, app, eframe::Frame::_new_kittest())
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn undo_gives_back_exactly_what_it_took() {
     let (_ctx, rs, mut app, _frame) = setup();
     let mut bad = vec![];
@@ -63,7 +63,7 @@ fn undo_gives_back_exactly_what_it_took() {
     assert!(covered.len() >= 5, "{covered:?}");
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn the_top_bar_undo_works_in_each_module() {
     let (ctx, _rs, mut app, mut frame) = setup();
     let mut when = 0.0;
@@ -126,7 +126,7 @@ fn the_top_bar_undo_works_in_each_module() {
     assert!(bad.is_empty(), "the shared Undo does not give the work back in {bad:?}");
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn every_module_with_undo_buttons_answers_them() {
     let (_ctx, _rs, mut app, _frame) = setup();
     let mut silent = vec![];
@@ -144,7 +144,7 @@ fn every_module_with_undo_buttons_answers_them() {
     assert!(seen > 20 && silent.is_empty(), "the Undo button does nothing in {silent:?}");
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn every_example_opens_with_its_work() {
     let (ctx, _rs, mut app, mut frame) = setup();
     let mut input = egui::RawInput::default();
@@ -192,7 +192,7 @@ const KEYS: &[egui::Key] = {
     ]
 };
 #[test]
-#[ignore]
+#[ignore = "needs KILN_MONKEY_FRAMES and KILN_MONKEY_SEED and KILN_MONKEY_STRICT and KILN_SHOT_TABS"]
 fn monkey() {
     let frames: u64 = crate::dev_env("KILN_MONKEY_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
     let seed0: u64 = crate::dev_env("KILN_MONKEY_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
@@ -371,7 +371,7 @@ fn monkey() {
     println!("MONKEY DONE crashes {total} unique {}", seen.len());
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn hostile_files() {
     let (ctx, rs, mut app, mut frame) = setup();
     let dir = std::env::temp_dir().join(format!("kiln_hostile_{}", std::process::id()));
@@ -479,7 +479,7 @@ fn hostile_files() {
     println!("HOSTILE DONE");
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn opening_a_second_file_keeps_its_own_pictures() {
     let (ctx, _rs, mut app, mut frame) = setup();
     let dir = std::env::temp_dir().join(format!("kiln_clash_{}", std::process::id()));
@@ -527,7 +527,7 @@ fn opening_a_second_file_keeps_its_own_pictures() {
     let _ = std::fs::remove_dir_all(dir);
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn command_search_opens_in_any_window_size() {
     let (ctx, _rs, mut app, mut frame) = setup();
     let m = suite::module("paint").unwrap();
@@ -636,7 +636,7 @@ fn command_search_opens_in_any_window_size() {
     assert!(crashed.is_empty(), "{}", crashed.join("\n"));
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn small_click_targets() {
     let (ctx, rs, mut app, mut frame) = setup();
     ctx.enable_accesskit();
@@ -693,7 +693,7 @@ fn small_click_targets() {
     println!("SMALL DONE");
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn project_round_trip() {
     let (ctx, rs, mut app, mut frame) = setup();
     let dir = std::env::temp_dir().join(format!("kiln_rt_{}", std::process::id()));
@@ -758,7 +758,7 @@ fn project_round_trip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn top_bar_and_text_size_hold_on_every_screen() {
     let (ctx, rs, mut app, mut frame) = setup();
     let mut small = std::collections::BTreeSet::new();
@@ -818,7 +818,7 @@ fn top_bar_and_text_size_hold_on_every_screen() {
     assert!(small.is_empty() && clash.is_empty(), "{} small texts, {} top bar overlaps", small.len(), clash.len());
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn lists_that_shrink_to_nothing_never_crash() {
     let (ctx, rs, mut app, mut frame) = setup();
     ctx.enable_accesskit();
@@ -911,7 +911,7 @@ fn lists_that_shrink_to_nothing_never_crash() {
     assert!(crashes.is_empty(), "{}", crashes.join("\n"));
 }
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     let Ok(engine) = std::env::var("KILN_GODOT") else { return };
     let (_ctx, rs, mut app, _frame) = setup();
@@ -972,7 +972,7 @@ fn e2e_what_modules_export_on_save_loads_in_a_real_game() {
     let _ = std::fs::remove_dir_all(&game);
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn dragging_around_in_cut_paint_model_and_rig_never_crashes() {
     let (ctx, rs, mut app, mut frame) = setup();
     let size = egui::vec2(1440.0, 850.0);
@@ -1107,7 +1107,7 @@ fn overlaps_in(area: egui::Rect, out: &egui::FullOutput) -> Option<Vec<String>> 
     (own.len() >= 2).then(|| crate::theme::text_overlaps(&egui::FullOutput { shapes: own, ..Default::default() }))
 }
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn text_inside_open_menus_and_popups_never_overlaps() {
     let (ctx, rs, mut app, mut frame) = setup();
     ctx.enable_accesskit();

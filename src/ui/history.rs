@@ -164,5 +164,5 @@ impl<D: Clone> Step<D> for Snapshot<D> {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/ui/history.rs"]
+#[path = "../../tests/unit/ui/history/tests.rs"]
 mod tests;

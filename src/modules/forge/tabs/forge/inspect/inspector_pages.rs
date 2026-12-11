@@ -382,5 +382,5 @@ pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_de
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspector_pages/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/inspector_pages/tests.rs"]
 mod tests;

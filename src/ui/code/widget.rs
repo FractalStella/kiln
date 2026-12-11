@@ -581,5 +581,5 @@ pub fn code_view(
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/widget_tests.rs"]
+#[path = "../../../tests/unit/ui/code/widget/tests.rs"]
 mod tests;

@@ -160,5 +160,5 @@ pub fn guide_at(mapper: &Mapper, vertical: bool, point: Pos2) -> Guide {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/grid2d/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/grid2d/tests.rs"]
 mod tests;

@@ -69,5 +69,5 @@ impl Action {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/ui/actions.rs"]
+#[path = "../../tests/unit/ui/actions/tests.rs"]
 mod tests;

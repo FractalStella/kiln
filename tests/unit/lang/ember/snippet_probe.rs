@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn probe_snippet_round_trip() {
     let Ok(p) = std::env::var("KILN_SNIPPET") else { return };
     let src = std::fs::read_to_string(p).unwrap();

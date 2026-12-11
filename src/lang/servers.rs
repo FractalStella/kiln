@@ -230,5 +230,5 @@ pub fn start_install(spec: &'static Spec, done: impl FnOnce(anyhow::Result<PathB
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/lang/servers_tests.rs"]
+#[path = "../../tests/unit/lang/servers/tests.rs"]
 mod tests;

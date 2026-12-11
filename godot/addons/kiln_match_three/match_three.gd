@@ -29,6 +29,7 @@ var _layer: CanvasLayer = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("kiln_mod_readers")
 	reload()
 	scope = str(ProjectSettings.get_setting("kiln/match_three/scope", "player"))
 	if scope == "save":
@@ -63,7 +64,7 @@ func reload() -> void:
 					levels[level.id] = level.to_config()
 	var mods := get_node_or_null("/root/KilnMods")
 	if mods != null:
-		var extra: Variant = mods.merged("match_three", {})
+		var extra: Variant = mods.merged("match_three", {}, _levels_data)
 		if extra is Dictionary:
 			levels.merge(extra, true)
 
@@ -166,3 +167,18 @@ func _close_view() -> void:
 		view = null
 	else:
 		view.hide()
+
+
+## Called by KilnMods after it loads mods: reads the data again with theirs merged in.
+func mods_changed() -> void:
+	reload()
+
+
+func _levels_data(r: Resource) -> Variant:
+	if not (r is KilnMatchThreeLevels):
+		return null
+	var out := {}
+	for level in r.levels:
+		if level != null:
+			out[level.id] = level.to_config()
+	return out
