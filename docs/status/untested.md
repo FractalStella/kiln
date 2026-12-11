@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-11 (QA-0042, QA-0043, QA-0050, Paint New canvas window): only compiled and unit-tested headless; the turn button, its page icons and the size list rows were looked at only in the windowless `paint_new` screenshot if the PR says so, never in Kiln's window.
 - 2026-12-11 (PR #45): `kiln_events` say line-id fix not parse-checked or run (no engine in the cloud); texgen cube preview single-sampler change not compiled in the cloud (no ALSA libs) and not looked at on a GPU. Being verified on the owner's machine.
 
 ## Game packages (godot/addons): none checked in a real game

@@ -181,7 +181,8 @@ pub const PRINT: [Preset; 8] = [
     mm("US Legal", 215.9, 355.6),
     mm("Postcard", 100.0, 148.0),
 ];
-pub const SCREEN: [Preset; 5] = [
+pub const SCREEN: [Preset; 6] = [
+    px("Kiln background", crate::wallpaper::SIZE[0] as f32, crate::wallpaper::SIZE[1] as f32),
     px("HD", 1280.0, 720.0),
     px("Full HD", 1920.0, 1080.0),
     px("QHD", 2560.0, 1440.0),

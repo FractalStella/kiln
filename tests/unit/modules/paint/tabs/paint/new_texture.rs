@@ -65,3 +65,10 @@ fn a_new_canvas_starts_white_until_you_pick_another_fill() {
     let kept = Memory { fill: Some(Fill::Clear), ..Memory::default() };
     assert_eq!(Form::new("c".into(), kept).fill, Fill::Clear);
 }
+
+#[test]
+fn the_kiln_background_preset_matches_kiln_backgrounds() {
+    let kiln = SCREEN.iter().find(|p| p.name == "Kiln background").unwrap().size(PictureTags::SCREEN_DPI);
+    assert_eq!(kiln.px(), (crate::wallpaper::SIZE[0] as i32, crate::wallpaper::SIZE[1] as i32));
+    assert!(kiln.fits_within(MAX_SIDE));
+}
