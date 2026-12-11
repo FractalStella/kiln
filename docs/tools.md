@@ -3,7 +3,7 @@
 One line per tool in tools/.
 
 - `release.sh`: builds Linux, Windows and the Blender scripts (engines and export templates when godot/patches changed; web and Android templates only when the change can reach those games), then commits, tags and publishes to kiln-releases.
-- `release_preview.sh` (run through `release.sh X.Y.Z-alpha.N` or `X.Y.Z-beta.N`): a test build. Runs `test.sh full`, builds Linux and Windows (and both engines when godot/patches changed; `--engine` / `--no-engine`) with that version (Cargo.toml unchanged), uploads to kiln.genofrac.com/downloads/preview over ssh, checks the SHA256 of each file there, then writes channels.json, which alpha and beta installs read for updates. Keeps the newest 8 and tags locally. `KILN_PREVIEW_DEST=folder` is a dry run into a folder.
+- `release_preview.sh` (run through `release.sh X.Y.Z-alpha.N` or `X.Y.Z-beta.N`): a test build. Runs `test.sh all`, builds Linux and Windows (and both engines when godot/patches changed; `--engine` / `--no-engine`) with that version (Cargo.toml unchanged), uploads to kiln.genofrac.com/downloads/preview over ssh, checks the SHA256 of each file there, then writes channels.json, which alpha and beta installs read for updates. Keeps the newest 8 and tags locally. `KILN_PREVIEW_DEST=folder` is a dry run into a folder.
 - `preview_manifest.py`: reads and writes that channels.json (release_preview.sh uses it).
 - `install.sh` (run by hand): release build, installs `kiln-native` on Linux; `--kiln` for the edition without the engine.
 - `s.sh PATTERN [path] [max-hits]`: search the sources; prints file, line and the text around each match, 40 hits at most.
