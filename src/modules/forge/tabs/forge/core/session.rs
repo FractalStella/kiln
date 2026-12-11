@@ -235,8 +235,7 @@ impl Engine {
         let (Some(bin), Some(p)) = (self.bin.clone(), self.proj.clone()) else { return };
         let Some(dir) = crate::shell::data_dir(false).map(|d| d.join("engine")) else { return };
         let _ = std::fs::create_dir_all(&dir);
-        let script = dir.join("kiln_host.gd");
-        let _ = std::fs::write(&script, HOST_SCRIPT);
+        let script = write_host_files(&dir).unwrap_or_else(|_| dir.join("kiln_host.gd"));
         crate::ui::files::set_game_project(Some(p.clone()));
         let dbgs = dbg::Dbg::listen(Some(ctx.clone()));
         let dbg_port = dbgs.as_ref().map(|d| d.port);

@@ -324,7 +324,15 @@ mod welcome;
 use crate::ember::{self, Diag, ide as eide};
 use host::Host;
 
-const HOST_SCRIPT: &str = include_str!("../../../../godot/host/kiln_host.gd");
+const HOST_FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/host_files.rs"));
+
+/// Writes the host scripts side by side into `dir` (each `extends` the one below it by relative path) and returns the entry script.
+pub(crate) fn write_host_files(dir: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    for (name, text) in HOST_FILES {
+        std::fs::write(dir.join(name), text)?;
+    }
+    Ok(dir.join("kiln_host.gd"))
+}
 
 pub struct Engine {
     crash: Crash,

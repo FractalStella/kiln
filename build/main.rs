@@ -5,10 +5,12 @@ mod godot;
 mod godot_api;
 mod godot_icons;
 mod godot_props;
+mod host;
 mod packages;
 
 fn main() {
     app::generate();
     godot::generate();
     packages::generate();
+    host::generate();
 }
