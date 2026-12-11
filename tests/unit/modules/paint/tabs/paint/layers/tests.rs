@@ -97,3 +97,11 @@ fn a_new_canvas_draws_on_an_empty_layer_over_its_background() {
     s.add(&mut b, None, None);
     assert_eq!(s.list[s.active].name, "Layer 2");
 }
+
+/// The picker reads what the canvas shows: an empty Layer 1 over the Background still gives the fill.
+#[test]
+fn the_seen_pixel_comes_from_every_layer() {
+    let (s, b) = Stack::with_background(4, 4, [10u8, 20, 30, 255].repeat(16));
+    assert_eq!(s.seen(&b, 2, 2), [10, 20, 30, 255]);
+    assert_eq!(s.seen(&b, -1, 2), [0; 4]);
+}

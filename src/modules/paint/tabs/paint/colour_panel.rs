@@ -54,7 +54,7 @@ impl Paint {
                     self.edit2 = second;
                 }
             }
-            if crate::theme::icon_btn(ui, "mirror", "Swap the brush colour and the second colour (X)").clicked() {
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
             self.clear_button(ui);
@@ -91,7 +91,11 @@ impl Paint {
             crate::theme::BORDER
         };
         ui.painter().rect_stroke(rect.shrink(5.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Outside);
-        let tip = "Transparent: every brush and tool erases with this colour. Pick a colour to paint again";
+        let tip = if self.edit2 {
+            "Make the second colour transparent: every brush and tool erases with it"
+        } else {
+            "Make the brush colour transparent: every brush and tool erases with it"
+        };
         if r.on_hover_text(tip).clicked() {
             self.set_clear(n);
         }

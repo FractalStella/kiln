@@ -926,7 +926,7 @@ impl Paint {
     }
     fn pick_at(&mut self, doc: &Doc, x: i32, y: i32, button: u8) {
         let Some((x, y)) = self.sample_xy(doc, x, y) else { return };
-        let p = doc.buf.get(x, y);
+        let p = doc.stack.seen(&doc.buf, x, y);
         // An empty pixel picks transparent, so the picker can take the eraser colour back (QA-0045).
         if p[3] == 0 {
             self.set_clear(button);
@@ -1117,11 +1117,7 @@ impl Paint {
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .align(egui::RectAlign::RIGHT_START)
                 .show(|ui| self.colour_popover(ui));
-            if ui
-                .add(egui::Button::new(egui::RichText::new("Swap").small().color(crate::theme::TEXT_SECONDARY)).frame(false))
-                .on_hover_text("Swap primary and secondary (X)")
-                .clicked()
-            {
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
             ui.add_space(6.0);
@@ -1135,7 +1131,7 @@ impl Paint {
         ui.set_min_width(250.0);
         ui.horizontal(|ui| {
             crate::theme::segmented(ui, &mut self.edit2, &[(false, "Brush colour", "Left mouse"), (true, "Second colour", "Right mouse")]);
-            if crate::theme::quiet_button(ui, "Swap", "Swap the brush colour and the second colour (X)").clicked() {
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
             self.clear_button(ui);
@@ -2260,7 +2256,7 @@ impl Paint {
                     ERect::from_two_pos(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)),
                     rect,
                     self.c1,
-                    d.buf.get(sx, sy),
+                    d.stack.seen(&d.buf, sx, sy),
                 );
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             }

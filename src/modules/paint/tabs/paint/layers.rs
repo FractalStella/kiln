@@ -80,25 +80,37 @@ impl Stack {
         for y in r.y..r.y + r.h {
             for x in r.x..r.x + r.w {
                 let i = (y as usize * w + x as usize) * 4;
-                let mut seen = [0u8; 4];
-                let mut base_alpha = 0u8;
-                for (k, layer) in self.list.iter().enumerate() {
-                    let px = self.pixels(k, live);
-                    if !layer.clipped {
-                        base_alpha = if layer.shown { px.px[i + 3] } else { 0 };
-                    }
-                    if !layer.shown {
-                        continue;
-                    }
-                    let mut top = [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]];
-                    if layer.clipped {
-                        top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
-                    }
-                    seen = mix(seen, top, layer.opacity, layer.mode);
-                }
-                out[i..i + 4].copy_from_slice(&seen);
+                out[i..i + 4].copy_from_slice(&self.seen_at(live, i));
             }
         }
+    }
+    /// The pixel at byte offset `i` as every shown layer makes it.
+    fn seen_at(&self, live: &PixBuf, i: usize) -> [u8; 4] {
+        let mut seen = [0u8; 4];
+        let mut base_alpha = 0u8;
+        for (k, layer) in self.list.iter().enumerate() {
+            let px = self.pixels(k, live);
+            if !layer.clipped {
+                base_alpha = if layer.shown { px.px[i + 3] } else { 0 };
+            }
+            if !layer.shown {
+                continue;
+            }
+            let mut top = [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]];
+            if layer.clipped {
+                top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
+            }
+            seen = mix(seen, top, layer.opacity, layer.mode);
+        }
+        seen
+    }
+    /// The pixel at (x, y) as it shows on the canvas, all layers together: what the colour picker takes, so an empty
+    /// layer over the Background (QA-0053) still picks the colour seen.
+    pub fn seen(&self, live: &PixBuf, x: i32, y: i32) -> [u8; 4] {
+        if x < 0 || y < 0 || x >= live.w || y >= live.h {
+            return [0; 4];
+        }
+        self.seen_at(live, (y as usize * live.w as usize + x as usize) * 4)
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
