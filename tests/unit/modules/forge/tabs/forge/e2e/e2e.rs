@@ -5134,11 +5134,15 @@ fn e2e_surface_snap_lands_on_a_csg_shape() {
         let numbers: Vec<f32> = line.split(['(', ')']).nth(1)?.split(',').filter_map(|n| n.trim().parse().ok()).collect();
         numbers.get(10).copied()
     };
-    for y in [150.0, 220.0, 300.0, 380.0] {
-        h.state_mut().eng.call("xbegin", json!([["Mark"]]), Rk::Quiet);
-        h.state_mut().eng.call("xdrag", json!(["surface", 200.0, y]), Rk::Quiet);
-        h.state_mut().eng.call("xend", json!([]), Rk::Quiet);
-        wait_frames(&mut h, 1);
+    // Points across the view: the 3D view's size and framing change with the layout, and a point that misses the box
+    // leaves the mark where the last hit put it.
+    for x in [200.0, 450.0, 650.0] {
+        for y in [150.0, 220.0, 300.0, 380.0] {
+            h.state_mut().eng.call("xbegin", json!([["Mark"]]), Rk::Quiet);
+            h.state_mut().eng.call("xdrag", json!(["surface", x, y]), Rk::Quiet);
+            h.state_mut().eng.call("xend", json!([]), Rk::Quiet);
+            wait_frames(&mut h, 1);
+        }
     }
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 30, "the mark on top of the box", |_| height(&read()).is_some_and(|y| (y - 0.5).abs() < 0.05));
