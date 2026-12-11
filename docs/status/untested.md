@@ -23,7 +23,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `kiln_mods` (Mods)
 - `kiln_narration` (Narration), including the characters moved in from hub (KilnCharacter / KilnCharacters in res://kiln/cast.tres, KilnCast) and dialogue lines taking a matching character's name, colour and portrait
 - `kiln_player_3d` (3D player)
-- `kiln_puzzle` (Puzzle board)
+- `kiln_match_three` (Match three)
 - `kiln_quests` (Quests and journal)
 - `kiln_relations` (Relationships)
 - `kiln_save` (Saves and settings)

@@ -22,7 +22,7 @@ KilnCutscene="*res://addons/kiln_cutscene/cutscene.gd"
 KilnQuests="*res://addons/kiln_quests/quests.gd"
 KilnRelations="*res://addons/kiln_relations/relations.gd"
 KilnGacha="*res://addons/kiln_gacha/gacha.gd"
-KilnPuzzle="*res://addons/kiln_puzzle/puzzle.gd"
+KilnMatchThree="*res://addons/kiln_match_three/match_three.gd"
 KilnAchievements="*res://addons/kiln_achievements/achievements.gd"
 
 [internationalization]

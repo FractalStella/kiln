@@ -98,9 +98,10 @@ func _ready() -> void:
 	ok("vn rollback restores state and replays", S.get_var("n") == 11 and S.get_var("done") == true)
 	await V.play([{"c": "set_var", "name": "q", "value": 1}, {"c": "label", "name": "x"}, {"c": "set_var", "name": "q", "op": "+=", "value": 1}, {"c": "if", "cond": {"var": ["q", "<", 4]}, "then": [{"c": "jump", "name": "x"}]}])
 	ok("vn top-level jump", S.get_var("q") == 4)
-	# --- puzzle
-	var P = get_node("/root/KilnPuzzle")
-	P.puzzles = {"t": {"width": 6, "height": 6, "colors": 4, "moves": 5, "target": 100000}}
+	# --- match three
+	var P = get_node("/root/KilnMatchThree")
+	P.levels = {"t": {"width": 6, "height": 6, "colors": 4, "moves": 5, "target": 100000}}
+	P.set_state({})
 	var board = P.start("t", {}, 11)
 	ok("puzzle starts with no matches and a move", board.find_matches().is_empty() and board.has_move())
 	var move: Array = board.hint()
@@ -114,7 +115,13 @@ func _ready() -> void:
 	P.auto = true
 	var outcome: String = await P.run("t")
 	ok("puzzle auto play ends", outcome == "win" or outcome == "lose")
+	ok("the best score is kept for the player", P.best("t") > 0 and FileAccess.file_exists(P.PLAYER_FILE))
+	S.reset_data()
+	ok("a new game keeps best scores", P.best("t") > 0)
 	P.auto = false
+	var level := KilnMatchThreeLevel.new()
+	level.layout = PackedStringArray(["#..."])
+	ok("a level gives its settings to the board", level.to_config()["layout"] == ["#..."] and level.to_config()["width"] == 8)
 
 	# --- gacha
 	var G = get_node("/root/KilnGacha")
