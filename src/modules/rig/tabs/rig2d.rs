@@ -158,6 +158,8 @@ pub struct Rig2d {
 
 const BG: [f32; 3] = [0.078, 0.067, 0.055];
 const UNDO_BUDGET: usize = 768 << 20;
+const INSPECTOR_MIN: f32 = 260.0;
+const INSPECTOR_WIDE: f32 = 360.0;
 fn accent() -> Color32 {
     theme::ACCENT
 }
@@ -1071,13 +1073,13 @@ impl Rig2d {
             .frame(mcard())
             .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.layers_panel(ui)));
         egui::Panel::right("inspector")
-            .default_size((w * 0.22).clamp(240.0, 320.0))
-            .min_size(220.0)
-            .max_size((w * 0.3).max(240.0))
+            .default_size((w * 0.24).clamp(INSPECTOR_MIN, INSPECTOR_WIDE))
+            .min_size(INSPECTOR_MIN)
+            .max_size((w * 0.34).max(INSPECTOR_MIN))
             .frame(mcard())
             .show(ui, |ui| {
                 crate::theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.inspector(ui));
                 })
             });
         egui::CentralPanel::default()

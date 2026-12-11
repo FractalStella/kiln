@@ -27,8 +27,12 @@ pub use wall::{History, PIN_MAX, WallState, ordered_groups};
 
 // The overview column inside a project: its width, and the room the page needs before it sits beside the wall.
 const SIDE_W: f32 = 250.0;
-/// Space between the wall and the side column, kept on both sides of the wall's scrollbar.
+/// Space kept on both sides of the wall's scrollbar: between it and the wall, and between it and the side column.
 const SIDE_GAP: f32 = 24.0;
+/// Room the side column's own content keeps beside its scrollbar.
+const SIDE_INSET: f32 = 8.0;
+/// Height of the Add module slot under the wall.
+const HOLE_H: f32 = 56.0;
 const SIDE_MIN_AREA: f32 = 980.0;
 
 pub enum Act {
@@ -179,15 +183,8 @@ impl Home {
         let side = (project_name.is_some() && area.width() >= SIDE_MIN_AREA)
             .then(|| Rect::from_min_max(pos2(area.right() - SIDE_W, area.top()), area.max));
         let area = side.map_or(area, |s| Rect::from_min_max(area.min, pos2(s.left() - SIDE_GAP, area.bottom())));
-        // Next to the side column the wall's scrollbar gets the same gap on both sides (QA-0003): the content
-        // stops short of it instead of running under it.
-        let aw = match side {
-            Some(_) => {
-                let bar = ui.spacing().scroll;
-                area.width() - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - SIDE_GAP
-            }
-            None => area.width(),
-        };
+        // The wall's content always stops short of its scrollbar (QA-0003 beside the side column, QA-0048 without it).
+        let aw = theme::beside_scrollbar(ui, area.width(), SIDE_GAP);
         let gap = 10.0f32;
         let on_wall: Vec<&str> = wall.iter().map(|m| m.id).collect();
         let pin_row = !wall.is_empty() && (wall.len() > PIN_MAX || self.pins.is_some());
@@ -225,8 +222,7 @@ impl Home {
                 ui.set_width(aw);
                 ui.add_space(10.0);
                 let wide = aw >= 720.0;
-                // The hint says what Enter does: it opens the best match.
-                let hint = if wall.is_empty() { "Find a file: Enter opens it" } else { "Find a module or file: Enter opens it" };
+                let hint = if wall.is_empty() { "Find a file" } else { "Find a module or file" };
                 let search = |ui: &mut egui::Ui, text: &mut String, w: f32| {
                     ui.add(
                         egui::TextEdit::singleline(text)
@@ -431,6 +427,8 @@ impl Home {
                     }
                     ui.add_space(16.0);
                 }
+                let ncols = (((aw + 12.0) / 182.0).floor() as usize).clamp(1, SHELVES.len());
+                let cw = (aw - (ncols as f32 - 1.0) * 12.0) / ncols as f32;
                 if !wall.is_empty() {
                     let (line, _) = ui.allocate_exact_size(vec2(aw, 1.0), egui::Sense::hover());
                     q.rect_filled(line, 0.0, theme::SURFACE_RAISED);
@@ -467,14 +465,12 @@ impl Home {
                         }
                     });
                     ui.add_space(8.0);
-                    let ncols = (((aw + 12.0) / 182.0).floor() as usize).clamp(1, SHELVES.len());
                     // A module always stays in its own group (it names it in suite.rs, and takes its colour).
                     let shelf = |m: &suite::Module| m.group;
                     let cols = columns(|g| wall.iter().filter(|m| shelf(m) == g).count(), ncols, &self.group_order);
                     let used_groups: Vec<&str> =
                         ordered_groups(&self.group_order).into_iter().filter(|g| wall.iter().any(|m| shelf(m) == *g)).collect();
                     let (first_group, last_group) = (used_groups.first().copied(), used_groups.last().copied());
-                    let cw = (aw - (ncols as f32 - 1.0) * 12.0) / ncols as f32;
                     let (rh, head_h, between) = (36.0f32, 28.0f32, 12.0f32);
                     let tall = cols
                         .iter()
@@ -615,8 +611,9 @@ impl Home {
                     }
                 }
                 if hole && !wall.is_empty() && f.is_empty() {
-                    let (rr, _) = ui.allocate_exact_size(vec2(aw, 56.0), egui::Sense::hover());
-                    let r = Rect::from_min_size(rr.min, vec2(aw.min(300.0), 56.0));
+                    // Exactly one wall column wide, in the first column, so it sits on the wall's grid (QA-0049).
+                    let (rr, _) = ui.allocate_exact_size(vec2(aw, HOLE_H), egui::Sense::hover());
+                    let r = Rect::from_min_size(rr.min, vec2(cw, HOLE_H));
                     let resp = ui
                         .interact(r, ui.scope_id().with("hole"), egui::Sense::click())
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -659,7 +656,7 @@ impl Home {
                 egui::ScrollArea::vertical().id_salt("home_side").auto_shrink([false, false]).show(ui, |ui| {
                     ui.add_space(10.0);
                     let mut dos = vec![];
-                    self.overview.ui(ui, s.width() - 8.0, &self.hidden_widgets, name, &mut dos);
+                    self.overview.ui(ui, theme::beside_scrollbar(ui, s.width(), SIDE_INSET), &self.hidden_widgets, name, &mut dos);
                     acts.extend(dos.into_iter().map(from_overview));
                 });
             });

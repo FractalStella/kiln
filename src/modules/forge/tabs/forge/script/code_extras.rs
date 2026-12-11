@@ -204,7 +204,7 @@ impl Engine {
                 }
             });
             if crate::theme::btn_if(ui, !self.xf.x.ep.prefs.external_editor.trim().is_empty(), "Open in the external editor")
-                .on_disabled_hover_text("Set an external editor in Preferences first")
+                .on_disabled_hover_text("Set an external editor first: Editor settings, Text editor")
                 .on_hover_text("Set the command in Editor settings, Text editor")
                 .clicked()
             {

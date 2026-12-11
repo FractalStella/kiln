@@ -22,12 +22,31 @@ const DRAW_TIME: f32 = 1.6;
 /// The smallest an app's preview gets; four apps share the column, so it is kept low.
 const PREVIEW_MIN_H: f32 = 90.0;
 
+/// A setting row: its name (theme::LABEL_W), one badge per app that has it, the control, then Back to default.
+const BADGE: f32 = 16.0;
+const BADGE_GAP: f32 = theme::SPACE_XS;
+/// The name and badge cells have fixed widths, so every row's control starts at the same x.
+const BADGES_W: f32 = APPS.len() as f32 * (BADGE + BADGE_GAP) - BADGE_GAP;
+const CELL_H: f32 = 18.0;
+/// The row besides its name, badges and slider: the widest value box with Kiln's theme (a changed Angle, Spacing
+/// or Size at the end of its range), Back to default and the gaps; every_settings_section_fits_its_panel checks it.
+const ROW_REST: f32 = 140.0;
+const SLIDER_MIN: f32 = 60.0;
+const SLIDER_MAX: f32 = 220.0;
+/// The settings panel's card margins (31 px) and solid scroll bar (14 px).
+const PANEL_CHROME: f32 = 45.0;
+/// The narrowest settings panel where a changed row still fits whole.
+const PROPS_MIN_W: f32 = theme::LABEL_W + BADGES_W + ROW_REST + SLIDER_MIN + PANEL_CHROME;
+/// Opens a little wider than the narrowest, so the sliders keep some travel.
+const PROPS_W: f32 = 480.0;
+const PROPS_MAX_W: f32 = 640.0;
+
 fn badges(ui: &mut egui::Ui, apps: u8) {
     for (app, name) in APPS {
         if apps & app == 0 {
             continue;
         }
-        let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+        let (r, resp) = ui.allocate_exact_size(vec2(BADGE, BADGE), egui::Sense::hover());
         badge(ui.painter(), app, r, true);
         resp.on_hover_text(name);
     }
@@ -69,6 +88,8 @@ struct Pad {
     texture: Option<egui::TextureHandle>,
     stamp: Option<(Brush, Look, u8, usize)>,
     pen: Option<f32>,
+    /// Width of Undo stroke and Clear last frame: they wrap together, which their greyed-out groups cannot do alone.
+    tools_w: f32,
 }
 pub struct Brushes {
     set: Vec<Brush>,
@@ -134,11 +155,17 @@ impl Brushes {
                 }
             }
             let any = !self.pad.strokes.is_empty();
-            if theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Undo stroke")).inner.clicked() {
+            if ui.available_size_before_wrap().x < self.pad.tools_w {
+                ui.end_row();
+            }
+            let undo = theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Undo stroke"));
+            let clear = theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Clear pad"));
+            self.pad.tools_w = clear.response.rect.max.x - undo.response.rect.min.x;
+            if undo.inner.clicked() {
                 self.pad.strokes.pop();
                 self.pad.stamp = None;
             }
-            if theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Clear")).inner.clicked() {
+            if clear.inner.clicked() {
                 self.pad.strokes.clear();
                 self.pad.stamp = None;
             }
@@ -528,16 +555,22 @@ impl Brushes {
 
     fn setting_row(&mut self, ui: &mut egui::Ui, s: &'static settings::S) {
         let ctx = ui.ctx().clone();
-        ui.spacing_mut().slider_width = (ui.available_width() - 330.0).clamp(60.0, 220.0);
+        ui.spacing_mut().slider_width = (ui.available_width() - theme::LABEL_W - BADGES_W - ROW_REST).min(SLIDER_MAX).max(SLIDER_MIN);
         ui.horizontal(|ui| {
             let changed = self.set[self.info.cur].vals.changed(s);
-            ui.add_sized(
-                [150.0, 18.0],
-                egui::Label::new(egui::RichText::new(s.label).color(if changed { theme::TEXT } else { theme::TEXT_SECONDARY })).truncate(),
-            )
-            .on_hover_text(s.help);
-            ui.allocate_ui_with_layout(vec2(56.0, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
+            let cell = egui::Layout::left_to_right(egui::Align::Center);
+            ui.allocate_ui_with_layout(vec2(theme::LABEL_W, CELL_H), cell, |ui| {
+                // A cell keeps only the width its content uses unless told otherwise.
+                ui.set_min_width(theme::LABEL_W);
+                ui.add(
+                    egui::Label::new(egui::RichText::new(s.label).color(if changed { theme::TEXT } else { theme::TEXT_SECONDARY }))
+                        .truncate(),
+                )
+                .on_hover_text(s.help);
+            });
+            ui.allocate_ui_with_layout(vec2(BADGES_W, CELL_H), cell, |ui| {
+                ui.set_min_width(BADGES_W);
+                ui.spacing_mut().item_spacing.x = BADGE_GAP;
                 badges(ui, s.apps);
             });
             let img_id = if let K::Img(slot) = s.k { Some(self.pic_texture(&ctx, slot)) } else { None };
@@ -764,8 +797,7 @@ impl Tab for Brushes {
                             want = Some("dup");
                             ui.close();
                         }
-                        if ui
-                            .add_enabled(n_set > 1, egui::Button::new(crate::theme::danger("Delete brush")))
+                        if crate::theme::btn_if(ui, n_set > 1, crate::theme::danger("Delete brush"))
                             .on_disabled_hover_text("The last one has to stay")
                             .clicked()
                         {
@@ -918,7 +950,7 @@ impl Tab for Brushes {
             },
         );
 
-        egui::Panel::left("br_props").default_size(450.0).size_range(400.0..=640.0).frame(theme::card()).show(ui, |ui| {
+        egui::Panel::left("br_props").default_size(PROPS_W).size_range(PROPS_MIN_W..=PROPS_MAX_W).frame(theme::card()).show(ui, |ui| {
             theme::fixed_panel(ui, |ui| {
                 let searching = !self.search.is_empty();
                 self.section = self.section.min(SECTIONS.len() - 1);

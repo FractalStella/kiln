@@ -310,8 +310,7 @@ impl Music {
             {
                 commit |= self.duplicate(si);
             }
-            if ui
-                .add_enabled(has || self.arr.region.is_some(), egui::Button::new(crate::theme::danger("Delete")))
+            if crate::theme::btn_if(ui, has || self.arr.region.is_some(), crate::theme::danger("Delete"))
                 .on_disabled_hover_text("Pick a clip or drag over a region first")
                 .on_hover_text("Delete")
                 .clicked()

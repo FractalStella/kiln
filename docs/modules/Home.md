@@ -10,6 +10,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
 - Search: Enter opens the best module, else the first matching file; with no match the text stays and the page says so.
 - Decoration (heat lines, sparks) is drawn after the page and never slows it (docs/design.md).
+- Home has no sparks switch of its own: it reads `wallpaper::Config::sparks` (set in Settings > Look).
 - Home's tiles do not show the red "not reworked" corner (owner, QA-0047); the Add-a-module list still does. The "New to making games?" button is a kit button: TEXT label with an orange help icon, so the label stays readable on the button (QA-0052).
 
 ## Architecture
@@ -18,4 +19,4 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives. Still on the UI thread: finding the project's games (`games_here`, every 5 s) and one file-time check per thumbnail card each frame.
 - Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).
 
-- Home keeps a gap beside the scrollbar (QA-0003); the project menu says New project, Clone from Git, Open folder, Change default folder; empty-state buttons are centred on their width measured the frame before (`empty_state` in ui/theme.rs).
+- Home's wall, Add a module and the guide keep a gap beside their scrollbar, with or without the project column (`theme::beside_scrollbar`, QA-0003, QA-0048); the Add module slot is exactly one wall column wide, in the first column (QA-0049); the find bar says just "Find a module or file" (QA-0051); the project menu says New project, Clone from Git, Open folder, Change default folder; empty-state buttons are centred on their width measured the frame before (`empty_state` in ui/theme.rs).

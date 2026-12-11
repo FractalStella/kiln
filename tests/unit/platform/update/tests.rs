@@ -108,3 +108,22 @@ fn test_builds_take_their_own_engine() {
     assert!(super::preview_asset(&m, "e.tar.gz", "0.32.0-alpha.1").is_none());
     assert!(super::preview_asset(&m, "e.tar.gz", "0.32.0").is_none());
 }
+
+#[test]
+fn a_replaced_program_keeps_its_live_path() {
+    use std::path::Path;
+    assert_eq!(super::strip_deleted(Path::new("/opt/kiln/kiln-rs (deleted)")), Path::new("/opt/kiln/kiln-rs"));
+    assert_eq!(super::strip_deleted(Path::new("/opt/kiln/kiln-rs")), Path::new("/opt/kiln/kiln-rs"));
+}
+
+#[test]
+fn patient_rename_moves_a_file_and_gives_up_at_once_on_a_missing_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (from, to) = (dir.path().join("kiln.new"), dir.path().join("kiln"));
+    std::fs::write(&from, b"new").unwrap();
+    super::patient_rename(&from, &to).unwrap();
+    assert_eq!(std::fs::read(&to).unwrap(), b"new");
+    let started = std::time::Instant::now();
+    assert!(super::patient_rename(&from, &to).is_err());
+    assert!(started.elapsed() < super::RENAME_WAIT, "a missing file must not be retried");
+}

@@ -11,7 +11,7 @@ impl Home {
     pub(super) fn add_page(&mut self, ui: &mut egui::Ui, area: Rect, missing: &[&'static suite::Module], acts: &mut Vec<Act>) {
         ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             egui::ScrollArea::vertical().id_salt("home_add").auto_shrink([false, false]).show(ui, |ui| {
-                let wide = area.width();
+                let wide = theme::beside_scrollbar(ui, area.width(), GAP);
                 ui.set_width(wide);
                 ui.horizontal(|ui| {
                     if theme::btn(ui, "Back to Home").on_hover_text("Close this page (Esc)").clicked() {
@@ -28,7 +28,7 @@ impl Home {
                 let find = ui.add(
                     egui::TextEdit::singleline(&mut self.add_find)
                         .id(egui::Id::unique("home_add_find"))
-                        .hint_text("Search modules: paint, sound, dialogue...")
+                        .hint_text("Find modules, e.g. paint")
                         .desired_width(wide.min(560.0))
                         .margin(egui::Margin::symmetric(10, 7)),
                 );

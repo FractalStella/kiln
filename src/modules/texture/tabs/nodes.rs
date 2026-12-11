@@ -641,8 +641,7 @@ impl Tab for NodesTab {
                     exp = Some(theme::primary_button(ui, "export", "Export", "Sprite sheet, animated image or video, or an engine shader"));
                 });
                 theme::more_menu(ui, "Animation", |ui| {
-                    if ui
-                        .add_enabled(has_graph, egui::Button::new(crate::theme::danger("Remove animation")))
+                    if crate::theme::btn_if(ui, has_graph, crate::theme::danger("Remove animation"))
                         .on_disabled_hover_text("This texture has no animation")
                         .on_hover_text("The texture becomes static again")
                         .clicked()

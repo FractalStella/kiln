@@ -47,6 +47,7 @@ mod tab_strip;
 #[allow(unused_imports)]
 use tab_strip::*;
 mod menus;
+mod prefs_window;
 #[allow(unused_imports)]
 use menus::*;
 mod home_screen;
@@ -123,6 +124,7 @@ enum Act {
     Recover(PathBuf),
     Close,
     CloseTab(&'static str),
+    NewIn(&'static str),
 }
 enum Dlg {
     Open,
@@ -286,6 +288,7 @@ pub struct Shell {
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
     show_prefs: bool,
+    prefs_zoom: Option<f32>,
     sheet: Option<&'static Module>,
     about: Option<Vec<String>>,
     palette: Option<Palette>,
@@ -437,12 +440,15 @@ impl Shell {
             asset_sig: HashMap::new(),
             asset_rev: HashMap::new(),
             prefs_saved: {
-                if prefs.no_heat {
+                // Old switches that moved from Preferences to Settings > Looks and storage: carried over once.
+                if prefs.no_heat || prefs.still {
                     let mut look = crate::wallpaper::config();
-                    look.heat = false;
+                    look.heat &= !prefs.no_heat;
+                    look.sparks &= !prefs.still;
                     crate::wallpaper::set_config(look);
                     crate::wallpaper::apply_look(&cc.egui_ctx);
                     prefs.no_heat = false;
+                    prefs.still = false;
                 }
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 if prefs.ui_scale > 0.1 {
@@ -483,6 +489,7 @@ impl Shell {
             rebuild_seen: 0,
             ids_checked: Instant::now(),
             show_prefs: false,
+            prefs_zoom: None,
             sheet: None,
             about: None,
             palette: None,
@@ -584,7 +591,6 @@ impl eframe::App for Shell {
         if let Some(root) = self.ws.current.clone() {
             let _ = crate::auto_export::keep_godot_ids(&root);
         }
-        crate::update::relaunch_if_requested();
         if let Some(dir) = &self.data_dir {
             if let Err(e) = self.prefs.save(dir) {
                 eprintln!("prefs: {e}");
@@ -599,6 +605,7 @@ impl eframe::App for Shell {
                 let _ = std::fs::remove_file(&s.lock_path);
             }
         }
+        crate::update::relaunch_if_requested();
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         crate::modules::set_project_path(self.project_path.clone());
@@ -845,6 +852,9 @@ impl eframe::App for Shell {
         }
         self.shared.sync_events();
         tabs::set_current_tab("");
+        if tabs::take_new_file() && !away {
+            self.request(Act::NewIn(_module.id), ctx);
+        }
         if let Some(path) = tabs::take_open_file() {
             let ext: String = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
@@ -1066,6 +1076,16 @@ fn update_ui(ui: &mut egui::Ui) {
                                 }
                             }
                         });
+                        if let Some(why) = update::install_error() {
+                            ui.add_space(6.0);
+                            crate::forge_ui::callout(
+                                ui,
+                                crate::forge_ui::Tone::Rust,
+                                &format!(
+                                    "The last try failed: {why}. Press Install update to try again, or download it from the releases page."
+                                ),
+                            );
+                        }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             if ui

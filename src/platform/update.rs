@@ -1,6 +1,7 @@
 use anyhow::Context as _;
+use std::path::{Path, PathBuf};
 use std::sync::{
-    Mutex,
+    Mutex, OnceLock,
     atomic::{AtomicBool, AtomicU32, Ordering},
 };
 
@@ -100,6 +101,26 @@ pub enum State {
 static STATE: Mutex<State> = Mutex::new(State::Idle);
 static PROGRESS: AtomicU32 = AtomicU32::new(0);
 static RELAUNCH: AtomicBool = AtomicBool::new(false);
+static INSTALL_ERROR: Mutex<Option<String>> = Mutex::new(None);
+static EXE: OnceLock<Option<PathBuf>> = OnceLock::new();
+
+/// Where this Kiln's program file is, read once at start-up. After an update has replaced the file, asking the system
+/// again gives the old, deleted file on Linux ("kiln (deleted)"), so the restart and git's merge driver use this one.
+pub fn own_exe() -> Option<PathBuf> {
+    EXE.get_or_init(|| std::env::current_exe().ok().map(|p| strip_deleted(&p))).clone()
+}
+pub fn strip_deleted(exe: &Path) -> PathBuf {
+    let text = exe.to_string_lossy();
+    match text.strip_suffix(" (deleted)") {
+        Some(live) => PathBuf::from(live),
+        None => exe.to_path_buf(),
+    }
+}
+
+/// Why the last Install update failed, shown in the update window until the next try.
+pub fn install_error() -> Option<String> {
+    INSTALL_ERROR.lock().ok().and_then(|e| e.clone())
+}
 
 pub fn state() -> State {
     STATE.lock().map(|s| s.clone()).unwrap_or(State::Idle)
@@ -150,7 +171,7 @@ pub fn app_name() -> &'static str {
 
 // Builds run from target/ never update themselves: an update would replace the binary cargo just built.
 pub fn is_dev_build() -> bool {
-    std::env::current_exe().map(|p| p.components().any(|c| c.as_os_str() == "target")).unwrap_or(true)
+    own_exe().map(|p| p.components().any(|c| c.as_os_str() == "target")).unwrap_or(true)
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -282,13 +303,17 @@ pub fn check(ctx: &eframe::egui::Context) {
 }
 
 pub fn install(ctx: &eframe::egui::Context) {
-    let State::Available { ver, url, scripts, sha256, .. } = state() else { return };
+    let available = state();
+    let State::Available { ver, url, scripts, sha256, .. } = available.clone() else { return };
+    if let Ok(mut e) = INSTALL_ERROR.lock() {
+        *e = None;
+    }
     set(State::Downloading { ver: ver.clone() });
     PROGRESS.store(0, Ordering::Relaxed);
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let r = (|| -> anyhow::Result<()> {
-            let exe = std::env::current_exe()?;
+            let exe = own_exe().context("Windows or Linux did not say where Kiln is")?;
             let mut resp = ureq::get(&url).header("User-Agent", "kiln-updater").call()?;
             let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
             let mut body = resp.body_mut().with_config().limit(1 << 30).reader();
@@ -325,35 +350,87 @@ pub fn install(ctx: &eframe::egui::Context) {
             if let Some(scripts) = &scripts {
                 crate::platform::blender::scripts::fetch(scripts)?;
             }
-            #[cfg(windows)]
-            {
-                let old = exe.with_extension("old");
-                let _ = std::fs::remove_file(&old);
-                std::fs::rename(&exe, &old)?;
-            }
-            std::fs::rename(&new, &exe)?;
-            Ok(())
+            swap_in(&exe, &new)
         })();
-        set(match r {
-            Ok(()) => State::Ready { ver },
-            Err(e) => State::Failed(format!("{e:#}")),
-        });
+        match r {
+            Ok(()) => set(State::Ready { ver }),
+            Err(e) => {
+                let why = format!("{e:#}");
+                crate::modules::notify_detail(
+                    crate::modules::Level::Error,
+                    format!("Kiln {ver} could not be installed: {why}"),
+                    Some(why.clone()),
+                );
+                if let Ok(mut slot) = INSTALL_ERROR.lock() {
+                    *slot = Some(why);
+                }
+                set(available);
+            }
+        }
         ctx.request_repaint();
     });
+}
+
+// Windows cannot replace a running program, but it can rename it: the running Kiln becomes kiln.old (deleted at the
+// next start) and the download takes its name. A virus scanner often holds a fresh .exe for a moment, so each rename
+// is tried again for a few seconds; if the second one still fails, kiln.old gets its name back so Kiln still starts.
+fn swap_in(exe: &Path, new: &Path) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        let old = exe.with_extension("old");
+        let _ = std::fs::remove_file(&old);
+        patient_rename(exe, &old).map_err(|e| anyhow::anyhow!("cannot move the running Kiln aside ({e})"))?;
+        if let Err(e) = patient_rename(new, exe) {
+            if let Err(back) = patient_rename(&old, exe) {
+                return Err(anyhow::anyhow!(
+                    "cannot put the new Kiln in place ({e}) nor the old one back ({back}): rename {} to {} by hand",
+                    new.display(),
+                    exe.display()
+                ));
+            }
+            let _ = std::fs::remove_file(new);
+            return Err(anyhow::anyhow!("cannot put the new Kiln in place ({e}); a virus scanner may be checking it, so try again"));
+        }
+    }
+    #[cfg(not(windows))]
+    patient_rename(new, exe).map_err(|e| anyhow::anyhow!("cannot put the new Kiln in place ({e})"))?;
+    Ok(())
+}
+
+const RENAME_TRIES: u32 = 20;
+const RENAME_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+pub fn patient_rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = 1;
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(e) if tries < RENAME_TRIES && e.kind() != std::io::ErrorKind::NotFound => {
+                tries += 1;
+                std::thread::sleep(RENAME_WAIT);
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 pub fn request_relaunch() {
     RELAUNCH.store(true, Ordering::Relaxed);
 }
+// The unsaved-changes question was cancelled: a later ordinary quit must not restart Kiln.
+pub fn cancel_relaunch() {
+    RELAUNCH.store(false, Ordering::Relaxed);
+}
+// Called last on exit, after settings are saved, so the new Kiln reads them.
 pub fn relaunch_if_requested() {
     if RELAUNCH.load(Ordering::Relaxed) {
-        if let Ok(exe) = std::env::current_exe() {
-            let _ = crate::quiet_command::quiet_command(exe).spawn();
+        let Some(exe) = own_exe() else { return };
+        if let Err(e) = crate::quiet_command::quiet_command(&exe).spawn() {
+            eprintln!("restart after the update: cannot start {} ({e})", exe.display());
         }
     }
 }
 pub fn cleanup() {
-    if let Ok(exe) = std::env::current_exe() {
+    if let Some(exe) = own_exe() {
         let _ = std::fs::remove_file(exe.with_extension("old"));
     }
 }

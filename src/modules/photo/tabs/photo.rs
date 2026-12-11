@@ -779,8 +779,7 @@ impl PhotoTab {
             if crate::theme::btn(ui, "Copy layer").clicked() {
                 act = Some((self.sel, 2));
             }
-            if ui
-                .add_enabled(count > 1, egui::Button::new(crate::theme::danger("Delete")))
+            if crate::theme::btn_if(ui, count > 1, crate::theme::danger("Delete"))
                 .on_disabled_hover_text("Needs at least two layers")
                 .clicked()
             {

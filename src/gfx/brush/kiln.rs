@@ -45,18 +45,23 @@ const ROUND: Soft = Soft {
 pub const PRESSURE_SIZE_MIN: f32 = 0.2;
 pub const PRESSURE_OPACITY_MIN: f32 = 0.15;
 
+/// A 0..1 fraction as a percent, rounded to 0.01 so 0.3 reads back as exactly 30, not 30.000002.
+fn pct(f: f32) -> f32 {
+    (f * 10000.0).round() / 100.0
+}
+
 impl Soft {
     /// The same brush as a library brush, drawn the Kiln Paint way with a round tip.
     pub fn brush(&self, name: &str) -> Brush {
         let mut b = Brush { name: name.into(), ..Brush::default() };
         let v = &mut b.vals;
         v.set("size", self.size);
-        v.set("hardness", self.hardness * 100.0);
-        v.set("opacity", self.opacity * 100.0);
-        v.set("flow", (self.flow * 100.0).max(1.0));
-        v.set("spacing", (self.spacing * 100.0).max(1.0));
-        v.set("stabilize", self.steady * 100.0);
-        v.set("roundness", (self.roundness * 100.0).max(1.0));
+        v.set("hardness", pct(self.hardness));
+        v.set("opacity", pct(self.opacity));
+        v.set("flow", pct(self.flow).max(1.0));
+        v.set("spacing", pct(self.spacing).max(1.0));
+        v.set("stabilize", pct(self.steady));
+        v.set("roundness", pct(self.roundness).max(1.0));
         v.set("angle", self.angle);
         v.set("tip_kind", 1.0);
         let press = |on: bool, min: f32| Dyn { src: if on { PRESS } else { 0 }, min, curve: 1.0, ..Dyn::default() };

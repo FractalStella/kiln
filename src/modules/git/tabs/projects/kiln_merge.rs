@@ -540,7 +540,7 @@ pub fn install_driver_once(dir: &std::path::Path) {
     }
     done.push(dir.to_path_buf());
     drop(done);
-    let (Ok(exe), Ok(git_dir)) = (std::env::current_exe(), git::git_dir(dir)) else { return };
+    let (Some(exe), Ok(git_dir)) = (crate::update::own_exe(), git::git_dir(dir)) else { return };
     let exe = exe.to_string_lossy().replace('\\', "/");
     let _ = git::run(dir, &["config", "merge.kiln.name", "Kiln merge"]);
     let _ = git::run(dir, &["config", "merge.kiln.driver", &format!("\"{exe}\" {DRIVER_FLAG} %O %A %B %P")]);

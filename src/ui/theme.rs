@@ -11,6 +11,8 @@ pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, ki
 pub mod colour_wheel;
 mod colours;
 pub use colours::*;
+mod plate;
+pub use plate::note_plate;
 mod rows;
 pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
 mod buttons;
@@ -28,6 +30,12 @@ pub use widgets::{
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
+/// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
+/// running under or against it (QA-0003, QA-0048). `width` is the scroll area's whole width.
+pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
+    let bar = ui.spacing().scroll;
+    (width - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - gap).max(0.0)
+}
 mod chrome;
 #[allow(unused_imports)]
 use chrome::*;
@@ -61,7 +69,7 @@ pub mod text {
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
-pub use spacing::{DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density};
+pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density};
 pub use spacing::{
     GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
     pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,

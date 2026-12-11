@@ -650,6 +650,10 @@ impl Shell {
         if let Some(id) = close {
             if !busy {
                 self.request(Act::CloseTab(id), ui.ctx());
+                if self.unsaved_popped() == Some(id) {
+                    ui.ctx().send_viewport_cmd_to(pop_vid(id), egui::ViewportCommand::Focus);
+                    ui.ctx().request_repaint_of(pop_vid(id));
+                }
             }
         } else if !busy && self.unsaved.is_none() && !self.tab_closing.is_empty() {
             let id = self.tab_closing.remove(0);

@@ -1309,7 +1309,11 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("Pixel ").next().is_some(), "one-brick wall: the brick is missing");
     assert!(h.query_all_by_label("Pinned Pixel").next().is_none(), "one-brick wall should not show a pinned row");
-    h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").click();
+    let brick = h.query_all_by_label_contains("Pixel ").next().unwrap().rect();
+    let hole = h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").rect();
+    assert!((hole.width() - brick.width()).abs() < 1.0, "Add module should be one wall column wide: {hole:?} vs {brick:?}");
+    assert!((hole.left() - brick.left()).abs() < 1.0, "Add module should line up with the wall's first column: {hole:?} vs {brick:?}");
+    h.query_all_by_label("Add module").next().unwrap().click();
     h.run_steps(4);
     assert!(h.state().app.home.adding, "Add module did not open the picker");
     let mut h = build(vec![], 1440.0, 820.0);
@@ -1531,11 +1535,22 @@ fn screenshot_every_module() {
         }
         r.app.home.guide.open = false;
     }
+    // Preferences with its preview pane (QA-0054), over the wall.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "prefs")) {
+        r.app.switch_to(None);
+        r.app.show_prefs = true;
+        shoot_png(&mut r, &mut frame, w, h, &dir, "prefs");
+        r.app.show_prefs = false;
+    }
     // Paint's New canvas window on its own.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
         use crate::modules::paint::tabs::paint::new_texture;
         let mut form = new_texture::Form::new("texture_1".into(), Default::default());
-        for (name, size) in [("paint_new", None), ("paint_new_a4", Some(new_texture::PRINT[1].size(300)))] {
+        for (name, size) in [
+            ("paint_new", None),
+            ("paint_new_a4", Some(new_texture::PRINT[1].size(300))),
+            ("paint_new_landscape", Some(new_texture::PRINT[5].size(300).turned())),
+        ] {
             if let Some(size) = size {
                 form.size = size;
             }
