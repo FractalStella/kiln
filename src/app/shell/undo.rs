@@ -132,6 +132,7 @@ impl Shell {
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.request(Act::CloseTab(m.id), &ctx);
+            ctx.request_repaint();
             return false;
         }
         if let Some(r) = ctx.input(|i| i.viewport().inner_rect) {
@@ -146,6 +147,7 @@ impl Shell {
         let busy = self.unsaved.is_some() || !self.recover.is_empty();
         let mut dock = false;
         let mut close = false;
+        let mut new_file = false;
         self.with_module(m, |s| {
             if !s.touched
                 && s.baseline.is_some()
@@ -189,6 +191,9 @@ impl Shell {
             }
             if !game_keys && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::W) {
                 close = true;
+            }
+            if !game_keys && has_file && take_key(&ctx, egui::Modifiers::COMMAND, egui::Key::N) {
+                new_file = true;
             }
             if kf1 {
                 s.help = !s.help;
@@ -333,6 +338,7 @@ impl Shell {
             }
             s.shared.sync_events();
             tabs::set_current_tab("");
+            new_file |= tabs::take_new_file();
             if s.baseline.is_none() && s.frame >= s.baseline_frame {
                 s.baseline = Some(s.current_fp(true));
             }
@@ -343,7 +349,14 @@ impl Shell {
         });
         if close {
             self.request(Act::CloseTab(m.id), &ctx);
+            ctx.request_repaint();
             return false;
+        }
+        if new_file && !busy {
+            self.request(Act::NewIn(m.id), &ctx);
+        }
+        if self.unsaved_popped() == Some(m.id) {
+            self.unsaved_window(&ctx);
         }
         self.toasts(&ctx);
         dock

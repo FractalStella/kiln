@@ -34,3 +34,5 @@ Tools left/top, layers left, inspector right, timeline bottom. Has Simple mode (
 ## Log
 - 2026-12-10 (QA-0039): the selected layer rows in the Layers panel are drawn with a full-width selected fill and an accent bar on the left (theme/rows.rs, used in rig2d/lists.rs), so the active layer is visible at a glance.
 - 2026-12-11 (QA-0059): in Setup the dope sheet note ("Setup · rest pose · timeline locked · Tab = Animate", with a lock icon) sits on an opaque plate (`theme::note_plate`, theme/plate.rs), so the second lines, row bands and playhead stop at its edge instead of running through the text.
+- 2026-12-11 (QA-0060): the inspector scrolls only up and down (no sideways scroll that cropped its text), opens at 24% of the width (260 to 360 px), and the empty-selection shortcuts are under a kit section heading with the keys in one column.
+- 2026-12-11 (QA-0062): Close file button after Open in the File cluster: asks the shell for a new empty file (`modules::request_new_file`, shell `Act::NewIn`), which asks to save first.

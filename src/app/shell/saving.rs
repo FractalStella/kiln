@@ -91,7 +91,7 @@ impl Shell {
         let left = suite::MODULES
             .iter()
             .filter(|m| match act {
-                Act::CloseTab(id) => m.id == id,
+                Act::CloseTab(id) | Act::NewIn(id) => m.id == id,
                 Act::Close | Act::Recover(_) | Act::Project(_) => true,
                 _ => self.module.is_some_and(|c| c.id == m.id),
             })
@@ -256,7 +256,7 @@ impl Shell {
         }
         let dirty = match a {
             Act::Close | Act::Recover(_) | Act::Project(_) => !self.dirty_modules().is_empty(),
-            Act::CloseTab(id) => self.module_dirty(id),
+            Act::CloseTab(id) | Act::NewIn(id) => self.module_dirty(id),
             _ => self.dirty(true),
         };
         if dirty {
@@ -276,6 +276,11 @@ impl Shell {
                     self.forget_last_file(m.id);
                 }
                 self.mark_clean_soon();
+            }
+            Act::NewIn(id) => {
+                if let Some(m) = suite::module(id) {
+                    self.with_module(m, |s| s.perform(Act::New, ctx));
+                }
             }
             Act::Example => {
                 self.open_example();

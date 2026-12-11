@@ -178,6 +178,7 @@ impl Rig2d {
             vsep(ui);
             cluster(ui, "File", |ui| {
                 if itb(ui, compact, "open", "Open", false, "Open a layered file (.psd, .clip) or a PNG / JPG (Ctrl+O). You can also drop a file on the window.").clicked() { self.open_dialog(ui.ctx()); }
+                if ui.add_enabled(has, |ui: &mut egui::Ui| itb(ui, compact, "close", "Close file", false, "Close this file and start an empty rig (Ctrl+N). You are asked to save first if it has changes.")).on_disabled_hover_text("Nothing is open").clicked() { crate::modules::request_new_file(); }
                 if !simple { let r = theme::tool_button(ui, "import", false, "Import options", "", "What to bring in the next time you open a file (masks, clipping groups, hidden layers, the paper layer), and the live source file the rig follows.");
                 egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
                     crate::forge_ui::callout(ui, crate::forge_ui::Tone::Gold, "Applies the next time you open a file");

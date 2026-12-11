@@ -339,6 +339,13 @@ pub fn request_open_file(path: &Path) {
 pub fn take_open_file() -> Option<std::path::PathBuf> {
     OPEN_FILE.lock().ok().and_then(|mut n| n.take())
 }
+static NEW_FILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn request_new_file() {
+    NEW_FILE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+pub fn take_new_file() -> bool {
+    NEW_FILE.swap(false, std::sync::atomic::Ordering::Relaxed)
+}
 static NEW_TAB: Mutex<Option<(String, std::path::PathBuf)>> = Mutex::new(None);
 pub fn request_new_tab(id: &str, path: &Path) {
     if let Ok(mut n) = NEW_TAB.lock() {

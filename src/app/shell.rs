@@ -124,6 +124,7 @@ enum Act {
     Recover(PathBuf),
     Close,
     CloseTab(&'static str),
+    NewIn(&'static str),
 }
 enum Dlg {
     Open,
@@ -851,6 +852,9 @@ impl eframe::App for Shell {
         }
         self.shared.sync_events();
         tabs::set_current_tab("");
+        if tabs::take_new_file() && !away {
+            self.request(Act::NewIn(_module.id), ctx);
+        }
         if let Some(path) = tabs::take_open_file() {
             let ext: String = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
             if let Some(m) = suite::MODULES.iter().find(|m| !m.ext.is_empty() && m.ext == ext && suite::built(m.id)) {
