@@ -37,9 +37,7 @@ pub fn pen_events(st: &mut PenState, f: &PenFrame, zoom: f32, modifiers: egui::M
         st.force = Some(p.clamp(0.0, 1.0));
     }
     if let Some((x, y)) = f.pos {
-        let pos = egui::pos2(x, y) / zoom.max(f32::EPSILON);
-        st.pos = Some(pos);
-        out.push(egui::Event::PointerMoved(pos));
+        st.pos = Some(egui::pos2(x, y) / zoom.max(f32::EPSILON));
     }
     let Some(pos) = st.pos else {
         return out;
@@ -51,8 +49,12 @@ pub fn pen_events(st: &mut PenState, f: &PenFrame, zoom: f32, modifiers: egui::M
     }
     // Pressure only, as a Move touch: egui tracks a touch from its Start, so it never counts the pen as a finger
     // (no long-press context menu, no touch gestures); `modules::pen_force` takes the force of a Move as is.
+    // It comes before the move, as egui-winit orders a Windows pen, so each stroke segment gets its own pressure.
     if st.down && (tip_down || f.pos.is_some() || f.pressure.is_some()) {
         out.push(egui::Event::Touch { device_id: PEN_DEVICE, id: egui::TouchId(0), phase: egui::TouchPhase::Move, pos, force: st.force });
+    }
+    if f.pos.is_some() {
+        out.push(egui::Event::PointerMoved(pos));
     }
     if tip_down {
         out.push(click(egui::PointerButton::Primary, true));
