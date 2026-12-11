@@ -214,7 +214,9 @@ public:
 	// Surface snap: the nearest point a ray hits on any visible mesh, skipping the nodes being dragged (and what is under them). null: no hit.
 	Variant surface_hit(Node *p_scene, const Vector3 &p_from, const Vector3 &p_dir, const Array &p_moving) {
 #ifndef _3D_DISABLED
-		ERR_FAIL_NULL_V(p_scene, Variant());
+		if (!p_scene) {
+			return Variant();
+		}
 		Vector<Node *> moving;
 		for (const Variant &m : p_moving) {
 			Node *n = Object::cast_to<Node>(m);
@@ -565,7 +567,12 @@ private:
 			_line(vs, cs, corners[2], corners[0], col);
 		} else if (CollisionShape3D *shape = Object::cast_to<CollisionShape3D>(n)) {
 			if (shape->get_shape().is_valid()) {
-				Vector<Vector3> pts = shape->get_shape()->get_debug_mesh_lines();
+				// get_debug_mesh() is cached by Godot; get_debug_mesh_lines() would rebuild every frame.
+				Ref<ArrayMesh> debug = shape->get_shape()->get_debug_mesh();
+				PackedVector3Array pts;
+				if (debug.is_valid() && debug->get_surface_count() > 0) {
+					pts = debug->surface_get_arrays(0)[Mesh::ARRAY_VERTEX];
+				}
 				for (int i = 0; i + 1 < pts.size(); i += 2) {
 					_line(vs, cs, xf.xform(pts[i]), xf.xform(pts[i + 1]), Color(0.35, 0.9, 0.55, 0.9));
 				}
@@ -601,7 +608,13 @@ private:
 				for (int i = 0; i < mesh->get_polygon_count(); i++) {
 					Vector<int> poly = mesh->get_polygon(i);
 					for (int k = 0; k < poly.size(); k++) {
-						_line(vs, cs, xf.xform(points[poly[k]]), xf.xform(points[poly[(k + 1) % poly.size()]]), Color(0.3, 0.85, 1.0, 0.8));
+						int a = poly[k];
+						int b = poly[(k + 1) % poly.size()];
+						// A script-built mesh can point past its vertices; operator[] would crash the host.
+						if (a < 0 || b < 0 || a >= points.size() || b >= points.size()) {
+							continue;
+						}
+						_line(vs, cs, xf.xform(points[a]), xf.xform(points[b]), Color(0.3, 0.85, 1.0, 0.8));
 					}
 				}
 			}
