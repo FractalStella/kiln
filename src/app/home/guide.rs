@@ -141,7 +141,7 @@ impl Guide {
         let mut go = None;
         ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             egui::ScrollArea::vertical().id_salt("home_guide").auto_shrink([false, false]).show(ui, |ui| {
-                ui.set_width(area.width());
+                ui.set_width(theme::beside_scrollbar(ui, area.width(), SPACE));
                 ui.horizontal(|ui| {
                     if theme::btn(ui, "Back to Home").on_hover_text("Close the guide (Esc)").clicked() {
                         self.open = false;

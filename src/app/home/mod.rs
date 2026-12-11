@@ -27,8 +27,10 @@ pub use wall::{History, PIN_MAX, WallState, ordered_groups};
 
 // The overview column inside a project: its width, and the room the page needs before it sits beside the wall.
 const SIDE_W: f32 = 250.0;
-/// Space between the wall and the side column, kept on both sides of the wall's scrollbar.
+/// Space kept on both sides of the wall's scrollbar: between it and the wall, and between it and the side column.
 const SIDE_GAP: f32 = 24.0;
+/// Room the side column's own content keeps beside its scrollbar.
+const SIDE_INSET: f32 = 8.0;
 const SIDE_MIN_AREA: f32 = 980.0;
 
 pub enum Act {
@@ -179,15 +181,8 @@ impl Home {
         let side = (project_name.is_some() && area.width() >= SIDE_MIN_AREA)
             .then(|| Rect::from_min_max(pos2(area.right() - SIDE_W, area.top()), area.max));
         let area = side.map_or(area, |s| Rect::from_min_max(area.min, pos2(s.left() - SIDE_GAP, area.bottom())));
-        // Next to the side column the wall's scrollbar gets the same gap on both sides (QA-0003): the content
-        // stops short of it instead of running under it.
-        let aw = match side {
-            Some(_) => {
-                let bar = ui.spacing().scroll;
-                area.width() - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - SIDE_GAP
-            }
-            None => area.width(),
-        };
+        // The wall's content always stops short of its scrollbar (QA-0003 beside the side column, QA-0048 without it).
+        let aw = theme::beside_scrollbar(ui, area.width(), SIDE_GAP);
         let gap = 10.0f32;
         let on_wall: Vec<&str> = wall.iter().map(|m| m.id).collect();
         let pin_row = !wall.is_empty() && (wall.len() > PIN_MAX || self.pins.is_some());
@@ -659,7 +654,7 @@ impl Home {
                 egui::ScrollArea::vertical().id_salt("home_side").auto_shrink([false, false]).show(ui, |ui| {
                     ui.add_space(10.0);
                     let mut dos = vec![];
-                    self.overview.ui(ui, s.width() - 8.0, &self.hidden_widgets, name, &mut dos);
+                    self.overview.ui(ui, theme::beside_scrollbar(ui, s.width(), SIDE_INSET), &self.hidden_widgets, name, &mut dos);
                     acts.extend(dos.into_iter().map(from_overview));
                 });
             });

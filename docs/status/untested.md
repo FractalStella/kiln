@@ -173,6 +173,7 @@ Compiled, and the update unit tests pass. Not run:
 - QA-0021: the Forge module icon's ember triangle now sits on the anvil top (src/app/hearth.rs "engine"). Only compiled; not rendered.
 - QA-0013/14/16 (2026-12-10): labels "Create", "Import from Godot", "Open Godot game", "Send changes to asset", "Get asset update" and the equal-width Settings menu rows (theme::icon_text_button_min) were only compiled; e2e tests were renamed to "Create" but not run; no screenshot taken.
 - QA-0010..0012 (2026-12-10): new-game form in Forge (name cleaning, "Goes in A/B", close cross, bring-in hint with the project path) compiled only; clean_name has a unit test that was not run. Not looked at on screen.
+- Home scrollbar gap without the project column (QA-0048, 2026-12-11): the wall, Add a module and the guide stop short of their scrollbar (`theme::beside_scrollbar`); the side column's content does too. Not seen in the running app; the guide and Add a module pages and the side column were not screenshotted.
 - Home scrollbar gap (QA-0003) and the measured centring of empty-state buttons in `empty_state` (QA-0004), plus the `wall_project` screenshot case: compiled only, never seen on screen, not run.
 - Own-picture opacity saved before QA-0017 now goes through the 0.7 cap (a saved 0.35 shows at 0.245): not checked on screen.
 
