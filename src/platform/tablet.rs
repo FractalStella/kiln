@@ -47,8 +47,9 @@ pub fn pen_events(st: &mut PenState, f: &PenFrame, zoom: f32, modifiers: egui::M
     if tip_down {
         st.down = true;
     }
-    // Pressure only, as a Move touch: egui tracks a touch from its Start, so it never counts the pen as a finger
-    // (no long-press context menu, no touch gestures); `modules::pen_force` takes the force of a Move as is.
+    // Pressure only, as a Move touch: egui tracks a touch from its Start, so the pen is never a finger (no long-press
+    // context menu, no pinch); `modules::pen_force` takes the force of a Move as is. egui still notes a touch device
+    // from then on (drag-to-scroll, as with a Windows pen: broken.md).
     // It comes before the move, as egui-winit orders a Windows pen, so each stroke segment gets its own pressure.
     if st.down && (tip_down || f.pos.is_some() || f.pressure.is_some()) {
         out.push(egui::Event::Touch { device_id: PEN_DEVICE, id: egui::TouchId(0), phase: egui::TouchPhase::Move, pos, force: st.force });
@@ -234,6 +235,7 @@ mod wl {
             self.stop.store(true, Ordering::Relaxed);
             self.conn.display().sync(&self.qh, ());
             let _ = self.conn.flush();
+            // On a timeout (compositor not answering) quitting goes on; the thread may then read a closed display.
             let _ = self.ended.recv_timeout(STOP_WAIT);
         }
     }
