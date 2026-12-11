@@ -923,7 +923,7 @@ impl Shell {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(!name.trim().is_empty(), crate::theme::main_button("Create and open"))
+                        .add_enabled(!name.trim().is_empty(), crate::theme::main_button("Create"))
                         .on_disabled_hover_text("Fill in the box first")
                         .clicked()
                         || (!name.trim().is_empty() && theme::enter_ctx(ui.ctx()))

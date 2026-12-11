@@ -284,7 +284,10 @@ impl Engine {
                             if crate::theme::btn_wide(ui, "New project…", 230.0).clicked() {
                                 crate::modules::mailbox::post("workspace", "new", String::new());
                             }
-                            if crate::theme::btn_wide(ui, "Open a Godot game as a project…", 230.0).clicked() {
+                            if crate::theme::btn_wide(ui, "Open Godot game", 230.0)
+                                .on_hover_text("Open a Godot game folder as a Kiln project")
+                                .clicked()
+                            {
                                 crate::modules::mailbox::post("workspace", "import", String::new());
                             }
                             if let Some(open_now) = self.proj.clone() {
@@ -388,7 +391,7 @@ impl Engine {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let enter = name.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
                             || name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        if theme::primary_button(ui, "", "Create and open", "Make the game and open it (Enter)").clicked() || enter {
+                        if theme::primary_button(ui, "", "Create", "Make the game and open it (Enter)").clicked() || enter {
                             let template = &TEMPLATES[w.template.min(TEMPLATES.len() - 1)];
                             match newgame::create(Path::new(&w.folder), &w.name, template, w.git) {
                                 Ok(path) => made = Some(path),
@@ -406,7 +409,7 @@ impl Engine {
     }
 
     pub(super) fn bring_in_button(&mut self, ui: &mut egui::Ui, project: &Path) {
-        if theme::btn(ui, "Bring in a Godot game you have…").on_hover_text("Pick the game's folder: it is moved into this project").clicked() {
+        if theme::btn(ui, "Import from Godot").on_hover_text("Pick a Godot game's folder: it is moved into this project").clicked() {
             crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
         }
         let name = project.file_name().map_or_else(|| project.display().to_string(), |n| n.to_string_lossy().into_owned());
@@ -414,7 +417,7 @@ impl Engine {
             .on_hover_text(project.display().to_string());
     }
 
-    // A folder picked with "Bring in a Godot game you have…": moved into the project, then opened.
+    // A folder picked with "Import from Godot": moved into the project, then opened.
     pub(super) fn take_brought_in(&mut self, project: &Path) -> Option<PathBuf> {
         let picked = crate::ui::files::take_many("bring_in_game")?.pop()?;
         match bring_in(project, &picked) {
@@ -453,7 +456,10 @@ impl Engine {
                 pick = Some(Pick::New);
                 ui.close();
             }
-            if theme::menu_item(ui, "Bring in a Godot game you have…").on_hover_text("Pick the game's folder: it is moved into this project").clicked() {
+            if theme::menu_item(ui, "Import from Godot")
+                .on_hover_text("Pick a Godot game's folder: it is moved into this project")
+                .clicked()
+            {
                 pick = Some(Pick::BringIn);
                 ui.close();
             }
