@@ -3,7 +3,7 @@
 
 use crate::modules::PictureTags;
 use crate::theme;
-use egui::{Color32, Rect, vec2};
+use egui::{AtomExt as _, Color32, Rect, vec2};
 use serde::{Deserialize, Serialize};
 
 /// The largest side a texture may have: fits A3 at 300 px/in, and the usual GPU texture limit.
@@ -98,10 +98,51 @@ impl Size {
         let (w, h) = self.px();
         (MIN_SIDE..=max).contains(&w) && (MIN_SIDE..=max).contains(&h)
     }
+    pub fn orientation(&self) -> Orientation {
+        Orientation::of(self.w, self.h)
+    }
+    /// The same size turned a quarter: width and height swapped.
+    pub fn turned(&self) -> Size {
+        Size { w: self.h, h: self.w, ..*self }
+    }
     /// "210 × 297 mm".
     pub fn text(&self) -> String {
         let d = self.unit.decimals();
         format!("{:.d$} × {:.d$} {}", self.w, self.h, self.unit.short())
+    }
+}
+
+/// Which way a canvas stands, shown by the Orientation toggles that turn it (QA-0050).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Orientation {
+    Portrait,
+    Landscape,
+    Square,
+}
+impl Orientation {
+    pub fn of(w: f32, h: f32) -> Self {
+        if h > w {
+            Orientation::Portrait
+        } else if w > h {
+            Orientation::Landscape
+        } else {
+            Orientation::Square
+        }
+    }
+    /// The page icon (theme glyph) drawn for it.
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Orientation::Portrait => "portrait",
+            Orientation::Landscape => "landscape",
+            Orientation::Square => "box",
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Orientation::Portrait => "Portrait",
+            Orientation::Landscape => "Landscape",
+            Orientation::Square => "Square",
+        }
     }
 }
 
@@ -181,7 +222,8 @@ pub const PRINT: [Preset; 8] = [
     mm("US Legal", 215.9, 355.6),
     mm("Postcard", 100.0, 148.0),
 ];
-pub const SCREEN: [Preset; 5] = [
+pub const SCREEN: [Preset; 6] = [
+    px("Kiln background", crate::wallpaper::SIZE[0] as f32, crate::wallpaper::SIZE[1] as f32),
     px("HD", 1280.0, 720.0),
     px("Full HD", 1920.0, 1080.0),
     px("QHD", 2560.0, 1440.0),
@@ -193,6 +235,16 @@ impl Preset {
     pub fn size(&self, dpi: u32) -> Size {
         let dpi = if self.unit != Unit::Px && dpi < PRINT_DPI / 2 { PRINT_DPI } else { dpi };
         Size { w: self.w, h: self.h, unit: self.unit, dpi }
+    }
+    /// The size picking this preset gives when the form stands `now`: paper keeps a landscape form landscape, other
+    /// sizes (screens, the phone) stand the way they are named.
+    pub fn picked(&self, dpi: u32, now: Orientation) -> Size {
+        let size = self.size(dpi);
+        if self.unit != Unit::Px && now == Orientation::Landscape && size.orientation() == Orientation::Portrait {
+            size.turned()
+        } else {
+            size
+        }
     }
 }
 
@@ -209,6 +261,8 @@ pub struct Form {
     max_side: i32,
     /// The saved size forgotten last and where it was, so Undo can bring it back.
     forgotten: Option<(usize, SavedSize)>,
+    /// The ready-made size clicked last, so only its row is highlighted when two have the same size.
+    preset: Option<&'static str>,
 }
 
 pub struct Made {
@@ -241,6 +295,7 @@ impl Form {
             error: None,
             max_side: MAX_SIDE,
             forgotten: None,
+            preset: None,
         }
     }
 
@@ -299,13 +354,24 @@ impl Form {
                     }
                 });
             }
+            // The row clicked last wins only while it still is the form's size; typed or saved sizes light every match.
+            let all = GAME.iter().chain(&PRINT).chain(&SCREEN);
+            let clicked = all
+                .filter(|p| self.preset == Some(p.name))
+                .any(|p| p.picked(self.size.dpi, self.size.orientation()) == self.size)
+                .then_some(self.preset)
+                .flatten();
             for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
                 theme::section(ui, title);
                 for p in list {
-                    let size = p.size(self.size.dpi);
-                    let picked = self.size.unit == size.unit && self.size.w == size.w && self.size.h == size.h;
+                    let size = p.picked(self.size.dpi, self.size.orientation());
+                    let picked = self.size.unit == size.unit
+                        && self.size.w == size.w
+                        && self.size.h == size.h
+                        && clicked.is_none_or(|n| n == p.name);
                     if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
                         self.size = size;
+                        self.preset = Some(p.name);
                         self.forgotten = None;
                     }
                 }
@@ -331,17 +397,14 @@ impl Form {
             let (d, unit) = (self.size.unit.decimals(), self.size.unit.short());
             let speed = if self.size.unit == Unit::Px { 1.0 } else { 0.1 };
             ui.label("Width");
-            ui.horizontal(|ui| {
-                ui.add(
-                    theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")),
-                );
-                if theme::btn(ui, "Swap").on_hover_text("Swap width and height (portrait or landscape)").clicked() {
-                    std::mem::swap(&mut self.size.w, &mut self.size.h);
-                }
-            });
+            ui.add(theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")));
             ui.end_row();
             ui.label("Height");
             ui.add(theme::drag_value(&mut self.size.h).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")));
+            ui.end_row();
+
+            ui.label("Orientation");
+            self.orientation_pair(ui);
             ui.end_row();
 
             ui.label("Resolution");
@@ -436,6 +499,24 @@ impl Form {
         out
     }
 
+    /// Portrait and Landscape as a pair of page toggles; the one the canvas stands in is picked, and the other turns
+    /// it (swaps width and height). A square canvas picks neither and cannot be turned.
+    fn orientation_pair(&mut self, ui: &mut egui::Ui) {
+        let now = self.size.orientation();
+        theme::enabled_group(ui, now != Orientation::Square, "Already square: width and height are the same", |ui| {
+            ui.horizontal(|ui| {
+                for (o, tip) in [
+                    (Orientation::Portrait, "Portrait: taller than wide (swaps width and height)"),
+                    (Orientation::Landscape, "Landscape: wider than tall (swaps width and height)"),
+                ] {
+                    if theme::icon_text_button(ui, o.glyph(), o.label(), now == o, tip).clicked() && now != o {
+                        self.size = self.size.turned();
+                    }
+                }
+            });
+        });
+    }
+
     fn fills(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
         let choices: [(Fill, &str); 6] = [
             (Fill::Clear, "Transparent"),
@@ -468,22 +549,33 @@ impl Form {
     }
 }
 
+/// The small size text on a row of the size list, and its tooltip. The row shows the size in its own unit only, so
+/// the name keeps its room (QA-0043); the tooltip adds the pixels of a print size.
+fn row_detail(name: &str, size: Size) -> (String, String) {
+    let (w, h) = size.px();
+    let detail = match size.unit {
+        // A size named by its pixels needs no second text.
+        Unit::Px if size.text() == name => String::new(),
+        _ => size.text(),
+    };
+    let tip = match size.unit {
+        Unit::Px if detail.is_empty() => String::new(),
+        Unit::Px => format!("{name}: {detail}"),
+        _ => format!("{name}: {detail}, {w} × {h} px"),
+    };
+    (detail, tip)
+}
+
 /// One row of the size list: the name, and the size in small text. Out-of-range sizes are greyed with the reason.
 fn preset_row(ui: &mut egui::Ui, name: &str, size: Size, picked: bool, width: f32, max: i32) -> bool {
     let (w, h) = size.px();
-    let detail = match size.unit {
-        // A size named by its pixels needs no second line.
-        Unit::Px if size.text() == name => String::new(),
-        Unit::Px => size.text(),
-        _ => format!("{}, {w} × {h} px", size.text()),
-    };
+    let (detail, tip) = row_detail(name, size);
     let why = format!("{w} × {h} px is more than {max} px a side");
     theme::enabled_group(ui, size.fits_within(max), &why, |ui| {
-        let r = ui.add_sized(
-            vec2(width, 0.0),
-            egui::Button::selectable(picked, name).right_text(egui::RichText::new(detail.clone()).size(theme::text::SMALL)),
-        );
-        if detail.is_empty() { r.clicked() } else { r.on_hover_text(format!("{name}: {detail}")).clicked() }
+        // The size text gives way (cut short) when the row is narrow; the name never wraps.
+        let detail = egui::RichText::new(detail).size(theme::text::SMALL).atom_shrink(true);
+        let r = ui.add_sized(vec2(width, 0.0), egui::Button::selectable(picked, egui::RichText::new(name)).right_text(detail).truncate());
+        if tip.is_empty() { r.clicked() } else { r.on_hover_text(tip).clicked() }
     })
     .inner
 }

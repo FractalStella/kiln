@@ -65,3 +65,39 @@ fn a_new_canvas_starts_white_until_you_pick_another_fill() {
     let kept = Memory { fill: Some(Fill::Clear), ..Memory::default() };
     assert_eq!(Form::new("c".into(), kept).fill, Fill::Clear);
 }
+
+#[test]
+fn the_kiln_background_preset_matches_kiln_backgrounds() {
+    let kiln = SCREEN.iter().find(|p| p.name == "Kiln background").unwrap().size(PictureTags::SCREEN_DPI);
+    assert_eq!(kiln.px(), (crate::wallpaper::SIZE[0] as i32, crate::wallpaper::SIZE[1] as i32));
+    assert!(kiln.fits_within(MAX_SIDE));
+}
+
+#[test]
+fn orientation_toggles_name_which_way_the_canvas_stands() {
+    let a4 = Size { w: 210.0, h: 297.0, unit: Unit::Mm, dpi: 300 };
+    assert_eq!(a4.orientation(), Orientation::Portrait);
+    assert_eq!(a4.turned().orientation(), Orientation::Landscape);
+    assert_eq!(a4.turned().turned(), a4);
+    assert_eq!(Size::default().orientation(), Orientation::Square);
+    let glyphs = [Orientation::Portrait, Orientation::Landscape, Orientation::Square].map(Orientation::glyph);
+    assert_eq!(glyphs, ["portrait", "landscape", "box"]);
+}
+
+#[test]
+fn paper_keeps_a_landscape_form_landscape_and_screens_keep_their_shape() {
+    let a4 = PRINT.iter().find(|p| p.name == "A4").unwrap();
+    assert_eq!(a4.picked(300, Orientation::Landscape).px(), (3508, 2480));
+    assert_eq!(a4.picked(300, Orientation::Portrait).px(), (2480, 3508));
+    let phone = SCREEN.iter().find(|p| p.name == "Phone, upright").unwrap();
+    assert_eq!(phone.picked(72, Orientation::Landscape).orientation(), Orientation::Portrait);
+}
+
+#[test]
+fn size_rows_keep_their_size_text_short_so_names_read_across() {
+    let letter = PRINT.iter().find(|p| p.name == "US Letter").unwrap().size(300);
+    let (detail, tip) = row_detail("US Letter", letter);
+    assert_eq!(detail, "215.9 × 279.4 mm");
+    assert!(tip.ends_with("2550 × 3300 px"), "{tip}");
+    assert_eq!(row_detail("64 × 64 px", GAME[0].size(72)), (String::new(), String::new()));
+}

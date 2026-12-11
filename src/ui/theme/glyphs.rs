@@ -842,6 +842,12 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
                 p.add(Shape::closed_line(vec![pt(0.0, o - 3.2), pt(7.5, *o), pt(0.0, o + 3.2), pt(-7.5, *o)], Stroke::new(1.2, cl)));
             }
         }
+        "portrait" | "landscape" => {
+            let size = if id == "portrait" { vec2(10.0, 14.0) } else { vec2(14.0, 10.0) };
+            let page = Rect::from_center_size(c, size);
+            p.rect_filled(page, 1.5, soft);
+            p.rect_stroke(page, 1.5, st, StrokeKind::Inside);
+        }
         "box" => {
             p.rect_filled(Rect::from_center_size(c, vec2(13.0, 10.0)), 0.0, a(col, 40));
             p.rect_stroke(Rect::from_center_size(c, vec2(13.0, 10.0)), 0.0, Stroke::new(1.3, col), StrokeKind::Inside);
