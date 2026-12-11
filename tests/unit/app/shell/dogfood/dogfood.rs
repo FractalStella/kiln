@@ -1312,7 +1312,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     let brick = h.query_all_by_label_contains("Pixel ").next().unwrap().rect();
     let hole = h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").rect();
     assert!((hole.width() - brick.width()).abs() < 1.0, "Add module should be one wall column wide: {hole:?} vs {brick:?}");
-    assert!(hole.left() > brick.right(), "Add module should be centred under the wall, not in the first column: {hole:?}");
+    assert!((hole.left() - brick.left()).abs() < 1.0, "Add module should line up with the wall's first column: {hole:?} vs {brick:?}");
     h.query_all_by_label("Add module").next().unwrap().click();
     h.run_steps(4);
     assert!(h.state().app.home.adding, "Add module did not open the picker");

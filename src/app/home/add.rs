@@ -28,7 +28,7 @@ impl Home {
                 let find = ui.add(
                     egui::TextEdit::singleline(&mut self.add_find)
                         .id(egui::Id::unique("home_add_find"))
-                        .hint_text("Search modules")
+                        .hint_text("Find modules, e.g. paint")
                         .desired_width(wide.min(560.0))
                         .margin(egui::Margin::symmetric(10, 7)),
                 );

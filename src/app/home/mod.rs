@@ -611,9 +611,9 @@ impl Home {
                     }
                 }
                 if hole && !wall.is_empty() && f.is_empty() {
-                    // One wall column wide, centred under the wall (QA-0049).
+                    // Exactly one wall column wide, in the first column, so it sits on the wall's grid (QA-0049).
                     let (rr, _) = ui.allocate_exact_size(vec2(aw, HOLE_H), egui::Sense::hover());
-                    let r = Rect::from_center_size(rr.center(), vec2(cw, HOLE_H));
+                    let r = Rect::from_min_size(rr.min, vec2(cw, HOLE_H));
                     let resp = ui
                         .interact(r, ui.scope_id().with("hole"), egui::Sense::click())
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
