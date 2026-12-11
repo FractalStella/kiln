@@ -71,6 +71,7 @@ fn pattern_slab(ui: &mut egui::Ui, cfg: &mut wallpaper::Config) {
             "Ligatures",
             "Join pairs such as -> and != into one symbol, in every module. Turn off to see every character you typed.",
         );
+        f::toggle(ui, &mut cfg.sparks, "Rising sparks", "A few sparks drifting up from the bottom of the home screen.");
         f::toggle(
             ui,
             &mut cfg.heat,

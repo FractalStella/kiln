@@ -2,6 +2,8 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-11 (QA-0054): Preferences preview pane only seen in a windowless screenshot; dragging the size slider (preview follows, applied on release) and the test sound not tried by hand.
+- 2026-12-11 (QA-0056): Rising sparks toggle in Settings > Look and the one-time carry-over of an old Preferences "sparks off" only compiled, not looked at on screen.
 - 2026-12-11 (PR #45): `kiln_events` say line-id fix not parse-checked or run (no engine in the cloud); texgen cube preview single-sampler change not compiled in the cloud (no ALSA libs) and not looked at on a GPU. Being verified on the owner's machine.
 
 ## Game packages (godot/addons): none checked in a real game

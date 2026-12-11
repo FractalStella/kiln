@@ -14,6 +14,9 @@ pub const SPACE_L: f32 = 16.0;
 /// Between sections of a screen.
 pub const SPACE_XL: f32 = 24.0;
 
+/// The one border width (docs/design.md, Spacing).
+pub const BORDER_WIDTH: f32 = 1.0;
+
 pub const ROW_H: f32 = 28.0;
 
 pub const LABEL_W: f32 = 150.0;

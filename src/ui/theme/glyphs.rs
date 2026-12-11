@@ -785,6 +785,33 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((0.0, 3.0), (3.5, 8.0), st);
         }
         "animate" => icon(p, "animate", c, col),
+        "music" => icon(p, "music", c, col),
+        "volume" | "mute" => {
+            p.add(Shape::convex_polygon(
+                vec![pt(-8.0, -3.0), pt(-4.0, -3.0), pt(1.0, -7.5), pt(1.0, 7.5), pt(-4.0, 3.0), pt(-8.0, 3.0)],
+                soft,
+                st,
+            ));
+            if id == "mute" {
+                l((4.0, -4.0), (9.0, 4.0), st);
+                l((9.0, -4.0), (4.0, 4.0), st);
+            } else {
+                p.add(Shape::line(arc(1.5, 0.0, 4.5, -0.9, 0.9), st));
+                p.add(Shape::line(arc(1.5, 0.0, 8.0, -0.9, 0.9), st));
+            }
+        }
+        "rows_compact" | "rows" | "rows_large" => {
+            let (n, h) = match id {
+                "rows_compact" => (4, 2.0),
+                "rows_large" => (2, 5.0),
+                _ => (3, 3.0),
+            };
+            let step = 18.0 / n as f32;
+            for k in 0..n {
+                let y = -9.0 + step * (k as f32 + 0.5) - h / 2.0;
+                p.rect_filled(Rect::from_min_size(pt(-8.0, y), vec2(16.0, h)), 1.0, col);
+            }
+        }
         "undo" | "redo" => {
             let f = if id == "redo" { -1.0 } else { 1.0 };
             let v: Vec<Pos2> =
