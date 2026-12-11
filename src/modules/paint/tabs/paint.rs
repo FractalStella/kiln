@@ -2050,7 +2050,10 @@ impl Paint {
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
         }
-        self.handle_keys(ui, d);
+        // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
+        if self.dialog.is_none() {
+            self.handle_keys(ui, d);
+        }
         if resp.hovered() {
             ctx.set_cursor_icon(if space {
                 egui::CursorIcon::Grab
@@ -2620,7 +2623,14 @@ impl Tab for Paint {
                     if k == last {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
                     } else {
-                        egui::Panel::top(id).resizable(true).frame(crate::theme::dock()).show(ui, |ui| body(ui));
+                        // fixed_panel does not report its height, so the dock gets a starting height to drag from.
+                        let start = if k == 0 { 300.0 } else { 220.0 };
+                        egui::Panel::top(id)
+                            .resizable(true)
+                            .default_size(start)
+                            .size_range(120.0..=640.0)
+                            .frame(crate::theme::dock())
+                            .show(ui, |ui| body(ui));
                     }
                 }
             });
@@ -2744,8 +2754,13 @@ fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
     let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
     let lit = *open;
     toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
+    // Hover and "on" share the lifted shade (as every button does); "on" is marked by the accent bar (docs/design.md).
     if lit || toggle.hovered() {
-        ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
+        ui.painter().rect_filled(spot, 5.0, crate::theme::SURFACE_SELECTED);
+    }
+    if lit {
+        let bar = egui::Rect::from_min_size(spot.left_top() + egui::vec2(0.0, 4.0), egui::vec2(3.0, spot.height() - 8.0));
+        ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
     }
     crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
     if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {

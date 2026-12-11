@@ -54,7 +54,7 @@
 
 
 ## Shortcuts
-There is no single shortcut table for all of Kiln: each module maps its keys like the standard apps of its field (module scope, above). Only these keys mean the same in every module:
+There is no single shortcut table for all of Kiln: each module maps its keys like the standard apps of its field (module scope, above). Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
 
 | Keys | Does |
 |---|---|
@@ -85,7 +85,7 @@ Surfaces, darkest to lightest (warm, like coal and copper):
 - BACKGROUND #0c0605: the window's back
 - SURFACE_SUNKEN #110b09: inputs, meters
 - SURFACE #160f0d: panels, cards
-- SURFACE_RAISED #6a3425: buttons, hovered or on top
+- SURFACE_RAISED #6a3425: buttons and anything on top, at rest
 - SURFACE_SELECTED #7a3c2a: a hovered or pressed button, and the background of a selected card. It is only a slight lift over SURFACE_RAISED, so a selection is marked by the ACCENT edge or bar, not by this shade (Fractal, 2026-12-11).
 - BORDER #a8714f: the one border style (3:1 or more on SURFACE: QA-0018)
 

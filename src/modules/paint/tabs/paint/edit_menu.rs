@@ -39,7 +39,7 @@ impl Paint {
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, none, |ui| {
-                crate::theme::menu_item(ui, "Clear selection").on_hover_text("Make the selected area transparent (Delete)")
+                crate::theme::menu_item(ui, "Erase selected area").on_hover_text("Make the selected area transparent (Delete)")
             })
             .inner
             .clicked()

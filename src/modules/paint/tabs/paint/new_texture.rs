@@ -277,6 +277,7 @@ impl Form {
                     ui.horizontal(|ui| {
                         if preset_row(ui, &s.name, s.size, self.size == s.size, LEFT_W - SWATCH - 8.0, self.max_side) {
                             self.size = s.size;
+                            self.forgotten = None;
                         }
                         if theme::icon_btn(ui, "close", &format!("Forget the saved size {}", s.name)).clicked() {
                             forget = Some(i);
@@ -291,9 +292,7 @@ impl Form {
             if let Some((at, size)) = self.forgotten.clone() {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(format!("Forgot {}", size.name)).color(theme::TEXT_MUTED).size(theme::text::SMALL));
-                    if theme::quiet_button(ui, "Undo", "Bring the forgotten size back (Ctrl+Z)").clicked()
-                        || ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z))
-                    {
+                    if theme::quiet_button(ui, "Undo", "Bring the forgotten size back").clicked() {
                         self.memory.saved.insert(at.min(self.memory.saved.len()), size);
                         self.forgotten = None;
                         self.remember();
@@ -307,6 +306,7 @@ impl Form {
                     let picked = self.size.unit == size.unit && self.size.w == size.w && self.size.h == size.h;
                     if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
                         self.size = size;
+                        self.forgotten = None;
                     }
                 }
             }
