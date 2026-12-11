@@ -299,6 +299,25 @@ func _tick_cameras():
 		if helper != null:
 			helper.visible = false
 
+# The engine runs without an edited scene root, so a camera of the scene acts as in a game: a Camera2D makes itself
+# current and rewrites the view's canvas transform whenever it or a parent moves, and a Camera3D added with current on
+# takes the 3D view. The editor view keeps Kiln's camera while editing (QA-0068).
+func _keep_view_camera():
+	if playing or view == null or scene == null:
+		return
+	var scene_cam2: Camera2D = view.get_camera_2d()
+	if scene_cam2 != null:
+		# Bound but not documented: the only way to stop a Camera2D being current without changing its saved properties.
+		scene_cam2.call("_make_current", null)
+		_apply_cam2()
+	if cam3 == null or not (scene is Node3D):
+		return
+	var wanted: Camera3D = cam3
+	if look_path != "" and _node(look_path) is Camera3D:
+		wanted = _node(look_path)
+	if view.get_camera_3d() != wanted:
+		wanted.current = true
+
 func _leave_cinematic():
 	if cinematic_saved.is_empty() or cam3 == null:
 		return

@@ -88,6 +88,7 @@ func _process(_delta: float) -> bool:
 	if scene == null or view == null:
 		return false
 	_tick_cameras()
+	_keep_view_camera()
 	var now: int = Time.get_ticks_msec()
 	var moving: bool = (now - cam_tick) < 300
 	if lines_dirty or (not moving and now - lines_at > 700):

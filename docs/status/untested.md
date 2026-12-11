@@ -2,6 +2,7 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-11 (QA-0068): the editor view keeping its own camera (a scene Camera2D no longer takes the 2D view when it or a parent is dragged; a Camera3D added with current on no longer takes the 3D view) is only parse-checked: not run with the engine (the Bliss engine build needs a newer glibc than the cloud) and not tried on screen.
 - 2026-12-11 (QA-0054): Preferences preview pane only seen in a windowless screenshot; dragging the size slider (preview follows, applied on release) and the test sound not tried by hand.
 - 2026-12-11 (QA-0056): Rising sparks toggle in Settings > Look and the one-time carry-over of an old Preferences "sparks off" only compiled, not looked at on screen.
 - 2026-12-11 (QA-0042, QA-0043, QA-0050, Paint New canvas window): compiled and unit-tested headless; the Orientation toggles, the page icons and the size list rows were looked at in windowless screenshots (paint_new, paint_new_a4, paint_new_landscape) at 1280 × 760 only, never in Kiln's window; tooltips, narrow windows and the QHD / Kiln background pair highlighting only the row clicked not looked at.
