@@ -394,7 +394,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ask = Some(Ask::Settings(p.folder.clone()));
         ui.close();
     }
-    if crate::theme::menu_item(ui, "Default folder…")
+    if crate::theme::menu_item(ui, "Change default folder…")
         .on_hover_text(format!("Change where files outside a project, and new projects, go. Now: {}", ws.root().display()))
         .clicked()
     {
