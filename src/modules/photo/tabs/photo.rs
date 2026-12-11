@@ -1050,8 +1050,7 @@ impl Tab for PhotoTab {
             cx.shared.add_texture(&name, flat.width(), flat.height(), flat.into_raw());
             notify(Level::Success, "Added to Assets");
         }
-        let w = ui.available_width();
-        egui::Panel::right("photo_side").default_size((w * 0.25).clamp(325.0, 345.0)).size_range(230.0..=400.0).frame(theme::card()).show(
+        egui::Panel::right("photo_side").default_size(330.0).size_range(230.0..=400.0).frame(theme::card()).show(
             ui,
             |ui| {
                 theme::fixed_panel(ui, |ui| {
