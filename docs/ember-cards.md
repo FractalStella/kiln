@@ -94,13 +94,14 @@ attachment links, owner decisions, the rules below, the PR template), so the wor
 
 - Start on the right base: `git fetch origin release && git switch -c <branch> origin/release && git branch --unset-upstream`.
   Never work on `master` or `release`.
-- Work in a **git worktree** (`git worktree add -b <branch> ../<dir> origin/release`; `-b` refuses a branch that already exists, never reset one) when another agent is using the
+- Work in a **git worktree** (`git worktree add -b <branch> ../<dir> origin/release && git -C ../<dir> branch --unset-upstream`; `-b` refuses a branch that already exists, never reset one) when another agent is using the
   main checkout. Builds share the compiled dependencies: `export CARGO_TARGET_DIR=<main checkout>/target`, and
   `KILN_JOBS=2 tools/check.sh` (this machine has 14 GB: two builds at once is the limit, a third gets killed).
   **Lesson:** `tools/test.sh` looks for the test binary under `$ROOT/target`: symlink the worktree's `target` to the main
   one instead of using the env var for test runs.
-- Compile with `tools/check.sh` (both editions, 0 warnings). Run only the new tests by name. The full suite runs once, in
-  the beta build (section 8).
+- Compile with `tools/check.sh` (both editions, 0 warnings). Compile only until the test split in docs/status/tasks.md is done
+  (CLAUDE.md); after it, run only the new tests by name. CI runs the whole suite on the PR when it can, and the beta build
+  (section 8) runs it too.
 - Format with `cargo fmt` before committing (docs/coding.md: CI refuses unformatted code). If it changes files the card
   did not touch, leave those out of the commit and mention them in the PR.
 - Rules that bite: colours only from theme roles (src/ui/theme/colours.rs); named constants, no magic numbers; buttons
@@ -142,7 +143,7 @@ The merge train, one PR at a time, in a separate worktree, run by the orchestrat
    never force-push). Resolve conflicts keeping the intent of both sides: docs and status files keep both lines, code is
    reconciled. `tools/check.sh` must show 0 warnings. Commit and push to the PR branch.
 3. Run `code-reviewer` (and `design-reviewer` for UI) on the PR. Fix real rule breaks. Where a request contradicts an
-   explicit owner decision written in the PR, keep the decision and write it as a note in the PR instead.
+   explicit owner decision written in the PR, keep the decision, write it as a note in the PR and leave a short comment in the code saying why (CLAUDE.md).
 4. If fixes were made, merge `release` again if it moved, re-run check, and run the reviewers once more on the final head.
 5. Only after the owner's yes for this PR: add "Review and merge fixes" to the PR description, then `gh pr merge <n> --merge` (a merge commit keeps the per-card
    commits). No `--admin`, no protection bypass, no branch deletion. If GitHub refuses, stop and report.
@@ -158,7 +159,7 @@ notices that arrive during a train are expected: leave the PRs to the train.
 
 Only when the owner asks for it ("make a beta build", "deploy"). Everything must be in `release` first.
 
-1. Worktree on `origin/release` (`git worktree add -b claude/beta-build ../kiln-beta origin/release`); symlink its `target`
+1. Worktree on `origin/release` (`git worktree add -b claude/beta-build ../kiln-beta origin/release`, then `git -C ../kiln-beta branch --unset-upstream`); symlink its `target`
    to the main checkout's `target` (see the lesson in 5).
 2. Version: the stable version is in `Cargo.toml`. List the builds already on the site:
    `curl -s https://kiln.genofrac.com/downloads/preview/channels.json`. A beta is `X.Y.Z-beta.N`, newer than every build
