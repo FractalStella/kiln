@@ -6,7 +6,7 @@ Game systems made by Kiln, written in plain GDScript. Every one is an optional p
 In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` with a `kiln_plugin.json` (`id`, `name`, `description`, `version`, `requires` (built-in plugin ids), `reworked` (Kiln's own packages: false until reworked), `autoload` {Name: file}) and a starter script. Switch it on to register the autoload; a plugin that is off is left out of exports.
 - Add an event command: `KilnEvents.register_command("my_command", func(c: Dictionary) -> void: ...)` (the handler may `await`). Built-in plugins add their commands this way too (shop, battle, quest, cutscene, ...), so the events core carries none of their code.
 - Keep your plugin's state yourself, give it `get_state()` / `set_state(data)` and, when KilnSave is in the game, `KilnSave.register("my_plugin", get_state, set_state)` so it saves with every slot (docs/architecture.md). Read data from `res://kiln/*.json`.
-- Mods (KilnMods) merge data on top of a plugin's data when the plugin calls `KilnMods.merged("kind", base)`.
+- Mods (KilnMods) merge data on top of a plugin's data when the plugin calls `KilnMods.merged("kind", base)`; join the group `kiln_mod_readers` and give it `mods_changed()` to read again after mods load.
 - Exports leave out editor-only files (`kiln/stage.json`, notes, `.kn` sources, translator files, `*_optimised/` copies) and the folders of switched-off plugins; the Export presets window shows what goes in.
 
 | Autoload | What it does |
@@ -71,11 +71,7 @@ See `kiln_gallery/README.md`. Unlocks are kept for the player (`user://gallery.j
 Boards are a `KilnMatchThreeLevels` resource, `res://kiln/match_three.tres` (see `kiln_match_three/README.md`). `await KilnMatchThree.run("gems")` shows the board and returns `win`, `lose` or `quit`; `finished(id, result, score)` tells the game. `KilnMatchThree.best(id)` is the best score, kept for the player (or per save slot, Project Settings `kiln/match_three/scope`).
 
 ## KilnMods (mod loading)
-Players drop `.zip` packs (or a `.pck` with a same-named `.json` manifest beside it) in a `mods` folder next to the game or in the user folder. Inside a pack, everything lives under `res://kiln_mods/<id>/`: `mod.json` (`id`, `name`, `version`, `author`, `requires`, `order`, `script`), and optional `items.json`, `battle.json`, `quests.json`, `relations.json`, `match_three.json`, `music.json`, `moments.json`, `cast.json`, `i18n/<lang>.json` (`{"original line": "translation"}`, added to Godot's translations).
-- Mod data is merged on top of the game's own: same `id` (or key) replaces, new ones are added. Files in the pack that use the game's own paths replace those files. `KilnInventory`, `KilnBattle`, `KilnQuests`, `KilnRelations`, `KilnGallery` and the characters (`KilnNarration.cast`) pick it up by themselves, and the language tables join Godot's translations.
-- Load order is `order` then id; `requires` waits for the listed mods and a missing one keeps the mod out (reported in `KilnMods.errors`). A `script` is instanced and gets `mod_ready(mods)`.
-- New mods start enabled; `set_enabled(id, false)` keeps a mod out from the next start (setting `mods_disabled`). `await`-free `open_manager()` shows a window with a checkbox per mod. Mods can run code: only install packs you trust.
-- Your own tools: `KilnMods.merged("items", base)` and `extra(kind)` give a kit of your own the same merge.
+Players drop `.zip` packs in a `mods` folder next to the game or in the user folder; see `kiln_mods/README.md`. Mod data (`<kind>.json` or `<kind>.tres`) is merged on top of the game's own, and the packages that read it (`KilnInventory`, `KilnBattle`, `KilnQuests`, `KilnRelations`, `KilnGallery`, `KilnMatchThree`, `KilnNarration.cast`) read again after every load. Project Settings `kiln/mods/require_signed` and `kiln/mods/check_scripts`. `open_manager()` shows a `KilnModsView`. Mods can run code: the script check is not a sandbox.
 
 ## Story variables are shared
 A Story (.kdlg) dialogue played by `KilnDialogueBox` (or the `dialogue` event command) keeps its variables to itself unless Share Variables is on (`"share_vars": true` in the command): then it reads the KilnSave variables with the same names at the start and writes every change back.

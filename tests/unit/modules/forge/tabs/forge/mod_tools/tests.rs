@@ -18,3 +18,15 @@ fn a_template_zip_has_a_manifest_and_a_signature_can_be_added() {
     assert!(template(&d, "!!", &d).is_err());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn two_games_with_the_same_folder_name_get_different_keys() {
+    let d = std::env::temp_dir().join(format!("kiln-modkey-{}", std::process::id()));
+    let a = d.join("one").join("game");
+    let b = d.join("two").join("game");
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    assert_ne!(private_key(&a), private_key(&b));
+    assert_eq!(private_key(&a), private_key(&a));
+    let _ = std::fs::remove_dir_all(&d);
+}

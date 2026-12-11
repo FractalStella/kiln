@@ -28,11 +28,11 @@ pub(super) fn template(project: &Path, id: &str, out: &Path) -> anyhow::Result<P
         (format!("{base}/i18n/en.json"), "{}\n".into()),
         (
             format!("{base}/mod.gd"),
-            "extends Node\n\n# Runs when the game loads this mod. Mods may not touch files, the network or the OS.\nfunc mod_ready(mods: Node) -> void:\n\tprint(\"Mod ready\")\n".into(),
+            "extends Node\n\n# Runs when the game loads this mod. With the game's script check on, no script in the pack may touch files, the network or the OS.\nfunc mod_ready(mods: Node) -> void:\n\tprint(\"Mod ready\")\n".into(),
         ),
         (
             format!("{base}/README.txt"),
-            format!("A mod for {name}.\nPut items, quests, battle, relations, music, moments and cast data next to mod.json; same ids replace the game's.\nFiles at the game's own paths (events/..., scenes/...) replace those files.\nZip this folder structure and drop it into the game's mods folder.\n"),
+            format!("A mod for {name}.\nPut items, quests, battle, relations, music, moments, cast and match_three data next to mod.json, as .json or .tres; same ids replace the game's.\nFiles at the game's own paths (scenes/...) replace those files.\nZip this folder structure and drop it into the game's mods folder.\n"),
         ),
     ];
     for (path, text) in files {
@@ -53,10 +53,18 @@ fn run_signer(args: &[&str]) -> anyhow::Result<String> {
 }
 
 pub(super) fn private_key(project: &Path) -> PathBuf {
-    crate::shell::data_dir(false)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("mod_keys")
-        .join(format!("{}.key", project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "game".into())))
+    let dir = crate::shell::data_dir(false).unwrap_or_else(std::env::temp_dir).join("mod_keys");
+    let name = project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "game".into());
+    let full = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
+    let tag = &crate::util::text::sha256_hex(full.to_string_lossy().as_bytes())[..12];
+    let key = dir.join(format!("{name}-{tag}.key"));
+    // Keys used to be named after the folder only, so two games with the same folder name shared one; the first
+    // game to open its old key keeps it.
+    let old = dir.join(format!("{name}.key"));
+    if !key.is_file() && old.is_file() {
+        let _ = std::fs::rename(&old, &key);
+    }
+    key
 }
 
 pub(super) fn keygen(project: &Path) -> anyhow::Result<()> {
@@ -140,15 +148,29 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
             }
         });
         let has_key = private_key(project).is_file();
+        let confirm_key = egui::Id::unique(("mod_key_replace", project));
+        let mut confirming: bool = ui.data(|d| d.get_temp(confirm_key)).unwrap_or(false) && has_key;
+        let mut make = false;
         theme::row(ui, |ui| {
-            if ui
-                .button(if has_key { "Make a new signing key" } else { "Make a signing key" })
+            if confirming {
+                ui.label(theme::danger("Replace the key? Packs signed with the old one stop loading."));
+                if crate::theme::btn(ui, "Replace the key").clicked() {
+                    make = true;
+                    confirming = false;
+                }
+                if crate::theme::btn(ui, "Keep the old key").clicked() {
+                    confirming = false;
+                }
+                return;
+            }
+            if crate::theme::btn(ui, if has_key { "Make a new signing key" } else { "Make a signing key" })
                 .on_hover_text("Keeps the private key in Kiln's data folder and puts kiln/mods_key.pub in the game")
                 .clicked()
             {
-                match keygen(project) {
-                    Ok(()) => crate::modules::notify(crate::modules::Level::Info, "Signing key made; the game now checks signatures"),
-                    Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
+                if has_key {
+                    confirming = true;
+                } else {
+                    make = true;
                 }
             }
             if crate::theme::btn_if(ui, has_key, "Sign a mod…").clicked() {
@@ -157,8 +179,15 @@ pub(super) fn ui(ui: &mut egui::Ui, project: &Path) {
                 });
             }
         });
+        ui.data_mut(|d| d.insert_temp(confirm_key, confirming));
+        if make {
+            match keygen(project) {
+                Ok(()) => crate::modules::notify(crate::modules::Level::Info, "Signing key made: packs signed with it show as signed"),
+                Err(e) => crate::modules::notify(crate::modules::Level::Error, format!("{e:#}")),
+            }
+        }
         ui.label(
-            egui::RichText::new("Set require_signed on KilnMods to refuse unsigned packs.")
+            egui::RichText::new("Turn on Project Settings > kiln/mods/require_signed to refuse unsigned packs.")
                 .size(crate::theme::text::SMALL)
                 .color(theme::TEXT_MUTED),
         );

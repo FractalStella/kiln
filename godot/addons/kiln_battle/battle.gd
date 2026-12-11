@@ -68,6 +68,7 @@ func _ready() -> void:
 	layer = 61
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	rng.randomize()
+	add_to_group("kiln_mod_readers")
 	reload()
 	_register_commands.call_deferred()
 
@@ -120,7 +121,7 @@ func reload() -> void:
 			parsed = setup.to_data()
 	var mods := get_node_or_null("/root/KilnMods")
 	if mods != null:
-		parsed = mods.merged("battle", parsed)
+		parsed = mods.merged("battle", parsed, func(r: Resource) -> Variant: return r.to_data() if r is KilnBattleSetup else null)
 	if not (parsed is Dictionary):
 		return
 	for key in parsed.get("actors", {}):
@@ -843,3 +844,8 @@ func _give_rewards() -> void:
 	rewarded.emit(last_rewards)
 	if rewards != null:
 		rewards.pay(last_rewards, self)
+
+
+## Called by KilnMods after it loads mods: reads the data again with theirs merged in.
+func mods_changed() -> void:
+	reload()

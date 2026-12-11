@@ -37,7 +37,18 @@ class KilnModsSigner:
 		var names: Array = Array(zip.get_files()).filter(func(n: String) -> bool: return n != "kiln_mods/%s/mod.sig" % folder and not n.ends_with("/"))
 		names.sort()
 		for n in names:
-			out.append_array(n.to_utf8_buffer())
-			out.append_array(zip.read_file(n))
+			var name_bytes: PackedByteArray = n.to_utf8_buffer()
+			var content := zip.read_file(n)
+			out.append_array(_length(name_bytes.size()))
+			out.append_array(name_bytes)
+			out.append_array(_length(content.size()))
+			out.append_array(content)
 		zip.close()
 		return out
+
+	# Must match KilnMods.signed_bytes (godot/addons/kiln_mods/mods.gd): lengths keep file boundaries fixed.
+	static func _length(n: int) -> PackedByteArray:
+		var b := PackedByteArray()
+		b.resize(8)
+		b.encode_u64(0, n)
+		return b

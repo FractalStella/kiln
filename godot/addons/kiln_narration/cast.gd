@@ -14,6 +14,7 @@ var worn := {}
 
 
 func _ready() -> void:
+	add_to_group("kiln_mod_readers")
 	load_all()
 
 
@@ -28,6 +29,11 @@ func load_all() -> void:
 					characters[c.id] = c
 	var mods := get_node_or_null("/root/KilnMods")
 	if mods != null:
+		for book in mods.resources("cast"):
+			if book is KilnCharacters:
+				for c in book.characters:
+					if c != null:
+						characters[c.id] = c
 		var extra: Variant = mods.merged("cast", [])
 		if extra is Array:
 			for e in extra:
@@ -243,3 +249,8 @@ func _open_by(rule: String) -> bool:
 		return true
 	var gallery := get_node_or_null("/root/KilnGallery")
 	return gallery != null and gallery.is_open(rule)
+
+
+## Called by KilnMods after it loads mods: reads the data again with theirs merged in.
+func mods_changed() -> void:
+	load_all()

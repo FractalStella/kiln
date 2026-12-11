@@ -815,7 +815,7 @@ func _ready() -> void:
 	var MD = get_node("/root/KilnMods")
 	ok("mod scripts that touch files or the network are refused", MD.script_problems("var f = FileAccess.open(p, 1)\nvar h = HTTPRequest.new()").size() == 2 and MD.script_problems("func mod_ready(m):\n\tprint(1)").is_empty())
 	ok("unsigned packs are not trusted without a key", not MD.verify("user://none.zip", "x"))
-	S.set_setting("mods_disabled", [])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://mods.cfg"))
 	S.reset_data()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://mods"))
 	var make_zip := func(file_name: String, files: Dictionary) -> void:
@@ -836,12 +836,19 @@ func _ready() -> void:
 	})
 	make_zip.call("base_needs.zip", {"kiln_mods/needy/mod.json": JSON.stringify({"id": "needy", "requires": ["nothing"], "order": 5})})
 	make_zip.call("broken.zip", {"readme.txt": "no manifest"})
+	make_zip.call("sneaky.zip", {
+		"kiln_mods/sneaky/mod.json": JSON.stringify({"id": "sneaky", "script": "res://kiln_mods/sneaky/mod.gd"}),
+		"kiln_mods/sneaky/mod.gd": "extends Node\nfunc mod_ready(m: Node) -> void:\n\tload(\"res://kiln_mods/sneaky/helper.gd\").new()\n",
+		"kiln_mods/sneaky/helper.gd": "extends RefCounted\nfunc _init() -> void:\n\tOS.execute(\"true\", [])\n",
+	})
+	make_zip.call("after_winter.zip", {"kiln_mods/after/mod.json": JSON.stringify({"id": "after", "requires": ["winter"]})})
 	MD.set_enabled("needy", true)
 	MD.load_all()
 	ok("mods are found by their manifest", MD.found.has("winter") and MD.found["winter"]["name"] == "Winter pack" and MD.found["winter"]["version"] == "1.2")
 	ok("a zip with no manifest is reported", MD.errors.any(func(e: String) -> bool: return e.contains("broken.zip")))
 	ok("a missing requirement keeps a mod out", not MD.active.has("needy") and MD.errors.any(func(e: String) -> bool: return e.contains("nothing")))
-	ok("good mods load in order", MD.active == ["winter"])
+	ok("every script in a pack is checked, not only mod.gd", not MD.found.has("sneaky") and MD.errors.any(func(e: String) -> bool: return e.contains("helper.gd")))
+	ok("good mods load in order", MD.active == ["winter", "after"])
 	ok("mod scripts get mod_ready", MD.has_meta("winter_ready") and MD.get_node("Script_winter") != null)
 	var items2 = get_node("/root/KilnInventory")
 	ok("mod items merge into the kit", items2.items.has("ice") and items2.item_name("potion") == "Frost potion" and items2.items.has("sword"))
@@ -853,7 +860,9 @@ func _ready() -> void:
 	TranslationServer.set_locale("en")
 	MD.set_enabled("winter", false)
 	MD.load_all()
-	ok("disabled mods do not load", MD.active.is_empty() and not get_node("/root/KilnInventory").items.has("ice") and get_node("/root/KilnInventory").item_name("potion") == "Potion")
+	ok("a switched-off requirement is named as such", not MD.active.has("after") and MD.errors.any(func(e: String) -> bool: return e.contains("after") and e.contains("switched off")))
+	ok("the off-list is kept in user://mods.cfg, not in KilnSave", FileAccess.file_exists("user://mods.cfg") and not MD.is_enabled("winter"))
+	ok("disabled mods do not load", not MD.active.has("winter") and not get_node("/root/KilnInventory").items.has("ice") and get_node("/root/KilnInventory").item_name("potion") == "Potion")
 	ok("merge replaces by id and appends new ones", MD.merge_entries([{"id": "a", "v": 1}], [{"id": "a", "v": 2}, {"id": "b"}]).size() == 2 and MD.merge_entries([{"id": "a", "v": 1}], [{"id": "a", "v": 2}])[0]["v"] == 2)
 	ok("dictionaries merge deeply", MD.merge_entries({"x": {"a": 1}}, {"x": {"b": 2}})["x"].size() == 2)
 	(func() -> void: MD.open_manager()).call()
@@ -864,9 +873,12 @@ func _ready() -> void:
 	MD.find_child("Close", true, false).pressed.emit()
 	await get_tree().process_frame
 	ok("manager closes", not MD.window_open)
-	for f in ["winter.zip", "base_needs.zip", "broken.zip"]:
+	make_zip.call("split_a.zip", {"kiln_mods/s/a": "xkiln_mods/s/b"})
+	make_zip.call("split_b.zip", {"kiln_mods/s/a": "x", "kiln_mods/s/b": ""})
+	ok("signed bytes keep file boundaries", MD.signed_bytes("user://mods/split_a.zip", "s") != MD.signed_bytes("user://mods/split_b.zip", "s"))
+	for f in ["winter.zip", "base_needs.zip", "broken.zip", "sneaky.zip", "after_winter.zip", "split_a.zip", "split_b.zip"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://mods/" + f))
-	S.set_setting("mods_disabled", [])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://mods.cfg"))
 	# --- secondary motion
 	var spring: Array = KilnJiggle.step(Vector3.ZERO, Vector3.ZERO, Vector3(10, 0, 0), 50.0, 5.0, 0.02)
 	ok("a push moves the spring", spring[0].x > 0.0 and spring[1].x > 0.0)
