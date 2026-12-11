@@ -26,16 +26,6 @@ pub fn kind_of(path: &Path) -> Option<Kind> {
     })
 }
 
-pub fn size_text(bytes: u64) -> String {
-    if bytes < 1024 {
-        format!("{bytes} bytes")
-    } else if bytes < 1024 * 1024 {
-        format!("{:.1} KB", bytes as f64 / 1024.0)
-    } else {
-        format!("{:.1} MB", bytes as f64 / 1048576.0)
-    }
-}
-
 pub struct Shown {
     pub path: PathBuf,
     pub kind: Kind,
@@ -93,7 +83,7 @@ impl Code {
         let mut reload = false;
         ui.horizontal(|ui| {
             ui.label(RichText::new(&name).strong().color(theme::TEXT));
-            ui.label(RichText::new(size_text(shown.bytes)).color(theme::TEXT_MUTED));
+            ui.label(RichText::new(crate::util::text::size_text(shown.bytes)).color(theme::TEXT_MUTED));
             if let Some([w, h]) = shown.size {
                 ui.label(RichText::new(format!("{w} x {h}")).color(theme::TEXT_MUTED));
             }

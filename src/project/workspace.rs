@@ -340,27 +340,27 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         });
     }
     ui.separator();
-    if crate::theme::btn(ui, "New project…").clicked() {
+    // Short labels of the same shape (QA-0002): the tooltips carry the explanation.
+    if crate::theme::menu_item(ui, "New project…").on_hover_text("Starts an empty project in the default folder").clicked() {
         ask = Some(Ask::New);
         ui.close();
     }
-    if crate::theme::btn(ui, "Import from a Git address…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
+    if crate::theme::menu_item(ui, "Clone from Git…").on_hover_text("Downloads a repository and opens it as a project").clicked() {
         ask = Some(Ask::FromGit);
         ui.close();
     }
-    if crate::theme::btn(ui, "Add a folder as a project…").on_hover_text("Any folder of work you already have").clicked() {
+    if crate::theme::menu_item(ui, "Open folder…").on_hover_text("Makes a folder of work you already have a project").clicked() {
         ask = Some(Ask::AddFolder);
         ui.close();
     }
-    if ui
-        .button("Open a Godot game as a project…")
+    if crate::theme::menu_item(ui, "Open Godot game…")
         .on_hover_text("Pick the game's folder. It becomes a Kiln project and its files stay where they are")
         .clicked()
     {
         ask = Some(Ask::ImportGodot);
         ui.close();
     }
-    ui.menu_button("Godot games on this computer", |ui| {
+    ui.menu_button("Godot games found", |ui| {
         let id = egui::Id::unique("kiln_found_games");
         let found: Vec<PathBuf> = ui
             .data(|d| d.get_temp::<(f64, Vec<PathBuf>)>(id))
@@ -389,14 +389,13 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         });
     });
     if let Some(p) = ws.active()
-        && crate::theme::btn(ui, "Project settings…").clicked()
+        && crate::theme::menu_item(ui, "Project settings…").clicked()
     {
         ask = Some(Ask::Settings(p.folder.clone()));
         ui.close();
     }
-    if ui
-        .button("Change where files are saved…")
-        .on_hover_text(format!("Files outside a project, and new projects, go in {}", ws.root().display()))
+    if crate::theme::menu_item(ui, "Change default folder…")
+        .on_hover_text(format!("Change where files outside a project, and new projects, go. Now: {}", ws.root().display()))
         .clicked()
     {
         ask = Some(Ask::SaveRoot);

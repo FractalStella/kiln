@@ -1,0 +1,60 @@
+use super::*;
+
+const RED: [u8; 4] = [255, 0, 0, 255];
+const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+/// An 8 x 4 layer, blue everywhere, with a red 2 x 2 patch at (1, 1).
+fn layer() -> PixBuf {
+    let mut buf = PixBuf::new(8, 4, vec![0; 8 * 4 * 4]);
+    for y in 0..4 {
+        for x in 0..8 {
+            buf.put(x, y, BLUE);
+        }
+    }
+    for y in 1..3 {
+        for x in 1..3 {
+            buf.put(x, y, RED);
+        }
+    }
+    buf
+}
+
+/// What a drag does to the layer: back to the start, the source as `base` has it, the piece at its new place.
+fn place(buf: &mut PixBuf, m: &Mv, x: i32, y: i32) {
+    restore(buf, &m.base, Rect::new(m.sx, m.sy, m.fl.w, m.fl.h));
+    lasso::stamp(buf, &m.fl, x, y);
+}
+
+#[test]
+fn lifting_cuts_the_source_once_and_carrying_again_puts_back_what_was_under() {
+    let mut buf = layer();
+    let first = Mv::lift(&buf, Rect::new(1, 1, 2, 2), None, false);
+    assert_eq!(first.base[((1 * 8 + 1) * 4) as usize + 3], 0, "the source is cut out of the base");
+    place(&mut buf, &first, 4, 1);
+    assert_eq!(buf.get(4, 1), RED);
+    assert_eq!(buf.get(1, 1), [0; 4], "the first move leaves the hole");
+    // Carry the same piece on: it must not leave a second hole, and the first hole stays as it was.
+    let again = Mv { sx: 4, sy: 1, ..first.clone() };
+    place(&mut buf, &again, 6, 1);
+    assert_eq!(buf.get(6, 1), RED);
+    assert_eq!(buf.get(4, 1), BLUE, "where the piece was is the layer's own colour again, not a hole");
+    assert_eq!(buf.get(1, 1), [0; 4]);
+}
+
+#[test]
+fn a_copy_leaves_the_source_alone() {
+    let mut buf = layer();
+    let copy = Mv::lift(&buf, Rect::new(1, 1, 2, 2), None, true);
+    place(&mut buf, &copy, 5, 1);
+    assert_eq!(buf.get(5, 1), RED);
+    assert_eq!(buf.get(1, 1), RED);
+}
+
+#[test]
+fn restoring_outside_the_layer_does_nothing_and_a_mismatched_base_is_ignored() {
+    let mut buf = layer();
+    restore(&mut buf, &vec![0; 4], Rect::new(0, 0, 8, 4));
+    let same = buf.px.clone();
+    restore(&mut buf, &same, Rect::new(20, 20, 3, 3));
+    assert_eq!(buf.get(1, 1), RED);
+}

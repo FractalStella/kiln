@@ -15,7 +15,8 @@
 - The project handles the in-between steps: Kiln knows where sources, exports and assets go, and files them there itself. It asks only when the answer matters to the person (where a finished export goes), never what the project already decides.
 - The current project is the world: recent files, git, search and lists show this project only, unless the user asks for more (the shared library is the exception).
 - Kiln only replaces files it made itself; it never overwrites a file the user made or changed without asking.
-- Fewer boxes: separate areas with space and a slightly different shade, not outlines. At most one border style; never a box inside a box.
+- Fewer boxes: inside a panel, separate areas with space and a slightly different shade, not outlines. At most one border style; never a box inside a box.
+- Docked panels (tool column, bars, side panels) touch the window edges and each other with no gap, each outlined with the one border (BORDER), with an inner margin so nothing sits on the edge (`theme::dock`, `theme::dock_bar`). Floating cards keep their space and shadow. (Fractal, 2026-12-10, QA-0007.)
 - Text sizes, one per role:
   - Small, 11: secondary details (shortcut keys, hints, metadata).
   - Body, 13: most text (buttons, labels, lists).

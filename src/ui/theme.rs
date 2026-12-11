@@ -9,14 +9,16 @@ use glyphs::*;
 pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, kind_icon, lock_toggle, radio_eye, switch_icon, tab_bar};
 mod colours;
 pub use colours::*;
+mod rows;
+pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, bar_row, btn, btn_any, btn_if, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value,
-    editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, infer_glyph, main_button,
-    menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent,
-    slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
+    EXPORT_WIDTH, accent, bar_row, btn, btn_any, btn_if, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure,
+    drag_value, editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, icon_text_button_min, icon_toggle,
+    infer_glyph, main_button, menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows,
+    segmented_str, set_accent, slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -89,9 +91,14 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
                 ui.label(egui::RichText::new(body).color(TEXT_SECONDARY));
             }
             ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                let bw: f32 = buttons.iter().map(|b| b.len() as f32 * 7.5 + 56.0).sum();
-                ui.add_space(((ui.available_width() - bw) / 2.0).max(0.0));
+            // The row is centred on its width as measured last frame (QA-0004: a guess from the label lengths left it
+            // off-centre); the first frame, or a width change, measures and redraws before anything is shown.
+            let row_id = ui.make_persistent_id("empty_state_row");
+            let known: Option<f32> = ui.data(|d| d.get_temp(row_id));
+            let row = ui.horizontal(|ui| {
+                let left = ui.min_rect().left();
+                ui.add_space(((ui.available_width() - known.unwrap_or(0.0)) / 2.0).max(0.0));
+                let start = ui.cursor().left() - left;
                 for (i, b) in buttons.iter().enumerate() {
                     let clicked = if i == 0 {
                         primary_button(ui, "", b, "").clicked()
@@ -107,7 +114,13 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
                         out = Some(i);
                     }
                 }
+                ui.min_rect().width() - start
             });
+            let width = row.inner;
+            if known.is_none_or(|k| (k - width).abs() > 0.5) {
+                ui.data_mut(|d| d.insert_temp(row_id, width));
+                ui.ctx().request_discard("empty state buttons measured: centring them");
+            }
         });
     });
     out
@@ -132,6 +145,15 @@ pub fn card() -> egui::Frame {
 }
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))
+}
+/// A docked panel (docs/design.md, QA-0007): touches the window edges and the panels next to it, with no gap or
+/// shadow, one BORDER outline, and an inner margin so its content never sits on the edge.
+pub fn dock() -> egui::Frame {
+    egui::Frame::new().fill(SURFACE_SUNKEN).inner_margin(egui::Margin::same(8)).stroke(Stroke::new(1.0, BORDER))
+}
+/// A docked bar (top bar, options, status): `dock` with less height.
+pub fn dock_bar() -> egui::Frame {
+    dock().inner_margin(egui::Margin::symmetric(8, 6))
 }
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
@@ -379,6 +401,10 @@ pub fn enabled_group<R>(ui: &mut egui::Ui, enabled: bool, why: &str, add: impl F
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/glyph_tests.rs"]
 mod glyph_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/row_tests.rs"]
+mod row_tests;
 
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/overlap_tests.rs"]

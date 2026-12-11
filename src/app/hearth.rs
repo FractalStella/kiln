@@ -295,7 +295,8 @@ pub fn mark(p: &Painter, id: &str, c: Pos2, s: f32, col: Color32) {
             p.add(egui::Shape::convex_polygon(vec![at(9.0, -9.0), at(18.0, -8.0), at(9.0, -1.0)], col, Stroke::NONE));
             fill(-6.0, -1.0, 10.0, 9.0);
             fill(-12.0, 8.0, 22.0, 6.0);
-            p.add(egui::Shape::convex_polygon(vec![at(-10.0, -12.0), at(-6.0, -17.0), at(-3.0, -12.0)], theme_ember(), Stroke::NONE));
+            // The ember sits on the anvil's top face (y -9), not floating above it.
+            p.add(egui::Shape::convex_polygon(vec![at(-10.0, -9.0), at(-6.0, -14.0), at(-3.0, -9.0)], theme_ember(), Stroke::NONE));
         }
         "code" => {
             l((-6.0, -11.0), (-15.0, 0.0));

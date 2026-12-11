@@ -41,3 +41,17 @@ fn typed_text_becomes_pixels() {
     assert!(image.d.chunks(4).filter(|p| p[3] > 200).count() > 20);
     assert!(text("   ", 24.0, [0, 0, 0, 255], true).is_none());
 }
+
+#[test]
+fn a_wand_shape_holds_its_spans_and_draws_every_border() {
+    // A 3 × 3 square with a hole in the middle.
+    let spans = [(10, 20, 22), (11, 20, 20), (11, 22, 22), (12, 20, 22)];
+    let shape = Shape::from_spans(&spans).unwrap();
+    assert_eq!(shape.area, Rect::new(20, 10, 3, 3));
+    assert!(shape.holds(20, 10) && shape.holds(22, 12));
+    assert!(!shape.holds(21, 11), "the hole is not selected");
+    // The outer border is 12 cell sides long and the hole's 4.
+    let length: f32 = shape.edges.iter().map(|(a, b)| (b.0 - a.0).abs() + (b.1 - a.1).abs()).sum();
+    assert_eq!(length, 16.0);
+    assert!(Shape::from_spans(&[]).is_none());
+}

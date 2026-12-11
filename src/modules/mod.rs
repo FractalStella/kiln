@@ -61,6 +61,26 @@ pub struct SharedTex {
     pub h: u32,
     pub rgba: Arc<Vec<u8>>,
     pub rev: u32,
+    /// Print resolution and colour space, written into exported PNGs.
+    pub tags: PictureTags,
+}
+
+/// What a picture's pixels mean beyond their colours: its print resolution and whether it holds colours or data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PictureTags {
+    /// Pixels per inch.
+    pub dpi: u32,
+    /// Linear data (normal maps, masks, roughness) instead of sRGB colours.
+    pub linear: bool,
+}
+impl PictureTags {
+    /// The resolution screens assume when a picture says nothing.
+    pub const SCREEN_DPI: u32 = 72;
+}
+impl Default for PictureTags {
+    fn default() -> Self {
+        Self { dpi: Self::SCREEN_DPI, linear: false }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SharedEvent {
@@ -121,8 +141,14 @@ impl Shared {
             n = format!("{name}_{i}");
             i += 1;
         }
-        self.textures.push(SharedTex { id, name: n, w, h, rgba: Arc::new(rgba), rev: 1 });
+        self.textures.push(SharedTex { id, name: n, w, h, rgba: Arc::new(rgba), rev: 1, tags: PictureTags::default() });
         id
+    }
+    /// Sets a texture's print resolution and colour space.
+    pub fn set_texture_tags(&mut self, id: u32, tags: PictureTags) {
+        if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
+            t.tags = tags;
+        }
     }
     pub fn update_texture(&mut self, id: u32, w: u32, h: u32, rgba: Vec<u8>) {
         if let Some(t) = self.textures.iter_mut().find(|t| t.id == id) {
@@ -414,7 +440,14 @@ impl Level {
         }
     }
 }
-static NOTES: Mutex<Vec<(Level, String)>> = Mutex::new(Vec::new());
+// A message for the toast and the Messages page; `detail` is the long text (an engine log) that only the page shows.
+#[derive(Clone, Debug)]
+pub struct Notice {
+    pub level: Level,
+    pub msg: String,
+    pub detail: Option<String>,
+}
+static NOTES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static PROJECT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 pub fn project_path() -> Option<std::path::PathBuf> {
     PROJECT.lock().ok().and_then(|p| p.clone())
@@ -454,17 +487,21 @@ pub fn work_now() -> Vec<String> {
 }
 
 pub fn notify(level: Level, msg: impl Into<String>) {
+    notify_detail(level, msg, None);
+}
+// Like `notify`, with the full text behind the message (shown, with a Copy button, on the Messages page that a click on the toast opens).
+pub fn notify_detail(level: Level, msg: impl Into<String>, detail: Option<String>) {
     let m = msg.into();
     if m.trim().is_empty() {
         return;
     }
     if let Ok(mut n) = NOTES.lock() {
         if n.len() < 64 {
-            n.push((level, m));
+            n.push(Notice { level, msg: m, detail });
         }
     }
 }
-pub fn take_notes() -> Vec<(Level, String)> {
+pub fn take_notes() -> Vec<Notice> {
     NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default()
 }
 pub fn flush_status(s: &mut String) {

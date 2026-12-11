@@ -1,0 +1,511 @@
+//! Paint's New canvas window (QA-0005): the size in pixels or print units, ready-made sizes (game, print, screen),
+//! sizes the user saved, print resolution, colour space and what the texture starts filled with.
+
+use crate::modules::PictureTags;
+use crate::theme;
+use egui::{Color32, Rect, vec2};
+use serde::{Deserialize, Serialize};
+
+/// The largest side a texture may have: fits A3 at 300 px/in, and the usual GPU texture limit.
+pub const MAX_SIDE: i32 = 8192;
+/// The smallest side a texture may have.
+pub const MIN_SIDE: i32 = 8;
+const MM_PER_INCH: f32 = 25.4;
+const CM_PER_INCH: f32 = 2.54;
+/// The size offered the first time, before any texture was made.
+const FIRST_SIDE: f32 = 1024.0;
+/// Resolutions offered as one-click choices, in pixels per inch.
+const DPI_CHOICES: [u32; 4] = [72, 150, 300, 600];
+/// The resolution a print size switches to when the current one is screen-only.
+const PRINT_DPI: u32 = 300;
+const LEFT_W: f32 = 230.0;
+const RIGHT_W: f32 = 380.0;
+const LIST_H: f32 = 380.0;
+const SWATCH: f32 = 26.0;
+/// The paper colour a new canvas starts with (a white page; Transparent is one click away).
+const PAPER: [u8; 3] = [255, 255, 255];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Unit {
+    Px,
+    Mm,
+    Cm,
+    In,
+}
+impl Unit {
+    pub const ALL: [Unit; 4] = [Unit::Px, Unit::Mm, Unit::Cm, Unit::In];
+    pub fn short(self) -> &'static str {
+        match self {
+            Unit::Px => "px",
+            Unit::Mm => "mm",
+            Unit::Cm => "cm",
+            Unit::In => "in",
+        }
+    }
+    fn long(self) -> &'static str {
+        match self {
+            Unit::Px => "Pixels",
+            Unit::Mm => "Millimetres",
+            Unit::Cm => "Centimetres",
+            Unit::In => "Inches",
+        }
+    }
+    /// How many pixels one of this unit makes at `dpi` pixels per inch.
+    pub fn px_per(self, dpi: u32) -> f32 {
+        let dpi = dpi.max(1) as f32;
+        match self {
+            Unit::Px => 1.0,
+            Unit::In => dpi,
+            Unit::Mm => dpi / MM_PER_INCH,
+            Unit::Cm => dpi / CM_PER_INCH,
+        }
+    }
+    fn decimals(self) -> usize {
+        match self {
+            Unit::Px => 0,
+            Unit::Mm => 1,
+            Unit::Cm | Unit::In => 2,
+        }
+    }
+}
+
+/// A size as the user typed it: in a unit, at a resolution.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Size {
+    pub w: f32,
+    pub h: f32,
+    pub unit: Unit,
+    pub dpi: u32,
+}
+impl Default for Size {
+    fn default() -> Self {
+        Self { w: FIRST_SIDE, h: FIRST_SIDE, unit: Unit::Px, dpi: PictureTags::SCREEN_DPI }
+    }
+}
+impl Size {
+    /// Width and height in whole pixels.
+    pub fn px(&self) -> (i32, i32) {
+        let k = self.unit.px_per(self.dpi);
+        ((self.w * k).round() as i32, (self.h * k).round() as i32)
+    }
+    /// The same pixel size, shown in another unit.
+    pub fn in_unit(&self, unit: Unit) -> Size {
+        let k = self.unit.px_per(self.dpi) / unit.px_per(self.dpi);
+        Size { w: self.w * k, h: self.h * k, unit, dpi: self.dpi }
+    }
+    /// Whether each side is between MIN_SIDE and `max` pixels.
+    pub fn fits_within(&self, max: i32) -> bool {
+        let (w, h) = self.px();
+        (MIN_SIDE..=max).contains(&w) && (MIN_SIDE..=max).contains(&h)
+    }
+    /// "210 × 297 mm".
+    pub fn text(&self) -> String {
+        let d = self.unit.decimals();
+        format!("{:.d$} × {:.d$} {}", self.w, self.h, self.unit.short())
+    }
+}
+
+/// What a new texture starts as.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Fill {
+    Clear,
+    Colour([u8; 3]),
+    Noise,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct SavedSize {
+    pub name: String,
+    pub size: Size,
+}
+
+/// What the window remembers between uses, Kiln-wide: the user's saved sizes and the last choices made.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Memory {
+    #[serde(default)]
+    pub saved: Vec<SavedSize>,
+    #[serde(default)]
+    pub last: Option<Size>,
+    #[serde(default)]
+    pub linear: bool,
+    #[serde(default)]
+    pub fill: Option<Fill>,
+}
+
+// Test runs get no data folder, so they never read or change the user's saved sizes.
+fn memory_file() -> Option<std::path::PathBuf> {
+    crate::shell::data_dir(cfg!(test)).map(|d| d.join("paint_new_texture.json"))
+}
+pub fn load_memory() -> Memory {
+    memory_file().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+fn save_memory(m: &Memory) -> anyhow::Result<()> {
+    use anyhow::Context;
+    let Some(path) = memory_file() else { return Ok(()) };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+    }
+    let bytes = serde_json::to_vec_pretty(m).context("writing the saved texture sizes as JSON")?;
+    crate::util::files::save_file(&path, bytes).with_context(|| format!("saving {}", path.display()))
+}
+
+pub struct Preset {
+    pub name: &'static str,
+    pub w: f32,
+    pub h: f32,
+    pub unit: Unit,
+}
+const fn px(name: &'static str, w: f32, h: f32) -> Preset {
+    Preset { name, w, h, unit: Unit::Px }
+}
+const fn mm(name: &'static str, w: f32, h: f32) -> Preset {
+    Preset { name, w, h, unit: Unit::Mm }
+}
+pub const GAME: [Preset; 8] = [
+    px("64 × 64 px", 64.0, 64.0),
+    px("128 × 128 px", 128.0, 128.0),
+    px("256 × 256 px", 256.0, 256.0),
+    px("512 × 512 px", 512.0, 512.0),
+    px("1024 × 1024 px", 1024.0, 1024.0),
+    px("2048 × 2048 px", 2048.0, 2048.0),
+    px("4096 × 4096 px", 4096.0, 4096.0),
+    px("8192 × 8192 px", 8192.0, 8192.0),
+];
+pub const PRINT: [Preset; 8] = [
+    mm("A3", 297.0, 420.0),
+    mm("A4", 210.0, 297.0),
+    mm("A5", 148.0, 210.0),
+    mm("A6", 105.0, 148.0),
+    mm("B5", 176.0, 250.0),
+    mm("US Letter", 215.9, 279.4),
+    mm("US Legal", 215.9, 355.6),
+    mm("Postcard", 100.0, 148.0),
+];
+pub const SCREEN: [Preset; 5] = [
+    px("HD", 1280.0, 720.0),
+    px("Full HD", 1920.0, 1080.0),
+    px("QHD", 2560.0, 1440.0),
+    px("4K", 3840.0, 2160.0),
+    px("Phone, upright", 1080.0, 1920.0),
+];
+impl Preset {
+    /// The preset at the form's resolution; print sizes move a screen resolution up to a print one.
+    pub fn size(&self, dpi: u32) -> Size {
+        let dpi = if self.unit != Unit::Px && dpi < PRINT_DPI / 2 { PRINT_DPI } else { dpi };
+        Size { w: self.w, h: self.h, unit: self.unit, dpi }
+    }
+}
+
+pub struct Form {
+    pub name: String,
+    pub size: Size,
+    pub linear: bool,
+    pub fill: Fill,
+    custom: [u8; 3],
+    save_as: String,
+    memory: Memory,
+    error: Option<String>,
+    /// The largest side allowed here: MAX_SIDE, or less when the graphics card cannot hold that.
+    max_side: i32,
+}
+
+pub struct Made {
+    pub name: String,
+    pub w: i32,
+    pub h: i32,
+    pub tags: PictureTags,
+    pub fill: Fill,
+}
+
+pub enum Outcome {
+    Open,
+    Cancel,
+    Create(Made),
+}
+
+impl Form {
+    /// Starts from the last size and choices used, or 1024 × 1024 px the first time.
+    pub fn new(name: String, memory: Memory) -> Self {
+        let fill = memory.fill.unwrap_or(Fill::Colour(PAPER));
+        let custom = if let Fill::Colour(c) = fill { c } else { PAPER };
+        Self {
+            name,
+            size: memory.last.unwrap_or_default(),
+            linear: memory.linear,
+            fill,
+            custom,
+            save_as: String::new(),
+            memory,
+            error: None,
+            max_side: MAX_SIDE,
+        }
+    }
+
+    /// Draws the window; `brush` is the brush colour and `second` the second colour, offered as fills; `gpu_max` is the
+    /// largest texture side the graphics card takes.
+    pub fn window(&mut self, ctx: &egui::Context, brush: [u8; 3], second: [u8; 3], gpu_max: u32) -> Outcome {
+        self.max_side = MAX_SIDE.min(gpu_max.min(i32::MAX as u32) as i32);
+        let mut out = Outcome::Open;
+        egui::Window::new("New canvas").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(
+            ctx,
+            |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(LEFT_W);
+                        self.presets(ui);
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        ui.set_width(RIGHT_W);
+                        out = self.details(ui, brush, second);
+                    });
+                });
+            },
+        );
+        out
+    }
+
+    fn presets(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().id_salt("paint_new_presets").max_height(LIST_H).auto_shrink([false, false]).show(ui, |ui| {
+            if !self.memory.saved.is_empty() {
+                theme::section(ui, "Saved");
+                let mut forget = None;
+                for (i, s) in self.memory.saved.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if preset_row(ui, &s.name, s.size, self.size == s.size, LEFT_W - SWATCH - 8.0, self.max_side) {
+                            self.size = s.size;
+                        }
+                        if ui.small_button("×").on_hover_text(format!("Forget the saved size {}", s.name)).clicked() {
+                            forget = Some(i);
+                        }
+                    });
+                }
+                if let Some(i) = forget {
+                    self.memory.saved.remove(i);
+                    self.remember();
+                }
+            }
+            for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
+                theme::section(ui, title);
+                for p in list {
+                    let size = p.size(self.size.dpi);
+                    let picked = self.size.unit == size.unit && self.size.w == size.w && self.size.h == size.h;
+                    if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
+                        self.size = size;
+                    }
+                }
+            }
+        });
+    }
+
+    fn details(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) -> Outcome {
+        let mut out = Outcome::Open;
+        egui::Grid::new("paint_new_texture").num_columns(2).spacing(vec2(12.0, 8.0)).show(ui, |ui| {
+            ui.label("Name");
+            ui.add(egui::TextEdit::singleline(&mut self.name).hint_text("canvas_1").desired_width(RIGHT_W - 110.0));
+            ui.end_row();
+
+            ui.label("Unit");
+            let mut unit = self.size.unit;
+            let items: Vec<(Unit, &str, &str)> = Unit::ALL.iter().map(|u| (*u, u.short(), u.long())).collect();
+            if theme::segmented(ui, &mut unit, &items) {
+                self.size = self.size.in_unit(unit);
+            }
+            ui.end_row();
+
+            let (d, unit) = (self.size.unit.decimals(), self.size.unit.short());
+            let speed = if self.size.unit == Unit::Px { 1.0 } else { 0.1 };
+            ui.label("Width");
+            ui.horizontal(|ui| {
+                ui.add(
+                    theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")),
+                );
+                if theme::btn(ui, "Swap").on_hover_text("Swap width and height (portrait or landscape)").clicked() {
+                    std::mem::swap(&mut self.size.w, &mut self.size.h);
+                }
+            });
+            ui.end_row();
+            ui.label("Height");
+            ui.add(theme::drag_value(&mut self.size.h).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")));
+            ui.end_row();
+
+            ui.label("Resolution");
+            ui.horizontal(|ui| {
+                ui.add(theme::drag_value(&mut self.size.dpi).range(1..=4800).suffix(" px/in"))
+                    .on_hover_text("Pixels per inch: how big the canvas prints. Sizes in mm, cm or in follow it");
+                for dpi in DPI_CHOICES {
+                    if ui.selectable_label(self.size.dpi == dpi, dpi.to_string()).on_hover_text(format!("{dpi} pixels per inch")).clicked()
+                    {
+                        self.size.dpi = dpi;
+                    }
+                }
+            });
+            ui.end_row();
+
+            ui.label("Colour space");
+            theme::segmented(
+                ui,
+                &mut self.linear,
+                &[
+                    (false, "sRGB colour", "Pictures people look at: colour maps, sprites, UI"),
+                    (true, "Linear data", "Numbers stored as colours: normal maps, masks, roughness"),
+                ],
+            );
+            ui.end_row();
+
+            ui.label("Fill");
+            self.fills(ui, brush, second);
+            ui.end_row();
+        });
+
+        ui.add_space(8.0);
+        let (w, h) = self.size.px();
+        let max = self.max_side;
+        if self.size.fits_within(max) {
+            let bytes = w as u64 * h as u64 * 4;
+            ui.label(
+                egui::RichText::new(format!("{w} × {h} px, {} per layer", crate::util::text::size_text(bytes)))
+                    .color(theme::TEXT_SECONDARY),
+            );
+        } else {
+            ui.label(egui::RichText::new(format!("{w} × {h} px: each side must be {MIN_SIDE} to {max} px")).color(theme::DANGER));
+        }
+
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.save_as).hint_text("Name this size, e.g. card_front").desired_width(RIGHT_W - 130.0),
+            );
+            let can = !self.save_as.trim().is_empty() && self.size.fits_within(max);
+            if theme::enabled_group(ui, can, "Name the size first", |ui| theme::btn(ui, "Save size"))
+                .inner
+                .on_hover_text("Keep this size in the Saved list, for every project")
+                .clicked()
+            {
+                let name = self.save_as.trim().to_string();
+                self.memory.saved.retain(|s| s.name != name);
+                self.memory.saved.push(SavedSize { name, size: self.size });
+                self.save_as.clear();
+                self.remember();
+            }
+        });
+        if let Some(e) = &self.error {
+            ui.label(egui::RichText::new(e).color(theme::DANGER));
+        }
+
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if theme::btn(ui, "Cancel").clicked() {
+                out = Outcome::Cancel;
+            }
+            let ok = self.size.fits_within(max);
+            if theme::enabled_group(ui, ok, "The size is out of range", |ui| {
+                theme::primary_button(ui, "plus", "Create canvas", "Make the canvas and open it")
+            })
+            .inner
+            .clicked()
+            {
+                self.memory.last = Some(self.size);
+                self.memory.linear = self.linear;
+                self.memory.fill = Some(self.fill);
+                self.remember();
+                out = Outcome::Create(Made {
+                    name: self.name.trim().to_string(),
+                    w,
+                    h,
+                    tags: PictureTags { dpi: self.size.dpi, linear: self.linear },
+                    fill: self.fill,
+                });
+            }
+        });
+        out
+    }
+
+    fn fills(&mut self, ui: &mut egui::Ui, brush: [u8; 3], second: [u8; 3]) {
+        let choices: [(Fill, &str); 6] = [
+            (Fill::Clear, "Transparent"),
+            (Fill::Colour(PAPER), "White"),
+            (Fill::Colour([0, 0, 0]), "Black"),
+            (Fill::Colour(brush), "Brush colour"),
+            (Fill::Colour(second), "Second colour"),
+            (Fill::Noise, "Grey noise"),
+        ];
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                for (fill, name) in choices {
+                    if swatch(ui, fill, self.fill == fill).on_hover_text(name).clicked() {
+                        self.fill = fill;
+                    }
+                }
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Other").size(theme::text::SMALL).color(theme::TEXT_MUTED));
+                if ui.color_edit_button_srgb(&mut self.custom).on_hover_text("Pick any colour").changed() {
+                    self.fill = Fill::Colour(self.custom);
+                }
+            });
+            let named = choices.iter().find(|c| c.0 == self.fill).map_or("Picked colour", |c| c.1);
+            ui.label(egui::RichText::new(named).size(theme::text::SMALL).color(theme::TEXT_MUTED));
+        });
+    }
+
+    fn remember(&mut self) {
+        self.error = save_memory(&self.memory).err().map(|e| format!("Could not save the sizes: {e:#}"));
+    }
+}
+
+/// One row of the size list: the name, and the size in small text. Out-of-range sizes are greyed with the reason.
+fn preset_row(ui: &mut egui::Ui, name: &str, size: Size, picked: bool, width: f32, max: i32) -> bool {
+    let (w, h) = size.px();
+    let detail = match size.unit {
+        // A size named by its pixels needs no second line.
+        Unit::Px if size.text() == name => String::new(),
+        Unit::Px => size.text(),
+        _ => format!("{}, {w} × {h} px", size.text()),
+    };
+    let why = format!("{w} × {h} px is more than {max} px a side");
+    theme::enabled_group(ui, size.fits_within(max), &why, |ui| {
+        let r = ui.add_sized(
+            vec2(width, 0.0),
+            egui::Button::selectable(picked, name).right_text(egui::RichText::new(detail.clone()).size(theme::text::SMALL)),
+        );
+        if detail.is_empty() { r.clicked() } else { r.on_hover_text(format!("{name}: {detail}")).clicked() }
+    })
+    .inner
+}
+
+fn swatch(ui: &mut egui::Ui, fill: Fill, picked: bool) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(vec2(SWATCH, SWATCH), egui::Sense::click());
+    let p = ui.painter();
+    let inner = rect.shrink(3.0);
+    match fill {
+        Fill::Clear => crate::ui::canvas2d::checker_with(p, inner, inner.width() / 4.0, theme::TEXT_MUTED, theme::SURFACE_RAISED),
+        Fill::Colour(c) => {
+            p.rect_filled(inner, 3.0, Color32::from_rgb(c[0], c[1], c[2]));
+        }
+        Fill::Noise => noise_swatch(p, inner),
+    }
+    let ring = if picked {
+        theme::ACCENT
+    } else if r.hovered() {
+        theme::TEXT_MUTED
+    } else {
+        theme::BORDER
+    };
+    p.rect_stroke(rect.shrink(1.0), 4.0, egui::Stroke::new(if picked { 2.0 } else { 1.0 }, ring), egui::StrokeKind::Inside);
+    r
+}
+
+// A few grey cells standing for the noise fill; the pattern is fixed so the swatch does not flicker.
+fn noise_swatch(p: &egui::Painter, area: Rect) {
+    const CELLS: usize = 4;
+    const SHADES: [u8; 16] = [96, 160, 128, 64, 192, 112, 144, 80, 136, 72, 176, 104, 88, 152, 120, 168];
+    let cell = area.width() / CELLS as f32;
+    for (i, g) in SHADES.iter().enumerate() {
+        let at = area.min + vec2((i % CELLS) as f32 * cell, (i / CELLS) as f32 * cell);
+        p.rect_filled(Rect::from_min_size(at, vec2(cell, cell)), 0.0, Color32::from_gray(*g)); // not a role: picture (grey noise cells)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/unit/modules/paint/tabs/paint/new_texture.rs"]
+mod tests;

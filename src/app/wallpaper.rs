@@ -212,6 +212,24 @@ pub fn draw_here(ui: &egui::Ui, rect: Rect) {
     }
 }
 
+/// The Strength sliders run 0 to 1. 0 draws nothing at all; 1 is the most the picture may show while
+/// the interface on top stays readable, so the cap is on the alpha and not on the slider.
+pub const BUILTIN_MAX_ALPHA: f32 = 0.4;
+pub const OWN_MAX_ALPHA: f32 = 0.7;
+/// 0.3 of the cap is the old default look (alpha 0.12).
+pub const DEFAULT_BUILTIN_STRENGTH: f32 = 0.3;
+pub const DEFAULT_OWN_STRENGTH: f32 = 0.5;
+
+/// The picture's alpha for a slider value in 0..=1.
+pub fn picture_alpha(strength: f32, max_alpha: f32) -> f32 {
+    strength.clamp(0.0, 1.0) * max_alpha
+}
+
+/// True when the slider is at the bottom: the picture is not drawn.
+pub fn alpha_off(strength: f32) -> bool {
+    strength <= 0.0
+}
+
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub on: bool,
@@ -241,7 +259,7 @@ pub struct Config {
     #[serde(default)]
     pub builtin: String,
     #[serde(default = "faint")]
-    pub builtin_opacity: f32,
+    pub builtin_strength: f32,
     #[serde(default = "art_off")]
     pub builtin_off: Vec<String>,
     #[serde(default)]
@@ -268,7 +286,7 @@ fn art_off() -> Vec<String> {
     vec!["art".into(), "3d".into(), "levels".into()]
 }
 fn faint() -> f32 {
-    0.12
+    DEFAULT_BUILTIN_STRENGTH
 }
 fn balanced() -> u8 {
     1
@@ -286,14 +304,14 @@ impl Default for Config {
     fn default() -> Self {
         Config {
             on: true,
-            opacity: 0.35,
+            opacity: DEFAULT_OWN_STRENGTH,
             zoom: 1.0,
             heat: true,
             ligatures: true,
             hidden: vec![],
             view_quality: 1,
             builtin: String::new(),
-            builtin_opacity: 0.12,
+            builtin_strength: DEFAULT_BUILTIN_STRENGTH,
             builtin_off: art_off(),
             builtin_views: false,
             builtin_by: Default::default(),
@@ -425,8 +443,11 @@ pub fn draw_on(painter: &egui::Painter, ctx: &egui::Context, rect: Rect, key: &s
     let uv_w = rect.width() / shown_size.x;
     let uv_h = rect.height() / shown_size.y;
     let uv = Rect::from_min_max(pos2((1.0 - uv_w) * 0.5, (1.0 - uv_h) * 0.5), pos2((1.0 + uv_w) * 0.5, (1.0 + uv_h) * 0.5));
-    let strength: f32 = cfg.opacity.clamp(0.05, 1.0);
-    painter.image(tex.id(), rect, uv, crate::theme::NO_TINT.gamma_multiply(strength));
+    let alpha: f32 = picture_alpha(cfg.opacity, OWN_MAX_ALPHA);
+    if alpha <= 0.0 {
+        return;
+    }
+    painter.image(tex.id(), rect, uv, crate::theme::NO_TINT.gamma_multiply(alpha));
 }
 
 pub fn apply_look(ctx: &egui::Context) {
@@ -609,6 +630,9 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
     {
         return;
     }
+    if alpha_off(cfg.builtin_strength) {
+        return;
+    }
     let Some(tex) = builtin_texture(ctx, &pick) else { return };
     let full: Rect = ctx.content_rect();
     if full.width() < 40.0 || full.height() < 40.0 {
@@ -624,8 +648,9 @@ pub fn draw_builtin_overlay(ctx: &egui::Context, group: &str, module: &str, key:
         pieces = pieces.into_iter().flat_map(|p| subtract(p, hole)).collect();
     }
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("kiln_builtin_background")));
-    let tint: Color32 = crate::theme::NO_TINT.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6));
-    let faint: Color32 = crate::theme::TEXT.gamma_multiply(cfg.builtin_opacity.clamp(0.02, 0.6) * 0.3);
+    let alpha: f32 = picture_alpha(cfg.builtin_strength, BUILTIN_MAX_ALPHA);
+    let tint: Color32 = crate::theme::NO_TINT.gamma_multiply(alpha);
+    let faint: Color32 = crate::theme::TEXT.gamma_multiply(alpha * 0.3);
     let mut faint_pieces: Vec<Rect> = vec![];
     for dim in dims {
         pieces = pieces.into_iter().flat_map(|p| subtract(p, *dim)).collect();

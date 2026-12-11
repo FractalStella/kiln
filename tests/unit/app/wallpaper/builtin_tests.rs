@@ -82,3 +82,14 @@ fn an_adult_pick_from_before_falls_back_to_the_default_when_off() {
     let old: Config = serde_json::from_str(r#"{"on":true,"opacity":0.3}"#).unwrap();
     assert!(!old.show_adult, "an older saved file reads as off");
 }
+
+#[test]
+fn strength_zero_draws_nothing_and_one_stays_readable() {
+    assert!(alpha_off(0.0));
+    assert!(!alpha_off(0.01));
+    assert_eq!(picture_alpha(0.0, BUILTIN_MAX_ALPHA), 0.0);
+    assert_eq!(picture_alpha(1.0, BUILTIN_MAX_ALPHA), BUILTIN_MAX_ALPHA);
+    assert_eq!(picture_alpha(7.0, OWN_MAX_ALPHA), OWN_MAX_ALPHA, "a stored value past the slider is capped");
+    assert_eq!(picture_alpha(-1.0, OWN_MAX_ALPHA), 0.0);
+    assert!(BUILTIN_MAX_ALPHA <= 0.4 && OWN_MAX_ALPHA < 1.0, "the interface stays readable at the maximum");
+}

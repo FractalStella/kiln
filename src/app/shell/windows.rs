@@ -262,7 +262,9 @@ impl Shell {
     }
 
     pub(super) fn toasts(&mut self, ctx: &egui::Context) {
-        for (level, msg) in tabs::take_notes() {
+        for note in tabs::take_notes() {
+            let (level, msg) = (note.level, note.msg.clone());
+            super::messages::record(&mut self.messages, note, crate::util::time::unix_now());
             let secs = match level {
                 Level::Error => 10,
                 Level::Warn => 7,
@@ -280,10 +282,12 @@ impl Shell {
             let k = self.toasts.len() - 5;
             self.toasts.drain(..k);
         }
+        self.messages_page(ctx);
         if self.toasts.is_empty() {
             return;
         }
         let mut dismiss = None;
+        let mut open_messages = false;
         egui::Area::new(egui::Id::unique("kiln_toasts"))
             .anchor(egui::Align2::RIGHT_BOTTOM, vec2(-16.0, -16.0))
             .order(egui::Order::Foreground)
@@ -327,14 +331,21 @@ impl Shell {
                         1.5,
                         accent,
                     );
-                    if r.interact(egui::Sense::click()).on_hover_text("Click to dismiss").clicked() {
+                    let looks = matches!(t.level, Level::Error | Level::Warn);
+                    let tip = if looks { "Click to see the full message" } else { "Click to dismiss" };
+                    if r.interact(egui::Sense::click()).on_hover_text(tip).clicked() {
                         dismiss = Some(i);
+                        open_messages |= looks;
                     }
                     ui.add_space(6.0);
                 }
             });
         if let Some(i) = dismiss {
             self.toasts.remove(i);
+        }
+        if open_messages {
+            self.messages_open = true;
+            ctx.request_repaint();
         }
         if let Some(next) = self.toasts.iter().map(|t| t.until).min() {
             ctx.request_repaint_after(next.saturating_duration_since(now) + Duration::from_millis(20));
