@@ -11,6 +11,9 @@ pub struct Brush {
     pub uuid: String,
     pub vals: Vals,
     pub pics: [Pic; 3],
+    /// Where Paint's Brushes panel files it, and one line on what it is for (Kiln's built-in brushes).
+    pub group: String,
+    pub note: String,
 }
 impl Default for Brush {
     fn default() -> Self {
@@ -24,6 +27,8 @@ impl Default for Brush {
                 Pic { builtin: "Paper".into(), png: vec![] },
                 Pic { builtin: "Splatter".into(), png: vec![] },
             ],
+            group: String::new(),
+            note: String::new(),
         }
     }
 }

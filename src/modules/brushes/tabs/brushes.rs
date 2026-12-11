@@ -1,12 +1,9 @@
 mod abr;
 mod bplist;
-pub mod engine;
-pub mod model;
 mod pc_defaults;
 mod procreate;
-pub mod settings;
 mod sut;
-pub mod tips;
+pub use crate::gfx::brush::{engine, model, settings, tips};
 
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
@@ -14,7 +11,7 @@ use crate::ui::files;
 use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
-use settings::{ALL, APPS, CSP, Dyn, K, PS, SECTIONS, SOURCES, TABLE};
+use settings::{ALL, APPS, CSP, Dyn, K, KILN, PS, SECTIONS, SOURCES, TABLE};
 use std::collections::HashMap;
 use std::io::Write;
 
@@ -41,6 +38,16 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
         return;
     }
     match app {
+        KILN => {
+            p.rect_filled(r, rr, theme::a(theme::ACCENT, a));
+            p.text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                "K",
+                egui::FontId::new((r.height() * 0.62).max(10.0), theme::semibold()),
+                theme::a(theme::TEXT, a),
+            );
+        }
         PS => {
             p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a)); // not a role: picture (the badge of the app a brush comes from)
             p.text(
@@ -138,7 +145,7 @@ pub struct Brushes {
     saved: Option<Vec<(std::path::PathBuf, Brush)>>,
     todo: Vec<String>,
     pending_pic: u8,
-    show_apps: [bool; 3],
+    show_apps: [bool; APPS.len()],
     pics: Option<Pics>,
     section: usize,
     pad: Pad,
@@ -168,7 +175,7 @@ impl Brushes {
             saved: None,
             todo: vec![],
             pending_pic: 0,
-            show_apps: [true; 3],
+            show_apps: [true; APPS.len()],
             pics: None,
             section: 0,
             pad: Pad::default(),
@@ -1095,7 +1102,7 @@ impl Tab for Brushes {
                     self.draw_pad(ui, &b, scale);
                     let w = ui.available_width();
                     let h_img = (w * CH as f32 / CW as f32)
-                        .min(((ui.available_height() - 36.0 * (3 - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0));
+                        .min(((ui.available_height() - 36.0 * (APPS.len() - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0));
                     let w_img = h_img * CW as f32 / CH as f32;
                     for (k, (app, name)) in APPS.iter().copied().enumerate() {
                         let ignored = TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).count();
