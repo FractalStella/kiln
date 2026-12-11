@@ -42,9 +42,6 @@ pub(super) fn project_card(p: &Painter, r: Rect, m: &suite::Module, words: &str,
         room,
         false,
     );
-    if !m.reworked {
-        crate::theme::not_reworked_corner(p, r);
-    }
 }
 pub(super) fn heading(ui: &mut egui::Ui, p: &Painter, w: f32, title: &str, hint: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(w, 20.0), egui::Sense::hover());
@@ -110,9 +107,6 @@ pub(super) fn shelf_row(p: &Painter, r: Rect, m: &suite::Module, hot: bool, down
         r.right() - well.right() - 16.0,
         false,
     );
-    if !m.reworked {
-        crate::theme::not_reworked_corner(p, r);
-    }
 }
 pub(super) fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: bool, down: bool) {
     p.add(Shadow { offset: [0, 3], blur: 10, spread: 0, color: theme::a(theme::BACKGROUND, if hot { 120 } else { 90 }) }.as_shape(r, 9));
@@ -120,9 +114,6 @@ pub(super) fn pin_tile(p: &Painter, r: Rect, m: &suite::Module, k: usize, hot: b
     let g = hearth::glaze(m.id);
     p.rect_filled(Rect::from_min_size(pos2(r.left() + 9.0, r.bottom() - 3.5), vec2(r.width() - 18.0, 3.5)), 2.0, g);
     mark_well(p, Rect::from_center_size(pos2(r.center().x, r.top() + 36.0), vec2(46.0, 46.0)), m);
-    if !m.reworked {
-        crate::theme::not_reworked_corner(p, r);
-    }
     theme::text_fit(
         p,
         pos2(r.center().x, r.bottom() - 19.0),

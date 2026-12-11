@@ -194,7 +194,7 @@ Compiled (both editions) and unit-tested (record, copy text, crash detail, host-
 - Raised colours (colours.rs, widget strokes in theme.rs): the contrast ratios are unit-tested; every screen was NOT looked at, only the shots named in the PR. Places that draw text with raw alpha on SURFACE_RAISED may read differently now (the raised surface is much lighter).
 
 ## Not-reworked red corner (2026-12-11)
-Only compiled: the red corner on Home's module cards (In this project, pins, shelf rows), the Add-a-module list and Forge's package cards was never looked at on screen (no screenshot run). Check its size and place, then delete this line.
+Only compiled: the red corner on the Add-a-module list and Forge's package cards (Home's tiles no longer show it, QA-0047) was never looked at on screen (no screenshot run). Check its size and place, then delete this line.
 
 ## Forge data readers (2026-12-11, PR #37)
 Compiled only, never run (no CI, tests not run locally): the shared reader forge/core/tres_data.rs and its unit tests, and the cast, gacha and battle round-trip tests that now use it. Not tried on a .tres saved by Godot with typed dictionaries or StringNames. Run the tests in tests/unit/modules/forge/tabs/forge/core/{tres_data,cast_data,gacha_data,battle_data}, then delete this line.
@@ -211,6 +211,13 @@ Unit tests of gfx/brush, Brushes, and Paint's soft and brush_panel pass (2026-12
 - Speed while drawing is per pen event (moved distance / 24 px), not per second.
 - Mirror and wrap copies sharing one stroke (live::Group) and the release redraw with several copies; a canvas reopened with a library brush that has picture tips (pictures saved as base64 in the canvas's tool settings).
 - Paint's two-press delete in Mine (0.5 s guard against a double click, disarmed by Escape or picking a brush), Replace brush when the name is already in Mine (overwrites that brush's .kbrush), the "Draws like" badges with the accent edge, and the Brushes pad's badge picker.
+
+## QA-0047, QA-0052, QA-0057 (2026-12-11, branch claude/project-thread-rv6ssg)
+Compiled; tests/unit/ui/theme run headless (27 passed); windowless screenshots of Home (wall), the guide and Board looked at: the Search key caps, "New to making games?" and Home without corners look right. Never seen: menus with caps (Forge stage menu, Pose, Quick open), editor_entry, disabled and hovered caps, the destructive buttons in context menus, a real window, Windows.
+- Key caps (theme::keys): the Search button in the top bar and every kit button or menu entry whose label ends in a shortcut ("Duplicate   Ctrl+D" in Board, Mind, Present, Scribe, Ref, Database, Forge's stage menu and Quick open). Check their size, that the caps sit inside the button, and that menus are still wide enough.
+- "New to making games?" with the help icon; Home tiles without the red corner.
+- btn_any now sends styled text that removes something or ends in a shortcut (`danger("Delete   Del")`) to theme::btn: those entries (Forge stage menu, Board, Notes, Git commit and others) lose their red text for a red icon. Single-letter shortcuts ("Frame it   F") get a cap. editor_entry draws caps, and keys that are not all keys ("F12  or  Ctrl+click" in the script editor) as plain small text; Forge's History rows read "3 · name"; "Ctrl+." gets caps. None looked at.
+- The 13 destructive buttons moved from red text to theme::btn (Playtest, Pose, Assets library, Team, Notes, Audio studio, Foley, Music, Rooms, Forge parts, Git projects and commit, autosave window): they now have a frame and a red delete icon; the ones inside context menus were not looked at. menu_item's red label turns TEXT on hover: not looked at.
 
 ## Paint QA-0045, QA-0053, QA-0055 (2026-12-11, branch claude/project-thread-5e48tf)
 Compiled only (both editions, 0 warnings); the new unit tests were compiled but not run (compile only until the test split lands); nothing looked at on screen.
