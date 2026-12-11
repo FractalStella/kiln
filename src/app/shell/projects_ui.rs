@@ -712,7 +712,7 @@ impl Shell {
         let window = egui::Modal::new(egui::Id::unique("kiln_from_git")).show(ctx, |ui| {
             theme::window_heat(ui);
             ui.set_width(480.0f32.min(ui.ctx().content_rect().width() - 60.0));
-            ui.heading("Import from a Git address");
+            ui.heading("Clone from Git");
             let busy = form.job.is_some();
             let field = ui
                 .add_enabled(
@@ -923,7 +923,7 @@ impl Shell {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(!name.trim().is_empty(), crate::theme::main_button("Create and open"))
+                        .add_enabled(!name.trim().is_empty(), crate::theme::main_button("Create"))
                         .on_disabled_hover_text("Fill in the box first")
                         .clicked()
                         || (!name.trim().is_empty() && theme::enter_ctx(ui.ctx()))

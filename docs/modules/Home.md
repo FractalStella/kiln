@@ -16,3 +16,5 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Pure wall logic (pins, group columns, search, the undo history) is in home/wall.rs, tested without a window.
 - Project files are listed and thumbnails decoded on worker threads; Home shows the last result until the new one arrives. Still on the UI thread: finding the project's games (`games_here`, every 5 s) and one file-time check per thumbnail card each frame.
 - Recent-file previews are screenshots of the module, taken by the shell after a save or an open, kept in the data folder's thumbs/ (`thumb_path`).
+
+- Home keeps a gap beside the scrollbar (QA-0003); the project menu says New project, Clone from Git, Open folder, Change default folder; empty-state buttons are centred on their width measured the frame before (`empty_state` in ui/theme.rs).

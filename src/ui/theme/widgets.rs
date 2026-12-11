@@ -44,8 +44,13 @@ pub fn tool_button(ui: &mut egui::Ui, id: &str, selected: bool, title: &str, sho
 }
 
 pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str) -> egui::Response {
+    icon_text_button_min(ui, id, text, selected, tip, 0.0)
+}
+
+/// `icon_text_button` at least `min_width` wide: a menu of them stacks as equal rows, easy to hit.
+pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str, min_width: f32) -> egui::Response {
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
-    let w = 35.0 + gal.size().x;
+    let w = (35.0 + gal.size().x).max(min_width);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();

@@ -1,5 +1,5 @@
 use crate::{
-    modules::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify, notify_detail},
     theme,
 };
 use eframe::egui::{self, Color32};
@@ -1030,7 +1030,9 @@ impl Engine {
             return;
         }
         if !(running && ready) {
-            if self.xf.station == forge::Station::Forge {
+            // project_home needs the engine's host for the project path; before the host exists (project just created or
+            // opened) it drew nothing, so the loader below shows instead of an empty page.
+            if self.xf.station == forge::Station::Forge && self.project().is_some() {
                 self.heat_tick(&ctx);
                 self.project_home(ui);
                 ctx.request_repaint_after(Duration::from_millis(100));
