@@ -71,7 +71,7 @@ impl Engine {
                     ui.label("Nothing to undo yet");
                 }
                 for (index, (_, name)) in rows.iter().enumerate().take(30) {
-                    if crate::theme::btn_any(ui, format!("{}   {}", index + 1, name))
+                    if crate::theme::btn_any(ui, format!("{} · {}", index + 1, name))
                         .on_hover_text("Undo this and everything after it")
                         .clicked()
                     {

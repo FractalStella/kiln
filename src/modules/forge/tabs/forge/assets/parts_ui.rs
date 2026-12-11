@@ -514,11 +514,7 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
         ui.close();
     }
     ui.separator();
-    if ui
-        .button(eframe::egui::RichText::new("Remove from the library").color(crate::theme::DANGER))
-        .on_hover_text("Games that already added it keep their copy")
-        .clicked()
-    {
+    if crate::theme::btn(ui, "Remove from the library").on_hover_text("Games that already added it keep their copy").clicked() {
         acts.push(Act::Part(PartCmd::Delete(id.into())));
         ui.close();
     }
