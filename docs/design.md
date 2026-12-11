@@ -55,7 +55,6 @@
 
 ## Shortcuts
 There is no single shortcut table for all of Kiln: each module maps its keys like the standard apps of its field (module scope, above). Only these keys mean the same in every module (plus the shell's own: Ctrl+K command palette, Ctrl+, settings, Ctrl+Shift+M messages, Ctrl+Shift+D developer overlay):
-- A shortcut shown on a button or menu entry goes at the end of its label after two spaces ("Duplicate  Ctrl+D", "Search  Ctrl+K"); the kit (`theme::btn`, `menu_item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057).
 
 | Keys | Does |
 |---|---|
@@ -128,6 +127,10 @@ Every gap comes from this scale, by name; nothing in between.
 - SPACE_L 16: between groups, inside panels and cards
 - SPACE_XL 24: between sections of a screen
 - BORDER_WIDTH 1: the one border width
+
+## Key caps
+- A shortcut shown on a button or menu entry goes at the end of its label after two spaces ("Duplicate  Ctrl+D", "Search  Ctrl+K"); the kit (`theme::btn`, `menu_item`, `icon_text_button`, through `theme::split_keys`) draws it as small key caps, apart from the label (QA-0057). Shortcuts are a modifier, a function key or one letter or digit.
+- A key cap is 16 high with a 3 corner and SPACE_S inside, caps SPACE_XS apart, SPACE_L after the label; outlined in its own text colour at alpha 140 (the one exception to one border style: a key looks like a key). On a button the caps are TEXT_SECONDARY (TEXT_MUTED small text is under 4.5:1 on the fill); in a menu TEXT_MUTED, TEXT_SECONDARY on hover.
 
 ## Forge (the engine) must not read as Godot
 - Goal: someone who has never seen Godot must not recognise Godot; someone who lives in Unity or Godot finds every habit still works under Kiln's names. Kiln Engine is a general-purpose engine, blank by default; new projects are 2D, 3D or empty with only a scene; genre systems (visual novel, maps, gacha) are optional packages never named on the start page.

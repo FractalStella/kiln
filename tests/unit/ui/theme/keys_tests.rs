@@ -8,6 +8,8 @@ fn a_shortcut_after_two_spaces_is_split_from_the_label() {
     assert_eq!(split_keys("Ungroup   Ctrl+Shift+G"), ("Ungroup", "Ctrl+Shift+G"));
     assert_eq!(split_keys("Quick open…  Ctrl+Shift+O"), ("Quick open…", "Ctrl+Shift+O"));
     assert_eq!(split_keys("Rename  F2"), ("Rename", "F2"));
+    assert_eq!(split_keys("Frame it   F"), ("Frame it", "F"));
+    assert_eq!(split_keys("Reset the camera   Home"), ("Reset the camera", "Home"));
 }
 
 #[test]
@@ -16,6 +18,7 @@ fn a_label_without_a_shortcut_stays_whole() {
     assert_eq!(split_keys("New to making games?"), ("New to making games?", ""));
     assert_eq!(split_keys("Two  spaces in words"), ("Two  spaces in words", ""));
     assert_eq!(split_keys("Fill  Free"), ("Fill  Free", ""));
+    assert_eq!(split_keys("Step  a"), ("Step  a", ""));
 }
 
 #[test]

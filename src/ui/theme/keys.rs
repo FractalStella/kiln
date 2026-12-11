@@ -3,26 +3,35 @@ use super::*;
 /// Words a keyboard shortcut starts with.
 const MODIFIERS: &[&str] = &["Ctrl", "Shift", "Alt", "Cmd", "Esc", "Enter", "Space", "Tab", "Del", "Delete", "Home", "End"];
 /// Space inside a key cap, either side of its text.
-const CAP_PAD: f32 = 4.0;
-/// Height of a key cap.
-const CAP_H: f32 = 16.0;
-/// Corner radius of a key cap.
-const CAP_ROUND: f32 = 3.0;
+const CAP_PAD: f32 = SPACE_S;
 /// Gap between two key caps of one shortcut.
-const CAP_GAP: f32 = 2.0;
+const CAP_GAP: f32 = SPACE_XS;
+/// Height of a key cap (docs/design.md, Key caps).
+const CAP_H: f32 = 16.0;
+/// Corner radius of a key cap (docs/design.md, Key caps).
+const CAP_ROUND: f32 = 3.0;
+/// Alpha of a key cap's outline, drawn in its text colour (docs/design.md, Key caps).
+const CAP_OUTLINE_ALPHA: u8 = 140;
 
 fn is_function_key(word: &str) -> bool {
     word.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
 }
 
+/// One letter or digit on its own: "Frame it   F".
+fn is_single_key(word: &str) -> bool {
+    let mut c = word.chars();
+    c.next().is_some_and(|k| k.is_ascii_uppercase() || k.is_ascii_digit()) && c.next().is_none()
+}
+
 /// Splits a label that ends in a shortcut ("Duplicate   Ctrl+D", "Search  Ctrl K") into the label and the keys.
-/// The shortcut is what follows the last run of two or more spaces, when it starts with a modifier or a function key.
+/// The shortcut is what follows the last run of two or more spaces, when it starts with a modifier or a function key,
+/// or is one letter or digit alone.
 /// A label without one comes back whole, with empty keys.
 pub fn split_keys(text: &str) -> (&str, &str) {
     let Some(at) = text.trim_end().rfind("  ") else { return (text, "") };
     let keys = text[at..].trim();
     let first = keys.split(['+', ' ']).next().unwrap_or("");
-    if MODIFIERS.contains(&first) || is_function_key(first) { (text[..at].trim_end(), keys) } else { (text, "") }
+    if MODIFIERS.contains(&first) || is_function_key(first) || is_single_key(keys) { (text[..at].trim_end(), keys) } else { (text, "") }
 }
 
 /// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G.
@@ -44,14 +53,15 @@ pub fn keycaps_width(p: &egui::Painter, keys: &str) -> f32 {
     caps_width(&cap_galleys(p, keys, TEXT_MUTED))
 }
 
-/// Draws a shortcut as small outlined key caps, one per key, starting at `left_center`. Returns the width used.
-pub fn keycaps(p: &egui::Painter, left_center: Pos2, keys: &str, colour: Color32) -> f32 {
+/// Draws a shortcut as small outlined key caps, one per key, ending at `right_center`. Returns the width used.
+pub fn keycaps(p: &egui::Painter, right_center: Pos2, keys: &str, colour: Color32) -> f32 {
     let caps = cap_galleys(p, keys, colour);
+    let left_center = right_center - vec2(caps_width(&caps), 0.0);
     let mut x = left_center.x;
     for g in &caps {
         let w = g.size().x + CAP_PAD * 2.0;
         let r = egui::Rect::from_min_size(pos2(x, left_center.y - CAP_H / 2.0), vec2(w, CAP_H));
-        p.rect_stroke(r, CAP_ROUND, Stroke::new(1.0, a(colour, 140)), StrokeKind::Inside);
+        p.rect_stroke(r, CAP_ROUND, Stroke::new(1.0, a(colour, CAP_OUTLINE_ALPHA)), StrokeKind::Inside);
         p.galley(pos2(x + CAP_PAD, left_center.y - g.size().y / 2.0), g.clone(), colour);
         x += w + CAP_GAP;
     }
