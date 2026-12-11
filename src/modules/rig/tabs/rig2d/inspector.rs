@@ -157,7 +157,7 @@ impl Rig2d {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "layers", theme::ACCENT);
                 chip(ui, "Document");
-                ui.add(egui::Label::new(RichText::new(format!("{w} x {h} px")).strong().color(theme::TEXT)).truncate());
+                ui.add(egui::Label::new(RichText::new(format!("{w} × {h} px")).strong().color(theme::TEXT)).truncate());
             });
             ui.add(
                 egui::Label::new(

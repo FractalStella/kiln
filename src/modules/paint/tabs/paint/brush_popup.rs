@@ -11,7 +11,7 @@ const CATS: &[(&str, &str)] = &[
     ("Tip shape", "nib"),
     ("Size & opacity", "scale"),
     ("Grain & texture", "patterns"),
-    ("Color dynamics", "sparkle"),
+    ("Colour dynamics", "sparkle"),
     ("Spray", "scatter"),
     ("Edges & effects", "effect"),
     ("Stabilization", "curve"),
