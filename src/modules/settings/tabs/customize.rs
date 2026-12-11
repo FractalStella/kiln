@@ -321,7 +321,7 @@ impl Tab for Customize {
                         if let Some(id) = remove_own { wallpaper::remove_own(&id); let fresh = wallpaper::config(); cfg.builtin_pool = fresh.builtin_pool; cfg.builtin = fresh.builtin; cfg.builtin_by = fresh.builtin_by; self.msg = "Picture removed".to_string(); }
                     });
                     if theme::quiet_button(ui, "Add your own pictures…", "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it").clicked() { crate::ui::files::pick_many("customize_own", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()); }
-                    f::field(ui, "Strength", "How strongly the built-in picture shows. All the way left turns it off; all the way right is the most that keeps the interface readable.", |ui| { ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false)); });
+                    f::field(ui, "Strength", "How strongly the built-in picture shows. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false)); });
                 });
                 f::slab(ui, "Where to show it", "", "fit", |ui| {
                     for (key, label, tip) in WHERE {
