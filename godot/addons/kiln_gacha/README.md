@@ -22,3 +22,20 @@ KilnGacha.buy("pack")                   # {ok, reason}
 KilnGacha keeps the wallet, owned items, pity, the login streak, stamina and purchases itself: `get_state()` / `set_state(data)`. With KilnSave in the game they are saved with every slot; with your own save system, call the two functions.
 
 Days and stamina use the device's clock, so a player who changes it can get them early.
+
+## In a game
+A daily reward when the game starts, and a store button in the menu:
+```gdscript
+# main_menu.gd
+func _ready() -> void:
+	var today: Dictionary = KilnGacha.daily_login()
+	if today.has("reward"):
+		KilnNarration.toast("Day %d reward!" % today["streak"])
+	KilnGacha.pulled.connect(func(_banner: String, results: Array) -> void:
+		if results.any(func(r: Dictionary) -> bool: return r["rarity"] == "5"):
+			$Fanfare.play())
+
+func _on_store_pressed() -> void:
+	await KilnGacha.open_store()
+```
+Show `KilnGacha.odds_table("std")` next to every banner: players should see the odds before they pull.

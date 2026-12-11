@@ -24,3 +24,24 @@ Project Settings > `kiln/gallery/scope`:
 
 ## Censored versions
 A moment's `"variants": {"mosaic": "res://...", "bar": "..."}` are played instead of `path` when the censor mode is set: the build's (`res://kiln/build.json`, written by Forge's Build profiles) or the player's own (KilnSave setting `censor`).
+
+## In a game
+Unlock a CG at the end of a scene, and open the gallery from the title screen:
+```gdscript
+# beach_scene.gd
+func _on_scene_finished() -> void:
+	KilnGallery.unlock("beach_cg")
+
+# title.gd
+func _on_extras_pressed() -> void:
+	var view := KilnGalleryView.new()
+	view.closed.connect(view.queue_free)
+	add_child(view)
+```
+When a replay starts, set the state that version needs:
+```gdscript
+KilnGallery.replay_starting.connect(func(id: String, option: Dictionary) -> void:
+	if id == "beach_cg":
+		var swimsuit: bool = option.get("label", "") == "Swimsuit"
+		KilnNarration.cast.set_outfit("mira", "swimsuit" if swimsuit else ""))
+```

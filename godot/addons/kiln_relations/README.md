@@ -21,3 +21,24 @@ KilnRelations keeps points and talk days itself: `get_state()` / `set_state(data
 
 ## Gifts and your own inventory
 The gift's item is taken by a **KilnGiftHandler**. The default takes it from the Inventory package (and refuses when it is not installed). To use your own inventory, extend `KilnGiftHandler`, override `take(item_id, relations)`, and point Project Settings > `kiln/relations/gifts` at your script (or set `KilnRelations.gifts`).
+
+## In a game
+A villager who takes gifts and opens a new line of talk once you are friends:
+```gdscript
+# villager.gd
+@export var who := "ana"
+
+func talk() -> void:
+	KilnRelations.talk(who)   # points once a day
+	if KilnRelations.level(who) == "Friend":
+		await KilnNarration.say("Ana", "Want to go fishing tomorrow?")
+	else:
+		await KilnNarration.say("Ana", "Nice weather today.")
+
+func give(item_id: String) -> void:
+	var result: Dictionary = KilnRelations.gift(who, item_id)
+	match result.get("taste", ""):
+		"likes": await KilnNarration.say("Ana", "I love it!")
+		"dislikes": await KilnNarration.say("Ana", "...Thanks, I guess.")
+```
+Put a KilnRelationsPanel in the pause menu to list everyone met.

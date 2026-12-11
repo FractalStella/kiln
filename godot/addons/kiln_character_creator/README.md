@@ -9,3 +9,15 @@ The player stacks and tints parts (hair, clothes...) to make a portrait.
 
 ## Saving
 KilnCreatedPortraits keeps each character's choices (`get_state()` / `set_state(data)`; with KilnSave in the game they are saved with every slot). After a load it makes the pictures again and gives them to the characters (`KilnNarration.cast`, Narration package), or sends `portrait_ready(character_id, picture)` for your own use.
+
+## In a game
+The start of a new game, where the player makes the hero:
+```gdscript
+# new_game.gd
+func _ready() -> void:
+	var maker := KilnCharacterCreator.new()
+	add_child(maker)
+	maker.finished.connect(func(_choices: Dictionary) -> void:
+		maker.apply_to("hero")   # the hero's portrait in every text box from now on
+		get_tree().change_scene_to_file("res://maps/village.tscn"))
+```

@@ -18,3 +18,22 @@ Signals: `minute_changed`, `hour_changed`, `phase_changed`, `day_changed` (every
 
 ## Saving
 KilnTime keeps the day and minute itself: `get_state()` / `set_state(data)` (`{}` goes back to the calendar's start). With KilnSave in the game the clock is saved with every slot and a new game starts it again; with your own save system, call the two functions.
+
+## In a game
+Shops that close at night, and a bed that skips to the morning:
+```gdscript
+# shop_door.gd
+func enter() -> void:
+	if KilnTime.is_between("20:00", "08:00"):
+		await KilnNarration.say("", "The shop is closed.")
+		return
+	get_tree().change_scene_to_file("res://maps/shop.tscn")
+
+# bed.gd
+func sleep() -> void:
+	await KilnNarration.fade(Color.BLACK, 0.5)
+	KilnTime.advance_days(1, "07:00")
+	KilnSave.autosave()
+	await KilnNarration.fade_in(0.5)
+```
+Add a KilnDayLight to a map to tint it by the time of day, a KilnClockLabel to the HUD, and give NPCs a KilnSchedule.

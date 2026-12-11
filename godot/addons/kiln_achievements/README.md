@@ -25,3 +25,17 @@ Project Settings > `kiln/achievements/scope`:
 
 ## Your own pop-up
 New goals are shown by a **KilnAchievementNotifier**. The default shows a toast through the Narration package when it is installed. To show your own, extend `KilnAchievementNotifier`, override `show_goal(goal, achievements)`, and point Project Settings > `kiln/achievements/notifier` at your script (or set `KilnAchievements.notifier`).
+
+## In a game
+Connect goals to what already happens in the game:
+```gdscript
+# game.gd (an autoload of your own)
+func _ready() -> void:
+	KilnBattle.finished.connect(func(result: String) -> void:
+		if result == "win":
+			KilnAchievements.add_progress("hundred_fights"))   # a goal with target 100
+	KilnQuests.completed.connect(func(id: String) -> void:
+		if id == "find_cat":
+			KilnAchievements.grant("cat_person"))
+```
+A goal "completionist" with needs ["cat_person", "hundred_fights"] is earned by itself once both are.

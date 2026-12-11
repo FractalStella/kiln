@@ -35,3 +35,21 @@ A dialogue line (.kdlg) whose speaker id matches a character uses that character
 
 ## Looks
 Text box looks are Godot resources: a **KilnNarrationLooks** saved as `res://kiln/narration_looks.tres`, holding **KilnNarrationSkin** looks (colours, box edges, picture, font, typing sound) and the name of the active one. Edit it in the inspector or in Kiln's Forge (Systems > Text boxes). Players can pick a look in the settings screen when there are several; `KilnNarration.apply_skin(name_or_look)` switches in code, and KilnEvents' `{"c": "skin", "name": "Night"}` from an event.
+
+## In a game
+A short scene with a choice, then a fade to the next map:
+```gdscript
+# intro.gd
+func _ready() -> void:
+	var mira := {"portrait": KilnNarration.cast.portrait("mira", "smile"), "color": KilnNarration.cast.character("mira").color}
+	await KilnNarration.say("Mira", "You're finally awake.", mira)
+	var pick: int = await KilnNarration.choose(["Where am I?", "Who are you?"])
+	if pick == 0:
+		await KilnNarration.say("Mira", "The old lighthouse.", mira)
+	else:
+		await KilnNarration.say("Mira", "A friend. For now.", mira)
+	await KilnNarration.fade(Color.BLACK, 0.5)
+	get_tree().change_scene_to_file("res://maps/lighthouse.tscn")
+	KilnNarration.fade_in(0.5)
+```
+For longer branching scenes, write them in Story and play them with a KilnDialogueBox (Dialogue package).

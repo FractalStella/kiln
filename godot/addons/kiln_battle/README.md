@@ -22,3 +22,27 @@ KilnBattle keeps the party and each member's level, exp, HP and MP itself: `get_
 
 ## Rewards and your own inventory
 Gold and drops are paid by a **KilnBattleRewards**. The default gives them through the Inventory package (and does nothing without it). To use your own systems, extend `KilnBattleRewards`, override `pay(won, battle)`, and point Project Settings > `kiln/battle/rewards` at your script (or set `KilnBattle.rewards`).
+
+## In a game
+An area in the field that starts a fight, and what happens after:
+```gdscript
+# encounter.gd
+extends Area2D
+
+@export var troop := "slimes"
+
+func _on_body_entered(_body: Node) -> void:
+	KilnBattle.set_party(["hero", "mira"])
+	var result: String = await KilnBattle.run(troop)
+	match result:
+		"win": queue_free()
+		"lose": get_tree().change_scene_to_file("res://game_over.tscn")
+		"escape": pass
+```
+A boss that shakes the cave in its second phase:
+```gdscript
+KilnBattle.phase_started.connect(func(enemy: Dictionary, index: int, _phase: Dictionary) -> void:
+	if enemy["id"] == "dragon" and index == 1:
+		$Cave/AnimationPlayer.play("rumble"))
+```
+An inn: `KilnBattle.heal_party()`.
