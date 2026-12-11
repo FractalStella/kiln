@@ -85,6 +85,35 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
+/// Padding at the chip's ends and the width of its icon cell.
+const CHIP_PAD: f32 = 12.0;
+const CHIP_ICON: f32 = 14.0;
+
+/// A bordered button with a label, a state icon in the state's colour and, when `count` is above 0, that number
+/// (the top bar's Git chip: the state is told by icon and colour, the tip says it in words).
+pub fn icon_count_button(ui: &mut egui::Ui, label: &str, icon: &str, colour: Color32, count: usize, tip: &str) -> egui::Response {
+    let font = FontId::new(crate::theme::text::BODY, semibold());
+    let name = ui.painter().layout_no_wrap(label.to_string(), font.clone(), TEXT_SECONDARY);
+    let number = (count > 0).then(|| ui.painter().layout_no_wrap(count.to_string(), font, colour));
+    let w = CHIP_PAD + name.size().x + GAP + CHIP_ICON + number.as_ref().map_or(0.0, |n| GAP / 2.0 + n.size().x) + CHIP_PAD;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, ROW_H), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label}: {tip}")));
+    let p = ui.painter();
+    // Same fill as every other button in the bar (SURFACE_RAISED); hover and press go lighter.
+    let fill = if resp.is_pointer_button_down_on() || resp.hovered() { SURFACE_SELECTED } else { SURFACE_RAISED };
+    p.rect_filled(rect, 6.0, fill);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if resp.has_focus() { TEXT } else { BORDER }), StrokeKind::Inside);
+    let mut x = rect.min.x + CHIP_PAD;
+    let y = rect.center().y;
+    p.galley(pos2(x, y - name.size().y / 2.0), name.clone(), TEXT_SECONDARY);
+    x += name.size().x + GAP + CHIP_ICON / 2.0;
+    glyph(p, icon, pos2(x, y - 0.5), colour);
+    if let Some(n) = number {
+        p.galley(pos2(x + CHIP_ICON / 2.0 + GAP / 2.0, y - n.size().y / 2.0), n, colour);
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip)
+}
+
 pub fn parse_number(text: &str) -> Option<f64> {
     let t: String = text
         .chars()
