@@ -180,3 +180,6 @@ Compiled (both editions) and unit-tested (record, copy text, crash detail, host-
 
 ## Not-reworked red corner (2026-12-11)
 Only compiled: the red corner on Home's module cards (In this project, pins, shelf rows), the Add-a-module list and Forge's package cards was never looked at on screen (no screenshot run). Check its size and place, then delete this line.
+
+## Forge data readers (2026-12-11, PR #37)
+Compiled only, never run (no CI, tests not run locally): the shared reader forge/core/tres_data.rs and its unit tests, and the cast, gacha and battle round-trip tests that now use it. Not tried on a .tres saved by Godot with typed dictionaries or StringNames. Run the tests in tests/unit/modules/forge/tabs/forge/{tres_data,cast_data,gacha_data,battle_data}, then delete this line.

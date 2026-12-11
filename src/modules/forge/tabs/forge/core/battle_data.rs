@@ -59,7 +59,7 @@ pub(super) fn from_tres(file: &str) -> Value {
             for (k, v) in props {
                 match k.as_str() {
                     "script" | "metadata/_custom_type_script" => {}
-                    "id" => id = super::tres_data::text(v),
+                    "id" => id = super::tres_data::read_text(v),
                     _ => {
                         fields.insert(k.clone(), value(v));
                     }

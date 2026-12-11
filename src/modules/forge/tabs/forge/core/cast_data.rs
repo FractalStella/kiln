@@ -1,7 +1,7 @@
 //! The game's characters (Narration package), kept as a Godot resource `res://kiln/cast.tres` (KilnCharacters holding
 //! KilnCharacter sub-resources) so they can be edited in Godot's inspector too. Forge edits them as JSON:
-//! [{"id", "name", "color": "#rrggbb", "portraits": {}, "text_speed", "mouths": {}, "outfits": {}, "voice",
-//! "voice_clips": [], "notes"}]. Dictionaries and arrays are written as JSON, which Godot's text format reads as is.
+//! [{"id", "name", "color": "#rrggbb", "portraits": {}, "text_speed", "blip", "blip_pitch", "mouths": {}, "outfits": {},
+//! "voice", "voice_clips": [], "notes"}]. Dictionaries and arrays are written as JSON, which Godot's text format reads as is.
 
 use super::tres_data::{get, lines, literal, refs};
 use crate::project::tres::{Tres, color, num, text};
@@ -72,7 +72,7 @@ pub(super) fn from_tres(file: &str) -> Vec<Value> {
     let mut out = vec![];
     for cid in refs(&get(&main, "characters").unwrap_or_default()) {
         let Some((_, p)) = subs.iter().find(|s| s.0 == cid) else { continue };
-        let s = |k: &str| get(p, k).map(|v| super::tres_data::text(&v)).unwrap_or_default();
+        let s = |k: &str| get(p, k).map(|v| super::tres_data::read_text(&v)).unwrap_or_default();
         let raw = |k: &str, empty: Value| get(p, k).map(|v| super::tres_data::value(&v)).unwrap_or(empty);
         let mut c = json!({
             "id": s("id"),
@@ -86,7 +86,7 @@ pub(super) fn from_tres(file: &str) -> Vec<Value> {
             "notes": s("notes"),
         });
         if let Some(blip) = get(p, "blip") {
-            c["blip"] = json!(super::tres_data::text(&blip));
+            c["blip"] = json!(super::tres_data::read_text(&blip));
             c["blip_pitch"] = json!(get(p, "blip_pitch").and_then(|v| v.parse::<f64>().ok()).unwrap_or(1.0));
         }
         // Godot leaves a property out when it has its default value: the default name colour.

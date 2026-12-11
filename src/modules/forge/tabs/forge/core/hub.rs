@@ -634,9 +634,9 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     chip(ui, st, tone),
                     st,
                     match st {
-                        "Installed" => "The plugin is in this project and registered.",
+                        "Installed" => "The package is in this project and registered.",
                         "Update available" => "This project has an older copy. Install / update selected brings it up to date.",
-                        "Incomplete" => "Some of the plugin's files are missing. Install / update selected repairs it.",
+                        "Incomplete" => "Some of the package's files are missing. Install / update selected repairs it.",
                         _ => "Not in this project. Tick it and press Install / update selected.",
                     },
                 );
@@ -644,14 +644,14 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     tip(
                         chip(ui, "Not used yet", Tone::Gold),
                         "Not used yet",
-                        "No script, scene or event in this project uses this plugin, and no other plugin in use needs it. Use it or remove it.",
+                        "No script, scene or event in this project uses this package, and no other package in use needs it. Use it or remove it.",
                     );
                 }
                 if st != "Not installed"
                     && tip(
                         theme::sbtn(ui, "Remove"),
-                        "Remove this plugin",
-                        "Deletes its files and unregisters it. Plugins that need it stop working until you add it again.",
+                        "Remove this package",
+                        "Deletes its files and unregisters it. Packages that need it stop working until you add it again.",
                     )
                     .clicked()
                 {
@@ -1488,7 +1488,7 @@ impl Engine {
                     if install {
                         match install_kits(&proj, &hs.sel_kits) {
                             Ok(_) => {
-                                notify(Level::Success, "Plugins added. Each has a sample scene: open “How to use” below to try it");
+                                notify(Level::Success, "Packages added. Each has a sample scene: open “How to use” below to try it");
                                 self.scan_files();
                             }
                             Err(e) => notify(Level::Error, format!("{e:#}")),

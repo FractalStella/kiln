@@ -7,6 +7,8 @@ Pulls with published odds, soft and hard pity, 50/50 featured items, a ten-pull 
 - Make the setup: a **KilnGachaSetup** resource saved as `res://kiln/gacha.tres`, holding **KilnGachaCurrency**, **KilnGachaItem**, **KilnGachaBanner**, **KilnGachaDaily** and **KilnGachaOffer** entries. Edit it in the inspector or in Forge (Hub > Gacha, which also simulates a banner's odds).
 - Show the store: put a **KilnGachaStore** in a scene (it fills itself, connect `closed`), or `await KilnGacha.open_store()`.
 
+A banner always has a cost when made in Forge; one without (a mod's, say) pulls for free.
+
 ## Use
 ```gdscript
 KilnGacha.new_game_wallet()             # each currency's start amount

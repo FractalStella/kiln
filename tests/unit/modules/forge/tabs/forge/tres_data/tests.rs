@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn text_unescapes_in_one_pass() {
-    assert_eq!(text(r#""C:\\new\nline \"q\"""#), "C:\\new\nline \"q\"");
+    assert_eq!(read_text(r#""C:\\new\nline \"q\"""#), "C:\\new\nline \"q\"");
 }
 
 #[test]

@@ -147,7 +147,7 @@ pub(super) fn to_tres(setup: &Value) -> String {
 
 fn value(raw: &str, kind: K) -> Value {
     match kind {
-        K::Str => json!(super::tres_data::text(raw)),
+        K::Str => json!(super::tres_data::read_text(raw)),
         K::Int => json!(raw.trim().parse::<f64>().map(|f| f as i64).unwrap_or(0)),
         K::Real => json!(raw.trim().parse::<f64>().unwrap_or(0.0)),
         K::Raw => super::tres_data::value(raw),
@@ -174,7 +174,7 @@ pub(super) fn from_tres(file: &str) -> Value {
     let keyed = |what: &str, spec: Spec| -> Value {
         let mut out = Map::new();
         for p in entries(what) {
-            let id = get(p, "id").map(|v| super::tres_data::text(&v)).unwrap_or_default();
+            let id = get(p, "id").map(|v| super::tres_data::read_text(&v)).unwrap_or_default();
             out.insert(id, fill(p, spec));
         }
         Value::Object(out)

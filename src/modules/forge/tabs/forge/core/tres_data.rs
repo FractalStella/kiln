@@ -46,28 +46,14 @@ pub(super) fn refs(list: &str) -> Vec<String> {
 }
 
 /// The text of a Godot string literal, unescaped in one pass (so `\\n` stays a backslash and an n).
-pub(super) fn text(raw: &str) -> String {
+pub(super) fn read_text(raw: &str) -> String {
     let t = raw.trim();
-    let inner = t.strip_prefix('"').and_then(|r| r.strip_suffix('"')).unwrap_or(t);
-    let mut out = String::new();
-    let mut chars = inner.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match chars.next() {
-            Some('n') => out.push('\n'),
-            Some('t') => out.push('\t'),
-            Some('r') => out.push('\r'),
-            Some(other) => out.push(other),
-            None => out.push('\\'),
-        }
-    }
-    out
+    super::pot::unescape(t.strip_prefix('"').and_then(|r| r.strip_suffix('"')).unwrap_or(t))
 }
 
-/// Marks a value Forge cannot read as JSON (a dictionary with number keys, a vector...): kept as Godot wrote it.
+/// Marks a value Forge cannot read as JSON (a dictionary with number keys, a vector...): kept as Godot wrote it and
+/// written back unchanged. Forge's editors cannot change such a value (an edit inside it is not saved); change it in
+/// Godot's inspector.
 const KEPT: &str = "$godot";
 
 /// Any property value: text, true/false, a number, a dictionary or list. What is not JSON is kept as written, so
@@ -75,7 +61,7 @@ const KEPT: &str = "$godot";
 pub(super) fn value(raw: &str) -> Value {
     let t = raw.trim();
     if t.starts_with('"') {
-        return json!(text(t));
+        return json!(read_text(t));
     }
     if t == "true" || t == "false" {
         return json!(t == "true");
@@ -110,11 +96,10 @@ pub(super) fn save(project: &Path, file: &str, text: &str, what: &str) -> bool {
     match wrote {
         Ok(()) => true,
         Err(why) => {
-            crate::modules::notify(
+            crate::modules::notify_detail(
                 crate::modules::Level::Error,
-                format!(
-                    "{what} not saved to {file}: {why}. Check that the project folder can be written to, then change something again to save."
-                ),
+                format!("{what} not saved to {file}: {why}. Check the folder can be written to, then edit again to retry."),
+                Some(path.display().to_string()),
             );
             false
         }
