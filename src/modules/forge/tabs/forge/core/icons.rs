@@ -351,5 +351,5 @@ pub(super) fn has(name: &str) -> bool {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/icons/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/icons/tests.rs"]
 mod tests;

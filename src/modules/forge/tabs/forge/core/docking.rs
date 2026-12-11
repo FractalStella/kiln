@@ -841,9 +841,9 @@ pub(super) fn layout_menu(ui: &mut egui::Ui, layout: &Layout, layouts: &std::col
     command
 }
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/docking/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/docking/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/docking_tabs_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/docking/docking_tabs_tests.rs"]
 mod tabs_tests;

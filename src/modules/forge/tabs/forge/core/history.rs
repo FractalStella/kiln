@@ -486,7 +486,7 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/history/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/history/tests.rs"]
 mod tests;
 
 pub(super) fn rename_csharp_class(text: &str, old: &str, new: &str) -> String {

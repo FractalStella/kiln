@@ -12,12 +12,14 @@ fn box_is_closed_and_outward() {
     assert!(closed(&m) && outward(&m) && m.verts.len() == 8 && m.faces.len() == 6);
 }
 #[test]
-fn prims_build() {
+fn every_prim_is_made_of_real_faces() {
     for p in PRIMS {
         let m = make_prim(p.key).unwrap();
         assert!(!m.faces.is_empty(), "{}", p.key);
         for f in &m.faces {
-            assert!(f.v.iter().all(|&i| (i as usize) < m.verts.len()), "{}", p.key);
+            assert!(f.v.iter().all(|&i| (i as usize) < m.verts.len()), "{}: a face points past the vertices", p.key);
+            assert!(f.v.iter().collect::<HashSet<_>>().len() >= 3, "{}: a face has fewer than three corners", p.key);
+            assert!(f.uv.is_empty() || f.uv.len() == f.v.len(), "{}: a face has a UV per corner or none", p.key);
         }
     }
 }
@@ -79,10 +81,18 @@ fn symmetrize_mirrors() {
     assert!((b.min.x + 2.0).abs() < 1e-3 && (b.max.x - 2.0).abs() < 1e-3);
 }
 #[test]
-fn humanoid_parts() {
+fn humanoid_is_one_tree_of_closed_parts() {
     let s = humanoid_spec(1.0);
-    assert_eq!(s.len(), 17);
-    assert!(!make_humanoid_joined().faces.is_empty());
+    let roots = s.iter().filter(|p| p.parent.is_none()).count();
+    assert_eq!(roots, 1, "one root part, so posing the root moves the whole figure");
+    for (i, p) in s.iter().enumerate() {
+        if let Some(parent) = &p.parent {
+            assert!(s[..i].iter().any(|q| &q.name == parent), "{} comes after its parent {parent}", p.name);
+        }
+        assert!(closed(&p.mesh), "{} is closed", p.name);
+    }
+    let joined = make_humanoid_joined();
+    assert_eq!(joined.faces.len(), s.iter().map(|p| p.mesh.faces.len()).sum::<usize>(), "joining keeps every face");
 }
 #[test]
 fn uv_projection_top() {

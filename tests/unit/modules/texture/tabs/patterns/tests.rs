@@ -1,7 +1,7 @@
 use super::*;
 #[cfg(feature = "m-engine")]
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn generate_settings_can_be_undone() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut p = PatternsTab::new(&gpu, &rs);

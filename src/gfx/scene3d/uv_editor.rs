@@ -291,7 +291,9 @@ pub fn layout_png(m: &emesh::EMesh, faces: &[usize], w: u32, h: u32) -> Vec<u8> 
         let l = f.v.len();
         for k in 0..l {
             let (a, b) = (f.uv[k], f.uv[(k + 1) % l]);
-            let (x0, y0, x1, y1) = (a[0] * w as f32, (1.0 - a[1]) * h as f32, b[0] * w as f32, (1.0 - b[1]) * h as f32);
+            // Scaled to the last pixel, so edges on the UV border (u = 1, v = 0) stay inside the image.
+            let (sw, sh) = (w.saturating_sub(1) as f32, h.saturating_sub(1) as f32);
+            let (x0, y0, x1, y1) = (a[0] * sw, (1.0 - a[1]) * sh, b[0] * sw, (1.0 - b[1]) * sh);
             let n = (x1 - x0).abs().max((y1 - y0).abs()).ceil().max(1.0) as u32;
             for s in 0..=n {
                 let t = s as f32 / n as f32;

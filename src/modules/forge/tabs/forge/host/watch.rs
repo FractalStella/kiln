@@ -387,7 +387,7 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/watch/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/host/watch/tests.rs"]
 mod tests;
 
 pub(crate) fn keep_their_version(root: &Path, file: &Path) -> Option<PathBuf> {

@@ -37,6 +37,7 @@ var _filter := "active"
 func _ready() -> void:
 	layer = 62
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("kiln_mod_readers")
 	reload()
 	_register_commands.call_deferred()
 
@@ -382,3 +383,8 @@ func _refresh() -> void:
 		var none := Label.new()
 		none.text = _t("Nothing here yet.")
 		_list.add_child(none)
+
+
+## Called by KilnMods after it loads mods: reads the data again with theirs merged in.
+func mods_changed() -> void:
+	reload()

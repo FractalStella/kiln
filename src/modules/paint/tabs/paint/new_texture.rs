@@ -207,6 +207,8 @@ pub struct Form {
     error: Option<String>,
     /// The largest side allowed here: MAX_SIDE, or less when the graphics card cannot hold that.
     max_side: i32,
+    /// The saved size forgotten last and where it was, so Undo can bring it back.
+    forgotten: Option<(usize, SavedSize)>,
 }
 
 pub struct Made {
@@ -238,6 +240,7 @@ impl Form {
             memory,
             error: None,
             max_side: MAX_SIDE,
+            forgotten: None,
         }
     }
 
@@ -254,7 +257,7 @@ impl Form {
                         ui.set_width(LEFT_W);
                         self.presets(ui);
                     });
-                    ui.separator();
+                    ui.add_space(theme::SPACE_L);
                     ui.vertical(|ui| {
                         ui.set_width(RIGHT_W);
                         out = self.details(ui, brush, second);
@@ -274,16 +277,27 @@ impl Form {
                     ui.horizontal(|ui| {
                         if preset_row(ui, &s.name, s.size, self.size == s.size, LEFT_W - SWATCH - 8.0, self.max_side) {
                             self.size = s.size;
+                            self.forgotten = None;
                         }
-                        if ui.small_button("×").on_hover_text(format!("Forget the saved size {}", s.name)).clicked() {
+                        if theme::icon_btn(ui, "close", &format!("Forget the saved size {}", s.name)).clicked() {
                             forget = Some(i);
                         }
                     });
                 }
                 if let Some(i) = forget {
-                    self.memory.saved.remove(i);
+                    self.forgotten = Some((i, self.memory.saved.remove(i)));
                     self.remember();
                 }
+            }
+            if let Some((at, size)) = self.forgotten.clone() {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(format!("Forgot {}", size.name)).color(theme::TEXT_MUTED).size(theme::text::SMALL));
+                    if theme::quiet_button(ui, "Undo", "Bring the forgotten size back").clicked() {
+                        self.memory.saved.insert(at.min(self.memory.saved.len()), size);
+                        self.forgotten = None;
+                        self.remember();
+                    }
+                });
             }
             for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
                 theme::section(ui, title);
@@ -292,6 +306,7 @@ impl Form {
                     let picked = self.size.unit == size.unit && self.size.w == size.w && self.size.h == size.h;
                     if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
                         self.size = size;
+                        self.forgotten = None;
                     }
                 }
             }

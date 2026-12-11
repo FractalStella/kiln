@@ -760,5 +760,5 @@ pub fn highlight_syntax(text: &str, font: FontId, syn: &Syntax) -> LayoutJob {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/unit/ui/code/syntax_tests.rs"]
+#[path = "../../../tests/unit/ui/code/syntax/tests.rs"]
 mod tests;

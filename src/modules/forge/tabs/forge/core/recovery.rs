@@ -77,5 +77,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/recovery/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/recovery/tests.rs"]
 mod tests;

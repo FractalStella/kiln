@@ -72,5 +72,5 @@ pub(super) fn from_tres(file: &str) -> Vec<Value> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/goals_data/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/goals_data/tests.rs"]
 mod tests;

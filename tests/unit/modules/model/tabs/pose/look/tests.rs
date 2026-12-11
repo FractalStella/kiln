@@ -111,7 +111,7 @@ fn a_kept_character_has_a_file_and_a_picture_and_old_looks_still_load() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_SHOT_DIR"]
 fn picture_sheet_of_the_creator() {
     let Ok(out) = std::env::var("KILN_SHOT_DIR") else { return };
     let (w, h) = (360u32, 600u32);

@@ -590,5 +590,5 @@ impl Engine {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/home/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/home/tests.rs"]
 mod tests;

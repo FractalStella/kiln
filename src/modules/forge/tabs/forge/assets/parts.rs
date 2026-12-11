@@ -1509,5 +1509,5 @@ pub(super) fn history_zip(store: &Path, id: &str, version: u32) -> PathBuf {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/parts/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/assets/parts/tests.rs"]
 mod tests;

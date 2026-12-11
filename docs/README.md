@@ -7,6 +7,7 @@
 | `design.md` | How the interface looks and behaves |
 | `testing.md` | Test and check commands |
 | `tools.md` | One line per script in tools/ |
+| `ember-cards.md` | The QA card workflow: grab cards from Ember, fix, PR, review, merge, beta build |
 | `dependencies.md` | Every direct dependency and outside program |
 | `refactor.md` | The mandatory refactor tasks (temporary) |
 | `status/tasks.md` | What to do next, in order |

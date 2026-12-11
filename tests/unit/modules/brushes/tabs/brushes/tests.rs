@@ -12,7 +12,7 @@ fn exports_every_format() {
     assert_eq!(Brush::from_zip(&b.to_zip()).as_ref(), Some(b));
 }
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn dump_exports() {
     let Ok(d) = std::env::var("KILN_BRUSH_DUMP") else { return };
     let d = std::path::PathBuf::from(d);

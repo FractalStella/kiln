@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn every_projects_button_can_be_clicked_without_a_crash() {
     let root = std::env::temp_dir().join(format!("kiln_projects_buttons_{}", std::process::id()));
     let game = root.join("game");

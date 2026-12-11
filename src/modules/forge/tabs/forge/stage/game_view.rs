@@ -816,7 +816,7 @@ pub fn translate_keys(events: &[egui::Event]) -> Vec<KeyOut> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/game_view/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/game_view/tests.rs"]
 mod tests;
 
 pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
@@ -834,7 +834,7 @@ pub(super) fn native_game_size(project: &Path) -> (u32, u32) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/game_view/native_size_tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/stage/game_view/native_size_tests.rs"]
 mod native_size_tests;
 
 pub(super) fn boot_screen(painter: &egui::Painter, rect: Rect, time: f64, project: &str, waited: u64) {

@@ -17,6 +17,7 @@ mod brush_panel;
 mod buf;
 mod canvas;
 mod colour_panel;
+mod edit_menu;
 mod float;
 pub mod gradient;
 mod import_menu;
@@ -117,7 +118,7 @@ struct Saved {
     cur: Option<u32>,
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
-    wheel: crate::ui::colour_wheel::Shape,
+    wheel: crate::theme::colour_wheel::Shape,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -182,7 +183,7 @@ pub struct Paint {
     layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
     /// last save error.
-    brushes_mine: Vec<brush_panel::Mine>,
+    brushes_mine: brush_panel::Mine,
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
@@ -195,12 +196,14 @@ pub struct Paint {
     dock: u8,
     edit2: bool,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
-    wheel: crate::ui::colour_wheel::Shape,
-    wheel_hsv: crate::ui::colour_wheel::Hsv,
+    wheel: crate::theme::colour_wheel::Shape,
+    wheel_hsv: crate::theme::colour_wheel::Hsv,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
+    colour_open: bool,
+    brushes_open: bool,
     layers_open: bool,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
@@ -437,11 +440,13 @@ impl Paint {
             dock: 0,
             edit2: false,
             wheel: s.wheel,
-            wheel_hsv: crate::ui::colour_wheel::hsv_from_rgb(s.c1),
+            wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
             line_from: None,
             kept: HashMap::new(),
+            colour_open: true,
+            brushes_open: true,
             layers_open: true,
             props_open: true,
         }
@@ -677,13 +682,15 @@ impl Paint {
                 t if self.is_soft(t) => {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let keep = doc.stack.list[doc.stack.active].keep_alpha;
+                    let group = soft::Group::new();
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
-                        let mut stroke = soft::Stroke::new(mirrored(start, flip, shift, w, h), [a[0], a[1], a[2]], t == Tool::Eraser, keep);
-                        let first = soft::Soft { steady: 0.0, ..eo.brush };
-                        stroke.dab(&mut doc.buf, &eo.brush, mirrored(start, flip, shift, w, h), self.force(), sel);
+                        let from = mirrored(start, flip, shift, w, h);
+                        let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
+                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser, keep, &group);
+                        stroke.dab(&mut doc.buf, from, self.force(), sel);
                         if start != at {
-                            stroke.move_to(&mut doc.buf, &first, mirrored(at, flip, shift, w, h), self.force(), sel);
+                            stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
                         }
                         d.soft.push((flip, shift, stroke));
                     }
@@ -724,7 +731,7 @@ impl Paint {
         if !d.soft.is_empty() {
             let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
             for (flip, shifted, stroke) in &mut d.soft {
-                stroke.move_to(&mut doc.buf, &eo.brush, mirrored(fine, *flip, *shifted, w, h), force, sel);
+                stroke.move_to(&mut doc.buf, mirrored(fine, *flip, *shifted, w, h), force, sel, true);
             }
             doc.buf.keep_inside_guard();
             self.rng = rng;
@@ -818,10 +825,12 @@ impl Paint {
                 }
                 if !d.soft.is_empty() {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
-                    let last = soft::Soft { steady: 0.0, ..self.eff_opts().brush };
                     let (force, sel) = (self.force(), self.sel);
                     for (flip, shift, stroke) in &mut d.soft {
-                        stroke.move_to(&mut doc.buf, &last, mirrored(d.raw, *flip, *shift, w, h), force, sel);
+                        stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift, w, h), force, sel, false);
+                    }
+                    for (_, _, stroke) in &mut d.soft {
+                        stroke.finish(&mut doc.buf, sel);
                     }
                     self.line_from = Some(d.raw);
                 }
@@ -858,7 +867,8 @@ impl Paint {
         }
         Mv::lift(&doc.buf, sel.unwrap_or(doc.buf.full()), self.active_shape(), copy)
     }
-    /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D and the None button.
+    /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D (as in painting apps; the
+    /// module-scope rule in docs/design.md) and Edit > Deselect.
     fn deselect(&mut self) {
         self.sel = None;
         self.shape = None;
@@ -1069,36 +1079,10 @@ impl Paint {
                 self.swap_colors();
             }
             ui.add_space(6.0);
-            let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-            let lit = self.props_open;
-            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Tool properties"));
-            if lit || toggle.hovered() {
-                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
-            }
-            crate::forge_ui::icon(
-                ui.painter(),
-                "gear",
-                spot.center(),
-                if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-            );
-            if toggle.on_hover_text("Show or hide the tool properties panel").clicked() {
-                self.props_open = !self.props_open;
-            }
-            let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-            let lit = self.layers_open;
-            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Layers"));
-            if lit || toggle.hovered() {
-                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
-            }
-            crate::forge_ui::icon(
-                ui.painter(),
-                "layers2",
-                spot.center(),
-                if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-            );
-            if toggle.on_hover_text("Show or hide the colour and layers panel").clicked() {
-                self.layers_open = !self.layers_open;
-            }
+            panel_toggle(ui, &mut self.props_open, "gear", "Tool properties");
+            panel_toggle(ui, &mut self.colour_open, "paint", "Colour");
+            panel_toggle(ui, &mut self.brushes_open, "brush", "Brushes");
+            panel_toggle(ui, &mut self.layers_open, "layers2", "Layers");
         });
     }
     fn colour_popover(&mut self, ui: &mut egui::Ui) {
@@ -1338,7 +1322,8 @@ impl Paint {
                     }
                 }
                 ui.separator();
-                self.import_menu(ui, d);
+                self.edit_menu(ui, d);
+                self.import_menu(ui);
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
                     self.fit_pending = true;
@@ -1953,13 +1938,15 @@ impl Paint {
                                 .iter()
                                 .position(|k| k == key)
                                 .map_or(10, |i| i + 1);
-                            self.opts.brush.opacity = n as f32 / 10.0;
+                            self.opts.brush.vals.set("opacity", n as f32 * 10.0);
                         }
                         K::OpenBracket if self.is_soft(self.tool) => {
-                            self.opts.brush.size = (self.opts.brush.size - (self.opts.brush.size / 8.0).max(1.0)).max(1.0)
+                            let s = self.opts.brush.vals.num("size");
+                            self.opts.brush.vals.set("size", (s - (s / 8.0).max(1.0)).max(1.0))
                         }
                         K::CloseBracket if self.is_soft(self.tool) => {
-                            self.opts.brush.size = (self.opts.brush.size + (self.opts.brush.size / 8.0).max(1.0)).min(500.0)
+                            let s = self.opts.brush.vals.num("size");
+                            self.opts.brush.vals.set("size", (s + (s / 8.0).max(1.0)).min(500.0))
                         }
                         K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1),
                         K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
@@ -2069,7 +2056,10 @@ impl Paint {
         if !resp.hovered() && self.drag.is_none() {
             self.mouse = None;
         }
-        self.handle_keys(ui, d);
+        // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
+        if self.dialog.is_none() {
+            self.handle_keys(ui, d);
+        }
         if resp.hovered() {
             ctx.set_cursor_icon(if space {
                 egui::CursorIcon::Grab
@@ -2180,7 +2170,7 @@ impl Paint {
         if let (Some((mx, my)), None) = (self.mouse, &self.drag) {
             if resp.hovered() && !space {
                 let round = if self.is_soft(self.tool) {
-                    Some(self.opts.brush.size)
+                    Some(self.opts.brush.vals.num("size"))
                 } else if matches!(self.tool, Tool::Smudge | Tool::Blur) {
                     Some(self.opts.smear_size)
                 } else {
@@ -2616,15 +2606,39 @@ impl Tab for Paint {
             .resizable(false)
             .frame(crate::theme::dock())
             .show(ui, |ui| self.tool_column(ui));
-        if self.layers_open
+        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share the
+        // right column and touch from top to bottom; the last one open takes the rest of the height.
+        if (self.colour_open || self.brushes_open || self.layers_open)
             && let Some(d) = doc.as_mut()
         {
-            egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::dock()).show(ui, |ui| {
-                crate::theme::fixed_panel(ui, |ui| {
-                    self.colour_panel(ui);
-                    self.brush_panel(ui);
-                    self.layer_panel(ui, d);
-                })
+            egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(egui::Frame::NONE).show(ui, |ui| {
+                let open = [self.colour_open, self.brushes_open, self.layers_open];
+                let last = open.iter().rposition(|o| *o).unwrap_or(0);
+                for (k, is_open) in open.into_iter().enumerate() {
+                    if !is_open {
+                        continue;
+                    }
+                    let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
+                    let mut body = |ui: &mut egui::Ui| {
+                        crate::theme::fixed_panel(ui, |ui| match k {
+                            0 => self.colour_panel(ui),
+                            1 => self.brush_panel(ui),
+                            _ => self.layer_panel(ui, d),
+                        })
+                    };
+                    if k == last {
+                        egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
+                    } else {
+                        // fixed_panel does not report its height, so the dock gets a starting height to drag from.
+                        let start = if k == 0 { 300.0 } else { 220.0 };
+                        egui::Panel::top(id)
+                            .resizable(true)
+                            .default_size(start)
+                            .size_range(120.0..=640.0)
+                            .frame(crate::theme::dock())
+                            .show(ui, |ui| body(ui));
+                    }
+                }
             });
         }
         // Added after the layers dock so it sits between that dock and the canvas.
@@ -2738,5 +2752,24 @@ impl Tab for Paint {
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
+    }
+}
+
+/// A show / hide button for one of Paint's docks, at the foot of the tool column.
+fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
+    let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+    let lit = *open;
+    toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
+    // Hover and "on" share the lifted shade (as every button does); "on" is marked by the accent bar (docs/design.md).
+    if lit || toggle.hovered() {
+        ui.painter().rect_filled(spot, 5.0, crate::theme::SURFACE_SELECTED);
+    }
+    if lit {
+        let bar = egui::Rect::from_min_size(spot.left_top() + egui::vec2(0.0, 4.0), egui::vec2(3.0, spot.height() - 8.0));
+        ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
+    }
+    crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
+    if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {
+        *open = !*open;
     }
 }

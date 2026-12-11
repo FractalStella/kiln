@@ -1,0 +1,228 @@
+use super::settings::{Vals, find};
+use super::tips::{Mask, Pic, resolve};
+use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(default)]
+pub struct Brush {
+    pub name: String,
+    pub author: String,
+    pub uuid: String,
+    pub vals: Vals,
+    pub pics: [Pic; 3],
+    /// Where Paint's Brushes panel files it, and one line on what it is for (Kiln's built-in brushes).
+    pub group: String,
+    pub note: String,
+}
+impl Default for Brush {
+    fn default() -> Self {
+        Brush {
+            name: "New brush".into(),
+            author: String::new(),
+            uuid: new_uuid(),
+            vals: Vals::default(),
+            pics: [
+                Pic { builtin: "Round".into(), png: vec![] },
+                Pic { builtin: "Paper".into(), png: vec![] },
+                Pic { builtin: "Splatter".into(), png: vec![] },
+            ],
+            group: String::new(),
+            note: String::new(),
+        }
+    }
+}
+
+pub fn new_uuid() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1)
+        ^ (std::process::id() as u64) << 32
+        ^ N.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed);
+    let mix = |mut z: u64| {
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    };
+    let (a, b) = (mix(t), mix(t.wrapping_add(0x1234_5678_9ABC_DEF1)));
+    format!(
+        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
+        a >> 32,
+        (a >> 16) & 0xFFFF,
+        a & 0xFFF,
+        0x8000 | (b >> 48) & 0x3FFF,
+        b & 0xFFFF_FFFF_FFFF
+    )
+}
+
+impl Brush {
+    pub fn num(&self, app: u8, id: &str) -> f32 {
+        if find(id).is_some_and(|s| s.apps & app != 0) { self.vals.num(id) } else { Vals::default().num(id) }
+    }
+    pub fn on(&self, app: u8, id: &str) -> bool {
+        self.num(app, id) >= 0.5
+    }
+    pub fn pick(&self, app: u8, id: &str) -> usize {
+        self.num(app, id).max(0.0) as usize
+    }
+    pub fn dynm(&self, app: u8, id: &str) -> super::settings::Dyn {
+        if find(id).is_some_and(|s| s.apps & app != 0) {
+            let mut d = self.vals.dynm(id);
+            d.src &= super::settings::SOURCES.iter().filter(|s| s.3 & app != 0).fold(0, |m, s| m | s.0);
+            d
+        } else {
+            Vals::default().dynm(id)
+        }
+    }
+    pub fn mask(&self, slot: u8) -> Mask {
+        resolve(&self.pics[slot as usize], slot)
+    }
+    pub fn tip_picture(&self) -> Mask {
+        if self.vals.pick("tip_kind") != 1 {
+            return self.mask(0);
+        }
+        let n = 128;
+        let hard = self.vals.num("hardness") / 100.0;
+        let a = (0..n * n)
+            .map(|i| {
+                let (x, y) = ((i % n) as f32 + 0.5 - n as f32 / 2.0, (i / n) as f32 + 0.5 - n as f32 / 2.0);
+                let r = (x * x + y * y).sqrt() / (n as f32 / 2.0);
+                let v = if hard >= 0.99 {
+                    ((1.0 - r) * n as f32 / 2.0 + 0.5).clamp(0.0, 1.0)
+                } else {
+                    ((1.0 - r) / (1.0 - hard)).clamp(0.0, 1.0).powf(1.4)
+                };
+                (v * 255.0) as u8
+            })
+            .collect();
+        Mask { w: n, h: n, a }
+    }
+    pub fn file_stem(&self) -> String {
+        let n: String = self.name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' || c == '_' { c } else { '_' }).collect();
+        let n = n.trim().to_string();
+        if n.is_empty() { "brush".into() } else { n }
+    }
+
+    pub fn to_zip(&self) -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let o = zip::write::SimpleFileOptions::default();
+        let _ = z.start_file("brush.json", o);
+        let _ = z.write_all(&serde_json::to_vec_pretty(self).unwrap_or_default());
+        for (i, p) in self.pics.iter().enumerate() {
+            if !p.png.is_empty() {
+                let _ = z.start_file(format!("pic{i}.png"), o);
+                let _ = z.write_all(&p.png);
+            }
+        }
+        z.finish().map(|c| c.into_inner()).unwrap_or_default()
+    }
+    pub fn from_zip(b: &[u8]) -> Option<Brush> {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(b)).ok()?;
+        let mut j = vec![];
+        z.by_name("brush.json").ok()?.read_to_end(&mut j).ok()?;
+        let mut br: Brush = serde_json::from_slice(&j).ok()?;
+        for i in 0..3 {
+            if let Ok(mut f) = z.by_name(&format!("pic{i}.png")) {
+                let mut v = vec![];
+                if f.read_to_end(&mut v).is_ok() {
+                    br.pics[i].png = v;
+                }
+            }
+        }
+        Some(br)
+    }
+}
+
+pub fn preset(name: &str) -> Brush {
+    let mut b = Brush { name: name.into(), ..Brush::default() };
+    let v = &mut b.vals;
+    let dynp = |src, min| super::settings::Dyn { src, min, ..Default::default() };
+    match name {
+        "Inking pen" => {
+            v.set("size", 10.0);
+            v.set("spacing", 5.0);
+            v.set("taper_start", 15.0);
+            v.set("taper_end", 20.0);
+            v.set("stabilize", 30.0);
+            v.d.insert("size_dyn".into(), dynp(1, 0.05));
+        }
+        "Pencil" => {
+            v.set("size", 8.0);
+            b.pics[0].builtin = "Pencil".into();
+            v.set("tip_kind", 0.0);
+            v.set("spacing", 8.0);
+            v.set("grain_on", 1.0);
+            v.set("grain_depth", 70.0);
+            v.d.insert("size_dyn".into(), dynp(1, 0.6));
+            v.d.insert("opacity_dyn".into(), dynp(1 | 2, 0.15));
+        }
+        "Soft airbrush" => {
+            v.set("size", 60.0);
+            v.set("tip_kind", 1.0);
+            v.set("hardness", 0.0);
+            v.set("flow", 12.0);
+            v.set("spacing", 6.0);
+            v.d.insert("size_dyn".into(), dynp(0, 1.0));
+            v.d.insert("flow_dyn".into(), dynp(1, 0.0));
+        }
+        "Chalk" => {
+            v.set("size", 30.0);
+            b.pics[0].builtin = "Chalk".into();
+            v.set("spacing", 12.0);
+            v.set("grain_on", 1.0);
+            b.pics[1].builtin = "Rough".into();
+            v.d.insert("angle_dyn".into(), super::settings::Dyn { src: 8, jitter: 1.0, ..Default::default() });
+            v.d.insert("opacity_dyn".into(), dynp(1, 0.3));
+        }
+        "Splatter" => {
+            v.set("size", 40.0);
+            b.pics[0].builtin = "Splatter".into();
+            v.set("spacing", 60.0);
+            v.set("scatter", 120.0);
+            v.set("count", 2.0);
+            v.set("count_jitter", 50.0);
+            v.set("spray_on", 1.0);
+            v.set("pc_randomized", 1.0);
+            v.d.insert("angle_dyn".into(), super::settings::Dyn { src: 8, jitter: 1.0, ..Default::default() });
+            v.d.insert("size_dyn".into(), super::settings::Dyn { src: 1 | 8, min: 0.3, jitter: 0.6, ..Default::default() });
+        }
+        "Watercolor" => {
+            v.set("size", 50.0);
+            v.set("tip_kind", 1.0);
+            v.set("hardness", 30.0);
+            v.set("flow", 35.0);
+            v.set("opacity", 70.0);
+            v.set("wc_on", 1.0);
+            v.set("ps_wet_edges", 1.0);
+            v.set("pc_wet_edges", 60.0);
+            v.set("pc_render", 4.0);
+            v.set("pc_dilution", 40.0);
+            v.set("mix_on", 1.0);
+            v.set("grain_on", 1.0);
+            v.set("grain_depth", 40.0);
+        }
+        "Flat paint" => {
+            v.set("size", 36.0);
+            b.pics[0].builtin = "Flat bristle".into();
+            v.set("spacing", 4.0);
+            v.set("follow_line", 1.0);
+            v.set("pc_rotation", 100.0);
+            v.d.insert("angle_dyn".into(), dynp(32, 0.0));
+            v.set("mix_on", 1.0);
+            v.set("paint_amount", 70.0);
+            v.set("pc_charge", 60.0);
+            v.d.insert("size_dyn".into(), dynp(1, 0.5));
+        }
+        "Calligraphy" => {
+            v.set("size", 26.0);
+            v.set("tip_kind", 1.0);
+            v.set("roundness", 22.0);
+            v.set("angle", 40.0);
+            v.set("spacing", 3.0);
+            v.d.insert("size_dyn".into(), dynp(1, 0.3));
+        }
+        _ => {}
+    }
+    b
+}
+pub const PRESETS: &[&str] = &["Inking pen", "Pencil", "Soft airbrush", "Chalk", "Splatter", "Watercolor", "Flat paint", "Calligraphy"];

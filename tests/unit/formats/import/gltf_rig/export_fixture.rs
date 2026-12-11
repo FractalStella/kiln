@@ -3,7 +3,7 @@ use image::ImageEncoder;
 // Needs Moho-exported glTF rigs, which cannot ship in the repo (someone's game assets).
 // Run: KILN_RIG_DIR=<folder of .gltf rigs> cargo test moho_layer_order -- --ignored
 #[test]
-#[ignore]
+#[ignore = "needs KILN_RIG_DIR"]
 fn moho_layer_order() {
     let dir = std::path::PathBuf::from(std::env::var("KILN_RIG_DIR").expect("set KILN_RIG_DIR to a folder of Moho-exported .gltf rigs"));
     let rigs: Vec<_> =
@@ -22,7 +22,7 @@ fn moho_layer_order() {
 }
 // Run: KILN_FX_OUT=<output folder> KILN_RIG_GLTF=<rig .gltf> [KILN_DOC=<project file>] cargo test write_godot_fixture -- --ignored
 #[test]
-#[ignore]
+#[ignore = "dev tool: writes or prints data for a person to look at"]
 fn write_godot_fixture() {
     let Ok(out) = crate::dev_env("KILN_FX_OUT") else { return };
     let path = std::env::var("KILN_RIG_GLTF").expect("set KILN_RIG_GLTF to a Moho-exported .gltf rig");

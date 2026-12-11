@@ -29,6 +29,7 @@ var _layer: CanvasLayer = null
 
 
 func _ready() -> void:
+	add_to_group("kiln_mod_readers")
 	reload()
 	_register_commands.call_deferred()
 
@@ -75,7 +76,7 @@ func reload() -> void:
 				parsed[person.id] = person.to_dict()
 	var mods := get_node_or_null("/root/KilnMods")
 	if mods != null:
-		parsed = mods.merged("relations", parsed)
+		parsed = mods.merged("relations", parsed, _people_data)
 	if parsed is Dictionary:
 		for key in parsed:
 			people[str(key)] = parsed[key]
@@ -264,3 +265,18 @@ func _unhandled_input(event: InputEvent) -> void:
 	if window_open and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close_window()
+
+
+## Called by KilnMods after it loads mods: reads the data again with theirs merged in.
+func mods_changed() -> void:
+	reload()
+
+
+func _people_data(r: Resource) -> Variant:
+	if not (r is KilnPeople):
+		return null
+	var out := {}
+	for person in r.people:
+		if person != null and person.id != "":
+			out[person.id] = person.to_dict()
+	return out

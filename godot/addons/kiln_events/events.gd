@@ -221,7 +221,7 @@ func _exec(cmds: Array) -> int:
 						opts["speed"] = float(c["speed"])
 					var shown_who := who
 					opts["retranslate"] = func() -> Array: return [shown_who, _shown(body)]
-					opts["id"] = speaker_id + "|" + body
+					opts["id"] = str(c.get("who", "")) + "|" + body
 					await ui.say(who, shown, opts)
 			"choice":
 				var options: Array = c.get("options", [])

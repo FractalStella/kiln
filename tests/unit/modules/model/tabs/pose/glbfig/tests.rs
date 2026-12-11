@@ -36,7 +36,7 @@ fn exports_a_valid_skinned_glb_and_vrm() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 #[cfg(feature = "m-engine")]
 fn e2e_an_exported_character_is_retargeted_by_the_engine() {
     let Some(engine) = crate::lint_worker::engine_binary() else { return };

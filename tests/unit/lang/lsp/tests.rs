@@ -13,8 +13,8 @@ fn parse_all(out: &[u8]) -> Vec<Value> {
     v
 }
 #[test]
-#[ignore]
-fn answers_with_godots_own_analyzer_when_the_file_is_in_a_project() {
+#[ignore = "needs the patched engine: set KILN_GODOT"]
+fn e2e_answers_with_godots_own_analyzer_when_the_file_is_in_a_project() {
     if crate::lint_worker::engine_binary().is_none() {
         return;
     }

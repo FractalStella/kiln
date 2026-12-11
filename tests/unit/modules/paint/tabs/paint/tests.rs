@@ -10,7 +10,7 @@ fn saved_state_roundtrips() {
 }
 #[cfg(feature = "m-engine")]
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn brush_and_layers_work_through_the_real_tab() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut shared = Shared::default();
@@ -19,7 +19,7 @@ fn brush_and_layers_work_through_the_real_tab() {
     let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
     let mut doc = paint.load_doc(&cx, id).unwrap();
     paint.tool = Tool::Brush;
-    paint.opts.brush = soft::Soft { size: 9.0, steady: 0.6, ..soft::Soft::default() };
+    paint.opts.brush = soft::Soft { size: 9.0, steady: 0.6, ..soft::Soft::default() }.brush("test");
     paint.set_color(1, [200, 20, 20]);
     paint.begin_draw(&mut doc, 8, 20, 1, false, false);
     paint.move_draw(&mut doc, 50, 20, false);
@@ -52,8 +52,10 @@ fn brush_and_layers_work_through_the_real_tab() {
     assert_eq!(doc.buf.get(30, 20)[3], 0);
 }
 #[test]
-fn palette_parsing() {
-    assert_eq!(parse_palette("GIMP Palette\n255 0 0 red\n#00ff00\n0000ff\n").len(), 3);
+fn palette_files_give_their_colours_in_order() {
+    let gpl = "GIMP Palette\nName: Test\nColumns: 4\n255 0 0 red\n  12 34 56\tnamed\n#00ff00\n0000ff\nnot a colour\n";
+    assert_eq!(parse_palette(gpl), vec![[255, 0, 0], [12, 34, 56], [0, 255, 0], [0, 0, 255]], "header and junk lines are skipped");
+    assert_eq!(parse_palette("#FF8000 orange\n"), vec![[255, 128, 0]], "hex is read in either case, with a name after it");
 }
 
 /// Drags with `tool` from `from` to `to` through the same entry points the canvas uses.
@@ -70,7 +72,7 @@ fn drag_with(paint: &mut Paint, doc: &mut Doc, tool: Tool, from: (i32, i32), to:
 /// QA-0033, QA-0035: Ctrl+D, Esc and a click away clear a selection made by any selection tool.
 #[cfg(feature = "m-engine")]
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn selections_move_without_new_holes_and_clear_from_every_tool() {
     let (gpu, rs) = crate::shell::dogfood::headless_rs();
     let mut shared = Shared::default();

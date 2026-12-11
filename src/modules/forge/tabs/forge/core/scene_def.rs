@@ -248,5 +248,5 @@ impl SceneDefs {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/scene_def/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/core/scene_def/tests.rs"]
 mod tests;

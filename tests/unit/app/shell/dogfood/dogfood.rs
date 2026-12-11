@@ -323,7 +323,7 @@ fn pixel_doc(frames: &[Img], ms: u32) -> E {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD"]
 fn dogfood_keeper() {
     let Ok(root) = std::env::var("KILN_DOGFOOD") else { return };
     let root = PathBuf::from(root);
@@ -579,7 +579,7 @@ fn walk_files(d: &Path) -> Vec<String> {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD"]
 fn dogfood_ember() {
     use crate::gfx::scene3d::{
         glb,
@@ -747,7 +747,7 @@ fn dogfood_ember() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn library_offers_the_latest_edit_not_a_stale_copy() {
     let mut r = rig();
     let sheet = || -> Vec<u8> {
@@ -772,7 +772,7 @@ fn library_offers_the_latest_edit_not_a_stale_copy() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD_SHADERS"]
 fn dogfood_animated_texture_shader_compiles_in_the_engine() {
     use crate::modules::assets::tabs::library::{
         export::{self, ExportOpts, Plan},
@@ -811,7 +811,7 @@ fn dogfood_animated_texture_shader_compiles_in_the_engine() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_DOGFOOD_PLAN"]
 fn dogfood_planning_modules() {
     let Ok(root) = std::env::var("KILN_DOGFOOD_PLAN") else { return };
     let root = PathBuf::from(root);
@@ -885,7 +885,7 @@ fn dogfood_planning_modules() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
     use egui_kittest::{Harness, kittest::Queryable};
     let game = std::env::temp_dir().join(format!("kiln-send-{}", std::process::id()));
@@ -944,7 +944,7 @@ fn e2e_library_send_to_game_button_writes_every_module_asset_into_the_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs KILN_AUDIT_ONLY"]
 fn audit_every_tab_for_widgets_without_an_accessible_name() {
     use egui_kittest::Harness;
     let only = std::env::var("KILN_AUDIT_ONLY").ok();
@@ -985,7 +985,7 @@ fn audit_every_tab_for_widgets_without_an_accessible_name() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
     use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
@@ -1057,7 +1057,7 @@ fn e2e_shell_keyboard_reaches_the_game_through_the_real_shell() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
     use crate::modules::forge::tabs::forge::newgame;
     use egui_kittest::{Harness, kittest::Queryable};
@@ -1161,7 +1161,7 @@ fn e2e_shell_clipboard_and_composed_text_reach_the_running_game() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_quick_open_finds_a_recent_document_of_any_module() {
     use egui_kittest::Harness;
     let dir = std::env::temp_dir().join(format!("kiln-qo-{}", std::process::id()));
@@ -1195,7 +1195,7 @@ fn e2e_quick_open_finds_a_recent_document_of_any_module() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     use egui_kittest::{Harness, kittest::Queryable};
     let build = |wall: Vec<String>, w: f32, h: f32| {
@@ -1321,7 +1321,7 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_no_text_overlaps_on_home_and_every_module() {
     let mut r = rig();
     let mut report: Vec<String> = Vec::new();
@@ -1493,7 +1493,7 @@ fn shoot_png_of(r: &mut Rig, w: u32, h: u32, dir: &str, id: &str, mut draw: impl
 }
 
 #[test]
-#[ignore]
+#[ignore = "screenshots: run by hand and look at the pictures"]
 fn screenshot_every_module() {
     let Ok(dir) = std::env::var("KILN_SHOTS") else { return };
     std::fs::create_dir_all(&dir).unwrap();
@@ -1559,7 +1559,7 @@ fn screenshot_every_module() {
     }
     // The colour wheel alone, both shapes.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
-        use crate::ui::colour_wheel::{self, Shape};
+        use crate::theme::colour_wheel::{self, Shape};
         let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
         shoot_png_of(&mut r, w, h, &dir, "colour_wheel", |_, ui| {
             ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
@@ -1594,7 +1594,7 @@ fn screenshot_every_module() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn projects_keep_their_own_files_and_tabs() {
     let root = std::env::temp_dir().join(format!("kiln-switch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -1650,7 +1650,7 @@ fn projects_keep_their_own_files_and_tabs() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn nothing_follows_you_into_another_project() {
     let root = std::env::temp_dir().join(format!("kiln-leak-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -1723,7 +1723,7 @@ fn nothing_follows_you_into_another_project() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
 fn reopening_and_recovering_stay_inside_the_project() {
     let root = std::env::temp_dir().join(format!("kiln-resume-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

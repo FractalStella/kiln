@@ -482,5 +482,5 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/graphics/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/inspect/graphics/tests.rs"]
 mod tests;

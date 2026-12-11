@@ -3,7 +3,7 @@
 One line per tool in tools/.
 
 - `release.sh`: builds Linux, Windows and the Blender scripts (engines and export templates when godot/patches changed; web and Android templates only when the change can reach those games), then commits, tags and publishes to kiln-releases.
-- `release_preview.sh` (run through `release.sh X.Y.Z-alpha.N` or `X.Y.Z-beta.N`): a test build. Runs `test.sh full`, builds Linux and Windows (and both engines when godot/patches changed; `--engine` / `--no-engine`) with that version (Cargo.toml unchanged), uploads to kiln.genofrac.com/downloads/preview over ssh, checks the SHA256 of each file there, then writes channels.json, which alpha and beta installs read for updates. Keeps the newest 8 and tags locally. `KILN_PREVIEW_DEST=folder` is a dry run into a folder.
+- `release_preview.sh` (run through `release.sh X.Y.Z-alpha.N` or `X.Y.Z-beta.N`): a test build. Runs `test.sh all`, builds Linux and Windows (and both engines when godot/patches changed; `--engine` / `--no-engine`) with that version (Cargo.toml unchanged), uploads to kiln.genofrac.com/downloads/preview over ssh, checks the SHA256 of each file there, then writes channels.json, which alpha and beta installs read for updates. Keeps the newest 8 and tags locally. `KILN_PREVIEW_DEST=folder` is a dry run into a folder.
 - `preview_manifest.py`: reads and writes that channels.json (release_preview.sh uses it).
 - `install.sh` (run by hand): release build, installs `kiln-native` on Linux; `--kiln` for the edition without the engine.
 - `s.sh PATTERN [path] [max-hits]`: search the sources; prints file, line and the text around each match, 40 hits at most.
@@ -18,7 +18,7 @@ One line per tool in tools/.
 - `setup.sh`: run once on a new machine or cloud session before `check.sh`: installs the system libraries CI uses (apt), fetches Godot's docs when there is no ../godot-src, and says when the engine for kitcheck/gdcheck is missing.
 - `fetch_godot_docs.sh`: download Godot 4.7's class reference and editor icons for the build script (build/) (not needed with ../godot-src).
 - `build_icon_font.py`: rebuild Kiln's icon font from pinned Noto fonts.
-- `test.sh`: run the tests (picks quick or full; full adds the engine tests); each window and engine test runs in its own sealed process, four at a time; logs in target/test-logs.
+- `test.sh [--changed|<module>|engine|shared|window|all|<path>]`: run the tests for one part (docs/testing.md); each window and engine test runs in its own sealed process, four at a time; logs in target/test-logs. `KILN_TEST_PLAN=1` prints what would run.
 - `view_parity.py 2d|3d`: compare Forge's editor view with the running game, no window (needs KILN_GODOT).
 - `engine_lint_conformance.py`: run Godot's own GDScript test suite through Kiln's engine checker and compare lines, codes and messages.
 - `KILN_INPUT=script.json kiln-rs --tab <id> --auto-shot out.png`: play scripted mouse and keyboard input into a module, then screenshot it (script format: top of src/inject.rs). Opens a window: only when the user asks.

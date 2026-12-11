@@ -53,7 +53,7 @@ fn class_hint(path: &Path) -> String {
 }
 
 #[test]
-#[ignore]
+#[ignore = "needs a Godot project to lint: set KILN_LINT_PROJECT"]
 fn csharp_style_round_trips_godots_valid_scripts_without_new_errors() {
     let (Some(engine), Ok(project)) = (engine_binary(), std::env::var("KILN_LINT_PROJECT")) else { return };
     let project: PathBuf = PathBuf::from(project);

@@ -503,5 +503,5 @@ pub(super) fn runtime_errors(lines: &[String]) -> Vec<(String, u32, String)> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/console/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/debug/console/tests.rs"]
 mod tests;

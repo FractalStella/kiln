@@ -2,7 +2,6 @@ pub mod a11y;
 pub mod actions;
 pub mod canvas2d;
 pub mod code;
-pub mod colour_wheel;
 pub mod egui_util;
 pub mod files;
 pub mod forge_ui;

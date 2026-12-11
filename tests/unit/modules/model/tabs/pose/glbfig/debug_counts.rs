@@ -1,6 +1,6 @@
 use super::*;
 #[test]
-#[ignore]
+#[ignore = "dev tool: prints counts"]
 fn counts() {
     let mut p = figure_prop(1, 0.0, 0.0);
     p.look.top = 3;

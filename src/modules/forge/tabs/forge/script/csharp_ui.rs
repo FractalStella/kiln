@@ -399,5 +399,5 @@ pub(super) fn add_script(project: &Path, dir: &Path, name: &str, template: u8, b
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/csharp_ui/tests.rs"]
+#[path = "../../../../../../tests/unit/modules/forge/tabs/forge/script/csharp_ui/tests.rs"]
 mod tests;

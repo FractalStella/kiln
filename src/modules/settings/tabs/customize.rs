@@ -351,7 +351,7 @@ impl Tab for Customize {
                 let fold_id: egui::Id = ui.scope_id().with("own_pictures_open");
                 let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold_id)).unwrap_or(false);
                 f::slab_fold(ui, &mut open, "Your own pictures", "A picture of your own for one screen; it shows as well as the background", "layers", |ui| {
-                    f::field(ui, "Strength", "How strongly your own pictures show. All the way left turns them off.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false)); });
+                    f::field(ui, "Strength", "How strongly your own pictures show. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false)); });
                     for (key, note) in wallpaper::SLOTS {
                         ui.add_space(6.0);
                         ui.label(RichText::new(note).font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::TEXT_SECONDARY));

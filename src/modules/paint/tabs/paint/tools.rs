@@ -83,7 +83,9 @@ pub enum Dpat {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Opts {
-    pub brush: super::soft::Soft,
+    /// The smooth brush: a library brush (`gfx::brush`). Canvases saved before it hold Paint's old `Soft`.
+    #[serde(serialize_with = "brush_with_pictures", deserialize_with = "brush_or_soft")]
+    pub brush: crate::gfx::brush::model::Brush,
     pub smooth: bool,
     pub size: i32,
     pub round: bool,
@@ -104,10 +106,40 @@ pub struct Opts {
     pub smear_size: f32,
     pub smear_strength: f32,
 }
+/// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
+/// them as files beside it).
+fn brush_with_pictures<S: serde::Serializer>(b: &crate::gfx::brush::model::Brush, s: S) -> Result<S::Ok, S::Error> {
+    let mut v = serde_json::to_value(b).map_err(serde::ser::Error::custom)?;
+    if let Some(map) = v.as_object_mut() {
+        let pngs = b.pics.iter().map(|p| serde_json::Value::String(crate::util::text::b64(&p.png))).collect();
+        map.insert("pngs".into(), serde_json::Value::Array(pngs));
+    }
+    v.serialize(s)
+}
+
+fn brush_or_soft<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::gfx::brush::model::Brush, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    // Both read any map (every field has a default), so the old form is told apart by its fields.
+    if v.get("vals").is_some() || v.get("uuid").is_some() {
+        let pngs: Vec<Vec<u8>> = v
+            .get("pngs")
+            .and_then(|p| p.as_array())
+            .map(|a| a.iter().map(|s| s.as_str().and_then(crate::util::text::unb64).unwrap_or_default()).collect())
+            .unwrap_or_default();
+        let mut b: crate::gfx::brush::model::Brush = serde_json::from_value(v).map_err(serde::de::Error::custom)?;
+        for (pic, png) in b.pics.iter_mut().zip(pngs) {
+            pic.png = png;
+        }
+        Ok(b)
+    } else {
+        let old: super::soft::Soft = serde_json::from_value(v).map_err(serde::de::Error::custom)?;
+        Ok(old.brush("My brush"))
+    }
+}
 impl Default for Opts {
     fn default() -> Self {
         Self {
-            brush: Default::default(),
+            brush: crate::gfx::brush::kiln::default_brush(),
             smooth: true,
             size: 1,
             round: false,
@@ -339,34 +371,65 @@ pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
     }
     let seed = b.get(x, y);
     b.touch(Rect::new(r0 - 1, y0 - 1, r1 - r0 + 3, y1 - y0 + 3));
-    let mut filled = vec![false; (b.w * b.h) as usize];
+    let area = Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1);
+    let mut filled = FillMask::new(area);
     for &(sy, a, z) in &spans {
         for sx in a..=z {
-            filled[(sy * b.w + sx) as usize] = true;
+            filled.set(sx, sy);
             let i = ((sy * b.w + sx) * 4) as usize;
             b.px[i..i + 4].copy_from_slice(&col);
         }
     }
-    fill_fringe(b, &filled, Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1), c.sel, seed, col);
+    fill_fringe(b, &filled, area, c.sel, seed, col);
 }
 
 /// How far the edge of a flood fill reaches into the soft pixels along a line, so no pale outline is left inside the shape.
 const FRINGE_REACH: i32 = 1;
 
+/// Which pixels a flood fill covered, only over the filled area and the fringe around it (not the whole canvas:
+/// one flag per pixel of an 8192² canvas would be 64 MB on every fill).
+struct FillMask {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    on: Vec<bool>,
+}
+
+impl FillMask {
+    fn new(area: Rect) -> Self {
+        let (x, y) = (area.x - FRINGE_REACH, area.y - FRINGE_REACH);
+        let (w, h) = (area.w + 2 * FRINGE_REACH, area.h + 2 * FRINGE_REACH);
+        FillMask { x, y, w, h, on: vec![false; (w.max(0) * h.max(0)) as usize] }
+    }
+    fn index(&self, x: i32, y: i32) -> Option<usize> {
+        let (lx, ly) = (x - self.x, y - self.y);
+        (lx >= 0 && ly >= 0 && lx < self.w && ly < self.h).then(|| (ly * self.w + lx) as usize)
+    }
+    fn set(&mut self, x: i32, y: i32) {
+        if let Some(i) = self.index(x, y) {
+            self.on[i] = true;
+        }
+    }
+    fn get(&self, x: i32, y: i32) -> bool {
+        self.index(x, y).is_some_and(|i| self.on[i])
+    }
+}
+
 /// Colours the soft (anti-aliased) pixels that touch a filled area. A see-through one gets the fill laid behind it;
 /// a solid one is pulled toward the fill the closer it is to the colour that was filled, so a dark line stays dark.
-fn fill_fringe(b: &mut PixBuf, filled: &[bool], area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
+fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
     let (w, h) = (b.w, b.h);
     let mut ring: Vec<usize> = vec![];
     for y in (area.y - FRINGE_REACH).max(0)..(area.y + area.h + FRINGE_REACH).min(h) {
         for x in (area.x - FRINGE_REACH).max(0)..(area.x + area.w + FRINGE_REACH).min(w) {
-            if filled[(y * w + x) as usize] {
+            if filled.get(x, y) {
                 continue;
             }
             let near = (-FRINGE_REACH..=FRINGE_REACH).any(|dy| {
                 (-FRINGE_REACH..=FRINGE_REACH).any(|dx| {
                     let (nx, ny) = (x + dx, y + dy);
-                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled[(ny * w + nx) as usize]
+                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled.get(nx, ny)
                 })
             });
             if near && sel.is_none_or(|s| s.contains(x, y)) {
