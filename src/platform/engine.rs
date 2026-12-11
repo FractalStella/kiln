@@ -22,11 +22,15 @@ pub fn install_dir() -> Option<PathBuf> {
 
 /// True when `KILN_GODOT` names the engine (a developer build), so a download cannot replace it.
 pub fn from_env() -> bool {
-    std::env::var_os("KILN_GODOT").map(PathBuf::from).is_some_and(|path| path.is_file())
+    env_engine().is_some()
+}
+
+fn env_engine() -> Option<PathBuf> {
+    std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|path| path.is_file())
 }
 
 fn located() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|path| path.is_file()) {
+    if let Some(path) = env_engine() {
         return Some(path);
     }
     install_dir().map(|folder| folder.join(program_name())).filter(|path| path.is_file())

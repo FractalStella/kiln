@@ -233,7 +233,7 @@ impl Engine {
 
     pub(super) fn start(&mut self, ctx: &egui::Context) {
         let (Some(bin), Some(p)) = (self.bin.clone(), self.proj.clone()) else { return };
-        let Some(dir) = crate::shell::data_dir(false).map(|d| d.join("engine")) else { return };
+        let Some(dir) = crate::platform::engine::install_dir() else { return };
         let _ = std::fs::create_dir_all(&dir);
         let script = write_host_files(&dir).unwrap_or_else(|_| dir.join("kiln_host.gd"));
         crate::ui::files::set_game_project(Some(p.clone()));

@@ -107,6 +107,14 @@ fn module_pictures() {
 // computes the same id.
 fn engine_patches_id() {
     println!("cargo:rerun-if-changed=godot/patches");
+    // The id comes from the committed tree, so a commit must re-run this too, or Kiln keeps an old id and refuses
+    // an engine built from the new commit.
+    println!("cargo:rerun-if-changed=.git/HEAD");
+    if let Ok(head) = std::fs::read_to_string(".git/HEAD")
+        && let Some(branch) = head.trim().strip_prefix("ref: ")
+    {
+        println!("cargo:rerun-if-changed=.git/{branch}");
+    }
     let listing: String = std::process::Command::new("git")
         .args(["ls-tree", "-r", "HEAD", "godot/patches"])
         .output()
