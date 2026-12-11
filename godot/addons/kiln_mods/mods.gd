@@ -4,7 +4,8 @@ extends CanvasLayer
 ## manifest beside it) in user://mods or in mods/ next to the game. Inside, everything lives under
 ##   kiln_mods/<id>/mod.json   {"id": "winter", "name": "Winter pack", "version": "1.0", "author": "...",
 ##                              "requires": ["base"], "order": 10, "script": "res://kiln_mods/winter/mod.gd"}
-##   kiln_mods/<id>/<kind>.json or <kind>.tres for items, quests, battle, relations, music, moments, cast, match_three
+##   kiln_mods/<id>/<kind>.json for items, quests, battle, relations, music, moments, cast, match_three;
+##   <kind>.tres (the game's own resource type) for battle, relations, cast, match_three
 ##   kiln_mods/<id>/i18n/<lang>.json   {"original line": "translated line"}, added to Godot's translations
 ## A mod's data is merged on top of the game's own (the same id replaces). Files at the game's own paths
 ## (res://scenes/...) replace those files. An optional script is instanced and gets mod_ready(mods).
@@ -253,6 +254,10 @@ func _start_script(id: String) -> void:
 	var path := str(found[id].get("script", ""))
 	if path == "" or has_node("Script_" + id):
 		return
+	if check_scripts and not path.begins_with("res://"):
+		# Only the pack's own files were checked; the game's res:// files are the game's own code.
+		errors.append(tr("%s: script %s is outside the game and the pack, so it was not run") % [id, path])
+		return
 	if not ResourceLoader.exists(path):
 		errors.append(tr("%s: script %s is missing") % [id, path])
 		return
@@ -268,11 +273,13 @@ func _start_script(id: String) -> void:
 
 
 # ---- checks ----------------------------------------------------------------------------
-## The banned names a script source uses (empty when it passes the check).
+## The banned names a script source uses (empty when it passes the check). Spaces and line breaks are taken out and
+## single quotes read as double ones first, so "OS .execute" and load('user://...') are caught too.
 static func script_problems(source: String) -> Array:
+	var squeezed := source.replace(" ", "").replace("\t", "").replace("\n", "").replace("\r", "").replace("\\", "").replace("'", "\"")
 	var out: Array = []
 	for word in BANNED:
-		if source.contains(word):
+		if squeezed.contains(word):
 			out.append(word)
 	return out
 
@@ -283,27 +290,32 @@ static func pack_problems(path: String) -> Array:
 	var out: Array = []
 	var zip := ZIPReader.new()
 	if zip.open(path) != OK:
-		return ["it cannot be opened"]
+		return [TranslationServer.translate("it cannot be opened")]
 	for n in zip.get_files():
 		var ext := n.get_extension().to_lower()
 		if ext in ["gdc", "gde", "gdextension", "so", "dll", "dylib", "cs"]:
-			out.append("%s cannot be checked" % n)
+			out.append(TranslationServer.translate("%s cannot be checked") % n)
 			continue
 		var text := ""
 		if ext == "gd":
 			text = zip.read_file(n).get_string_from_utf8()
 		elif ext in ["tscn", "tres", "scn", "res"]:
 			if ext in ["scn", "res"]:
-				out.append("%s is a binary scene or resource, which cannot be checked" % n)
+				out.append(TranslationServer.translate("%s is a binary scene or resource, which cannot be checked") % n)
 				continue
 			text = zip.read_file(n).get_string_from_utf8()
-			if not text.contains("GDScript"):
+			if not text.contains("GDScript") and not text.contains("[ext_resource"):
 				continue
 		else:
 			continue
 		var words := script_problems(text)
 		if not words.is_empty():
-			out.append("%s uses %s" % [n, ", ".join(words)])
+			out.append(TranslationServer.translate("%s uses %s") % [n, ", ".join(words)])
+		if ext in ["tscn", "tres"]:
+			for line in text.split("\n"):
+				if line.begins_with("[ext_resource") and line.contains("path=\"") and not line.contains("path=\"res://"):
+					out.append(TranslationServer.translate("%s points at a file outside the game and the pack") % n)
+					break
 	zip.close()
 	return out
 
@@ -358,31 +370,34 @@ func verify(path: String, folder: String) -> bool:
 
 
 # ---- merged data ------------------------------------------------------------------------
-## The data files named [param kind] (<kind>.json) from every active mod, in load order.
-func extra(kind: String) -> Array:
+## Each active mod's [param kind] data, in load order: per mod, its <kind>.tres (as {"resource": res}) and then its
+## <kind>.json (as {"data": parsed}).
+func layers(kind: String) -> Array:
 	if _extra.has(kind):
 		return _extra[kind]
 	var out: Array = []
 	for id in active:
-		var path := "res://kiln_mods/%s/%s.json" % [found[id]["folder"], kind]
-		if FileAccess.file_exists(path):
-			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var base := "res://kiln_mods/%s/%s" % [found[id]["folder"], kind]
+		if ResourceLoader.exists(base + ".tres"):
+			var res: Resource = load(base + ".tres")
+			if res != null:
+				out.append({"resource": res})
+		if FileAccess.file_exists(base + ".json"):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(base + ".json"))
 			if parsed != null:
-				out.append(parsed)
+				out.append({"data": parsed})
 	_extra[kind] = out
 	return out
 
 
+## The data files named [param kind] (<kind>.json) from every active mod, in load order.
+func extra(kind: String) -> Array:
+	return layers(kind).filter(func(l: Dictionary) -> bool: return l.has("data")).map(func(l: Dictionary) -> Variant: return l["data"])
+
+
 ## The resources named [param kind] (<kind>.tres) from every active mod, in load order.
 func resources(kind: String) -> Array:
-	var out: Array = []
-	for id in active:
-		var path := "res://kiln_mods/%s/%s.tres" % [found[id]["folder"], kind]
-		if ResourceLoader.exists(path):
-			var res: Resource = load(path)
-			if res != null:
-				out.append(res)
-	return out
+	return layers(kind).filter(func(l: Dictionary) -> bool: return l.has("resource")).map(func(l: Dictionary) -> Variant: return l["resource"])
 
 
 ## Adds the active mods' language tables to Godot's translations (replacing the ones added before).
@@ -442,17 +457,16 @@ static func merge_entries(base: Variant, over: Variant) -> Variant:
 	return over
 
 
-## Your data with every active mod's [param kind] data merged on top: first each mod's <kind>.tres, turned into
-## data by [param from_resource] (skipped when it is not given), then its <kind>.json.
+## Your data with every active mod's [param kind] data merged on top, mod by mod in load order: its <kind>.tres,
+## turned into data by [param from_resource] (skipped when it is not given), then its <kind>.json.
 func merged(kind: String, base: Variant, from_resource: Callable = Callable()) -> Variant:
 	var out: Variant = base
-	if from_resource.is_valid():
-		for res in resources(kind):
-			var add: Variant = from_resource.call(res)
-			if add != null:
-				out = merge_entries(out, add) if out != null else add
-	for add in extra(kind):
-		out = merge_entries(out, add) if out != null else add
+	for layer in layers(kind):
+		var add: Variant = layer.get("data")
+		if layer.has("resource"):
+			add = from_resource.call(layer["resource"]) if from_resource.is_valid() else null
+		if add != null:
+			out = merge_entries(out, add) if out != null else add
 	return out
 
 

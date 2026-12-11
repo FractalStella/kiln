@@ -29,17 +29,16 @@ func load_all() -> void:
 					characters[c.id] = c
 	var mods := get_node_or_null("/root/KilnMods")
 	if mods != null:
-		for book in mods.resources("cast"):
-			if book is KilnCharacters:
-				for c in book.characters:
+		for layer in mods.layers("cast"):
+			if layer.get("resource") is KilnCharacters:
+				for c in layer["resource"].characters:
 					if c != null:
 						characters[c.id] = c
-		var extra: Variant = mods.merged("cast", [])
-		if extra is Array:
-			for e in extra:
-				if e is Dictionary:
-					var c := KilnCharacter.from_dict(e)
-					characters[c.id] = c
+			elif layer.get("data") is Array:
+				for e in layer["data"]:
+					if e is Dictionary:
+						var c := KilnCharacter.from_dict(e)
+						characters[c.id] = c
 
 
 ## The character with this id, or null.

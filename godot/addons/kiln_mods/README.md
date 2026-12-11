@@ -5,7 +5,7 @@ Players drop mod packs into a folder to add items, quests, characters, music, ma
 ## Set up
 - Add `mods.gd` as an autoload named **KilnMods** (Kiln's Forge does it when you install the package). It needs no other package.
 - Project Settings:
-  - `kiln/mods/check_scripts` (on by default): refuses a pack when any script in it (`.gd` files and scripts inside `.tscn` / `.tres`) uses files, the network, the OS, threads, `ProjectSettings`, `ResourceLoader` and the like, or holds code that cannot be read (compiled scripts, native libraries, binary `.scn` / `.res`). With it on, `.pck` packs are refused, since their files cannot be read before they are loaded. **This reads the source text; it is not a sandbox.** A determined mod can get around it, so tell players to install only packs they trust.
+  - `kiln/mods/check_scripts` (on by default): refuses a pack when any script in it (`.gd` files and scripts inside `.tscn` / `.tres`) uses files, the network, the OS, threads, `ProjectSettings`, `ResourceLoader` and the like, or points a scene or resource at a file outside `res://`, or holds code that cannot be read (compiled scripts, native libraries, binary `.scn` / `.res`). With it on, `.pck` packs are refused, since their files cannot be read before they are loaded. **This reads the source text; it is not a sandbox.** A determined mod can get around it, so tell players to install only packs they trust.
   - `kiln/mods/require_signed` (off by default): refuses packs without a valid signature. Make a key in Kiln's Forge ("Mods: template and signing"); it puts `res://kiln/mods_key.pub` in the game and keeps the private key in Kiln's data folder. Sign packs there too.
 
 ## Where mods go
@@ -14,9 +14,9 @@ Players drop mod packs into a folder to add items, quests, characters, music, ma
 ## What is in a pack
 A `.zip` with everything under `kiln_mods/<id>/`:
 - `mod.json`: `{"id": "winter", "name": "Winter pack", "version": "1.0", "author": "Ana", "requires": ["base"], "order": 10, "script": "res://kiln_mods/winter/mod.gd"}`. Lower `order` loads first; `requires` names other mods that must be on and load first.
-- Data, as `<kind>.json` or `<kind>.tres` (the same resource type the game uses): `items`, `quests`, `battle` (`KilnBattleSetup`), `relations` (`KilnPeople`), `music`, `moments`, `cast` (`KilnCharacters`), `match_three` (`KilnMatchThreeLevels`). The same id replaces yours; new ones are added. In a dictionary, an entry is merged key by key. A mod cannot remove your entries.
+- Data, as `<kind>.json`: `items`, `quests`, `battle`, `relations`, `music`, `moments`, `cast`, `match_three`. Four can also be `<kind>.tres`, the resource type the game uses: `battle` (`KilnBattleSetup`), `relations` (`KilnPeople`), `cast` (`KilnCharacters`), `match_three` (`KilnMatchThreeLevels`). Each mod's `.tres` is applied before its `.json`, mod by mod in load order. The same id replaces yours; new ones are added. In a dictionary, an entry is merged key by key. A mod cannot remove your entries.
 - `i18n/<lang>.json`: `{"original line": "translated line"}`, added to Godot's translations.
-- An optional script: instanced as a child of KilnMods, gets `mod_ready(mods)`.
+- An optional script (a `res://` path): instanced as a child of KilnMods, gets `mod_ready(mods)`.
 - Files at your game's own paths (for example `scenes/town.tscn`) replace those files.
 Forge's "Make a mod template" writes a starter pack.
 

@@ -26,7 +26,8 @@ fn two_games_with_the_same_folder_name_get_different_keys() {
     let b = d.join("two").join("game");
     std::fs::create_dir_all(&a).unwrap();
     std::fs::create_dir_all(&b).unwrap();
-    assert_ne!(private_key(&a), private_key(&b));
-    assert_eq!(private_key(&a), private_key(&a));
+    let keys = d.join("keys");
+    assert_ne!(private_key_in(&keys, &a), private_key_in(&keys, &b));
+    assert_eq!(private_key_in(&keys, &a), private_key_in(&keys, &a));
     let _ = std::fs::remove_dir_all(&d);
 }

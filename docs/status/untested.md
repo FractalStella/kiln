@@ -20,7 +20,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `kiln_crafting` (Crafting)
 - `kiln_jiggle` (Secondary motion)
 - `kiln_maps` (Maps and collisions)
-- `kiln_mods` (Mods), reviewed 2026-12-11: parse-checked with stock Godot 4.7 (tools/kitcheck.sh), never run. Not tried: a mod shipping .tres data (battle, relations, cast, match three), the KilnModsView window, the restart note, user://mods.cfg, a pack refused for a script inside a .tscn, signing and verifying with the new length-prefixed bytes (Forge signer and game must agree).
+- `kiln_mods` (Mods), reviewed 2026-12-11: parse-checked with stock Godot 4.7 (tools/kitcheck.sh), never run. Not tried: a mod shipping .tres data (battle, relations, cast, match three), the KilnModsView window, the restart note, user://mods.cfg, a pack refused for a script inside a .tscn, signing and verifying with the new length-prefixed bytes (Forge signer and game must agree; no test signs with the tool and verifies in the game), and Forge taking over an old folder-named key (signer "public" command) when its public half matches kiln/mods_key.pub.
 - `kiln_narration` (Narration), including the characters moved in from hub (KilnCharacter / KilnCharacters in res://kiln/cast.tres, KilnCast) and dialogue lines taking a matching character's name, colour and portrait
 - `kiln_player_3d` (3D player)
 - `kiln_match_three` (Match three)

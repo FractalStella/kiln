@@ -2,6 +2,7 @@ extends SceneTree
 
 # Kiln mod tools, run headless: -s kiln_mod_sign.gd -- keygen <private.key> <public.pub>
 #                                                  -- sign <private.key> <pack.zip> <folder>
+#                                                  -- public <private.key>  (its public half, base64 of the PEM)
 
 
 func _init() -> void:
@@ -23,6 +24,13 @@ func _init() -> void:
 		hashing.start(HashingContext.HASH_SHA256)
 		hashing.update(data)
 		print("KILNMOD SIG " + Marshalls.raw_to_base64(crypto.sign(HashingContext.HASH_SHA256, hashing.finish(), key)))
+	elif args.size() >= 2 and args[0] == "public":
+		var key := CryptoKey.new()
+		if key.load(args[1]) != OK:
+			print("KILNMOD ERR cannot read the key")
+			quit(1)
+			return
+		print("KILNMOD PUB " + Marshalls.utf8_to_base64(key.save_to_string(true)))
 	else:
 		print("KILNMOD ERR usage")
 	quit()

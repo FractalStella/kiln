@@ -814,6 +814,7 @@ func _ready() -> void:
 	# --- mods
 	var MD = get_node("/root/KilnMods")
 	ok("mod scripts that touch files or the network are refused", MD.script_problems("var f = FileAccess.open(p, 1)\nvar h = HTTPRequest.new()").size() == 2 and MD.script_problems("func mod_ready(m):\n\tprint(1)").is_empty())
+	ok("spaces and single quotes do not get past the script check", MD.script_problems("OS .execute('x', [])").size() == 1 and MD.script_problems("load('user://x.gd')").size() == 1)
 	ok("unsigned packs are not trusted without a key", not MD.verify("user://none.zip", "x"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://mods.cfg"))
 	S.reset_data()
