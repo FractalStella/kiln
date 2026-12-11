@@ -27,7 +27,14 @@ fn setting(v: &crate::gfx::brush::settings::Vals, id: &str) -> f32 {
 }
 
 /// A brush setting kept in percent (0 to 100), shown as a percentage field.
-fn percent_of(ui: &mut egui::Ui, v: &mut crate::gfx::brush::settings::Vals, id: &str, label: &str, tip: &str, range: std::ops::RangeInclusive<f32>) {
+fn percent_of(
+    ui: &mut egui::Ui,
+    v: &mut crate::gfx::brush::settings::Vals,
+    id: &str,
+    label: &str,
+    tip: &str,
+    range: std::ops::RangeInclusive<f32>,
+) {
     let mut p = v.num(id) / 100.0;
     let before = p;
     percent(ui, label, tip, &mut p, range);
@@ -54,6 +61,7 @@ impl Paint {
     pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let t = self.tool;
         crate::theme::section(ui, TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1));
+        let ends = (self.paint_colour(1), self.paint_colour(2));
         let o = &mut self.opts;
         if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
             crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
@@ -112,7 +120,11 @@ impl Paint {
                     // Right to left, so the badges read in the Brushes module's order.
                     for &(bit, name) in APPS.iter().rev() {
                         let k = paint_app_index(bit);
-                        let tip = if k == 0 { "Paint's own rules: flow builds up to the opacity".to_string() } else { format!("Paint this brush the way {name} does") };
+                        let tip = if k == 0 {
+                            "Paint's own rules: flow builds up to the opacity".to_string()
+                        } else {
+                            format!("Paint this brush the way {name} does")
+                        };
                         if crate::gfx::brush::badge::pick(ui, bit, app == k, 22.0).on_hover_text(format!("{name}: {tip}")).clicked() {
                             b.set("paint_app", k as f32);
                         }
@@ -157,7 +169,7 @@ impl Paint {
         }
         if t == Tool::Gradient {
             crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", "");
-            super::gradient::panel(ui, &mut o.gmode, self.c1, self.c2);
+            super::gradient::panel(ui, &mut o.gmode, ends.0, ends.1);
         }
         if matches!(t, Tool::Smudge | Tool::Blur) {
             field(ui, "Size", |ui| {

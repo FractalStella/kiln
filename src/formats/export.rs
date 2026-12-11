@@ -118,7 +118,7 @@ fn clip_gltf_name(name: &str, looping: bool, godot: bool) -> String {
         name.into()
     }
 }
-// Blend modes Kiln's engine applies on import (godot/patches/kiln/kiln_gltf.h reads them from the material's extras).
+// Blend modes Kiln's engine applies on import (godot/patches/module/kiln_gltf.h reads them from the material's extras).
 fn godot_blend(b: crate::gfx::rig2d::model::Blend) -> Option<&'static str> {
     use crate::gfx::rig2d::model::Blend as B;
     match b {

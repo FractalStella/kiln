@@ -496,11 +496,7 @@ impl Tab for Notes {
                         ui.close();
                     }
                     ui.separator();
-                    if ui
-                        .add_enabled(has, egui::Button::new(egui::RichText::new("Delete this note").color(theme::DANGER)))
-                        .on_disabled_hover_text("Write a note first")
-                        .clicked()
-                    {
+                    if theme::btn_if(ui, has, "Delete this note").on_disabled_hover_text("Write a note first").clicked() {
                         self.todo.push("delete");
                         ui.close();
                     }

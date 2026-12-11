@@ -162,3 +162,24 @@ fn a_fill_goes_behind_a_see_through_line_edge() {
     assert_eq!(edge[3], 255, "the edge is solid now, over the fill");
     assert!(edge[0] > 100 && edge[0] < 200, "black mixed with red by its alpha: {edge:?}");
 }
+
+/// QA-0045: the transparent colour erases with the pixel tools and a fill.
+#[test]
+fn a_transparent_colour_erases_with_the_pencil_and_the_fill() {
+    let o = Opts::default();
+    let mut rng = 1;
+    let mut b = PixBuf::new(16, 8, [255, 255, 255, 255].repeat(16 * 8));
+    b.begin();
+    let mut c = Ctx { o: &o, sel: None, rng: &mut rng };
+    brush_at(&mut b, &mut c, Tool::Pencil, 3, 3, [0; 4], [0; 4]);
+    assert_eq!(b.get(3, 3), [0; 4]);
+    for y in 0..8 {
+        b.put(8, y, [0, 0, 0, 255]);
+        b.put(9, y, [128, 128, 128, 255]);
+    }
+    flood(&mut b, &c, 12, 4, [0; 4]);
+    assert_eq!(b.get(12, 4), [0; 4], "the filled area is cleared");
+    assert!(b.get(9, 4)[3] < 255 && b.get(9, 4)[0] == 128, "the soft edge fades without turning dark: {:?}", b.get(9, 4));
+    assert_eq!(b.get(8, 4), [0, 0, 0, 255], "the line stays");
+    assert_eq!(b.get(2, 4), [255, 255, 255, 255], "the other side stays");
+}

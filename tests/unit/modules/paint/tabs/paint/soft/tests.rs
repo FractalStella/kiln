@@ -78,14 +78,14 @@ fn flow_builds_up_pressure_thins_and_erasing_and_alpha_lock_work() {
 fn smooth_shapes_are_filled_or_outlined_with_antialiasing() {
     for what in [Outline::Line, Outline::Rect, Outline::Ellipse] {
         let mut b = buf();
-        smooth_shape(&mut b, what, (10.3, 12.7), (50.1, 44.9), 3.0, false, true, [1, 2, 3], None);
+        smooth_shape(&mut b, what, (10.3, 12.7), (50.1, 44.9), 3.0, false, true, Some([1, 2, 3]), None);
         let a = alphas(&b);
         assert!(a.iter().any(|v| *v == 255), "{what:?}");
         assert!(a.iter().any(|v| *v > 10 && *v < 245), "{what:?} has smooth edges");
         if what != Outline::Line {
             assert_eq!(b.get(30, 28)[3], 0, "{what:?} outline is hollow");
             let mut f = buf();
-            smooth_shape(&mut f, what, (10.0, 12.0), (50.0, 44.0), 3.0, true, true, [1, 2, 3], None);
+            smooth_shape(&mut f, what, (10.0, 12.0), (50.0, 44.0), 3.0, true, true, Some([1, 2, 3]), None);
             assert_eq!(f.get(30, 28)[3], 255);
         }
     }
@@ -124,7 +124,7 @@ fn a_textured_library_brush_paints_in_paint() {
 fn the_tip_setting_squares_or_rounds_rectangle_corners_and_line_ends() {
     let corner = |round: bool| {
         let mut b = buf();
-        smooth_shape(&mut b, Outline::Rect, (10.0, 10.0), (40.0, 30.0), 8.0, false, round, [1, 2, 3], None);
+        smooth_shape(&mut b, Outline::Rect, (10.0, 10.0), (40.0, 30.0), 8.0, false, round, Some([1, 2, 3]), None);
         b
     };
     // The outer corner of the stroke is at (6, 6): a square tip covers it, a round tip leaves it bare.
@@ -133,10 +133,17 @@ fn the_tip_setting_squares_or_rounds_rectangle_corners_and_line_ends() {
     assert_eq!(corner(false).get(25, 10)[3], 255, "the edge itself is the same either way");
     let end = |round: bool| {
         let mut b = buf();
-        smooth_shape(&mut b, Outline::Line, (10.5, 20.5), (40.5, 20.5), 9.0, false, round, [1, 2, 3], None);
+        smooth_shape(&mut b, Outline::Line, (10.5, 20.5), (40.5, 20.5), 9.0, false, round, Some([1, 2, 3]), None);
         b
     };
     // Past the end point by a little under half the width, at the edge of the stroke.
     assert_eq!(end(false).get(44, 17)[3], 255, "a square end reaches the corner");
     assert!(end(true).get(44, 17)[3] < 40, "a round end does not");
+}
+#[test]
+fn a_transparent_shape_erases_what_is_under_it() {
+    let mut b = PixBuf::new(64, 64, [9u8, 8, 7, 255].repeat(64 * 64));
+    smooth_shape(&mut b, Outline::Rect, (10.0, 10.0), (40.0, 30.0), 3.0, true, false, None, None);
+    assert_eq!(b.get(25, 20)[3], 0, "inside is cleared");
+    assert_eq!(b.get(2, 2), [9, 8, 7, 255], "outside is kept");
 }

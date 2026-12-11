@@ -405,7 +405,7 @@ fn dump_godot_exports() {
         let (_, b, note) = crate::export::glb(&g, &doc, 100.0, true).unwrap();
         eprintln!("rig2d: {note}");
         put("rig2d/r.glb", &b);
-        // No import script: Kiln's engine fixes Rig 2D imports itself (godot/patches/kiln/kiln_gltf.h), so this needs KILN_GODOT.
+        // No import script: Kiln's engine fixes Rig 2D imports itself (godot/patches/module/kiln_gltf.h), so this needs KILN_GODOT.
     }
     let md = s.mat(mp).unwrap().clone();
     put("library/textures/b.png", &crate::imgfmt::png(4, 4, &px, image::ExtendedColorType::Rgba8).unwrap_or_default());

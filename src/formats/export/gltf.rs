@@ -671,7 +671,7 @@ pub fn glb_for(g: &Gpu, doc: &Doc, ppu: f32, cutout: bool, godot: bool) -> Resul
     };
     let mut root = json!({"asset": {"version": "2.0", "generator": "Kiln"}, "scene": 0, "scenes": [{"nodes": scene_roots}], "nodes": nodes, "meshes": meshes, "materials": materials, "bufferViews": bin.views, "accessors": bin.accs, "buffers": [{"byteLength": bin.data.len()}], "extensionsUsed": ["KHR_materials_unlit"]});
     if godot {
-        // Lets Kiln's engine recognise a Rig 2D character on import (godot/patches/kiln/kiln_gltf.h).
+        // Lets Kiln's engine recognise a Rig 2D character on import (godot/patches/module/kiln_gltf.h).
         root["asset"]["extras"] = json!({"kiln": "rig2d"});
     }
     if !cams_json.is_empty() {

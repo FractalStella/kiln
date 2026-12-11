@@ -14,7 +14,7 @@ fn converts_a_blender_fbx() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_collada_file_is_read_by_the_engine_without_blender() {
-    if engine_bin().is_none() {
+    if crate::platform::engine::any().is_none() {
         return;
     }
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/triangle.dae");
