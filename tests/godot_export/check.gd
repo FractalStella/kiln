@@ -147,7 +147,7 @@ func check_level(path: String, env: bool) -> void:
 			fail(path + " fog wall height falloff did not reach Godot")
 	if bodies < 4:
 		fail(path + " expected at least 4 static bodies, got %d" % bodies)
-	# Sounds placed on clips become audio tracks when Kiln's engine imports the .glb (KilnSounds, godot/patches/kiln/kiln_gltf.h).
+	# Sounds placed on clips become audio tracks when Kiln's engine imports the .glb (KilnSounds, godot/patches/module/kiln_gltf.h).
 	var sounds := false
 	var ap := find(root, "AnimationPlayer") as AnimationPlayer
 	if ap != null:
@@ -380,7 +380,7 @@ func compare(tag: String, obj: Object, fresh: Object, names: Array) -> void:
 	if fresh is Node:
 		(fresh as Node).free()
 
-# Rig 2D export (rig_fixture in src/export.rs), imported by Kiln's engine (KilnRigImport in godot/patches/kiln/kiln_gltf.h)
+# Rig 2D export (rig_fixture in src/export.rs), imported by Kiln's engine (KilnRigImport in godot/patches/module/kiln_gltf.h)
 func check_rig2d() -> void:
 	var sf = load("res://sheet/walk_film.tres")
 	if sf == null or absf(sf.get_animation_speed(&"walk") - 23.976) > 0.001: fail("rig2d: sprite sheet .tres fps not kept (23.976)")

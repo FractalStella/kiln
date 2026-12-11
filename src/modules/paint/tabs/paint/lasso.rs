@@ -123,6 +123,21 @@ pub fn stamp(buf: &mut PixBuf, image: &Img, x0: i32, y0: i32) {
     }
 }
 
+/// Clears the layer where `image` is opaque, by its alpha: transparent text cuts its words out (QA-0045).
+pub fn cut(buf: &mut PixBuf, image: &Img, x0: i32, y0: i32) {
+    for y in 0..image.h {
+        for x in 0..image.w {
+            let (to_x, to_y) = (x0 + x, y0 + y);
+            let top = image.d[((y * image.w + x) * 4 + 3) as usize] as f32 / 255.0;
+            if top <= 0.0 || to_x < 0 || to_y < 0 || to_x >= buf.w || to_y >= buf.h {
+                continue;
+            }
+            let under = buf.get(to_x, to_y);
+            buf.put(to_x, to_y, super::soft::erased(under, top));
+        }
+    }
+}
+
 pub fn transform(image: &Img, degrees: f32, scale_x: f32, scale_y: f32, smooth: bool) -> Img {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let (sx, sy) = (if scale_x.abs() < 0.01 { 0.01 } else { scale_x }, if scale_y.abs() < 0.01 { 0.01 } else { scale_y });

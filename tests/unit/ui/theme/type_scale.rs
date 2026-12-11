@@ -46,7 +46,7 @@ fn every_greyed_group_says_why() {
     walk(std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")), &mut files);
     let bare: Vec<String> = files
         .iter()
-        .filter(|f| !f.ends_with("ui/theme.rs") && !f.ends_with("ui/theme/widgets.rs"))
+        .filter(|f| !f.ends_with("ui/theme.rs") && !f.ends_with("ui/theme/widgets.rs") && !f.ends_with("ui/theme/buttons.rs"))
         .filter(|f| std::fs::read_to_string(f).unwrap().contains("add_enabled_ui("))
         .map(|f| f.display().to_string())
         .collect();

@@ -92,7 +92,7 @@ impl Engine {
         }
         if rebin {
             let launcher = if ready { self.xf.x.cs.setup.as_ref().and_then(|s| s.write_launcher().ok()) } else { None };
-            self.xf.x.cs.swap = Some(launcher.or_else(bin_path));
+            self.xf.x.cs.swap = Some(launcher.or_else(crate::platform::engine::binary));
         }
         self.cs_swap_engine();
     }

@@ -93,7 +93,7 @@ impl Shell {
                         if theme::icon_text_button(
                             ui,
                             "search",
-                            "Search  Ctrl K",
+                            "Search  Ctrl+K",
                             false,
                             "Jump to a module, a workspace or a command (Ctrl+K)",
                         )

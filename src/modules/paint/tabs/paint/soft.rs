@@ -3,7 +3,7 @@ use crate::gfx::brush::live;
 use crate::gfx::brush::model::Brush;
 
 pub use crate::gfx::brush::kiln::Soft;
-pub use crate::gfx::brush::live::{Group, over};
+pub use crate::gfx::brush::live::{Group, erased, over};
 
 /// A smooth-brush stroke on Paint's picture, drawn by the shared brush engine (`gfx::brush::live`).
 pub struct Stroke(live::Stroke);
@@ -48,7 +48,8 @@ fn rect_distance(p: (f32, f32), c: (f32, f32), rx: f32, ry: f32, radius: f32) ->
 }
 
 /// A line, rectangle or ellipse as one smooth, anti-aliased shape. `round` is the round tip: rounded corners on a
-/// rectangle and round ends on a line; otherwise corners and ends are square.
+/// rectangle and round ends on a line; otherwise corners and ends are square. `colour` None erases the shape
+/// (the transparent colour, QA-0045).
 pub fn smooth_shape(
     b: &mut PixBuf,
     what: Outline,
@@ -57,7 +58,7 @@ pub fn smooth_shape(
     width: f32,
     filled: bool,
     round: bool,
-    colour: [u8; 3],
+    colour: Option<[u8; 3]>,
     clip: Option<Rect>,
 ) {
     let half = (width * 0.5).max(0.5);
@@ -106,7 +107,10 @@ pub fn smooth_shape(
             if cover <= 0.003 {
                 continue;
             }
-            let px = over(b.get(x, y), colour, cover, false);
+            let px = match colour {
+                Some(c) => over(b.get(x, y), c, cover, false),
+                None => erased(b.get(x, y), cover),
+            };
             b.put(x, y, px);
         }
     }

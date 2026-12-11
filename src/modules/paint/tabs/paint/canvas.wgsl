@@ -49,8 +49,9 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
 @fragment fn fs(@builtin(position) fp: vec4<f32>) -> @location(0) vec4<f32> {
     var col = vec3<f32>(0.0);
     if (u.mode == 0u) {
-        let t = (fp.xy - u.canvas_origin) / u.zoom;
         let size = u.tex_size;
+        var t = (fp.xy - u.canvas_origin) / u.zoom;
+        if ((u.flags & 16u) != 0u) { t.x = size.x - t.x; }
         let center = t.x >= 0.0 && t.y >= 0.0 && t.x < size.x && t.y < size.y;
         let tiled = (u.flags & 1u) != 0u;
         var ext = center;

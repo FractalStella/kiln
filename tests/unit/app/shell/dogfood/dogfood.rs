@@ -1557,7 +1557,7 @@ fn screenshot_every_module() {
         {
             shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
                 ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
-                ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46], [40, 90, 200]));
+                ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46, 255], [40, 90, 200, 255]));
             });
         }
     }

@@ -1159,11 +1159,7 @@ impl Music {
             ui.close();
         }
         ui.separator();
-        if ui
-            .add_enabled(has, egui::Button::new(egui::RichText::new("Delete song…").color(DANGER)))
-            .on_disabled_hover_text("Make or pick a song first")
-            .clicked()
-        {
+        if crate::theme::btn_if(ui, has, "Delete song…").on_disabled_hover_text("Make or pick a song first").clicked() {
             if let Some(id) = &self.song_id {
                 self.confirm = Some(Confirm::Song(id.clone()));
             }
