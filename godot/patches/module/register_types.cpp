@@ -22,12 +22,13 @@ static KilnQuality *kiln_quality = nullptr;
 
 void initialize_kiln_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
-		kiln_register_gltf();
+		kiln_register_gltf_editor();
 		return;
 	}
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
+	kiln_register_gltf_scene();
 	kiln_register_tools();
 #ifdef KILN_LINT
 	kiln_register_lint();

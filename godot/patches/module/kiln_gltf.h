@@ -282,11 +282,17 @@ public:
 
 };
 
-inline void kiln_register_gltf() {
+// The glTF extension is registered at the scene level: a headless --script run (Kiln's .dae and .fbx converter) has no
+// editor, and an extension class registered at the editor level cannot be instantiated there, so GLTFDocument crashed.
+inline void kiln_register_gltf_scene() {
 	ClassDB::register_class<KilnGltfMark>();
+	GLTFDocument::register_gltf_document_extension(Ref<GLTFDocumentExtension>(memnew(KilnGltfMark)));
+}
+
+// The import plugins need the editor's importer, so they stay at the editor level.
+inline void kiln_register_gltf_editor() {
 	ClassDB::register_class<KilnRigImport>();
 	ClassDB::register_class<KilnSounds>();
-	GLTFDocument::register_gltf_document_extension(Ref<GLTFDocumentExtension>(memnew(KilnGltfMark)));
 	// Sounds first: they look clips up by their exported names, before KilnRigImport renames "-once" clips.
 	ResourceImporterScene::add_post_importer_plugin(Ref<EditorScenePostImportPlugin>(memnew(KilnSounds)));
 	ResourceImporterScene::add_post_importer_plugin(Ref<EditorScenePostImportPlugin>(memnew(KilnRigImport)));
@@ -294,6 +300,7 @@ inline void kiln_register_gltf() {
 
 #else
 
-inline void kiln_register_gltf() {}
+inline void kiln_register_gltf_scene() {}
+inline void kiln_register_gltf_editor() {}
 
 #endif
