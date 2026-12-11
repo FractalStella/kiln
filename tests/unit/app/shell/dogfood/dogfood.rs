@@ -1506,6 +1506,20 @@ fn screenshot_every_module() {
         r.app.switch_to(None);
         shoot_png(&mut r, &mut frame, w, h, &dir, "wall");
     }
+    // Home inside a project: the wall with the overview column beside it.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "wall_project")) {
+        let root = std::env::temp_dir().join(format!("kiln-shot-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        r.app.prefs.wall = suite::MODULES.iter().filter(|m| suite::built(m.id)).map(|m| m.id.to_string()).collect();
+        r.app.ws.save_root = Some(root.clone());
+        let folder = r.app.ws.create("Shot project", &root, false).unwrap();
+        let ctx = r.ctx.clone();
+        r.app.request(Act::Project(Some(folder)), &ctx);
+        r.app.switch_to(None);
+        shoot_png(&mut r, &mut frame, w, h, &dir, "wall_project");
+        r.app.request(Act::Project(None), &ctx);
+        let _ = std::fs::remove_dir_all(&root);
+    }
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "guide")) {
         r.app.switch_to(None);
         for (name, plan) in [("guide", None), ("guide_plan", Some(0))] {

@@ -30,3 +30,6 @@ Tools left/top, layers left, inspector right, timeline bottom. Has Simple mode (
 - Screen effects travel as shader passes in the glTF extras of a `Kiln_FX` marker node; `kiln_fx.gd` renders a hidden copy of the model in per-slice SubViewports (layers between two effect layers are one slice, so an effect only changes what is below it), runs each effect as a pass and shows the result on a canvas-sized plane. Every frame the copy mirrors the original's bone poses, node transforms, visibility and material overrides, so animate and edit the ORIGINAL model as usual (AnimationPlayer blends, AnimationTree and scripts all show).
 - Clip sounds travel as an event table on a `Kiln_SFX` node; the same script plays them when the AnimationPlayer passes their time. 3D bundles from BUILD / WORLD attach the script to the scene root when clips have sounds.
 - Effects match Kiln in Compatibility and Forward+ / Mobile (the display plane decodes the passes from display to linear light there); in Forward+ translucent layers of the model itself blend in linear light, so they look slightly stronger.
+
+## Log
+- 2026-12-10 (QA-0039): the selected layer rows in the Layers panel are drawn with a full-width selected fill and an accent bar on the left (theme/rows.rs, used in rig2d/lists.rs), so the active layer is visible at a glance.

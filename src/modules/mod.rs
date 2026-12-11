@@ -440,7 +440,14 @@ impl Level {
         }
     }
 }
-static NOTES: Mutex<Vec<(Level, String)>> = Mutex::new(Vec::new());
+// A message for the toast and the Messages page; `detail` is the long text (an engine log) that only the page shows.
+#[derive(Clone, Debug)]
+pub struct Notice {
+    pub level: Level,
+    pub msg: String,
+    pub detail: Option<String>,
+}
+static NOTES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static PROJECT: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 pub fn project_path() -> Option<std::path::PathBuf> {
     PROJECT.lock().ok().and_then(|p| p.clone())
@@ -480,17 +487,21 @@ pub fn work_now() -> Vec<String> {
 }
 
 pub fn notify(level: Level, msg: impl Into<String>) {
+    notify_detail(level, msg, None);
+}
+// Like `notify`, with the full text behind the message (shown, with a Copy button, on the Messages page that a click on the toast opens).
+pub fn notify_detail(level: Level, msg: impl Into<String>, detail: Option<String>) {
     let m = msg.into();
     if m.trim().is_empty() {
         return;
     }
     if let Ok(mut n) = NOTES.lock() {
         if n.len() < 64 {
-            n.push((level, m));
+            n.push(Notice { level, msg: m, detail });
         }
     }
 }
-pub fn take_notes() -> Vec<(Level, String)> {
+pub fn take_notes() -> Vec<Notice> {
     NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default()
 }
 pub fn flush_status(s: &mut String) {

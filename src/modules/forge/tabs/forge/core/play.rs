@@ -290,9 +290,11 @@ impl Engine {
                     tail = format!("{tail}\nThe full log is in {}", saved.display());
                 }
                 let was = self.scene.as_ref().map(|s| s.path.clone());
+                let detail: String = crash_detail(&full, &tail);
+                let script_broke: bool = host_script_failed(&full);
                 let never_ready = self.host.as_ref().is_some_and(|h| !h.is_ready());
                 self.stop();
-                let fell_back = !by_game && never_ready && self.retry_without_opengl(was.clone());
+                let fell_back = !by_game && never_ready && !script_broke && self.retry_without_opengl(was.clone());
                 if by_game {
                     self.crash.scene = was.clone();
                     self.crash.retry_at = Some(Instant::now());
@@ -303,7 +305,9 @@ impl Engine {
                 }
                 if by_game || fell_back {
                 } else if self.crash.count <= 3 {
+                    // A start that failed in Kiln's own script is not the graphics card's fault: do not change the renderer for it.
                     if self.crash.count >= 2
+                        && !script_broke
                         && let Some(project) = self.proj.clone()
                         && let Some(with) = super::host::try_simpler_graphics(&super::host::asked_renderer(&project))
                     {
@@ -315,10 +319,10 @@ impl Engine {
                     self.crash.scene = was;
                     self.crash.retry_at = Some(Instant::now() + backoff(self.crash.count));
                     self.status = format!("The engine stopped; restarting ({}/3). {tail}", self.crash.count);
-                    notify(Level::Warn, "The engine stopped; restarting it");
+                    notify_detail(Level::Warn, format!("The engine stopped; restarting it. {tail}"), Some(detail));
                 } else {
                     self.status = format!("The engine stopped {} times in a row, so it stays off. {tail}", self.crash.count);
-                    notify(Level::Error, "The engine keeps stopping. Press Start to try again");
+                    notify_detail(Level::Error, format!("The engine keeps stopping. Press Start to try again. {tail}"), Some(detail));
                 }
             }
         }
@@ -401,6 +405,20 @@ pub(super) fn crash_reason(lines: &[String]) -> String {
         .or_else(|| lines.iter().rev().find(|l| telling.iter().any(|w| l.contains(w))))
         .or_else(|| lines.iter().rev().find(|l| !noise(l)));
     found.map_or_else(|| "It gave no reason.".to_string(), |l| l.trim().chars().take(300).collect())
+}
+
+// Lines of the engine's log kept with the message (the whole log is in the saved file).
+const DETAIL_LINES: usize = 300;
+
+// What the Messages page shows for an engine that stopped: why, and the end of its log.
+pub(super) fn crash_detail(full: &[String], tail: &str) -> String {
+    let from = full.len().saturating_sub(DETAIL_LINES);
+    format!("{tail}\n\n{}", full[from..].join("\n"))
+}
+
+// Kiln's host script did not load (a parse error): a problem with the engine files, not with drawing.
+pub(super) fn host_script_failed(full: &[String]) -> bool {
+    full.iter().any(|l| l.contains("Failed to load script") && l.contains("kiln_host.gd"))
 }
 
 fn save_crash_log(project: &Path, lines: &[String]) -> Option<PathBuf> {
