@@ -141,9 +141,21 @@ impl Stack {
         self.list[self.active].buf = Some(outgoing);
         self.active = to;
     }
+    /// A new canvas (QA-0053): its fill as a Background layer under an empty Layer 1, which is the one drawn on.
+    pub fn with_background(w: i32, h: i32, fill: Vec<u8>) -> (Stack, PixBuf) {
+        let mut background = Layer::plain(1, "Background");
+        background.buf = Some(PixBuf::new(w, h, fill));
+        let list = vec![background, Layer::plain(2, "Layer 1")];
+        let stack = Stack { list, active: 1, next: 2, history: vec![], undone: vec![], removed: None };
+        (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
+    }
+    /// The first "Layer N" no layer is called yet, so a canvas with a Background still gets Layer 2 next.
+    fn free_name(&self) -> String {
+        (1..).map(|n| format!("Layer {n}")).find(|name| self.list.iter().all(|l| l.name != *name)).unwrap_or_default()
+    }
     pub fn add(&mut self, live: &mut PixBuf, pixels: Option<Vec<u8>>, name: Option<String>) {
         self.next += 1;
-        let mut layer = Layer::plain(self.next, name.unwrap_or_else(|| format!("Layer {}", self.next)));
+        let mut layer = Layer::plain(self.next, name.unwrap_or_else(|| self.free_name()));
         let px = pixels.filter(|p| p.len() == live.px.len()).unwrap_or_else(|| vec![0u8; live.px.len()]);
         layer.buf = Some(PixBuf::new(live.w, live.h, px));
         let at = self.active + 1;

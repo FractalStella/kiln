@@ -467,7 +467,18 @@ impl Paint {
             .get(&id)
             .and_then(|(meta, pictures)| layers::Stack::load(meta, pictures, &t.rgba, w, h))
             .unwrap_or_else(|| (layers::Stack::default(), PixBuf::new(w, h, t.rgba.to_vec())));
-        Some(Doc { id, buf, gpu: GpuDoc::new(&self.gpu.device, w, h), rev: t.rev, push_at: Cell::new(None), stack, view: None })
+        Some(self.doc_from(id, t.rev, stack, buf))
+    }
+    fn doc_from(&self, id: u32, rev: u32, stack: layers::Stack, buf: PixBuf) -> Doc {
+        let (w, h) = (buf.w, buf.h);
+        Doc { id, buf, gpu: GpuDoc::new(&self.gpu.device, w, h), rev, push_at: Cell::new(None), stack, view: None }
+    }
+    /// Puts the open canvas back with the others when another one opens in the same frame, so its layers and
+    /// unpublished strokes are kept (dropping it lost them).
+    fn park(&mut self, doc: &mut Option<Doc>) {
+        if let Some(d) = doc.take() {
+            self.docs.insert(d.id, d);
+        }
     }
     fn publish(doc: &mut Doc, cx: &mut TabCtx) {
         doc.stack.same_size(doc.buf.w, doc.buf.h);
@@ -2281,10 +2292,16 @@ impl Paint {
                         new_texture::Fill::Colour(c) => rgba(c).iter().copied().cycle().take((w * h * 4) as usize).collect(),
                     };
                     let name = if made.name.is_empty() { "texture" } else { made.name.as_str() };
+                    // A filled canvas starts as its fill in a Background layer under an empty layer to draw on, so
+                    // drawing never lands in the background (QA-0053). A clear one needs no background.
+                    let background = (!matches!(made.fill, new_texture::Fill::Clear)).then(|| px.clone());
                     let id = self.add_tex(cx, name, w, h, px);
                     cx.shared.set_texture_tags(id, made.tags);
-                    self.docs.remove(&id);
-                    *doc = None;
+                    if let (Some(fill), Some(rev)) = (background, cx.shared.texture(id).map(|t| t.rev)) {
+                        let (stack, live) = layers::Stack::with_background(w, h, fill);
+                        self.docs.insert(id, self.doc_from(id, rev, stack, live));
+                    }
+                    self.park(doc);
                 }
             },
             Dialog::Resize { mut w, mut h, mut mode } => {
@@ -2420,9 +2437,8 @@ impl Paint {
                                     Self::mark_changed(d);
                                 }
                                 _ => {
-                                    let id = self.add_tex(cx, name.trim(), w, h, out.d);
-                                    self.docs.remove(&id);
-                                    *doc = None;
+                                    self.add_tex(cx, name.trim(), w, h, out.d);
+                                    self.park(doc);
                                 }
                             }
                         }
