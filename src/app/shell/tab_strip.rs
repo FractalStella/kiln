@@ -101,29 +101,8 @@ impl Shell {
                         if self.ws.current.is_some()
                             && let Some(g) = self.home.overview.data.git.as_ref()
                         {
-                            let mut text = format!("Git  {}", g.branch.chars().take(14).collect::<String>());
-                            if g.dirty > 0 {
-                                text.push_str(&format!("  ● {}", g.dirty));
-                            }
-                            if g.ahead > 0 {
-                                text.push_str(&format!("  ↑{}", g.ahead));
-                            }
-                            let tip = match (g.dirty, g.ahead) {
-                                (0, 0) => "Everything is committed. Click for changes and history".to_string(),
-                                (d, a) => format!("{d} changed files, {a} commits not on the server yet. Click to commit, pull and push"),
-                            };
-                            if ui
-                                .add(
-                                    egui::Button::new(egui::RichText::new(text).color(if g.dirty > 0 {
-                                        theme::WARNING
-                                    } else {
-                                        theme::TEXT_SECONDARY
-                                    }))
-                                    .frame_when_inactive(false)
-                                    .min_size(vec2(0.0, 28.0)),
-                                )
-                                .on_hover_text(tip)
-                                .clicked()
+                            let chip = crate::overview::git_chip(g);
+                            if theme::icon_count_button(ui, "Git", chip.icon, chip.colour, chip.count, &chip.tip).clicked()
                                 && let Some(m) = suite::module("projects")
                             {
                                 self.switch_to(Some(m));

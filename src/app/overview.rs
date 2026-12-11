@@ -29,6 +29,8 @@ pub struct Commit {
 pub struct Git {
     pub branch: String,
     pub dirty: usize,
+    pub conflicts: usize,
+    pub started: bool,
     pub ahead: usize,
     pub behind: usize,
     pub remote: String,
@@ -132,6 +134,36 @@ pub struct Overview {
     signed: u64,
 }
 
+/// What the top bar's Git chip shows: one state, with an icon, a colour, a count and a plain tip.
+pub struct GitChip {
+    pub icon: &'static str,
+    pub colour: egui::Color32,
+    pub count: usize,
+    pub tip: String,
+}
+
+fn files(n: usize) -> String {
+    if n == 1 { "1 file".into() } else { format!("{n} files") }
+}
+
+/// The chip state, worst first: a choice to make, files changed, waiting to sync, all saved, not started.
+pub fn git_chip(g: &Git) -> GitChip {
+    let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}.", g.branch) };
+    let (icon, colour, count, text) = if !g.started {
+        ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to start saving your work".to_string())
+    } else if g.conflicts > 0 {
+        ("warning", theme::DANGER, g.conflicts, format!("{} need your choice before you can go on", files(g.conflicts)))
+    } else if g.dirty > 0 {
+        ("pencil", theme::WARNING, g.dirty, format!("{} changed since the last save", files(g.dirty)))
+    } else if g.ahead > 0 || g.behind > 0 {
+        let (n, what) = if g.behind > 0 { (g.behind, "waiting to come in from the cloud") } else { (g.ahead, "waiting to go to the cloud") };
+        ("sync", theme::INFO, n, format!("{n} saved {} {what}", if n == 1 { "change" } else { "changes" }))
+    } else {
+        ("check", theme::SUCCESS, 0, "All saved".to_string())
+    };
+    GitChip { icon, colour, count, tip: format!("{text}.{on} Click for changes and history") }
+}
+
 pub fn read_git(folder: &Path) -> Option<Git> {
     if !folder.join(".git").exists() {
         return None;
@@ -145,6 +177,8 @@ pub fn read_git(folder: &Path) -> Option<Git> {
     Some(Git {
         branch: project.branch,
         dirty: project.dirty,
+        conflicts: project.conflicts,
+        started: project.started,
         ahead: project.ahead,
         behind: project.behind,
         remote: project.remote,

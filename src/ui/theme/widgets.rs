@@ -80,6 +80,36 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
+/// A bordered button with a label, a state icon in the state's colour and, when `count` is above 0, that number
+/// (the top bar's Git chip: the state is told by icon and colour, the tip says it in words).
+pub fn icon_count_button(ui: &mut egui::Ui, label: &str, icon: &str, colour: Color32, count: usize, tip: &str) -> egui::Response {
+    let font = FontId::new(crate::theme::text::BODY, semibold());
+    let name = ui.painter().layout_no_wrap(label.to_string(), font.clone(), TEXT_SECONDARY);
+    let number = (count > 0).then(|| ui.painter().layout_no_wrap(count.to_string(), font, colour));
+    let w = 12.0 + name.size().x + 8.0 + 14.0 + number.as_ref().map_or(0.0, |n| 4.0 + n.size().x) + 10.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, false, format!("{label}: {tip}")));
+    let p = ui.painter();
+    let fill = if resp.is_pointer_button_down_on() {
+        SURFACE_SELECTED
+    } else if resp.hovered() {
+        SURFACE_RAISED
+    } else {
+        SURFACE
+    };
+    p.rect_filled(rect, 6.0, fill);
+    p.rect_stroke(rect, 6.0, Stroke::new(1.0, if resp.has_focus() { TEXT } else { BORDER }), StrokeKind::Inside);
+    let mut x = rect.min.x + 12.0;
+    let y = rect.center().y;
+    p.galley(pos2(x, y - name.size().y / 2.0), name.clone(), TEXT_SECONDARY);
+    x += name.size().x + 8.0 + 7.0;
+    glyph(p, icon, pos2(x, y - 0.5), colour);
+    if let Some(n) = number {
+        p.galley(pos2(x + 7.0 + 4.0, y - n.size().y / 2.0), n, colour);
+    }
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip)
+}
+
 pub fn parse_number(text: &str) -> Option<f64> {
     let t: String = text
         .chars()
