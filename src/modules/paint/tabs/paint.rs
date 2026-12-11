@@ -14,6 +14,7 @@ use std::{
 
 mod anim;
 mod brush_panel;
+mod brush_popup;
 mod buf;
 mod canvas;
 mod colour_panel;
@@ -194,6 +195,8 @@ pub struct Paint {
     brush_previews: HashMap<String, egui::TextureHandle>,
     brush_name: String,
     brush_error: Option<String>,
+    /// The compact brush settings window (QA-0058): open on this category, or closed.
+    brush_pop: Option<&'static str>,
     status: String,
     start: Instant,
     ev_cursor: u64,
@@ -443,6 +446,7 @@ impl Paint {
             brush_previews: HashMap::new(),
             brush_name: String::new(),
             brush_error: None,
+            brush_pop: None,
             status: String::new(),
             start: Instant::now(),
             ev_cursor: 0,
@@ -2667,27 +2671,47 @@ impl Tab for Paint {
             .resizable(false)
             .frame(crate::theme::dock())
             .show(ui, |ui| self.tool_column(ui));
-        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share the
-        // right column and touch from top to bottom; the last one open takes the rest of the height.
-        if (self.colour_open || self.brushes_open || self.layers_open)
-            && let Some(d) = doc.as_mut()
-        {
-            egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(egui::Frame::NONE).show(ui, |ui| {
-                let open = [self.colour_open, self.brushes_open, self.layers_open];
-                let last = open.iter().rposition(|o| *o).unwrap_or(0);
-                for (k, is_open) in open.into_iter().enumerate() {
-                    if !is_open {
-                        continue;
-                    }
+        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share a
+        // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
+        // are moved with the buttons on each dock (QA-0044) and kept between runs.
+        let lay_id = egui::Id::unique("paint_dock_layout");
+        let mut lay: ([usize; 3], [bool; 3]) = ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id, ([0, 1, 2], [false; 3])));
+        let open = [self.colour_open, self.brushes_open, self.layers_open];
+        let mut moved = None;
+        for left in [false, true] {
+            let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
+            let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
+            let side = if left { egui::Panel::left("paint_docks_left") } else { egui::Panel::right("paint_layers") };
+            side.default_size(230.0).size_range(200.0..=340.0).frame(egui::Frame::NONE).show(ui, |ui| {
+                for (n, &k) in shown.iter().enumerate() {
                     let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
                     let mut body = |ui: &mut egui::Ui| {
+                        let top = ui.max_rect().right_top();
                         crate::theme::fixed_panel(ui, |ui| match k {
                             0 => self.colour_panel(ui),
                             1 => self.brush_panel(ui),
                             _ => self.layer_panel(ui, d),
-                        })
+                        });
+                        let r = egui::Rect::from_min_size(top + egui::vec2(-80.0, 8.0), egui::vec2(78.0, 24.0));
+                        ui.put(r, |ui: &mut egui::Ui| {
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 2.0;
+                                let name = ["Colour", "Brushes", "Layers"][k];
+                                if crate::theme::icon_btn_if(ui, n > 0, "up", &format!("Move {name} up")).clicked() {
+                                    moved = Some((k, shown[n - 1]));
+                                }
+                                if crate::theme::icon_btn_if(ui, n + 1 < shown.len(), "down", &format!("Move {name} down")).clicked() {
+                                    moved = Some((k, shown[n + 1]));
+                                }
+                                let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
+                                if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
+                                    moved = Some((k, k));
+                                }
+                            })
+                            .response
+                        });
                     };
-                    if k == last {
+                    if n + 1 == shown.len() {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
                     } else {
                         // fixed_panel does not report its height, so the dock gets a starting height to drag from.
@@ -2701,6 +2725,14 @@ impl Tab for Paint {
                     }
                 }
             });
+        }
+        if let Some((a, b)) = moved {
+            if a == b {
+                lay.1[a] = !lay.1[a];
+            } else if let (Some(i), Some(j)) = (lay.0.iter().position(|x| *x == a), lay.0.iter().position(|x| *x == b)) {
+                lay.0.swap(i, j);
+            }
+            ctx.data_mut(|m| m.insert_persisted(lay_id, lay));
         }
         // Added after the layers dock so it sits between that dock and the canvas.
         if self.props_open && doc.is_some() {
@@ -2717,6 +2749,7 @@ impl Tab for Paint {
             None => {}
         }
         self.float_card(&ctx, cx, &mut doc);
+        self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
         if let Some(d) = doc {
             self.docs.insert(d.id, d);
