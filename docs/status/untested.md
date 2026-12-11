@@ -204,3 +204,7 @@ Compiled only; no test run, no stroke looked at.
 - Speed while drawing is per pen event (moved distance / 24 px), not per second.
 - Mirror and wrap copies sharing one stroke (live::Group) and the release redraw with several copies; a canvas reopened with a library brush that has picture tips (pictures saved as base64 in the canvas's tool settings).
 - Paint's two-press delete in Mine (0.5 s guard against a double click, disarmed by Escape or picking a brush), Replace brush when the name is already in Mine (overwrites that brush's .kbrush), the "Draws like" badges with the accent edge, and the Brushes pad's badge picker.
+
+## Paint QA-0045, QA-0053, QA-0055 (2026-12-11, branch claude/project-thread-5e48tf)
+Compiled only (both editions, 0 warnings); the new unit tests were compiled but not run (compile only until the test split lands); nothing looked at on screen.
+- QA-0045 transparent colour: the checkerboard swatch in the Colour panel and the colour popover, the checkerboard on the tool column's colour pair, and erasing with it through the smooth brush, pencil, dither, spray, fill (and its fringe), line/rect/ellipse (smooth and pixel), text (cuts the words out) and the gradient (a transparent end shows the drawing through, as in To clear). The picker on an empty pixel now picks transparent. Not tried with a mouse or pen, with Keep alpha on, or after saving and reopening a project.

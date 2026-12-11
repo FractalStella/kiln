@@ -113,6 +113,8 @@ struct Saved {
     opts: Opts,
     c1: [u8; 3],
     c2: [u8; 3],
+    /// The brush colour and the second colour set to transparent (QA-0045): painting with it erases.
+    clear: [bool; 2],
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     cur: Option<u32>,
@@ -129,6 +131,7 @@ impl Default for Saved {
             opts: Opts::default(),
             c1: [0xe8, 0xde, 0xc4],
             c2: [0x25, 0x1f, 0x19],
+            clear: [false; 2],
             recent: vec![],
             palette: default_palette(),
             cur: None,
@@ -148,6 +151,9 @@ pub struct Paint {
     opts: Opts,
     c1: [u8; 3],
     c2: [u8; 3],
+    /// The brush colour and the second colour set to transparent (QA-0045): every tool erases with it. The RGB stays,
+    /// so picking the colour again in the wheel brings it back.
+    clear: [bool; 2],
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     hex1: String,
@@ -396,6 +402,7 @@ impl Paint {
             opts: s.opts,
             c1: s.c1,
             c2: s.c2,
+            clear: s.clear,
             recent: vec![],
             palette: s.palette,
             hex1: ops::rgb2hex(s.c1),
@@ -595,6 +602,7 @@ impl Paint {
     }
 
     fn set_color(&mut self, n: u8, c: [u8; 3]) {
+        self.clear[usize::from(n == 2)] = false;
         if n == 2 {
             self.c2 = c;
             self.hex2 = ops::rgb2hex(c);
@@ -609,9 +617,19 @@ impl Paint {
         self.recent.truncate(14);
     }
     fn swap_colors(&mut self) {
-        let (a, b) = (self.c1, self.c2);
+        let (a, b, clear) = (self.c1, self.c2, self.clear);
         self.set_color(1, b);
         self.set_color(2, a);
+        self.clear = [clear[1], clear[0]];
+    }
+    /// Makes colour `n` (1 brush, 2 second) transparent (QA-0045).
+    fn set_clear(&mut self, n: u8) {
+        self.clear[usize::from(n == 2)] = true;
+    }
+    /// Colour `n` (1 brush, 2 second) as the tools paint it: fully transparent when it is set to transparent.
+    fn paint_colour(&self, n: u8) -> [u8; 4] {
+        let second = n == 2;
+        if self.clear[usize::from(second)] { [0; 4] } else { rgba(if second { self.c2 } else { self.c1 }) }
     }
 
     fn eff_opts(&self) -> Opts {
@@ -630,14 +648,16 @@ impl Paint {
             }
             return;
         }
-        let (a, o) = if button == 2 { (rgba(self.c2), rgba(self.c1)) } else { (rgba(self.c1), rgba(self.c2)) };
+        let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
         let tool = self.tool;
         if !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move) {
             self.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
         doc.buf.begin();
-        self.push_recent(if button == 2 { self.c2 } else { self.c1 });
+        if a[3] != 0 {
+            self.push_recent(if button == 2 { self.c2 } else { self.c1 });
+        }
         let at = self.fine.unwrap_or((x as f32 + 0.5, y as f32 + 0.5));
         let mut d = Draw { soft: vec![], from: at, raw: at, tool, x0: x, y0: y, lx: x, ly: y, a, o, new_sel: false, mv: None, smear: None };
         let (sel, mut rng) = (self.sel, self.rng);
@@ -654,7 +674,9 @@ impl Paint {
                         self.outline = vec![at];
                     }
                 }
-                Tool::Text => match lasso::text(&self.words, self.word_size, a, true) {
+                // Transparent text cuts the words out of the layer (QA-0045).
+                Tool::Text => match lasso::text(&self.words, self.word_size, if a[3] == 0 { [0, 0, 0, 255] } else { a }, true) {
+                    Some(image) if a[3] == 0 => lasso::cut(&mut doc.buf, &image, x, y),
                     Some(image) => lasso::stamp(&mut doc.buf, &image, x, y),
                     None => self.status = "Type some words in the options first".into(),
                 },
@@ -687,7 +709,7 @@ impl Paint {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                         let from = mirrored(start, flip, shift, w, h);
                         let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
-                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser, keep, &group);
+                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
                         stroke.dab(&mut doc.buf, from, self.force(), sel);
                         if start != at {
                             stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
@@ -766,7 +788,7 @@ impl Paint {
                         eo.size as f32,
                         eo.fill_shape && d.tool != Tool::Line,
                         eo.round,
-                        [d.a[0], d.a[1], d.a[2]],
+                        (d.a[3] != 0).then_some([d.a[0], d.a[1], d.a[2]]),
                         sel,
                     );
                 }
@@ -886,6 +908,11 @@ impl Paint {
     fn pick_at(&mut self, doc: &Doc, x: i32, y: i32, button: u8) {
         let Some((x, y)) = self.sample_xy(doc, x, y) else { return };
         let p = doc.buf.get(x, y);
+        // An empty pixel picks transparent, so the picker can take the eraser colour back (QA-0045).
+        if p[3] == 0 {
+            self.set_clear(button);
+            return;
+        }
         let c = [p[0], p[1], p[2]];
         self.set_color(button, c);
         self.push_recent(c);
@@ -1057,9 +1084,9 @@ impl Paint {
             let p = ui.painter();
             let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
             let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
-            p.rect_filled(back, 3.0, c32(self.c2));
+            colour_panel::swatch(p, back, self.c2, self.clear[1]);
             p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
-            p.rect_filled(front, 3.0, c32(self.c1));
+            colour_panel::swatch(p, front, self.c1, self.clear[0]);
             p.rect_stroke(
                 front,
                 3.0,
@@ -1092,6 +1119,7 @@ impl Paint {
             if crate::theme::quiet_button(ui, "Swap", "Swap the brush colour and the second colour (X)").clicked() {
                 self.swap_colors();
             }
+            self.clear_button(ui);
         });
         ui.add_space(4.0);
         let n = if self.edit2 { 2 } else { 1 };
@@ -1513,6 +1541,7 @@ impl Paint {
                 ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
             }
             if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette").clicked()
+                && !self.clear[0]
                 && !self.palette.contains(&self.c1)
             {
                 self.palette.push(self.c1);
@@ -2680,6 +2709,7 @@ impl Tab for Paint {
             opts: self.opts.clone(),
             c1: self.c1,
             c2: self.c2,
+            clear: self.clear,
             recent: self.recent.clone(),
             palette: self.palette.clone(),
             cur: self.cur,
@@ -2736,6 +2766,7 @@ impl Tab for Paint {
             self.opts = s.opts;
             self.set_color(1, s.c1);
             self.set_color(2, s.c2);
+            self.clear = s.clear;
             self.recent = s.recent;
             self.palette = s.palette;
             self.cur = s.cur;
