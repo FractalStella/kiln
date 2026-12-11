@@ -56,12 +56,13 @@ fn fill_is_undoable() {
     assert_eq!(b.get(31, 31), [0; 4]);
 }
 
-/// QA-0036: a gradient is laid over the drawing, not poured over it.
+/// QA-0036: a gradient is laid over the drawing, not poured over it; an invisible end leaves the drawing alone.
 #[test]
-fn a_fading_gradient_keeps_the_drawing_where_it_has_faded_out() {
+fn an_invisible_end_leaves_the_drawing_and_an_opaque_gradient_covers_it() {
+    use super::super::gradient::Fade;
     let mut o = Opts::default();
     o.gdither = false;
-    o.gfade = true;
+    o.gmode = Fade::ToClear;
     let mut rng = 1;
     let mut b = buf();
     b.begin();
@@ -69,12 +70,46 @@ fn a_fading_gradient_keeps_the_drawing_where_it_has_faded_out() {
     let c = Ctx { o: &o, sel: None, rng: &mut rng };
     gradient(&mut b, &c, 0, 0, 31, 0, [200, 0, 0, 255], [0, 0, 200, 255]);
     assert_eq!(b.get(0, 5), [200, 0, 0, 255], "the start of the gradient covers what was there");
-    assert_eq!(b.get(31, 5), [10, 20, 30, 255], "the faded end leaves the drawing alone");
-    // Without the fade the end colour is opaque and covers it, as before.
-    o.gfade = false;
+    assert_eq!(b.get(31, 5), [10, 20, 30, 255], "the invisible end leaves the drawing alone");
+    o.gmode = Fade::Colours;
     let c = Ctx { o: &o, sel: None, rng: &mut rng };
     gradient(&mut b, &c, 0, 0, 31, 0, [200, 0, 0, 255], [0, 0, 200, 255]);
-    assert_eq!(b.get(31, 5), [0, 0, 200, 255]);
+    assert_eq!(b.get(31, 5), [0, 0, 200, 255], "colour to colour covers it");
+}
+
+#[test]
+fn halfway_to_invisible_is_half_covered_with_no_colour_shift() {
+    use super::super::gradient::{Fade, ends, mix};
+    let (a, z) = ends(Fade::ToClear, [200, 40, 10, 255], [0, 0, 0, 255]);
+    let m = mix(a, z, 0.5);
+    assert!((m[3] as i32 - 128).abs() <= 1, "about half alpha, got {}", m[3]);
+    assert_eq!(&m[..3], &[200, 40, 10], "no grey from the clear end");
+    // On a white layer the middle is the colour mixed halfway with white.
+    let mut o = Opts::default();
+    o.gdither = false;
+    o.gmode = Fade::ToClear;
+    let mut rng = 1;
+    let mut b = PixBuf::new(33, 3, vec![255; 33 * 3 * 4]);
+    let c = Ctx { o: &o, sel: None, rng: &mut rng };
+    gradient(&mut b, &c, 0, 0, 32, 0, [200, 40, 10, 255], [0, 0, 0, 255]);
+    let p = b.get(16, 1);
+    assert!((p[0] as i32 - 228).abs() <= 2 && (p[1] as i32 - 147).abs() <= 2 && (p[2] as i32 - 132).abs() <= 2, "{p:?}");
+    assert_eq!(p[3], 255);
+}
+
+#[test]
+fn a_gradient_with_an_invisible_end_stays_inside_the_selection() {
+    use super::super::gradient::Fade;
+    let mut o = Opts::default();
+    o.gdither = false;
+    o.gmode = Fade::FromClear;
+    let mut rng = 1;
+    let mut b = buf();
+    let c = Ctx { o: &o, sel: Some(Rect::new(0, 0, 16, 32)), rng: &mut rng };
+    gradient(&mut b, &c, 0, 0, 15, 0, [9, 9, 9, 255], [0; 4]);
+    assert_eq!(b.get(15, 4), [9, 9, 9, 255]);
+    assert_eq!(b.get(20, 4), [0; 4], "outside the selection is untouched");
+    assert_eq!(b.get(0, 4)[3], 0, "the invisible start adds nothing");
 }
 
 #[test]

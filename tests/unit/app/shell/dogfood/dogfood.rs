@@ -1528,6 +1528,18 @@ fn screenshot_every_module() {
             });
         }
     }
+    // Paint's gradient presets and preview strip on their own, one shot per preset.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_gradient")) {
+        use crate::modules::paint::tabs::paint::gradient::{self, Fade};
+        for (name, mut mode) in
+            [("paint_gradient", Fade::Colours), ("paint_gradient_to_clear", Fade::ToClear), ("paint_gradient_from_clear", Fade::FromClear)]
+        {
+            shoot_png_of(&mut r, w, h, &dir, name, |_, ui| {
+                ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);
+                ui.allocate_ui(egui::vec2(224.0, 90.0), |ui| gradient::panel(ui, &mut mode, [255, 122, 46], [40, 90, 200]));
+            });
+        }
+    }
     // The colour wheel alone, both shapes.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
         use crate::ui::colour_wheel::{self, Shape};

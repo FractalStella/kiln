@@ -36,3 +36,4 @@ over the canvas; primary Export (PNG).
 
 - G2: brush bar no longer overlaps at 1100 wide.
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
+- 2026-12-11 (QA-0036 follow-up): Gradient presets Colours, To clear, From clear (gradient.rs; replaces the Fade out toggle) with a preview strip over a checkerboard in the Tool properties panel. The invisible end keeps the other end's RGB and ends mix in premultiplied alpha, so no grey fringe; the gradient is laid over the layer by alpha and stays inside the selection. Default is Colours (opaque, on top).

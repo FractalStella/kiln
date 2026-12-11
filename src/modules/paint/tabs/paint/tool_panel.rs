@@ -90,12 +90,7 @@ impl Paint {
         }
         if t == Tool::Gradient {
             crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", "");
-            crate::forge_ui::toggle(
-                ui,
-                &mut o.gfade,
-                "Fade out",
-                "Fade the brush colour out to clear instead of to the second colour, so the drawing under it shows through",
-            );
+            super::gradient::panel(ui, &mut o.gmode, self.c1, self.c2);
         }
         if matches!(t, Tool::Smudge | Tool::Blur) {
             field(ui, "Size", |ui| {

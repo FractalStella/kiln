@@ -19,6 +19,7 @@ mod canvas;
 pub mod lasso;
 mod colour_panel;
 mod float;
+pub mod gradient;
 mod import_menu;
 mod layer_panel;
 mod layers;
