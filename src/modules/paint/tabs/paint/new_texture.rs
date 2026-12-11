@@ -3,7 +3,7 @@
 
 use crate::modules::PictureTags;
 use crate::theme;
-use egui::{Color32, Rect, vec2};
+use egui::{AtomExt as _, Color32, Rect, vec2};
 use serde::{Deserialize, Serialize};
 
 /// The largest side a texture may have: fits A3 at 300 px/in, and the usual GPU texture limit.
@@ -469,22 +469,33 @@ impl Form {
     }
 }
 
+/// The small size text on a row of the size list, and its tooltip. The row shows the size in its own unit only, so
+/// the name keeps its room (QA-0043); the tooltip adds the pixels of a print size.
+fn row_detail(name: &str, size: Size) -> (String, String) {
+    let (w, h) = size.px();
+    let detail = match size.unit {
+        // A size named by its pixels needs no second text.
+        Unit::Px if size.text() == name => String::new(),
+        _ => size.text(),
+    };
+    let tip = match size.unit {
+        Unit::Px if detail.is_empty() => String::new(),
+        Unit::Px => format!("{name}: {detail}"),
+        _ => format!("{name}: {detail}, {w} × {h} px"),
+    };
+    (detail, tip)
+}
+
 /// One row of the size list: the name, and the size in small text. Out-of-range sizes are greyed with the reason.
 fn preset_row(ui: &mut egui::Ui, name: &str, size: Size, picked: bool, width: f32, max: i32) -> bool {
     let (w, h) = size.px();
-    let detail = match size.unit {
-        // A size named by its pixels needs no second line.
-        Unit::Px if size.text() == name => String::new(),
-        Unit::Px => size.text(),
-        _ => format!("{}, {w} × {h} px", size.text()),
-    };
+    let (detail, tip) = row_detail(name, size);
     let why = format!("{w} × {h} px is more than {max} px a side");
     theme::enabled_group(ui, size.fits_within(max), &why, |ui| {
-        let r = ui.add_sized(
-            vec2(width, 0.0),
-            egui::Button::selectable(picked, name).right_text(egui::RichText::new(detail.clone()).size(theme::text::SMALL)),
-        );
-        if detail.is_empty() { r.clicked() } else { r.on_hover_text(format!("{name}: {detail}")).clicked() }
+        // The size text gives way (cut short) when the row is narrow; the name never wraps.
+        let detail = egui::RichText::new(detail).size(theme::text::SMALL).atom_shrink(true);
+        let r = ui.add_sized(vec2(width, 0.0), egui::Button::selectable(picked, egui::RichText::new(name)).right_text(detail).truncate());
+        if tip.is_empty() { r.clicked() } else { r.on_hover_text(tip).clicked() }
     })
     .inner
 }

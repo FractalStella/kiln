@@ -72,3 +72,12 @@ fn the_kiln_background_preset_matches_kiln_backgrounds() {
     assert_eq!(kiln.px(), (crate::wallpaper::SIZE[0] as i32, crate::wallpaper::SIZE[1] as i32));
     assert!(kiln.fits_within(MAX_SIDE));
 }
+
+#[test]
+fn size_rows_keep_their_size_text_short_so_names_read_across() {
+    let letter = PRINT.iter().find(|p| p.name == "US Letter").unwrap().size(300);
+    let (detail, tip) = row_detail("US Letter", letter);
+    assert_eq!(detail, "215.9 × 279.4 mm");
+    assert!(tip.ends_with("2550 × 3300 px"), "{tip}");
+    assert_eq!(row_detail("64 × 64 px", GAME[0].size(72)), (String::new(), String::new()));
+}
