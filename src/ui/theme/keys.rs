@@ -17,10 +17,13 @@ fn is_function_key(word: &str) -> bool {
     word.strip_prefix('F').is_some_and(|n| !n.is_empty() && n.len() <= 2 && n.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// One letter or digit on its own: "Frame it   F".
+/// Punctuation keys a shortcut can use ("Ctrl+.").
+const PUNCTUATION_KEYS: &str = ".,/;[]-=`'\\";
+
+/// One letter, digit or punctuation key on its own: "Frame it   F", "Ctrl+.".
 fn is_single_key(word: &str) -> bool {
     let mut c = word.chars();
-    c.next().is_some_and(|k| k.is_ascii_uppercase() || k.is_ascii_digit()) && c.next().is_none()
+    c.next().is_some_and(|k| k.is_ascii_uppercase() || k.is_ascii_digit() || PUNCTUATION_KEYS.contains(k)) && c.next().is_none()
 }
 
 /// Splits a label that ends in a shortcut ("Duplicate   Ctrl+D", "Search  Ctrl K") into the label and the keys.
@@ -30,7 +33,7 @@ fn is_single_key(word: &str) -> bool {
 pub fn split_keys(text: &str) -> (&str, &str) {
     let Some(at) = text.trim_end().rfind("  ") else { return (text, "") };
     let keys = text[at..].trim();
-    // Every part must be a key, so "3   Delete Sprite2D" (Forge's history) or a game named "Space Shooter" stays whole.
+    // Every part must be a key, so "3   Delete Sprite2D" or a game named "Space Shooter" stays whole.
     if is_shortcut(keys) { (text[..at].trim_end(), keys) } else { (text, "") }
 }
 
