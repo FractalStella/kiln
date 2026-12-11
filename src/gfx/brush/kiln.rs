@@ -1,0 +1,189 @@
+//! Kiln's built-in brushes, and `Soft`: Paint's own brush settings from before the shared library. Paint's
+//! presets are still written as `Soft` (shorter than the settings table), old `.kpaint` files and the old
+//! `paint_brushes.json` hold it, and each one becomes a library brush drawn the Kiln Paint way.
+
+use super::model::{self, Brush};
+use super::settings::{Dyn, PRESS};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Soft {
+    pub size: f32,
+    pub hardness: f32,
+    pub opacity: f32,
+    pub flow: f32,
+    pub spacing: f32,
+    pub steady: f32,
+    pub pressure_size: bool,
+    pub pressure_opacity: bool,
+    /// The tip's width across its angle as a part of its size: 1 is round, lower is a flat, calligraphy tip.
+    pub roundness: f32,
+    /// The flat tip's angle in degrees.
+    pub angle: f32,
+}
+impl Default for Soft {
+    fn default() -> Self {
+        ROUND
+    }
+}
+
+const ROUND: Soft = Soft {
+    size: 12.0,
+    hardness: 0.85,
+    opacity: 1.0,
+    flow: 1.0,
+    spacing: 0.08,
+    steady: 0.3,
+    pressure_size: true,
+    pressure_opacity: false,
+    roundness: 1.0,
+    angle: 45.0,
+};
+
+/// How far pressure shrinks the size and the strength, as Paint always did (0.2 + 0.8 × pressure, and 0.15 + 0.85).
+pub const PRESSURE_SIZE_MIN: f32 = 0.2;
+pub const PRESSURE_OPACITY_MIN: f32 = 0.15;
+
+impl Soft {
+    /// The same brush as a library brush, drawn the Kiln Paint way with a round tip.
+    pub fn brush(&self, name: &str) -> Brush {
+        let mut b = Brush { name: name.into(), ..Brush::default() };
+        let v = &mut b.vals;
+        v.set("size", self.size);
+        v.set("hardness", self.hardness * 100.0);
+        v.set("opacity", self.opacity * 100.0);
+        v.set("flow", (self.flow * 100.0).max(1.0));
+        v.set("spacing", (self.spacing * 100.0).max(1.0));
+        v.set("stabilize", self.steady * 100.0);
+        v.set("roundness", (self.roundness * 100.0).max(1.0));
+        v.set("angle", self.angle);
+        v.set("tip_kind", 1.0);
+        let press = |on: bool, min: f32| Dyn { src: if on { PRESS } else { 0 }, min, curve: 1.0, ..Dyn::default() };
+        v.d.insert("size_dyn".into(), press(self.pressure_size, PRESSURE_SIZE_MIN));
+        v.d.insert("opacity_dyn".into(), press(self.pressure_opacity, PRESSURE_OPACITY_MIN));
+        b
+    }
+}
+
+/// Groups in Paint's Brushes panel, in order; the Brushes module's own starting brushes come last.
+pub const GROUPS: [&str; 6] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy", "Textured"];
+
+struct Preset {
+    name: &'static str,
+    note: &'static str,
+    group: &'static str,
+    brush: Soft,
+}
+const fn preset(name: &'static str, note: &'static str, group: &'static str, brush: Soft) -> Preset {
+    Preset { name, note, group, brush }
+}
+
+const PRESETS: [Preset; 12] = [
+    preset("Hard round", "Plain round brush with a crisp edge", "Ink", Soft { size: 12.0, hardness: 1.0, ..ROUND }),
+    preset("Ink pen", "Crisp, smooth edge for line art", "Ink", Soft { size: 6.0, hardness: 0.95, spacing: 0.05, steady: 0.45, ..ROUND }),
+    preset(
+        "Fine liner",
+        "Thin line that keeps its width",
+        "Ink",
+        Soft { size: 3.0, hardness: 1.0, spacing: 0.05, steady: 0.4, pressure_size: false, ..ROUND },
+    ),
+    preset(
+        "Soft pencil",
+        "Grainless sketching that darkens as you go over it",
+        "Pencil",
+        Soft { size: 4.0, hardness: 0.6, opacity: 0.85, flow: 0.35, steady: 0.15, pressure_opacity: true, ..ROUND },
+    ),
+    preset(
+        "Hard pencil",
+        "Light, thin sketch lines",
+        "Pencil",
+        Soft { size: 2.0, hardness: 0.9, opacity: 0.6, flow: 0.5, steady: 0.1, pressure_opacity: true, ..ROUND },
+    ),
+    preset(
+        "Paint brush",
+        "Round brush with a gentle edge",
+        "Paint",
+        Soft { size: 28.0, hardness: 0.7, flow: 0.6, steady: 0.2, pressure_opacity: true, ..ROUND },
+    ),
+    preset(
+        "Soft round",
+        "Round brush that fades out to its edge",
+        "Paint",
+        Soft { size: 40.0, hardness: 0.0, flow: 0.5, steady: 0.1, ..ROUND },
+    ),
+    preset(
+        "Flat brush",
+        "Wide, flat bristles: broad strokes one way, thin the other",
+        "Paint",
+        Soft { size: 30.0, hardness: 0.8, flow: 0.7, roundness: 0.35, angle: 30.0, steady: 0.2, ..ROUND },
+    ),
+    preset(
+        "Airbrush",
+        "Builds colour up slowly with a very soft edge",
+        "Airbrush and markers",
+        Soft { size: 80.0, hardness: 0.0, flow: 0.08, spacing: 0.06, steady: 0.1, pressure_size: false, pressure_opacity: true, ..ROUND },
+    ),
+    preset(
+        "Marker",
+        "Flat see-through colour that does not build up in one stroke",
+        "Airbrush and markers",
+        Soft { size: 18.0, hardness: 0.9, opacity: 0.55, spacing: 0.06, steady: 0.2, pressure_size: false, ..ROUND },
+    ),
+    preset(
+        "Calligraphy pen",
+        "A thin flat nib at 45°: thick and thin lines from the stroke's direction",
+        "Calligraphy",
+        Soft { size: 16.0, hardness: 1.0, roundness: 0.18, angle: 45.0, spacing: 0.04, steady: 0.35, pressure_size: false, ..ROUND },
+    ),
+    preset(
+        "Chisel marker",
+        "A broad flat tip, see-through like a marker",
+        "Calligraphy",
+        Soft { size: 24.0, hardness: 0.95, opacity: 0.6, roundness: 0.4, angle: 0.0, spacing: 0.05, pressure_size: false, ..ROUND },
+    ),
+];
+
+/// A built-in brush's id: fixed, so Paint knows it again in a saved canvas and its preview is drawn once.
+fn builtin_uuid(name: &str) -> String {
+    format!("kiln-builtin-{}", name.to_lowercase().replace(' ', "-"))
+}
+
+/// Every built-in brush: Paint's, then the Brushes module's starting brushes under "Textured".
+pub fn builtins() -> &'static [Brush] {
+    static ALL: std::sync::OnceLock<Vec<Brush>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let paint = PRESETS.iter().map(|p| {
+            let mut b = p.brush.brush(p.name);
+            b.group = p.group.into();
+            b.note = p.note.into();
+            b
+        });
+        let more = model::PRESETS.iter().map(|&n| {
+            let mut b = model::preset(n);
+            b.group = "Textured".into();
+            b.note = "A starting brush from the Brushes module".into();
+            b
+        });
+        paint
+            .chain(more)
+            .map(|mut b| {
+                b.uuid = builtin_uuid(&b.name);
+                b.author = "Kiln".into();
+                b
+            })
+            .collect()
+    })
+}
+
+/// The built-in brush Paint starts with.
+pub fn default_brush() -> Brush {
+    builtins().iter().find(|b| b.name == "Hard round").cloned().unwrap_or_else(|| ROUND.brush("Hard round"))
+}
+
+/// A brush Paint saved before the shared library: a name and its `Soft` settings.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct OldSaved {
+    pub name: String,
+    pub brush: Soft,
+}

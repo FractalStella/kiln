@@ -57,7 +57,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 - Saving: a tab's `save_entries` / `load_entries` are one JSON document plus binary files; build and read them with `project::entries` (`Entries`, `Loaded`). The shell saves the shared library itself (textures, and files where the Library is saved).
 - Forge's engine (driven from `src/modules/forge/tabs/forge/host/`) runs as a separate process Kiln talks to; Kiln's Godot changes are in `godot/patches/`, rebuilt with tools/build_engine.sh.
 - Each module has its folder `src/modules/<module>/` with `tabs/<tab>`. Adding one touches five places: `src/app/suite.rs`, `src/app/shell/tab_table.rs` (constructor, name and description), `src/modules/mod.rs`, `modules::origin_label`, `src/modules/assets/tabs/library/insight.rs`; plus its note in docs/modules/. (Too many: the redo should make a module register in one place.)
-- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
+- `src/lib.rs` re-exports moved modules under their old names (`crate::theme` is `crate::ui::theme`). Brushes and Paint share one brush in `gfx/brush/` (Brushes edits, Paint paints). Rig 2D's document and runtime live in `gfx/rig2d/` (doc, model, rig, ext, liquids, masks, bends, text).
 
 | `src/` folder | Holds |
 |---|---|
@@ -86,6 +86,7 @@ src/
   lang/
     ide/       the IDE core: + C# glue, find in files, test runner, problems list, debugger UI
   gfx/
+    brush/     the one brush: .kbrush model, settings, tips, stroke engine (previews and Paint's live strokes), built-in brushes, the shared brush library
     gfx3d/     the 3D engine: camera, gizmo, target + renderer, shaders, picking, BVH, grid, view cube, mesh upload
     gpu/       2D GPU compositing (layer.wgsl, Paint GpuDoc)
   audio/  formats/  platform/  project/  services/
@@ -206,7 +207,7 @@ Ember/GD Godot parts: checks via the engine binary (`lint_worker`), debugging vi
 - Rest of the 2D list stays as in docs/status/tasks.md (Paint, Refboard, desk/mind onto `View2D`).
 
 ### Small helpers (into `util`)
-`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `forge/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`brushes/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
+`lerp` x7 (`texmix`, `particles`, `gfx/rig2d/liquid2`, `forge/core/forge` colour, `meshtools` 2/3, `rig2d/meshui` colour), `hsv` x2 (`gfx/brush/engine.rs`, `patterns.rs`), hex parse x2 (`dialogue.rs parse_hex`, `util/shared.rs hex_to`), `scene3d/xform.rs typed_value` (generic maths parser).
 
 ## Order
 1. `util` helpers (small, proves the pattern).

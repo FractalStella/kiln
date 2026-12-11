@@ -189,3 +189,14 @@ Only compiled: the red corner on Home's module cards (In this project, pins, she
 ## Forge data readers (2026-12-11, PR #37)
 Compiled only, never run (no CI, tests not run locally): the shared reader forge/core/tres_data.rs and its unit tests, and the cast, gacha and battle round-trip tests that now use it. Not tried on a .tres saved by Godot with typed dictionaries or StringNames. Run the tests in tests/unit/modules/forge/tabs/forge/core/{tres_data,cast_data,gacha_data,battle_data}, then delete this line.
 - QA review fixes (2026-12-11, only compiled): Paint's Edit menu, the three separate Colour / Brushes / Layers docks and their toggles, New canvas Undo for a forgotten size, the flood fill mask, the colour wheel move; the Messages page entry and rows; never clicked in a window or screenshotted.
+
+## Paint and Brushes merge (F21, 2026-12-11, branch claude/project-thread-ya2jk5)
+Compiled only; no test run, no stroke looked at.
+- Paint drawing library brushes live (gfx/brush/live.rs): picture tips, grain, dual tip, spray, scatter, colour jitter, blend modes (Behind, Clear), wet and watercolour edges, taper; the redraw on release (taper end, running out of paint, colour pick-up) and its speed on long strokes; the Clip Studio / Photoshop / Procreate rules inside Paint.
+- Kiln Paint's rules against Paint's old brush: the 12 presets should look as before (same tip edge, flow and pressure maths); not compared side by side. tests: soft/tests.rs, brush_panel/tests.rs, gfx/brush/engine/tests.rs (new: Kiln tip area, flat tip, every built-in in Kiln Paint).
+- One-time import of data_dir/paint_brushes.json into data_dir/brushes (renamed .imported); old .kpaint canvases with the old brush loading as "My brush".
+- Paint's Mine listing again after the Brushes module saves (the library is always Kiln-wide now, owner 2026-12-11; brushes saved earlier into a project's own brush library are no longer listed). Paint's "Edit in Brushes" button: the brush opens in the Brushes module's set; changes come back to Paint only through Save to My brushes and picking it in Mine.
+- The Brushes module's fourth preview and pad app (Kiln Paint) and its badge.
+- Speed while drawing is per pen event (moved distance / 24 px), not per second.
+- Mirror and wrap copies sharing one stroke (live::Group) and the release redraw with several copies; a canvas reopened with a library brush that has picture tips (pictures saved as base64 in the canvas's tool settings).
+- Paint's two-press delete in Mine (0.5 s guard against a double click, disarmed by Escape or picking a brush), Replace brush when the name is already in Mine (overwrites that brush's .kbrush), the "Draws like" badges with the accent edge, and the Brushes pad's badge picker.

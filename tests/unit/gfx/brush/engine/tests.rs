@@ -19,10 +19,41 @@ fn every_preset_paints_in_every_app() {
     let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
     for n in super::super::model::PRESETS {
         let b = super::super::model::preset(n);
-        for app in [CSP, PS, PC] {
+        for app in [CSP, PS, PC, KILN] {
             let px = render(app, &b, 160, 80, &look);
             assert_eq!(px.len(), 160 * 80 * 4);
             assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{n} drew nothing in app {app}");
         }
+    }
+}
+
+#[test]
+fn a_small_kiln_tip_covers_its_true_area() {
+    // QA-0008: one sample per pixel made small dabs stepped; 4 × 4 samples give the area.
+    for radius in [0.6f32, 1.2, 2.0] {
+        let mut sum = 0.0;
+        for y in -4..=4 {
+            for x in -4..=4 {
+                sum += tip_cover(x as f32 + 0.3, y as f32 + 0.1, radius, 1.0, 0.0, 1.0);
+            }
+        }
+        let area = std::f32::consts::PI * radius * radius;
+        assert!((sum - area).abs() < area * 0.15, "radius {radius}: covered {sum}, area {area}");
+    }
+}
+
+#[test]
+fn a_flat_kiln_tip_is_thin_across_its_angle() {
+    assert!(tip_cover(6.0, 0.0, 8.0, 0.25, 0.0, 1.0) > 0.9, "long along its angle");
+    assert_eq!(tip_cover(0.0, 4.0, 8.0, 0.25, 0.0, 1.0), 0.0, "thin across it");
+    assert!(tip_cover(0.0, 6.0, 8.0, 0.25, std::f32::consts::FRAC_PI_2, 1.0) > 0.9);
+}
+
+#[test]
+fn kiln_paint_draws_every_preset_too() {
+    let look = Look { main: [0.1, 0.1, 0.3], second: [0.9, 0.3, 0.2], bg: 0 };
+    for b in super::super::kiln::builtins() {
+        let px = render(KILN, b, 160, 80, &look);
+        assert!(px.chunks_exact(4).any(|c| c[0] < 200), "{} drew nothing in Kiln Paint", b.name);
     }
 }

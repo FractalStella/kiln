@@ -4,8 +4,11 @@ use std::collections::BTreeMap;
 pub const CSP: u8 = 1;
 pub const PS: u8 = 2;
 pub const PC: u8 = 4;
-pub const ALL: u8 = 7;
-pub const APPS: [(u8, &str); 3] = [(CSP, "Clip Studio Paint"), (PS, "Photoshop"), (PC, "Procreate")];
+/// Kiln's own Paint module. It draws the settings at least two of the other apps share (worked out in `s`), plus the
+/// few tagged by hand, with Paint's rules: flow builds up towards the opacity, and a round tip has a smooth edge.
+pub const KILN: u8 = 8;
+pub const ALL: u8 = 15;
+pub const APPS: [(u8, &str); 4] = [(CSP, "Clip Studio Paint"), (PS, "Photoshop"), (PC, "Procreate"), (KILN, "Kiln Paint")];
 
 pub const PRESS: u8 = 1;
 pub const TILT: u8 = 2;
@@ -17,11 +20,12 @@ pub const WHEEL: u8 = 64;
 pub const ROT: u8 = 128;
 pub const SOURCES: [(u8, &str, &str, u8); 8] = [
     (PRESS, "Pressure", "Pen pressure", ALL),
-    (TILT, "Tilt", "Pen tilt", ALL),
-    (SPEED, "Speed", "How fast the pen moves", CSP | PC),
+    // Kiln Paint gets no tilt, wheel or barrel rotation: egui's pen events carry only pressure.
+    (TILT, "Tilt", "Pen tilt", CSP | PS | PC),
+    (SPEED, "Speed", "How fast the pen moves", CSP | PC | KILN),
     (RAND, "Random", "A random amount per stamp (jitter)", ALL),
-    (FADE, "Fade", "Fades out over a number of stamps (set Fade steps)", PS),
-    (DIR, "Direction", "Follows the direction of the line", CSP | PS),
+    (FADE, "Fade", "Fades out over a number of stamps (set Fade steps)", PS | KILN),
+    (DIR, "Direction", "Follows the direction of the line", CSP | PS | KILN),
     (WHEEL, "Wheel", "Airbrush stylus wheel", PS),
     (ROT, "Rotation", "Pen barrel rotation", PS),
 ];
@@ -79,6 +83,7 @@ pub const TEX_BLENDS: &[&str] = &[
 ];
 
 const fn s(id: &'static str, sec: &'static str, label: &'static str, apps: u8, k: K, help: &'static str) -> S {
+    let apps = if (apps & (CSP | PS | PC)).count_ones() >= 2 { apps | KILN } else { apps };
     S { id, sec, label, apps, k, help }
 }
 const fn n(lo: f32, hi: f32, d: f32, u: &'static str) -> K {
@@ -127,6 +132,14 @@ pub const TABLE: &[S] = &[
     ),
     s("hardness", "Brush", "Hardness", CSP | PS, n(0.0, 100.0, 100.0, "%"), "Soft or hard edge of a round tip"),
     s("blend", "Brush", "Blend mode", ALL, K::C(BLENDS, 0), "How the stroke combines with the colours under it"),
+    s(
+        "paint_app",
+        "Brush",
+        "Paint draws it like",
+        KILN,
+        K::C(&["Kiln Paint", "Clip Studio Paint", "Photoshop", "Procreate"], 0),
+        "Whose rules Kiln's Paint module follows for this brush: its own, or one of the apps above",
+    ),
     s("antialias", "Brush", "Anti-aliasing", CSP, K::C(&["None", "Weak", "Medium", "Strong"], 2), "Edge smoothing of the stroke"),
     s("build_up", "Brush", "Build-up (airbrush)", PS, K::B(false), "Keeps adding paint while the pen rests"),
     s("tip", "Tip shape", "Tip", ALL, K::Img(0), "The stamp: white is paint. Pick a built-in tip or import a picture"),
@@ -174,7 +187,7 @@ pub const TABLE: &[S] = &[
     s("size_dyn", "Size & opacity", "Size dynamics", ALL, K::D(PRESS, 0.2), "What changes the size; Minimum is the smallest it gets"),
     s("opacity_dyn", "Size & opacity", "Opacity dynamics", ALL, K::D(0, 0.0), "What changes the opacity"),
     s("flow_dyn", "Size & opacity", "Flow / density dynamics", ALL, K::D(0, 0.0), "What changes the flow (CSP: density)"),
-    s("fade_steps", "Size & opacity", "Fade steps", PS, n(1.0, 1000.0, 25.0, ""), "Stamps until a Fade control reaches its minimum"),
+    s("fade_steps", "Size & opacity", "Fade steps", PS | KILN, n(1.0, 1000.0, 25.0, ""), "Stamps until a Fade control reaches its minimum"),
     s("tilt_scale", "Size & opacity", "Tilt scale", PS, n(0.0, 200.0, 0.0, "%"), "Photoshop: how much tilt scales the tip"),
     s("angle_dyn", "Angle & roundness", "Angle dynamics", CSP | PS, K::D(0, 0.0), "What turns the tip; Random is angle jitter"),
     s("roundness_dyn", "Angle & roundness", "Roundness dynamics", PS | PC, K::D(0, 0.25), "What squashes the tip"),
@@ -297,13 +310,13 @@ pub const TABLE: &[S] = &[
     s("pc_tilt_sat", "Color dynamics", "Tilt saturation", PC, n(-100.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_tilt_bri", "Color dynamics", "Tilt brightness", PC, n(-100.0, 100.0, 0.0, "%"), "Procreate"),
     s("pc_tilt_sec", "Color dynamics", "Tilt secondary", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
-    s("spray_on", "Spray", "Spraying effect", CSP, K::B(false), "Each stamp becomes a spray of particles"),
-    s("spray_size", "Spray", "Particle size", CSP, n(1.0, 100.0, 10.0, "%"), "Particle size in percent of the brush"),
-    s("spray_size_dyn", "Spray", "Particle size dynamics", CSP, K::D(0, 0.0), "What changes the particle size"),
-    s("spray_density", "Spray", "Particle density", CSP, n(1.0, 100.0, 20.0, ""), "Particles per stamp"),
-    s("spray_density_dyn", "Spray", "Particle density dynamics", CSP, K::D(0, 0.0), "What changes the particle count"),
-    s("spray_dev", "Spray", "Spray deviation", CSP, n(0.0, 100.0, 50.0, "%"), "How tightly the particles gather in the middle"),
-    s("spray_dir", "Spray", "Particle direction", CSP, K::C(&["Fixed", "Random", "Follow line"], 1), "How each particle is turned"),
+    s("spray_on", "Spray", "Spraying effect", CSP | KILN, K::B(false), "Each stamp becomes a spray of particles"),
+    s("spray_size", "Spray", "Particle size", CSP | KILN, n(1.0, 100.0, 10.0, "%"), "Particle size in percent of the brush"),
+    s("spray_size_dyn", "Spray", "Particle size dynamics", CSP | KILN, K::D(0, 0.0), "What changes the particle size"),
+    s("spray_density", "Spray", "Particle density", CSP | KILN, n(1.0, 100.0, 20.0, ""), "Particles per stamp"),
+    s("spray_density_dyn", "Spray", "Particle density dynamics", CSP | KILN, K::D(0, 0.0), "What changes the particle count"),
+    s("spray_dev", "Spray", "Spray deviation", CSP | KILN, n(0.0, 100.0, 50.0, "%"), "How tightly the particles gather in the middle"),
+    s("spray_dir", "Spray", "Particle direction", CSP | KILN, K::C(&["Fixed", "Random", "Follow line"], 1), "How each particle is turned"),
     s("mix_on", "Wet paint & mixing", "Color mixing", CSP | PS, K::B(false), "Paint picks up the colours under it (PS: Mixer brush)"),
     s("mix_mode", "Wet paint & mixing", "Mixing mode", CSP, K::C(&["Blend", "Running color"], 0), "Clip Studio colour mixing type"),
     s(
@@ -337,12 +350,12 @@ pub const TABLE: &[S] = &[
     s("pc_wet_jit", "Wet paint & mixing", "Wetness jitter", PC, n(0.0, 100.0, 0.0, "%"), "Procreate"),
     s("ps_wet_edges", "Edges & effects", "Wet edges", PS, K::B(false), "Photoshop: paint gathers at the edges like watercolour"),
     s("noise", "Edges & effects", "Noise", PS, K::B(false), "Photoshop: grit on soft edges"),
-    s("wc_on", "Edges & effects", "Watercolor edge", CSP, K::B(false), "Clip Studio: darker, pooled edges"),
-    s("wc_range", "Edges & effects", "Edge range", CSP, n(1.0, 50.0, 6.0, "px"), "Width of the pooled edge"),
-    s("wc_opacity", "Edges & effects", "Transparency effect", CSP, n(0.0, 100.0, 50.0, "%"), "How much the middle clears"),
-    s("wc_dark", "Edges & effects", "Darkness effect", CSP, n(0.0, 100.0, 30.0, "%"), "How much darker the edge gets"),
-    s("wc_blur", "Edges & effects", "Blur", CSP, n(0.0, 50.0, 2.0, "px"), "Softens the edge"),
-    s("wc_release", "Edges & effects", "Process when releasing pen", CSP, K::B(true), "The edge appears when the stroke ends"),
+    s("wc_on", "Edges & effects", "Watercolor edge", CSP | KILN, K::B(false), "Clip Studio: darker, pooled edges"),
+    s("wc_range", "Edges & effects", "Edge range", CSP | KILN, n(1.0, 50.0, 6.0, "px"), "Width of the pooled edge"),
+    s("wc_opacity", "Edges & effects", "Transparency effect", CSP | KILN, n(0.0, 100.0, 50.0, "%"), "How much the middle clears"),
+    s("wc_dark", "Edges & effects", "Darkness effect", CSP | KILN, n(0.0, 100.0, 30.0, "%"), "How much darker the edge gets"),
+    s("wc_blur", "Edges & effects", "Blur", CSP | KILN, n(0.0, 50.0, 2.0, "px"), "Softens the edge"),
+    s("wc_release", "Edges & effects", "Process when releasing pen", CSP | KILN, K::B(true), "The edge appears when the stroke ends"),
     s("pc_wet_edges", "Edges & effects", "Wet edges", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: soft watery edge"),
     s("pc_burnt", "Edges & effects", "Burnt edges", PC, n(0.0, 100.0, 0.0, "%"), "Procreate: darker burnt rim where strokes overlap"),
     s("pc_burnt_mode", "Edges & effects", "Burnt edges mode", PC, K::C(&["Multiply", "Linear burn", "Color burn"], 0), "Procreate"),
@@ -400,8 +413,22 @@ pub const TABLE: &[S] = &[
     s("pc_roughness", "Materials", "Roughness", PC, n(0.0, 100.0, 50.0, "%"), "Procreate 3D painting"),
 ];
 
+/// The app whose rules Kiln's Paint module follows for a brush (its `paint_app` setting).
+pub fn paint_app(v: &Vals) -> u8 {
+    PAINT_APPS[v.pick("paint_app").min(3)]
+}
+/// The `paint_app` choices in the setting's order.
+const PAINT_APPS: [u8; 4] = [KILN, CSP, PS, PC];
+/// The `paint_app` value that picks `app`.
+pub fn paint_app_index(app: u8) -> usize {
+    PAINT_APPS.iter().position(|&a| a == app).unwrap_or(0)
+}
+
+/// Looked up by id through a map: the stroke engine asks for settings on every stamp, and a scan of the table
+/// was too slow for painting live.
 pub fn find(id: &str) -> Option<&'static S> {
-    TABLE.iter().find(|s| s.id == id)
+    static BY_ID: std::sync::OnceLock<std::collections::HashMap<&'static str, usize>> = std::sync::OnceLock::new();
+    BY_ID.get_or_init(|| TABLE.iter().enumerate().map(|(i, s)| (s.id, i)).collect()).get(id).map(|&i| &TABLE[i])
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -471,5 +498,5 @@ impl Vals {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/unit/modules/brushes/tabs/brushes/settings/tests.rs"]
+#[path = "../../../tests/unit/gfx/brush/settings/tests.rs"]
 mod tests;

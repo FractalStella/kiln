@@ -1,80 +1,27 @@
 mod abr;
 mod bplist;
-pub mod engine;
-pub mod model;
 mod pc_defaults;
 mod procreate;
-pub mod settings;
 mod sut;
-pub mod tips;
+pub use crate::gfx::brush::badge::badge;
+pub use crate::gfx::brush::{engine, model, settings, tips};
 
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
-use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
+use eframe::egui::{self, Rect, Stroke, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
-use settings::{ALL, APPS, CSP, Dyn, K, PS, SECTIONS, SOURCES, TABLE};
+use settings::{ALL, APPS, Dyn, K, PS, SECTIONS, SOURCES, TABLE};
 use std::collections::HashMap;
 use std::io::Write;
 
 const CW: usize = 720;
 const CH: usize = 250;
 const DRAW_TIME: f32 = 1.6;
+/// The smallest an app's preview gets; four apps share the column, so it is kept low.
+const PREVIEW_MIN_H: f32 = 90.0;
 
-pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
-    let a = if on { 255 } else { 70 };
-    let rr = r.height() * 0.24;
-    if app == CSP {
-        p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(246, 246, 246, a)); // not a role: picture (the badge of the app a brush comes from)
-        let c = r.center();
-        let s = r.height();
-        let nib = vec![
-            pos2(c.x, c.y + s * 0.34),
-            pos2(c.x - s * 0.2, c.y - s * 0.02),
-            pos2(c.x - s * 0.12, c.y - s * 0.32),
-            pos2(c.x + s * 0.12, c.y - s * 0.32),
-            pos2(c.x + s * 0.2, c.y - s * 0.02),
-        ];
-        p.add(egui::Shape::convex_polygon(nib, Color32::from_rgba_unmultiplied(232, 120, 40, a), Stroke::NONE)); // not a role: picture (the badge of the app a brush comes from)
-        p.circle_filled(pos2(c.x, c.y - s * 0.04), s * 0.06, Color32::from_rgba_unmultiplied(246, 246, 246, a)); // not a role: picture (the badge of the app a brush comes from)
-        return;
-    }
-    match app {
-        PS => {
-            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a)); // not a role: picture (the badge of the app a brush comes from)
-            p.text(
-                r.center(),
-                egui::Align2::CENTER_CENTER,
-                "Ps",
-                egui::FontId::new((r.height() * 0.58).max(10.0), theme::semibold()),
-                Color32::from_rgba_unmultiplied(49, 168, 255, a), // not a role: picture (the badge of the app a brush comes from)
-            );
-        }
-        _ => {
-            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(18, 18, 20, a)); // not a role: picture (the badge of the app a brush comes from)
-            let s = r.height();
-            let c = r.center();
-            let pts: Vec<egui::Pos2> = (0..=12)
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    pos2(c.x - s * 0.3 + t * s * 0.6, c.y + s * 0.18 - (t * std::f32::consts::PI).sin() * s * 0.32 + t * s * 0.05)
-                })
-                .collect();
-            let col = [
-                Color32::from_rgba_unmultiplied(255, 200, 60, a), // not a role: picture (the badge of the app a brush comes from)
-                Color32::from_rgba_unmultiplied(255, 90, 120, a), // not a role: picture (the badge of the app a brush comes from)
-                Color32::from_rgba_unmultiplied(80, 170, 255, a), // not a role: picture (the badge of the app a brush comes from)
-            ];
-            for (k, w) in pts.windows(2).enumerate() {
-                p.line_segment(
-                    [w[0], w[1]],
-                    Stroke::new(s * (0.07 + 0.09 * (k as f32 / 12.0 * std::f32::consts::PI).sin()), col[k * 3 / 12]),
-                );
-            }
-        }
-    }
-}
 fn badges(ui: &mut egui::Ui, apps: u8) {
     for (app, name) in APPS {
         if apps & app == 0 {
@@ -136,9 +83,10 @@ pub struct Brushes {
     playing: bool,
     pic_tex: HashMap<(u8, String, usize), egui::TextureHandle>,
     saved: Option<Vec<(std::path::PathBuf, Brush)>>,
+    saved_rev: u64,
     todo: Vec<String>,
     pending_pic: u8,
-    show_apps: [bool; 3],
+    show_apps: [bool; APPS.len()],
     pics: Option<Pics>,
     section: usize,
     pad: Pad,
@@ -147,9 +95,6 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Brushes::fresh())
 }
 
-fn lib_dir() -> Option<std::path::PathBuf> {
-    crate::workspace::library_dir(crate::shell::data_dir(cfg!(test)).map(|d| d.join("brushes")), "brushes")
-}
 
 impl Brushes {
     fn fresh() -> Brushes {
@@ -166,9 +111,10 @@ impl Brushes {
             playing: true,
             pic_tex: HashMap::new(),
             saved: None,
+            saved_rev: 0,
             todo: vec![],
             pending_pic: 0,
-            show_apps: [true; 3],
+            show_apps: [true; APPS.len()],
             pics: None,
             section: 0,
             pad: Pad::default(),
@@ -182,24 +128,17 @@ impl Brushes {
                     .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                     .color(theme::TEXT),
             );
-            for (k, (_, name)) in APPS.iter().enumerate() {
-                if ui.selectable_label(self.pad.app == k, *name).on_hover_text("Paint the way this app would").clicked() {
+            for (k, (app, name)) in APPS.iter().enumerate() {
+                if crate::gfx::brush::badge::pick(ui, *app, self.pad.app == k, 22.0).on_hover_text(format!("Paint the way {name} would")).clicked() {
                     self.pad.app = k;
                 }
             }
-            if ui
-                .add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Undo stroke"))
-                .on_disabled_hover_text("Draw on the pad first")
-                .clicked()
-            {
+            let any = !self.pad.strokes.is_empty();
+            if theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Undo stroke")).inner.clicked() {
                 self.pad.strokes.pop();
                 self.pad.stamp = None;
             }
-            if ui
-                .add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Clear"))
-                .on_disabled_hover_text("Draw on the pad first")
-                .clicked()
-            {
+            if theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Clear")).inner.clicked() {
                 self.pad.strokes.clear();
                 self.pad.stamp = None;
             }
@@ -283,22 +222,11 @@ impl Brushes {
         Look { main: f(self.info.main), second: f(self.info.second), bg: self.info.bg }
     }
     fn saved(&mut self) -> &mut Vec<(std::path::PathBuf, Brush)> {
-        if self.saved.is_none() {
-            let mut v = vec![];
-            if let Some(d) = lib_dir() {
-                if let Ok(rd) = std::fs::read_dir(&d) {
-                    for e in rd.flatten() {
-                        let p = e.path();
-                        if p.extension().is_some_and(|x| x == "kbrush") {
-                            if let Some(b) = std::fs::read(&p).ok().and_then(|b| Brush::from_zip(&b)) {
-                                v.push((p, b));
-                            }
-                        }
-                    }
-                }
-            }
-            v.sort_by(|a, b| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()));
-            self.saved = Some(v);
+        // Paint saves into the same library: list it again when it changed.
+        let rev = crate::gfx::brush::library::revision();
+        if self.saved.is_none() || self.saved_rev != rev {
+            self.saved = Some(crate::gfx::brush::library::list());
+            self.saved_rev = rev;
         }
         self.saved.as_mut().unwrap()
     }
@@ -435,15 +363,12 @@ impl Brushes {
                 );
             }
             "save_lib" => {
-                let Some(d) = lib_dir() else { return };
-                let _ = std::fs::create_dir_all(&d);
-                let p = d.join(format!("{}.kbrush", b.uuid));
-                match std::fs::write(&p, b.to_zip()) {
+                match crate::gfx::brush::library::save(&b) {
                     Ok(_) => {
                         self.saved = None;
                         notify(Level::Success, format!("Saved \"{}\" to My brushes", b.name));
                     }
-                    Err(e) => notify(Level::Error, e.to_string()),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             }
             "new" => {
@@ -746,6 +671,17 @@ impl Tab for Brushes {
         self.playing = false;
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
+        // A brush Paint sent here: selected if the set holds it unchanged, else added beside it, so edits made
+        // here are never replaced.
+        if let Some(b) = crate::gfx::brush::library::take_for_editor() {
+            self.info.cur = match self.set.iter().position(|x| *x == b) {
+                Some(k) => k,
+                None => {
+                    self.set.push(b);
+                    self.set.len() - 1
+                }
+            };
+        }
         if crate::theme::rename_key(ui.ctx()) {
             crate::theme::focus_field(ui.ctx(), "brushes_name");
         }
@@ -915,7 +851,9 @@ impl Tab for Brushes {
                         self.info.cur = self.set.len() - 1;
                     }
                     if let Some(p) = del {
-                        let _ = std::fs::remove_file(p);
+                        if let Err(e) = crate::gfx::brush::library::remove(&p) {
+                            notify(Level::Error, format!("{e:#}"));
+                        }
                         self.saved = None;
                     }
                 });
@@ -1095,7 +1033,7 @@ impl Tab for Brushes {
                     self.draw_pad(ui, &b, scale);
                     let w = ui.available_width();
                     let h_img = (w * CH as f32 / CW as f32)
-                        .min(((ui.available_height() - 36.0 * (3 - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0));
+                        .min(((ui.available_height() - 36.0 * (APPS.len() - n_shown) as f32) / n_shown as f32 - 40.0).max(PREVIEW_MIN_H));
                     let w_img = h_img * CW as f32 / CH as f32;
                     for (k, (app, name)) in APPS.iter().copied().enumerate() {
                         let ignored = TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).count();

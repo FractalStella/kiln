@@ -1,3 +1,4 @@
+pub mod brush;
 pub mod gfx3d;
 pub mod gpu;
 pub mod rig2d;
