@@ -66,4 +66,3 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
 - Missing test: an e2e test for retexture (reimport a sprite with unsaved node edits, nodes stay).
 - PureRef import (Ref): drawings (strokes), note text colours, backgrounds and fonts, animated GIF playback state and PureRef 1.x boards are not imported (drawings and missing pictures are reported).
 - Trail kind (`Trail3D`, Godot 4.8 only) was removed from the Forge catalog; add it back when Kiln moves to Godot 4.8.
-- Alpha/beta channel (branch alpha-channel, 2026-12-10): built, local commits only. Next: the owner reviews it, then makes the first real `tools/release.sh 0.32.0-alpha.1`. Test builds do not ship engines, templates or the C# pack; engine patches in an alpha reach users only with the next stable release (a later `--engine` option could upload them to the site). Optional later: ember-bot announces new test builds on Discord.
