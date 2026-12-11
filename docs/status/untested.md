@@ -191,7 +191,7 @@ Compiled only; no test run, no stroke looked at.
 - Paint drawing library brushes live (gfx/brush/live.rs): picture tips, grain, dual tip, spray, scatter, colour jitter, blend modes (Behind, Clear), wet and watercolour edges, taper; the redraw on release (taper end, running out of paint, colour pick-up) and its speed on long strokes; the Clip Studio / Photoshop / Procreate rules inside Paint.
 - Kiln Paint's rules against Paint's old brush: the 12 presets should look as before (same tip edge, flow and pressure maths); not compared side by side. tests: soft/tests.rs, brush_panel/tests.rs, gfx/brush/engine/tests.rs (new: Kiln tip area, flat tip, every built-in in Kiln Paint).
 - One-time import of data_dir/paint_brushes.json into data_dir/brushes (renamed .imported); old .kpaint canvases with the old brush loading as "My brush".
-- Paint's Mine listing again after the Brushes module saves, and after opening another project (the library is per project once one is open).
+- Paint's Mine listing again after the Brushes module saves (the library is always Kiln-wide now, owner 2026-12-11; brushes saved earlier into a project's own brush library are no longer listed). Paint's "Edit in Brushes" button: the brush opens in the Brushes module's set; changes come back to Paint only through Save to My brushes and picking it in Mine.
 - The Brushes module's fourth preview and pad app (Kiln Paint) and its badge.
 - Speed while drawing is per pen event (moved distance / 24 px), not per second.
 - Mirror and wrap copies sharing one stroke (live::Group) and the release redraw with several copies; a canvas reopened with a library brush that has picture tips (pictures saved as base64 in the canvas's tool settings).

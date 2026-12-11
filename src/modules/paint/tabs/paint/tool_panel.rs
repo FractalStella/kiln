@@ -95,6 +95,15 @@ impl Paint {
             percent_of(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", 0.0..=95.0);
             pressure(ui, b, "size_dyn", "Pressure changes size", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN);
             pressure(ui, b, "opacity_dyn", "Pressure changes strength", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN);
+            if t == Tool::Brush
+                && crate::theme::btn(ui, "Edit in Brushes")
+                    .on_hover_text("Open this brush in the Brushes module: tip picture, grain, dual tip, spray and every other setting")
+                    .clicked()
+            {
+                crate::gfx::brush::library::send_to_editor(&o.brush);
+                crate::modules::request_tab("brushes");
+            }
+            let b = &mut o.brush.vals;
             if t == Tool::Brush {
                 // The same choice as the Brushes module's "Paint draws it like", shown with the apps' badges.
                 let app = b.pick("paint_app").min(3);

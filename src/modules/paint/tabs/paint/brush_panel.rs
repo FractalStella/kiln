@@ -20,18 +20,16 @@ const CONFIRM_DELAY: f64 = 0.5;
 /// Room left next to the name field for the Save brush button.
 const SAVE_BUTTON_W: f32 = 130.0;
 
-/// The brushes in the shared library ("Mine"), listed again when the Brushes module saves one or another project
-/// opens. `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a
+/// The brushes in the shared library ("Mine"), listed again when the Brushes module saves or deletes one. `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a
 /// double click, deletes its file; any other choice in the panel or Escape disarms it.
 pub struct Mine {
     pub list: Vec<(PathBuf, Brush)>,
     rev: u64,
-    project: Option<PathBuf>,
     armed: Option<(PathBuf, f64)>,
 }
 
 pub fn load_mine() -> Mine {
-    Mine { list: library::list(), rev: library::revision(), project: crate::workspace::current_folder(), armed: None }
+    Mine { list: library::list(), rev: library::revision(), armed: None }
 }
 
 /// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear picture.
@@ -72,8 +70,7 @@ impl Paint {
         let now = ui.input(|i| i.time);
         let mut pick = None;
         let mut forget = None;
-        // The project, not the library folder, is compared: finding a project's folder can copy the whole library.
-        if self.brushes_mine.rev != library::revision() || self.brushes_mine.project != crate::workspace::current_folder() {
+        if self.brushes_mine.rev != library::revision() {
             self.brushes_mine = load_mine();
         }
         egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(LIST_H).auto_shrink([false, true]).show(ui, |ui| {

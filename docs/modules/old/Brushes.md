@@ -25,3 +25,4 @@ Brush list left, settings categories middle, drawing pad right; primary Export s
 - G22: export reports side pictures that failed.
 - Source: the owner's board cards of 2026-11-30. Lines from that list were not re-checked against the code; verify before relying on one.
 - 2026-12-11 (F21): the brush, settings, tips and engine moved to `src/gfx/brush/` (the module re-exports them). A fourth app, Kiln Paint (`KILN`), with its own preview, pad choice and badge: it draws the settings two or more apps share plus spray, watercolour edge and fade steps, the way Paint does. "Kiln Paint draws it like" picks whose rules Paint uses for the brush. My brushes is `gfx::brush::library`, shared with Paint. `.kbrushes` is a set, `.kbrush` one brush (not a mismatch).
+- 2026-12-11 (F21, owner): My brushes is always Kiln-wide (no per-project brush library). A brush Paint sends (Edit in Brushes) is selected in the set, or added to it.

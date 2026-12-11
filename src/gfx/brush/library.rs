@@ -1,5 +1,5 @@
-//! The brush library: one `.kbrush` file per brush, shared by the Brushes module and Paint. Kiln-wide in the data
-//! folder, or the open project's own library (`workspace::library_dir`).
+//! The brush library: one `.kbrush` file per brush, shared by the Brushes module and Paint. Always Kiln-wide, in
+//! the data folder, never per project (the owner, 2026-12-11): brushes are the painter's tools, not a project's.
 
 use super::kiln::OldSaved;
 use super::model::Brush;
@@ -20,7 +20,7 @@ fn kiln_wide() -> Option<PathBuf> {
 }
 
 pub fn dir() -> Option<PathBuf> {
-    crate::workspace::library_dir(kiln_wide(), "brushes")
+    kiln_wide()
 }
 
 /// Every brush in the library, by name.
@@ -78,4 +78,16 @@ fn import_old() {
         b.uuid = format!("paint-{k}-{}", b.file_stem().to_lowercase().replace(' ', "-"));
         let _ = save_in(&wide, &b);
     }
+}
+
+/// A brush another module asked the Brushes module to open (Paint's "Edit in Brushes"), waiting for it.
+static TO_EDIT: std::sync::Mutex<Option<Brush>> = std::sync::Mutex::new(None);
+
+pub fn send_to_editor(b: &Brush) {
+    if let Ok(mut t) = TO_EDIT.lock() {
+        *t = Some(b.clone());
+    }
+}
+pub fn take_for_editor() -> Option<Brush> {
+    TO_EDIT.lock().ok().and_then(|mut t| t.take())
 }
