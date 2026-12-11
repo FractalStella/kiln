@@ -358,7 +358,7 @@ pub fn install(ctx: &eframe::egui::Context) {
                 let why = format!("{e:#}");
                 crate::modules::notify_detail(
                     crate::modules::Level::Error,
-                    format!("Kiln {ver} could not be installed: {why}"),
+                    format!("Kiln {ver} could not be installed: {why}. Press Update to try again, or download it from the releases page."),
                     Some(why.clone()),
                 );
                 if let Ok(mut slot) = INSTALL_ERROR.lock() {
