@@ -1,5 +1,9 @@
 use super::*;
 
+/// Edits are announced by the host (`KILN CHANGED`), so these polls only catch what changes without an edit, such
+/// as a running tool script.
+pub(super) const SAFETY_POLL: Duration = Duration::from_secs(3);
+
 impl Engine {
     pub(super) fn send_cams(&mut self) {
         self.xf.x.cam_sent = Some(Instant::now());
@@ -59,11 +63,13 @@ impl Engine {
                 }
             }
         }
+        let panel_for: Option<(Bottom, String)> = Some((self.bottom, self.sel.clone()));
         if matches!(self.bottom, Bottom::Tiles | Bottom::Frames | Bottom::Audio)
             && self.scene.is_some()
             && !self.playing
-            && self.xf.poll_at.is_none_or(|t| t.elapsed() > Duration::from_millis(500))
+            && (self.take_edits(1) || self.xf.x.panel_for != panel_for || self.xf.poll_at.is_none_or(|t| t.elapsed() > SAFETY_POLL))
         {
+            self.xf.x.panel_for = panel_for;
             self.xf.poll_at = Some(Instant::now());
             let s = self.sel.clone();
             if self.bottom == Bottom::Tiles {
@@ -80,8 +86,9 @@ impl Engine {
             && !self.sel.is_empty()
             && self.scene.is_some()
             && self.center == 0
-            && (self.xf.nav.is_busy() || self.xf.info_at.elapsed() > Duration::from_millis(700))
+            && (self.xf.nav.is_busy() || self.take_edits(0) || self.xf.x.info_for != self.sel || self.xf.info_at.elapsed() > SAFETY_POLL)
         {
+            self.xf.x.info_for = self.sel.clone();
             self.xf.info_at = Instant::now();
             self.info_inflight = true;
             let s = self.sel.clone();
@@ -406,5 +413,15 @@ impl Engine {
                 }
             }
         }
+    }
+}
+
+impl Engine {
+    /// True once per new batch of host edits for poll `which` (0 info, 1 bottom panel, 2 history).
+    pub(super) fn take_edits(&mut self, which: usize) -> bool {
+        let edits: u64 = self.host.as_ref().map_or(0, |host| host.edits());
+        let fresh: bool = edits != self.xf.x.edits_seen[which];
+        self.xf.x.edits_seen[which] = edits;
+        fresh
     }
 }

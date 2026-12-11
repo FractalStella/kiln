@@ -1047,7 +1047,7 @@ pub fn godot_bundle(scene: &BuildScene, shared: &Shared, res: &str) -> Result<Ve
         files.push((format!("{base}_env.tres"), format!("{t}{vol}").into_bytes()));
     }
     let sfx = crate::sfx::godot_table(&sfx_clips(scene), &sfx_folder(scene)).map(|t| t.1);
-    // The sounds become audio tracks when Kiln's engine imports the .glb (godot/patches/kiln/kiln_gltf.h).
+    // The sounds become audio tracks when Kiln's engine imports the .glb (godot/patches/module/kiln_gltf.h).
     if let Some(sf) = &sfx {
         files.extend(sf.iter().cloned());
     }

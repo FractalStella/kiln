@@ -411,8 +411,10 @@ impl Engine {
             self.call("size", json!([sent.0, sent.1]), Rk::Quiet);
         }
         let mut got_frame: bool = false;
-        if let Some(h) = &mut self.host {
-            if let Some(f) = h.frame() {
+        let gpu_state: Option<(crate::gfx::gpu::Gpu, egui_wgpu::RenderState)> =
+            self.emb_host.as_ref().map(|embed| (embed.gpu.clone(), embed.rs.clone()));
+        if let (Some(h), Some((gpu, rs))) = (&mut self.host, &gpu_state) {
+            if let Some(mut f) = h.frame() {
                 got_frame = true;
                 self.frame_size = if self.xf.nav.quad {
                     (f.w * 2 / 3, f.h)
@@ -431,12 +433,8 @@ impl Engine {
                         self.xf.x.view_px = [f.rgba[mid], f.rgba[mid + 1], f.rgba[mid + 2], f.rgba[mid + 3]];
                     }
                 }
-                let img = crate::modules::forge::tabs::forge::host::frame_image(&f, scene3);
+                super::frame_tex::FrameTexture::show(&mut self.tex, gpu, rs, &mut f, scene3, false);
                 h.recycle(f);
-                match &mut self.tex {
-                    Some(t) => t.set(img, egui::TextureOptions::LINEAR),
-                    None => self.tex = Some(ctx.load_texture("engine_view", img, egui::TextureOptions::LINEAR)),
-                }
             }
         }
         let open_path: String = self.scene.as_ref().map(|s| s.path.clone()).unwrap_or_default();
@@ -470,7 +468,7 @@ impl Engine {
         let (resp, painter) = ui.allocate_painter(avail.size(), egui::Sense::click_and_drag());
         crate::wallpaper::exclude(resp.rect);
         painter.rect_filled(resp.rect, 8.0, crate::theme::SURFACE_SUNKEN);
-        let Some(t) = self.tex.clone() else {
+        let Some(texture_id) = self.tex.as_ref().map(|texture| texture.id()) else {
             crate::loader::paint(ui, resp.rect, "Drawing your scene…", "Waiting for the first picture");
             return;
         };
@@ -492,7 +490,7 @@ impl Engine {
         self.xf.x.view_rects = (resp.rect, img);
         let quad: bool = self.xf.nav.quad && scene3;
         painter.image(
-            t.id(),
+            texture_id,
             img,
             Rect::from_min_max(
                 pos2(0.0, 0.0),
@@ -514,7 +512,7 @@ impl Engine {
             let shown: u8 =
                 if self.xf.nav.two_view != self.xf.nav.quad_view { self.xf.nav.two_view.min(3) } else { (self.xf.nav.quad_view + 1) % 4 };
             let pane: Rect = img.translate(vec2(resp.rect.width() * 0.5, 0.0));
-            painter.image(t.id(), pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+            painter.image(texture_id, pane, Rect::from_min_max(pos2(0.5, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
             painter.line_segment([resp.rect.center_top(), resp.rect.center_bottom()], egui::Stroke::new(2.0, theme::SURFACE_RAISED));
             let title: Rect = Rect::from_min_size(pane.left_bottom() + vec2(8.0, -30.0), vec2(150.0, 22.0));
             let hit = ui
@@ -551,7 +549,7 @@ impl Engine {
                     .on_hover_text("Click to work in this view. Right-click for its options.")
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 painter.image(
-                    t.id(),
+                    texture_id,
                     pane,
                     Rect::from_min_max(pos2(2.0 / 3.0, k as f32 / 3.0), pos2(1.0, (k as f32 + 1.0) / 3.0)),
                     crate::theme::TEXT,

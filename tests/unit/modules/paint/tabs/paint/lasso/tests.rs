@@ -55,3 +55,14 @@ fn a_wand_shape_holds_its_spans_and_draws_every_border() {
     assert_eq!(length, 16.0);
     assert!(Shape::from_spans(&[]).is_none());
 }
+
+/// QA-0045: transparent text cuts its words out of the layer.
+#[test]
+fn transparent_text_cuts_its_words_out() {
+    let image = text("Hi", 24.0, [0, 0, 0, 255], true).unwrap();
+    let mut buf = PixBuf::new(64, 64, [200u8, 10, 10, 255].repeat(64 * 64));
+    cut(&mut buf, &image, 4, 4);
+    let cleared = buf.px.chunks(4).filter(|p| p[3] == 0).count();
+    assert!(cleared > 20, "the letters are see-through: {cleared}");
+    assert_eq!(buf.get(63, 63), [200, 10, 10, 255], "away from the words nothing changes");
+}

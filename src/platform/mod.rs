@@ -1,4 +1,5 @@
 pub mod blender;
+pub mod engine;
 pub mod ffmpeg;
 pub mod git;
 pub mod github_login;
