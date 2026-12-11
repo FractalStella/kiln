@@ -86,3 +86,22 @@ fn sample_code_shows_plugin_names_without_eating_quotes() {
     let shown = super::kit_samples::unwrap_plugins("var save := _plugin(\"KilnSave\")\nsave.set_switch(\"a\", save.get_switch(\"b\"))");
     assert_eq!(shown, "var save := KilnSave\nsave.set_switch(\"a\", save.get_switch(\"b\"))");
 }
+
+#[test]
+fn a_host_script_that_did_not_load_is_not_blamed_on_graphics() {
+    let log: Vec<String> = vec![
+        "OpenGL API 3.3.0 NVIDIA".into(),
+        "ERROR: Failed to load script \"/home/x/engine/kiln_host.gd\" with error \"Parse error\".".into(),
+    ];
+    assert!(super::play::host_script_failed(&log));
+    assert!(!super::play::host_script_failed(&["ERROR: Vulkan device lost.".to_string()]));
+}
+
+#[test]
+fn the_crash_detail_keeps_the_reason_and_only_the_end_of_the_log() {
+    let log: Vec<String> = (0..1000).map(|i| format!("line {i}")).collect();
+    let detail = super::play::crash_detail(&log, "the reason");
+    assert!(detail.starts_with("the reason\n\n"));
+    assert!(detail.ends_with("line 999"));
+    assert!(!detail.contains("line 10\n"));
+}

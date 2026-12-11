@@ -1,5 +1,5 @@
 use crate::{
-    modules::{Level, Tab, TabCtx, notify},
+    modules::{Level, Tab, TabCtx, notify, notify_detail},
     theme,
 };
 use eframe::egui::{self, Color32};
