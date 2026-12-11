@@ -56,20 +56,12 @@ pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> anyhow::Result<usize
     if files.is_empty() {
         return Ok(0);
     }
-    let engine = crate::platform::engine::binary().context("Lossy WebP needs the engine")?;
-    let dir = std::env::temp_dir();
-    let script = dir.join(format!("kiln-webp-{}.gd", std::process::id()));
-    let list = dir.join(format!("kiln-webp-{}.txt", std::process::id()));
-    std::fs::write(&script, WEBP)?;
+    let engine = crate::platform::engine::any().context("Lossy WebP needs the engine")?;
+    let list = std::env::temp_dir().join(format!("kiln-webp-{}.txt", std::process::id()));
     let lines: Vec<String> = files.iter().map(|f| format!("{}\t{}", f.display(), f.with_extension("webp").display())).collect();
     std::fs::write(&list, lines.join("\n"))?;
-    let out = crate::quiet_command::quiet_command(&engine)
-        .args(["--headless", "-s"])
-        .arg(&script)
-        .arg("--")
-        .arg(&list)
-        .arg(format!("{:.2}", quality as f32 / 100.0))
-        .output()?;
+    let out =
+        crate::platform::engine::run_script(&engine, "webp", WEBP, None, &[list.into(), format!("{:.2}", quality as f32 / 100.0).into()])?;
     let text = String::from_utf8_lossy(&out.stdout);
     let made = text
         .lines()

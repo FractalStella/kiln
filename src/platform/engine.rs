@@ -40,6 +40,12 @@ pub fn installed() -> Installed {
     }
 }
 
+/// Any installed engine, even one built for another Kiln: enough for jobs that only use stock Godot (export, model
+/// conversion, WebP, mod signing), which an engine update must not break.
+pub fn any() -> Option<PathBuf> {
+    located()
+}
+
 /// The engine, only when it was built for this Kiln.
 pub fn binary() -> Option<PathBuf> {
     match installed() {
@@ -52,6 +58,37 @@ pub fn binary() -> Option<PathBuf> {
 /// predates the check, so it is old too. A Kiln built outside git has no id and accepts any engine.
 pub fn built_for_other_kiln(engine: &Path) -> bool {
     stamp_differs(env!("KILN_ENGINE_PATCHES"), &std::fs::read_to_string(engine.with_file_name("kiln-patches.txt")).unwrap_or_default())
+}
+
+/// A headless engine running `script` (a GDScript `SceneTree`, written to the temp folder as `name`), in `project`
+/// when given, with `args` after `--`. The caller sets up pipes and runs it.
+pub fn script_command(
+    engine: &Path,
+    name: &str,
+    script: &str,
+    project: Option<&Path>,
+    args: &[std::ffi::OsString],
+) -> anyhow::Result<std::process::Command> {
+    let path: PathBuf = std::env::temp_dir().join(format!("kiln-{name}-{}.gd", std::process::id()));
+    std::fs::write(&path, script).map_err(|error| anyhow::anyhow!("Could not write the engine script: {error}"))?;
+    let mut command = crate::platform::quiet_command::quiet_command(engine);
+    command.arg("--headless");
+    if let Some(project) = project {
+        command.arg("--path").arg(project);
+    }
+    command.arg("-s").arg(&path).arg("--").args(args);
+    Ok(command)
+}
+
+/// Runs `script` to the end (see `script_command`) and returns what it printed.
+pub fn run_script(
+    engine: &Path,
+    name: &str,
+    script: &str,
+    project: Option<&Path>,
+    args: &[std::ffi::OsString],
+) -> anyhow::Result<std::process::Output> {
+    script_command(engine, name, script, project, args)?.output().map_err(|error| anyhow::anyhow!("Could not start the engine: {error}"))
 }
 
 pub fn stamp_differs(ours: &str, built: &str) -> bool {

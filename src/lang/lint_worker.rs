@@ -30,13 +30,7 @@ pub fn resource_path(root: &Path, file: &Path) -> String {
 
 impl LintWorker {
     pub fn start(engine: &Path, project: &Path) -> anyhow::Result<LintWorker> {
-        let script: PathBuf = std::env::temp_dir().join(format!("kiln-lint-server-{}.gd", std::process::id()));
-        std::fs::write(&script, SERVER_SCRIPT).map_err(|error| anyhow::anyhow!("Could not write the check script: {error}"))?;
-        let mut child: Child = crate::quiet_command::quiet_command(engine)
-            .args(["--headless", "--path"])
-            .arg(project)
-            .arg("-s")
-            .arg(&script)
+        let mut child: Child = crate::platform::engine::script_command(engine, "lint-server", SERVER_SCRIPT, Some(project), &[])?
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

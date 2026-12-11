@@ -3,18 +3,8 @@ use std::path::{Path, PathBuf};
 
 const SCRIPT: &str = include_str!("../../../godot/tools/convert_model.gd");
 
-/// Where the engine binary (Kiln's own Godot) lives, if it is installed.
-pub fn engine_bin() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|p| p.is_file()) {
-        return Some(p);
-    }
-    crate::shell::data_dir(false)
-        .map(|d| d.join("engine").join(if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" }))
-        .filter(|p| p.is_file())
-}
-
 pub fn engine_reads(ext: &str) -> bool {
-    matches!(ext, "fbx" | "dae") && engine_bin().is_some()
+    matches!(ext, "fbx" | "dae") && crate::platform::engine::any().is_some()
 }
 
 pub fn to_glb(src: &Path) -> anyhow::Result<PathBuf> {
@@ -22,13 +12,12 @@ pub fn to_glb(src: &Path) -> anyhow::Result<PathBuf> {
 }
 
 pub fn dae_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
-    let bin = engine_bin().context("Reading .dae files needs Kiln's engine")?;
+    let bin = crate::platform::engine::any().context("Reading .dae files needs Kiln's engine")?;
     let base = crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir).join("engine");
     let dir = base.join(format!("convert-dae-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("in"))?;
     std::fs::write(dir.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
-    std::fs::write(dir.join("convert.gd"), SCRIPT)?;
     std::fs::copy(src, dir.join("in").join("model.dae"))?;
     for beside in src.parent().and_then(|p| std::fs::read_dir(p).ok()).into_iter().flatten().flatten().take(400) {
         let path = beside.path();
@@ -52,14 +41,7 @@ pub fn dae_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
 }
 
 fn run_script(bin: &Path, dir: &Path, src: &Path, out: &Path) -> anyhow::Result<()> {
-    let r = crate::quiet_command::quiet_command(bin)
-        .args(["--headless", "--path"])
-        .arg(dir)
-        .args(["--script", "convert.gd", "--"])
-        .arg(src)
-        .arg(out)
-        .output()
-        .map_err(|e| anyhow::anyhow!("Could not start the engine: {e}"))?;
+    let r = crate::platform::engine::run_script(bin, "convert", SCRIPT, Some(dir), &[src.into(), out.into()])?;
     let text = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
     if out.is_file() && text.contains("KILN_CONVERT_OK") {
         return Ok(());
@@ -70,11 +52,11 @@ fn run_script(bin: &Path, dir: &Path, src: &Path, out: &Path) -> anyhow::Result<
 
 /// Converts an .fbx to a .glb with Kiln's engine (no other program needed). Returns the path of the temporary .glb.
 pub fn fbx_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
-    let bin = engine_bin().context("Reading .fbx files needs Kiln's engine: install it (Engine tab) or export the model as .glb")?;
+    let bin = crate::platform::engine::any()
+        .context("Reading .fbx files needs Kiln's engine: install it (Engine tab) or export the model as .glb")?;
     let dir = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("convert");
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"KilnConvert\"\n")?;
-    std::fs::write(dir.join("convert.gd"), SCRIPT)?;
     let out = std::env::temp_dir().join(format!(
         "kiln_convert_{}_{}.glb",
         std::process::id(),

@@ -353,16 +353,7 @@ pub struct Preset {
 
 /// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user happens to have installed.
 pub fn godot_tool() -> std::path::PathBuf {
-    if let Some(p) = std::env::var_os("KILN_GODOT").map(std::path::PathBuf::from).filter(|p| p.is_file()) {
-        return p;
-    }
-    if let Some(p) = crate::shell::data_dir(false)
-        .map(|d| d.join("engine").join(if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" }))
-        .filter(|p| p.is_file())
-    {
-        return p;
-    }
-    std::path::PathBuf::from("godot")
+    crate::platform::engine::any().unwrap_or_else(|| std::path::PathBuf::from("godot"))
 }
 
 pub fn godot_tool_for(project: &Path) -> std::path::PathBuf {
