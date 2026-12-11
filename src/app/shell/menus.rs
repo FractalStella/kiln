@@ -94,62 +94,6 @@ impl Shell {
         }
     }
 
-    pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
-        if !self.show_prefs {
-            return;
-        }
-        let mut open = true;
-        egui::Window::new("Preferences")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                theme::window_heat(ui);
-                egui::Grid::new("prefs").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
-                    ui.label("Layout");
-                    ui.horizontal(|ui| {
-                        for (kind, name, zoom, tip) in theme::DENSITIES {
-                            if ui.selectable_label(self.prefs.density == kind, name).on_hover_text(tip).clicked() {
-                                self.prefs.density = kind;
-                                theme::set_density(ctx, kind);
-                                ctx.set_zoom_factor(zoom);
-                            }
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Interface size");
-                    let mut z = ctx.zoom_factor();
-                    if ui
-                        .add(crate::theme::slider(&mut z, 0.7..=2.0).step_by(0.05).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)))
-                        .changed()
-                    {
-                        ctx.set_zoom_factor(z);
-                    }
-                    ui.end_row();
-                    ui.label("Volume");
-                    ui.horizontal(|ui| {
-                        let mut level = 1.0 - self.prefs.volume_down;
-                        if ui
-                            .add_enabled(
-                                !self.prefs.muted,
-                                crate::theme::slider(&mut level, 0.0..=1.0).custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-                            )
-                            .on_disabled_hover_text("Turn Mute off to change the volume")
-                            .on_hover_text("Every sound Kiln plays. A running game keeps its own volume")
-                            .changed()
-                        {
-                            self.prefs.volume_down = 1.0 - level as f32;
-                        }
-                        ui.checkbox(&mut self.prefs.muted, "Mute");
-                    });
-                    ui.end_row();
-                });
-                ui.small("Ctrl + and Ctrl - also change the interface size. Saved on this computer.");
-            });
-        self.show_prefs = open && !theme::pressed_outside_windows(ctx);
-    }
-
     pub(super) fn palette_window(&mut self, ctx: &egui::Context) {
         let Some(mut pal) = self.palette.take() else { return };
         let mut cmds: Vec<(String, &'static str, Cmd)> =

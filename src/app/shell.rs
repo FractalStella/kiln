@@ -47,6 +47,7 @@ mod tab_strip;
 #[allow(unused_imports)]
 use tab_strip::*;
 mod menus;
+mod prefs_window;
 #[allow(unused_imports)]
 use menus::*;
 mod home_screen;
@@ -286,6 +287,7 @@ pub struct Shell {
     asset_rev: HashMap<&'static str, u64>,
     switching: Option<(Option<PathBuf>, u8)>,
     show_prefs: bool,
+    prefs_zoom: Option<f32>,
     sheet: Option<&'static Module>,
     about: Option<Vec<String>>,
     palette: Option<Palette>,
@@ -486,6 +488,7 @@ impl Shell {
             rebuild_seen: 0,
             ids_checked: Instant::now(),
             show_prefs: false,
+            prefs_zoom: None,
             sheet: None,
             about: None,
             palette: None,

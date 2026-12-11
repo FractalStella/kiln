@@ -785,6 +785,7 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((0.0, 3.0), (3.5, 8.0), st);
         }
         "animate" => icon(p, "animate", c, col),
+        "music" => icon(p, "music", c, col),
         "undo" | "redo" => {
             let f = if id == "redo" { -1.0 } else { 1.0 };
             let v: Vec<Pos2> =

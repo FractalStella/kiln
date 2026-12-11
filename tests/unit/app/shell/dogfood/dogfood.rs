@@ -1531,6 +1531,13 @@ fn screenshot_every_module() {
         }
         r.app.home.guide.open = false;
     }
+    // Preferences with its preview pane (QA-0054), over the wall.
+    if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "prefs")) {
+        r.app.switch_to(None);
+        r.app.show_prefs = true;
+        shoot_png(&mut r, &mut frame, w, h, &dir, "prefs");
+        r.app.show_prefs = false;
+    }
     // Paint's New canvas window on its own.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
         use crate::modules::paint::tabs::paint::new_texture;
