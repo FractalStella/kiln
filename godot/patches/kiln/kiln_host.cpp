@@ -465,6 +465,21 @@ static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
 	capture(p_shm, kiln_view());
 }
 
+std::vector<char *> kiln_host_args(int p_argc, char **p_argv, const char **r_shm) {
+	std::vector<char *> args;
+	for (int i = 0; i < p_argc; i++) {
+		if (i > 0 && i + 1 < p_argc && strcmp(p_argv[i], "--kiln-shm") == 0) {
+			*r_shm = p_argv[++i];
+			continue;
+		}
+		args.push_back(p_argv[i]);
+	}
+	if (*r_shm) {
+		DisplayServerKiln::register_driver();
+	}
+	return args;
+}
+
 int kiln_host_loop(const char *p_shm_path) {
 	kiln_prepare_stdio();
 	void *map = kiln_map_shared_file(p_shm_path, SHM_CAP);

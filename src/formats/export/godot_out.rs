@@ -1,7 +1,7 @@
 use super::*;
 
 // Rig 2D .glb files used to name kiln_rig_import.gd as their import script; Kiln's engine now does that work itself
-// (godot/patches/kiln/kiln_gltf.h), so the old line is blanked or the fixes would run twice.
+// (godot/patches/module/kiln_gltf.h), so the old line is blanked or the fixes would run twice.
 pub fn rig_import_cleared(existing: Option<&str>) -> Option<String> {
     let text = existing?;
     let line = text.lines().find(|l| l.starts_with("import_script/path=") && l.contains("kiln_rig_import.gd"))?;
