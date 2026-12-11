@@ -52,3 +52,14 @@ fn every_builtin_picture_decodes_at_full_size() {
     assert!(BUILTIN.iter().any(|b| b.1 == "Ember by Itov"));
     assert_eq!(BUILTIN.iter().filter(|b| b.1 == "Ember by NehNeh").count(), 4);
 }
+
+#[test]
+fn strength_zero_draws_nothing_and_one_stays_readable() {
+    assert!(alpha_off(0.0));
+    assert!(!alpha_off(0.01));
+    assert_eq!(picture_alpha(0.0, BUILTIN_MAX_ALPHA), 0.0);
+    assert_eq!(picture_alpha(1.0, BUILTIN_MAX_ALPHA), BUILTIN_MAX_ALPHA);
+    assert_eq!(picture_alpha(7.0, OWN_MAX_ALPHA), OWN_MAX_ALPHA, "a stored value past the slider is capped");
+    assert_eq!(picture_alpha(-1.0, OWN_MAX_ALPHA), 0.0);
+    assert!(BUILTIN_MAX_ALPHA <= 0.4 && OWN_MAX_ALPHA < 1.0, "the interface stays readable at the maximum");
+}

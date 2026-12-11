@@ -321,7 +321,7 @@ impl Tab for Customize {
                         if let Some(id) = remove_own { wallpaper::remove_own(&id); let fresh = wallpaper::config(); cfg.builtin_pool = fresh.builtin_pool; cfg.builtin = fresh.builtin; cfg.builtin_by = fresh.builtin_by; self.msg = "Picture removed".to_string(); }
                     });
                     if theme::quiet_button(ui, "Add your own pictures…", "Copies them into Kiln so they can be a background or one of the random ones. Right-click one to remove it").clicked() { crate::ui::files::pick_many("customize_own", || crate::ui::files::Dialog::new().add_filter("Pictures", &crate::imgfmt::EXTS).outside_projects()); }
-                    f::field(ui, "Strength", "How strongly the built-in picture shows. Low keeps text easy to read.", |ui| { ui.add(theme::slider(&mut cfg.builtin_opacity, 0.02..=0.6).show_value(false)); });
+                    f::field(ui, "Strength", "How strongly the built-in picture shows. Left is off.", |ui| { ui.add(theme::slider(&mut cfg.builtin_strength, 0.0..=1.0).show_value(false)); });
                 });
                 f::slab(ui, "Where to show it", "", "fit", |ui| {
                     for (key, label, tip) in WHERE {
@@ -349,7 +349,7 @@ impl Tab for Customize {
                 let fold_id: egui::Id = ui.scope_id().with("own_pictures_open");
                 let mut open: bool = ui.data_mut(|d| d.get_temp::<bool>(fold_id)).unwrap_or(false);
                 f::slab_fold(ui, &mut open, "Your own pictures", "A picture of your own for one screen; it shows as well as the background", "layers", |ui| {
-                    f::field(ui, "Strength", "How strongly your own pictures show.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.05..=1.0).show_value(false)); });
+                    f::field(ui, "Strength", "How strongly your own pictures show. All the way left turns them off.", |ui| { ui.add(theme::slider(&mut cfg.opacity, 0.0..=1.0).show_value(false)); });
                     for (key, note) in wallpaper::SLOTS {
                         ui.add_space(6.0);
                         ui.label(RichText::new(note).font(egui::FontId::new(crate::theme::text::BODY, theme::medium())).color(theme::TEXT_SECONDARY));
