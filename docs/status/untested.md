@@ -59,7 +59,7 @@ Every package below is only written or reviewed, never played in a running game 
 - tools/build_engine.sh (patches + incremental build + bin/kiln-patches.txt) never run; build_engine_linux.sh and build_engine_windows.sh now call it. Forge's "built for another Kiln version" message is compiled only; engines built before this have no kiln-patches.txt, so they are never flagged.
 
 ## Agents
-- `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
+- `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run. qa-card-worker (2026-12-11) is written, never run on a real batch.
 
 ## Compiled, tests not run (no tests until the test split)
 - Paint New texture window (QA-0005, 2026-12-10): seen only in windowless screenshots (paint_new, paint_new_a4); never clicked through in a real window. Not checked: Save size and Forget, the remembered last size between runs, creating an 8192 px texture (memory, GPU), the graphics-card limit greying, the colour picker. The new unit tests in tests/unit/modules/paint/tabs/paint/new_texture.rs were not run.
