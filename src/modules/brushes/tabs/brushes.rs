@@ -38,7 +38,7 @@ const PANEL_CHROME: f32 = 45.0;
 /// The narrowest settings panel where a changed row still fits whole.
 const PROPS_MIN_W: f32 = theme::LABEL_W + BADGES_W + ROW_REST + SLIDER_MIN + PANEL_CHROME;
 /// Opens a little wider than the narrowest, so the sliders keep some travel.
-const PROPS_W: f32 = PROPS_MIN_W;
+const PROPS_W: f32 = 480.0;
 const PROPS_MAX_W: f32 = 640.0;
 
 fn badges(ui: &mut egui::Ui, apps: u8) {
