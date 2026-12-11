@@ -10,7 +10,7 @@ class ImmediateMesh;
 class StandardMaterial3D;
 
 // Debug lines drawn from game code: KilnDebug.line(from, to, color, seconds). Shown only while
-// enabled (the debug/kiln/debug_draw project setting, which Forge's Debug draw switch sets); does
+// enabled (the debug/kiln/debug_draw project setting, which Forge's Visible debug lines switch sets); does
 // nothing in release exports, so the calls can stay in the code.
 class KilnDebug : public Object {
 	GDCLASS(KilnDebug, Object);

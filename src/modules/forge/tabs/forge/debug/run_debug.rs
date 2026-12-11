@@ -147,13 +147,13 @@ impl Engine {
             ui,
             &mut o.collisions,
             "Visible collision shapes",
-            "Draw collision shapes in the running game (3D shapes from the next Play)",
+            "Draw collision shapes in the running game: 2D shapes update at once, 3D shapes from the next Play",
         );
         crate::forge_ui::toggle(
             ui,
             &mut o.paths,
             "Visible paths",
-            "Draw Path and Curve nodes in the running game (3D paths from the next Play)",
+            "Draw Path and Curve nodes in the running game: 2D paths update at once, 3D paths from the next Play",
         );
         crate::forge_ui::toggle(
             ui,
@@ -164,8 +164,8 @@ impl Engine {
         crate::forge_ui::toggle(
             ui,
             &mut o.debug_draw,
-            "Debug draw",
-            "Show the lines your scripts draw with KilnDebug.line() and KilnDebug.line_2d() in the running game",
+            "Visible debug lines",
+            "Show the lines your scripts draw with KilnDebug.line() and KilnDebug.line_2d() in the running game, at once",
         );
         crate::forge_ui::toggle(
             ui,
@@ -186,12 +186,12 @@ impl Engine {
             "Run without the debugger",
             "Scripts run about 10% faster. No live inspector, breakpoints, error pausing or profiler numbers (applies on the next Play)",
         );
-        crate::forge_ui::toggle(ui, &mut o.on_top, "Keep Kiln on top", "");
+        crate::forge_ui::toggle(ui, &mut o.on_top, "Keep Kiln on top", "Kiln's window stays above the game's window");
         crate::forge_ui::toggle(
             ui,
             &mut o.movie,
             "Record a movie on the next Play",
-            "Godot's Movie Maker: the game runs at a fixed frame rate and every frame is saved to a video file (.avi or .png frames). The game does not run in real time while recording.",
+            "Movie Maker: the game runs at a fixed frame rate and every frame is saved to a video file (.avi or .png frames). The game does not run in real time while recording.",
         );
         if o.movie {
             if o.movie_fps == 0 {
@@ -263,6 +263,9 @@ impl Engine {
         }
         let live_changed = before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation || before.8 != o.debug_draw;
         o.sent = opts().sent;
+        if self.playing && (before.0 != o.collisions || before.1 != o.paths || before.2 != o.navigation) {
+            notify(Level::Info, "2D shapes and paths update now; 3D shapes, 3D paths and navigation show from the next Play");
+        }
         if self.playing && live_changed {
             let j = host_json(&o);
             self.call("run_opts", json!([j.clone()]), Rk::Quiet);
