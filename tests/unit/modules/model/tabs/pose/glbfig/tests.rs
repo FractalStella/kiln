@@ -39,7 +39,7 @@ fn exports_a_valid_skinned_glb_and_vrm() {
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 #[cfg(feature = "m-engine")]
 fn e2e_an_exported_character_is_retargeted_by_the_engine() {
-    let Some(engine) = crate::lint_worker::engine_binary() else { return };
+    let Some(engine) = crate::platform::engine::binary() else { return };
     let p = crate::modules::model::tabs::pose::Prop { kind: 0, figure: 1, ..Default::default() };
     assert!(crate::modules::model::tabs::pose::body_of(&p).is_some(), "the built-in figures load in tests");
     let root = std::env::temp_dir().join(format!("kiln-retarget-{}", std::process::id()));

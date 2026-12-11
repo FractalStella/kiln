@@ -80,25 +80,37 @@ impl Stack {
         for y in r.y..r.y + r.h {
             for x in r.x..r.x + r.w {
                 let i = (y as usize * w + x as usize) * 4;
-                let mut seen = [0u8; 4];
-                let mut base_alpha = 0u8;
-                for (k, layer) in self.list.iter().enumerate() {
-                    let px = self.pixels(k, live);
-                    if !layer.clipped {
-                        base_alpha = if layer.shown { px.px[i + 3] } else { 0 };
-                    }
-                    if !layer.shown {
-                        continue;
-                    }
-                    let mut top = [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]];
-                    if layer.clipped {
-                        top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
-                    }
-                    seen = mix(seen, top, layer.opacity, layer.mode);
-                }
-                out[i..i + 4].copy_from_slice(&seen);
+                out[i..i + 4].copy_from_slice(&self.seen_at(live, i));
             }
         }
+    }
+    /// The pixel at byte offset `i` as every shown layer makes it.
+    fn seen_at(&self, live: &PixBuf, i: usize) -> [u8; 4] {
+        let mut seen = [0u8; 4];
+        let mut base_alpha = 0u8;
+        for (k, layer) in self.list.iter().enumerate() {
+            let px = self.pixels(k, live);
+            if !layer.clipped {
+                base_alpha = if layer.shown { px.px[i + 3] } else { 0 };
+            }
+            if !layer.shown {
+                continue;
+            }
+            let mut top = [px.px[i], px.px[i + 1], px.px[i + 2], px.px[i + 3]];
+            if layer.clipped {
+                top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
+            }
+            seen = mix(seen, top, layer.opacity, layer.mode);
+        }
+        seen
+    }
+    /// The pixel at (x, y) as it shows on the canvas, all layers together: what the colour picker takes, so an empty
+    /// layer over the Background (QA-0053) still picks the colour seen.
+    pub fn seen(&self, live: &PixBuf, x: i32, y: i32) -> [u8; 4] {
+        if x < 0 || y < 0 || x >= live.w || y >= live.h {
+            return [0; 4];
+        }
+        self.seen_at(live, (y as usize * live.w as usize + x as usize) * 4)
     }
     pub fn flat(&self, live: &PixBuf) -> Vec<u8> {
         if self.simple() {
@@ -141,9 +153,21 @@ impl Stack {
         self.list[self.active].buf = Some(outgoing);
         self.active = to;
     }
+    /// A new canvas (QA-0053): its fill as a Background layer under an empty Layer 1, which is the one drawn on.
+    pub fn with_background(w: i32, h: i32, fill: Vec<u8>) -> (Stack, PixBuf) {
+        let mut background = Layer::plain(1, "Background");
+        background.buf = Some(PixBuf::new(w, h, fill));
+        let list = vec![background, Layer::plain(2, "Layer 1")];
+        let stack = Stack { list, active: 1, next: 2, history: vec![], undone: vec![], removed: None };
+        (stack, PixBuf::new(w, h, vec![0; (w * h * 4) as usize]))
+    }
+    /// The first "Layer N" no layer is called yet, so a canvas with a Background still gets Layer 2 next.
+    fn free_name(&self) -> String {
+        (1..).map(|n| format!("Layer {n}")).find(|name| self.list.iter().all(|l| l.name != *name)).unwrap_or_default()
+    }
     pub fn add(&mut self, live: &mut PixBuf, pixels: Option<Vec<u8>>, name: Option<String>) {
         self.next += 1;
-        let mut layer = Layer::plain(self.next, name.unwrap_or_else(|| format!("Layer {}", self.next)));
+        let mut layer = Layer::plain(self.next, name.unwrap_or_else(|| self.free_name()));
         let px = pixels.filter(|p| p.len() == live.px.len()).unwrap_or_else(|| vec![0u8; live.px.len()]);
         layer.buf = Some(PixBuf::new(live.w, live.h, px));
         let at = self.active + 1;

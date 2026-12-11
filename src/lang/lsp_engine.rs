@@ -3,7 +3,7 @@ use crate::{
         Diag, Style,
         engine_diag::{diagnostics_from_engine, lookup_summary, word_at},
     },
-    lint_worker::{LintWorker, engine_binary, project_root, resource_path},
+    lint_worker::{LintWorker, project_root, resource_path},
 };
 use serde_json::{Value, json};
 use std::{
@@ -325,7 +325,7 @@ struct Prepared {
 
 impl EngineBridge {
     pub fn new() -> EngineBridge {
-        EngineBridge { engine: engine_binary(), workers: HashMap::new(), failed: HashSet::new() }
+        EngineBridge { engine: crate::platform::engine::binary(), workers: HashMap::new(), failed: HashSet::new() }
     }
 
     #[cfg(test)]

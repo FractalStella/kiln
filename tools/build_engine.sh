@@ -17,7 +17,8 @@ case "$PLATFORM" in
     *) echo "usage: GODOT_SRC=<godot checkout> tools/build_engine.sh linuxbsd|windows"; exit 2 ;;
 esac
 : "${GODOT_SRC:?set GODOT_SRC to a Godot 4.7-stable checkout}"
-STAMP="$(git rev-parse HEAD:godot/patches)"
+# Same id as build/app.rs: every patch file but README.md.
+STAMP="$(git ls-tree -r HEAD godot/patches | grep -v '/README.md$' | git hash-object --stdin)"
 # Kiln's logo in place of Godot's default pictures (splash, window icon, Windows .ico, Android icons), at their own sizes.
 (cd "$KILN" && cargo run --release --quiet -- --brand-godot "$GODOT_SRC")
 cd "$GODOT_SRC"

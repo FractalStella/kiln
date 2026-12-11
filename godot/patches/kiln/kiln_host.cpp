@@ -352,6 +352,19 @@ static void handle_commands(std::string &p_buf, bool &r_quit) {
 
 static std::atomic<int> g_inflight[2];
 
+// A seqlock: the count is odd while pixels are written, so Kiln (another process) drops a frame it read mid-write.
+static uint8_t *kiln_begin_frame(ShmHeader *p_shm) {
+	p_shm->seq.fetch_add(1, std::memory_order_acq_rel);
+	std::atomic_thread_fence(std::memory_order_release);
+	return reinterpret_cast<uint8_t *>(p_shm) + 16;
+}
+
+static void kiln_end_frame(ShmHeader *p_shm, int p_w, int p_h) {
+	p_shm->width = p_w;
+	p_shm->height = p_h;
+	p_shm->seq.fetch_add(1, std::memory_order_release);
+}
+
 static void kiln_on_texture(const Vector<uint8_t> &p_data, int64_t p_shm, int p_w, int p_h, int p_bgra, int p_slot) {
 	g_inflight[p_slot].fetch_sub(1);
 	ShmHeader *shm = reinterpret_cast<ShmHeader *>((uintptr_t)p_shm);
@@ -359,7 +372,7 @@ static void kiln_on_texture(const Vector<uint8_t> &p_data, int64_t p_shm, int p_
 	if ((size_t)p_data.size() < bytes || bytes + 16 > SHM_CAP) {
 		return;
 	}
-	uint8_t *dst = reinterpret_cast<uint8_t *>(shm) + 16;
+	uint8_t *dst = kiln_begin_frame(shm);
 	const uint8_t *src = p_data.ptr();
 	if (p_bgra) {
 		for (size_t i = 0; i < bytes; i += 4) {
@@ -371,9 +384,7 @@ static void kiln_on_texture(const Vector<uint8_t> &p_data, int64_t p_shm, int p_
 	} else {
 		memcpy(dst, src, bytes);
 	}
-	shm->width = p_w;
-	shm->height = p_h;
-	shm->seq.fetch_add(1, std::memory_order_release);
+	kiln_end_frame(shm, p_w, p_h);
 }
 
 static bool capture_async(ShmHeader *p_shm, Viewport *vp, int p_slot) {
@@ -426,10 +437,8 @@ static void capture(ShmHeader *p_shm, Viewport *vp, int p_slot = 0) {
 		return;
 	}
 	Vector<uint8_t> data = img->get_data();
-	memcpy(reinterpret_cast<uint8_t *>(p_shm) + 16, data.ptr(), bytes);
-	p_shm->width = img->get_width();
-	p_shm->height = img->get_height();
-	p_shm->seq.fetch_add(1, std::memory_order_release);
+	memcpy(kiln_begin_frame(p_shm), data.ptr(), bytes);
+	kiln_end_frame(p_shm, img->get_width(), img->get_height());
 }
 
 static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
@@ -454,6 +463,21 @@ static void capture_all(ShmHeader *p_shm, ShmHeader *p_shm2) {
 		}
 	}
 	capture(p_shm, kiln_view());
+}
+
+std::vector<char *> kiln_host_args(int p_argc, char **p_argv, const char **r_shm) {
+	std::vector<char *> args;
+	for (int i = 0; i < p_argc; i++) {
+		if (i > 0 && i + 1 < p_argc && strcmp(p_argv[i], "--kiln-shm") == 0) {
+			*r_shm = p_argv[++i];
+			continue;
+		}
+		args.push_back(p_argv[i]);
+	}
+	if (*r_shm) {
+		DisplayServerKiln::register_driver();
+	}
+	return args;
 }
 
 int kiln_host_loop(const char *p_shm_path) {
@@ -502,7 +526,7 @@ int kiln_host_loop(const char *p_shm_path) {
 		return EXIT_FAILURE;
 	}
 	loop->initialize();
-	fprintf(stdout, "\x01KILN READY 2\n");
+	fprintf(stdout, "\x01KILN READY 3\n");
 	fflush(stdout);
 
 	std::string buf;

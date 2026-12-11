@@ -119,7 +119,7 @@ fn tmp(name: &str) -> PathBuf {
     d
 }
 fn need_engine() -> bool {
-    if bin_path().is_none() {
+    if crate::platform::engine::binary().is_none() {
         eprintln!("skipped: set KILN_GODOT to the engine binary");
         false
     } else {
@@ -135,7 +135,7 @@ fn e2e_a_frozen_start_is_restarted_by_itself() {
         return;
     }
     use std::os::unix::fs::PermissionsExt;
-    let real = bin_path().unwrap();
+    let real = crate::platform::engine::binary().unwrap();
     let dir = tmp("FrozenBoot");
     std::fs::create_dir_all(&dir).unwrap();
     let (fake, froze) = (dir.join("engine.sh"), dir.join("froze"));
@@ -3099,7 +3099,7 @@ fn e2e_kiln_runs_a_game_exactly_like_plain_godot() {
     std::fs::write(proj.join("scenes/main.tscn"), "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"Script\" path=\"res://hello.gd\" id=\"1\"]\n\n[node name=\"Main\" type=\"Node2D\" groups=[\"parity_group\"]]\nscript = ExtResource(\"1\")\n").unwrap();
     let cfg = std::fs::read_to_string(proj.join("project.godot")).unwrap();
     std::fs::write(proj.join("project.godot"), format!("{cfg}\n[autoload]\n\nAuto=\"*res://auto.gd\"\n")).unwrap();
-    let bin = bin_path().expect("engine binary");
+    let bin = crate::platform::engine::binary().expect("engine binary");
     let out = std::process::Command::new(&bin)
         .args(["--headless", "--path"])
         .arg(&proj)
@@ -5381,7 +5381,7 @@ fn e2e_a_lightmap_bake_finishes_on_a_mesh_with_a_second_uv_set() {
         "extends SceneTree\n\nfunc _init() -> void:\n\tvar data: LightmapGIData = load(\"res://bake_baked.lmbake\")\n\tvar textures: Array = data.lightmap_textures if data != null else []\n\tprint(\"BAKED \", textures.size(), \" \", textures[0].get_width() if textures.size() > 0 else 0)\n\tquit()\n",
     )
     .unwrap();
-    let out = std::process::Command::new(bin_path().unwrap())
+    let out = std::process::Command::new(crate::platform::engine::binary().unwrap())
         .arg("--headless")
         .arg("--path")
         .arg(&proj)
