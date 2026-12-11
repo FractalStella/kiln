@@ -286,8 +286,9 @@ impl Tab for Customize {
                 pattern_slab(ui, &mut cfg);
                 f::slab(ui, "Background", "", "layers", |ui| {
                     f::toggle(ui, &mut cfg.on, "Show backgrounds", "One switch for the built-in background and any pictures you set below.");
+                    f::toggle(ui, &mut cfg.show_adult, "Show adult backgrounds", "Shows adult backgrounds in the list. Off resets a picked one to the default.");
                     if f::toggle(ui, &mut cfg.builtin_random, "Random from the ones you choose", "Each module gets one of your chosen pictures when you open it, and keeps it until you close it.") && cfg.builtin_random && wallpaper::usable_pool(&cfg.builtin_pool).is_empty() {
-                        cfg.builtin_pool = wallpaper::choices().into_iter().map(|c| c.0).collect();
+                        cfg.builtin_pool = wallpaper::choices_for(cfg.show_adult).into_iter().map(|c| c.0).collect();
                     }
                     if cfg.builtin_random {
                         ui.horizontal_wrapped(|ui| {
@@ -301,7 +302,7 @@ impl Tab for Customize {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(14.0, 14.0);
                         let mut choices: Vec<(String, String)> = vec![(String::new(), "None".to_string())];
-                        choices.extend(wallpaper::choices());
+                        choices.extend(wallpaper::choices_for(cfg.show_adult));
                         if cfg.builtin_random { choices.retain(|c| !c.0.is_empty()); }
                         let mut remove_own: Option<String> = None;
                         for (id, name) in choices {
@@ -411,7 +412,7 @@ fn pick_builtin(ui: &mut egui::Ui, cfg: &mut wallpaper::Config, key: &str, enabl
             if ui.selectable_label(current == "none", "None").clicked() {
                 cfg.builtin_by.insert(key.to_string(), "none".to_string());
             }
-            for (id, name) in wallpaper::choices() {
+            for (id, name) in wallpaper::choices_for(cfg.show_adult) {
                 if ui.selectable_label(current == id, name).clicked() {
                     cfg.builtin_by.insert(key.to_string(), id.clone());
                 }
