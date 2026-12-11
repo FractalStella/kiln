@@ -188,7 +188,7 @@ Compiled (both editions) and unit-tested (record, copy text, crash detail, host-
 - Raised colours (colours.rs, widget strokes in theme.rs): the contrast ratios are unit-tested; every screen was NOT looked at, only the shots named in the PR. Places that draw text with raw alpha on SURFACE_RAISED may read differently now (the raised surface is much lighter).
 
 ## Not-reworked red corner (2026-12-11)
-Only compiled: the red corner on Home's module cards (In this project, pins, shelf rows), the Add-a-module list and Forge's package cards was never looked at on screen (no screenshot run). Check its size and place, then delete this line.
+Only compiled: the red corner on the Add-a-module list and Forge's package cards (Home's tiles no longer show it, QA-0047) was never looked at on screen (no screenshot run). Check its size and place, then delete this line.
 
 ## Forge data readers (2026-12-11, PR #37)
 Compiled only, never run (no CI, tests not run locally): the shared reader forge/core/tres_data.rs and its unit tests, and the cast, gacha and battle round-trip tests that now use it. Not tried on a .tres saved by Godot with typed dictionaries or StringNames. Run the tests in tests/unit/modules/forge/tabs/forge/core/{tres_data,cast_data,gacha_data,battle_data}, then delete this line.
