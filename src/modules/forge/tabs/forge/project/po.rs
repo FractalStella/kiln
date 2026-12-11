@@ -193,7 +193,8 @@ pub(super) fn extract_kit_texts(project: &Path, out: &mut BTreeMap<String, Strin
             }
         }
     }
-    if let Some(v) = read_json(project, "battle.json") {
+    {
+        let v = super::battle_data::read(project);
         for group in ["actors", "enemies", "skills", "states"] {
             for e in each_entry(&v[group]) {
                 add_text(out, e["name"].as_str());

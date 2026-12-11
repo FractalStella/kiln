@@ -22,6 +22,8 @@ mod anim_panel;
 mod arrange;
 #[path = "forge/assets/asset_lib.rs"]
 mod asset_lib;
+#[path = "forge/core/battle_data.rs"]
+mod battle_data;
 #[path = "forge/core/bg.rs"]
 mod bg;
 #[path = "forge/core/cast_data.rs"]

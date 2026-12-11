@@ -1,7 +1,8 @@
 extends CanvasLayer
 
-# Turn-based battles: actors, enemies, skills, status effects, troops, rewards and defeat events.
-# Data lives in res://kiln/battle.json:
+# Turn-based battles: actors, enemies, skills, status effects, troops and rewards.
+# Data lives in res://kiln/battle.tres, a KilnBattleSetup (edited in the inspector or in Kiln: Hub > Data > Battles).
+# KilnBattleSetup.to_data() gives the shape below (fields left at their defaults are left out):
 #   {"actors":  {"hero": {"name": "Hero", "hp": 40, "mp": 10, "stats": {"attack": 8, "defense": 3, "magic": 4, "speed": 6, "luck": 5},
 #                         "skills": ["fire"], "growth": {"hp": 8, "attack": 2}, "exp_base": 10}},
 #    "enemies": {"slime": {"name": "Slime", "hp": 18, "stats": {...}, "exp": 6, "gold": 4, "drops": [{"item": "potion", "chance": 0.3}],
@@ -11,23 +12,36 @@ extends CanvasLayer
 #                         "element": "fire", "hit": 1.0, "states": [{"state": "burn", "chance": 0.4, "turns": 3}]}},
 #    "states":  {"burn": {"name": "Burn", "turns": 3, "dot": 0.1, "mods": {"attack": 0.8}, "skip": false, "no_skills": false,
 #                         "wake_on_hit": false, "confuse": false}},
-#    "troops":  {"slimes": {"enemies": ["slime", "slime"], "can_escape": true, "win": [event commands], "lose": [event commands]}}}
+#    "troops":  {"slimes": {"enemies": ["slime", "slime"], "can_escape": true}}}
 # Skill types: damage, heal, revive, states (only status changes). Targets: one_foe, all_foes, one_ally, all_allies, self.
 # "attack" and "guard" exist without being declared. An item with a "skill" field uses that skill in battle.
 # More fields: actor "row" (front/back), "portrait", "sprite" (+ enemy "frames" = frames in a horizontal strip);
 #   skill "sound", "animation" (picture), "ranged": true, "summon": enemy id, "combo": [skill ids partners must know];
-#   enemy "phases": [{"hp_below": 0.5, "actions": [...], "say": "text", "music": path, "commands": [event commands]}];
+#   enemy "phases": [{"hp_below": 0.5, "actions": [...], "say": "text", "music": path}] (phase_started tells the game);
 #   troop "background", "music", "layout": "side" (foes left, party right). Back row takes and deals 25% less melee damage.
-# Event command: {"c": "battle", "troop": "slimes", "party": ["hero"], "can_lose": false}
-#   Runs the battle, stores "win", "lose" or "escape" in the variable battle_result, then the command's (or troop's)
-#   on_win / on_lose / on_escape lists. Losing without a lose list and without can_lose sets the switch game_over.
+# Progress (party, levels, exp, HP and MP) is this package's own state: get_state() / set_state(), saved with every
+# slot when KilnSave is there. Rewards are paid by a KilnBattleRewards (Project Settings kiln/battle/rewards).
 
 ## Emitted for every line of the battle log.
 signal message_added(text: String)
 ## Emitted when a battle ends with "win", "lose" or "escape".
 signal finished(result: String)
+## Emitted when a boss reaches one of its phases ([param phase] is its entry from the enemy's phases).
+signal phase_started(enemy: Dictionary, index: int, phase: Dictionary)
+## Emitted after a win with {exp, gold, drops, levels}, before the rewards handler pays them.
+signal rewarded(rewards: Dictionary)
 
-const DATA_PATH := "res://kiln/battle.json"
+const DATA_PATH := "res://kiln/battle.tres"
+
+## The party's actor ids (empty: the first actor).
+var party_list: Array = []
+## Each actor's progress: {id: {"level", "exp", "hp", "mp"}}.
+var records := {}
+## Pays a won fight's gold and drops (see KilnBattleRewards). Loaded from Project Settings > kiln/battle/rewards.
+var rewards: KilnBattleRewards = null
+## The screen that shows fights. Set it to your own KilnBattleView; when empty KilnBattle makes one.
+var view: KilnBattleView = null
+var _own_view := false
 
 var actors := {}
 var enemies := {}
@@ -45,18 +59,9 @@ var turn := 0
 var active := false
 var troop_id := ""
 var last_rewards := {}
-var _root: Control = null
-var _foe_box: VBoxContainer = null
-var _party_box: VBoxContainer = null
-var _menu_box: VBoxContainer = null
-var _log_label: Label = null
-var _choice: Variant = null
 var side_view := false
-var _pending_commands: Array = []
 var _music: AudioStreamPlayer = null
 var _paused_music: Node = null
-
-signal _menu_done
 
 
 func _ready() -> void:
@@ -68,13 +73,40 @@ func _ready() -> void:
 
 
 func _register_commands() -> void:
+	_load_rewards()
+	var save := _save()
+	if save != null:
+		save.register("battle", get_state, set_state)
 	var events := get_node_or_null("/root/KilnEvents")
 	if events == null:
 		return
-	events.register_command("battle", func(c: Dictionary) -> void: await run_command(c))
+	events.register_command("battle", func(c: Dictionary) -> void: await run(str(c.get("troop", "")), c.get("party", [])))
 
 
-## Re-reads kiln/battle.json (and mods).
+func _load_rewards() -> void:
+	var path := str(ProjectSettings.get_setting("kiln/battle/rewards", ""))
+	if path != "" and ResourceLoader.exists(path):
+		var loaded: Variant = load(path)
+		if loaded is Script:
+			loaded = loaded.new()
+		if loaded is KilnBattleRewards:
+			rewards = loaded
+	if rewards == null:
+		rewards = KilnBattleRewards.new()
+
+
+## What Battle keeps between sessions: the party and each actor's level, exp, HP and MP.
+func get_state() -> Dictionary:
+	return {"party": party_list.duplicate(), "records": records.duplicate(true)}
+
+
+## Puts back what [method get_state] returned ({} empties it, as for a new game).
+func set_state(state: Dictionary) -> void:
+	party_list = state.get("party", []).duplicate()
+	records = state.get("records", {}).duplicate(true)
+
+
+## Re-reads kiln/battle.tres (and mods).
 func reload() -> void:
 	actors.clear()
 	enemies.clear()
@@ -82,8 +114,10 @@ func reload() -> void:
 	states.clear()
 	troops.clear()
 	var parsed: Variant = null
-	if FileAccess.file_exists(DATA_PATH):
-		parsed = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	if ResourceLoader.exists(DATA_PATH):
+		var setup: Variant = load(DATA_PATH)
+		if setup is KilnBattleSetup:
+			parsed = setup.to_data()
 	var mods := get_node_or_null("/root/KilnMods")
 	if mods != null:
 		parsed = mods.merged("battle", parsed)
@@ -114,12 +148,10 @@ func _items() -> Node:
 
 
 # ---- party and battlers ---------------------------------------------------------------
-## The actors in the party (stored under the flag [code]party[/code]); defaults to the first actor.
+## The actors in the party; defaults to the first actor.
 func party_ids() -> Array:
-	var s := _save()
-	var stored: Variant = s.get_flag("party", []) if s != null else []
-	if stored is Array and not stored.is_empty():
-		return stored.duplicate()
+	if not party_list.is_empty():
+		return party_list.duplicate()
 	var first: Array = []
 	for id in actors:
 		first.append(id)
@@ -129,16 +161,12 @@ func party_ids() -> Array:
 
 ## Sets who is in the party.
 func set_party(ids: Array) -> void:
-	var s := _save()
-	if s != null:
-		s.set_flag("party", ids.duplicate())
+	party_list = ids.duplicate()
 
 
 ## The saved level, exp, hp and mp of an actor.
 func actor_record(id: String) -> Dictionary:
-	var s := _save()
-	var stored: Variant = s.get_flag("actor:" + id, {}) if s != null else {}
-	return stored.duplicate() if stored is Dictionary else {}
+	return records.get(id, {}).duplicate()
 
 
 ## An actor's current level.
@@ -259,28 +287,22 @@ func begin(troop: String, party_override: Array = []) -> void:
 	last_rewards = {}
 
 
-## Writes each actor's hp and mp back to the save.
+## Keeps each fighter's hp and mp for the next fight.
 func store_party() -> void:
-	var s := _save()
-	if s == null:
-		return
 	for b in party:
 		var record := actor_record(str(b["id"]))
 		record["hp"] = int(b["hp"])
 		record["mp"] = int(b["mp"])
-		s.set_flag("actor:" + str(b["id"]), record)
+		records[str(b["id"])] = record
 
 
 ## Restores the saved hp and mp of the listed actors (the whole party by default).
 func heal_party(ids: Array = []) -> void:
-	var s := _save()
-	if s == null:
-		return
 	for id in (ids if not ids.is_empty() else party_ids()):
 		var record := actor_record(str(id))
 		record.erase("hp")
 		record.erase("mp")
-		s.set_flag("actor:" + str(id), record)
+		records[str(id)] = record
 
 
 ## "win", "lose" or an empty string while the fight goes on.
@@ -362,8 +384,7 @@ func _check_phases(b: Dictionary) -> void:
 			message("%s: %s" % [b["name"], _t(str(entry["say"]))])
 		if str(entry.get("music", "")) != "":
 			_play_music(str(entry["music"]))
-		if entry.has("commands"):
-			_pending_commands.append(entry["commands"])
+		phase_started.emit(b, i + 1, entry)
 
 
 ## Restores hp up to the maximum.
@@ -493,7 +514,8 @@ func use_skill(user: Dictionary, skill_id: String, target: Dictionary) -> Array:
 			chosen = [pool[0]] if not pool.is_empty() else []
 	var results: Array = []
 	_sfx(str(skill.get("sound", "")))
-	_effect(str(skill.get("animation", "")))
+	if view != null and is_instance_valid(view):
+		view.effect(str(skill.get("animation", "")))
 	for t in chosen:
 		results.append(resolve(user, skill_id, t))
 	if skill.has("summon"):
@@ -674,7 +696,7 @@ func run(troop: String, party_override: Array = []) -> String:
 		return "win" if party.size() > 0 else "lose"
 	var layout := str(troops.get(troop, {}).get("layout", ""))
 	side_view = layout == "side"
-	_build_ui()
+	_open_view()
 	_play_music(str(troops.get(troop, {}).get("music", "")))
 	message("%s appear." % ", ".join(foes.map(func(b: Dictionary) -> String: return b["name"])))
 	var outcome := ""
@@ -694,10 +716,9 @@ func run(troop: String, party_override: Array = []) -> String:
 			if b["side"] == "foes" or auto or confused(b):
 				action = enemy_action(b) if b["side"] == "foes" else auto_action(b)
 			else:
-				action = await _choose_action(b)
+				action = await view.choose_action(b) if view != null else auto_action(b)
 			outcome = perform(b, action)
 			end_turn_of(b)
-			await _run_pending()
 			await _beat()
 			if outcome == "":
 				outcome = result()
@@ -707,17 +728,38 @@ func run(troop: String, party_override: Array = []) -> String:
 	store_party()
 	await _beat()
 	_stop_music()
-	_close_ui()
+	_close_view()
 	finished.emit(outcome)
 	return outcome
 
 
-func _run_pending() -> void:
-	var events := get_node_or_null("/root/KilnEvents")
-	while not _pending_commands.is_empty():
-		var list: Array = _pending_commands.pop_front()
-		if events != null:
-			await events.run(list, "battle:phase")
+func _open_view() -> void:
+	if not show_ui:
+		return
+	if view == null or not is_instance_valid(view):
+		view = KilnBattleView.new()
+		view.name = "KilnBattleWindow"
+		add_child(view)
+		_own_view = true
+	view.show()
+	view.build()
+
+
+func _close_view() -> void:
+	if view == null or not is_instance_valid(view):
+		return
+	view.clear()
+	if _own_view:
+		view.queue_free()
+		view = null
+		_own_view = false
+	else:
+		view.hide()
+
+
+func _refresh_ui() -> void:
+	if view != null and is_instance_valid(view):
+		view.refresh()
 
 
 func _play_music(path: String) -> void:
@@ -757,20 +799,6 @@ func _sfx(path: String) -> void:
 	player.play()
 
 
-func _effect(path: String) -> void:
-	if path == "" or _root == null or not ResourceLoader.exists(path):
-		return
-	var pic := TextureRect.new()
-	pic.name = "Effect"
-	pic.texture = load(path)
-	pic.set_anchors_preset(Control.PRESET_CENTER)
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(pic)
-	var tween := create_tween()
-	tween.tween_property(pic, "modulate:a", 0.0, 0.5)
-	tween.tween_callback(pic.queue_free)
-
-
 func _beat() -> void:
 	_refresh_ui()
 	if step_delay > 0.0 and show_ui:
@@ -788,13 +816,6 @@ func _give_rewards() -> void:
 		for drop in f["data"].get("drops", []):
 			if rng.randf() <= float(drop.get("chance", 1.0)):
 				drops.append(str(drop["item"]))
-	var items := _items()
-	if items != null:
-		items.add_gold(total_gold)
-		for id in drops:
-			items.give(id, 1)
-	elif _save() != null:
-		_save().set_var("gold", int(_save().get_var("gold", 0)) + total_gold)
 	var levels: Array = []
 	for b in party:
 		var record := actor_record(str(b["id"]))
@@ -807,297 +828,16 @@ func _give_rewards() -> void:
 			message("%s reaches level %d." % [b["name"], level])
 		record["level"] = level
 		record["exp"] = points
+		# Kept before make_actor so the fighter grows from the new level.
+		records[str(b["id"])] = record
 		if level != int(b["level"]):
 			var grown := make_actor(str(b["id"]))
 			b["hp"] = mini(int(b["hp"]) + (int(grown["max_hp"]) - int(b["max_hp"])), int(grown["max_hp"]))
 			b["mp"] = mini(int(b["mp"]) + (int(grown["max_mp"]) - int(b["max_mp"])), int(grown["max_mp"]))
 			b["max_hp"] = grown["max_hp"]
 			b["max_mp"] = grown["max_mp"]
-		_save().set_flag("actor:" + str(b["id"]), record)
 	last_rewards = {"exp": total_exp, "gold": total_gold, "drops": drops, "levels": levels}
 	message("Gained %d exp and %d gold." % [total_exp, total_gold])
-
-
-# ---- events ---------------------------------------------------------------------------
-## Runs the [code]battle[/code] event command.
-func run_command(c: Dictionary) -> void:
-	var s := _save()
-	var troop := str(c.get("troop", ""))
-	var outcome: String = await run(troop, c.get("party", []))
-	if s != null:
-		s.set_var("battle_result", outcome)
-	var data: Dictionary = troops.get(troop, {})
-	var key: String = {"win": "on_win", "lose": "on_lose", "escape": "on_escape"}[outcome]
-	var list: Variant = c.get(key, data.get({"win": "win", "lose": "lose", "escape": "escape"}[outcome], []))
-	var events := get_node_or_null("/root/KilnEvents")
-	if events != null and list is Array and not list.is_empty():
-		await events.run(list, "battle:" + troop)
-	elif outcome == "lose" and not bool(c.get("can_lose", false)) and s != null:
-		s.set_switch("game_over", true)
-
-
-# ---- window ---------------------------------------------------------------------------
-func _style(border: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.1, 0.08, 0.075, 0.96)
-	box.border_color = border
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(8)
-	box.content_margin_left = 14
-	box.content_margin_right = 14
-	box.content_margin_top = 10
-	box.content_margin_bottom = 10
-	return box
-
-
-func _build_ui() -> void:
-	_close_ui()
-	if not show_ui:
-		return
-	_root = Control.new()
-	_root.name = "KilnBattleWindow"
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var backdrop := str(troops.get(troop_id, {}).get("background", ""))
-	if backdrop != "" and ResourceLoader.exists(backdrop):
-		var wall := TextureRect.new()
-		wall.name = "Background"
-		wall.texture = load(backdrop)
-		wall.set_anchors_preset(Control.PRESET_FULL_RECT)
-		wall.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		wall.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		_root.add_child(wall)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.65 if backdrop == "" else 0.3)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.add_child(dim)
-	var column := VBoxContainer.new()
-	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	column.offset_left = 24
-	column.offset_top = 24
-	column.offset_right = -24
-	column.offset_bottom = -24
-	column.add_theme_constant_override("separation", 10)
-	_root.add_child(column)
-	var foe_panel := PanelContainer.new()
-	foe_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	foe_panel.add_theme_stylebox_override("panel", _style(Color(0.85, 0.3, 0.25)))
-	column.add_child(foe_panel)
-	_foe_box = VBoxContainer.new()
-	_foe_box.name = "Foes"
-	foe_panel.add_child(_foe_box)
-	_log_label = Label.new()
-	_log_label.name = "Log"
-	_log_label.custom_minimum_size = Vector2(0, 80)
-	column.add_child(_log_label)
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 10)
-	column.add_child(bottom)
-	var party_panel := PanelContainer.new()
-	party_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	party_panel.add_theme_stylebox_override("panel", _style(Color(1.0, 0.48, 0.18)))
-	bottom.add_child(party_panel)
-	_party_box = VBoxContainer.new()
-	_party_box.name = "Party"
-	party_panel.add_child(_party_box)
-	var menu_panel := PanelContainer.new()
-	menu_panel.custom_minimum_size = Vector2(220, 0)
-	menu_panel.add_theme_stylebox_override("panel", _style(Color(1.0, 0.48, 0.18)))
-	bottom.add_child(menu_panel)
-	_menu_box = VBoxContainer.new()
-	_menu_box.name = "Menu"
-	menu_panel.add_child(_menu_box)
-	add_child(_root)
-	_refresh_ui()
-
-
-func _close_ui() -> void:
-	if _root != null:
-		_root.queue_free()
-		_root = null
-		_foe_box = null
-		_party_box = null
-		_menu_box = null
-		_log_label = null
-
-
-func _bar_row(b: Dictionary, with_mp: bool) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	var name_label := Label.new()
-	name_label.custom_minimum_size = Vector2(130, 0)
-	var tags := ""
-	for id in b["states"]:
-		tags += " [%s]" % _t(str(state_info(id).get("name", id)))
-	name_label.text = str(b["name"]) + tags
-	row.add_child(name_label)
-	var bar := ProgressBar.new()
-	bar.max_value = maxi(int(b["max_hp"]), 1)
-	bar.value = int(b["hp"])
-	bar.custom_minimum_size = Vector2(150, 18)
-	bar.show_percentage = false
-	row.add_child(bar)
-	var numbers := Label.new()
-	numbers.text = "%d/%d" % [b["hp"], b["max_hp"]] + ("   MP %d" % b["mp"] if with_mp else "")
-	row.add_child(numbers)
-	return row
-
-
-func _battler_view(b: Dictionary) -> Control:
-	var path := str(b["data"].get("sprite", ""))
-	if path == "" or not ResourceLoader.exists(path):
-		return null
-	var texture: Texture2D = load(path)
-	var frames := maxi(int(b["data"].get("frames", 1)), 1)
-	var holder := TextureRect.new()
-	holder.name = "Battler_" + str(b["id"])
-	holder.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	holder.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	holder.custom_minimum_size = Vector2(96, 96)
-	if frames > 1:
-		var atlas := AtlasTexture.new()
-		atlas.atlas = texture
-		var width := texture.get_width() / frames
-		atlas.region = Rect2(0, 0, width, texture.get_height())
-		holder.texture = atlas
-		var tween := holder.create_tween().set_loops()
-		for i in frames:
-			tween.tween_callback(func() -> void: atlas.region = Rect2(i * width, 0, width, texture.get_height()))
-			tween.tween_interval(0.15)
-	else:
-		holder.texture = texture
-	if not is_alive(b):
-		holder.modulate = Color(1, 1, 1, 0.3)
-	return holder
-
-
-func _refresh_ui() -> void:
-	if _root == null:
-		return
-	for box in [_foe_box, _party_box]:
-		for child in box.get_children():
-			box.remove_child(child)
-			child.queue_free()
-	var stage := HBoxContainer.new()
-	stage.name = "Stage"
-	stage.add_theme_constant_override("separation", 16)
-	stage.alignment = BoxContainer.ALIGNMENT_BEGIN if not side_view else BoxContainer.ALIGNMENT_CENTER
-	var foe_sprites := HBoxContainer.new()
-	var party_sprites := HBoxContainer.new()
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for b in foes:
-		var view := _battler_view(b)
-		if view != null:
-			foe_sprites.add_child(view)
-	for b in party:
-		var view := _battler_view(b)
-		if view != null and side_view:
-			party_sprites.add_child(view)
-	if foe_sprites.get_child_count() > 0 or party_sprites.get_child_count() > 0:
-		stage.add_child(foe_sprites)
-		if side_view:
-			stage.add_child(spacer)
-			stage.add_child(party_sprites)
-		_foe_box.add_child(stage)
-	for b in foes:
-		var row := _bar_row(b, false)
-		if not is_alive(b):
-			row.modulate = Color(1, 1, 1, 0.35)
-		_foe_box.add_child(row)
-	for b in party:
-		_party_box.add_child(_bar_row(b, true))
-	var last: Array = log_lines.slice(maxi(log_lines.size() - 4, 0))
-	_log_label.text = "\n".join(last)
-
-
-func _clear_menu() -> void:
-	if _menu_box == null:
-		return
-	for child in _menu_box.get_children():
-		_menu_box.remove_child(child)
-		child.queue_free()
-
-
-func _menu(title: String, options: Array) -> Variant:
-	_clear_menu()
-	if _menu_box == null:
-		return null
-	var heading := Label.new()
-	heading.text = title
-	_menu_box.add_child(heading)
-	for entry in options:
-		var button := Button.new()
-		button.name = "Pick_" + str(entry.get("key", entry["text"]))
-		button.text = str(entry["text"])
-		button.disabled = not bool(entry.get("enabled", true))
-		var value: Variant = entry.get("value")
-		button.pressed.connect(func() -> void:
-			_choice = value
-			_menu_done.emit())
-		_menu_box.add_child(button)
-	await _menu_done
-	_clear_menu()
-	return _choice
-
-
-func _choose_target(user: Dictionary, skill: Dictionary) -> Variant:
-	var kind := str(skill.get("target", "one_foe"))
-	if kind.begins_with("all_") or kind == "self":
-		return {}
-	var list: Array = targets_for(user, skill)
-	var options: Array = [{"text": "Back", "key": "Back", "value": null}]
-	for t in list:
-		options.append({"text": "%s  %d/%d" % [t["name"], t["hp"], t["max_hp"]], "key": "Target_" + str(t["name"]), "value": t})
-	return await _menu("Target", options)
-
-
-func _choose_action(b: Dictionary) -> Dictionary:
-	while true:
-		var top: Variant = await _menu(str(b["name"]), [
-			{"text": "Attack", "key": "Attack", "value": "attack"},
-			{"text": "Skills", "key": "Skills", "value": "skills", "enabled": not b["skills"].is_empty()},
-			{"text": "Items", "key": "Items", "value": "items", "enabled": _usable_items().size() > 0},
-			{"text": "Guard", "key": "Guard", "value": "guard"},
-			{"text": "Run", "key": "Run", "value": "escape", "enabled": bool(troops.get(troop_id, {}).get("can_escape", true))},
-		])
-		if top == "guard":
-			return {"kind": "guard"}
-		if top == "escape":
-			return {"kind": "escape"}
-		if top == "attack":
-			var target: Variant = await _choose_target(b, skill_info("attack"))
-			if target != null:
-				return {"kind": "skill", "skill": "attack", "target": target}
-		elif top == "skills":
-			var options: Array = [{"text": "Back", "key": "Back", "value": null}]
-			for id in b["skills"]:
-				var skill := skill_info(str(id))
-				options.append({"text": "%s  (%d MP)" % [_t(str(skill.get("name", id))), int(skill.get("mp", 0))], "key": "Skill_" + str(id), "value": str(id), "enabled": can_use(b, str(id))})
-			var chosen: Variant = await _menu("Skills", options)
-			if chosen != null:
-				var target: Variant = await _choose_target(b, skill_info(str(chosen)))
-				if target != null:
-					return {"kind": "skill", "skill": str(chosen), "target": target}
-		elif top == "items":
-			var items := _items()
-			var options: Array = [{"text": "Back", "key": "Back", "value": null}]
-			for id in _usable_items():
-				options.append({"text": "%s x%d" % [items.item_name(id), items.count(id)], "key": "Item_" + str(id), "value": str(id)})
-			var picked: Variant = await _menu("Items", options)
-			if picked != null:
-				var skill := skill_info(str(items.info(picked).get("skill", "")))
-				var target: Variant = await _choose_target(b, skill)
-				if target != null:
-					return {"kind": "item", "item": str(picked), "target": target}
-	return {"kind": "guard"}
-
-
-func _usable_items() -> Array:
-	var items := _items()
-	var out: Array = []
-	if items == null:
-		return out
-	for id in items.items:
-		if items.count(id) > 0 and str(items.info(id).get("skill", "")) != "":
-			out.append(id)
-	return out
+	rewarded.emit(last_rewards)
+	if rewards != null:
+		rewards.pay(last_rewards, self)

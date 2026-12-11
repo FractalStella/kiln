@@ -1,11 +1,9 @@
 {
   "id": "battle",
   "name": "Turn-based battles",
-  "description": "Actors, enemies, skills, status effects, troops, levels, drops and a battle window. Adds the battle event command with win, lose and escape handlers.",
+  "description": "Actors, enemies, skills, status effects, troops, levels, drops and a battle screen.",
   "version": "1",
-  "requires": [
-    "save"
-  ],
+  "requires": [],
   "autoload": {
     "KilnBattle": "battle.gd"
   }

@@ -485,14 +485,17 @@ func _ready() -> void:
 	B.use_skill(B.party[1], "call", B.party[1])
 	ok("a skill with summon brings a foe", B.foes.size() == 2)
 	var boss: Dictionary = B.make_enemy("brute", "Brute")
-	boss["data"] = {"hp": 100, "phases": [{"hp_below": 0.5, "actions": [{"skill": "venom"}], "say": "Enough!", "commands": [{"c": "set_var", "name": "phase_two", "value": 1}]}]}
+	boss["data"] = {"hp": 100, "phases": [{"hp_below": 0.5, "actions": [{"skill": "venom"}], "say": "Enough!"}]}
 	boss["max_hp"] = 100
 	boss["hp"] = 100
+	var phases_told: Array = []
+	var on_phase := func(_enemy: Dictionary, index: int, entry: Dictionary) -> void: phases_told.append([index, entry.get("say", "")])
+	B.phase_started.connect(on_phase)
 	B.hurt(boss, 60)
-	ok("a boss changes phase once below the threshold", boss["phase"] == 1 and boss["actions"][0]["skill"] == "venom" and B._pending_commands.size() == 1)
+	ok("a boss changes phase once below the threshold", boss["phase"] == 1 and boss["actions"][0]["skill"] == "venom" and phases_told == [[1, "Enough!"]])
 	B.hurt(boss, 5)
-	ok("a phase triggers only once", B._pending_commands.size() == 1)
-	B._pending_commands.clear()
+	ok("a phase triggers only once", phases_told.size() == 1)
+	B.phase_started.disconnect(on_phase)
 	var melee_back: Dictionary = B.make_enemy("slime", "S")
 	melee_back["data"] = {"row": "back", "hp": 20}
 	ok("the row comes from the fighter data", B._row_of(melee_back) == "back")
@@ -545,6 +548,7 @@ func _ready() -> void:
 	var won: String = await B.run("slimes", ["hero", "mira"])
 	ok("auto battle is won", won == "win" and B.last_rewards["exp"] == 12 and B.last_rewards["gold"] == 8)
 	ok("rewards reach the inventory", INV.money == 8 and B.actor_record("hero").get("exp", 0) == 2)
+	ok("a level-up raises max HP at once", B.level_of("hero") == 2 and B.party[0]["max_hp"] == 70)
 	ok("hp is kept after the battle", B.actor_record("hero")["hp"] > 0 and B.actor_record("hero")["hp"] <= 60)
 	B.heal_party(["hero", "mira"])
 	ok("heal_party resets stored hp", not B.actor_record("hero").has("hp"))
@@ -556,15 +560,21 @@ func _ready() -> void:
 	var lost: String = await B.run("wall", ["hero"])
 	ok("a stronger enemy wins", lost == "lose" and B.actor_record("hero")["hp"] == 0)
 	S.reset_data()
+	var outcomes: Array = []
+	var on_finish := func(r: String) -> void: outcomes.append(r)
+	B.finished.connect(on_finish)
 	await E.run([{"c": "battle", "troop": "bat", "party": ["hero", "mira"]}], "bt")
-	ok("battle command sets the result and runs the win list", S.get_var("battle_result") == "win" and S.get_var("won_bat") == 1 and INV.count("potion") == 1)
+	ok("the battle command fights and drops reach the bag", outcomes == ["win"] and INV.count("potion") == 1)
 	S.reset_data()
 	B.rng.seed = 5
 	await E.run([{"c": "battle", "troop": "wall", "party": ["mira"]}], "bt2")
-	ok("losing without a handler raises game_over", S.get_var("battle_result") == "lose" and S.get_switch("game_over"))
-	S.reset_data()
-	await E.run([{"c": "battle", "troop": "wall", "party": ["mira"], "can_lose": true}], "bt3")
-	ok("can_lose avoids game_over", not S.get_switch("game_over"))
+	ok("a loss is only told, nothing else is written", outcomes == ["win", "lose"] and not S.get_switch("game_over") and S.get_var("battle_result", "") == "")
+	B.finished.disconnect(on_finish)
+	var battle_kept: Dictionary = B.get_state()
+	B.set_state({})
+	ok("a new game forgets levels", B.level_of("mira") == 1 and B.actor_record("mira").is_empty())
+	B.set_state(battle_kept)
+	ok("a load puts the party's hp back", B.actor_record("mira").has("hp"))
 	S.reset_data()
 	B.heal_party(["hero", "mira"])
 	var finished_flag: Array = [""]
