@@ -44,6 +44,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const SPRING: Duration = Duration::from_millis(250);
+const FLIP_TIP: &str = "Mirror the canvas left to right to check the drawing with fresh eyes. The picture itself does not change";
 
 struct Doc {
     id: u32,
@@ -213,6 +214,10 @@ pub struct Paint {
     layers_open: bool,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
+    /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
+    flip_view: bool,
+    /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
+    flip_w: Option<f32>,
 }
 
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
@@ -456,6 +461,8 @@ impl Paint {
             brushes_open: true,
             layers_open: true,
             props_open: true,
+            flip_view: false,
+            flip_w: None,
         }
     }
 
@@ -599,12 +606,13 @@ impl Paint {
         self.pan = vec2((r.width() - w * self.zoom) / 2.0, (r.height() - h * self.zoom) / 2.0);
     }
     fn to_texel(&self, p: Pos2) -> (i32, i32) {
-        let o = self.canvas_rect.min + self.pan;
-        (((p.x - o.x) / self.zoom).floor() as i32, ((p.y - o.y) / self.zoom).floor() as i32)
+        let (x, y) = self.to_texel_f(p);
+        (x.floor() as i32, y.floor() as i32)
     }
     fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
         let o = self.canvas_rect.min + self.pan;
-        ((p.x - o.x) / self.zoom, (p.y - o.y) / self.zoom)
+        let x = (p.x - o.x) / self.zoom;
+        (self.flip_w.map_or(x, |w| w - x), (p.y - o.y) / self.zoom)
     }
     fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0);
@@ -1370,6 +1378,9 @@ impl Paint {
                 if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
                     self.fit_pending = true;
                 }
+                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", "F", FLIP_TIP).clicked() {
+                    self.flip_view = !self.flip_view;
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -1991,6 +2002,7 @@ impl Paint {
                         K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1),
                         K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
                         K::H => self.opts.grid = !self.opts.grid,
+                        K::F => self.flip_view = !self.flip_view,
                         K::T => {
                             self.opts.tile = !self.opts.tile;
                             self.fit_pending = true;
@@ -2023,6 +2035,7 @@ impl Paint {
             self.fit(d);
             self.fit_pending = false;
         }
+        self.flip_w = self.flip_view.then_some(d.buf.w as f32);
         let ctx = ui.ctx().clone();
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
@@ -2143,6 +2156,9 @@ impl Paint {
         if self.adj != [0.0; 4] {
             flags |= canvas::F_ADJ;
         }
+        if self.flip_view {
+            flags |= canvas::F_FLIP_X;
+        }
         let u = U {
             canvas_origin: [o.x * ppp, o.y * ppp],
             zoom: self.zoom * ppp,
@@ -2161,8 +2177,9 @@ impl Paint {
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
         let z = self.zoom;
-        let tp = |x: f32, y: f32| pos2(o.x + x * z, o.y + y * z);
         let (w, h) = (d.buf.w as f32, d.buf.h as f32);
+        let flip = self.flip_view;
+        let tp = |x: f32, y: f32| pos2(o.x + (if flip { w - x } else { x }) * z, o.y + y * z);
         if self.opts.sym_x || self.opts.sym_y {
             let st = EStroke::new(1.0, crate::theme::INFO);
             if self.opts.sym_x {
@@ -2230,7 +2247,7 @@ impl Paint {
                     };
                     let off = -((sz - 1) / 2);
                     let r =
-                        ERect::from_min_max(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
+                        ERect::from_two_pos(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
                     painter.rect_stroke(r, 0.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
                     painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, crate::theme::BACKGROUND), egui::StrokeKind::Outside);
                 }
@@ -2240,7 +2257,7 @@ impl Paint {
             if let Some((sx, sy)) = self.sample_xy(d, mx, my) {
                 crate::texgen::ui::loupe(
                     &painter,
-                    ERect::from_min_max(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)),
+                    ERect::from_two_pos(tp(mx as f32, my as f32), tp(mx as f32 + 1.0, my as f32 + 1.0)),
                     rect,
                     self.c1,
                     d.buf.get(sx, sy),
@@ -2629,7 +2646,7 @@ impl Tab for Paint {
         "paint"
     }
     fn help(&self) -> &'static str {
-        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
+        "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview      F - flip view\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
     }
     fn ui(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx) {
         if crate::theme::rename_key(ui.ctx()) {
