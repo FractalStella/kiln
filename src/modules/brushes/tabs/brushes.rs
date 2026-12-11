@@ -22,15 +22,21 @@ const DRAW_TIME: f32 = 1.6;
 /// The smallest an app's preview gets; four apps share the column, so it is kept low.
 const PREVIEW_MIN_H: f32 = 90.0;
 
-/// Room for every app's 16 px badge and a 2 px gap, so the sliders of all setting rows start at the same x.
-const BADGES_W: f32 = APPS.len() as f32 * 18.0 - 2.0;
+/// A setting row: its name, then one badge per app that has it, then the slider and the rest.
+const LABEL_W: f32 = 150.0;
+const BADGE: f32 = 16.0;
+const BADGE_GAP: f32 = 2.0;
+/// Room for every app's badge, so the sliders of all rows start at the same x whatever the setting's apps.
+const BADGES_W: f32 = APPS.len() as f32 * (BADGE + BADGE_GAP) - BADGE_GAP;
+/// The row besides its name, badges and slider: the value box, Back to default and the gaps between.
+const ROW_REST: f32 = 124.0;
 
 fn badges(ui: &mut egui::Ui, apps: u8) {
     for (app, name) in APPS {
         if apps & app == 0 {
             continue;
         }
-        let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+        let (r, resp) = ui.allocate_exact_size(vec2(BADGE, BADGE), egui::Sense::hover());
         badge(ui.painter(), app, r, true);
         resp.on_hover_text(name);
     }
@@ -531,17 +537,16 @@ impl Brushes {
 
     fn setting_row(&mut self, ui: &mut egui::Ui, s: &'static settings::S) {
         let ctx = ui.ctx().clone();
-        // The rest of the row: the 150 px label, the badges, the value box, Back to default and the gaps between.
-        ui.spacing_mut().slider_width = (ui.available_width() - 274.0 - BADGES_W).clamp(60.0, 220.0);
+        ui.spacing_mut().slider_width = (ui.available_width() - LABEL_W - BADGES_W - ROW_REST).clamp(60.0, 220.0);
         ui.horizontal(|ui| {
             let changed = self.set[self.info.cur].vals.changed(s);
             ui.add_sized(
-                [150.0, 18.0],
+                [LABEL_W, 18.0],
                 egui::Label::new(egui::RichText::new(s.label).color(if changed { theme::TEXT } else { theme::TEXT_SECONDARY })).truncate(),
             )
             .on_hover_text(s.help);
             ui.allocate_ui_with_layout(vec2(BADGES_W, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
+                ui.spacing_mut().item_spacing.x = BADGE_GAP;
                 badges(ui, s.apps);
             });
             let img_id = if let K::Img(slot) = s.k { Some(self.pic_texture(&ctx, slot)) } else { None };
