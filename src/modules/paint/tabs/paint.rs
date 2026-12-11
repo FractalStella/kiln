@@ -26,6 +26,7 @@ pub(crate) mod new_texture;
 mod ops;
 mod smudge;
 mod soft;
+mod tool_panel;
 mod tools;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
@@ -200,6 +201,8 @@ pub struct Paint {
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
     layers_open: bool,
+    /// The Tool properties dock (QA-0027).
+    props_open: bool,
 }
 
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
@@ -439,6 +442,7 @@ impl Paint {
             line_from: None,
             kept: HashMap::new(),
             layers_open: true,
+            props_open: true,
         }
     }
 
@@ -1064,6 +1068,21 @@ impl Paint {
             }
             ui.add_space(6.0);
             let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+            let lit = self.props_open;
+            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Tool properties"));
+            if lit || toggle.hovered() {
+                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
+            }
+            crate::forge_ui::icon(
+                ui.painter(),
+                "gear",
+                spot.center(),
+                if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
+            );
+            if toggle.on_hover_text("Show or hide the tool properties panel").clicked() {
+                self.props_open = !self.props_open;
+            }
+            let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
             let lit = self.layers_open;
             toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Layers"));
             if lit || toggle.hovered() {
@@ -1115,178 +1134,6 @@ impl Paint {
             }
         }
         ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
-    }
-    fn tool_options(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let t = self.tool;
-            let name = TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1);
-            ui.label(
-                egui::RichText::new(name)
-                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
-                    .color(crate::theme::TEXT),
-            )
-            .on_hover_text(hint(t));
-            let o = &mut self.opts;
-            if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
-            }
-            if t == Tool::Brush || (t == Tool::Eraser && o.smooth) {
-                let b = &mut o.brush;
-                // Picking a brush is in the docked Brushes panel (QA-0008); the bar holds the current brush's settings.
-                ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::drag_value(&mut b.size).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
-                    .on_hover_text("[ and ] change it");
-                if t == Tool::Brush {
-                    ui.label(egui::RichText::new("Round").color(crate::theme::TEXT_SECONDARY));
-                    let mut round = b.roundness * 100.0;
-                    if ui
-                        .add(crate::theme::drag_value(&mut round).range(5.0..=100.0).speed(0.5).max_decimals(0).suffix(" %"))
-                        .on_hover_text("100 % is a round tip; lower is a flat, calligraphy tip")
-                        .changed()
-                    {
-                        b.roundness = round / 100.0;
-                    }
-                    if b.roundness < 0.999 {
-                        ui.label(egui::RichText::new("Angle").color(crate::theme::TEXT_SECONDARY));
-                        ui.add(crate::theme::drag_value(&mut b.angle).range(-90.0..=90.0).speed(0.5).max_decimals(0).suffix("°"))
-                            .on_hover_text("The flat tip's angle");
-                    }
-                }
-                for (label, tip, value) in [
-                    ("Hard", "How crisp the edge is", &mut b.hardness),
-                    ("Opacity", "The darkest one stroke can get (number keys)", &mut b.opacity),
-                    ("Flow", "How fast colour builds up", &mut b.flow),
-                    ("Steady", "Smooths out a shaky hand", &mut b.steady),
-                ] {
-                    let mut percent = *value * 100.0;
-                    ui.label(egui::RichText::new(label).color(crate::theme::TEXT_SECONDARY));
-                    if ui
-                        .add(
-                            crate::theme::drag_value(&mut percent)
-                                .range(if label == "Flow" || label == "Opacity" {
-                                    1.0..=100.0
-                                } else {
-                                    0.0..=95.0 + if label == "Hard" { 5.0 } else { 0.0 }
-                                })
-                                .speed(0.5)
-                                .max_decimals(0)
-                                .suffix("%"),
-                        )
-                        .on_hover_text(tip)
-                        .changed()
-                    {
-                        *value = percent / 100.0;
-                    }
-                }
-                ui.menu_button("Pen ▾", |ui| {
-                    ui.checkbox(&mut b.pressure_size, "Pressure changes size");
-                    ui.checkbox(&mut b.pressure_opacity, "Pressure changes strength");
-                });
-            } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
-                ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
-                crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
-            }
-            if matches!(t, Tool::Rect | Tool::Ellipse) {
-                crate::forge_ui::toggle(ui, &mut o.fill_shape, "Filled", "");
-            }
-            if matches!(t, Tool::Fill | Tool::Wand) {
-                ui.label(egui::RichText::new("Tolerance").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::drag_value(&mut o.tol).range(0.0..=100.0).speed(0.5).suffix(" %"));
-            }
-            if t == Tool::Dither {
-                egui::ComboBox::from_id_salt("dpat")
-                    .selected_text(match o.dpat {
-                        Dpat::Checker => "Checker",
-                        Dpat::Bayer => "Bayer 4x4",
-                        Dpat::HLines => "Scanlines",
-                        Dpat::VLines => "Columns",
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut o.dpat, Dpat::Checker, "Checker");
-                        ui.selectable_value(&mut o.dpat, Dpat::Bayer, "Bayer 4x4 (density)");
-                        ui.selectable_value(&mut o.dpat, Dpat::HLines, "Scanlines");
-                        ui.selectable_value(&mut o.dpat, Dpat::VLines, "Columns");
-                    });
-                if o.dpat == Dpat::Bayer {
-                    ui.label(egui::RichText::new("Density").color(crate::theme::TEXT_SECONDARY));
-                    ui.add(crate::theme::slider(&mut o.density, 0.0..=1.0).step_by(0.0625));
-                }
-            }
-            if t == Tool::Spray {
-                ui.label(egui::RichText::new("Density").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::slider(&mut o.spray, 0.02..=1.0));
-            }
-            if t == Tool::Gradient {
-                crate::forge_ui::toggle(ui, &mut o.gdither, "Ordered dither", "");
-                crate::forge_ui::toggle(
-                    ui,
-                    &mut o.gfade,
-                    "Fade out",
-                    "Fade the brush colour out to clear instead of to the second colour, so the drawing under it shows through",
-                );
-            }
-            if matches!(t, Tool::Smudge | Tool::Blur) {
-                ui.label(egui::RichText::new("Size").color(crate::theme::TEXT_SECONDARY));
-                ui.add(crate::theme::drag_value(&mut o.smear_size).range(2.0..=500.0).speed(0.4).max_decimals(0).suffix(" px"));
-                ui.label(egui::RichText::new("Strength").color(crate::theme::TEXT_SECONDARY));
-                let mut pct = o.smear_strength * 100.0;
-                if ui.add(crate::theme::drag_value(&mut pct).range(1.0..=100.0).speed(0.5).max_decimals(0).suffix(" %")).changed() {
-                    o.smear_strength = pct / 100.0;
-                }
-            }
-            if t == Tool::Text {
-                ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(180.0));
-                ui.add(crate::theme::slider(&mut self.word_size, 6.0..=256.0).logarithmic(true).text("Size"));
-            }
-            if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand) {
-                if let Some(d) = doc.as_mut() {
-                    if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C").clicked() {
-                        self.copy_sel(d);
-                    }
-                    if crate::theme::btn(ui, "Cut").on_hover_text("Ctrl+X").clicked() {
-                        self.copy_sel(d);
-                        self.clear_sel(d);
-                    }
-                    if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V").clicked() {
-                        self.paste(d);
-                    }
-                    if crate::theme::btn_any(ui, crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
-                        self.clear_sel(d);
-                    }
-                    if crate::theme::btn(ui, "All").on_hover_text("Select all (Ctrl+A)").clicked() {
-                        self.sel = Some(d.buf.full());
-                    }
-                    if crate::theme::btn(ui, "None").on_hover_text("Deselect (Ctrl+D or Esc)").clicked() {
-                        self.deselect();
-                    }
-                    ui.separator();
-                    ui.add(egui::DragValue::new(&mut self.turn).range(-180.0..=180.0).suffix("°").prefix("Turn "));
-                    ui.add(egui::DragValue::new(&mut self.grow[0]).range(-800.0..=800.0).suffix("%").prefix("Wide "));
-                    ui.add(egui::DragValue::new(&mut self.grow[1]).range(-800.0..=800.0).suffix("%").prefix("Tall "));
-                    let changed = self.turn != 0.0 || self.grow != [100.0, 100.0];
-                    let apply = ui.add_enabled(changed && self.sel.is_some(), egui::Button::new("Transform"));
-                    if apply.on_disabled_hover_text("Select something, then change a number").clicked() {
-                        self.transform_selection(d);
-                    }
-                }
-            }
-            crate::forge_ui::toggle(ui, &mut self.opts.sym_x, "Mirror X", "Draw the same on the other half");
-            crate::forge_ui::toggle(ui, &mut self.opts.sym_y, "Mirror Y", "Draw the same upside down");
-            crate::forge_ui::toggle(
-                ui,
-                &mut self.opts.wrap,
-                "Wrap",
-                "Strokes that leave one edge come back on the other, for tiling patterns",
-            );
-            crate::forge_ui::toggle(
-                ui,
-                &mut self.pen_pressure,
-                "Pressure",
-                "Brush size follows touch/pen force when the windowing system reports it",
-            );
-        });
     }
     fn new_dialog(&mut self, cx: &TabCtx) {
         let name = format!("canvas_{}", cx.shared.textures.len() + 1);
@@ -2767,7 +2614,6 @@ impl Tab for Paint {
             .resizable(false)
             .frame(crate::theme::dock())
             .show(ui, |ui| self.tool_column(ui));
-        egui::Panel::top("paint_opts").frame(crate::theme::dock_bar()).show(ui, |ui| self.tool_options(ui, &mut doc));
         if self.layers_open
             && let Some(d) = doc.as_mut()
         {
@@ -2782,6 +2628,14 @@ impl Tab for Paint {
                         self.layer_panel(ui, d);
                     })
                 });
+        }
+        // Added after the layers dock so it sits between that dock and the canvas.
+        if self.props_open && doc.is_some() {
+            egui::Panel::right("paint_tool_props")
+                .default_size(230.0)
+                .size_range(200.0..=340.0)
+                .frame(crate::theme::dock())
+                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc)));
         }
         let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
         match empty {
