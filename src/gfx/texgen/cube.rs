@@ -80,7 +80,6 @@ fn mk(lab: &Lab) -> Pipe {
                 },
             ),
             e(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
-            e(3, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
         ],
     });
     let pl = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -204,8 +203,7 @@ impl CubePreview {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(tile_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&pipe.near) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&pipe.lin) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(if o.nearest { &pipe.near } else { &pipe.lin }) },
             ],
         });
         let tv = &self.tgt.as_ref().unwrap().view;
