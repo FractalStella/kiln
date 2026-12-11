@@ -18,9 +18,9 @@ pub enum Fade {
 
 /// The presets with their button label and the one-line tip.
 pub const PRESETS: [(Fade, &str, &str); 3] = [
-    (Fade::Colours, "Colours", "Colour to colour: brush colour to second colour, covering the drawing"),
-    (Fade::ToClear, "To clear", "Colour to invisible: fades to clear, the drawing shows through"),
-    (Fade::FromClear, "From clear", "Invisible to colour: starts clear, the drawing shows through at first"),
+    (Fade::Colours, "Colours", "Brush colour to second colour"),
+    (Fade::ToClear, "To clear", "Brush colour fading to clear"),
+    (Fade::FromClear, "From clear", "Clear fading to brush colour"),
 ];
 
 /// Height of the preview strip, and the size of one checker square in it.

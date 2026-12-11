@@ -96,7 +96,7 @@ impl Paint {
             field(ui, "Size", |ui| {
                 ui.add(crate::theme::drag_value(&mut o.smear_size).range(2.0..=500.0).speed(0.4).max_decimals(0).suffix(" px"));
             });
-            percent(ui, "Strength", "", &mut o.smear_strength, 1.0..=100.0);
+            percent(ui, "Strength", "How much each stroke drags or softens", &mut o.smear_strength, 1.0..=100.0);
         }
         if t == Tool::Text {
             ui.add(egui::TextEdit::singleline(&mut self.words).hint_text("Words").desired_width(f32::INFINITY));

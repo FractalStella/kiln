@@ -502,7 +502,7 @@ fn noise_swatch(p: &egui::Painter, area: Rect) {
     let cell = area.width() / CELLS as f32;
     for (i, g) in SHADES.iter().enumerate() {
         let at = area.min + vec2((i % CELLS) as f32 * cell, (i / CELLS) as f32 * cell);
-        p.rect_filled(Rect::from_min_size(at, vec2(cell, cell)), 0.0, Color32::from_gray(*g));
+        p.rect_filled(Rect::from_min_size(at, vec2(cell, cell)), 0.0, Color32::from_gray(*g)); // not a role: picture (grey noise cells)
     }
 }
 
