@@ -835,11 +835,7 @@ impl Present {
                 distribute(&mut self.slide().objs, &sel, true);
             }
             ui.separator();
-            if ui
-                .add_enabled(sel.len() > 1, egui::Button::new("Group   Ctrl+G"))
-                .on_disabled_hover_text("Select at least two things")
-                .clicked()
-            {
+            if crate::theme::btn_if(ui, sel.len() > 1, "Group   Ctrl+G").on_disabled_hover_text("Select at least two things").clicked() {
                 self.group(true);
             }
             if crate::theme::btn(ui, "Ungroup   Ctrl+Shift+G").clicked() {
