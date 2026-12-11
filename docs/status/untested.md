@@ -177,3 +177,6 @@ Compiled (both editions) and unit-tested (record, copy text, crash detail, host-
 ## QA-0015, QA-0018 (2026-12-11, branch claude/qa-cards-b-8)
 - Git chip: state logic unit-tested (overview tests); the five states (not started, conflict, changed, sync, saved) were seen in windowless screenshots only, never in a real window. Not tried: a real merge conflict (conflict state), a repo with an unpushed or unpulled change (sync state), Windows.
 - Raised colours (colours.rs, widget strokes in theme.rs): the contrast ratios are unit-tested; every screen was NOT looked at, only the shots named in the PR. Places that draw text with raw alpha on SURFACE_RAISED may read differently now (the raised surface is much lighter).
+
+## Not-reworked red corner (2026-12-11)
+Only compiled: the red corner on Home's module cards (In this project, pins, shelf rows), the Add-a-module list and Forge's package cards was never looked at on screen (no screenshot run). Check its size and place, then delete this line.

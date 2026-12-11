@@ -629,6 +629,9 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     }
                 }
                 ui.label(RichText::new(*name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
+                if crate::project::packages::package(id).is_some_and(|p| !p.reworked) {
+                    crate::theme::not_reworked_mark(ui);
+                }
                 tip(
                     chip(ui, st, tone),
                     st,

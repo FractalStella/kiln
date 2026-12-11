@@ -4,6 +4,7 @@
   "description": "A build made for one language plays in it, whatever the player's system language is.",
   "version": "1",
   "requires": [],
+  "reworked": false,
   "autoload": {
     "KilnBuildLanguage": "build_language.gd"
   }

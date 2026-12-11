@@ -4,5 +4,6 @@
   "description": "Mosaic, bars, blur or light over marked regions of a scene or CG, driven by the build's censor mode.",
   "version": "1",
   "requires": [],
+  "reworked": false,
   "autoload": {}
 }

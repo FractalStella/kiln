@@ -6,6 +6,7 @@
   "requires": [
     "narration"
   ],
+  "reworked": false,
   "autoload": {
     "KilnCreatedPortraits": "created_portraits.gd"
   }

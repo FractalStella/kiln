@@ -4,6 +4,7 @@
   "description": "Match-three boards as a minigame: swaps, cascades, blocked squares, hints, goals and best scores.",
   "version": "1",
   "requires": [],
+  "reworked": false,
   "autoload": {
     "KilnMatchThree": "match_three.gd"
   }

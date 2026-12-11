@@ -8,6 +8,7 @@ pub(super) fn module_menu(
     pins: &[String],
     acts: &mut Vec<Act>,
 ) {
+    let resp = if m.reworked { resp } else { resp.on_hover_text(crate::theme::NOT_REWORKED_TIP) };
     let files: Vec<&PathBuf> = recent.iter().filter(|x| x.2.id == m.id).map(|x| &x.1).collect();
     let at = pins.iter().position(|x| x == m.id);
     resp.context_menu(|ui| {

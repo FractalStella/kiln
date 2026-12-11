@@ -3,7 +3,7 @@
 Game systems made by Kiln, written in plain GDScript. Every one is an optional plugin: a new project has none, a game ships only the ones you switched on, and they live in your project so it still opens in Godot.
 
 ## Writing your own plugin
-In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` with a `kiln_plugin.json` (`id`, `name`, `description`, `version`, `requires` (built-in plugin ids), `autoload` {Name: file}) and a starter script. Switch it on to register the autoload; a plugin that is off is left out of exports.
+In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` with a `kiln_plugin.json` (`id`, `name`, `description`, `version`, `requires` (built-in plugin ids), `reworked` (Kiln's own packages: false until reworked), `autoload` {Name: file}) and a starter script. Switch it on to register the autoload; a plugin that is off is left out of exports.
 - Add an event command: `KilnEvents.register_command("my_command", func(c: Dictionary) -> void: ...)` (the handler may `await`). Built-in plugins add their commands this way too (shop, battle, quest, cutscene, ...), so the events core carries none of their code.
 - Keep your plugin's state yourself, give it `get_state()` / `set_state(data)` and, when KilnSave is in the game, `KilnSave.register("my_plugin", get_state, set_state)` so it saves with every slot (docs/architecture.md). Read data from `res://kiln/*.json`.
 - Mods (KilnMods) merge data on top of a plugin's data when the plugin calls `KilnMods.merged("kind", base)`.

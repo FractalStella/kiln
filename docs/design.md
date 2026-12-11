@@ -42,7 +42,7 @@
 - An error says what failed, where, and what to do next; clicking it opens that place.
 - Anything slower than a moment shows progress, and the screen stays usable meanwhile.
 - After a big action (import, export), the next step is on screen.
-- Status stays true: nothing claims done or pending when it isn't.
+- Status stays true: nothing claims done or pending when it isn't. A module or game package that has not been through the rework yet (`Module::reworked`, `"reworked"` in kiln_plugin.json) has a small red corner on its card (`theme::not_reworked_corner`), with a hover text saying so.
 - An empty screen says what to do next, with the button for it.
 - Icons and colour over plain lists of text: every action that can have an icon gets one, and related things share a colour. On/off settings are toggles. One filled main-action button per screen.
 - Saving: new work saves into the project. "Save to library" puts a copy in the shared library, which any project can reuse and which stays when a project is deleted. The library never keeps two copies of the same thing. As few file dialogs as possible.
