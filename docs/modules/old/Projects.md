@@ -24,7 +24,7 @@ vcs.rs = local git (all tested on temp repos); remote.rs = GitHub writes, device
 
 - Card 239: Now called Git Tracker and follows the current project.
 - Card 286: Sign-in offered when GitHub refuses.
-- Card 287: Import from a Git address.
+- Card 287: Clone from a Git address (menu label "Clone from Git").
 - Card 289: Fetches when a tracked project opens.
 - G4: a failed save no longer marks a conflict resolved.
 - G16: Open in editor on Windows (not run on Windows).

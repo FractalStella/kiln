@@ -52,3 +52,44 @@ fn every_builtin_picture_decodes_at_full_size() {
     assert!(BUILTIN.iter().any(|b| b.1 == "Ember by Itov"));
     assert_eq!(BUILTIN.iter().filter(|b| b.1 == "Ember by NehNeh").count(), 4);
 }
+#[test]
+fn adult_backgrounds_are_listed_only_when_the_setting_is_on() {
+    assert!(!Config::default().show_adult, "off by default");
+    assert!(ADULT.iter().all(|id| BUILTIN.iter().any(|b| b.0 == *id)), "every adult id is a built-in picture");
+    let off: Vec<String> = choices_for(false).into_iter().map(|c| c.0).collect();
+    let on: Vec<String> = choices_for(true).into_iter().map(|c| c.0).collect();
+    for id in ADULT {
+        assert!(!off.iter().any(|o| o == id), "{id} must not be listed when off");
+        assert!(on.iter().any(|o| o == id), "{id} is listed when on");
+    }
+    assert!(off.iter().any(|o| o == "ember_pauline"), "the others stay");
+}
+#[test]
+fn an_adult_pick_from_before_falls_back_to_the_default_when_off() {
+    let adult = ADULT[0].to_string();
+    let mut cfg = Config { builtin: adult.clone(), builtin_pool: vec![adult.clone(), "ember_pauline".into()], ..Config::default() };
+    cfg.builtin_by.insert("home".into(), adult.clone());
+    cfg.builtin_by.insert("paint".into(), "ember_pauline".into());
+    let mut shown = cfg.clone();
+    shown.show_adult = true;
+    shown.drop_adult();
+    assert_eq!(shown.builtin, adult, "kept while the setting is on");
+    cfg.drop_adult();
+    assert_eq!(cfg.builtin, Config::default().builtin);
+    assert_eq!(cfg.builtin_pool, ["ember_pauline"]);
+    assert!(!cfg.builtin_by.contains_key("home"));
+    assert_eq!(cfg.builtin_by.get("paint").map(String::as_str), Some("ember_pauline"));
+    let old: Config = serde_json::from_str(r#"{"on":true,"opacity":0.3}"#).unwrap();
+    assert!(!old.show_adult, "an older saved file reads as off");
+}
+
+#[test]
+fn strength_zero_draws_nothing_and_one_stays_readable() {
+    assert!(alpha_off(0.0));
+    assert!(!alpha_off(0.01));
+    assert_eq!(picture_alpha(0.0, BUILTIN_MAX_ALPHA), 0.0);
+    assert_eq!(picture_alpha(1.0, BUILTIN_MAX_ALPHA), BUILTIN_MAX_ALPHA);
+    assert_eq!(picture_alpha(7.0, OWN_MAX_ALPHA), OWN_MAX_ALPHA, "a stored value past the slider is capped");
+    assert_eq!(picture_alpha(-1.0, OWN_MAX_ALPHA), 0.0);
+    assert!(BUILTIN_MAX_ALPHA <= 0.4 && OWN_MAX_ALPHA < 1.0, "the interface stays readable at the maximum");
+}

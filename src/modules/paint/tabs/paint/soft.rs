@@ -13,103 +13,168 @@ pub struct Soft {
     pub steady: f32,
     pub pressure_size: bool,
     pub pressure_opacity: bool,
+    /// The tip's width across its angle as a part of its size: 1 is round, lower is a flat, calligraphy tip.
+    pub roundness: f32,
+    /// The flat tip's angle in degrees.
+    pub angle: f32,
 }
 impl Default for Soft {
     fn default() -> Self {
-        Soft {
-            size: 12.0,
-            hardness: 0.85,
-            opacity: 1.0,
-            flow: 1.0,
-            spacing: 0.08,
-            steady: 0.3,
-            pressure_size: true,
-            pressure_opacity: false,
-        }
+        ROUND
     }
 }
 
-pub const PRESETS: [(&str, &str, Soft); 5] = [
-    (
-        "Ink pen",
-        "Crisp, smooth edge for line art",
-        Soft {
-            size: 6.0,
-            hardness: 0.95,
-            opacity: 1.0,
-            flow: 1.0,
-            spacing: 0.05,
-            steady: 0.45,
-            pressure_size: true,
-            pressure_opacity: false,
-        },
+const ROUND: Soft = Soft {
+    size: 12.0,
+    hardness: 0.85,
+    opacity: 1.0,
+    flow: 1.0,
+    spacing: 0.08,
+    steady: 0.3,
+    pressure_size: true,
+    pressure_opacity: false,
+    roundness: 1.0,
+    angle: 45.0,
+};
+
+/// Groups in the Brushes panel, in order.
+pub const GROUPS: [&str; 5] = ["Ink", "Pencil", "Paint", "Airbrush and markers", "Calligraphy"];
+
+pub struct Preset {
+    pub name: &'static str,
+    pub tip: &'static str,
+    pub group: &'static str,
+    pub brush: Soft,
+}
+const fn preset(name: &'static str, tip: &'static str, group: &'static str, brush: Soft) -> Preset {
+    Preset { name, tip, group, brush }
+}
+
+pub const PRESETS: [Preset; 12] = [
+    preset("Hard round", "Plain round brush with a crisp edge", "Ink", Soft { size: 12.0, hardness: 1.0, ..ROUND }),
+    preset("Ink pen", "Crisp, smooth edge for line art", "Ink", Soft { size: 6.0, hardness: 0.95, spacing: 0.05, steady: 0.45, ..ROUND }),
+    preset(
+        "Fine liner",
+        "Thin line that keeps its width",
+        "Ink",
+        Soft { size: 3.0, hardness: 1.0, spacing: 0.05, steady: 0.4, pressure_size: false, ..ROUND },
     ),
-    (
+    preset(
         "Soft pencil",
         "Grainless sketching that darkens as you go over it",
-        Soft {
-            size: 4.0,
-            hardness: 0.6,
-            opacity: 0.85,
-            flow: 0.35,
-            spacing: 0.08,
-            steady: 0.15,
-            pressure_size: true,
-            pressure_opacity: true,
-        },
+        "Pencil",
+        Soft { size: 4.0, hardness: 0.6, opacity: 0.85, flow: 0.35, steady: 0.15, pressure_opacity: true, ..ROUND },
     ),
-    (
+    preset(
+        "Hard pencil",
+        "Light, thin sketch lines",
+        "Pencil",
+        Soft { size: 2.0, hardness: 0.9, opacity: 0.6, flow: 0.5, steady: 0.1, pressure_opacity: true, ..ROUND },
+    ),
+    preset(
         "Paint brush",
         "Round brush with a gentle edge",
-        Soft {
-            size: 28.0,
-            hardness: 0.7,
-            opacity: 1.0,
-            flow: 0.6,
-            spacing: 0.08,
-            steady: 0.2,
-            pressure_size: true,
-            pressure_opacity: true,
-        },
+        "Paint",
+        Soft { size: 28.0, hardness: 0.7, flow: 0.6, steady: 0.2, pressure_opacity: true, ..ROUND },
     ),
-    (
+    preset(
+        "Soft round",
+        "Round brush that fades out to its edge",
+        "Paint",
+        Soft { size: 40.0, hardness: 0.0, flow: 0.5, steady: 0.1, ..ROUND },
+    ),
+    preset(
+        "Flat brush",
+        "Wide, flat bristles: broad strokes one way, thin the other",
+        "Paint",
+        Soft { size: 30.0, hardness: 0.8, flow: 0.7, roundness: 0.35, angle: 30.0, steady: 0.2, ..ROUND },
+    ),
+    preset(
         "Airbrush",
         "Builds colour up slowly with a very soft edge",
-        Soft {
-            size: 80.0,
-            hardness: 0.0,
-            opacity: 1.0,
-            flow: 0.08,
-            spacing: 0.06,
-            steady: 0.1,
-            pressure_size: false,
-            pressure_opacity: true,
-        },
+        "Airbrush and markers",
+        Soft { size: 80.0, hardness: 0.0, flow: 0.08, spacing: 0.06, steady: 0.1, pressure_size: false, pressure_opacity: true, ..ROUND },
     ),
-    (
+    preset(
         "Marker",
         "Flat see-through colour that does not build up in one stroke",
-        Soft {
-            size: 18.0,
-            hardness: 0.9,
-            opacity: 0.55,
-            flow: 1.0,
-            spacing: 0.06,
-            steady: 0.2,
-            pressure_size: false,
-            pressure_opacity: false,
-        },
+        "Airbrush and markers",
+        Soft { size: 18.0, hardness: 0.9, opacity: 0.55, spacing: 0.06, steady: 0.2, pressure_size: false, ..ROUND },
+    ),
+    preset(
+        "Calligraphy pen",
+        "A thin flat nib at 45°: thick and thin lines from the stroke's direction",
+        "Calligraphy",
+        Soft { size: 16.0, hardness: 1.0, roundness: 0.18, angle: 45.0, spacing: 0.04, steady: 0.35, pressure_size: false, ..ROUND },
+    ),
+    preset(
+        "Chisel marker",
+        "A broad flat tip, see-through like a marker",
+        "Calligraphy",
+        Soft { size: 24.0, hardness: 0.95, opacity: 0.6, roundness: 0.4, angle: 0.0, spacing: 0.05, pressure_size: false, ..ROUND },
     ),
 ];
 
-pub fn coverage(distance: f32, radius: f32, hardness: f32) -> f32 {
-    let edge = (radius - distance + 0.5).clamp(0.0, 1.0);
-    let core = radius * hardness.clamp(0.0, 1.0);
-    if distance <= core || radius <= 1.0 {
-        return edge;
+/// Below this short radius, a dab's edge is worked out from 4 × 4 points per pixel instead of one: a one-point edge
+/// on a brush a few pixels wide looks stepped (QA-0008).
+const SAMPLED_RADIUS: f32 = 2.5;
+const SAMPLES: usize = 4;
+
+/// How much of the pixel whose centre is (dx, dy) from the dab's centre the tip covers, 0 to 1.
+/// `radius` is half the tip's length; a flat tip is `roundness` times as wide.
+pub fn tip_cover(dx: f32, dy: f32, radius: f32, brush: &Soft) -> f32 {
+    let roundness = brush.roundness.clamp(0.05, 1.0);
+    let minor = radius * roundness;
+    if minor >= SAMPLED_RADIUS {
+        return edge(signed_distance(dx, dy, radius, roundness, brush.angle), minor, brush.hardness);
     }
-    let t = ((distance - core) / (radius - core).max(0.001)).clamp(0.0, 1.0);
-    edge.min(1.0 - t * t * (3.0 - 2.0 * t)).max(0.0)
+    // Small tips: the share of points inside, each weighed by the softness.
+    let mut sum = 0.0;
+    for j in 0..SAMPLES {
+        for i in 0..SAMPLES {
+            let (ox, oy) = ((i as f32 + 0.5) / SAMPLES as f32 - 0.5, (j as f32 + 0.5) / SAMPLES as f32 - 0.5);
+            let s = signed_distance(dx + ox, dy + oy, radius, roundness, brush.angle);
+            if s < 0.0 {
+                sum += softness(-s, minor, brush.hardness);
+            }
+        }
+    }
+    sum / (SAMPLES * SAMPLES) as f32
+}
+
+/// The distance in pixels from the tip's edge, negative inside, for a round or flat (elliptic) tip.
+fn signed_distance(dx: f32, dy: f32, radius: f32, roundness: f32, angle: f32) -> f32 {
+    if roundness >= 0.999 {
+        return (dx * dx + dy * dy).sqrt() - radius;
+    }
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let (u, v) = (dx * cos + dy * sin, -dx * sin + dy * cos);
+    // The distance on the ellipse scaled to a circle, brought back to pixels along the same ray (close enough
+    // near the edge, which is all the anti-aliasing needs).
+    let scaled = (u * u + (v / roundness) * (v / roundness)).sqrt();
+    if scaled < 1e-4 {
+        return -radius * roundness;
+    }
+    (scaled - radius) * (u * u + v * v).sqrt() / scaled
+}
+
+/// Coverage from the signed distance: a one-pixel anti-aliased edge, faded by the softness inside it.
+fn edge(signed: f32, minor: f32, hardness: f32) -> f32 {
+    let aa = (0.5 - signed).clamp(0.0, 1.0);
+    if aa <= 0.0 { 0.0 } else { aa * softness((-signed).max(0.0), minor, hardness) }
+}
+
+/// 1 deep inside, fading to 0 at the edge over the soft band. The band is (1 - hardness)² of the radius, so high
+/// hardness stays crisp on big brushes (85 % on a 130 px brush was a 10 px blur before, QA-0008) and low hardness
+/// still fades all the way in.
+fn softness(depth: f32, minor: f32, hardness: f32) -> f32 {
+    let h = 1.0 - hardness.clamp(0.0, 1.0);
+    let band = minor * h * h;
+    if band <= 1.0 {
+        return 1.0;
+    }
+    let t = (depth / band).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 pub fn over(under: [u8; 4], colour: [u8; 3], alpha: f32, keep_alpha: bool) -> [u8; 4] {
@@ -160,8 +225,7 @@ impl Stroke {
                 if clip.is_some_and(|c| !c.contains(x, y)) {
                     continue;
                 }
-                let d = ((x as f32 + 0.5 - at.0).powi(2) + (y as f32 + 0.5 - at.1).powi(2)).sqrt();
-                let cover = coverage(d, radius, brush.hardness) * radius.min(1.0);
+                let cover = tip_cover(x as f32 + 0.5 - at.0, y as f32 + 0.5 - at.1, radius, brush);
                 if cover <= 0.002 {
                     continue;
                 }
@@ -209,6 +273,15 @@ pub enum Outline {
     Rect,
     Ellipse,
 }
+/// Signed distance to a rectangle (centre, half sizes) whose corners are rounded by `radius`; 0 radius is square.
+fn rect_distance(p: (f32, f32), c: (f32, f32), rx: f32, ry: f32, radius: f32) -> f32 {
+    let radius = radius.min(rx).min(ry).max(0.0);
+    let (qx, qy) = ((p.0 - c.0).abs() - (rx - radius), (p.1 - c.1).abs() - (ry - radius));
+    (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0) - radius
+}
+
+/// A line, rectangle or ellipse as one smooth, anti-aliased shape. `round` is the round tip: rounded corners on a
+/// rectangle and round ends on a line; otherwise corners and ends are square.
 pub fn smooth_shape(
     b: &mut PixBuf,
     what: Outline,
@@ -216,6 +289,7 @@ pub fn smooth_shape(
     to: (f32, f32),
     width: f32,
     filled: bool,
+    round: bool,
     colour: [u8; 3],
     clip: Option<Rect>,
 ) {
@@ -236,11 +310,22 @@ pub fn smooth_shape(
             }
             let p = (x as f32 + 0.5, y as f32 + 0.5);
             let signed = match what {
-                Outline::Line => segment(p, from, to) - half,
+                Outline::Line if round => segment(p, from, to) - half,
+                Outline::Line => {
+                    // Flat ends that stop half a width past each end point.
+                    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                    let length = dx.hypot(dy).max(0.01);
+                    let (ux, uy) = (dx / length, dy / length);
+                    let (qx, qy) = (p.0 - (from.0 + to.0) * 0.5, p.1 - (from.1 + to.1) * 0.5);
+                    let (along, across) = ((qx * ux + qy * uy).abs() - (length * 0.5 + half), (qx * uy - qy * ux).abs() - half);
+                    along.max(across)
+                }
+                Outline::Rect if filled => rect_distance(p, (cx, cy), rx, ry, if round { half } else { 0.0 }),
+                // The stroke sits on the rectangle's edge: its outer and inner borders, with square or rounded corners.
                 Outline::Rect => {
-                    let (qx, qy) = ((p.0 - cx).abs() - rx, (p.1 - cy).abs() - ry);
-                    let inside_out = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt() + qx.max(qy).min(0.0);
-                    if filled { inside_out } else { inside_out.abs() - half }
+                    let outer = rect_distance(p, (cx, cy), rx + half, ry + half, if round { half } else { 0.0 });
+                    let inner = rect_distance(p, (cx, cy), rx - half, ry - half, 0.0);
+                    if rx <= half || ry <= half { outer } else { outer.max(-inner) }
                 }
                 Outline::Ellipse => {
                     let (ux, uy) = ((p.0 - cx) / rx, (p.1 - cy) / ry);

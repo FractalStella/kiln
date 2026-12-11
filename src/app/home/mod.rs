@@ -27,6 +27,8 @@ pub use wall::{History, PIN_MAX, WallState, ordered_groups};
 
 // The overview column inside a project: its width, and the room the page needs before it sits beside the wall.
 const SIDE_W: f32 = 250.0;
+/// Space between the wall and the side column, kept on both sides of the wall's scrollbar.
+const SIDE_GAP: f32 = 24.0;
 const SIDE_MIN_AREA: f32 = 980.0;
 
 pub enum Act {
@@ -176,8 +178,16 @@ impl Home {
         let project_name = if f.is_empty() { self.workspace.active().map(|p| p.about.name.clone()) } else { None };
         let side = (project_name.is_some() && area.width() >= SIDE_MIN_AREA)
             .then(|| Rect::from_min_max(pos2(area.right() - SIDE_W, area.top()), area.max));
-        let area = side.map_or(area, |s| Rect::from_min_max(area.min, pos2(s.left() - 24.0, area.bottom())));
-        let aw = area.width();
+        let area = side.map_or(area, |s| Rect::from_min_max(area.min, pos2(s.left() - SIDE_GAP, area.bottom())));
+        // Next to the side column the wall's scrollbar gets the same gap on both sides (QA-0003): the content
+        // stops short of it instead of running under it.
+        let aw = match side {
+            Some(_) => {
+                let bar = ui.spacing().scroll;
+                area.width() - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - SIDE_GAP
+            }
+            None => area.width(),
+        };
         let gap = 10.0f32;
         let on_wall: Vec<&str> = wall.iter().map(|m| m.id).collect();
         let pin_row = !wall.is_empty() && (wall.len() > PIN_MAX || self.pins.is_some());

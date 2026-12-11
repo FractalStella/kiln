@@ -55,3 +55,78 @@ fn brush_and_layers_work_through_the_real_tab() {
 fn palette_parsing() {
     assert_eq!(parse_palette("GIMP Palette\n255 0 0 red\n#00ff00\n0000ff\n").len(), 3);
 }
+
+/// Drags with `tool` from `from` to `to` through the same entry points the canvas uses.
+#[cfg(feature = "m-engine")]
+fn drag_with(paint: &mut Paint, doc: &mut Doc, tool: Tool, from: (i32, i32), to: (i32, i32)) {
+    paint.tool = tool;
+    paint.begin_draw(doc, from.0, from.1, 1, false, false);
+    paint.move_draw(doc, to.0, to.1, false);
+    paint.end_draw(doc);
+}
+
+/// QA-0032: a moved selection lifts once; moving it again does not cut a new hole where it was.
+/// QA-0034: the lasso carries its selection the way the rectangle does.
+/// QA-0033, QA-0035: Ctrl+D, Esc and a click away clear a selection made by any selection tool.
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore]
+fn selections_move_without_new_holes_and_clear_from_every_tool() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let blue = [0u8, 0, 255, 255];
+    let id = paint.add_tex(&mut cx, "t", 64, 64, blue.repeat(64 * 64));
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    // A red patch, then the rectangle selection around it.
+    doc.buf.begin();
+    for y in 10..14 {
+        for x in 10..14 {
+            doc.buf.put(x, y, [255, 0, 0, 255]);
+        }
+    }
+    doc.buf.end();
+    paint.sel = Some(Rect::new(10, 10, 4, 4));
+    drag_with(&mut paint, &mut doc, Tool::Select, (11, 11), (31, 11));
+    assert_eq!(doc.buf.get(31, 11), [255, 0, 0, 255], "the patch moved");
+    assert_eq!(doc.buf.get(11, 11)[3], 0, "the first move cuts the source");
+    drag_with(&mut paint, &mut doc, Tool::Select, (31, 11), (51, 11));
+    assert_eq!(doc.buf.get(51, 11), [255, 0, 0, 255]);
+    assert_eq!(doc.buf.get(31, 11), blue, "the second move puts back what was under it");
+    assert_eq!(doc.buf.get(11, 11)[3], 0, "and does not cut again");
+    // Undo takes the last move back: the patch is where it was before.
+    paint.undo(&mut doc);
+    assert_eq!(doc.buf.get(31, 11), [255, 0, 0, 255]);
+
+    // Lasso: a loop selects, a drag inside carries it, a click away clears it.
+    paint.deselect();
+    paint.tool = Tool::Lasso;
+    paint.begin_draw(&mut doc, 28, 8, 1, false, false);
+    for p in [(36, 8), (36, 16), (28, 16)] {
+        paint.move_draw(&mut doc, p.0, p.1, false);
+    }
+    paint.end_draw(&mut doc);
+    assert!(paint.sel.is_some(), "the lasso made a selection");
+    drag_with(&mut paint, &mut doc, Tool::Lasso, (31, 11), (31, 31));
+    assert_eq!(doc.buf.get(31, 31), [255, 0, 0, 255], "the lasso moved its selection");
+    assert!(paint.sel.is_some());
+    drag_with(&mut paint, &mut doc, Tool::Lasso, (2, 60), (2, 60));
+    assert!(paint.sel.is_none(), "a click away clears a lasso selection");
+
+    // Ctrl+D and Esc.
+    let ctx = egui::Context::default();
+    let press = |paint: &mut Paint, doc: &mut Doc, mods: egui::Modifiers, key: egui::Key| {
+        let raw = egui::RawInput {
+            events: vec![egui::Event::ModifiersChanged(mods), egui::Event::Key { key, physical_key: Some(key), pressed: true, repeat: false, modifiers: mods }],
+            ..Default::default()
+        };
+        let _ = ctx.run_ui(raw, |ui| paint.handle_keys(ui, doc));
+    };
+    paint.sel = Some(Rect::new(1, 1, 5, 5));
+    press(&mut paint, &mut doc, egui::Modifiers::COMMAND, egui::Key::D);
+    assert!(paint.sel.is_none() && paint.shape.is_none(), "Ctrl+D deselects");
+    paint.sel = Some(Rect::new(1, 1, 5, 5));
+    press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
+    assert!(paint.sel.is_none(), "Esc deselects");
+}

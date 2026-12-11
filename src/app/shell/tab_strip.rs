@@ -1,5 +1,8 @@
 use super::*;
 
+/// Every row of the Settings menu is this wide, so the whole row is the click target.
+const SETTINGS_MENU_WIDTH: f32 = 230.0;
+
 impl Shell {
     pub(super) fn tab_strip(&mut self, ui: &mut egui::Ui) {
         let busy = self.unsaved.is_some() || !self.recover.is_empty();
@@ -33,14 +36,14 @@ impl Shell {
                         let mut panel: Option<&'static str> = None;
                         let settings = theme::icon_text_button(ui, "gear", "Settings", false, "Preferences, looks, team and Git");
                         egui::Popup::menu(&settings).show(|ui| {
-                            ui.set_min_width(230.0);
+                            ui.set_min_width(SETTINGS_MENU_WIDTH);
                             for (glyph, label, tip, target) in [
                                 ("paint", "Looks and storage", "Wallpapers, looks and what you imported", Some("customize")),
                                 ("gear", "Preferences", "Layout, interface size and how Kiln behaves", None),
                                 ("team", "Team and account", "Who is on the team, who you are, and your GitHub sign-in", Some("team")),
                                 ("git", "Git Tracker", "Changes, history, branches and repositories", Some("projects")),
                             ] {
-                                if theme::icon_text_button(ui, glyph, label, false, tip).clicked() {
+                                if theme::icon_text_button_min(ui, glyph, label, false, tip, SETTINGS_MENU_WIDTH).clicked() {
                                     match target {
                                         Some(t) => panel = Some(t),
                                         None => self.show_prefs = true,

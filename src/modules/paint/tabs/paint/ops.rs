@@ -451,3 +451,19 @@ pub fn quantize_median(img: &mut Img, n: usize) {
 #[cfg(test)]
 #[path = "../../../../../tests/unit/modules/paint/tabs/paint/ops/tests.rs"]
 mod tests;
+
+/// A small copy of an RGBA picture, at most `max` pixels a side, by nearest pixel (texture and layer previews).
+pub fn thumb(w: usize, h: usize, rgba: &[u8], max: usize) -> (usize, usize, Vec<u8>) {
+    let s = (max as f32 / w.max(h).max(1) as f32).min(1.0);
+    let (tw, th) = (((w as f32 * s) as usize).max(1), ((h as f32 * s) as usize).max(1));
+    let mut px = Vec::with_capacity(tw * th * 4);
+    for y in 0..th {
+        let sy = (y * h / th).min(h.saturating_sub(1));
+        for x in 0..tw {
+            let sx = (x * w / tw).min(w.saturating_sub(1));
+            let i = (sy * w + sx) * 4;
+            px.extend_from_slice(rgba.get(i..i + 4).unwrap_or(&[0; 4]));
+        }
+    }
+    (tw, th, px)
+}

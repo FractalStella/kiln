@@ -11,9 +11,9 @@ fn files_are_sorted_into_preview_kinds() {
 
 #[test]
 fn sizes_read_plainly() {
-    assert_eq!(size_text(12), "12 bytes");
-    assert_eq!(size_text(2048), "2.0 KB");
-    assert_eq!(size_text(3 * 1048576), "3.0 MB");
+    assert_eq!(crate::util::text::size_text(12), "12 bytes");
+    assert_eq!(crate::util::text::size_text(2048), "2.0 KB");
+    assert_eq!(crate::util::text::size_text(3 * 1048576), "3.0 MB");
 }
 
 #[test]

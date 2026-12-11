@@ -17,13 +17,13 @@ pub enum Kind {
     Breathe,
 }
 pub const KINDS: [(Kind, &str, &str); 9] = [
-    (Kind::None, "None", "Static texture."),
+    (Kind::None, "None", "Static picture."),
     (Kind::Scroll, "Scroll", "Slides in a direction - conveyor belts, flowing water, clouds."),
     (Kind::Water, "Ripple", "Gentle wobbling and breathing - water, lava, heat haze."),
     (Kind::Pulse, "Pulse glow", "Glows brighter and dimmer - crystals, runes, screens."),
     (Kind::Flicker, "Flicker", "Random brightness jitter - fire, torches, faulty lights."),
     (Kind::Flipbook, "Flipbook", "Plays a grid of frames like a sprite sheet (set columns x rows)."),
-    (Kind::Spin, "Spin", "Rotates the texture - fans, portals, radar."),
+    (Kind::Spin, "Spin", "Rotates the picture - fans, portals, radar."),
     (Kind::Blink, "Blink", "Fades in and out - warning lights, ghosts."),
     (Kind::Breathe, "Breathe", "Zooms in and out slowly - pulsing organic surfaces."),
 ];

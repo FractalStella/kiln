@@ -43,6 +43,7 @@ impl Rig2d {
                 let (sk, pin) = self.layer_bones(id);
                 self.multi.bones.iter().copied().find(|b| sk.contains(b) || pin == Some(*b))
             };
+            let sel_slot = selected.then(|| theme::selected_row_slot(ui));
             let hr = ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
                 if in_switch || !selected || sn.len() <= 1 { self.tree_eye(ui, id); } else if theme::eye_toggle(ui, !hidden).clicked() { self.selection_set_hidden(sn, !hidden); }
@@ -75,6 +76,9 @@ impl Rig2d {
                     row = Some(r);
                 }
             });
+            if let Some(slot) = sel_slot {
+                theme::selected_row_paint(ui, slot, hr.response.rect);
+            }
             if let Some(b) = mark {
                 let r = hr.response.rect;
                 let c = images::bone_color(b);

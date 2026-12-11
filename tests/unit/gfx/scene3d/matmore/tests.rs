@@ -1,7 +1,15 @@
 use super::*;
 use std::sync::Arc;
 fn tex(w: u32, h: u32, v: u8) -> crate::modules::SharedTex {
-    crate::modules::SharedTex { id: 1, name: "t".into(), w, h, rgba: Arc::new((0..w * h).flat_map(|_| [v, v, v, 255]).collect()), rev: 1 }
+    crate::modules::SharedTex {
+        id: 1,
+        name: "t".into(),
+        w,
+        h,
+        rgba: Arc::new((0..w * h).flat_map(|_| [v, v, v, 255]).collect()),
+        rev: 1,
+        tags: Default::default(),
+    }
 }
 #[test]
 fn maps_pack_into_one_picture_with_safe_gaps() {

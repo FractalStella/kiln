@@ -72,13 +72,22 @@ pub fn ensure_default_icon(project: &Path) {
     }
 }
 
+/// A folder-safe name: letters, digits, `-` and `_` stay; spaces collapse; anything else (dots, slashes, colons...)
+/// becomes `-` so "Game 1.3" reads "Game 1-3" and not "Game 1 3".
 pub fn clean_name(name: &str) -> String {
-    let kept: String = name
+    let swapped: String = name
         .trim()
         .chars()
-        .map(|letter| if letter.is_alphanumeric() || letter == ' ' || letter == '-' || letter == '_' { letter } else { ' ' })
+        .map(|letter| if letter.is_alphanumeric() || letter == ' ' || letter == '-' || letter == '_' { letter } else { '-' })
         .collect();
-    kept.split_whitespace().collect::<Vec<&str>>().join(" ")
+    let mut out = String::new();
+    for letter in swapped.split_whitespace().collect::<Vec<&str>>().join(" ").chars() {
+        if letter == '-' && out.ends_with('-') {
+            continue;
+        }
+        out.push(letter);
+    }
+    out.trim_matches(|c| c == '-' || c == ' ').to_string()
 }
 
 pub fn project_file(name: &str, template: &Template) -> String {
