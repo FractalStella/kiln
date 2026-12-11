@@ -1,9 +1,9 @@
 use super::*;
 use egui::{RichText, Stroke};
 
-const KEY_CAP_PAD: f32 = 16.0;
+const KEY_CAP_PAD: f32 = crate::theme::SPACE_L;
 const KEY_COLUMN_SHARE: f32 = 0.45;
-const SHORTCUT_GAP: f32 = 2.0;
+const SHORTCUT_GAP: f32 = crate::theme::SPACE_XS;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum SelKind {

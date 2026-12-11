@@ -4,6 +4,9 @@ use crate::modules::*;
 use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
+
+const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-80.0, crate::theme::SPACE_M);
+const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(78.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
 use std::{
@@ -2692,10 +2695,10 @@ impl Tab for Paint {
                             1 => self.brush_panel(ui),
                             _ => self.layer_panel(ui, d),
                         });
-                        let r = egui::Rect::from_min_size(top + egui::vec2(-80.0, 8.0), egui::vec2(78.0, 24.0));
+                        let r = egui::Rect::from_min_size(top + DOCK_MOVER_OFFSET, DOCK_MOVER_SIZE);
                         ui.put(r, |ui: &mut egui::Ui| {
                             ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 2.0;
+                                ui.spacing_mut().item_spacing.x = crate::theme::SPACE_XS;
                                 let name = ["Colour", "Brushes", "Layers"][k];
                                 if crate::theme::icon_btn_if(ui, n > 0, "up", &format!("Move {name} up")).clicked() {
                                     moved = Some((k, shown[n - 1]));

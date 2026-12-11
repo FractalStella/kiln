@@ -5,6 +5,13 @@ use super::Paint;
 use crate::gfx::brush::settings::{K, KILN, PRESS, S, TABLE, Vals};
 use eframe::egui;
 
+const LABEL_SIZE: [f32; 2] = [118.0, 18.0];
+const COMBO_W: f32 = 130.0;
+const WINDOW_W: f32 = 380.0;
+const WINDOW_OFFSET: [f32; 2] = [-250.0, 80.0];
+const COLUMN_W: f32 = 330.0;
+const ROWS_MAX_H: f32 = 320.0;
+
 /// The categories with at least one setting Paint uses, each with its icon.
 const CATS: &[(&str, &str)] = &[
     ("Brush", "brush"),
@@ -25,7 +32,7 @@ fn row(ui: &mut egui::Ui, v: &mut Vals, s: &'static S) {
     ui.horizontal(|ui| {
         let changed = v.changed(s);
         ui.add_sized(
-            [118.0, 18.0],
+            LABEL_SIZE,
             egui::Label::new(egui::RichText::new(s.label).color(if changed { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY }))
                 .truncate(),
         )
@@ -49,7 +56,7 @@ fn row(ui: &mut egui::Ui, v: &mut Vals, s: &'static S) {
             }
             K::C(opts, _) => {
                 let mut x = v.pick(s.id).min(opts.len() - 1);
-                egui::ComboBox::from_id_salt(("paint_pop", s.id)).width(130.0).selected_text(opts[x]).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt(("paint_pop", s.id)).width(COMBO_W).selected_text(opts[x]).show_ui(ui, |ui| {
                     for (i, o) in opts.iter().enumerate() {
                         ui.selectable_value(&mut x, i, *o);
                     }
@@ -96,8 +103,8 @@ impl Paint {
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .default_width(380.0)
-            .anchor(egui::Align2::RIGHT_TOP, [-250.0, 80.0])
+            .default_width(WINDOW_W)
+            .anchor(egui::Align2::RIGHT_TOP, WINDOW_OFFSET)
             .show(ctx, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
@@ -109,14 +116,14 @@ impl Paint {
                     });
                     ui.separator();
                     ui.vertical(|ui| {
-                        ui.set_width(330.0);
+                        ui.set_width(COLUMN_W);
                         crate::theme::section(ui, sec);
-                        egui::ScrollArea::vertical().id_salt("paint_pop_rows").max_height(320.0).show(ui, |ui| {
+                        egui::ScrollArea::vertical().id_salt("paint_pop_rows").max_height(ROWS_MAX_H).show(ui, |ui| {
                             for s in rows(sec) {
                                 row(ui, &mut self.opts.brush.vals, s);
                             }
                         });
-                        ui.add_space(6.0);
+                        ui.add_space(crate::theme::SPACE_M);
                         if crate::theme::icon_text_button(
                             ui,
                             "open",
