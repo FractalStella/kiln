@@ -16,7 +16,7 @@ mod widgets;
 use widgets::*;
 pub use widgets::{
     EXPORT_WIDTH, accent, bar_row, btn, btn_any, btn_if, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure,
-    drag_value, editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, icon_text_button_min, icon_toggle,
+    drag_value, editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_count_button, icon_menu, icon_text_button, icon_text_button_min, icon_toggle,
     infer_glyph, main_button, menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows,
     segmented_str, set_accent, slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
 };
@@ -282,7 +282,6 @@ pub fn apply(ctx: &egui::Context) {
     v.striped = false;
     v.text_cursor.stroke = Stroke::new(2.0, ACCENT);
     let r = CornerRadius::same(3);
-    let edge = |al: u8| Stroke::new(1.0, a(TEXT, al));
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = SURFACE_SUNKEN;
     w.noninteractive.weak_bg_fill = SURFACE_SUNKEN;
@@ -291,18 +290,18 @@ pub fn apply(ctx: &egui::Context) {
     w.noninteractive.corner_radius = r;
     w.inactive.bg_fill = SURFACE_RAISED;
     w.inactive.weak_bg_fill = SURFACE_RAISED;
-    w.inactive.bg_stroke = edge(14);
+    w.inactive.bg_stroke = Stroke::new(1.0, BORDER); // QA-0018: buttons and boxes must be easy to find
     w.inactive.fg_stroke = Stroke::new(1.0, TEXT);
     w.inactive.corner_radius = r;
     w.hovered.bg_fill = SURFACE_SELECTED;
     w.hovered.weak_bg_fill = SURFACE_SELECTED;
-    w.hovered.bg_stroke = Stroke::new(1.0, a(ACCENT, 110));
+    w.hovered.bg_stroke = Stroke::new(1.0, a(ACCENT, 200));
     w.hovered.fg_stroke = Stroke::new(1.5, TEXT);
     w.hovered.corner_radius = r;
     w.hovered.expansion = 0.0;
     w.active.bg_fill = SURFACE_SELECTED;
     w.active.weak_bg_fill = SURFACE_SELECTED;
-    w.active.bg_stroke = Stroke::new(1.0, a(ACCENT, 170));
+    w.active.bg_stroke = Stroke::new(1.0, ACCENT);
     w.active.fg_stroke = Stroke::new(1.5, TEXT);
     w.active.corner_radius = r;
     w.active.expansion = 0.0;
@@ -413,6 +412,9 @@ mod overlap_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/colour_tests.rs"]
 mod colour_tests;
+#[cfg(test)]
+#[path = "../../tests/unit/ui/theme/contrast_tests.rs"]
+mod contrast_tests;
 #[cfg(test)]
 #[path = "../../tests/unit/ui/theme/spacing_tests.rs"]
 mod spacing_tests;

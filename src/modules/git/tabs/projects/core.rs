@@ -22,6 +22,10 @@ pub struct Project {
     pub detail: String,
     pub branch: String,
     pub dirty: usize,
+    /// Files that need the user's choice (a merge both sides changed).
+    pub conflicts: usize,
+    /// False until the first save: the folder is under git but nothing is saved yet.
+    pub started: bool,
     pub ahead: usize,
     pub behind: usize,
     pub remote: String,
@@ -143,6 +147,8 @@ pub fn scan(root: &Path) -> Vec<Project> {
 
 pub fn fill_git(p: &mut Project) {
     p.dirty = 0;
+    p.conflicts = 0;
+    p.started = false;
     p.ahead = 0;
     p.behind = 0;
     p.branch.clear();
@@ -151,8 +157,10 @@ pub fn fill_git(p: &mut Project) {
         return;
     }
     let Ok(status) = git::status(&p.path) else { return };
+    p.started = status.head.is_some();
+    // No branch text for a folder with nothing saved: the chip tells that with its icon.
     p.branch = match (&status.head, &status.branch) {
-        (None, _) => "(no commits)".into(),
+        (None, b) => b.clone().unwrap_or_default(),
         (Some(_), Some(b)) => b.clone(),
         (Some(_), None) => "HEAD".into(),
     };
@@ -160,6 +168,7 @@ pub fn fill_git(p: &mut Project) {
     p.behind = status.behind;
     p.remote = git::remote_url(&p.path, "origin").unwrap_or_default();
     p.dirty = status.changes.len();
+    p.conflicts = status.changes.iter().filter(|c| c.conflicted).count();
 }
 
 pub fn changes(path: &Path) -> Vec<(char, String)> {

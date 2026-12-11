@@ -170,3 +170,7 @@ Compiled (both editions) and unit-tested (record, copy text, crash detail, host-
 - The Messages page in a window (layout, Esc, Back, the Copy buttons, a 300-line log in a row): no screenshot taken, nothing clicked.
 - A real engine stop: that the toast's click opens the page with the log tail, and that the saved .kiln/engine-crash.log path shows in it.
 - The fix for the repeated stops itself needs an engine whose kiln_host.gd cannot load: only the check on the log is tested, the retry loop is not.
+
+## QA-0015, QA-0018 (2026-12-11, branch claude/qa-cards-b-8)
+- Git chip: state logic unit-tested (overview tests); the five states (not started, conflict, changed, sync, saved) were seen in windowless screenshots only, never in a real window. Not tried: a real merge conflict (conflict state), a repo with an unpushed or unpulled change (sync state), Windows.
+- Raised colours (colours.rs, widget strokes in theme.rs): the contrast ratios are unit-tested; every screen was NOT looked at, only the shots named in the PR. Places that draw text with raw alpha on SURFACE_RAISED may read differently now (the raised surface is much lighter).
