@@ -92,10 +92,10 @@ fn plugin_commands_name_a_real_kit_and_only_show_with_it() {
     std::fs::write(d.join("project.godot"), "config_version=5\n").unwrap();
     assert!(installed_kits(&d).is_empty());
     let mut sel = HashSet::new();
-    sel.insert("battle");
+    sel.insert("cutscene");
     install_kits(&d, &sel).unwrap();
     let have = installed_kits(&d);
-    assert!(have.contains(&"battle".to_string()) && have.contains(&"save".to_string()) && !have.contains(&"inventory".to_string()));
+    assert!(have.contains(&"cutscene".to_string()) && have.contains(&"save".to_string()) && !have.contains(&"inventory".to_string()));
     let _ = std::fs::remove_dir_all(&d);
 }
 #[test]
