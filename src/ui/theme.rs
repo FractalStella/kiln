@@ -28,6 +28,12 @@ pub use widgets::{
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
+/// The width a vertical scroll area's content may use so it stops `gap` short of the scrollbar instead of
+/// running under or against it (QA-0003, QA-0048). `width` is the scroll area's whole width.
+pub fn beside_scrollbar(ui: &egui::Ui, width: f32, gap: f32) -> f32 {
+    let bar = ui.spacing().scroll;
+    (width - (bar.bar_width + bar.bar_inner_margin + bar.bar_outer_margin) - gap).max(0.0)
+}
 mod chrome;
 #[allow(unused_imports)]
 use chrome::*;

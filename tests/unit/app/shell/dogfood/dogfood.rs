@@ -1309,7 +1309,11 @@ fn e2e_home_wall_is_usable_when_full_sparse_and_empty() {
     h.run_steps(4);
     assert!(h.query_all_by_label_contains("Pixel ").next().is_some(), "one-brick wall: the brick is missing");
     assert!(h.query_all_by_label("Pinned Pixel").next().is_none(), "one-brick wall should not show a pinned row");
-    h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").click();
+    let brick = h.query_all_by_label_contains("Pixel ").next().unwrap().rect();
+    let hole = h.query_all_by_label("Add module").next().expect("one-brick wall: no Add module brick").rect();
+    assert!((hole.width() - brick.width()).abs() < 1.0, "Add module should be one wall column wide: {hole:?} vs {brick:?}");
+    assert!((hole.left() - brick.left()).abs() < 1.0, "Add module should line up with the wall's first column: {hole:?} vs {brick:?}");
+    h.query_all_by_label("Add module").next().unwrap().click();
     h.run_steps(4);
     assert!(h.state().app.home.adding, "Add module did not open the picker");
     let mut h = build(vec![], 1440.0, 820.0);
