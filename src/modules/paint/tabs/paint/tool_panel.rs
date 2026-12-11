@@ -104,12 +104,16 @@ impl Paint {
             pressure(ui, b, "size_dyn", "Pressure changes size", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN);
             pressure(ui, b, "opacity_dyn", "Pressure changes strength", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN);
             if t == Tool::Brush
-                && crate::theme::btn(ui, "Edit in Brushes")
-                    .on_hover_text("Open this brush in the Brushes module: tip picture, grain, dual tip, spray and every other setting")
-                    .clicked()
+                && crate::theme::icon_text_button(
+                    ui,
+                    "gear",
+                    "Brush settings",
+                    self.brush_pop.is_some(),
+                    "Every setting Paint uses, by category, in a small window (Open in Brushes there for the rest)",
+                )
+                .clicked()
             {
-                crate::gfx::brush::library::send_to_editor(&o.brush);
-                crate::modules::request_tab("brushes");
+                self.brush_pop = if self.brush_pop.is_some() { None } else { Some("Brush") };
             }
             let b = &mut o.brush.vals;
             if t == Tool::Brush {
