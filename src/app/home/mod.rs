@@ -735,8 +735,7 @@ impl Home {
                 acts.extend(dos.into_iter().map(from_overview));
             }
             // New, import and the pinned projects live in the project menu: one way to do each.
-            if ui
-                .button(egui::RichText::new("New to making games?").color(theme::ACCENT))
+            if theme::btn_icon(ui, "help", theme::ACCENT, "New to making games?")
                 .on_hover_text("Pick what you want to make and follow the steps")
                 .clicked()
             {

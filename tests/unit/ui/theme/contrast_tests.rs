@@ -34,3 +34,9 @@ fn surfaces_keep_their_order() {
     let order = [BACKGROUND, SURFACE_SUNKEN, SURFACE, SURFACE_RAISED, SURFACE_SELECTED];
     assert!(order.windows(2).all(|w| luminance(w[0]) < luminance(w[1])));
 }
+
+#[test]
+fn button_text_stays_readable_when_hovered() {
+    // QA-0052: labels on a button are TEXT, never ACCENT or DANGER, which fall under 4.5:1 on the button fill.
+    assert!(ratio(TEXT, SURFACE_SELECTED) >= 4.5, "hovered {}", ratio(TEXT, SURFACE_SELECTED));
+}

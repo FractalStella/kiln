@@ -92,11 +92,7 @@ impl Shell {
                         {
                             choice = Some(0);
                         }
-                        if ui
-                            .button(egui::RichText::new("Discard").color(theme::DANGER))
-                            .on_hover_text("Delete this autosave permanently")
-                            .clicked()
-                        {
+                        if theme::btn(ui, "Discard").on_hover_text("Delete this autosave permanently").clicked() {
                             choice = Some(1);
                         }
                         if crate::theme::btn(ui, "Later").on_hover_text("Keep the file and ask again next time Kiln starts").clicked() {

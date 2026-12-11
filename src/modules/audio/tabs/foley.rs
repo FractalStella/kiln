@@ -431,10 +431,7 @@ impl Foley {
                             act_r = Some("bank");
                             ui.close();
                         }
-                        if ui
-                            .button(egui::RichText::new(format!("Delete {n} sound{}", if n == 1 { "" } else { "s" })).color(theme::DANGER))
-                            .clicked()
-                        {
+                        if theme::btn(ui, &format!("Delete {n} sound{}", if n == 1 { "" } else { "s" })).clicked() {
                             act_r = Some("delete");
                             ui.close();
                         }
