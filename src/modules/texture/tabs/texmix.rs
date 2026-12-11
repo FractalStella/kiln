@@ -517,8 +517,7 @@ impl Tab for TexMix {
                             {
                                 act = Some((self.sel, 2));
                             }
-                            if ui
-                                .add_enabled(count > 0, egui::Button::new(crate::theme::danger("Delete")))
+                            if crate::theme::btn_if(ui, count > 0, crate::theme::danger("Delete"))
                                 .on_disabled_hover_text("There are no layers")
                                 .clicked()
                             {

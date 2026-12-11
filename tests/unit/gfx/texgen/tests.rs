@@ -8,7 +8,7 @@ use crate::gpu::Gpu;
 use eframe::wgpu;
 
 fn gpu() -> Gpu {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance = crate::test_support::gpu::instance();
     let adapter =
         pollster(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,

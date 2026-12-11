@@ -323,8 +323,7 @@ impl BuildTab {
             if ui.color_edit_button_rgb(&mut colour).changed() {
                 self.mk.note_color = Some(colour);
             }
-            if ui
-                .add_enabled(!scene.notes.is_empty(), egui::Button::new(crate::theme::danger("Clear all notes")))
+            if crate::theme::btn_if(ui, !scene.notes.is_empty(), crate::theme::danger("Clear all notes"))
                 .on_disabled_hover_text("There are none")
                 .clicked()
             {

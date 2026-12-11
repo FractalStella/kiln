@@ -320,8 +320,7 @@ impl WaveEdit {
             ui.add(egui::DragValue::new(&mut self.strip.pan).range(-1.0..=1.0).speed(0.02).prefix("Pan "))
                 .on_hover_text("-1 is left, 1 is right");
             ui.checkbox(&mut self.strip.mute, "Mute");
-            if ui
-                .add_enabled(!self.others.is_empty(), egui::Button::new(crate::theme::danger("Remove track")))
+            if crate::theme::btn_if(ui, !self.others.is_empty(), crate::theme::danger("Remove track"))
                 .on_disabled_hover_text("This is the only track")
                 .clicked()
             {

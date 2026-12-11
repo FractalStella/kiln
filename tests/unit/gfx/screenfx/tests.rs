@@ -280,7 +280,7 @@ fn dump_godot_shaders() {
     }
 }
 pub fn test_gpu() -> Option<crate::gpu::Gpu> {
-    let instance = eframe::wgpu::Instance::new(eframe::wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance = crate::test_support::gpu::instance();
     let adapter = pollster_block(instance.request_adapter(&Default::default())).ok()?;
     let (device, queue) = pollster_block(adapter.request_device(&Default::default())).ok()?;
     Some(crate::gpu::Gpu { device, queue })

@@ -797,8 +797,7 @@ impl Tab for Brushes {
                             want = Some("dup");
                             ui.close();
                         }
-                        if ui
-                            .add_enabled(n_set > 1, egui::Button::new(crate::theme::danger("Delete brush")))
+                        if crate::theme::btn_if(ui, n_set > 1, crate::theme::danger("Delete brush"))
                             .on_disabled_hover_text("The last one has to stay")
                             .clicked()
                         {

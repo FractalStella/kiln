@@ -329,8 +329,7 @@ impl BuildTab {
         });
         if let Some((current, top)) = state {
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(current < top, egui::Button::new(crate::theme::danger("Delete higher")))
+                if crate::theme::btn_if(ui, current < top, crate::theme::danger("Delete higher"))
                     .on_disabled_hover_text("You are already on the highest level")
                     .clicked()
                 {

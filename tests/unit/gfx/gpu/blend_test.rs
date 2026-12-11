@@ -6,7 +6,7 @@ pub(crate) fn test_gpu() -> Option<Gpu> {
     G.get_or_init(new_test_gpu).clone()
 }
 fn new_test_gpu() -> Option<Gpu> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let instance = crate::test_support::gpu::instance();
     let adapter = block(instance.request_adapter(&Default::default())).ok()?;
     let (device, queue) = block(adapter.request_device(&Default::default())).ok()?;
     Some(Gpu { device, queue })

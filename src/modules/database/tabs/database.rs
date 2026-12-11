@@ -618,8 +618,7 @@ impl Database {
                         theme::section(ui, "Sheet name");
                         ui.add(egui::TextEdit::singleline(&mut self.book.sheets[i].name).desired_width(180.0));
                         ui.separator();
-                        if ui
-                            .add_enabled(multi, egui::Button::new(crate::theme::danger("Delete sheet")))
+                        if crate::theme::btn_if(ui, multi, crate::theme::danger("Delete sheet"))
                             .on_disabled_hover_text("The last sheet can't be deleted")
                             .clicked()
                         {
@@ -896,8 +895,7 @@ impl Database {
                         todo.push("row");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(nr > 1, egui::Button::new(crate::theme::danger("Delete row")))
+                    if crate::theme::btn_if(ui, nr > 1, crate::theme::danger("Delete row"))
                         .on_disabled_hover_text("The last row has to stay")
                         .clicked()
                     {
@@ -919,8 +917,7 @@ impl Database {
                         todo.push("col");
                         ui.close();
                     }
-                    if ui
-                        .add_enabled(nc > 1, egui::Button::new(crate::theme::danger("Delete column")))
+                    if crate::theme::btn_if(ui, nc > 1, crate::theme::danger("Delete column"))
                         .on_disabled_hover_text("The last column has to stay")
                         .clicked()
                     {
