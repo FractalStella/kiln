@@ -221,5 +221,5 @@ fn draw(p: &egui::Painter, lay: &Layout, shape: Shape, hsv: Hsv) {
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/ui/colour_wheel.rs"]
+#[path = "../../../tests/unit/ui/theme/colour_wheel.rs"]
 mod tests;

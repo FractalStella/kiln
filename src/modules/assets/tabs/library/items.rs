@@ -134,16 +134,6 @@ pub fn signature(shared: &Shared, scene_gen: u64, files: &[SharedFile], pgen: u6
     h.finish()
 }
 
-fn fmt_bytes(n: usize) -> String {
-    if n >= 1 << 20 {
-        format!("{:.1} MB", n as f64 / 1048576.0)
-    } else if n >= 1024 {
-        format!("{:.0} KB", n as f64 / 1024.0)
-    } else {
-        format!("{n} B")
-    }
-}
-
 pub fn build_items(
     shared: &Shared,
     scene: &BuildScene,
@@ -194,7 +184,7 @@ pub fn build_items(
         it.bytes = t.rgba.len();
         it.animated = anims.contains_key(&t.id);
         it.sub = format!("{}x{}{}", t.w, t.h, if it.animated { " anim" } else { "" });
-        it.info.push(("size".into(), format!("{} x {} px, {}", t.w, t.h, fmt_bytes(t.rgba.len()))));
+        it.info.push(("size".into(), format!("{} x {} px, {}", t.w, t.h, crate::util::text::size_text(t.rgba.len() as u64))));
         it.info.push((
             "used by".into(),
             match mats_of.get(&t.id) {
@@ -288,8 +278,8 @@ pub fn build_items(
         let mut it = mk(Key::File(f.id), kind, &f.name);
         it.order = 1_000_000 + f.id;
         it.bytes = f.bytes.len();
-        it.sub = format!(".{} {}", f.ext, fmt_bytes(f.bytes.len()));
-        it.info.push(("file".into(), format!("{}.{}, {}", f.name, f.ext, fmt_bytes(f.bytes.len()))));
+        it.sub = format!(".{} {}", f.ext, crate::util::text::size_text(f.bytes.len() as u64));
+        it.info.push(("file".into(), format!("{}.{}, {}", f.name, f.ext, crate::util::text::size_text(f.bytes.len() as u64))));
         out.push(it);
     }
     for (i, p) in provided.iter().enumerate() {

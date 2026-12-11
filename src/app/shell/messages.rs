@@ -1,5 +1,5 @@
 // The Messages page: every toast of this session, kept after it hides, with its full text (an engine
-// log, for one) and a Copy button. A click on a warning or error toast opens it; Esc or the Back arrow closes it.
+// log, for one) and a Copy button. A click on a warning or error toast opens it, and so do Ctrl+Shift+M and "Messages" in the command palette; Esc or the Back arrow closes it.
 use super::*;
 
 // Older messages fall off the end.
@@ -19,7 +19,7 @@ pub(super) fn level_colour(level: Level) -> egui::Color32 {
         Level::Error => theme::DANGER,
         Level::Warn => theme::WARNING,
         Level::Success => theme::SUCCESS,
-        Level::Info => theme::TEXT_MUTED,
+        Level::Info => theme::INFO,
     }
 }
 
@@ -88,7 +88,7 @@ impl Shell {
                     egui::ScrollArea::vertical().id_salt("kiln_messages").auto_shrink([false, false]).show(ui, |ui| {
                         for (i, m) in self.messages.iter().enumerate() {
                             message_row(ui, i, m, now);
-                            ui.add_space(theme::GAP);
+                            ui.add_space(theme::SPACE_M);
                         }
                     });
                 });
@@ -102,12 +102,10 @@ impl Shell {
 
 fn message_row(ui: &mut egui::Ui, i: usize, m: &Message, now: i64) {
     let accent = level_colour(m.level);
-    egui::Frame::new()
-        .fill(theme::SURFACE)
-        .stroke(egui::Stroke::new(1.0, if m.level == Level::Error { accent } else { theme::BORDER }))
-        .corner_radius(8.0)
-        .inner_margin(egui::Margin::same(10))
-        .show(ui, |ui| {
+    // A row is a shade and a margin, not an outlined box (docs/design.md, "Fewer boxes"); the level word carries the colour.
+    egui::Frame::new().fill(theme::SURFACE).corner_radius(theme::SPACE_S).inner_margin(egui::Margin::same(theme::SPACE_M as i8)).show(
+        ui,
+        |ui| {
             ui.set_width(ui.available_width().min(PAGE_WIDTH));
             ui.horizontal_top(|ui| {
                 ui.label(egui::RichText::new(level_word(m.level)).strong().color(accent));
@@ -120,7 +118,7 @@ fn message_row(ui: &mut egui::Ui, i: usize, m: &Message, now: i64) {
                 });
             });
             if let Some(detail) = &m.detail {
-                ui.add_space(theme::GAP);
+                ui.add_space(theme::SPACE_M);
                 egui::ScrollArea::vertical().id_salt(("kiln_message_detail", i)).max_height(DETAIL_HEIGHT).show(ui, |ui| {
                     ui.add(
                         egui::Label::new(egui::RichText::new(detail).monospace().size(theme::text::SMALL).color(theme::TEXT_SECONDARY))
@@ -128,7 +126,8 @@ fn message_row(ui: &mut egui::Ui, i: usize, m: &Message, now: i64) {
                     );
                 });
             }
-        });
+        },
+    );
 }
 
 // A long log scrolls inside its own row so the other messages stay in view.

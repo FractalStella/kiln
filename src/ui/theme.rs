@@ -7,6 +7,8 @@ pub use glyphs::PANEL_OVERFLOW;
 #[allow(unused_imports)]
 use glyphs::*;
 pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, kind_icon, lock_toggle, radio_eye, switch_icon, tab_bar};
+/// The colour wheel picker (Paint's Colour panel), shared by any module that picks colours.
+pub mod colour_wheel;
 mod colours;
 pub use colours::*;
 mod rows;
@@ -56,7 +58,7 @@ pub mod text {
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
-pub use spacing::{DENSITIES, density, set_density};
+pub use spacing::{DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density};
 pub use spacing::{
     GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
     pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,
@@ -94,7 +96,8 @@ pub fn empty_state(ui: &mut egui::Ui, rect: Rect, title: &str, body: &str, butto
             ui.add_space(12.0);
             // The row is centred on its width as measured last frame (QA-0004: a guess from the label lengths left it
             // off-centre); the first frame, or a width change, measures and redraws before anything is shown.
-            let row_id = ui.make_persistent_id("empty_state_row");
+            // The title is in the id so two empty states in one panel do not share a measured width.
+            let row_id = ui.make_persistent_id(("empty_state_row", title));
             let known: Option<f32> = ui.data(|d| d.get_temp(row_id));
             let row = ui.horizontal(|ui| {
                 let left = ui.min_rect().left();

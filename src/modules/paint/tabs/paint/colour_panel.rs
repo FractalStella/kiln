@@ -2,7 +2,7 @@
 //! popover on the tool column's swatches stays; both edit the same two colours.
 
 use super::{Paint, ops};
-use crate::ui::colour_wheel::{self, Shape};
+use crate::theme::colour_wheel::{self, Shape};
 use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
 

@@ -1,6 +1,6 @@
 //! The Import menu inside an open canvas (QA-0023): bring a picture into the canvas you are working on, like the
 //! Import submenu of other paint programs. It only picks files and routes them to what Paint already had:
-//! `start_import` (the Import window), `Stack::add` (a new layer) and `paste` (the copied area).
+//! `start_import` (the Import window) and `Stack::add` (a new layer). Paste is in the Edit menu (edit_menu.rs).
 use super::{Doc, Paint};
 use eframe::egui;
 
@@ -34,9 +34,8 @@ fn centred(img: &super::Img, w: i32, h: i32) -> Vec<u8> {
 }
 
 impl Paint {
-    /// The icon menu of the top bar; `d` is the canvas that is open.
-    pub(super) fn import_menu(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
-        let can_paste = self.clip.is_some();
+    /// The icon menu of the top bar, shown while a canvas is open.
+    pub(super) fn import_menu(&mut self, ui: &mut egui::Ui) {
         crate::theme::icon_menu(ui, "import", "Import: bring a picture into this canvas", |ui| {
             if crate::theme::menu_item(ui, "Image as new layer…")
                 .on_hover_text("A picture on its own layer, centred and not scaled")
@@ -54,14 +53,6 @@ impl Paint {
             }
             if crate::theme::menu_item(ui, "Image as new canvas…").on_hover_text("Open a picture as a canvas of its own").clicked() {
                 pick(PICK_CANVAS);
-                ui.close();
-            }
-            ui.separator();
-            let paste = crate::theme::enabled_group(ui, can_paste, "Copy an area first (Ctrl+C)", |ui| {
-                crate::theme::menu_item(ui, "Paste copied area").on_hover_text("Put the area you copied into this canvas (Ctrl+V)")
-            });
-            if paste.inner.clicked() {
-                self.paste(d);
                 ui.close();
             }
         });
