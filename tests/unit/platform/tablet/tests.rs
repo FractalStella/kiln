@@ -26,13 +26,13 @@ fn a_stroke_clicks_and_carries_pressure() {
     let m = Default::default();
     let down = pen_events(&mut st, &frame(Some((10.0, 10.0)), Some(0.5), Some(true)), 1.0, m);
     assert_eq!(clicks(&down), vec![(PointerButton::Primary, true)]);
-    assert_eq!(touch(&down), vec![(TouchPhase::Start, Some(0.5))]);
+    assert_eq!(touch(&down), vec![(TouchPhase::Move, Some(0.5))]);
     let mv = pen_events(&mut st, &frame(Some((12.0, 10.0)), Some(0.8), None), 1.0, m);
     assert_eq!(touch(&mv), vec![(TouchPhase::Move, Some(0.8))]);
     assert!(clicks(&mv).is_empty());
     let up = pen_events(&mut st, &frame(None, None, Some(false)), 1.0, m);
     assert_eq!(clicks(&up), vec![(PointerButton::Primary, false)]);
-    assert_eq!(touch(&up), vec![(TouchPhase::End, Some(0.8))]);
+    assert!(touch(&up).is_empty());
 }
 
 #[test]
@@ -47,8 +47,27 @@ fn leaving_mid_stroke_releases_the_tip() {
 }
 
 #[test]
-fn stylus_buttons_map_to_right_and_middle_click() {
-    assert_eq!(stylus_button(0x14b), Some(PointerButton::Secondary));
-    assert_eq!(stylus_button(0x14c), Some(PointerButton::Middle));
+fn stylus_buttons_map_to_middle_and_right_click() {
+    assert_eq!(stylus_button(0x14b), Some(PointerButton::Middle));
+    assert_eq!(stylus_button(0x14c), Some(PointerButton::Secondary));
     assert_eq!(stylus_button(0x140), None);
+}
+
+#[test]
+fn a_held_stylus_button_is_released_when_the_pen_leaves() {
+    let mut st = PenState::default();
+    let m = Default::default();
+    let press = PenFrame { pos: Some((5.0, 5.0)), buttons: vec![(PointerButton::Middle, true)], ..Default::default() };
+    pen_events(&mut st, &press, 1.0, m);
+    let gone = pen_events(&mut st, &PenFrame { gone: true, ..Default::default() }, 1.0, m);
+    assert_eq!(clicks(&gone), vec![(PointerButton::Middle, false)]);
+}
+
+#[test]
+fn pressure_alone_still_reaches_the_stroke() {
+    let mut st = PenState::default();
+    let m = Default::default();
+    pen_events(&mut st, &frame(Some((1.0, 1.0)), Some(0.2), Some(true)), 1.0, m);
+    let evs = pen_events(&mut st, &frame(None, Some(0.9), None), 1.0, m);
+    assert_eq!(touch(&evs), vec![(TouchPhase::Move, Some(0.9))]);
 }
