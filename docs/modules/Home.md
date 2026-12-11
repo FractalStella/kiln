@@ -10,7 +10,7 @@ Modelled on: a launcher wall (one tile per tool) plus a project dashboard.
 - Inside a project the overview is a fixed right column (under the wall on narrow windows), most urgent first (jam deadline, then your own work).
 - Search: Enter opens the best module, else the first matching file; with no match the text stays and the page says so.
 - Decoration (heat lines, sparks) is drawn after the page and never slows it (docs/design.md).
-- Home's tiles do not show the red "not reworked" corner (owner, QA-0047); the Add-a-module list still does.
+- Home's tiles do not show the red "not reworked" corner (owner, QA-0047); the Add-a-module list still does. The "New to making games?" button is a kit button: TEXT label with an orange help icon, so the label stays readable on the button (QA-0052).
 
 ## Architecture
 - Home only returns actions (`Act`: open, add, pin, move...); the shell (src/app/shell/home_screen.rs) carries them out and keeps the wall's undo history, so Home never opens anything or writes settings itself.

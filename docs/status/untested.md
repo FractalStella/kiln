@@ -204,3 +204,8 @@ Compiled only; no test run, no stroke looked at.
 - Speed while drawing is per pen event (moved distance / 24 px), not per second.
 - Mirror and wrap copies sharing one stroke (live::Group) and the release redraw with several copies; a canvas reopened with a library brush that has picture tips (pictures saved as base64 in the canvas's tool settings).
 - Paint's two-press delete in Mine (0.5 s guard against a double click, disarmed by Escape or picking a brush), Replace brush when the name is already in Mine (overwrites that brush's .kbrush), the "Draws like" badges with the accent edge, and the Brushes pad's badge picker.
+
+## QA-0047, QA-0052, QA-0057 (2026-12-11, branch claude/project-thread-rv6ssg)
+Compiled; tests/unit/ui/theme (keys_tests, contrast_tests) run headless; nothing looked at in a window or screenshot.
+- Key caps (theme::keys): the Search button in the top bar and every kit button or menu entry whose label ends in a shortcut ("Duplicate   Ctrl+D" in Board, Mind, Present, Scribe, Ref, Database, Forge's stage menu and Quick open). Check their size, that the caps sit inside the button, and that menus are still wide enough.
+- "New to making games?" with the help icon; Home tiles without the red corner.

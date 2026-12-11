@@ -48,9 +48,12 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
 }
 
 /// `icon_text_button` at least `min_width` wide: a menu of them stacks as equal rows, easy to hit.
+/// A shortcut at the end of `text` ("Search  Ctrl+K") is drawn as key caps after the label.
 pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str, min_width: f32) -> egui::Response {
+    let (text, keys) = crate::theme::split_keys(text);
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
-    let w = (35.0 + gal.size().x).max(min_width);
+    let keys_w = if keys.is_empty() { 0.0 } else { GAP + crate::theme::keycaps_width(ui.painter(), keys) };
+    let w = (35.0 + gal.size().x + keys_w).max(min_width);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));
     let p = ui.painter();
@@ -82,6 +85,9 @@ pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: b
         FontId::new(crate::theme::text::BODY, semibold()),
         if selected { TEXT } else { col },
     );
+    if !keys.is_empty() {
+        crate::theme::keycaps(p, pos2(rect.min.x + 28.0 + gal.size().x + GAP, rect.center().y), keys, TEXT_MUTED);
+    }
     if tip.is_empty() { resp } else { resp.on_hover_text(tip) }
 }
 
@@ -503,15 +509,29 @@ pub fn btn(ui: &mut egui::Ui, text: &str) -> egui::Response {
 }
 
 /// `btn` that is at least `min_width` wide, so a stack of buttons lines up.
+/// A shortcut at the end of `text` ("Duplicate   Ctrl+D") is drawn as key caps on the right, not as part of the label.
 pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response {
+    let (text, keys) = crate::theme::split_keys(text);
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     if id.is_empty() || text.chars().count() > 30 {
-        return ui.add(egui::Button::new(text).min_size(vec2(min_width, 0.0)));
+        return ui.add(egui::Button::new(text).shortcut_text(keys).min_size(vec2(min_width, 0.0)));
     }
+    btn_drawn(ui, id, glyph_tint(id), text, keys, min_width)
+}
+
+/// `btn` with the icon and its colour named, for a label the icon cannot be read from ("New to making games?").
+pub fn btn_icon(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str) -> egui::Response {
+    let (text, keys) = crate::theme::split_keys(text);
+    btn_drawn(ui, id, tint, text, keys, 0.0)
+}
+
+fn btn_drawn(ui: &mut egui::Ui, id: &str, tint: Color32, text: &str, keys: &str, min_width: f32) -> egui::Response {
     let shown: &str = if id == "plus" { text.trim_start_matches('+').trim_start() } else { text };
     let pad = ui.spacing().button_padding;
     let gal = egui::WidgetText::from(shown).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button);
-    let size = vec2((gal.size().x + 22.0 + pad.x * 2.0).max(min_width), (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
+    let keys_w = if keys.is_empty() { 0.0 } else { GAP * 2.0 + crate::theme::keycaps_width(ui.painter(), keys) };
+    let size =
+        vec2((gal.size().x + 22.0 + keys_w + pad.x * 2.0).max(min_width), (gal.size().y + pad.y * 2.0).max(ui.spacing().interact_size.y));
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let visuals = ui.style().interact(&resp).clone();
@@ -519,10 +539,13 @@ pub fn btn_wide(ui: &mut egui::Ui, text: &str, min_width: f32) -> egui::Response
     p.rect_filled(rect.expand(visuals.expansion), visuals.corner_radius, visuals.weak_bg_fill);
     p.rect_stroke(rect.expand(visuals.expansion), visuals.corner_radius, visuals.bg_stroke, StrokeKind::Inside);
     let on = ui.is_enabled();
-    let tint = glyph_tint(id);
     glyph(p, id, pos2(rect.min.x + pad.x + 9.0, rect.center().y), if on { tint } else { a(tint, 70) });
     let text_pos = pos2(rect.min.x + pad.x + 22.0, rect.center().y - gal.size().y / 2.0);
     p.galley(text_pos, gal, visuals.text_color());
+    if !keys.is_empty() {
+        let w = crate::theme::keycaps_width(p, keys);
+        crate::theme::keycaps(p, pos2(rect.max.x - pad.x - w, rect.center().y), keys, TEXT_MUTED);
+    }
     resp
 }
 
@@ -575,11 +598,14 @@ pub fn btn_any(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Re
 }
 
 /// A menu entry with its icon and colour, drawn from the label: Open is blue, Save green, Delete red.
+/// A shortcut at the end of `text` ("Paste   Ctrl+V") is drawn as key caps on the right.
 pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let (text, keys) = crate::theme::split_keys(text);
     let id = if destroys(text) { "delete" } else { infer_glyph(text) };
     let ink = if destroys(text) { DANGER } else { TEXT };
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::proportional(crate::theme::text::BODY), ink);
-    let content = gal.size().x + 40.0;
+    let keys_w = if keys.is_empty() { 0.0 } else { GAP * 3.0 + crate::theme::keycaps_width(ui.painter(), keys) };
+    let content = gal.size().x + 40.0 + keys_w;
     // Content width only: a justified menu layout stretches it to the menu, and a popup never grows to the screen.
     let (rect, resp) = ui.allocate_exact_size(vec2(content, 24.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
@@ -595,6 +621,10 @@ pub fn menu_item(ui: &mut egui::Ui, text: &str) -> egui::Response {
         glyph(p, id, rect.left_center() + vec2(14.0, 0.0), if on { tint } else { a(tint, 70) });
     }
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, if on { ink } else { a(ink, 110) });
+    if !keys.is_empty() {
+        let w = crate::theme::keycaps_width(p, keys);
+        crate::theme::keycaps(p, pos2(rect.max.x - GAP - w, rect.center().y), keys, if on { TEXT_MUTED } else { a(TEXT_MUTED, 110) });
+    }
     resp
 }
 
