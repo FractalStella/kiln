@@ -233,7 +233,7 @@ impl Engine {
 
     pub(super) fn start(&mut self, ctx: &egui::Context) {
         let (Some(bin), Some(p)) = (self.bin.clone(), self.proj.clone()) else { return };
-        let Some(dir) = crate::shell::data_dir(false).map(|d| d.join("engine")) else { return };
+        let Some(dir) = crate::platform::engine::install_dir() else { return };
         let _ = std::fs::create_dir_all(&dir);
         let script = write_host_files(&dir).unwrap_or_else(|_| dir.join("kiln_host.gd"));
         crate::ui::files::set_game_project(Some(p.clone()));
@@ -244,13 +244,6 @@ impl Engine {
         let (tx, rx) = mpsc::channel();
         let c = ctx.clone();
         self.starting = Some(rx);
-        // The engine still starts, so the progress text stays; the mismatch is a separate warning.
-        if crate::modules::forge::tabs::forge::engine_out_of_date(&bin) {
-            notify(
-                Level::Warn,
-                "This engine was made for another Kiln version, so some tools may not work. Download the latest engine from the Kiln releases page.",
-            );
-        }
         self.status = "Importing the project and warming up the kiln…".into();
         self.sent_size = (0, 0);
         std::thread::spawn(move || {

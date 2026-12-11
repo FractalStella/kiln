@@ -20,14 +20,6 @@ pub struct LintWorker {
     pub project: PathBuf,
 }
 
-pub fn engine_binary() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|path| path.is_file()) {
-        return Some(path);
-    }
-    let name: &str = if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" };
-    crate::shell::data_dir(false).map(|folder| folder.join("engine").join(name)).filter(|path| path.is_file())
-}
-
 pub fn project_root(file: &Path) -> Option<PathBuf> {
     file.ancestors().skip(1).find(|folder| folder.join("project.godot").is_file()).map(Path::to_path_buf)
 }
@@ -38,13 +30,7 @@ pub fn resource_path(root: &Path, file: &Path) -> String {
 
 impl LintWorker {
     pub fn start(engine: &Path, project: &Path) -> anyhow::Result<LintWorker> {
-        let script: PathBuf = std::env::temp_dir().join(format!("kiln-lint-server-{}.gd", std::process::id()));
-        std::fs::write(&script, SERVER_SCRIPT).map_err(|error| anyhow::anyhow!("Could not write the check script: {error}"))?;
-        let mut child: Child = crate::quiet_command::quiet_command(engine)
-            .args(["--headless", "--path"])
-            .arg(project)
-            .arg("-s")
-            .arg(&script)
+        let mut child: Child = crate::platform::engine::script_command(engine, "lint-server", SERVER_SCRIPT, Some(project), &[])?
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

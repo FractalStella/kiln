@@ -39,6 +39,12 @@ if [ -z "$SKIP_ENGINE" ] && [ -n "$GODOT_BIN" ] && [ -f "$GODOT_BIN" ]; then
     echo "         Fix: cp godot/patches/kiln/* $GSRC0/platform/linuxbsd/kiln/ and rebuild with scons, then run tools/install.sh again."
   fi
   mkdir -p "$SHARE/engine"; install -m755 "$GODOT_BIN" "$SHARE/engine/kiln-godot"
+  # Kiln refuses an engine without the patches id it was built from (platform::engine).
+  if [ -f "$(dirname "$GODOT_BIN")/kiln-patches.txt" ]; then
+    install -m644 "$(dirname "$GODOT_BIN")/kiln-patches.txt" "$SHARE/engine/kiln-patches.txt"
+  else
+    echo "WARNING: no kiln-patches.txt next to $GODOT_BIN: Kiln will refuse this engine. Build it with tools/build_engine.sh."
+  fi
   GSRC="$(dirname "$(dirname "$GODOT_BIN")")"
   for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do [ -f "$GSRC/$f" ] && install -m644 "$GSRC/$f" "$SHARE/engine/godot-$f"; done
   if [ -d "$SRC/dist/templates" ]; then rm -rf "$SHARE/engine/templates"; mkdir -p "$SHARE/engine/templates"; cp -r "$SRC/dist/templates/." "$SHARE/engine/templates/"; fi

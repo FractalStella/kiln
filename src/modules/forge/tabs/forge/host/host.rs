@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-pub const HOST_PROTO: u32 = 2;
+pub const HOST_PROTO: u32 = 3;
 
 pub struct CursorImg {
     pub w: usize,
@@ -44,6 +44,7 @@ pub struct Host {
     pub window_mode: Arc<std::sync::atomic::AtomicU32>,
     pub cursor_shape: Arc<std::sync::atomic::AtomicU32>,
     pub cursor_img: Arc<Mutex<Option<CursorImg>>>,
+    edits: Arc<std::sync::atomic::AtomicU64>,
     pub log: Arc<Mutex<Vec<String>>>,
     shm: PathBuf,
     file: Option<File>,
@@ -89,16 +90,6 @@ pub fn take_waiting<T>(queue: &mut VecDeque<(u64, T)>, id: u64) -> Option<T> {
     }
     let at = queue.iter().position(|q| q.0 == id)?;
     queue.drain(..=at).next_back().map(|q| q.1)
-}
-
-pub fn frame_image(frame: &Frame, opaque: bool) -> eframe::egui::ColorImage {
-    use eframe::egui::{Color32, ColorImage};
-    let pixels = frame
-        .rgba
-        .chunks_exact(4)
-        .map(|p| if opaque { Color32::from_rgb(p[0], p[1], p[2]) } else { Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]) })
-        .collect();
-    ColorImage::new([frame.w, frame.h], pixels)
 }
 
 pub fn shm_path() -> PathBuf {
@@ -443,6 +434,8 @@ impl Host {
         let cursor_shape = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let cs2 = cursor_shape.clone();
         let cursor_img: Arc<Mutex<Option<CursorImg>>> = Arc::default();
+        let edits = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let ed2 = edits.clone();
         let ci2 = cursor_img.clone();
         let log: Arc<Mutex<Vec<String>>> = shared_log.unwrap_or_default();
         let (w2, r2, l2, c2) = (waiting.clone(), ready.clone(), log.clone(), ctx.clone());
@@ -513,6 +506,8 @@ impl Host {
                         if let Some(c) = &c2 {
                             c.request_repaint();
                         }
+                    } else if let Some(v) = rest.strip_prefix("CHANGED ") {
+                        ed2.store(v.trim().parse().unwrap_or(0), Ordering::Release);
                     } else if let Some(v) = rest.strip_prefix("MOUSE ") {
                         mm2.store(v.trim().parse().unwrap_or(0), Ordering::Release);
                     } else if let Some((n, id)) = rest.strip_prefix("R ").and_then(reply_head) {
@@ -557,6 +552,7 @@ impl Host {
             window_mode,
             cursor_shape,
             cursor_img,
+            edits,
             log,
             shm,
             file: None,
@@ -585,6 +581,10 @@ impl Host {
             }),
             _ => None,
         }
+    }
+    /// How many edits the host has announced (`KILN CHANGED`): polls of state that only edits change wait for it.
+    pub fn edits(&self) -> u64 {
+        self.edits.load(Ordering::Acquire)
     }
     pub fn is_ready(&self) -> bool {
         self.ready.load(Ordering::Acquire)
@@ -714,6 +714,15 @@ impl Host {
     pub fn recycle(&mut self, frame: Frame) {
         self.spare = frame.rgba;
     }
+    fn read_seq(f: &File) -> Option<u32> {
+        let mut seq = [0u8; 4];
+        if read_at(f, &mut seq, 12).ok()? < 4 {
+            return None;
+        }
+        Some(u32::from_le_bytes(seq))
+    }
+    // The engine keeps the count odd while it writes pixels (a seqlock): a frame read during a write, or overwritten
+    // while being copied, is dropped instead of shown torn.
     fn read_frame(f: &File, seen: u32, spare: &mut Vec<u8>) -> Option<(Frame, u32)> {
         let mut head = [0u8; 16];
         if read_at(f, &mut head, 0).ok()? < 16 {
@@ -727,7 +736,7 @@ impl Host {
             u32::from_le_bytes(head[8..12].try_into().ok()?) as usize,
             u32::from_le_bytes(head[12..16].try_into().ok()?),
         );
-        if seq == seen || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 {
+        if seq == seen || seq % 2 == 1 || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 {
             return None;
         }
         let mut rgba = std::mem::take(spare);
@@ -739,6 +748,10 @@ impl Host {
                 return None;
             }
             got += n;
+        }
+        if Self::read_seq(f)? != seq {
+            *spare = rgba;
+            return None;
         }
         Some((Frame { w, h, rgba }, seq))
     }

@@ -75,3 +75,33 @@ fn merge_delete_restore_resize_and_saving() {
     s.same_size(8, 8);
     assert_eq!(s.flat(&b).len(), 256);
 }
+
+/// QA-0053: a new filled canvas draws on an empty layer over its background, and saves and loads as two layers.
+#[test]
+fn a_new_canvas_draws_on_an_empty_layer_over_its_background() {
+    let fill = [255u8, 255, 255, 255].repeat(16);
+    let (mut s, mut b) = Stack::with_background(4, 4, fill.clone());
+    assert_eq!(s.list.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["Background", "Layer 1"]);
+    assert_eq!(s.active, 1, "the empty layer is the one drawn on");
+    assert!(b.px.iter().all(|v| *v == 0), "it starts empty");
+    assert_eq!(s.flat(&b), fill, "the canvas shows the fill");
+    b.begin();
+    b.put(1, 1, [255, 0, 0, 255]);
+    b.end();
+    let (meta, pictures) = s.save(&b).expect("two layers are saved");
+    let flat = s.flat(&b);
+    let (loaded, live) = Stack::load(&meta, &pictures, &flat, 4, 4).expect("loads back");
+    assert_eq!(loaded.list.len(), 2);
+    assert_eq!(live.get(1, 1), [255, 0, 0, 255]);
+    assert_eq!(loaded.list[0].buf.as_ref().map(|p| p.get(1, 1)), Some([255, 255, 255, 255]), "the background is untouched");
+    s.add(&mut b, None, None);
+    assert_eq!(s.list[s.active].name, "Layer 2");
+}
+
+/// The picker reads what the canvas shows: an empty Layer 1 over the Background still gives the fill.
+#[test]
+fn the_seen_pixel_comes_from_every_layer() {
+    let (s, b) = Stack::with_background(4, 4, [10u8, 20, 30, 255].repeat(16));
+    assert_eq!(s.seen(&b, 2, 2), [10, 20, 30, 255]);
+    assert_eq!(s.seen(&b, -1, 2), [0; 4]);
+}

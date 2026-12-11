@@ -55,9 +55,10 @@ pub fn mix(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
 }
 
 /// The preset buttons and, under them, the strip showing the gradient over a checkerboard.
-pub fn panel(ui: &mut egui::Ui, mode: &mut Fade, a: [u8; 3], o: [u8; 3]) {
+/// `a` and `o` are the two colours as the tools paint them (a transparent one has alpha 0).
+pub fn panel(ui: &mut egui::Ui, mode: &mut Fade, a: [u8; 4], o: [u8; 4]) {
     crate::theme::segmented(ui, mode, &PRESETS);
-    let (start, end) = ends(*mode, [a[0], a[1], a[2], 255], [o[0], o[1], o[2], 255]);
+    let (start, end) = ends(*mode, a, o);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), STRIP_H), egui::Sense::hover());
     let p = ui.painter_at(rect);
     crate::ui::canvas2d::checker_with(&p, rect, CHECK, crate::theme::TEXT_MUTED, crate::theme::SURFACE_RAISED);

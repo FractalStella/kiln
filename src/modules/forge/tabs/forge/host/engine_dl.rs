@@ -1,4 +1,5 @@
 use super::*;
+use crate::platform::engine;
 use anyhow::Context as _;
 use eframe::egui::RichText;
 use std::sync::{
@@ -216,7 +217,25 @@ impl Engine {
             ui.add_space(4.0);
             ui.label(RichText::new("Make games here: scenes, scripts, play and export, with Godot inside.").color(theme::TEXT_SECONDARY));
             ui.add_space(14.0);
-            let dest = crate::shell::data_dir(false).map(|d| d.join("engine"));
+            let installed: engine::Installed = engine::installed();
+            // A rebuilt or newly installed engine is picked up without restarting Kiln.
+            if let engine::Installed::Ready(path) = &installed {
+                self.bin = Some(path.clone());
+            }
+            let stale: bool = matches!(installed, engine::Installed::Stale(_));
+            if stale && engine::from_env() {
+                f::callout(
+                    ui,
+                    Tone::Rust,
+                    "KILN_GODOT points to an engine that does not match this Kiln. Rebuild it with tools/build_engine.sh.",
+                );
+                return;
+            }
+            if stale && state() != Dl::Done {
+                f::callout(ui, Tone::Gold, "The installed engine was made for another Kiln version, so Forge cannot use it.");
+                ui.add_space(6.0);
+            }
+            let dest = engine::install_dir();
             match (asset_name(), state()) {
                 (None, _) => {
                     f::callout(ui, Tone::Gold, "The engine is not built for this computer yet. Kiln's other tools work without it.")
@@ -230,13 +249,15 @@ impl Engine {
                     ui.ctx().request_repaint_after(Duration::from_millis(200));
                 }
                 (Some(_), Dl::Found { ver, size }) => {
-                    f::callout(ui, Tone::Teal, "A separate download, installed once.");
-                    ui.add_space(6.0);
+                    if !stale {
+                        f::callout(ui, Tone::Teal, "A separate download, installed once.");
+                        ui.add_space(6.0);
+                    }
                     if let Some(dest) = dest {
                         if theme::primary_button(
                             ui,
                             "",
-                            &format!("Download the engine ({})", mb(size)),
+                            &format!("{} the engine ({})", if stale { "Update" } else { "Download" }, mb(size)),
                             &format!("Version {ver}, from the Kiln releases page"),
                         )
                         .clicked()
@@ -254,8 +275,20 @@ impl Engine {
                     ui.ctx().request_repaint_after(Duration::from_millis(100));
                 }
                 (Some(_), Dl::Done) => {
-                    self.bin = bin_path();
-                    f::callout(ui, Tone::Moss, "The engine is installed. Open a project to start it.");
+                    self.bin = engine::binary();
+                    if stale {
+                        f::callout(
+                            ui,
+                            Tone::Rust,
+                            "The newest released engine is still for another Kiln version. Update Kiln, then look again.",
+                        );
+                        ui.add_space(6.0);
+                        if theme::primary_button(ui, "", "Look again", "Look for an engine that matches this Kiln").clicked() {
+                            check(ui.ctx());
+                        }
+                    } else {
+                        f::callout(ui, Tone::Moss, "The engine is installed. Open a project to start it.");
+                    }
                 }
                 (Some(_), Dl::Failed(e)) => {
                     f::callout(ui, Tone::Rust, &e);

@@ -1,5 +1,5 @@
 use crate::{
-    lint_worker::{engine_binary, project_root, resource_path},
+    lint_worker::{project_root, resource_path},
     modules::forge::tabs::forge::dbg::{Dbg, Msg, Var},
 };
 use anyhow::Context as _;
@@ -313,7 +313,7 @@ impl<W: Write> Session<W> {
         } else {
             project_root(&project.join("x")).context("No project.godot in the project folder")?
         };
-        let engine = engine_binary().context("The Kiln engine is not installed")?;
+        let engine = crate::platform::engine::binary().context("The Kiln engine is not installed")?;
         let dbg = Dbg::listen(None).context("Could not open the debugger port")?;
         let mut command = crate::quiet_command::quiet_command(&engine);
         command

@@ -50,7 +50,7 @@ impl Engine {
             host.set_live(playing);
         }
         if self.scene.as_ref().is_some_and(|scene| scene.can_undo || scene.can_redo)
-            && self.xf.x.history_at.elapsed() > Duration::from_millis(1000)
+            && (self.take_edits(2) || self.xf.x.history_at.elapsed() > super::actions::SAFETY_POLL)
         {
             self.xf.x.history_at = Instant::now();
             self.call("history", Value::Null, Rk::History);
