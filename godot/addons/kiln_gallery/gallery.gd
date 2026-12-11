@@ -148,10 +148,17 @@ func lock_all() -> void:
 
 ## Unlocks every moment and every track.
 func unlock_everything() -> void:
+	var now := Time.get_unix_time_from_system()
 	for id in moments:
-		unlock(id)
+		if not ledger.has(id):
+			ledger[id] = now
+			unlocked.emit(id)
 	for id in tracks:
-		unlock_track(id)
+		if not ledger.has("track:" + id):
+			ledger["track:" + id] = now
+			track_unlocked.emit(id)
+	# One write for the whole batch, not one per moment.
+	_changed()
 
 
 ## Unlocks a music track and emits [signal track_unlocked] the first time.
@@ -250,6 +257,8 @@ func play_moment(id: String, option: int = -1) -> void:
 			add_child(box)
 			await box.play(path, str(m.get("graph", "")))
 			box.queue_free()
+
+
 ## Adds a free camera to a replayed scene: drag or arrow keys to look around, wheel or +/- to zoom (2D and 3D).
 func add_free_look(scene: Node) -> Node:
 	if scene == null:

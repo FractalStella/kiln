@@ -40,6 +40,7 @@ func _ready() -> void:
 	col.offset_bottom = -24
 	add_child(col)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
 	col.add_child(head)
 	var title := Label.new()
 	title.text = _gallery_t(title_text)
@@ -148,7 +149,7 @@ func refresh() -> void:
 				b.add_theme_color_override("icon_disabled_color", Color.BLACK)
 		b.pressed.connect(func() -> void: open_moment(id))
 		_grid.add_child(b)
-	_count.text = "%d%% unlocked   " % int(round(gallery.completion() * 100.0))
+	_count.text = "%d%% unlocked" % int(round(gallery.completion() * 100.0))
 
 
 # The picture loads on a background thread (Godot's ResourceLoader) so a big gallery opens at once.
@@ -265,14 +266,12 @@ func _input(event: InputEvent) -> void:
 func _viewer_input(event: InputEvent) -> void:
 	if find_child("ImageViewer", false, false) == null:
 		return
-	if event is InputEventMouseButton and event.pressed:
+	# Only clicks, arrows, Space, Enter and Escape page; the wheel and modifier keys do nothing.
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		get_viewport().set_input_as_handled()
 		_viewer_step.emit(-1 if event.button_index == MOUSE_BUTTON_RIGHT else 1)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		get_viewport().set_input_as_handled()
-		if event.keycode == KEY_ESCAPE:
-			_viewer_step.emit(0)
-		elif event.keycode == KEY_LEFT:
-			_viewer_step.emit(-1)
-		else:
-			_viewer_step.emit(1)
+		var step: Variant = {KEY_ESCAPE: 0, KEY_LEFT: -1, KEY_RIGHT: 1, KEY_SPACE: 1, KEY_ENTER: 1, KEY_KP_ENTER: 1}.get(event.keycode)
+		if step != null:
+			get_viewport().set_input_as_handled()
+			_viewer_step.emit(step)

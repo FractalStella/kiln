@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 const SCENE_KEYS: [&str; 7] = ["text", "title", "tooltip_text", "placeholder_text", "dialog_text", "ok_button_text", "cancel_button_text"];
 
-fn unescape(raw: &str) -> String {
+/// A Godot or GDScript string's text with its escapes undone, in one pass (also used by core/tres_data.rs).
+pub(super) fn unescape(raw: &str) -> String {
     let mut out: String = String::new();
     let mut chars = raw.chars();
     while let Some(letter) = chars.next() {

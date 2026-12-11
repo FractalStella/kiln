@@ -63,7 +63,7 @@ var _line_seen := false
 var seen := {}
 
 
-## What Narration keeps between sessions: the read lines. For a game's own save system.
+## What Narration keeps between sessions: the read lines and the outfits worn. For a game's own save system.
 func get_state() -> Dictionary:
 	return {"seen": seen.duplicate(), "worn": cast.worn.duplicate() if cast != null else {}}
 
@@ -531,6 +531,9 @@ func character_options(who: KilnCharacter, face: String = "default") -> Dictiona
 		out["portrait"] = picture
 	if who.text_speed != 1.0:
 		out["speed"] = who.text_speed
+	if who.blip != "":
+		out["blip"] = who.blip
+		out["blip_pitch"] = who.blip_pitch
 	return out
 
 

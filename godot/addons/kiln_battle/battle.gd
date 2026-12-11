@@ -176,7 +176,8 @@ func level_of(id: String) -> int:
 
 ## Exp needed to go from [param level] to the next one.
 func exp_to_next(id: String, level: int) -> int:
-	return int(actors.get(id, {}).get("exp_base", 10)) * level * level
+	# At least 1, or a base of 0 would level up forever.
+	return maxi(1, int(actors.get(id, {}).get("exp_base", 10))) * level * level
 
 
 func _grown(data: Dictionary, key: String, level: int) -> float:
@@ -322,7 +323,8 @@ func targets_for(user: Dictionary, skill: Dictionary) -> Array:
 	match str(skill.get("target", "one_foe")):
 		"one_foe", "all_foes":
 			var living := alive(theirs)
-			if str(skill.get("target", "")) == "one_foe" and not bool(skill.get("ranged", false)):
+			# "one_foe" is the default, so setups leave it out (KilnBattleSetup.to_data).
+			if str(skill.get("target", "one_foe")) == "one_foe" and not bool(skill.get("ranged", false)):
 				var front := living.filter(func(b: Dictionary) -> bool: return str(b["data"].get("row", "front")) != "back")
 				if not front.is_empty() and user["side"] == "foes":
 					return front

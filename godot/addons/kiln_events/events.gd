@@ -211,8 +211,12 @@ func _exec(cmds: Array) -> int:
 							opts["voice"] = v
 					var body := str(c.get("text", ""))
 					var shown: String = tr(body)
-					if ch != null and ch.text_speed != 1.0:
-						opts["speed"] = ch.text_speed
+					if ch != null:
+						if ch.text_speed != 1.0:
+							opts["speed"] = ch.text_speed
+						if ch.blip != "":
+							opts["blip"] = ch.blip
+							opts["blip_pitch"] = ch.blip_pitch
 					if c.has("speed"):
 						opts["speed"] = float(c["speed"])
 					var shown_who := who

@@ -105,17 +105,18 @@ func refresh() -> void:
 		_heading("Banners")
 	for b in banners:
 		var id := str(b.get("id", ""))
-		var cost: Dictionary = b.get("cost", {"currency": "gems", "amount": 160})
-		var money := str(cost.get("currency", "gems"))
+		var cost: Dictionary = gacha.pull_cost(id)
+		var money := str(cost["currency"])
 		var note: String = gacha.left_text(gacha.time_left(b))
 		var row := _row("%s\n%s" % [str(b.get("name", id)), note] if note != "" else str(b.get("name", id)))
 		for count in [1, 10]:
-			var price: int = int(cost.get("amount", 160)) * int(count)
-			_action(row, "Pull_%s_%d" % [id, count], "Pull %d: %d %s" % [count, price, gacha.currency_name(money)], "" if gacha.balance(money) >= price else "currency", func() -> void: _store_pull(id, count))
+			var price: int = int(cost["amount"]) * int(count)
+			var price_text := "Free" if price <= 0 else "%d %s" % [price, gacha.currency_name(money)]
+			_action(row, "Pull_%s_%d" % [id, count], "Pull %d: %s" % [count, price_text], "" if gacha.balance(money) >= price else "currency", func() -> void: _store_pull(id, count))
 		if gacha.spark_ready(id):
 			for wanted in b.get("featured", {}).get(str(b.get("top", "5")), []):
 				var pick := str(wanted)
-				_action(_row("Spark: " + gacha.item_name(pick)), "Spark_" + pick, "Claim", "", func() -> void:
+				_action(_row("Spark: " + gacha.item_name(pick)), "Spark_" + pick, "Claim " + gacha.item_name(pick), "", func() -> void:
 					gacha.claim_spark(id, pick)
 					refresh())
 	var shown: Array = gacha.offers().filter(func(o: Dictionary) -> bool: return gacha.window_state(o) != "ended")
@@ -131,9 +132,6 @@ func refresh() -> void:
 		var pay: Dictionary = entry.get("cost", {})
 		var price_text := "Free" if pay.is_empty() or int(pay.get("amount", 0)) <= 0 else "%d %s" % [int(pay["amount"]), gacha.currency_name(str(pay.get("currency", "gems")))]
 		_action(_row("\n".join(PackedStringArray(lines))), "Buy_" + offer_id, price_text, gacha.buy_block(offer_id), func() -> void: _store_buy(offer_id))
-		var blocked: String = gacha.buy_block(offer_id)
-		if blocked != "":
-			_row(gacha.block_text(blocked)).modulate = Color(1, 1, 1, 0.6)
 
 
 func _store_pull(banner_id: String, count: int) -> void:
@@ -142,7 +140,7 @@ func _store_pull(banner_id: String, count: int) -> void:
 	if results.is_empty():
 		_message.text = gacha.block_text(gacha.last_error)
 	else:
-		var names: Array = results.map(func(r: Dictionary) -> String: return "%s (%s)%s" % [gacha.item_name(str(r["item"])), r["rarity"], " new" if r["new"] else ""])
+		var names: Array = results.map(func(r: Dictionary) -> String: return "%s (%s-star%s)" % [gacha.item_name(str(r["item"])), r["rarity"], ", new" if r["new"] else ""])
 		_message.text = ", ".join(PackedStringArray(names))
 	refresh()
 

@@ -29,7 +29,7 @@ Rules:
 - Git workflow:
   1. Never work on master or release: make your own branch. Commit when a piece of work is finished, not after every small edit.
   2. When done, push the branch and open a pull request to release (the beta) as a draft. When the work is ready, mark it ready for review; that runs the tests on Linux and Windows. Check that CI passes.
-  3. Run the `code-reviewer` agent on the pull request, and `design-reviewer` too if it touches UI; they enforce these rules. Fix what they find.
+  3. Run the `code-reviewer` agent on the pull request, and `design-reviewer` too if it touches UI; they enforce these rules. Fix what they find. Always run them before a merge, even when the user asks to merge right away: run them first, or say they have not run and ask.
   4. When the review passes, ask the user whether to merge and release now or later. Release only when the user says so (tools/release.sh).
   Never git checkout/reset/stash/clean without asking.
 - Ask the user before removing, moving or simplifying an existing feature or control.

@@ -10,8 +10,8 @@ var languages: Array = []
 func _ready() -> void:
 	if FileAccess.file_exists("res://kiln/build.json"):
 		var b: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://kiln/build.json"))
-		if b is Dictionary:
-			languages = b.get("languages", [])
+		if b is Dictionary and b.get("languages") is Array:
+			languages = b["languages"]
 	if languages.size() != 1:
 		return
 	var save := get_node_or_null("/root/KilnSave")

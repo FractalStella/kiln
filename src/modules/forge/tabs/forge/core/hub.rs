@@ -587,7 +587,7 @@ const CMDS: &[(&str, &str, &[Field])] = &[
 ];
 
 fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, remove: &mut Option<&'static str>) {
-    use crate::forge_ui::{Tone, card, chip, tip};
+    use crate::forge_ui::{Tone, card_marked, chip, tip};
     let cache_id = egui::Id::unique("kit_unused").with(proj);
     let now = std::time::Instant::now();
     let cached: Option<(std::time::Instant, Vec<&'static str>)> = ui.ctx().data(|d| d.get_temp(cache_id));
@@ -618,7 +618,8 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
             "Update available" | "Incomplete" => Tone::Gold,
             _ => Tone::Plain,
         };
-        card(ui, "plug", if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED }, sel.contains(id), |ui| {
+        let not_reworked = crate::project::packages::package(id).is_some_and(|p| !p.reworked);
+        card_marked(ui, "plug", if st == "Installed" { theme::SUCCESS } else { theme::TEXT_MUTED }, sel.contains(id), not_reworked, |ui| {
             theme::row(ui, |ui| {
                 let mut on = sel.contains(id);
                 if tip(ui.checkbox(&mut on, ""), "Select", "Tick it, then press Install / update selected.").changed() {
@@ -629,16 +630,13 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     }
                 }
                 ui.label(RichText::new(*name).font(egui::FontId::new(crate::theme::text::BODY, theme::semibold())).color(theme::TEXT));
-                if crate::project::packages::package(id).is_some_and(|p| !p.reworked) {
-                    crate::theme::not_reworked_mark(ui);
-                }
                 tip(
                     chip(ui, st, tone),
                     st,
                     match st {
-                        "Installed" => "The plugin is in this project and registered.",
+                        "Installed" => "The package is in this project and registered.",
                         "Update available" => "This project has an older copy. Install / update selected brings it up to date.",
-                        "Incomplete" => "Some of the plugin's files are missing. Install / update selected repairs it.",
+                        "Incomplete" => "Some of the package's files are missing. Install / update selected repairs it.",
                         _ => "Not in this project. Tick it and press Install / update selected.",
                     },
                 );
@@ -646,14 +644,14 @@ fn kit_cards(ui: &mut egui::Ui, proj: &Path, sel: &mut HashSet<&'static str>, re
                     tip(
                         chip(ui, "Not used yet", Tone::Gold),
                         "Not used yet",
-                        "No script, scene or event in this project uses this plugin, and no other plugin in use needs it. Use it or remove it.",
+                        "No script, scene or event in this project uses this package, and no other package in use needs it. Use it or remove it.",
                     );
                 }
                 if st != "Not installed"
                     && tip(
                         theme::sbtn(ui, "Remove"),
-                        "Remove this plugin",
-                        "Deletes its files and unregisters it. Plugins that need it stop working until you add it again.",
+                        "Remove this package",
+                        "Deletes its files and unregisters it. Packages that need it stop working until you add it again.",
                     )
                     .clicked()
                 {
@@ -1358,7 +1356,7 @@ impl Engine {
                         ui.set_max_width(wide);
                         ui.horizontal_wrapped(|ui| {
                             for (tab, label, tip) in [
-                                (HTab::Kits, "Plugins", "Switch plugins on for this project: the engine is blank until you do"),
+                                (HTab::Kits, "Packages", "Switch game packages on for this project: the engine is blank until you do"),
                                 (HTab::Cast, "Cast", "Characters"),
                                 (HTab::Moments, "Moments", "CGs, scenes and replays"),
                                 (HTab::Ledger, "Ledger", "What unlocks what"),
@@ -1370,7 +1368,7 @@ impl Engine {
                                 (HTab::Gacha, "Gacha", "Banners, pity and odds"),
                                 (HTab::Text, "Text", "Translations"),
                                 (HTab::Project, "Project", "Input actions, autoloads, layer names"),
-                                (HTab::Goals, "Goals", "Achievements"),
+                                (HTab::Goals, "Achievements", "Goals that unlock by themselves"),
                                 (HTab::Data, "Data", "Items, battles, quests, people, time, music"),
                                 (HTab::Cutscenes, "Cutscenes", "Timeline editor for cutscenes"),
                             ] {
@@ -1490,7 +1488,7 @@ impl Engine {
                     if install {
                         match install_kits(&proj, &hs.sel_kits) {
                             Ok(_) => {
-                                notify(Level::Success, "Plugins added. Each has a sample scene: open “How to use” below to try it");
+                                notify(Level::Success, "Packages added. Each has a sample scene: open “How to use” below to try it");
                                 self.scan_files();
                             }
                             Err(e) => notify(Level::Error, format!("{e:#}")),

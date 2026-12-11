@@ -33,7 +33,7 @@ func _register_commands() -> void:
 		events.register_command("gacha_shop", func(_c: Dictionary) -> void: await open_store())
 
 
-## Re-reads kiln/gacha.json.
+## Re-reads kiln/gacha.tres.
 func load_data() -> void:
 	if ResourceLoader.exists(FILE):
 		var setup: Variant = load(FILE)
@@ -245,6 +245,12 @@ func roll(b: Dictionary, st: Dictionary, r: RandomNumberGenerator) -> Dictionary
 	return {"item": item, "rarity": rarity, "featured": is_feat}
 
 
+## What one pull of the banner costs: {"currency", "amount"} (amount 0: free).
+func pull_cost(banner_id: String) -> Dictionary:
+	var cost: Dictionary = banner(banner_id).get("cost", {})
+	return {"currency": str(cost.get("currency", "gems")), "amount": int(cost.get("amount", 0))}
+
+
 ## Spends the cost and pulls `count` times. Returns the results (empty when the player cannot pay).
 func pull(banner_id: String, count: int = 1) -> Array:
 	var b := banner(banner_id)
@@ -255,12 +261,12 @@ func pull(banner_id: String, count: int = 1) -> Array:
 	if window_state(b) != "open":
 		last_error = window_state(b)
 		return []
-	var cost: Dictionary = b.get("cost", {"currency": "gems", "amount": 160})
-	var total := int(cost.get("amount", 160)) * count
-	if balance(str(cost.get("currency", "gems"))) < total:
+	var cost := pull_cost(banner_id)
+	var total := int(cost["amount"]) * count
+	if balance(str(cost["currency"])) < total:
 		last_error = "currency"
 		return []
-	add_currency(str(cost.get("currency", "gems")), -total)
+	add_currency(str(cost["currency"]), -total)
 	var st := pity_state(banner_id)
 	var own := banner_state(banner_id)
 	var out := []

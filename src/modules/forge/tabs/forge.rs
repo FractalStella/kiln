@@ -160,6 +160,8 @@ mod studio;
 mod tile_ed;
 #[path = "forge/core/time_data.rs"]
 mod time_data;
+#[path = "forge/core/tres_data.rs"]
+mod tres_data;
 #[path = "forge/core/types.rs"]
 mod types;
 #[path = "forge/inspect/vshader.rs"]
