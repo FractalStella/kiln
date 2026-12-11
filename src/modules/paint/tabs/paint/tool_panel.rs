@@ -96,20 +96,21 @@ impl Paint {
             pressure(ui, b, "size_dyn", "Pressure changes size", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN);
             pressure(ui, b, "opacity_dyn", "Pressure changes strength", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN);
             if t == Tool::Brush {
-                let mut app = b.pick("paint_app");
-                ui.label(egui::RichText::new("Draws like").color(crate::theme::TEXT_SECONDARY));
-                if crate::theme::segmented(
-                    ui,
-                    &mut app,
-                    &[
-                        (0, "Kiln", "Paint's own rules: flow builds up to the opacity"),
-                        (1, "Clip Studio", "The way Clip Studio Paint draws this brush"),
-                        (2, "Photoshop", "The way Photoshop draws this brush"),
-                        (3, "Procreate", "The way Procreate draws this brush"),
-                    ],
-                ) {
-                    b.set("paint_app", app as f32);
-                }
+                // The same choice as the Brushes module's "Paint draws it like", shown with the apps' badges.
+                let app = b.pick("paint_app").min(3);
+                field(ui, "Draws like", |ui| {
+                    use crate::gfx::brush::settings::{CSP, KILN, PC, PS};
+                    let names = ["Kiln Paint", "Clip Studio Paint", "Photoshop", "Procreate"];
+                    // Right to left, so the badges read in the setting's order.
+                    for (k, bit) in [KILN, CSP, PS, PC].into_iter().enumerate().rev() {
+                        let (r, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
+                        crate::gfx::brush::badge::badge(ui.painter(), bit, r, app == k);
+                        let tip = if k == 0 { "Paint's own rules: flow builds up to the opacity".to_string() } else { format!("Paint this brush the way {} does", names[k]) };
+                        if resp.on_hover_text(format!("{}: {tip}", names[k])).clicked() {
+                            b.set("paint_app", k as f32);
+                        }
+                    }
+                });
             }
         } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
             field(ui, "Size", |ui| {

@@ -84,7 +84,7 @@ pub enum Dpat {
 #[serde(default)]
 pub struct Opts {
     /// The smooth brush: a library brush (`gfx::brush`). Canvases saved before it hold Paint's old `Soft`.
-    #[serde(deserialize_with = "brush_or_soft")]
+    #[serde(serialize_with = "brush_with_pictures", deserialize_with = "brush_or_soft")]
     pub brush: crate::gfx::brush::model::Brush,
     pub smooth: bool,
     pub size: i32,
@@ -106,11 +106,31 @@ pub struct Opts {
     pub smear_size: f32,
     pub smear_strength: f32,
 }
+/// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
+/// them as files beside it).
+fn brush_with_pictures<S: serde::Serializer>(b: &crate::gfx::brush::model::Brush, s: S) -> Result<S::Ok, S::Error> {
+    let mut v = serde_json::to_value(b).map_err(serde::ser::Error::custom)?;
+    if let Some(map) = v.as_object_mut() {
+        let pngs = b.pics.iter().map(|p| serde_json::Value::String(crate::util::text::b64(&p.png))).collect();
+        map.insert("pngs".into(), serde_json::Value::Array(pngs));
+    }
+    v.serialize(s)
+}
+
 fn brush_or_soft<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::gfx::brush::model::Brush, D::Error> {
     let v = serde_json::Value::deserialize(d)?;
     // Both read any map (every field has a default), so the old form is told apart by its fields.
     if v.get("vals").is_some() || v.get("uuid").is_some() {
-        serde_json::from_value(v).map_err(serde::de::Error::custom)
+        let pngs: Vec<Vec<u8>> = v
+            .get("pngs")
+            .and_then(|p| p.as_array())
+            .map(|a| a.iter().map(|s| s.as_str().and_then(crate::util::text::unb64).unwrap_or_default()).collect())
+            .unwrap_or_default();
+        let mut b: crate::gfx::brush::model::Brush = serde_json::from_value(v).map_err(serde::de::Error::custom)?;
+        for (pic, png) in b.pics.iter_mut().zip(pngs) {
+            pic.png = png;
+        }
+        Ok(b)
     } else {
         let old: super::soft::Soft = serde_json::from_value(v).map_err(serde::de::Error::custom)?;
         Ok(old.brush("My brush"))

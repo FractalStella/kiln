@@ -18,16 +18,17 @@ const PREVIEW_SIZE_MAX: f32 = 16.0;
 /// Room left next to the name field for the Save brush button.
 const SAVE_BUTTON_W: f32 = 130.0;
 
-/// The brushes in the shared library ("Mine"), listed again when the Brushes module saves one or the library's
-/// folder changes (another project).
+/// The brushes in the shared library ("Mine"), listed again when the Brushes module saves one or another project
+/// opens. `armed` is the brush whose delete button was pressed once: the second press deletes its file.
 pub struct Mine {
     pub list: Vec<(PathBuf, Brush)>,
     rev: u64,
-    dir: Option<PathBuf>,
+    project: Option<PathBuf>,
+    armed: Option<PathBuf>,
 }
 
 pub fn load_mine() -> Mine {
-    Mine { list: library::list(), rev: library::revision(), dir: library::dir() }
+    Mine { list: library::list(), rev: library::revision(), project: crate::workspace::current_folder(), armed: None }
 }
 
 /// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear picture.
@@ -44,7 +45,7 @@ pub fn preview_pixels(brush: &Brush, colour: [u8; 3]) -> PixBuf {
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
     b.begin();
-    let mut s = soft::Stroke::new(&brush, point(0.0), colour, colour, false, false, 0);
+    let mut s = soft::Stroke::new(&brush, point(0.0), colour, colour, false, false, &soft::Group::new());
     s.dab(&mut b, point(0.0), pressure(0.0), None);
     const STEPS: usize = 48;
     for k in 1..=STEPS {
@@ -67,22 +68,33 @@ impl Paint {
         let ctx = ui.ctx().clone();
         let mut pick = None;
         let mut forget = None;
-        if self.brushes_mine.rev != library::revision() || self.brushes_mine.dir != library::dir() {
+        // The project, not the library folder, is compared: finding a project's folder can copy the whole library.
+        if self.brushes_mine.rev != library::revision() || self.brushes_mine.project != crate::workspace::current_folder() {
             self.brushes_mine = load_mine();
         }
         egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(LIST_H).auto_shrink([false, true]).show(ui, |ui| {
             if !self.brushes_mine.list.is_empty() {
                 group_label(ui, "Mine");
-                for (k, (_, b)) in self.brushes_mine.list.clone().iter().enumerate() {
+                let mine = std::mem::take(&mut self.brushes_mine.list);
+                for (k, (path, b)) in mine.iter().enumerate() {
                     ui.horizontal(|ui| {
                         if self.brush_row(ui, &ctx, b, "One of your brushes in the brush library") {
                             pick = Some(b.clone());
                         }
-                        if crate::theme::icon_btn(ui, "close", &format!("Delete the brush {} from the brush library", b.name)).clicked() {
-                            forget = Some(k);
+                        // Deleting removes the file for the Brushes module too and cannot be undone: it takes two presses.
+                        if self.brushes_mine.armed.as_ref() == Some(path) {
+                            if crate::theme::btn(ui, "Delete")
+                                .on_hover_text(format!("Delete {} from the brush library for good", b.name))
+                                .clicked()
+                            {
+                                forget = Some(k);
+                            }
+                        } else if crate::theme::icon_btn(ui, "close", &format!("Delete the brush {} from the brush library", b.name)).clicked() {
+                            self.brushes_mine.armed = Some(path.clone());
                         }
                     });
                 }
+                self.brushes_mine.list = mine;
             }
             for group in kiln::GROUPS {
                 group_label(ui, group);
@@ -116,10 +128,9 @@ impl Paint {
                 .clicked()
             {
                 let name = self.brush_name.trim().to_string();
-                // Saving under a name already in Mine replaces that brush.
-                let same = self.brushes_mine.list.iter().find(|(_, b)| b.name == name).map(|(_, b)| b.uuid.clone());
+                // Always a new brush: a brush of the same name may be one the user made in the Brushes module.
                 let mut b = self.opts.brush.clone();
-                b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
+                b.uuid = crate::gfx::brush::model::new_uuid();
                 b.name = name;
                 b.group.clear();
                 b.note.clear();

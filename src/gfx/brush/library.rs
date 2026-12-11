@@ -62,18 +62,20 @@ pub fn remove(p: &Path) -> anyhow::Result<()> {
 }
 
 /// Once: Paint's brushes from before the shared library (`paint_brushes.json`) become `.kbrush` files in the
-/// Kiln-wide library. The old file is renamed to `paint_brushes.json.imported` and kept as a backup.
+/// Kiln-wide library. The old file is renamed to `paint_brushes.json.imported` first, so a failed save can never
+/// make it run again (the renamed file is the backup). Imported brushes get a fixed id from their name.
 fn import_old() {
     let Some(data) = crate::shell::data_dir(cfg!(test)) else { return };
-    let old = data.join("paint_brushes.json");
+    let (old, kept) = (data.join("paint_brushes.json"), data.join("paint_brushes.json.imported"));
     let Ok(bytes) = std::fs::read(&old) else { return };
+    if std::fs::rename(&old, &kept).is_err() {
+        return;
+    }
     let Some(wide) = kiln_wide() else { return };
     let list: Vec<OldSaved> = serde_json::from_slice(&bytes).unwrap_or_default();
-    let mut ok = true;
     for m in &list {
-        ok &= save_in(&wide, &m.brush.brush(&m.name)).is_ok();
-    }
-    if ok {
-        let _ = std::fs::rename(&old, data.join("paint_brushes.json.imported"));
+        let mut b = m.brush.brush(&m.name);
+        b.uuid = format!("paint-{}", b.file_stem().to_lowercase().replace(' ', "-"));
+        let _ = save_in(&wide, &b);
     }
 }

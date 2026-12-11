@@ -3,7 +3,7 @@ use crate::gfx::brush::live;
 use crate::gfx::brush::model::Brush;
 
 pub use crate::gfx::brush::kiln::Soft;
-pub use crate::gfx::brush::live::over;
+pub use crate::gfx::brush::live::{Group, over};
 
 /// A smooth-brush stroke on Paint's picture, drawn by the shared brush engine (`gfx::brush::live`).
 pub struct Stroke(live::Stroke);
@@ -13,9 +13,9 @@ fn clip(r: Option<Rect>) -> live::Clip {
 }
 
 impl Stroke {
-    /// `seed` is shared by the mirrored copies of one stroke (`live::new_seed`), so their random stamps match.
-    pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, seed: u32) -> Stroke {
-        Stroke(live::Stroke::new(brush, at, colour, second, erase, keep_alpha, seed))
+    /// The mirrored copies of one stroke share a `Group`, so they match and paint as one.
+    pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
+        Stroke(live::Stroke::new(brush, at, colour, second, erase, keep_alpha, group))
     }
     pub fn dab(&mut self, b: &mut PixBuf, at: (f32, f32), pressure: f32, sel: Option<Rect>) {
         self.0.dab(b, at, pressure, clip(sel));

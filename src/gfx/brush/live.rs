@@ -25,16 +25,45 @@ struct Cell {
     px: Px,
 }
 
+/// What the copies of one stroke share (Paint's mirror and wrap copies): one random seed, so they match, and one
+/// map of touched pixels, so where copies overlap they paint as one stroke and redrawing one never undoes another.
+#[derive(Clone)]
+pub struct Group(std::sync::Arc<std::sync::Mutex<Shared>>);
+
+struct Shared {
+    seed: u32,
+    cells: HashMap<(i32, i32), Cell>,
+    /// Set by the first copy to finish, which clears the stroke before every copy draws itself again.
+    cleared: bool,
+}
+
+impl Group {
+    pub fn new() -> Group {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let seed = N.fetch_add(1, Ordering::Relaxed);
+        Group(std::sync::Arc::new(std::sync::Mutex::new(Shared { seed, cells: HashMap::new(), cleared: false })))
+    }
+    fn with<R>(&self, f: impl FnOnce(&mut Shared) -> R) -> R {
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut g)
+    }
+}
+impl Default for Group {
+    fn default() -> Self {
+        Group::new()
+    }
+}
+
 pub struct Stroke {
     brush: Brush,
     app: u8,
     pics: std::sync::Arc<Pics>,
     look: Look,
-    seed: u32,
     erase: bool,
     keep_alpha: bool,
     fin: Finish,
-    cells: HashMap<(i32, i32), Cell>,
+    group: Group,
     planner: Planner,
     /// The steadied points so far, to draw the stroke again once its length is known.
     points: Vec<Pt>,
@@ -43,28 +72,21 @@ pub struct Stroke {
     started: bool,
 }
 
-/// Picks the random numbers of a new stroke; mirrored copies of one stroke take the same seed so they match.
-pub fn new_seed() -> u32 {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static N: AtomicU32 = AtomicU32::new(0);
-    N.fetch_add(1, Ordering::Relaxed)
-}
-
 impl Stroke {
     /// `colour` paints, `second` is the other colour (for brushes that mix towards it).
-    pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, seed: u32) -> Stroke {
+    pub fn new(brush: &Brush, at: (f32, f32), colour: [u8; 3], second: [u8; 3], erase: bool, keep_alpha: bool, group: &Group) -> Stroke {
         let app = paint_app(&brush.vals);
         let f = |c: [u8; 3]| c.map(|v| v as f32 / 255.0);
+        let seed = group.with(|g| g.seed);
         Stroke {
             brush: brush.clone(),
             app,
             pics: pictures(brush),
             look: Look { main: f(colour), second: f(second), bg: 3 },
-            seed,
             erase,
             keep_alpha,
             fin: Finish::new(app, brush),
-            cells: HashMap::new(),
+            group: group.clone(),
             planner: Planner::new(app, brush, 1.0, seed, None, usize::MAX),
             points: vec![],
             pen: at,
@@ -72,7 +94,7 @@ impl Stroke {
         }
     }
 
-    /// The first stamp, where the pen went down.
+    /// A stamp where the pen is: the stroke's first, or one more where the pen rests.
     pub fn dab(&mut self, c: &mut dyn Canvas, at: (f32, f32), pressure: f32, clip: Clip) {
         let p = Pt { x: at.0, y: at.1, p: pressure.clamp(0.0, 1.0), tilt: 0.0, az: 0.0, speed: 0.05 };
         self.pen = at;
@@ -82,12 +104,13 @@ impl Stroke {
             self.walk(c, p, p, clip);
             return;
         }
-        let mut dabs = vec![];
-        {
-            let cells = &self.cells;
-            let under = |x: f32, y: f32| under_at(cells, c, x, y);
+        let group = self.group.clone();
+        let dabs = group.with(|g| {
+            let mut dabs = vec![];
+            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
             self.planner.stamp_at(&self.brush, &self.look, p, &under, &mut dabs);
-        }
+            dabs
+        });
         self.lay(c, &dabs, clip);
     }
 
@@ -109,46 +132,56 @@ impl Stroke {
     }
 
     /// The pen lifted: draws the stroke again if its look depends on its whole length (taper end, running out of
-    /// paint) and adds wet edges.
+    /// paint) and adds wet edges. Call it on every copy of the stroke.
     pub fn finish(&mut self, c: &mut dyn Canvas, clip: Clip) {
-        let (app, b) = (self.app, &self.brush);
-        let again = needs_length(app, b);
+        let app = self.app;
+        let again = needs_length(app, &self.brush);
         if again {
             let total = self.points.windows(2).map(|p| (p[1].x - p[0].x).hypot(p[1].y - p[0].y)).sum::<f32>();
-            for cell in self.cells.values_mut() {
-                cell.px = Px::default();
-            }
-            self.planner = Planner::new(app, b, 1.0, self.seed, Some(total), usize::MAX);
+            let seed = self.group.with(|g| {
+                if !g.cleared {
+                    g.cleared = true;
+                    for cell in g.cells.values_mut() {
+                        cell.px = Px::default();
+                    }
+                }
+                g.seed
+            });
+            self.planner = Planner::new(app, &self.brush, 1.0, seed, Some(total), usize::MAX);
             let points = std::mem::take(&mut self.points);
-            let mut dabs = vec![];
-            {
-                let cells = &self.cells;
-                let under = |x: f32, y: f32| under_at(cells, c, x, y);
+            let group = self.group.clone();
+            let dabs = group.with(|g| {
+                let mut dabs = vec![];
+                let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
                 if let Some(&first) = points.first() {
-                    self.planner.walk(b, &self.look, first, first, &under, &mut dabs);
+                    self.planner.walk(&self.brush, &self.look, first, first, &under, &mut dabs);
                 }
                 for p in points.windows(2) {
-                    self.planner.walk(b, &self.look, p[0], p[1], &under, &mut dabs);
+                    self.planner.walk(&self.brush, &self.look, p[0], p[1], &under, &mut dabs);
                 }
-            }
+                dabs
+            });
             self.points = points;
-            let mut store = Cells { cells: &mut self.cells, canvas: &*c, clip };
-            engine::paint(app, &self.brush, &self.pics, &mut store, &dabs);
+            group.with(|g| {
+                let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
+                engine::paint(app, &self.brush, &self.pics, &mut store, &dabs);
+            });
         }
-        if again || engine::has_edges(app, &self.brush, true) {
-            if let Some(r) = self.bounds() {
-                self.show(c, r, true);
-            }
+        if (again || engine::has_edges(app, &self.brush, true))
+            && let Some(r) = self.bounds()
+        {
+            self.show(c, r, true);
         }
     }
 
     fn walk(&mut self, c: &mut dyn Canvas, a: Pt, z: Pt, clip: Clip) {
-        let mut dabs = vec![];
-        {
-            let cells = &self.cells;
-            let under = |x: f32, y: f32| under_at(cells, c, x, y);
+        let group = self.group.clone();
+        let dabs = group.with(|g| {
+            let mut dabs = vec![];
+            let under = |x: f32, y: f32| under_at(&g.cells, c, x, y);
             self.planner.walk(&self.brush, &self.look, a, z, &under, &mut dabs);
-        }
+            dabs
+        });
         self.lay(c, &dabs, clip);
     }
 
@@ -157,50 +190,68 @@ impl Stroke {
         if dabs.is_empty() {
             return;
         }
-        let mut store = Cells { cells: &mut self.cells, canvas: &*c, clip };
-        if let Some((x0, y0, x1, y1)) = engine::paint(self.app, &self.brush, &self.pics, &mut store, dabs) {
+        let touched = self.group.with(|g| {
+            let mut store = Cells { cells: &mut g.cells, canvas: &*c, clip };
+            engine::paint(self.app, &self.brush, &self.pics, &mut store, dabs)
+        });
+        if let Some((x0, y0, x1, y1)) = touched {
             self.show(c, (x0 as i32, y0 as i32, x1 as i32, y1 as i32), false);
         }
     }
 
     /// Every pixel the stroke touched, as (x0, y0, x1, y1) inclusive.
     fn bounds(&self) -> Option<(i32, i32, i32, i32)> {
-        self.cells.keys().fold(None, |r, &(x, y)| {
-            Some(r.map_or((x, y, x, y), |(a, b, c, d): (i32, i32, i32, i32)| (a.min(x), b.min(y), c.max(x), d.max(y))))
+        self.group.with(|g| {
+            g.cells.keys().fold(None, |r, &(x, y)| {
+                Some(r.map_or((x, y, x, y), |(a, b, c, d): (i32, i32, i32, i32)| (a.min(x), b.min(y), c.max(x), d.max(y))))
+            })
         })
     }
 
     /// Writes the stroke over what was under it, in the rectangle `r` (inclusive) and as far around it as a wet
-    /// edge reaches.
+    /// edge reaches. With edges, the blur reads a ring twice as wide as it writes, so the written pixels see every
+    /// neighbour the blur needs.
     fn show(&mut self, c: &mut dyn Canvas, r: (i32, i32, i32, i32), done: bool) {
         let (app, b) = (self.app, &self.brush);
         let edges = engine::has_edges(app, b, done);
         let (cw, ch) = c.size();
         let pad = if edges { (b.num(app, "wc_range").max(b.num(app, "size") * 0.18) + b.num(app, "wc_blur")).ceil() as i32 * 2 + 2 } else { 0 };
-        let (x0, y0, x1, y1) = ((r.0 - pad).max(0), (r.1 - pad).max(0), (r.2 + pad).min(cw - 1), (r.3 + pad).min(ch - 1));
+        let window = |p: i32| ((r.0 - p).max(0), (r.1 - p).max(0), (r.2 + p).min(cw - 1), (r.3 + p).min(ch - 1));
+        let (x0, y0, x1, y1) = window(pad * 2);
+        let (wx0, wy0, wx1, wy1) = window(pad);
         if x0 > x1 || y0 > y1 {
             return;
         }
         let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
         let at = |x: usize, y: usize| (x0 + x as i32, y0 + y as i32);
-        let mut a = vec![0.0f32; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                if let Some(cell) = self.cells.get(&at(x, y)) {
-                    a[y * w + x] = self.fin.dual(cell.px.a, cell.px.dual);
+        let fin = &self.fin;
+        let mut out = vec![];
+        self.group.with(|g| {
+            let mut a = vec![0.0f32; w * h];
+            for y in 0..h {
+                for x in 0..w {
+                    if let Some(cell) = g.cells.get(&at(x, y)) {
+                        a[y * w + x] = fin.dual(cell.px.a, cell.px.dual);
+                    }
                 }
             }
-        }
-        let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
-        for y in 0..h {
-            for x in 0..w {
-                let (px, py) = at(x, y);
-                let Some(cell) = self.cells.get(&(px, py)) else { continue };
-                let i = y * w + x;
-                let al = self.fin.alpha(a[i], px as usize, py as usize);
-                let col = engine::colour(&cell.px, dark[i]);
-                c.put(px, py, onto(cell.base, col, al, self.fin.blend, self.erase, self.keep_alpha));
+            let dark = if edges { engine::edges(app, b, &mut a, w, h, 1.0) } else { vec![0.0; a.len()] };
+            for y in 0..h {
+                for x in 0..w {
+                    let (px, py) = at(x, y);
+                    if px < wx0 || px > wx1 || py < wy0 || py > wy1 {
+                        continue;
+                    }
+                    let Some(cell) = g.cells.get(&(px, py)) else { continue };
+                    let i = y * w + x;
+                    let al = fin.alpha(a[i], px as usize, py as usize);
+                    let col = engine::colour(&cell.px, dark[i]);
+                    out.push((px, py, onto(cell.base, col, al, fin.blend, self.erase, self.keep_alpha)));
+                }
             }
+        });
+        for (x, y, v) in out {
+            c.put(x, y, v);
         }
     }
 }

@@ -3,85 +3,25 @@ mod bplist;
 mod pc_defaults;
 mod procreate;
 mod sut;
+pub use crate::gfx::brush::badge::badge;
 pub use crate::gfx::brush::{engine, model, settings, tips};
 
 use crate::modules::{Level, Tab, TabCtx, notify};
 use crate::theme;
 use crate::ui::files;
-use eframe::egui::{self, Color32, Rect, Stroke, pos2, vec2};
+use eframe::egui::{self, Rect, Stroke, pos2, vec2};
 use engine::{Buf, Dab, Look, Pics};
 use model::{Brush, PRESETS};
-use settings::{ALL, APPS, CSP, Dyn, K, KILN, PS, SECTIONS, SOURCES, TABLE};
+use settings::{ALL, APPS, Dyn, K, PS, SECTIONS, SOURCES, TABLE};
 use std::collections::HashMap;
 use std::io::Write;
 
 const CW: usize = 720;
 const CH: usize = 250;
 const DRAW_TIME: f32 = 1.6;
+/// The smallest an app's preview gets; four apps share the column, so it is kept low.
+const PREVIEW_MIN_H: f32 = 90.0;
 
-pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
-    let a = if on { 255 } else { 70 };
-    let rr = r.height() * 0.24;
-    if app == CSP {
-        p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(246, 246, 246, a)); // not a role: picture (the badge of the app a brush comes from)
-        let c = r.center();
-        let s = r.height();
-        let nib = vec![
-            pos2(c.x, c.y + s * 0.34),
-            pos2(c.x - s * 0.2, c.y - s * 0.02),
-            pos2(c.x - s * 0.12, c.y - s * 0.32),
-            pos2(c.x + s * 0.12, c.y - s * 0.32),
-            pos2(c.x + s * 0.2, c.y - s * 0.02),
-        ];
-        p.add(egui::Shape::convex_polygon(nib, Color32::from_rgba_unmultiplied(232, 120, 40, a), Stroke::NONE)); // not a role: picture (the badge of the app a brush comes from)
-        p.circle_filled(pos2(c.x, c.y - s * 0.04), s * 0.06, Color32::from_rgba_unmultiplied(246, 246, 246, a)); // not a role: picture (the badge of the app a brush comes from)
-        return;
-    }
-    match app {
-        KILN => {
-            p.rect_filled(r, rr, theme::a(theme::ACCENT, a));
-            p.text(
-                r.center(),
-                egui::Align2::CENTER_CENTER,
-                "K",
-                egui::FontId::new((r.height() * 0.62).max(10.0), theme::semibold()),
-                theme::a(theme::TEXT, a),
-            );
-        }
-        PS => {
-            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(0, 30, 54, a)); // not a role: picture (the badge of the app a brush comes from)
-            p.text(
-                r.center(),
-                egui::Align2::CENTER_CENTER,
-                "Ps",
-                egui::FontId::new((r.height() * 0.58).max(10.0), theme::semibold()),
-                Color32::from_rgba_unmultiplied(49, 168, 255, a), // not a role: picture (the badge of the app a brush comes from)
-            );
-        }
-        _ => {
-            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(18, 18, 20, a)); // not a role: picture (the badge of the app a brush comes from)
-            let s = r.height();
-            let c = r.center();
-            let pts: Vec<egui::Pos2> = (0..=12)
-                .map(|i| {
-                    let t = i as f32 / 12.0;
-                    pos2(c.x - s * 0.3 + t * s * 0.6, c.y + s * 0.18 - (t * std::f32::consts::PI).sin() * s * 0.32 + t * s * 0.05)
-                })
-                .collect();
-            let col = [
-                Color32::from_rgba_unmultiplied(255, 200, 60, a), // not a role: picture (the badge of the app a brush comes from)
-                Color32::from_rgba_unmultiplied(255, 90, 120, a), // not a role: picture (the badge of the app a brush comes from)
-                Color32::from_rgba_unmultiplied(80, 170, 255, a), // not a role: picture (the badge of the app a brush comes from)
-            ];
-            for (k, w) in pts.windows(2).enumerate() {
-                p.line_segment(
-                    [w[0], w[1]],
-                    Stroke::new(s * (0.07 + 0.09 * (k as f32 / 12.0 * std::f32::consts::PI).sin()), col[k * 3 / 12]),
-                );
-            }
-        }
-    }
-}
 fn badges(ui: &mut egui::Ui, apps: u8) {
     for (app, name) in APPS {
         if apps & app == 0 {
@@ -188,24 +128,19 @@ impl Brushes {
                     .font(egui::FontId::new(crate::theme::text::BODY, theme::semibold()))
                     .color(theme::TEXT),
             );
-            for (k, (_, name)) in APPS.iter().enumerate() {
-                if ui.selectable_label(self.pad.app == k, *name).on_hover_text("Paint the way this app would").clicked() {
+            for (k, (app, name)) in APPS.iter().enumerate() {
+                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
+                badge(ui.painter(), *app, r, self.pad.app == k);
+                if resp.on_hover_text(format!("Paint the way {name} would")).clicked() {
                     self.pad.app = k;
                 }
             }
-            if ui
-                .add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Undo stroke"))
-                .on_disabled_hover_text("Draw on the pad first")
-                .clicked()
-            {
+            let any = !self.pad.strokes.is_empty();
+            if theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Undo stroke")).inner.clicked() {
                 self.pad.strokes.pop();
                 self.pad.stamp = None;
             }
-            if ui
-                .add_enabled(!self.pad.strokes.is_empty(), egui::Button::new("Clear"))
-                .on_disabled_hover_text("Draw on the pad first")
-                .clicked()
-            {
+            if theme::enabled_group(ui, any, "Draw on the pad first", |ui| theme::btn(ui, "Clear")).inner.clicked() {
                 self.pad.strokes.clear();
                 self.pad.stamp = None;
             }
@@ -1089,7 +1024,7 @@ impl Tab for Brushes {
                     self.draw_pad(ui, &b, scale);
                     let w = ui.available_width();
                     let h_img = (w * CH as f32 / CW as f32)
-                        .min(((ui.available_height() - 36.0 * (APPS.len() - n_shown) as f32) / n_shown as f32 - 40.0).max(120.0));
+                        .min(((ui.available_height() - 36.0 * (APPS.len() - n_shown) as f32) / n_shown as f32 - 40.0).max(PREVIEW_MIN_H));
                     let w_img = h_img * CW as f32 / CH as f32;
                     for (k, (app, name)) in APPS.iter().copied().enumerate() {
                         let ignored = TABLE.iter().filter(|s| s.apps & app == 0 && b.vals.changed(s)).count();

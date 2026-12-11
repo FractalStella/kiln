@@ -10,7 +10,7 @@ fn kiln(s: Soft) -> Brush {
     s.brush("test")
 }
 fn stroke(brush: &Brush, at: (f32, f32), colour: [u8; 3], erase: bool, keep_alpha: bool) -> Stroke {
-    Stroke::new(brush, at, colour, colour, erase, keep_alpha, 0)
+    Stroke::new(brush, at, colour, colour, erase, keep_alpha, &Group::new())
 }
 #[test]
 fn smooth_strokes_have_soft_edges_no_gaps_and_stay_under_their_opacity() {

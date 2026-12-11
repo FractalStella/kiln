@@ -32,7 +32,7 @@ fn brush_strokes_png() {
     let line = |b: &mut PixBuf, brush: &Brush, y: f32| {
         let mut brush = brush.clone();
         brush.vals.set("stabilize", 0.0);
-        let mut s = soft::Stroke::new(&brush, (40.0, y), [255, 255, 255], [255, 255, 255], false, false, 0);
+        let mut s = soft::Stroke::new(&brush, (40.0, y), [255, 255, 255], [255, 255, 255], false, false, &soft::Group::new());
         s.dab(b, (40.0, y), 1.0, None);
         for k in 1..=80 {
             let x = 40.0 + k as f32 * 10.0;

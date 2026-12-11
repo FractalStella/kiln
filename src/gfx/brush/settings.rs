@@ -135,7 +135,7 @@ pub const TABLE: &[S] = &[
     s(
         "paint_app",
         "Brush",
-        "Kiln Paint draws it like",
+        "Paint draws it like",
         KILN,
         K::C(&["Kiln Paint", "Clip Studio Paint", "Photoshop", "Procreate"], 0),
         "Whose rules Kiln's Paint module follows for this brush: its own, or one of the apps above",
@@ -413,13 +413,13 @@ pub const TABLE: &[S] = &[
     s("pc_roughness", "Materials", "Roughness", PC, n(0.0, 100.0, 50.0, "%"), "Procreate 3D painting"),
 ];
 
-/// Looked up by id through a map: the stroke engine asks for settings on every stamp, and a scan of the table
-/// was too slow for painting live.
 /// The app whose rules Kiln's Paint module follows for a brush (its `paint_app` setting).
 pub fn paint_app(v: &Vals) -> u8 {
     [KILN, CSP, PS, PC][v.pick("paint_app").min(3)]
 }
 
+/// Looked up by id through a map: the stroke engine asks for settings on every stamp, and a scan of the table
+/// was too slow for painting live.
 pub fn find(id: &str) -> Option<&'static S> {
     static BY_ID: std::sync::OnceLock<std::collections::HashMap<&'static str, usize>> = std::sync::OnceLock::new();
     BY_ID.get_or_init(|| TABLE.iter().enumerate().map(|(i, s)| (s.id, i)).collect()).get(id).map(|&i| &TABLE[i])

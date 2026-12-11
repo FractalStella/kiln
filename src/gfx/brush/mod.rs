@@ -7,3 +7,4 @@ pub mod tips;
 pub mod live;
 pub mod kiln;
 pub mod library;
+pub mod badge;

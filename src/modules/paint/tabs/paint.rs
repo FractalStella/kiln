@@ -682,12 +682,12 @@ impl Paint {
                 t if self.is_soft(t) => {
                     let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
                     let keep = doc.stack.list[doc.stack.active].keep_alpha;
-                    let seed = crate::gfx::brush::live::new_seed();
+                    let group = soft::Group::new();
                     for (flip, shift) in copies(&eo, w, h) {
                         let start = if self.shift_held { self.line_from.unwrap_or(at) } else { at };
                         let from = mirrored(start, flip, shift, w, h);
                         let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
-                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser, keep, seed);
+                        let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser, keep, &group);
                         stroke.dab(&mut doc.buf, from, self.force(), sel);
                         if start != at {
                             stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
