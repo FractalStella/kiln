@@ -1116,6 +1116,10 @@ func _ready() -> void:
 	H.set_outfit("mira", "")
 	U.set_state(narration_kept)
 	ok("the outfit worn is saved with Narration", H.outfit("mira") == "coat")
+	var said_before: int = U.backlog.size()
+	await U.say(voiced, "Hi there.", {"face": "default"})
+	await U.say_as("mira", "default", "Again.")
+	ok("a line can be said by a character or its id", U.backlog.size() == said_before + 2 and U.backlog[-2]["who"] == "Mira" and U.backlog[-1]["who"] == "Mira" and U.character_options(voiced).has("color"))
 	H.set_outfit("mira", "")
 	var booth := KilnMusicRoom.new()
 	booth.voices = true

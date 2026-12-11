@@ -499,8 +499,42 @@ func _nvl_add(who: String, text: String) -> void:
 	_nvl_redraw()
 
 
-## Shows a line with the typewriter and waits until the player advances. opts can hold color, portrait and voice. Lines are added to the backlog.
-func say(who: String, text: String, opts: Dictionary = {}) -> void:
+## Shows a line with the typewriter and waits until the player advances. [param who] is a name shown as it is, or a
+## KilnCharacter: then its name, colour, portrait and typing speed are used, and opts "face" picks the expression.
+## opts can also hold color, portrait, voice, speed and id (and override the character's). Lines go to the backlog.
+func say(who: Variant, text: String, opts: Dictionary = {}) -> void:
+	if who is KilnCharacter:
+		var full := character_options(who, str(opts.get("face", "default")))
+		full.merge(opts, true)
+		await _say(tr(who.name if who.name != "" else who.id), text, full)
+	else:
+		await _say(str(who), text, opts)
+
+
+## Shows a line spoken by the character with this id (see KilnCast), for code that only has the id (lines from data).
+func say_as(id: String, face: String, text: String, opts: Dictionary = {}) -> void:
+	var known: KilnCharacter = cast.character(id) if cast != null else null
+	if known == null:
+		push_warning("KilnNarration: no character called '%s' in res://kiln/cast.tres" % id)
+		await _say(id, text, opts)
+		return
+	var with_face := opts.duplicate()
+	with_face["face"] = face
+	await say(known, text, with_face)
+
+
+## The say options a character brings: its name colour, its portrait for [param face], its typing speed.
+func character_options(who: KilnCharacter, face: String = "default") -> Dictionary:
+	var out := {"color": who.color}
+	var picture: Texture2D = cast.portrait_of(who, face) if cast != null else null
+	if picture != null:
+		out["portrait"] = picture
+	if who.text_speed != 1.0:
+		out["speed"] = who.text_speed
+	return out
+
+
+func _say(who: String, text: String, opts: Dictionary) -> void:
 	backlog.append({"who": who, "text": text, "voice": str(opts.get("voice", ""))})
 	if backlog.size() > 500:
 		backlog.pop_front()

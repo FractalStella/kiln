@@ -31,14 +31,14 @@ A villager who takes gifts and opens a new line of talk once you are friends:
 func talk() -> void:
 	KilnRelations.talk(who)   # points once a day
 	if KilnRelations.level(who) == "Friend":
-		await KilnNarration.say("Ana", "Want to go fishing tomorrow?")
+		await KilnNarration.say_as(who, "happy", "Want to go fishing tomorrow?")
 	else:
-		await KilnNarration.say("Ana", "Nice weather today.")
+		await KilnNarration.say_as(who, "default", "Nice weather today.")
 
 func give(item_id: String) -> void:
 	var result: Dictionary = KilnRelations.gift(who, item_id)
 	match result.get("taste", ""):
-		"likes": await KilnNarration.say("Ana", "I love it!")
-		"dislikes": await KilnNarration.say("Ana", "...Thanks, I guess.")
+		"likes": await KilnNarration.say_as(who, "happy", "I love it!")
+		"dislikes": await KilnNarration.say_as(who, "sad", "...Thanks, I guess.")
 ```
 Put a KilnRelationsPanel in the pause menu to list everyone met.

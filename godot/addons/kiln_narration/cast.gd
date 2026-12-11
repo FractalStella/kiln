@@ -49,11 +49,17 @@ func character_name(id: String) -> String:
 
 ## The portrait of a character for an expression ("default" when the expression is missing), or null.
 func portrait(id: String, expression: String = "default") -> Texture2D:
-	if _made.has(id):
-		return _made[id]
 	var c := character(id)
 	if c == null:
-		return null
+		return _made.get(id)
+	return portrait_of(c, expression)
+
+
+## The portrait of a character resource (one listed in cast.tres or one of your own) for an expression.
+func portrait_of(c: KilnCharacter, expression: String = "default") -> Texture2D:
+	var id := c.id
+	if _made.has(id):
+		return _made[id]
 	var ports: Dictionary = c.portraits
 	var dress: Dictionary = c.outfits.get(outfit(id), {})
 	if not (dress.get("portraits", {}) as Dictionary).is_empty():

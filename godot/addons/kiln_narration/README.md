@@ -14,6 +14,8 @@ Optional packages it uses when they are there:
 Everything that waits is a coroutine:
 ```gdscript
 await KilnNarration.say("Mira", "Hello [b]you[/b].", {"portrait": tex, "id": "intro_1"})
+await KilnNarration.say(mira, "Hello.", {"face": "smile"})   # a KilnCharacter: its name, colour, portrait, speed
+await KilnNarration.say_as("mira", "smile", "Hello.")        # the same from a character id
 var pick: int = await KilnNarration.choose(["Stay", "Leave"], "What now?", 5.0)   # 5 s timer, then the first one
 await KilnNarration.fade(Color.BLACK, 0.5)
 KilnNarration.toast("Saved")
@@ -40,14 +42,15 @@ Text box looks are Godot resources: a **KilnNarrationLooks** saved as `res://kil
 A short scene with a choice, then a fade to the next map:
 ```gdscript
 # intro.gd
+@export var mira: KilnCharacter   # drag the character in from res://kiln/cast.tres
+
 func _ready() -> void:
-	var mira := {"portrait": KilnNarration.cast.portrait("mira", "smile"), "color": KilnNarration.cast.character("mira").color}
-	await KilnNarration.say("Mira", "You're finally awake.", mira)
+	await KilnNarration.say(mira, "You're finally awake.", {"face": "smile"})
 	var pick: int = await KilnNarration.choose(["Where am I?", "Who are you?"])
 	if pick == 0:
-		await KilnNarration.say("Mira", "The old lighthouse.", mira)
+		await KilnNarration.say(mira, "The old lighthouse.")
 	else:
-		await KilnNarration.say("Mira", "A friend. For now.", mira)
+		await KilnNarration.say(mira, "A friend. For now.", {"face": "sly"})
 	await KilnNarration.fade(Color.BLACK, 0.5)
 	get_tree().change_scene_to_file("res://maps/lighthouse.tscn")
 	KilnNarration.fade_in(0.5)
