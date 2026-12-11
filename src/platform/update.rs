@@ -381,7 +381,13 @@ fn swap_in(exe: &Path, new: &Path) -> anyhow::Result<()> {
         let _ = std::fs::remove_file(&old);
         patient_rename(exe, &old).map_err(|e| anyhow::anyhow!("cannot move the running Kiln aside ({e})"))?;
         if let Err(e) = patient_rename(new, exe) {
-            let _ = patient_rename(&old, exe);
+            if let Err(back) = patient_rename(&old, exe) {
+                return Err(anyhow::anyhow!(
+                    "cannot put the new Kiln in place ({e}) nor the old one back ({back}): rename {} to {} by hand",
+                    new.display(),
+                    exe.display()
+                ));
+            }
             let _ = std::fs::remove_file(new);
             return Err(anyhow::anyhow!("cannot put the new Kiln in place ({e}); a virus scanner may be checking it, so try again"));
         }
@@ -409,6 +415,10 @@ pub fn patient_rename(from: &Path, to: &Path) -> std::io::Result<()> {
 
 pub fn request_relaunch() {
     RELAUNCH.store(true, Ordering::Relaxed);
+}
+// The unsaved-changes question was cancelled: a later ordinary quit must not restart Kiln.
+pub fn cancel_relaunch() {
+    RELAUNCH.store(false, Ordering::Relaxed);
 }
 // Called last on exit, after settings are saved, so the new Kiln reads them.
 pub fn relaunch_if_requested() {

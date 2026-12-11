@@ -1068,7 +1068,13 @@ fn update_ui(ui: &mut egui::Ui) {
                         });
                         if let Some(why) = update::install_error() {
                             ui.add_space(6.0);
-                            crate::forge_ui::callout(ui, crate::forge_ui::Tone::Rust, &format!("The last try failed: {why}"));
+                            crate::forge_ui::callout(
+                                ui,
+                                crate::forge_ui::Tone::Rust,
+                                &format!(
+                                    "The last try failed: {why}. Press Install update to try again, or download it from the releases page."
+                                ),
+                            );
                         }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
