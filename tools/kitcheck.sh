@@ -1,5 +1,6 @@
 #!/bin/sh
 # Parse-checks every game package in godot/addons/ with Kiln's engine. Compile check only, not a test run.
+# Empty class cache: a Kiln* return type (func goal() -> KilnGoal) leaves its variable untyped, so reading its members reads as "on a null object".
 # Errors about Kiln* class names are not reported: they only mean the class cache of a throwaway project is empty.
 cd "$(dirname "$0")/.." || exit 1
 engine="${KILN_GODOT:-../godot-src/bin/godot.linuxbsd.editor.x86_64}"
