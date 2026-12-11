@@ -44,10 +44,9 @@ pub(super) fn template(project: &Path, id: &str, out: &Path) -> anyhow::Result<P
 }
 
 fn run_signer(args: &[&str]) -> anyhow::Result<String> {
-    let engine = crate::lint_worker::engine_binary().context("The engine is not installed")?;
-    let script = std::env::temp_dir().join(format!("kiln-mod-sign-{}.gd", std::process::id()));
-    std::fs::write(&script, SIGNER)?;
-    let out = crate::quiet_command::quiet_command(&engine).args(["--headless", "-s"]).arg(&script).arg("--").args(args).output()?;
+    let engine = crate::platform::engine::any().context("The engine is not installed")?;
+    let args: Vec<std::ffi::OsString> = args.iter().map(std::ffi::OsString::from).collect();
+    let out = crate::platform::engine::run_script(&engine, "mod-sign", SIGNER, None, &args)?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     text.lines().find_map(|l| l.strip_prefix("KILNMOD ").map(String::from)).context("The engine gave no answer")
 }

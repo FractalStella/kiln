@@ -31,6 +31,15 @@ impl GpuTex {
     pub fn rgba8(g: &Gpu, w: u32, h: u32, data: &[u8]) -> Self {
         Self::make(g, w, h, wgpu::TextureFormat::Rgba8Unorm, 4, data)
     }
+    /// Replaces every pixel of an RGBA8 texture of the same size.
+    pub fn write_rgba8(&self, g: &Gpu, data: &[u8]) {
+        g.queue.write_texture(
+            self.tex.as_image_copy(),
+            data,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(self.w * 4), rows_per_image: Some(self.h) },
+            wgpu::Extent3d { width: self.w, height: self.h, depth_or_array_layers: 1 },
+        );
+    }
     pub fn r8(g: &Gpu, w: u32, h: u32, data: &[u8]) -> Self {
         Self::make(g, w, h, wgpu::TextureFormat::R8Unorm, 1, data)
     }
