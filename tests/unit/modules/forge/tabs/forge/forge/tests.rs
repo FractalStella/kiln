@@ -11,7 +11,7 @@ fn only_four_stations_belong_to_the_content_package() {
 }
 #[test]
 fn paths_belong_to_stations() {
-    assert_eq!(station_of_path("kiln/cast.json"), Station::Cast);
+    assert_eq!(station_of_path("kiln/cast.tres"), Station::Cast);
     assert_eq!(station_of_path("events/intro.json"), Station::Flow);
     assert_eq!(station_of_path("scripts/a.gd"), Station::Code);
     assert_eq!(station_of_path("maps/town.tscn"), Station::Stage);

@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Kiln Kit: how the story plays on screen: text box with typewriter, choices, NVL page, backlog, settings and save/load screens, fades, shake, toasts.
+## Kiln Kit: how the story plays on screen: text box with typewriter, choices, NVL page, backlog, settings and save/load screens, fades, shake, toasts,
+## and the characters (KilnNarration.cast, see KilnCast).
 ## Autoload name: KilnNarration. Everything that waits is a coroutine: `await KilnNarration.say("Mira", "Hello")`.
 
 signal advanced
@@ -27,6 +28,8 @@ var _nvl_entries: Array = []
 var _ruby: RegEx = null
 var _tags: RegEx = null
 
+## The characters (names, portraits, outfits, voice clips): see KilnCast.
+var cast: KilnCast = null
 var test_mode := false
 var test_choice := 0
 var auto_mode := false
@@ -62,17 +65,22 @@ var seen := {}
 
 ## What Narration keeps between sessions: the read lines. For a game's own save system.
 func get_state() -> Dictionary:
-	return {"seen": seen.duplicate()}
+	return {"seen": seen.duplicate(), "worn": cast.worn.duplicate() if cast != null else {}}
 
 
 ## Puts back what [method get_state] returned ({} empties it, as for a new game).
 func set_state(state: Dictionary) -> void:
 	seen = state.get("seen", {}).duplicate()
+	if cast != null:
+		cast.worn = state.get("worn", {}).duplicate()
 
 
 func _ready() -> void:
 	layer = 50
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	cast = KilnCast.new()
+	cast.name = "Cast"
+	add_child(cast)
 	_build()
 	load_skins()
 	_connect_kits.call_deferred()
@@ -544,9 +552,8 @@ func _wait_advance() -> void:
 
 
 func _talk(talking: bool) -> void:
-	var hub := get_node_or_null("/root/KilnHub")
-	if hub != null and _portrait != null and _portrait.visible:
-		hub.portrait_talking(_portrait.texture, talking)
+	if cast != null and _portrait != null and _portrait.visible:
+		cast.portrait_talking(_portrait.texture, talking)
 
 
 func _finish_typing() -> void:

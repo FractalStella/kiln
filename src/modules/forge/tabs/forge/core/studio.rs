@@ -168,12 +168,10 @@ pub(super) fn extract_texts(project: &Path) -> BTreeMap<String, String> {
             out.insert(text_key(t), t.to_string());
         }
     };
-    if let Some(Value::Array(a)) = read("cast.json") {
-        for c in &a {
-            add(c["name"].as_str());
-            for e in c["expressions"].as_array().into_iter().flatten() {
-                add(e["label"].as_str());
-            }
+    for c in super::cast_data::read(project) {
+        add(c["name"].as_str());
+        for clip in c["voice_clips"].as_array().into_iter().flatten() {
+            add(clip["title"].as_str());
         }
     }
     if let Some(Value::Array(a)) = read("moments.json") {

@@ -1,0 +1,10 @@
+{
+  "id": "language",
+  "name": "One-language builds",
+  "description": "A build made for one language plays in it, whatever the player's system language is.",
+  "version": "1",
+  "requires": [],
+  "autoload": {
+    "KilnBuildLanguage": "build_language.gd"
+  }
+}

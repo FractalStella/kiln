@@ -115,12 +115,12 @@ static func resolve(m: String) -> String:
 		return m
 	var loop := Engine.get_main_loop()
 	if loop is SceneTree:
-		var hub: Node = loop.root.get_node_or_null("KilnHub")
+		var gallery: Node = loop.root.get_node_or_null("KilnGallery")
 		var save: Node = loop.root.get_node_or_null("KilnSave")
 		var c := "none"
-		if hub != null:
-			c = str(hub.build.get("censor", "none"))
-		if save != null and str(save.get_setting("censor", "")) != "":
+		if gallery != null:
+			c = str(gallery.censor_mode())
+		elif save != null and str(save.get_setting("censor", "")) != "":
 			c = str(save.get_setting("censor", ""))
 		return "off" if c == "none" else c
 	return "off"

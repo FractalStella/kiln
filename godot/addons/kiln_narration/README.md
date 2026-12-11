@@ -24,5 +24,14 @@ KilnNarration.open_slots("save")
 
 Player controls: click, Enter or Space goes on; holding Ctrl skips read lines (define an input action `kiln_skip` to use another key); the mouse wheel up opens the backlog; Auto, Skip and Log buttons sit at the top right.
 
+## Characters
+Characters are a **KilnCharacters** resource, `res://kiln/cast.tres`, holding one **KilnCharacter** each: id, name, name colour, portraits per expression (a picture, or a Rig / Model scene drawn live with its idle and talk animations), typing speed, lip-sync mouths, outfits, voice folder and voice-room clips. Edit it in the inspector or in Forge (Hub > Cast). At run time they are `KilnNarration.cast` (a **KilnCast**):
+```gdscript
+KilnNarration.cast.character_name("mira")
+KilnNarration.cast.portrait("mira", "smile")
+KilnNarration.cast.set_outfit("mira", "coat")   # outfits locked by a gallery moment open with KilnGallery
+```
+A dialogue line (.kdlg) whose speaker id matches a character uses that character's name, colour and portraits. The outfits worn are saved with Narration's state.
+
 ## Looks
 Text box looks are Godot resources: a **KilnNarrationLooks** saved as `res://kiln/narration_looks.tres`, holding **KilnNarrationSkin** looks (colours, box edges, picture, font, typing sound) and the name of the active one. Edit it in the inspector or in Kiln's Forge (Systems > Text boxes). Players can pick a look in the settings screen when there are several; `KilnNarration.apply_skin(name_or_look)` switches in code, and KilnEvents' `{"c": "skin", "name": "Night"}` from an event.

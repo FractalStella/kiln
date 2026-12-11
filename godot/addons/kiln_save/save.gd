@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 
 
 func _default_settings() -> Dictionary:
-	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "", "filters": [], "skip_unseen": false, "autosave": true}
+	return {"text_speed": 40.0, "auto_delay": 1.5, "master": 1.0, "music": 1.0, "sfx": 1.0, "voice": 1.0, "fullscreen": false, "language": "", "skip_unseen": false, "autosave": true}
 
 
 ## Clears every switch, variable, flag and unlock, and empties every registered package: a new game.

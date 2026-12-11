@@ -764,8 +764,8 @@ fn e2e_content_package_cast_moments_ledger() {
     wait_frames(&mut h, 1);
     click_last(&mut h, "Save changes");
     wait_frames(&mut h, 2);
-    let cast = std::fs::read_to_string(proj.join("kiln/cast.json")).unwrap_or_default();
-    assert!(cast.contains("New character"), "adding a character and pressing Save did not write kiln/cast.json: {cast}");
+    let cast = std::fs::read_to_string(proj.join("kiln/cast.tres")).unwrap_or_default();
+    assert!(cast.contains("New character"), "adding a character and pressing Save did not write kiln/cast.tres: {cast}");
     station(&mut h, MOMENTS);
     wait_frames(&mut h, 2);
     let mb = labels(&h);
@@ -4610,7 +4610,8 @@ fn e2e_ship_page_fills_the_window_with_its_header() {
     h.run_steps(4);
     // A full page since cd162838: its Back button sits at the top left, not on a centred window.
     // "Back to ..." names the page it returns to (the Stage, or the project overview).
-    let back = h.query_all_by_label_contains("Back to").next().unwrap_or_else(|| panic!("no Back button; visible: {:?}", labels(&h))).rect();
+    let back =
+        h.query_all_by_label_contains("Back to").next().unwrap_or_else(|| panic!("no Back button; visible: {:?}", labels(&h))).rect();
     assert!(back.left() < 400.0 && back.top() < 300.0, "the Ship page header is not at the top left: {back:?}");
     assert!(!has(&h, "+ Node"), "the Ship page should replace the Stage panels");
 }
@@ -5045,11 +5046,7 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     crate::workspace::announce(&Default::default());
     h.run_steps(5);
     assert!(h.state().eng.proj.is_none() && h.state().eng.host.is_none());
-    assert!(
-        h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Open Godot game"),
-        "{:?}",
-        labels(&h)
-    );
+    assert!(h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Open Godot game"), "{:?}", labels(&h));
     crate::workspace::announce(&inside);
     h.run_steps(5);
     assert_eq!(h.state().eng.proj.as_ref(), Some(&game), "coming back opens the project's game by itself");

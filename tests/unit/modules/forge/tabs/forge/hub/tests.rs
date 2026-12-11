@@ -29,7 +29,7 @@ fn install_and_state() {
     install_kits(&d, &sel).unwrap();
     assert!(d.join("addons/kiln_maps/maps.gd").is_file() && d.join("addons/kiln_save/save.gd").is_file());
     assert_eq!(kit_state(&d, "maps"), "Installed");
-    assert_eq!(kit_state(&d, "hub"), "Not installed");
+    assert_eq!(kit_state(&d, "gallery"), "Not installed");
     let pg = std::fs::read_to_string(d.join("project.godot")).unwrap();
     assert!(pg.contains("KilnMaps=\"*res://addons/kiln_maps/maps.gd\"") && pg.contains("KilnEvents="));
     std::fs::write(d.join("addons/kiln_maps/maps.gd"), "x").unwrap();

@@ -1,6 +1,6 @@
-class_name KilnGallery
+class_name KilnGalleryView
 extends Control
-## Kiln Kit: the gallery / replay room, generated from the ledger. Add it to any scene; it fills itself.
+## Kiln Kit: the gallery / replay room, generated from KilnGallery's unlocks. Add it to any scene; it fills itself.
 ## Locked moments show a dark card, unlocked ones replay when clicked.
 
 signal replay_requested(id: String)
@@ -14,7 +14,7 @@ signal closed
 @export var character := ""
 
 
-func _hub_t(text: String) -> String:
+func _gallery_t(text: String) -> String:
 	return tr(text)
 
 
@@ -42,7 +42,7 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	col.add_child(head)
 	var title := Label.new()
-	title.text = _hub_t(title_text)
+	title.text = _gallery_t(title_text)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	_count = Label.new()
@@ -58,12 +58,12 @@ func _ready() -> void:
 		var all := CheckButton.new()
 		all.name = "UnlockAll"
 		all.text = "Unlock all"
-		var hub0 := get_node_or_null("/root/KilnHub")
-		all.button_pressed = hub0 != null and hub0.unlock_all_enabled()
+		var gallery0 := get_node_or_null("/root/KilnGallery")
+		all.button_pressed = gallery0 != null and gallery0.unlock_all_enabled()
 		all.toggled.connect(func(on: bool) -> void:
-			var h := get_node_or_null("/root/KilnHub")
-			if h != null:
-				h.set_unlock_all(on)
+			var g := get_node_or_null("/root/KilnGallery")
+			if g != null:
+				g.set_unlock_all(on)
 			refresh())
 		head.add_child(all)
 	var back := Button.new()
@@ -79,24 +79,25 @@ func _ready() -> void:
 	scroll.add_child(_grid)
 	_filter.add_item("All")
 	var tags := {}
-	var hub := get_node_or_null("/root/KilnHub")
-	if hub != null:
-		for id in hub.visible_ids():
-			for t in hub.moments[id].get("tags", []):
+	var gallery := get_node_or_null("/root/KilnGallery")
+	if gallery != null:
+		for id in gallery.moment_ids():
+			for t in gallery.moments[id].get("tags", []):
 				tags[t] = true
 	for t in tags:
 		_filter.add_item(str(t))
 	_who.add_item("Everyone")
 	var people := {}
-	if hub != null:
-		for id in hub.visible_ids():
-			for who in hub.moments[id].get("cast", []):
+	if gallery != null:
+		for id in gallery.moment_ids():
+			for who in gallery.moments[id].get("cast", []):
 				people[str(who)] = true
 	for who in people:
 		var label := str(who)
-		if hub != null and hub.has_method("character"):
-			label = str(hub.character(str(who)).get("name", who))
-		_who.add_item(_hub_t(label))
+		var narration := get_node_or_null("/root/KilnNarration")
+		if narration != null:
+			label = narration.cast.character_name(str(who))
+		_who.add_item(_gallery_t(label))
 		_who.set_item_metadata(_who.item_count - 1, str(who))
 	_who.visible = character == "" and not people.is_empty()
 	refresh()
@@ -116,23 +117,23 @@ func refresh() -> void:
 	for c in _grid.get_children():
 		_grid.remove_child(c)
 		c.queue_free()
-	var hub := get_node_or_null("/root/KilnHub")
-	if hub == null:
+	var gallery := get_node_or_null("/root/KilnGallery")
+	if gallery == null:
 		return
 	var tag := "" if _filter.selected <= 0 else _filter.get_item_text(_filter.selected)
 	var shown := 0
-	for id in hub.visible_ids():
-		var m: Dictionary = hub.moments[id]
+	for id in gallery.moment_ids():
+		var m: Dictionary = gallery.moments[id]
 		if tag != "" and not (m.get("tags", []) as Array).has(tag):
 			continue
 		if who() != "" and not (m.get("cast", []) as Array).has(who()):
 			continue
 		shown += 1
-		var open: bool = hub.is_unlocked(id)
+		var open: bool = gallery.is_unlocked(id)
 		var b := Button.new()
 		b.name = "Moment_" + id
 		b.custom_minimum_size = Vector2(200, 130)
-		b.text = _hub_t(str(m.get("title", id))) if open else "???"
+		b.text = _gallery_t(str(m.get("title", id))) if open else "???"
 		b.disabled = not open
 		var thumb := str(m.get("thumb", ""))
 		if thumb != "" and ResourceLoader.exists(thumb) and (open or silhouettes):
@@ -147,7 +148,7 @@ func refresh() -> void:
 				b.add_theme_color_override("icon_disabled_color", Color.BLACK)
 		b.pressed.connect(func() -> void: open_moment(id))
 		_grid.add_child(b)
-	_count.text = "%d%% unlocked   " % int(round(hub.completion() * 100.0))
+	_count.text = "%d%% unlocked   " % int(round(gallery.completion() * 100.0))
 
 
 # The picture loads on a background thread (Godot's ResourceLoader) so a big gallery opens at once.
@@ -161,10 +162,10 @@ func _icon_later(button: Button, path: String) -> void:
 
 ## Opens a moment: its choices, then the picture viewer or the replay.
 func open_moment(id: String) -> void:
-	var hub := get_node_or_null("/root/KilnHub")
-	if hub == null or not hub.is_unlocked(id):
+	var gallery := get_node_or_null("/root/KilnGallery")
+	if gallery == null or not gallery.is_unlocked(id):
 		return
-	var m: Dictionary = hub.moments[id]
+	var m: Dictionary = gallery.moments[id]
 	var options: Array = m.get("options", [])
 	var chosen := -1
 	if not options.is_empty():
@@ -175,7 +176,7 @@ func open_moment(id: String) -> void:
 		await view_images(m)
 		return
 	replay_requested.emit(id)
-	hub.play_moment(id, chosen)
+	gallery.play_moment(id, chosen)
 
 
 func _choose_option(m: Dictionary, options: Array) -> int:
@@ -189,13 +190,13 @@ func _choose_option(m: Dictionary, options: Array) -> int:
 	var box := VBoxContainer.new()
 	centre.add_child(box)
 	var heading := Label.new()
-	heading.text = _hub_t(str(m.get("option_title", "Version")))
+	heading.text = _gallery_t(str(m.get("option_title", "Version")))
 	box.add_child(heading)
 	var result: Array = [-2]
 	for i in options.size():
 		var button := Button.new()
 		button.name = "Option_%d" % i
-		button.text = _hub_t(str(options[i].get("label", "Option %d" % (i + 1))))
+		button.text = _gallery_t(str(options[i].get("label", "Option %d" % (i + 1))))
 		button.pressed.connect(func() -> void:
 			result[0] = i
 			_option_done.emit())

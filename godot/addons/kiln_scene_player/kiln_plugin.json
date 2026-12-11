@@ -6,7 +6,6 @@
   "requires": [
     "save",
     "narration",
-    "hub",
     "vn",
     "censor"
   ],

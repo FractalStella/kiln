@@ -30,7 +30,7 @@ fn extracts_cast_moments_goals_and_items() {
     let d = std::env::temp_dir().join(format!("kiln-extract-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("kiln")).unwrap();
-    std::fs::write(d.join("kiln/cast.json"), r#"[{"id":"a","name":"Mira","expressions":[{"label":"Smile"}]}]"#).unwrap();
+    super::super::cast_data::save(&d, &[json!({"id": "a", "name": "Mira", "voice_clips": [{"id": "s", "title": "Smile"}]})]);
     std::fs::write(d.join("kiln/moments.json"), r#"[{"id":"m","title":"Beach day"}]"#).unwrap();
     super::super::goals_data::write(&d, &[json!({"id": "rich", "name": "Rich", "desc": "Hold gold"})]).unwrap();
     std::fs::write(

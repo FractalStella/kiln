@@ -5,12 +5,12 @@ extends Control
 #   res://kiln/creator.json: {"size": [512, 768], "parts": [{"id": "hair", "name": "Hair", "tint": true, "optional": true,
 #   "choices": [{"name": "Short", "path": "res://art/hair_short.png"}]}]}. Parts are drawn in the order listed.
 #   Add the node (or call build()), connect `finished`, and call apply_to("hero") to use the result as a cast portrait.
+#   KilnCreatedPortraits (this package's autoload) keeps the choices and puts the portrait back after a load.
 
 signal changed
 signal finished(choices: Dictionary)
 
 @export_file("*.json") var parts_file := "res://kiln/creator.json"
-@export var save_key := "kiln_creator"
 @export var build_ui := true
 
 var size_px := Vector2i(512, 768)
@@ -23,11 +23,9 @@ var _labels := {}
 func _ready() -> void:
 	if parts.is_empty():
 		load_parts()
-	var save := get_node_or_null("/root/KilnSave")
-	if save != null and save.has_method("get_var"):
-		var kept = save.get_var(save_key, {})
-		if kept is Dictionary and not (kept as Dictionary).is_empty():
-			set_choices(kept)
+	var kept := get_node_or_null("/root/KilnCreatedPortraits")
+	if kept != null and not kept.last_choices().is_empty():
+		set_choices(kept.last_choices())
 	if build_ui:
 		build()
 
@@ -137,20 +135,17 @@ func compose_image() -> Image:
 	return out
 
 
-## Uses the finished picture as a cast member's portrait and remembers the choices.
+## Uses the finished picture as a cast member's portrait and remembers the choices (KilnCreatedPortraits keeps them,
+## so the portrait comes back after a load).
 func apply_to(character_id: String) -> Texture2D:
 	var picture := ImageTexture.create_from_image(compose_image())
-	var hub := get_node_or_null("/root/KilnHub")
-	if hub != null:
-		hub.set_custom_portrait(character_id, picture)
-	var save := get_node_or_null("/root/KilnSave")
-	if save != null and save.has_method("set_var"):
-		save.set_var(save_key, choices.duplicate(true))
+	var kept := get_node_or_null("/root/KilnCreatedPortraits")
+	if kept != null:
+		kept.remember(character_id, choices.duplicate(true), parts_file, picture)
 	finished.emit(choices.duplicate(true))
 	return picture
 
 
-## Builds the screen: a preview beside one row per part.
 func build() -> void:
 	for child in get_children():
 		child.queue_free()

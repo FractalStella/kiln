@@ -56,9 +56,9 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
             "KilnMods loads .zip packs from the mods folder.",
             "var mods := _plugin(\"KilnMods\")\n_say(\"Mods are read from: \" + str(mods.folders()) + \". Found: \" + str(mods.scan().keys()))",
         ),
-        "hub" => (
-            "KilnHub keeps characters, CGs and the unlock ledger.",
-            "var cast := _plugin(\"KilnHub\")\ncast.load_all()\n_say(\"Characters you can see: \" + str(cast.visible_ids()))",
+        "gallery" => (
+            "KilnGallery keeps CGs, scene replays and music, and what the player has unlocked.",
+            "var gallery := _plugin(\"KilnGallery\")\ngallery.load_all()\n_say(\"Unlocked: \" + str(gallery.unlocked_ids()) + \" of \" + str(gallery.moment_ids()))",
         ),
         "battle" => (
             "KilnBattle runs turn-based fights from data in res://kiln.",

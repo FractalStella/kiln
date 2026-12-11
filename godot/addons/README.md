@@ -12,13 +12,15 @@ In Kiln: Engine > Kits & Hub > Plugins > "+ New plugin" makes `addons/<id>/` wit
 | Autoload | What it does |
 |---|---|
 | KilnSave | save slots with thumbnails, autosave, migrations, settings, the game's switches, variables and flags, and `register()` for packages that save their own state |
-| KilnNarration | text box with typewriter, name and portrait, choices, backlog, auto/skip, fades, shake, toasts |
+| KilnNarration | text box with typewriter, name and portrait, choices, backlog, auto/skip, fades, shake, toasts; the characters (`KilnNarration.cast`) |
 | KilnEvents | runs command lists (text, choices, switches, variables, conditions, loops, warps, sounds...) |
 | KilnMaps | map changes with fade, spawn points, camera limits |
-| KilnHub | cast, moments, the unlock ledger, build profile (content filters, censor variants) |
+| KilnGallery | CGs, scene replays and music, what the player unlocked, the build's censor mode |
+| KilnCreatedPortraits | keeps portraits made in a KilnCharacterCreator |
+| KilnBuildLanguage | a one-language build plays in that language |
 
-Nodes: `KilnEvent` (Area2D), `KilnPlayer`, `KilnWarp`, `KilnSpawn`, `KilnGallery`.
-Edit cast, moments, events and build profiles in Kiln (Engine > Kits & Hub). Data is stored as JSON in `res://kiln/` and `res://events/`.
+Nodes: `KilnEvent` (Area2D), `KilnPlayer`, `KilnWarp`, `KilnSpawn`, `KilnGalleryView`, `KilnMusicRoom`, `KilnCharacterCreator`.
+Edit characters, moments, events and build profiles in Kiln (Engine > Kits & Hub). Characters are a Godot resource (`res://kiln/cast.tres`); the rest is JSON in `res://kiln/` and `res://events/`.
 
 ## KilnInventory (items, money, equipment) · KilnShops · KilnCrafting
 Items live in `res://kiln/items.json`, a list of `{"id", "name", "desc", "price", "max", "kind", "sell", "slot", "stats", "use", "consume"}`. Inventory keeps what is carried (`carried`), the money (`money`, shown as `currency_name`) and what is worn (`worn`) itself; `get_state()` / `set_state()`, saved with KilnSave slots when KilnSave is there.
@@ -59,18 +61,19 @@ Characters are a `KilnPeople` resource, `res://kiln/relations.tres` (see `kiln_r
 ## KilnAchievements (achievements)
 Goals are a `KilnGoals` resource, `res://kiln/achievements.tres` (see `kiln_achievements/README.md`). The game earns them with `grant(id)`, `progress(id, value)` or `add_progress(id)`; a goal with `needs` is earned once every goal it lists is. Project Settings `kiln/achievements/scope` keeps earned goals for the player (`user://achievements.json`, default) or per save slot (KilnSave, or `get_state()` / `set_state()`). New goals are shown through a replaceable `KilnAchievementNotifier` (default: Narration's toast). Signals `achieved`, `progressed`.
 
-## Gallery, scene options and music room (KilnHub)
-- Locked cards in `KilnGallery` show their `thumb` as a black silhouette (`silhouettes = false` for plain `???`). `show_unlock_all = true` adds an Unlock all switch (stored as the setting `gallery_unlock_all`, also `KilnHub.set_unlock_all(on)`); `unlock_everything()` and `lock_all()` change the ledger itself.
-- A moment with `"options": [{"label": "Swimsuit", "vars": {"outfit": "swim"}, "switches": {}}]` asks which version to replay and sets those variables first (`play_moment(id, option)`).
-- A moment of `"kind": "image"` opens a full-screen viewer; `"pages": [paths]` makes it a set (click or arrow keys step, right click goes back, Escape closes).
-- `res://kiln/music.json`: `[{"id", "title", "artist", "path", "unlock": "always" | a moment id}]`. `KilnMusicRoom` (add it to any scene) lists open tracks, `???` for locked ones, with Stop, Loop and auto-next. Unlock one with `KilnHub.unlock_track(id)` or `{"c": "unlock", "track": "id"}`.
+## KilnGallery (gallery, replays, music room)
+See `kiln_gallery/README.md`. Unlocks are kept for the player (`user://gallery.json`) or per save slot (Project Settings `kiln/gallery/scope`).
+- A `KilnGalleryView` lists the moments: locked cards show their `thumb` as a black silhouette (`silhouettes = false` for plain `???`), `show_unlock_all = true` adds an Unlock all switch.
+- A moment with `"options": [{"label": "Swimsuit", ...}]` asks which version to replay; `replay_starting(id, option)` tells the game which, so it can set its own state.
+- A moment of `"kind": "image"` opens a full-screen viewer (`"pages"` for a set), `"scene"` changes scene, `"dialogue"` plays a .kdlg through KilnDialogueBox.
+- `res://kiln/music.json`: `[{"id", "title", "artist", "path", "unlock": "always" | a moment id}]`. `KilnMusicRoom` lists open tracks, `???` for locked ones; `voices = true` lists the cast's voice clips instead.
 
 ## KilnPuzzle (match-three boards)
 Boards live in `res://kiln/puzzles.json`: `{"gems": {"width": 8, "height": 8, "colors": 5, "moves": 20, "target": 1000, "layout": ["...#"]}}` (`#` is a blocked square). `await KilnPuzzle.run("gems")` shows the board and returns `win`, `lose` or `quit`. Events can use `{"c": "puzzle", "id": "gems", "on_win": [...], "on_lose": [...]}`. `KilnPuzzle.best(id)` is the best score; `puzzle_result` and `puzzle_score` are shared variables.
 
 ## KilnMods (mod loading)
 Players drop `.zip` packs (or a `.pck` with a same-named `.json` manifest beside it) in a `mods` folder next to the game or in the user folder. Inside a pack, everything lives under `res://kiln_mods/<id>/`: `mod.json` (`id`, `name`, `version`, `author`, `requires`, `order`, `script`), and optional `items.json`, `battle.json`, `quests.json`, `relations.json`, `music.json`, `moments.json`, `cast.json`, `i18n/<lang>.json` (`{"original line": "translation"}`, added to Godot's translations).
-- Mod data is merged on top of the game's own: same `id` (or key) replaces, new ones are added. Files in the pack that use the game's own paths replace those files. `KilnInventory`, `KilnBattle`, `KilnQuests`, `KilnRelations` and `KilnHub` pick it up by themselves, and the language tables join Godot's translations.
+- Mod data is merged on top of the game's own: same `id` (or key) replaces, new ones are added. Files in the pack that use the game's own paths replace those files. `KilnInventory`, `KilnBattle`, `KilnQuests`, `KilnRelations`, `KilnGallery` and the characters (`KilnNarration.cast`) pick it up by themselves, and the language tables join Godot's translations.
 - Load order is `order` then id; `requires` waits for the listed mods and a missing one keeps the mod out (reported in `KilnMods.errors`). A `script` is instanced and gets `mod_ready(mods)`.
 - New mods start enabled; `set_enabled(id, false)` keeps a mod out from the next start (setting `mods_disabled`). `await`-free `open_manager()` shows a window with a checkbox per mod. Mods can run code: only install packs you trust.
 - Your own tools: `KilnMods.merged("items", base)` and `extra(kind)` give a kit of your own the same merge.

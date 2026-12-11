@@ -1,1 +1,1 @@
-{"profile": "steam", "exclude_tags": ["explicit"], "censor": "mosaic", "tier": "tier1", "tiers": ["", "tier1", "tier2"]}
+{"profile": "steam", "censor": "mosaic", "languages": []}

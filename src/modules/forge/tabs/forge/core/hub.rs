@@ -135,8 +135,8 @@ pub(super) fn install_kits(project: &Path, sel: &HashSet<&'static str>) -> anyho
         super::kit_samples::write(project, k.0, k.1, k.2, k.4, KIT_README)?;
     }
     let kd = project.join("kiln");
-    for (n, t) in [("cast.json", "[]\n"), ("moments.json", "[]\n"), ("fire.json", "[]\n")] {
-        if sel.contains("hub") && !kd.join(n).exists() {
+    for (kit, n, t) in [("gallery", "moments.json", "[]\n"), ("gallery", "fire.json", "[]\n")] {
+        if sel.contains(kit) && !kd.join(n).exists() {
             let _ = std::fs::write(kd.join(n), t);
         }
     }
@@ -1216,9 +1216,8 @@ pub(super) fn build_ledger(project: &Path, moments: &[Value]) -> (Vec<(String, S
     let mut unknown = vec![];
     let ids: HashSet<String> = moments.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
     for f in files {
-        if f.file_name().is_some_and(|n| {
-            ["cast.json", "moments.json", "fire.json", "ledger.json", "build.json"].contains(&n.to_string_lossy().as_ref())
-        }) {
+        if f.file_name().is_some_and(|n| ["moments.json", "fire.json", "ledger.json", "build.json"].contains(&n.to_string_lossy().as_ref()))
+        {
             continue;
         }
         if let Ok(t) = std::fs::read_to_string(&f) {
@@ -1280,7 +1279,7 @@ impl Engine {
         self.hub = Some(HubState {
             tab: HTab::Kits,
             sel_kits: HashSet::new(),
-            cast: read_array(&kd.join("cast.json")),
+            cast: super::cast_data::read(&p),
             moments: read_array(&kd.join("moments.json")),
             fire: read_array(&kd.join("fire.json")),
             cast_sel: 0,
@@ -1321,7 +1320,7 @@ impl Engine {
         let kd = p.join("kiln");
         if h.dirty {
             let saved = [
-                save_json(&kd.join("cast.json"), &json!(h.cast)),
+                super::cast_data::save(&p, &h.cast),
                 save_json(&kd.join("moments.json"), &json!(h.moments)),
                 save_json(&kd.join("fire.json"), &json!(h.fire)),
             ];
@@ -1631,12 +1630,7 @@ impl Engine {
                         if let Some(m) = hs.moments.get_mut(sel) {
                             ui.vertical(|ui| {
                                 let mut ch = false;
-                                for (k, l) in [
-                                    ("id", "Id (used by Unlock commands)"),
-                                    ("title", "Title"),
-                                    ("rarity", "Rarity"),
-                                    ("tier", "Patreon tier"),
-                                ] {
+                                for (k, l) in [("id", "Id (used by Unlock commands)"), ("title", "Title"), ("rarity", "Rarity")] {
                                     theme::row(ui, |ui| {
                                         crate::forge_ui::left_label(ui, l, 180.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                         let mut s = show_val(&m[k]);
@@ -1891,7 +1885,7 @@ impl Engine {
                             if let Some(p) = hs.fire.get_mut(sel) {
                                 ui.vertical(|ui| {
                                     let mut ch = false;
-                                    for (k, l) in [("name", "Profile name"), ("tier", "Patreon tier (info)")] {
+                                    for (k, l) in [("name", "Profile name")] {
                                         theme::row(ui, |ui| {
                                             crate::forge_ui::left_label(ui, l, 170.0, theme::ROW_H, theme::TEXT_SECONDARY);
                                             let mut s = show_val(&p[k]);
@@ -2544,7 +2538,7 @@ impl Engine {
 
     fn save_hub_data(&self, proj: &Path, hs: &HubState) {
         let kd = proj.join("kiln");
-        save_json(&kd.join("cast.json"), &json!(hs.cast));
+        super::cast_data::save(proj, &hs.cast);
         save_json(&kd.join("moments.json"), &json!(hs.moments));
         save_json(&kd.join("fire.json"), &json!(hs.fire));
         if let Some(f) = &hs.ev_sel {
@@ -2692,10 +2686,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
     }
     log(format!("Removed {removed} file(s) of left-out content"));
     write_json(&stage.join("kiln").join("moments.json"), &json!(kept))?;
-    write_json(
-        &stage.join("kiln").join("build.json"),
-        &json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": profile["languages"], "tier": profile["tier"]}),
-    )?;
+    write_json(&stage.join("kiln").join("build.json"), &json!({"profile": name, "censor": censor, "languages": profile["languages"]}))?;
     let preset_name = profile["preset"].as_str().unwrap_or("").to_string();
     let presets = crate::modules::git::tabs::projects::core::godot_presets(&stage);
     let pr = presets
@@ -2711,7 +2702,7 @@ pub(super) fn fire_profile(project: &Path, profile: &Value, moments: &[Value], l
         let mut last = PathBuf::new();
         for l in &langs {
             log(format!("— language {l}"));
-            let mut bj = json!({"profile": name, "exclude_tags": exclude, "censor": censor, "languages": [l], "tier": profile["tier"]});
+            let mut bj = json!({"profile": name, "censor": censor, "languages": [l]});
             bj["version"] = profile["version"].clone();
             write_json(&stage.join("kiln").join("build.json"), &bj)?;
             let out = super::export::build(&stage, &pr, profile, &l2)?;

@@ -24,6 +24,8 @@ mod arrange;
 mod asset_lib;
 #[path = "forge/core/bg.rs"]
 mod bg;
+#[path = "forge/core/cast_data.rs"]
+mod cast_data;
 #[path = "forge/project/class_cache.rs"]
 mod class_cache;
 #[path = "forge/script/code_extras.rs"]

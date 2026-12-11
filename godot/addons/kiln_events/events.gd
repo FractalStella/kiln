@@ -46,8 +46,10 @@ func _ui() -> Node:
 	return get_node_or_null("/root/KilnNarration")
 
 
-func _hub() -> Node:
-	return get_node_or_null("/root/KilnHub")
+# The characters, kept by the Narration package (KilnNarration.cast).
+func _cast() -> KilnCast:
+	var narration := get_node_or_null("/root/KilnNarration")
+	return narration.cast if narration != null else null
 
 
 func _maps() -> Node:
@@ -133,8 +135,8 @@ func check(cond: Variant) -> bool:
 			return _inventory_count(str(it[0])) >= int(it[1])
 		return _inventory_count(str(it)) >= 1
 	if cond.has("moment"):
-		var h := _hub()
-		return h != null and h.is_unlocked(str(cond["moment"]))
+		var g := get_node_or_null("/root/KilnGallery")
+		return g != null and g.is_unlocked(str(cond["moment"]))
 	if cond.has("flag"):
 		return bool(s.get_flag(str(cond["flag"])))
 	return true
@@ -191,18 +193,16 @@ func _exec(cmds: Array) -> int:
 			"text":
 				if ui != null:
 					var opts := {}
-					var hub := _hub()
-					if hub != null and c.get("who", "") != "":
-						var ch: Dictionary = hub.character(str(c["who"]))
-						if not ch.is_empty():
-							if ch.has("color"):
-								opts["color"] = Color.html(str(ch["color"]))
-							var tex: Texture2D = hub.portrait(str(c["who"]), str(c.get("face", "default")))
-							if tex != null:
-								opts["portrait"] = tex
+					var cast := _cast()
+					var ch: KilnCharacter = cast.character(str(c.get("who", ""))) if cast != null else null
+					if ch != null:
+						opts["color"] = ch.color
+						var tex: Texture2D = cast.portrait(ch.id, str(c.get("face", "default")))
+						if tex != null:
+							opts["portrait"] = tex
 					var who := str(c.get("who", ""))
-					if hub != null and who != "" and not hub.character(who).is_empty():
-						who = str(hub.character(who).get("name", who))
+					if ch != null:
+						who = ch.name if ch.name != "" else who
 					var vn := _vn()
 					if vn != null:
 						vn.speaker = str(c.get("who", ""))
@@ -211,14 +211,8 @@ func _exec(cmds: Array) -> int:
 							opts["voice"] = v
 					var body := str(c.get("text", ""))
 					var shown: String = tr(body)
-					var speaker_id := str(c.get("who", ""))
-					if hub != null and speaker_id != "":
-						var entry: Dictionary = hub.character(speaker_id)
-						for key in ["blip", "blip_pitch"]:
-							if entry.has(key):
-								opts[key] = entry[key]
-						if entry.has("text_speed"):
-							opts["speed"] = float(entry["text_speed"])
+					if ch != null and ch.text_speed != 1.0:
+						opts["speed"] = ch.text_speed
 					if c.has("speed"):
 						opts["speed"] = float(c["speed"])
 					var shown_who := who
@@ -328,14 +322,14 @@ func _exec(cmds: Array) -> int:
 			"dialogue":
 				await _dialogue(c)
 			"unlock":
-				var h := _hub()
+				var h := get_node_or_null("/root/KilnGallery")
 				if h != null:
 					if c.has("track"):
 						h.unlock_track(str(c["track"]))
 					else:
 						h.unlock(str(c.get("moment", "")))
 			"moment":
-				var h2 := _hub()
+				var h2 := get_node_or_null("/root/KilnGallery")
 				if h2 != null:
 					await h2.play_moment(str(c.get("id", "")))
 			"save":
