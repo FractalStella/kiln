@@ -6,5 +6,6 @@ pub mod github_login;
 pub mod open_target;
 pub mod quiet_command;
 pub mod secret;
+pub mod tablet;
 pub mod update;
 pub mod winsetup;
