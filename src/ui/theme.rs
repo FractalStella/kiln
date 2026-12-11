@@ -15,10 +15,10 @@ mod widgets;
 #[allow(unused_imports)]
 use widgets::*;
 pub use widgets::{
-    EXPORT_WIDTH, accent, bar_row, btn, btn_any, btn_if, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure, drag_value,
-    editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, icon_text_button_min, infer_glyph, main_button,
-    menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows, segmented_str, set_accent,
-    slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
+    EXPORT_WIDTH, accent, bar_row, btn, btn_any, btn_if, btn_wide, chip_toggle, color_rgb, color_rgba, danger, destroys, disclosure,
+    drag_value, editor_entry, export_window, glyph_tint, group, icon_btn, icon_btn_if, icon_menu, icon_text_button, icon_text_button_min, icon_toggle,
+    infer_glyph, main_button, menu_item, more_menu, named, parse_number, primary_button, quiet_button, section, segmented, segmented_rows,
+    segmented_str, set_accent, slider, small, stretch_button, stretch_symbol, sub_menu, tinted_icon_button, tool_button, top_bar,
 };
 /// The gap on full pages (Add a module, Forge station pages): between Back and the title, and under the header.
 pub const PAGE_GAP: f32 = 16.0;
@@ -145,6 +145,15 @@ pub fn card() -> egui::Frame {
 }
 pub fn bar_card() -> egui::Frame {
     card().inner_margin(egui::Margin::symmetric(10, 6))
+}
+/// A docked panel (docs/design.md, QA-0007): touches the window edges and the panels next to it, with no gap or
+/// shadow, one BORDER outline, and an inner margin so its content never sits on the edge.
+pub fn dock() -> egui::Frame {
+    egui::Frame::new().fill(SURFACE_SUNKEN).inner_margin(egui::Margin::same(8)).stroke(Stroke::new(1.0, BORDER))
+}
+/// A docked bar (top bar, options, status): `dock` with less height.
+pub fn dock_bar() -> egui::Frame {
+    dock().inner_margin(egui::Margin::symmetric(8, 6))
 }
 
 pub fn no_substitutions(font: &[u8]) -> Vec<u8> {
