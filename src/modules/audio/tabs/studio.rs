@@ -1318,7 +1318,7 @@ impl Studio {
                         star = Some(*t);
                         ui.close();
                     }
-                    if ui.button(eframe::egui::RichText::new("Delete take").color(crate::theme::DANGER)).clicked() {
+                    if crate::theme::btn(ui, "Delete take").clicked() {
                         self.confirm_del = Some(vec![*t]);
                         ui.close();
                     }

@@ -920,8 +920,7 @@ impl Tab for Projects {
                                     undo = Some(commit::Danger::Revert { hash: r.hash.clone(), subject: r.subject.clone() });
                                     ui.close();
                                 }
-                                if ui
-                                    .button(egui::RichText::new("Reset hard to here…").color(theme::DANGER))
+                                if theme::btn(ui, "Reset hard to here…")
                                     .on_hover_text("Move the branch back to this commit (git reset --hard)")
                                     .clicked()
                                 {
