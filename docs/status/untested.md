@@ -20,7 +20,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `kiln_crafting` (Crafting)
 - `kiln_jiggle` (Secondary motion)
 - `kiln_maps` (Maps and collisions)
-- `kiln_mods` (Mods)
+- `kiln_mods` (Mods), reviewed 2026-12-11: parse-checked with stock Godot 4.7 (tools/kitcheck.sh), never run. Not tried: a mod shipping .tres data (battle, relations, cast, match three), the KilnModsView window, the restart note, user://mods.cfg, a pack refused for a script inside a .tscn, signing and verifying with the new length-prefixed bytes (Forge signer and game must agree; no test signs with the tool and verifies in the game), and Forge taking over an old folder-named key (signer "public" command) when its public half matches kiln/mods_key.pub.
 - `kiln_narration` (Narration), including the characters moved in from hub (KilnCharacter / KilnCharacters in res://kiln/cast.tres, KilnCast) and dialogue lines taking a matching character's name, colour and portrait
 - `kiln_player_3d` (3D player)
 - `kiln_match_three` (Match three)
@@ -52,6 +52,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `release.yml`: manual-only, YAML-checked. Unknown: `dist` build time and memory on GitHub runners, the native Windows build, the `KILN_RELEASES_TOKEN` secret, `tools/build_engine_linux.sh` on a runner.
 
 ## Tests changed, not run
+- Mods (2026-12-11): kit fixture (tests/kit_fixture/tests/runner.gd) checks every script in a pack, a switched-off requirement, user://mods.cfg and signed-bytes boundaries; Forge mod_tools test for per-game key names. Compiled only, not run.
 - Forge Stage help without the Guide tab (2026-12-06): the help window e2e test now loops over 2 tabs. Compiled, not run.
 - Emptying ember.txt (2026-12-06): docs test, e2e reference-pages test and the shots list now use `cmd:battle` instead of `guide:*`/`kw:*` pages. Compiled (`cargo check --tests`), not run.
 
