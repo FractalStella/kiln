@@ -173,7 +173,10 @@ pub fn handle(what: Asked, version: &str) -> bool {
             true
         }
         Asked::Uninstall => {
-            if confirm(&format!("Remove {app}"), &format!("Remove the {app} program and its shortcuts?\n\nYour projects, documents and settings are kept.")) {
+            if confirm(
+                &format!("Remove {app}"),
+                &format!("Remove the {app} program and its shortcuts?\n\nYour projects, documents and settings are kept."),
+            ) {
                 match uninstall() {
                     Ok(()) => say(&format!("{app} is removed"), "Your files were not touched."),
                     Err(e) => say(&format!("{app} could not be removed"), &format!("{:#}", e)),

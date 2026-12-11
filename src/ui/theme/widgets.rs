@@ -915,12 +915,7 @@ pub fn section(ui: &mut egui::Ui, title: &str) {
         ui.spacing_mut().item_spacing.x = 8.0;
         let (notch, _) = ui.allocate_exact_size(vec2(3.0, 12.0), egui::Sense::hover());
         ui.painter().rect_filled(notch, 1.5, accent());
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(title).size(crate::theme::text::BODY).strong().color(TEXT_SECONDARY),
-            )
-            .truncate(),
-        );
+        ui.add(egui::Label::new(egui::RichText::new(title).size(crate::theme::text::BODY).strong().color(TEXT_SECONDARY)).truncate());
         return;
     }
     ui.add_space(10.0);

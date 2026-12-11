@@ -87,16 +87,34 @@ fn switcher_row(ui: &mut egui::Ui, game: &Path, picture: Option<&egui::TextureHa
         }
     }
     let x = pic.right() + 10.0;
-    p.text(egui::pos2(x, rect.center().y - 8.0), egui::Align2::LEFT_CENTER, &name, egui::FontId::new(theme::text::BODY, theme::semibold()), theme::TEXT);
+    p.text(
+        egui::pos2(x, rect.center().y - 8.0),
+        egui::Align2::LEFT_CENTER,
+        &name,
+        egui::FontId::new(theme::text::BODY, theme::semibold()),
+        theme::TEXT,
+    );
     let when = std::fs::metadata(opened_mark(game)).and_then(|m| m.modified()).ok();
     let sub = if here {
         "Open now".to_string()
     } else {
         when.map_or_else(|| "Not opened in Kiln yet".to_string(), |t| format!("Opened {}", crate::util::time::ago_since(t)))
     };
-    p.text(egui::pos2(x, rect.center().y + 9.0), egui::Align2::LEFT_CENTER, sub, egui::FontId::proportional(theme::text::SMALL), theme::TEXT_SECONDARY);
+    p.text(
+        egui::pos2(x, rect.center().y + 9.0),
+        egui::Align2::LEFT_CENTER,
+        sub,
+        egui::FontId::proportional(theme::text::SMALL),
+        theme::TEXT_SECONDARY,
+    );
     if here {
-        p.text(egui::pos2(rect.right() - 12.0, rect.center().y), egui::Align2::RIGHT_CENTER, "✓", egui::FontId::proportional(theme::text::BODY), theme::ACCENT);
+        p.text(
+            egui::pos2(rect.right() - 12.0, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            "✓",
+            egui::FontId::proportional(theme::text::BODY),
+            theme::ACCENT,
+        );
     }
     resp.on_hover_text(game.display().to_string())
 }
@@ -175,7 +193,11 @@ impl Engine {
                 gate.loading.remove(game);
                 let tex = got.ok().flatten().map(|small| {
                     let size = [small.width() as usize, small.height() as usize];
-                    ctx.load_texture(game.display().to_string(), egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw()), Default::default())
+                    ctx.load_texture(
+                        game.display().to_string(),
+                        egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw()),
+                        Default::default(),
+                    )
                 });
                 gate.pictures.insert(game.to_path_buf(), tex.clone());
                 tex

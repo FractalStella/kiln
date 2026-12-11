@@ -8,8 +8,7 @@ impl Engine {
             self.xf.x.tools.open = true;
             ui.close();
         }
-        if crate::theme::btn_if(ui, project.is_some(), "Open project folder").on_disabled_hover_text("Open a game first").clicked()
-        {
+        if crate::theme::btn_if(ui, project.is_some(), "Open project folder").on_disabled_hover_text("Open a game first").clicked() {
             if let Some(p) = &project {
                 let opener = if cfg!(windows) {
                     "explorer"

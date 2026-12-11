@@ -12,8 +12,7 @@ impl Shell {
         let recent: Vec<(std::time::SystemTime, PathBuf, &'static Module)> = match &here {
             Some(files) => files.clone(),
             None => {
-                let mut r: Vec<_> =
-                    wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
+                let mut r: Vec<_> = wall.iter().flat_map(|m| self.recent_here(m.id).into_iter().map(move |f| (mtime(&f), f, *m))).collect();
                 r.sort_by(|a, b| b.0.cmp(&a.0));
                 r.truncate(12);
                 r
@@ -73,9 +72,7 @@ impl Shell {
                 home::Act::MoveGroup(group, step) => {
                     let mut order: Vec<String> = home::ordered_groups(&self.prefs.group_order).into_iter().map(String::from).collect();
                     if let Some(at) = order.iter().position(|g| g == group) {
-                        let used: Vec<usize> = (0..order.len())
-                            .filter(|k| *k == at || wall.iter().any(|m| m.group == order[*k]))
-                            .collect();
+                        let used: Vec<usize> = (0..order.len()).filter(|k| *k == at || wall.iter().any(|m| m.group == order[*k])).collect();
                         let here = used.iter().position(|k| *k == at).unwrap_or(0) as i32;
                         if let Some(other) = used.get((here + step).max(0) as usize) {
                             order.swap(at, *other);

@@ -389,9 +389,11 @@ impl Engine {
                     }
                 }
                 let enough = self.xf.x.tiles.points.len() > 2;
-                if crate::theme::enabled_group(ui, enough, "Draw at least three points", |ui| crate::theme::small(ui, "Use the drawn shape"))
-                    .inner
-                    .clicked()
+                if crate::theme::enabled_group(ui, enough, "Draw at least three points", |ui| {
+                    crate::theme::small(ui, "Use the drawn shape")
+                })
+                .inner
+                .clicked()
                 {
                     let points: Vec<[f32; 2]> = self.xf.x.tiles.points.iter().map(|p| [p.0, p.1]).collect();
                     self.tile_change(acts, "collision", json!([layer, "points", points]));

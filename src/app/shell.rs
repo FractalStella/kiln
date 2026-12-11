@@ -49,8 +49,8 @@ use tab_strip::*;
 mod menus;
 #[allow(unused_imports)]
 use menus::*;
-mod undo;
 mod home_screen;
+mod undo;
 #[allow(unused_imports)]
 use undo::*;
 
@@ -1021,7 +1021,11 @@ fn update_ui(ui: &mut egui::Ui) {
                 let mut open = true;
                 let mut install = false;
                 let kind = update::Channel::of(&ver);
-                let title = if kind == update::Channel::Stable { format!("Kiln {ver} is ready") } else { format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase()) };
+                let title = if kind == update::Channel::Stable {
+                    format!("Kiln {ver} is ready")
+                } else {
+                    format!("Kiln {ver} ({}) is ready", kind.label().to_lowercase())
+                };
                 egui::Window::new(title)
                     .open(&mut open)
                     .collapsible(false)

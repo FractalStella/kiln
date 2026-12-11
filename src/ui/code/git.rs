@@ -59,7 +59,6 @@ pub fn blame(path: &Path) -> BTreeMap<u32, BlameLine> {
     out
 }
 
-
 #[cfg(test)]
 #[path = "../../../tests/unit/ui/code/git_tests.rs"]
 mod tests;

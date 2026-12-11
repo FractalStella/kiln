@@ -72,7 +72,9 @@ impl Shell {
                         ui.label(egui::RichText::new("Messages").size(theme::text::TITLE).strong().color(theme::TEXT));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let all = self.messages.iter().map(copy_text).collect::<Vec<_>>().join("\n\n");
-                            if theme::btn_if(ui, !self.messages.is_empty(), "Copy all messages").on_hover_text("Copy every message below").clicked()
+                            if theme::btn_if(ui, !self.messages.is_empty(), "Copy all messages")
+                                .on_hover_text("Copy every message below")
+                                .clicked()
                             {
                                 ui.ctx().copy_text(all);
                             }
@@ -80,9 +82,7 @@ impl Shell {
                     });
                     ui.add_space(theme::PAGE_GAP);
                     if self.messages.is_empty() {
-                        ui.label(
-                            egui::RichText::new("No messages yet.").color(theme::TEXT_MUTED),
-                        );
+                        ui.label(egui::RichText::new("No messages yet.").color(theme::TEXT_MUTED));
                         return;
                     }
                     egui::ScrollArea::vertical().id_salt("kiln_messages").auto_shrink([false, false]).show(ui, |ui| {

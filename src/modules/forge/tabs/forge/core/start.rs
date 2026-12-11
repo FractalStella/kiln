@@ -19,7 +19,16 @@ pub struct Wizard {
 impl Default for Wizard {
     fn default() -> Self {
         // folder stays empty until the form fills it with the Kiln project's folder.
-        Wizard { open: false, chosen: false, focus: false, template: 0, name: "My game".into(), folder: String::new(), git: false, error: String::new() }
+        Wizard {
+            open: false,
+            chosen: false,
+            focus: false,
+            template: 0,
+            name: "My game".into(),
+            folder: String::new(),
+            git: false,
+            error: String::new(),
+        }
     }
 }
 

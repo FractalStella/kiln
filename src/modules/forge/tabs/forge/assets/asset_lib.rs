@@ -246,10 +246,7 @@ impl Engine {
                         }
                     }
                 });
-                if crate::theme::btn_if(ui, self.xf.x.assets.page > 0, "‹")
-                    .on_disabled_hover_text("This is the first page")
-                    .clicked()
-                {
+                if crate::theme::btn_if(ui, self.xf.x.assets.page > 0, "‹").on_disabled_hover_text("This is the first page").clicked() {
                     self.xf.x.assets.page -= 1;
                     wanted_search = true;
                 }

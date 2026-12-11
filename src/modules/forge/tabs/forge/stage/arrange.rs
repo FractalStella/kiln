@@ -81,8 +81,7 @@ impl Engine {
                 calls.push(("edit_group", json!([targets.clone(), true])));
                 ui.close();
             }
-            if crate::theme::btn_if(ui, any, "Ungroup selected").on_disabled_hover_text("Select one or more nodes first").clicked()
-            {
+            if crate::theme::btn_if(ui, any, "Ungroup selected").on_disabled_hover_text("Select one or more nodes first").clicked() {
                 calls.push(("edit_group", json!([targets.clone(), false])));
                 ui.close();
             }

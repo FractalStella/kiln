@@ -66,10 +66,7 @@ impl Engine {
                 acts.push(Act::Call("paste", json!([parent.clone()]), Rk::Mut));
                 ui.close();
             }
-            if crate::theme::btn_if(ui, has_selection, "Duplicate   Ctrl+D")
-                .on_disabled_hover_text("Select a node first")
-                .clicked()
-            {
+            if crate::theme::btn_if(ui, has_selection, "Duplicate   Ctrl+D").on_disabled_hover_text("Select a node first").clicked() {
                 acts.push(Act::Call("dup", json!([self.sel.clone()]), Rk::Mut));
                 ui.close();
             }
