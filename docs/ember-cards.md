@@ -4,9 +4,9 @@ Ember is the Discord bot that turns every QA report into a numbered card (QA-001
 "Grab 3 new cards", and this file is the whole workflow: grab, fix, PR, review, merge, beta build. The first full run
 (QA-0009 to QA-0039, beta 0.32.0-beta.3) taught the rules marked **Lesson**.
 
-Roles: the **orchestrator** (the main Claude session) talks to the owner, Ember and GitHub and starts agents. Each
-**worker agent** fixes one batch of cards. Keep the orchestrator's context small: workers read the repo, the orchestrator
-does not.
+Roles: the **orchestrator** (the main Claude session) talks to the owner, Ember and GitHub, starts agents and runs the
+merge train itself. Each batch of cards is fixed by one `qa-card-worker` agent (.claude/agents/). Use only the agents in
+.claude/agents/ (CLAUDE.md). Keep the orchestrator's context small: workers read the repo, the orchestrator does not.
 
 ## 1. Talking to Ember
 
@@ -20,8 +20,9 @@ Ember runs on the VPS (not on this computer). Her source is `~/Projects/base/emb
   then run `~/Projects/base/ember-bot/deploy.sh`.
 
 ```bash
-T=$(cat ~/.config/ember-api-token)
-ember() { ssh -i ~/.ssh/duster fractal@163.172.53.10 "curl -s $2 -H 'Authorization: Bearer $T' http://127.0.0.1:8787$1"; }
+# The token goes over stdin (-H @-), never on the VPS command line where `ps` would show it.
+ember() { ssh -i ~/.ssh/duster fractal@163.172.53.10 "curl -s $2 -H @- http://127.0.0.1:8787$1" < ~/.config/ember-api-token.header; }
+# One-time: printf 'Authorization: Bearer %s\n' "$(cat ~/.config/ember-api-token)" > ~/.config/ember-api-token.header; chmod 600 it.
 ember '/cards?n=20'                                   # oldest open cards, with their full text and attachment links
 ember /card/12/status
 ember /card/12/working "-X POST -H 'Content-Type: application/json' -d '{\"branch\":\"claude/qa-0012-bring-in-wording\"}'"
@@ -42,7 +43,7 @@ screenshot). Cards the owner deleted or moved elsewhere simply disappear from `/
    No duplicate work or code. Note clash risks in the PR.
 3. Pick the next 3 cards that can be fixed. Mark each one **Working** with its branch name, then start the worker.
 4. Cards that are not fixed get a **note** on the card (`/note`) saying why, and are reported to the owner:
-   - needs a product or design decision: ask the owner (see 3), or note it and move on;
+   - needs a product or design decision: ask the owner (see 3), or note it (card and `docs/status/questions.md`) and move on;
    - asks for mockups: make 3 mockups as pictures, show them to the owner, build the pick;
    - belongs to a module another open PR or branch owns (clash): note it, or put it on that module's branch;
    - not reproducible: note it with a question for the reporter; the owner may withdraw a card (then `/delete`).
@@ -52,7 +53,7 @@ screenshot). Cards the owner deleted or moved elsewhere simply disappear from `/
 
 When a card needs a real decision or conflicts with `docs/design.md`, ask with AskUserQuestion (2 to 4 options, the
 recommended one first, one question per decision, each option says what happens). Record the decision in the card's
-commit and the PR ("Owner decision: ..."). Do not guess. Cards that wait for a decision get a note on the card.
+commit and the PR ("Owner decision: ..."). Do not guess. Cards that wait for a decision get a note on the card and a line in `docs/status/questions.md`.
 
 ## 4. Names and descriptions (one format for everything)
 
@@ -86,22 +87,22 @@ The duplicate-check result and the likely merge clashes.
 It ends with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. When more is pushed, update the
 description (`gh pr edit N --body-file`). Reviews add a section "Review and merge fixes".
 
-## 5. Fixing a batch (the worker agent)
+## 5. Fixing a batch (the `qa-card-worker` agent)
 
-One agent per batch of 3 cards, not one per card. Write the brief yourself and make it self-contained (card text,
+One `qa-card-worker` per batch of 3 cards, not one per card. Write the brief yourself and make it self-contained (card text,
 attachment links, owner decisions, the rules below, the PR template), so the worker does not need your chat.
 
 - Start on the right base: `git fetch origin release && git switch -c <branch> origin/release && git branch --unset-upstream`.
   Never work on `master` or `release`.
-- Work in a **git worktree** (`git worktree add -B <branch> ../<dir> origin/release`) when another agent is using the
+- Work in a **git worktree** (`git worktree add -b <branch> ../<dir> origin/release`; `-b` refuses a branch that already exists, never reset one) when another agent is using the
   main checkout. Builds share the compiled dependencies: `export CARGO_TARGET_DIR=<main checkout>/target`, and
   `KILN_JOBS=2 tools/check.sh` (this machine has 14 GB: two builds at once is the limit, a third gets killed).
   **Lesson:** `tools/test.sh` looks for the test binary under `$ROOT/target`: symlink the worktree's `target` to the main
   one instead of using the env var for test runs.
 - Compile with `tools/check.sh` (both editions, 0 warnings). Run only the new tests by name. The full suite runs once, in
   the beta build (section 8).
-- Never run `cargo fmt` (it rewrites unrelated files). Format only new files with `rustfmt --edition 2024 <file>`; check
-  edited files with `rustfmt --edition 2024 --check <file> | grep <identifier>`.
+- Format with `cargo fmt` before committing (docs/coding.md: CI refuses unformatted code). If it changes files the card
+  did not touch, leave those out of the commit and mention them in the PR.
 - Rules that bite: colours only from theme roles (src/ui/theme/colours.rs); named constants, no magic numbers; buttons
   through `theme::btn` / `icon_btn` with tooltips; sentence case; no caption text under controls (icons and colour, tooltip
   for explanations; the owner dislikes hint text such as "Esc closes"); files over about 1000 lines get new code in a new
@@ -110,9 +111,10 @@ attachment links, owner decisions, the rules below, the PR template), so the wor
 - After each card: `docs/status/untested.md` (what was not checked), the module note in `docs/modules/` (or
   `docs/modules/old/`), `docs/testing.md` if a screenshot name is added.
 - Windowless screenshots (never open Kiln's window): see `docs/testing.md` (`screenshot_every_module`, `shoot_png_of`).
-- Push the branch and open the PR to `release`, **ready for review** (not draft). Ignore CI: GitHub refuses to start jobs
-  while the account billing is unpaid, so every "compile" check fails in 2 seconds. Check the annotation once
-  (`gh run view <id>`); if it says billing, ignore it.
+- Push the branch and open the PR to `release` as a **draft**; mark it ready for review when the work is done (CLAUDE.md
+  git workflow). While the account billing is unpaid GitHub refuses to start jobs, so every "compile" check fails in 2
+  seconds: check the annotation once (`gh run view <id>`); if it says billing, write "CI did not run (billing)" in the
+  PR's Not checked section and in the merge ask, never treat it as passing.
 - A worker never merges and never touches Ember: the orchestrator does both.
 
 ## 6. Many cards in one module (for example Paint)
@@ -129,30 +131,34 @@ interface.** **Lesson:** run them *again* after every merge of `release` into th
 issues the first one could not see (conflict resolutions that dropped a side, magic numbers, a missing module note,
 tooltip text that contradicted another PR).
 
-The merge train, one PR at a time, in a separate worktree, by an agent that has the Agent tool:
+**No PR is merged before the owner says yes to it** (CLAUDE.md git workflow step 4). Before each merge, or once for the
+whole train, give the owner a short ask per PR: what it changes, that the reviewers ran and what they found, what was
+tested and what was not (including "CI did not run"), and any catches. Then ask whether to merge now or later.
+
+The merge train, one PR at a time, in a separate worktree, run by the orchestrator:
 
 1. Order the PRs: small and independent first, big module PR last, PRs that edit the same files next to each other.
-2. For each PR: `git fetch origin`; `git switch -C merge-<n> origin/<pr-branch>`; `git merge origin/release` (never rebase,
+2. For each PR: `git fetch origin`; `git switch -c merge-<n> origin/<pr-branch>` (delete a stale `merge-<n>` first, never reset it); `git merge origin/release` (never rebase,
    never force-push). Resolve conflicts keeping the intent of both sides: docs and status files keep both lines, code is
    reconciled. `tools/check.sh` must show 0 warnings. Commit and push to the PR branch.
 3. Run `code-reviewer` (and `design-reviewer` for UI) on the PR. Fix real rule breaks. Where a request contradicts an
    explicit owner decision written in the PR, keep the decision and write it as a note in the PR instead.
 4. If fixes were made, merge `release` again if it moved, re-run check, and run the reviewers once more on the final head.
-5. Add "Review and merge fixes" to the PR description, then `gh pr merge <n> --merge` (a merge commit keeps the per-card
+5. Only after the owner's yes for this PR: add "Review and merge fixes" to the PR description, then `gh pr merge <n> --merge` (a merge commit keeps the per-card
    commits). No `--admin`, no protection bypass, no branch deletion. If GitHub refuses, stop and report.
 6. After the train, `gh pr list --state open`: only drafts that belong to someone else should remain. PRs that were
    contained in a bigger one show as merged by themselves.
 7. Collect what the reviewers asked for that the owner must decide (naming rules, palette values, label wording) and ask
    the owner in one AskUserQuestion round; make the answers one small follow-up PR through the same train.
 
-Never let the merge agent and a fix agent push to the same branch. The automatic "merge conflict" and "CI failed"
+Never let the merge train and a fix agent push to the same branch. The automatic "merge conflict" and "CI failed"
 notices that arrive during a train are expected: leave the PRs to the train.
 
 ## 8. The beta build
 
 Only when the owner asks for it ("make a beta build", "deploy"). Everything must be in `release` first.
 
-1. Worktree on `origin/release` (`git worktree add -B claude/beta-build ../kiln-beta origin/release`); symlink its `target`
+1. Worktree on `origin/release` (`git worktree add -b claude/beta-build ../kiln-beta origin/release`); symlink its `target`
    to the main checkout's `target` (see the lesson in 5).
 2. Version: the stable version is in `Cargo.toml`. List the builds already on the site:
    `curl -s https://kiln.genofrac.com/downloads/preview/channels.json`. A beta is `X.Y.Z-beta.N`, newer than every build
@@ -174,7 +180,7 @@ Only when the owner asks for it ("make a beta build", "deploy"). Everything must
 ## 9. Rules of engagement
 
 - The owner merges and releases. Merging a PR or publishing a beta happens only when the owner said so in that session.
-- Ask before removing or simplifying an existing feature or control (CLAUDE.md).
+- Ask before removing, moving or simplifying an existing feature or control (CLAUDE.md).
 - `CLAUDE.md` changes need the owner's approval.
 - Anything not run on screen or not run at all goes into the PR's "Not checked" and `docs/status/untested.md`. Never
   say a thing works that was only compiled.

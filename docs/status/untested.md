@@ -59,6 +59,7 @@ Every package below is only written or reviewed, never played in a running game 
 - tools/build_engine.sh (patches + incremental build + bin/kiln-patches.txt) never run; build_engine_linux.sh and build_engine_windows.sh now call it. Forge's "built for another Kiln version" message is compiled only; engines built before this have no kiln-patches.txt, so they are never flagged.
 
 ## Agents
+- docs/ember-cards.md (2026-12-11): the `ember()` helper (token over stdin) and the curl examples were never run.
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
