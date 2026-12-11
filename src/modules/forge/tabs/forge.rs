@@ -58,6 +58,8 @@ mod flags;
 mod forge;
 #[path = "forge/anim/frame_strip.rs"]
 mod frame_strip;
+#[path = "forge/host/frame_tex.rs"]
+mod frame_tex;
 #[path = "forge/core/gacha_data.rs"]
 mod gacha_data;
 #[path = "forge/core/gate.rs"]
@@ -344,7 +346,7 @@ pub struct Engine {
     host: Option<Host>,
     starting: Option<mpsc::Receiver<anyhow::Result<Host>>>,
     status: String,
-    tex: Option<egui::TextureHandle>,
+    tex: Option<frame_tex::FrameTexture>,
     frame_size: (usize, usize),
     want: (u32, u32),
     want_since: Instant,

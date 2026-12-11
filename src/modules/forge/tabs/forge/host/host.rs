@@ -44,6 +44,7 @@ pub struct Host {
     pub window_mode: Arc<std::sync::atomic::AtomicU32>,
     pub cursor_shape: Arc<std::sync::atomic::AtomicU32>,
     pub cursor_img: Arc<Mutex<Option<CursorImg>>>,
+    edits: Arc<std::sync::atomic::AtomicU64>,
     pub log: Arc<Mutex<Vec<String>>>,
     shm: PathBuf,
     file: Option<File>,
@@ -89,16 +90,6 @@ pub fn take_waiting<T>(queue: &mut VecDeque<(u64, T)>, id: u64) -> Option<T> {
     }
     let at = queue.iter().position(|q| q.0 == id)?;
     queue.drain(..=at).next_back().map(|q| q.1)
-}
-
-pub fn frame_image(frame: &Frame, opaque: bool) -> eframe::egui::ColorImage {
-    use eframe::egui::{Color32, ColorImage};
-    let pixels = frame
-        .rgba
-        .chunks_exact(4)
-        .map(|p| if opaque { Color32::from_rgb(p[0], p[1], p[2]) } else { Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]) })
-        .collect();
-    ColorImage::new([frame.w, frame.h], pixels)
 }
 
 pub fn shm_path() -> PathBuf {
@@ -443,6 +434,8 @@ impl Host {
         let cursor_shape = Arc::new(std::sync::atomic::AtomicU32::new(0));
         let cs2 = cursor_shape.clone();
         let cursor_img: Arc<Mutex<Option<CursorImg>>> = Arc::default();
+        let edits = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let ed2 = edits.clone();
         let ci2 = cursor_img.clone();
         let log: Arc<Mutex<Vec<String>>> = shared_log.unwrap_or_default();
         let (w2, r2, l2, c2) = (waiting.clone(), ready.clone(), log.clone(), ctx.clone());
@@ -513,6 +506,8 @@ impl Host {
                         if let Some(c) = &c2 {
                             c.request_repaint();
                         }
+                    } else if let Some(v) = rest.strip_prefix("CHANGED ") {
+                        ed2.store(v.trim().parse().unwrap_or(0), Ordering::Release);
                     } else if let Some(v) = rest.strip_prefix("MOUSE ") {
                         mm2.store(v.trim().parse().unwrap_or(0), Ordering::Release);
                     } else if let Some((n, id)) = rest.strip_prefix("R ").and_then(reply_head) {
@@ -557,6 +552,7 @@ impl Host {
             window_mode,
             cursor_shape,
             cursor_img,
+            edits,
             log,
             shm,
             file: None,
@@ -585,6 +581,10 @@ impl Host {
             }),
             _ => None,
         }
+    }
+    /// How many edits the host has announced (`KILN CHANGED`): polls of state that only edits change wait for it.
+    pub fn edits(&self) -> u64 {
+        self.edits.load(Ordering::Acquire)
     }
     pub fn is_ready(&self) -> bool {
         self.ready.load(Ordering::Acquire)

@@ -35,6 +35,11 @@ func _initialize():
 # Calls that change nothing drawn by the gizmo lines, so they do not rebuild them.
 const QUIET := {"cam3": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true}
 
+# Calls that only read: they never count as an edit, or Forge's polls would wake each other.
+const READS := {"stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true, "tile_info": true, "frames_info": true, "bus_list": true, "history": true, "play_tree": true, "play_props": true, "play_eval": true, "sm": true, "tree_info": true, "groups": true, "material": true, "bones": true, "poly_get": true, "shape2d": true, "anims": true, "anim_len": true, "resclasses": true, "classes": true, "class_info": true, "node_methods": true, "locales": true, "gm_info": true, "scene_groups": true, "overrides": true, "vs_classes": true, "noop": true}
+var edits: int = 0
+var edits_told: int = 0
+
 func api(method: String, json: String) -> String:
 	var a = null
 	if json != "":
@@ -44,9 +49,15 @@ func api(method: String, json: String) -> String:
 		return JSON.stringify({"ok": false, "err": "unknown call " + method})
 	if not QUIET.has(method):
 		lines_dirty = true
+	if not READS.has(method):
+		edits += 1
 	return JSON.stringify(call(name, a))
 
 func _process(_delta: float) -> bool:
+	# Forge re-reads selection info, panels and history when told, instead of polling them.
+	if edits != edits_told:
+		edits_told = edits
+		print("\u0001KILN CHANGED %d" % edits)
 	_tick_ghosts()
 	_tick_thumbs()
 	if loading:

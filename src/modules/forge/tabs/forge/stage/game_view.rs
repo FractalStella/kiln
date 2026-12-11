@@ -60,7 +60,7 @@ pub struct Game {
     pub speed: usize,
     pub speed_sent: usize,
     pub mode: u8,
-    pub tex: Option<egui::TextureHandle>,
+    pub tex: Option<super::frame_tex::FrameTexture>,
     pub frame: (usize, usize),
     pub want: (u32, u32),
     pub native: (u32, u32),
@@ -134,14 +134,6 @@ impl Default for Game {
         }
     }
 }
-
-/// Pixel art must stay sharp when the game is enlarged; a shrunk frame is still smoothed.
-const GAME_FILTER: egui::TextureOptions = egui::TextureOptions {
-    magnification: egui::TextureFilter::Nearest,
-    minification: egui::TextureFilter::Linear,
-    wrap_mode: egui::TextureWrapMode::ClampToEdge,
-    mipmap_mode: None,
-};
 
 impl Engine {
     pub(super) fn game_active(&self) -> bool {
@@ -313,9 +305,10 @@ impl Engine {
                 self.call("game_size", json!([want.0, want.1]), Rk::Quiet);
             }
         }
+        let render_state: Option<egui_wgpu::RenderState> = self.emb_host.as_ref().map(|embed| embed.rs.clone());
         let host_for_frames: Option<&mut Host> = if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() };
-        if let Some(host) = host_for_frames {
-            if let Some(frame) = host.game_frame() {
+        if let (Some(host), Some(rs)) = (host_for_frames, &render_state) {
+            if let Some(mut frame) = host.game_frame() {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 if let Ok(path) = std::env::var("KILN_DUMP_GAME") {
                     if let Ok(bytes) = crate::imgfmt::png(frame.w as u32, frame.h as u32, &frame.rgba, image::ExtendedColorType::Rgba8) {
@@ -324,13 +317,10 @@ impl Engine {
                 }
                 #[cfg(test)]
                 LAST_FRAME.with(|l| *l.borrow_mut() = (frame.w, frame.h, frame.rgba.clone()));
-                let image: egui::ColorImage = crate::modules::forge::tabs::forge::host::frame_image(&frame, true);
+                // Pixel art must stay sharp when the game is enlarged; a shrunk frame is still smoothed.
+                super::frame_tex::FrameTexture::show(&mut self.xf.x.game.tex, rs, &mut frame, true, true);
                 host.recycle(frame);
                 self.xf.x.game.blank_since = None;
-                match &mut self.xf.x.game.tex {
-                    Some(texture) => texture.set(image, GAME_FILTER),
-                    None => self.xf.x.game.tex = Some(ctx.load_texture("engine_game", image, GAME_FILTER)),
-                }
             }
         }
         ctx.request_repaint_after(Duration::from_millis(if self.game_host.is_some() {
@@ -346,7 +336,7 @@ impl Engine {
         let painter: egui::Painter = ui.painter_at(rect);
         crate::modules::raw_key_owner(response.id);
         painter.rect_filled(response.rect, 0.0, crate::theme::BACKGROUND);
-        let Some(texture) = self.xf.x.game.tex.clone() else {
+        let Some(texture_id) = self.xf.x.game.tex.as_ref().map(|texture| texture.id()) else {
             let waited: Duration = self.xf.x.game.blank_since.get_or_insert_with(Instant::now).elapsed();
             let name: String = self.project().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
             if let Some(top) = self.paused.as_ref().and_then(|p| p.frames.first()) {
@@ -378,7 +368,7 @@ impl Engine {
         let image: Rect = Rect::from_center_size(response.rect.center(), vec2(frame_w * scale, frame_h * scale));
         let k: f32 = scale / ppp;
         crate::wallpaper::exclude(response.rect);
-        painter.image(texture.id(), image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+        painter.image(texture_id, image, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
         let to_view = |point: Pos2| -> (f32, f32) { ((point.x - image.left()) / k, (point.y - image.top()) / k) };
         let viewport: egui::ViewportId = ctx.viewport_id();
         if response.clicked()
