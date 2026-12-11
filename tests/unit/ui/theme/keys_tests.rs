@@ -19,6 +19,8 @@ fn a_label_without_a_shortcut_stays_whole() {
     assert_eq!(split_keys("Two  spaces in words"), ("Two  spaces in words", ""));
     assert_eq!(split_keys("Fill  Free"), ("Fill  Free", ""));
     assert_eq!(split_keys("Step  a"), ("Step  a", ""));
+    assert_eq!(split_keys("3   Delete Sprite2D"), ("3   Delete Sprite2D", ""));
+    assert_eq!(split_keys("1   Space Shooter"), ("1   Space Shooter", ""));
 }
 
 #[test]

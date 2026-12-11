@@ -24,14 +24,16 @@ fn is_single_key(word: &str) -> bool {
 }
 
 /// Splits a label that ends in a shortcut ("Duplicate   Ctrl+D", "Search  Ctrl K") into the label and the keys.
-/// The shortcut is what follows the last run of two or more spaces, when it starts with a modifier or a function key,
-/// or is one letter or digit alone.
+/// The shortcut is what follows the last run of two or more spaces, when every key of it is a modifier or named key,
+/// a function key, or one letter or digit.
 /// A label without one comes back whole, with empty keys.
 pub fn split_keys(text: &str) -> (&str, &str) {
     let Some(at) = text.trim_end().rfind("  ") else { return (text, "") };
     let keys = text[at..].trim();
-    let first = keys.split(['+', ' ']).next().unwrap_or("");
-    if MODIFIERS.contains(&first) || is_function_key(first) || is_single_key(keys) { (text[..at].trim_end(), keys) } else { (text, "") }
+    // Every part must be a key, so "3   Delete Sprite2D" (Forge's history) or a game named "Space Shooter" stays whole.
+    let is_key = |k: &str| MODIFIERS.contains(&k) || is_function_key(k) || is_single_key(k);
+    let names = key_names(keys);
+    if !names.is_empty() && names.iter().all(|k| is_key(k)) { (text[..at].trim_end(), keys) } else { (text, "") }
 }
 
 /// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G.

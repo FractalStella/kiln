@@ -206,7 +206,7 @@ Compiled only; no test run, no stroke looked at.
 - Paint's two-press delete in Mine (0.5 s guard against a double click, disarmed by Escape or picking a brush), Replace brush when the name is already in Mine (overwrites that brush's .kbrush), the "Draws like" badges with the accent edge, and the Brushes pad's badge picker.
 
 ## QA-0047, QA-0052, QA-0057 (2026-12-11, branch claude/project-thread-rv6ssg)
-Compiled; tests/unit/ui/theme (keys_tests, contrast_tests) run headless; nothing looked at in a window or screenshot.
+Compiled; tests/unit/ui/theme run headless (27 passed); windowless screenshots of Home (wall), the guide and Board looked at: the Search key caps, "New to making games?" and Home without corners look right. Never seen: menus with caps (Forge stage menu, Pose, Quick open), editor_entry, disabled and hovered caps, the destructive buttons in context menus, a real window, Windows.
 - Key caps (theme::keys): the Search button in the top bar and every kit button or menu entry whose label ends in a shortcut ("Duplicate   Ctrl+D" in Board, Mind, Present, Scribe, Ref, Database, Forge's stage menu and Quick open). Check their size, that the caps sit inside the button, and that menus are still wide enough.
 - "New to making games?" with the help icon; Home tiles without the red corner.
 - btn_any now sends styled text that removes something or ends in a shortcut (`danger("Delete   Del")`) to theme::btn: those entries (Forge stage menu, Board, Notes, Git commit and others) lose their red text for a red icon. Single-letter shortcuts ("Frame it   F") get a cap. editor_entry draws caps. None looked at.

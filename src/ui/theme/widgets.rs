@@ -52,7 +52,7 @@ pub fn icon_text_button(ui: &mut egui::Ui, id: &str, text: &str, selected: bool,
 pub fn icon_text_button_min(ui: &mut egui::Ui, id: &str, text: &str, selected: bool, tip: &str, min_width: f32) -> egui::Response {
     let (text, keys) = crate::theme::split_keys(text);
     let gal = ui.painter().layout_no_wrap(text.to_string(), FontId::new(crate::theme::text::BODY, semibold()), TEXT);
-    let keys_w = if keys.is_empty() { 0.0 } else { SPACE_M + crate::theme::keycaps_width(ui.painter(), keys) };
+    let keys_w = super::buttons::keys_room(ui.painter(), keys);
     let w = (35.0 + gal.size().x + keys_w).max(min_width);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, selected, text));

@@ -4,7 +4,7 @@ use super::*;
 const KEYS_GAP: f32 = SPACE_L;
 
 /// The width a shortcut adds after a label: the gap and its key caps, or nothing.
-fn keys_room(p: &egui::Painter, keys: &str) -> f32 {
+pub(super) fn keys_room(p: &egui::Painter, keys: &str) -> f32 {
     if keys.is_empty() { 0.0 } else { KEYS_GAP + crate::theme::keycaps_width(p, keys) }
 }
 
