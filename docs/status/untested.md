@@ -194,4 +194,4 @@ Compiled only; no test run, no stroke looked at.
 - The Brushes module's fourth preview and pad app (Kiln Paint) and its badge.
 - Speed while drawing is per pen event (moved distance / 24 px), not per second.
 - Mirror and wrap copies sharing one stroke (live::Group) and the release redraw with several copies; a canvas reopened with a library brush that has picture tips (pictures saved as base64 in the canvas's tool settings).
-- Paint's two-press delete in Mine, the "Draws like" badges, and the Brushes pad's badge picker.
+- Paint's two-press delete in Mine (0.5 s guard against a double click, disarmed by Escape or picking a brush), Replace brush when the name is already in Mine (overwrites that brush's .kbrush), the "Draws like" badges with the accent edge, and the Brushes pad's badge picker.
