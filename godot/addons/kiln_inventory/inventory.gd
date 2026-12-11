@@ -47,6 +47,7 @@ const RARITY := {"common": Color(0.9, 0.9, 0.9), "uncommon": Color(0.45, 0.85, 0
 func _ready() -> void:
 	layer = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("kiln_mod_readers")
 	reload()
 	_register_commands.call_deferred()
 
@@ -546,3 +547,8 @@ func open_inventory(owner_id: String = "player") -> void:
 	_open_window(_t("Bag"))
 	refresh_window()
 	await window_closed
+
+
+## Called by KilnMods after it loads mods: reads the data again with theirs merged in.
+func mods_changed() -> void:
+	reload()

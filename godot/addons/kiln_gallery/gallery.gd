@@ -28,6 +28,7 @@ var unlock_all := false
 
 
 func _ready() -> void:
+	add_to_group("kiln_mod_readers")
 	load_all()
 	scope = str(ProjectSettings.get_setting("kiln/gallery/scope", "player"))
 	if scope == "save":
@@ -322,3 +323,8 @@ class KilnFreeLook extends Node:
 			cam2d.zoom = (cam2d.zoom * factor).clamp(Vector2(0.2, 0.2), Vector2(8, 8))
 		elif cam3d != null:
 			cam3d.fov = clampf(cam3d.fov / factor, 10.0, 120.0)
+
+
+## Called by KilnMods after it loads mods: reads the data again with theirs merged in.
+func mods_changed() -> void:
+	load_all()
