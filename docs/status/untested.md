@@ -60,6 +60,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
+- Project menu labels (QA-0002, 2026-12-10): New project, Clone from Git, Open folder, Open Godot game, Godot games found (a plain submenu, no icon), Project settings, Change default folder (kit menu items; it has a dot, no icon word matches); compiled only, the open menu never seen on screen.
 - Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
 - SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.
@@ -144,3 +145,5 @@ Compiled, and the update unit tests pass. Not run:
 - Engine archives in test builds (release_preview.sh builds them when godot/patches changed; update::own_preview_asset serves them to Forge): unit-tested only.
 - Kiln Beta (2026-12-10): a test build (alpha or beta version) calls itself "Kiln Beta" (update::app_name): window title and app id, its own data folder (~/.local/share/kiln-beta, %APPDATA%\Kiln Beta) seeded once from the normal Kiln's prefs, workspace and launcher files, and on Windows its own install folder, shortcuts and uninstall entry. Its icon is the logo with red and blue swapped (build/app.rs, from KILN_VERSION). Unit-tested (installer places and names) and the icon rendered; not run: a beta starting for the first time, the Windows setup, a beta switched back to Stable (it then uses the normal folder).
 - QA-0013/14/16 (2026-12-10): labels "Create", "Import from Godot", "Open Godot game", "Send changes back", "Get latest version" and the equal-width Settings menu rows (theme::icon_text_button_min) were only compiled; e2e tests were renamed to "Create" but not run; no screenshot taken.
+- QA-0010..0012 (2026-12-10): new-game form in Forge (name cleaning, "Goes in A/B", close cross, bring-in hint with the project path) compiled only; clean_name has a unit test that was not run. Not looked at on screen.
+- Home scrollbar gap (QA-0003) and the measured centring of empty-state buttons in `empty_state` (QA-0004), plus the `wall_project` screenshot case: compiled only, never seen on screen, not run.

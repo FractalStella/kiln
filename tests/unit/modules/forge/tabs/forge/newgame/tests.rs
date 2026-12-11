@@ -16,7 +16,9 @@ fn two_d_projects_keep_pixels_sharp() {
 }
 #[test]
 fn names_become_folder_safe() {
-    assert_eq!(clean_name("  My  Project: part/1 "), "My Project part 1");
+    assert_eq!(clean_name("  My  Project: part/1 "), "My Project- part-1");
+    assert_eq!(clean_name("Game 1.3"), "Game 1-3");
+    assert_eq!(clean_name("v1..2"), "v1-2");
     assert_eq!(clean_name("///"), "");
 }
 
