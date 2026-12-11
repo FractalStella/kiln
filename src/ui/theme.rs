@@ -58,7 +58,7 @@ pub mod text {
 mod spacing;
 #[allow(unused_imports)]
 use spacing::*;
-pub use spacing::{DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density};
+pub use spacing::{BORDER_WIDTH, DENSITIES, SPACE_L, SPACE_M, SPACE_S, SPACE_XL, SPACE_XS, density, set_density};
 pub use spacing::{
     GAP, LABEL_W, MODAL_W, ROW_H, autofocus, cell_label, enter_ctx, enter_pressed, esc_pressed, focus, grid, hit_rules,
     pressed_outside_windows, row, sbtn, sbtn_on, spacing_rules, submitted,
