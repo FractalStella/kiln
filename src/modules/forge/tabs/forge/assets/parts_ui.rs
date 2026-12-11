@@ -480,7 +480,7 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
             acts.push(Act::Call("instance", json!([".", inst.scene.clone()]), Rk::Mut));
             ui.close();
         }
-        if part.as_ref().is_some_and(|p| p.version > inst.version) && crate::theme::btn(ui, "Update this game's copy…").clicked() {
+        if part.as_ref().is_some_and(|p| p.version > inst.version) && crate::theme::btn(ui, "Get asset update").clicked() {
             acts.push(Act::Part(PartCmd::Pull(slug.clone())));
             ui.close();
         }
@@ -526,7 +526,7 @@ pub(super) fn part_menu(ui: &mut egui::Ui, id: &str, project: &Path, acts: &mut 
 
 pub(super) fn scene_part_items(ui: &mut egui::Ui, project: &Path, res: &str, acts: &mut Vec<Act>) {
     if let Some((slug, _)) = parts::part_of_path(project, res) {
-        if crate::theme::btn(ui, "Update the saved asset…")
+        if crate::theme::btn(ui, "Send changes to asset")
             .on_hover_text("Updates the saved asset in your library from this game's copy")
             .clicked()
         {

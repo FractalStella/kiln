@@ -65,7 +65,7 @@ impl Shell {
                 ui.allocate_rect(screen, egui::Sense::click_and_drag());
                 ui.scope_builder(egui::UiBuilder::new().max_rect(screen.shrink(theme::PAGE_GAP)), |ui| {
                     ui.horizontal(|ui| {
-                        if theme::icon_btn(ui, "left", "Back").clicked() {
+                        if theme::icon_btn(ui, "left", "Back, close this page (Esc)").clicked() {
                             close = true;
                         }
                         ui.add_space(theme::PAGE_GAP);
