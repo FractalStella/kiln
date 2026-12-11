@@ -14,6 +14,10 @@ extends Resource
 @export var portraits := {}
 ## Typing speed of this character's lines (1 = normal, 0.5 = slow).
 @export var text_speed := 1.0
+## A short sound played while this character's lines type (empty: the text box's own).
+@export_file var blip := ""
+## Pitch of that sound (1 = as recorded).
+@export var blip_pitch := 1.0
 ## Lip-sync mouth pictures per expression: {expression: {"closed": path, "half": path, "open": path}}.
 @export var mouths := {}
 ## Other portrait sets: {outfit name: {"unlock": a gallery moment id or "", "portraits": {expression: path}}}.
@@ -34,6 +38,8 @@ static func from_dict(d: Dictionary) -> KilnCharacter:
 		c.color = Color.html(str(d["color"]))
 	c.portraits = d.get("portraits", {})
 	c.text_speed = float(d.get("text_speed", 1.0))
+	c.blip = str(d.get("blip", ""))
+	c.blip_pitch = float(d.get("blip_pitch", 1.0))
 	c.mouths = d.get("mouths", {})
 	c.outfits = d.get("outfits", {})
 	c.voice_folder = str(d.get("voice", ""))

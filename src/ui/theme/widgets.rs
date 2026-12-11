@@ -1009,10 +1009,3 @@ pub fn not_reworked_corner(p: &egui::Painter, r: egui::Rect) {
     let tip = egui::pos2(r.right() - 3.0, r.top() + 3.0);
     p.add(egui::Shape::convex_polygon(vec![tip + egui::vec2(-size, 0.0), tip, tip + egui::vec2(0.0, size)], DANGER, egui::Stroke::NONE));
 }
-
-/// The same red corner as a small inline mark (for rows of widgets).
-pub fn not_reworked_mark(ui: &mut egui::Ui) -> egui::Response {
-    let (r, resp) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-    not_reworked_corner(ui.painter(), r);
-    resp
-}

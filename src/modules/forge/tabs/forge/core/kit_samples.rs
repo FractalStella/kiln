@@ -80,7 +80,31 @@ fn demo(kit: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
-fn data(kit: &str) -> Option<(&'static str, &'static str)> {
+fn data(kit: &str) -> Option<(&'static str, String)> {
+    // Resource samples go through the same writers as Forge's editors, so they cannot drift from the format.
+    match kit {
+        "relations" => {
+            return Some((
+                super::relations_data::FILE,
+                super::relations_data::to_tres(&serde_json::json!({"sam": {"name": "Sam", "levels": [], "max": 100}})),
+            ));
+        }
+        "achievements" => {
+            return Some((
+                super::goals_data::FILE,
+                super::goals_data::to_tres(&[
+                    serde_json::json!({"id": "sample", "name": "First try", "desc": "Pressed the sample button"}),
+                ]),
+            ));
+        }
+        "match_three" => {
+            let mut tres = crate::project::tres::Tres::new("res://addons/kiln_match_three");
+            let level = tres.sub("level_1", "level.gd", vec![("id", crate::project::tres::text("gems")), ("target", "600".into())]);
+            let levels = tres.list("level.gd", &[level]);
+            return Some(("kiln/match_three.tres", tres.finish("KilnMatchThreeLevels", "levels.gd", vec![("levels", levels)])));
+        }
+        _ => {}
+    }
     Some(match kit {
         "events" => (
             "events/common/hello.json",
@@ -94,20 +118,9 @@ fn data(kit: &str) -> Option<(&'static str, &'static str)> {
             "kiln/quests.json",
             "{\"sample\": {\"title\": \"Sample quest\", \"desc\": \"Shows how a quest looks\", \"steps\": [{\"id\": \"look\", \"text\": \"Look at the journal\"}]}}\n",
         ),
-        "relations" => (
-            "kiln/relations.tres",
-            "[gd_resource type=\"Resource\" script_class=\"KilnPeople\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/person.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_relations/people.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"person_1\"]\nscript = ExtResource(\"e1\")\nid = \"sam\"\nname = \"Sam\"\nmax_points = 100\n\n[resource]\nscript = ExtResource(\"e2\")\npeople = Array[ExtResource(\"e1\")]([SubResource(\"person_1\")])\n",
-        ),
-        "achievements" => (
-            "kiln/achievements.tres",
-            "[gd_resource type=\"Resource\" script_class=\"KilnGoals\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goal.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_achievements/goals.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"goal_1\"]\nscript = ExtResource(\"e1\")\nid = \"sample\"\nname = \"First try\"\ndescription = \"Pressed the sample button\"\n\n[resource]\nscript = ExtResource(\"e2\")\ngoals = Array[ExtResource(\"e1\")]([SubResource(\"goal_1\")])\n",
-        ),
-        "match_three" => (
-            "kiln/match_three.tres",
-            "[gd_resource type=\"Resource\" script_class=\"KilnMatchThreeLevels\" load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://addons/kiln_match_three/level.gd\" id=\"e1\"]\n[ext_resource type=\"Script\" path=\"res://addons/kiln_match_three/levels.gd\" id=\"e2\"]\n\n[sub_resource type=\"Resource\" id=\"level_1\"]\nscript = ExtResource(\"e1\")\nid = \"gems\"\ntarget = 600\n\n[resource]\nscript = ExtResource(\"e2\")\nlevels = Array[ExtResource(\"e1\")]([SubResource(\"level_1\")])\n",
-        ),
         _ => return None,
     })
+    .map(|(file, text): (&'static str, &'static str)| (file, text.to_string()))
 }
 
 pub(super) fn unwrap_plugins(code: &str) -> String {

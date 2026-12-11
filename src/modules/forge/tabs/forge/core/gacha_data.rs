@@ -5,6 +5,7 @@
 //!  "daily": [...], "stamina": {"max", "regen_seconds"}, "shop": [...]}.
 //! Dictionaries (odds, pools, pity, what an offer gives) are written as JSON, which Godot's text format reads as is.
 
+use super::tres_data::{get, lines, literal, refs};
 use crate::project::tres::{Tres, num, text};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -65,14 +66,7 @@ pub(super) fn read(project: &Path) -> Option<Value> {
 
 /// Writes the setup, reporting a failure the way the other Hub files do.
 pub(super) fn save(project: &Path, setup: &Value) -> bool {
-    let wrote = std::fs::create_dir_all(project.join("kiln")).and_then(|_| std::fs::write(project.join(FILE), to_tres(setup)));
-    match wrote {
-        Ok(()) => true,
-        Err(why) => {
-            crate::modules::notify(crate::modules::Level::Error, format!("Gacha setup not saved: {why}"));
-            false
-        }
-    }
+    super::tres_data::save(project, FILE, &to_tres(setup), "Gacha setup")
 }
 
 fn at<'a>(v: &'a Value, path: &str) -> &'a Value {
@@ -105,7 +99,7 @@ fn props(entry: &Value, spec: Spec) -> Vec<(&'static str, String)> {
                 K::Str => text(&v.as_str().map(String::from).unwrap_or_else(|| v.to_string())),
                 K::Int => v.as_i64().or_else(|| v.as_f64().map(|f| f as i64)).unwrap_or(0).to_string(),
                 K::Real => num(v.as_f64().unwrap_or(0.0) as f32),
-                K::Raw => serde_json::to_string(v).unwrap_or_default(),
+                K::Raw => literal(v),
             },
         ));
     }
@@ -151,42 +145,12 @@ pub(super) fn to_tres(setup: &Value) -> String {
     )
 }
 
-/// The `key = value` lines of a section, with values that Godot spreads over several lines joined.
-fn lines(body: &[String]) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = vec![];
-    let (mut depth, mut quoted) = (0i32, false);
-    for line in body {
-        if depth > 0 || quoted {
-            if let Some(last) = out.last_mut() {
-                last.1.push('\n');
-                last.1.push_str(line);
-            }
-        } else if let Some((k, v)) = line.split_once(" = ") {
-            out.push((k.trim().to_string(), v.trim().to_string()));
-        } else {
-            continue;
-        }
-        let mut escaped = false;
-        for ch in line.chars() {
-            match ch {
-                _ if escaped => escaped = false,
-                '\\' if quoted => escaped = true,
-                '"' => quoted = !quoted,
-                '{' | '[' | '(' if !quoted => depth += 1,
-                '}' | ']' | ')' if !quoted => depth -= 1,
-                _ => {}
-            }
-        }
-    }
-    out
-}
-
 fn value(raw: &str, kind: K) -> Value {
     match kind {
-        K::Str => json!(super::parts::unquote(raw).replace("\\n", "\n")),
+        K::Str => json!(super::tres_data::text(raw)),
         K::Int => json!(raw.trim().parse::<f64>().map(|f| f as i64).unwrap_or(0)),
         K::Real => json!(raw.trim().parse::<f64>().unwrap_or(0.0)),
-        K::Raw => serde_json::from_str(raw).unwrap_or(Value::Null),
+        K::Raw => super::tres_data::value(raw),
     }
 }
 
@@ -195,16 +159,8 @@ pub(super) fn from_tres(file: &str) -> Value {
     let subs: Vec<(String, Vec<(String, String)>)> =
         doc.sections.iter().filter(|s| s.tag == "sub_resource").map(|s| (s.unquoted("id").unwrap_or_default(), lines(&s.body))).collect();
     let main = doc.sections.iter().find(|s| s.tag == "resource").map(|m| lines(&m.body)).unwrap_or_default();
-    let get = |p: &[(String, String)], k: &str| p.iter().find(|x| x.0 == k).map(|x| x.1.clone());
     let entries = |what: &str| -> Vec<&Vec<(String, String)>> {
-        get(&main, what)
-            .unwrap_or_default()
-            .split("SubResource(")
-            .skip(1)
-            .filter_map(|p| p.split(')').next())
-            .map(super::parts::unquote)
-            .filter_map(|id| subs.iter().find(|s| s.0 == id).map(|s| &s.1))
-            .collect()
+        refs(&get(&main, what).unwrap_or_default()).into_iter().filter_map(|id| subs.iter().find(|s| s.0 == id).map(|s| &s.1)).collect()
     };
     let fill = |p: &[(String, String)], spec: Spec| -> Value {
         let mut out = json!({});
@@ -218,7 +174,7 @@ pub(super) fn from_tres(file: &str) -> Value {
     let keyed = |what: &str, spec: Spec| -> Value {
         let mut out = Map::new();
         for p in entries(what) {
-            let id = get(p, "id").map(|v| super::parts::unquote(&v)).unwrap_or_default();
+            let id = get(p, "id").map(|v| super::tres_data::text(&v)).unwrap_or_default();
             out.insert(id, fill(p, spec));
         }
         Value::Object(out)

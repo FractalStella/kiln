@@ -474,6 +474,18 @@ pub fn callout(ui: &mut egui::Ui, tone: Tone, text: &str) {
 
 /// A row card: a recessed icon well on the left and free content beside it. `lit` puts an ember edge on it.
 pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    card_marked(ui, icon_id, icon_col, lit, false, add)
+}
+
+/// [`card`] with the red corner of something not reworked yet (`theme::not_reworked_corner`) when `not_reworked`.
+pub fn card_marked<R>(
+    ui: &mut egui::Ui,
+    icon_id: &str,
+    icon_col: Color32,
+    lit: bool,
+    not_reworked: bool,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
     let frame = egui::Frame::NONE
         .fill(SURFACE_SUNKEN)
         .corner_radius(10)
@@ -499,6 +511,9 @@ pub fn card<R>(ui: &mut egui::Ui, icon_id: &str, icon_col: Color32, lit: bool, a
         [rect.left_top() + vec2(10.0, 0.5), rect.right_top() + vec2(-10.0, 0.5)],
         Stroke::new(1.0, crate::theme::a(crate::theme::TEXT, 14)),
     );
+    if not_reworked {
+        crate::theme::not_reworked_corner(ui.painter(), rect);
+    }
     r.inner
 }
 

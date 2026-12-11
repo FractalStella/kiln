@@ -12,6 +12,7 @@ var _party_box: VBoxContainer = null
 var _menu_box: VBoxContainer = null
 var _log_label: Label = null
 var _choice: Variant = null
+var _can_go_back := false
 
 
 # The KilnBattle autoload, typed so its functions' results keep their types.
@@ -126,7 +127,7 @@ func _bar_row(b: Dictionary, with_mp: bool) -> HBoxContainer:
 	bar.show_percentage = false
 	row.add_child(bar)
 	var numbers := Label.new()
-	numbers.text = "%d/%d" % [b["hp"], b["max_hp"]] + ("   MP %d" % b["mp"] if with_mp else "")
+	numbers.text = "HP %d/%d" % [b["hp"], b["max_hp"]] + ("   MP %d" % b["mp"] if with_mp else "")
 	row.add_child(numbers)
 	return row
 
@@ -222,14 +223,25 @@ func _menu(title: String, options: Array) -> Variant:
 		button.name = "Pick_" + str(entry.get("key", entry["text"]))
 		button.text = str(entry["text"])
 		button.disabled = not bool(entry.get("enabled", true))
+		button.tooltip_text = str(entry.get("why", "")) if button.disabled else ""
 		var value: Variant = entry.get("value")
 		button.pressed.connect(func() -> void:
 			_choice = value
 			_menu_done.emit())
 		_menu_box.add_child(button)
+	# A menu with a Back entry also goes back on Escape.
+	_can_go_back = options.any(func(o: Dictionary) -> bool: return str(o.get("key", "")) == "Back")
 	await _menu_done
+	_can_go_back = false
 	_clear_menu()
 	return _choice
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _can_go_back and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_choice = null
+		_menu_done.emit()
 
 
 func _choose_target(user: Dictionary, skill: Dictionary) -> Variant:
@@ -253,7 +265,7 @@ func choose_action(b: Dictionary) -> Dictionary:
 			{"text": "Skills", "key": "Skills", "value": "skills", "enabled": not b["skills"].is_empty()},
 			{"text": "Items", "key": "Items", "value": "items", "enabled": _usable_items().size() > 0},
 			{"text": "Guard", "key": "Guard", "value": "guard"},
-			{"text": "Run", "key": "Run", "value": "escape", "enabled": bool(battle.troops.get(battle.troop_id, {}).get("can_escape", true))},
+			{"text": "Run", "key": "Run", "value": "escape", "enabled": bool(battle.troops.get(battle.troop_id, {}).get("can_escape", true)), "why": "There is no running from this fight"},
 		])
 		if top == "guard":
 			return {"kind": "guard"}

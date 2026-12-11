@@ -147,6 +147,9 @@ func _on_line(speaker: Dictionary, text: String, expression: String, portrait: T
 			opts["portrait"] = face
 		if known.text_speed != 1.0:
 			opts["speed"] = known.text_speed
+		if known.blip != "":
+			opts["blip"] = known.blip
+			opts["blip_pitch"] = known.blip_pitch
 	opts["retranslate"] = func() -> Array: return [_shown(who), _shown(text)]
 	await narration().say(_shown(who), _shown(text), opts)
 	dialogue.advance()
