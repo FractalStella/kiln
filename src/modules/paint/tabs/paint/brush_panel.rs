@@ -20,8 +20,9 @@ const CONFIRM_DELAY: f64 = 0.5;
 /// Room left next to the name field for the Save brush button.
 const SAVE_BUTTON_W: f32 = 130.0;
 
-/// The brushes in the shared library ("Mine"), listed again when the Brushes module saves or deletes one. `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a
-/// double click, deletes its file; any other choice in the panel or Escape disarms it.
+/// The brushes in the shared library ("Mine"), listed again when the Brushes module saves or deletes one.
+/// `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a double
+/// click, deletes its file; any other choice in the panel or Escape disarms it.
 pub struct Mine {
     pub list: Vec<(PathBuf, Brush)>,
     rev: u64,

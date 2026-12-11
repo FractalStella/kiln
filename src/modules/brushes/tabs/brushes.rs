@@ -671,13 +671,11 @@ impl Tab for Brushes {
         self.playing = false;
     }
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &mut TabCtx) {
-        // A brush Paint sent here: select it in the set if it is there, else add it.
+        // A brush Paint sent here: selected if the set holds it unchanged, else added beside it, so edits made
+        // here are never replaced.
         if let Some(b) = crate::gfx::brush::library::take_for_editor() {
-            self.info.cur = match self.set.iter().position(|x| x.uuid == b.uuid) {
-                Some(k) => {
-                    self.set[k] = b;
-                    k
-                }
+            self.info.cur = match self.set.iter().position(|x| *x == b) {
+                Some(k) => k,
                 None => {
                     self.set.push(b);
                     self.set.len() - 1
