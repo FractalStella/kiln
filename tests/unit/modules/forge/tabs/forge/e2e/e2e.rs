@@ -5134,11 +5134,15 @@ fn e2e_surface_snap_lands_on_a_csg_shape() {
         let numbers: Vec<f32> = line.split(['(', ')']).nth(1)?.split(',').filter_map(|n| n.trim().parse().ok()).collect();
         numbers.get(10).copied()
     };
-    for y in [150.0, 220.0, 300.0, 380.0] {
-        h.state_mut().eng.call("xbegin", json!([["Mark"]]), Rk::Quiet);
-        h.state_mut().eng.call("xdrag", json!(["surface", 200.0, y]), Rk::Quiet);
-        h.state_mut().eng.call("xend", json!([]), Rk::Quiet);
-        wait_frames(&mut h, 1);
+    // Points across the view: the 3D view's size and framing change with the layout, and a point that misses the box
+    // leaves the mark where the last hit put it.
+    for x in [200.0, 450.0, 650.0] {
+        for y in [150.0, 220.0, 300.0, 380.0] {
+            h.state_mut().eng.call("xbegin", json!([["Mark"]]), Rk::Quiet);
+            h.state_mut().eng.call("xdrag", json!(["surface", x, y]), Rk::Quiet);
+            h.state_mut().eng.call("xend", json!([]), Rk::Quiet);
+            wait_frames(&mut h, 1);
+        }
     }
     h.state_mut().eng.call("save", json!([]), Rk::Saved(false));
     until(&mut h, 30, "the mark on top of the box", |_| height(&read()).is_some_and(|y| (y - 0.5).abs() < 0.05));
@@ -5753,7 +5757,13 @@ fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
     }
     use std::os::unix::fs::PermissionsExt;
     let real = std::env::var("KILN_GODOT").unwrap();
-    let wrapper = std::env::temp_dir().join(format!("kiln-no-opengl-{}.sh", std::process::id()));
+    // The wrapper gets its own folder with the real engine's kiln-patches.txt beside it: without it Kiln takes the
+    // wrapper for an engine built for another Kiln and never starts the host.
+    let folder = std::env::temp_dir().join(format!("kiln-no-opengl-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = std::fs::canonicalize(&real).unwrap().with_file_name("kiln-patches.txt");
+    std::fs::copy(&stamp, folder.join("kiln-patches.txt")).unwrap();
+    let wrapper = folder.join("kiln-no-opengl.sh");
     let script = format!(
         "#!/bin/sh\ncase \"$*\" in *\"--rendering-driver opengl3\"*) exit 1;; esac\nexec '{}' \"$@\"\n",
         std::fs::canonicalize(&real).unwrap().display()
@@ -5775,7 +5785,7 @@ fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
         !crate::modules::forge::tabs::forge::host::draws_with_opengl() && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())
     });
     unsafe { std::env::set_var("KILN_GODOT", real) };
-    std::fs::remove_file(wrapper).ok();
+    std::fs::remove_dir_all(folder).ok();
 }
 
 #[test]
