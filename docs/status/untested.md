@@ -160,7 +160,7 @@ Compiled, and the update unit tests pass. Not run:
 - QA-0017 (2026-12-10): the background Strength sliders (built-in and own pictures) now run 0 to 1: 0 draws nothing, 1 is alpha 0.4 (built-in) or 0.7 (own) so the interface stays readable. Field renamed builtin_opacity to builtin_strength (old saved value resets to the default). Only compiled and the alpha helper unit-written (tests not run); not looked at on screen.
 - QA-0019: the Forge page showed nothing while the engine host did not exist yet (project_home needs it), so the loader never appeared after creating a project; now the loader shows until the host is up. Only compiled; not run with a real engine or screenshotted.
 - QA-0021: the Forge module icon's ember triangle now sits on the anvil top (src/app/hearth.rs "engine"). Only compiled; not rendered.
-- QA-0013/14/16 (2026-12-10): labels "Create", "Import from Godot", "Open Godot game", "Send changes back", "Get latest version" and the equal-width Settings menu rows (theme::icon_text_button_min) were only compiled; e2e tests were renamed to "Create" but not run; no screenshot taken.
+- QA-0013/14/16 (2026-12-10): labels "Create", "Import from Godot", "Open Godot game", "Send changes to asset", "Get asset update" and the equal-width Settings menu rows (theme::icon_text_button_min) were only compiled; e2e tests were renamed to "Create" but not run; no screenshot taken.
 - QA-0010..0012 (2026-12-10): new-game form in Forge (name cleaning, "Goes in A/B", close cross, bring-in hint with the project path) compiled only; clean_name has a unit test that was not run. Not looked at on screen.
 - Home scrollbar gap (QA-0003) and the measured centring of empty-state buttons in `empty_state` (QA-0004), plus the `wall_project` screenshot case: compiled only, never seen on screen, not run.
 - Own-picture opacity saved before QA-0017 now goes through the 0.7 cap (a saved 0.35 shows at 0.245): not checked on screen.
@@ -170,3 +170,4 @@ Compiled (both editions) and unit-tested (record, copy text, crash detail, host-
 - The Messages page in a window (layout, Esc, Back, the Copy buttons, a 300-line log in a row): no screenshot taken, nothing clicked.
 - A real engine stop: that the toast's click opens the page with the log tail, and that the saved .kiln/engine-crash.log path shows in it.
 - The fix for the repeated stops itself needs an engine whose kiln_host.gd cannot load: only the check on the log is tested, the retry loop is not.
+- Review follow-ups (2026-12-11): labels "Send changes to asset" / "Get asset update", the new-game close cross at the far right (right-to-left order: cross after Create) and the Messages Back arrow icon were only compiled; no screenshot, no test run.

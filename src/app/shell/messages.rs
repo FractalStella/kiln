@@ -1,5 +1,5 @@
 // The Messages page: every toast of this session, kept after it hides, with its full text (an engine
-// log, for one) and a Copy button. A click on a warning or error toast opens it; Esc or Back closes it.
+// log, for one) and a Copy button. A click on a warning or error toast opens it; Esc or the Back arrow closes it.
 use super::*;
 
 // Older messages fall off the end.
@@ -65,7 +65,7 @@ impl Shell {
                 ui.allocate_rect(screen, egui::Sense::click_and_drag());
                 ui.scope_builder(egui::UiBuilder::new().max_rect(screen.shrink(theme::PAGE_GAP)), |ui| {
                     ui.horizontal(|ui| {
-                        if theme::btn(ui, "Back").on_hover_text("Close this page (Esc)").clicked() {
+                        if theme::icon_btn(ui, "left", "Back").clicked() {
                             close = true;
                         }
                         ui.add_space(theme::PAGE_GAP);
