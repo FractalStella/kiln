@@ -190,11 +190,7 @@ func _api_shader_preview(a):
 		return _ok({"busy": true})
 	var surface := ShaderMaterial.new()
 	surface.shader = made
-	var stage := SubViewport.new()
-	stage.size = Vector2i(256, 256)
-	stage.own_world_3d = true
-	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	root.add_child(stage)
+	var stage := _preview_stage()
 	var mode: int = made.get_mode()
 	if mode == Shader.MODE_CANVAS_ITEM:
 		var picture := TextureRect.new()
@@ -210,11 +206,7 @@ func _api_shader_preview(a):
 		stage.add_child(picture)
 	else:
 		var camera := Camera3D.new()
-		var look := Environment.new()
-		look.background_mode = Environment.BG_COLOR
-		look.background_color = Color(0.125, 0.112, 0.106)
-		look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		look.ambient_light_color = Color(0.5, 0.48, 0.46)
+		var look := _preview_look(Color(0.5, 0.48, 0.46))
 		if mode == Shader.MODE_SKY:
 			var sky := Sky.new()
 			sky.sky_material = surface
@@ -232,8 +224,6 @@ func _api_shader_preview(a):
 			ball.mesh = sphere
 			ball.material_override = surface
 			stage.add_child(ball)
-		var light := DirectionalLight3D.new()
-		light.rotation = Vector3(-0.8, 0.6, 0.0)
-		stage.add_child(light)
+		_preview_light(stage)
 	thumb_job = {"path": "res://__shader_preview", "stage": stage, "wait": 3}
 	return _ok({"file": _thumb_file("res://__shader_preview")})

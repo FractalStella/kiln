@@ -279,13 +279,7 @@ func _api_play_pick(a):
 	for n in all:
 		if not (n is CanvasItem) or not n.is_visible_in_tree():
 			continue
-		var hit: bool = false
-		if n is Control:
-			hit = n.get_global_rect().has_point(_play_canvas_point(n, p))
-		elif n is Node2D and n.has_method("get_rect"):
-			var local: Vector2 = n.get_global_transform().affine_inverse() * _play_canvas_point(n, p)
-			hit = n.get_rect().has_point(local)
-		if hit:
+		if _hit2d(n, _play_canvas_point(n, p), 0.0):
 			found = str(current_scene.get_path_to(n))
 	return {"path": found}
 

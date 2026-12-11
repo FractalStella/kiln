@@ -19,11 +19,13 @@ func _own_tree(n: Node):
 	if n != scene:
 		n.owner = scene
 	if n.scene_file_path == "" or n == scene:
-		for c in n.get_children():
-			_own_tree(c)
+		_own_branch(n, scene)
 
 func _record_call(label: String, target: Object, old_method: String, old_args: Array, new_method: String, new_args: Array):
 	_record({"k": "call", "obj": target, "label": label, "old_method": old_method, "old_args": old_args, "new_method": new_method, "new_args": new_args})
+
+func _record_prop(target: Object, prop, old, now, nomerge := false):
+	_record({"k": "prop", "obj": target, "name": prop, "old": old, "new": now, "nomerge": nomerge})
 
 func _anim_restore(an: Animation, snapshot: Animation):
 	while an.get_track_count() > 0:
@@ -160,25 +162,19 @@ func _record(entry: Dictionary):
 	redo_stack.clear()
 	dirty = true
 
-func _own_new_nodes(n: Node):
-	for child in n.get_children():
-		if child.owner == null:
-			child.owner = scene
-		if child.scene_file_path == "":
-			_own_new_nodes(child)
-
 func _rm(n: Node) -> Dictionary:
-	var parent := n.get_parent()
-	var owned := []
-	var all := []
-	_desc(n, all)
-	for d in all:
-		if d.owner == scene:
-			owned.append(d)
-	var e := {"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": owned}
-	parent.remove_child(n)
-	e["present"] = false
+	var e := {"k": "tree", "node": n, "present": true}
+	_toggle(e)
 	return e
+
+func _added(n: Node) -> Dictionary:
+	return {"k": "tree", "node": n, "parent": n.get_parent(), "idx": n.get_index(), "present": true, "owned": []}
+
+func _adopt(parent: Node, n: Node) -> Dictionary:
+	parent.add_child(n, true)
+	n.owner = scene
+	_record(_added(n))
+	return _ok({"path": _path(n)})
 
 func _toggle(e: Dictionary):
 	var n: Node = e["node"]
@@ -186,13 +182,7 @@ func _toggle(e: Dictionary):
 		var p: Node = n.get_parent()
 		e["parent"] = p
 		e["idx"] = n.get_index()
-		var owned := []
-		var all := []
-		_desc(n, all)
-		for d in all:
-			if d.owner == scene:
-				owned.append(d)
-		e["owned"] = owned
+		e["owned"] = _owned_by(n, scene)
 		p.remove_child(n)
 		e["present"] = false
 	else:
@@ -281,20 +271,15 @@ func _api_history(_a):
 		out.append(_entry_label(e))
 	return {"undo": out, "redo": redo_stack.size()}
 
-func _owned_by(root_node: Node) -> Array:
-	var all := []
-	_desc(root_node, all)
-	var owned := []
-	for d in all:
-		if d != root_node and d.owner == root_node:
-			owned.append(d)
-	return owned
+func _owned_by(n: Node, by: Node) -> Array:
+	return n.find_children("*", "", true, false).filter(func(d): return d.owner == by)
 
-func _own_branch(n: Node, root: Node):
+func _own_branch(n: Node, root: Node, only_unowned := false):
 	for c in n.get_children():
-		c.owner = root
+		if not only_unowned or c.owner == null:
+			c.owner = root
 		if c.scene_file_path == "":
-			_own_branch(c, root)
+			_own_branch(c, root, only_unowned)
 
 func _ml_do(n: Node, list: Array):
 	n.scene_file_path = ""

@@ -32,6 +32,9 @@ func _initialize():
 	debug_navigation_hint = false
 	debug_paths_hint = false
 
+# Calls that change nothing drawn by the gizmo lines, so they do not rebuild them.
+const QUIET := {"cam3": true, "stats": true, "lint": true, "complete": true, "lookup": true, "hint": true, "info": true, "handles": true, "pick": true, "pick_all": true, "pick_rect": true, "tree": true, "props": true}
+
 func api(method: String, json: String) -> String:
 	var a = null
 	if json != "":
@@ -39,7 +42,7 @@ func api(method: String, json: String) -> String:
 	var name := "_api_" + method
 	if not has_method(name):
 		return JSON.stringify({"ok": false, "err": "unknown call " + method})
-	if method != "cam3" and method != "stats" and method != "lint" and method != "complete" and method != "lookup" and method != "hint":
+	if not QUIET.has(method):
 		lines_dirty = true
 	return JSON.stringify(call(name, a))
 

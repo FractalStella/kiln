@@ -81,24 +81,15 @@ func _tick_thumbs():
 			made.free()
 	if shown == null:
 		return
-	var stage := SubViewport.new()
-	stage.size = Vector2i(256, 256)
-	stage.own_world_3d = true
-	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var stage := _preview_stage()
 	stage.process_mode = Node.PROCESS_MODE_DISABLED
-	root.add_child(stage)
 	stage.add_child(shown)
 	var box: AABB = _world_aabb(shown)
 	if box.size == Vector3.ZERO:
 		stage.queue_free()
 		return
 	var camera := Camera3D.new()
-	var look := Environment.new()
-	look.background_mode = Environment.BG_COLOR
-	look.background_color = Color(0.125, 0.112, 0.106)
-	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	look.ambient_light_color = Color(0.55, 0.53, 0.5)
-	camera.environment = look
+	camera.environment = _preview_look(Color(0.55, 0.53, 0.5))
 	camera.fov = 40.0
 	stage.add_child(camera)
 	var reach: float = maxf(box.size.length() * 0.5, 0.05) / sin(deg_to_rad(20.0))
@@ -107,7 +98,26 @@ func _tick_thumbs():
 	camera.position = box.get_center() + Vector3(0.7, 0.55, 1.0).normalized() * reach
 	camera.look_at(box.get_center(), Vector3.UP)
 	camera.current = true
+	_preview_light(stage)
+	thumb_job = {"path": path, "stage": stage, "wait": 3}
+
+func _preview_stage() -> SubViewport:
+	var stage := SubViewport.new()
+	stage.size = Vector2i(256, 256)
+	stage.own_world_3d = true
+	stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(stage)
+	return stage
+
+func _preview_look(ambient: Color) -> Environment:
+	var look := Environment.new()
+	look.background_mode = Environment.BG_COLOR
+	look.background_color = Color(0.125, 0.112, 0.106)
+	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	look.ambient_light_color = ambient
+	return look
+
+func _preview_light(stage: SubViewport):
 	var light := DirectionalLight3D.new()
 	light.rotation = Vector3(-0.8, 0.6, 0.0)
 	stage.add_child(light)
-	thumb_job = {"path": path, "stage": stage, "wait": 3}

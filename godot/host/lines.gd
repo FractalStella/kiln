@@ -46,6 +46,7 @@ void fragment() {
 """
 
 const OUTLINE_COLOR: Color = Color(1.0, 0.55, 0.18, 1.0)
+const LIGHT_COLOR: Color = Color(1.0, 0.85, 0.35, 0.95)
 
 func _line_material(no_depth: bool) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
@@ -125,6 +126,11 @@ func _circle(vs: PackedVector3Array, cs: PackedColorArray, c: Vector3, ax: Vecto
 		_line(vs, cs, prev, p, col)
 		prev = p
 
+func _sphere(vs: PackedVector3Array, cs: PackedColorArray, c: Vector3, ax: Vector3, ay: Vector3, az: Vector3, r: float, col: Color, seg: int):
+	_circle(vs, cs, c, ax, ay, r, col, seg)
+	_circle(vs, cs, c, ax, az, r, col, seg)
+	_circle(vs, cs, c, ay, az, r, col, seg)
+
 func _box_lines(vs: PackedVector3Array, cs: PackedColorArray, xf: Transform3D, bb: AABB, col: Color):
 	var c: Array = []
 	for i in 8:
@@ -137,8 +143,9 @@ func _box_lines(vs: PackedVector3Array, cs: PackedColorArray, xf: Transform3D, b
 func _visuals(n: Node, out: Array):
 	if n is VisualInstance3D and not (n is Light3D):
 		out.append(n)
-	for c in n.get_children():
-		_visuals(c, out)
+	for v in n.find_children("*", "VisualInstance3D", true, false):
+		if not (v is Light3D):
+			out.append(v)
 
 func _outline_node(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
 	var list: Array = []
@@ -167,7 +174,7 @@ func _gizmo_node(n: Node3D, is_sel: bool, vs: PackedVector3Array, cs: PackedColo
 	var right: Vector3 = xf.basis.x.normalized()
 	var up: Vector3 = xf.basis.y.normalized()
 	if n is DirectionalLight3D:
-		var col: Color = Color(1.0, 0.85, 0.35, 0.95)
+		var col: Color = LIGHT_COLOR
 		_circle(vs, cs, pos, right, up, 0.5, col, 24)
 		for i in 4:
 			var ang: float = TAU * float(i) / 4.0
@@ -175,13 +182,11 @@ func _gizmo_node(n: Node3D, is_sel: bool, vs: PackedVector3Array, cs: PackedColo
 			_line(vs, cs, pos + off, pos + off + fwd * 2.5, col)
 		_line(vs, cs, pos, pos + fwd * 2.5, col)
 	elif n is OmniLight3D:
-		var col: Color = Color(1.0, 0.85, 0.35, 0.95)
+		var col: Color = LIGHT_COLOR
 		var r: float = n.omni_range if is_sel else 0.35
-		_circle(vs, cs, pos, right, up, r, col, 32)
-		_circle(vs, cs, pos, right, fwd, r, col, 32)
-		_circle(vs, cs, pos, up, fwd, r, col, 32)
+		_sphere(vs, cs, pos, right, up, fwd, r, col, 32)
 	elif n is SpotLight3D:
-		var col: Color = Color(1.0, 0.85, 0.35, 0.95)
+		var col: Color = LIGHT_COLOR
 		var length: float = n.spot_range if is_sel else 2.0
 		var rad: float = tan(deg_to_rad(n.spot_angle)) * length
 		var tip: Vector3 = pos + fwd * length
@@ -208,9 +213,7 @@ func _gizmo_node(n: Node3D, is_sel: bool, vs: PackedVector3Array, cs: PackedColo
 		_shape_lines(n, vs, cs)
 	elif n is AudioStreamPlayer3D:
 		var col: Color = Color(0.45, 0.7, 1.0, 0.9)
-		_circle(vs, cs, pos, right, up, 0.4, col, 20)
-		_circle(vs, cs, pos, right, fwd, 0.4, col, 20)
-		_circle(vs, cs, pos, up, fwd, 0.4, col, 20)
+		_sphere(vs, cs, pos, right, up, fwd, 0.4, col, 20)
 	elif n is Marker3D:
 		_line(vs, cs, pos, pos + right * 0.5, Color(0.9, 0.25, 0.2, 1.0))
 		_line(vs, cs, pos, pos + up * 0.5, Color(0.35, 0.85, 0.35, 1.0))
@@ -254,9 +257,7 @@ func _emission_lines(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
 	elif shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE or shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE:
 		var radius: float = source.emission_sphere_radius
 		var pos: Vector3 = xf.origin
-		_circle(vs, cs, pos, xf.basis.x.normalized(), xf.basis.y.normalized(), radius, col, 32)
-		_circle(vs, cs, pos, xf.basis.x.normalized(), xf.basis.z.normalized(), radius, col, 32)
-		_circle(vs, cs, pos, xf.basis.y.normalized(), xf.basis.z.normalized(), radius, col, 32)
+		_sphere(vs, cs, pos, xf.basis.x.normalized(), xf.basis.y.normalized(), xf.basis.z.normalized(), radius, col, 32)
 	elif shape == ParticleProcessMaterial.EMISSION_SHAPE_RING:
 		_circle(vs, cs, xf.origin, xf.basis.x.normalized(), xf.basis.z.normalized(), source.emission_ring_radius, col, 32)
 		_circle(vs, cs, xf.origin, xf.basis.x.normalized(), xf.basis.z.normalized(), source.emission_ring_inner_radius, col, 32)

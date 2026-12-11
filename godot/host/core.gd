@@ -64,9 +64,7 @@ func _view3() -> bool:
 	return (scene is Node3D or force3d) and not mode2d
 
 func _desc(n: Node, out: Array):
-	for c in n.get_children():
-		out.append(c)
-		_desc(c, out)
+	out.append_array(n.find_children("*", "", true, false))
 
 func _is_node_array(v) -> bool:
 	if not (v is Array):
@@ -220,6 +218,24 @@ func _run_tool_scripts(delta: float):
 
 func _col_arr(c: Color) -> Array:
 	return [c.r, c.g, c.b, c.a]
+
+func _local_rect(n: CanvasItem) -> Rect2:
+	if n is Control:
+		return Rect2(Vector2.ZERO, n.size)
+	if n.has_method("get_rect"):
+		var r = n.get_rect()
+		if r is Rect2:
+			return r
+	return Rect2()
+
+func _hit2d(n: CanvasItem, p: Vector2, near: float) -> bool:
+	if n is Control:
+		return n.get_global_rect().has_point(p)
+	if not (n is Node2D):
+		return false
+	if _local_rect(n).has_point(n.get_global_transform().affine_inverse() * p):
+		return true
+	return near > 0.0 and n.global_position.distance_to(p) < near
 
 func _is_locked(n: Node) -> bool:
 	var cur: Node = n

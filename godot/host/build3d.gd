@@ -15,14 +15,14 @@ func _api_particles(a):
 			if r.size == Vector2.ZERO:
 				return _err("No particles alive yet: let it play a moment, then try again")
 			n.visibility_rect = r.grow(maxf(r.size.x, r.size.y) * 0.1)
-			_record({"k": "prop", "obj": n, "name": "visibility_rect", "old": old_rect, "new": n.visibility_rect, "nomerge": true})
+			_record_prop(n, "visibility_rect", old_rect, n.visibility_rect, true)
 		elif n is GPUParticles3D:
 			var old_box: AABB = n.visibility_aabb
 			var b: AABB = n.capture_aabb()
 			if b.size == Vector3.ZERO:
 				return _err("No particles alive yet: let it play a moment, then try again")
 			n.visibility_aabb = b.grow(b.get_longest_axis_size() * 0.1)
-			_record({"k": "prop", "obj": n, "name": "visibility_aabb", "old": old_box, "new": n.visibility_aabb, "nomerge": true})
+			_record_prop(n, "visibility_aabb", old_box, n.visibility_aabb, true)
 		else:
 			return _err("Processor particles have no visibility box")
 		dirty = true
@@ -68,7 +68,7 @@ func _api_particles(a):
 	material.emission_point_texture = ImageTexture.create_from_image(image)
 	material.emission_point_count = points.size()
 	n.process_material = material
-	_record({"k": "prop", "obj": n, "name": "process_material", "old": before, "new": material, "nomerge": true})
+	_record_prop(n, "process_material", before, material, true)
 	return _ok()
 
 func _surface_points(mesh: Mesh, into: Transform3D, count: int) -> PackedVector3Array:
@@ -143,11 +143,7 @@ func _api_mesh_outline(a):
 	made.mesh = outline
 	made.transform = n.transform
 	var parent: Node = n.get_parent()
-	parent.add_child(made, true)
-	made.owner = scene
-	_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": []})
-	dirty = true
-	return _ok({"path": _path(made)})
+	return _adopt(parent, made)
 
 func _api_export_meshlib(a):
 	if scene == null:
@@ -212,7 +208,7 @@ func _api_gm_paint(a):
 	if old_item == new_item and (new_item < 0 or old_orient == orient):
 		return _ok({"hit": true, "same": true, "cell": [cell.x, cell.y, cell.z]})
 	n.set_cell_item(cell, new_item, orient)
-	_record({"k": "call", "obj": n, "label": "gridmap", "old_method": "set_cell_item", "old_args": [cell, old_item, old_orient], "new_method": "set_cell_item", "new_args": [cell, new_item, orient]})
+	_record_call("gridmap", n, "set_cell_item", [cell, old_item, old_orient], "set_cell_item", [cell, new_item, orient])
 	return _ok({"hit": true, "cell": [cell.x, cell.y, cell.z]})
 
 func _gm_cell(n: GridMap, at: Vector2, floor_level: int) -> Variant:
@@ -284,7 +280,7 @@ func _api_bake(a):
 		parent.add_child(made, true)
 		made.owner = scene
 		made.transform = n.transform if n != scene else Transform3D.IDENTITY
-		_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": []})
+		_record(_added(made))
 		return _ok({"msg": "Made " + str(made.name) + " from the CSG shape"})
 	return _err("Nothing to bake on this node")
 
@@ -307,7 +303,7 @@ func _api_bone_set(a):
 	var old: Quaternion = n.get_bone_pose_rotation(idx)
 	var nq: Quaternion = Quaternion.from_euler(Vector3(deg_to_rad(float(a[2])), deg_to_rad(float(a[3])), deg_to_rad(float(a[4]))))
 	n.set_bone_pose_rotation(idx, nq)
-	_record({"k": "call", "obj": n, "label": "bone pose", "old_method": "set_bone_pose_rotation", "old_args": [idx, old], "new_method": "set_bone_pose_rotation", "new_args": [idx, nq]})
+	_record_call("bone pose", n, "set_bone_pose_rotation", [idx, old], "set_bone_pose_rotation", [idx, nq])
 	return _ok()
 
 func _api_bone_move(a):
@@ -318,7 +314,7 @@ func _api_bone_move(a):
 	var old: Vector3 = n.get_bone_pose_position(idx)
 	var nv := Vector3(float(a[2]), float(a[3]), float(a[4]))
 	n.set_bone_pose_position(idx, nv)
-	_record({"k": "call", "obj": n, "label": "bone place", "old_method": "set_bone_pose_position", "old_args": [idx, old], "new_method": "set_bone_pose_position", "new_args": [idx, nv]})
+	_record_call("bone place", n, "set_bone_pose_position", [idx, old], "set_bone_pose_position", [idx, nv])
 	return _ok()
 
 func _api_nav_bake(a):

@@ -42,10 +42,17 @@ func _target(a) -> Object:
 			return null
 	return o
 
+var class_props := {}
+
 func _default_of(o: Object, name: String) -> Array:
 	if o is Node and o != scene and o.scene_file_path != "":
 		var key: String = o.scene_file_path + "|" + str(FileAccess.get_modified_time(o.scene_file_path))
 		if not pristine.has(key):
+			for old in pristine.keys():
+				if str(old).begins_with(o.scene_file_path + "|"):
+					if is_instance_valid(pristine[old]):
+						pristine[old].free()
+					pristine.erase(old)
 			var ps = load(o.scene_file_path)
 			if ps is PackedScene:
 				pristine[key] = _edit_instantiate(ps)
@@ -56,9 +63,14 @@ func _default_of(o: Object, name: String) -> Array:
 		for p in sc.get_script_property_list():
 			if p.name == name:
 				return [true, sc.get_property_default_value(name)]
-	for p in ClassDB.class_get_property_list(o.get_class()):
-		if p.name == name:
-			return [true, ClassDB.class_get_property_default_value(o.get_class(), name)]
+	var cls: String = o.get_class()
+	if not class_props.has(cls):
+		var names := {}
+		for p in ClassDB.class_get_property_list(cls):
+			names[p.name] = true
+		class_props[cls] = names
+	if class_props[cls].has(name):
+		return [true, ClassDB.class_get_property_default_value(cls, name)]
 	return [false, null]
 
 func _differs(now, base) -> bool:
@@ -118,7 +130,7 @@ func _api_override_revert(a):
 	base.free()
 	var old: Variant = node.get(str(a[2]))
 	node.set(str(a[2]), value)
-	_record({"k": "prop", "obj": node, "name": str(a[2]), "old": old, "new": value, "nomerge": true})
+	_record_prop(node, str(a[2]), old, value, true)
 	return _api_overrides([a[0]])
 
 func _api_props(a):
@@ -198,7 +210,7 @@ func _api_newres(a):
 		r = ClassDB.instantiate(a[3])
 	var old = o.get(a[2])
 	o.set(a[2], r)
-	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r})
+	_record_prop(o, a[2], old, r)
 	return _ok()
 
 var audio_preview: AudioStreamPlayer
@@ -354,7 +366,7 @@ func _api_material_set(a):
 	var m = _mat_target(n)
 	if not (m is BaseMaterial3D):
 		var fresh: StandardMaterial3D = StandardMaterial3D.new()
-		_record({"k": "prop", "obj": n, "name": "material_override", "old": n.material_override, "new": fresh, "nomerge": true})
+		_record_prop(n, "material_override", n.material_override, fresh, true)
 		n.material_override = fresh
 		m = fresh
 	var name: String = str(a[1])
@@ -363,7 +375,7 @@ func _api_material_set(a):
 	if typeof(nv) == TYPE_NIL and str(a[2]) != "" and typeof(old) != TYPE_OBJECT:
 		return _err("Could not read that value")
 	m.set(name, nv)
-	_record({"k": "prop", "obj": m, "name": name, "old": old, "new": m.get(name)})
+	_record_prop(m, name, old, m.get(name))
 	return _ok()
 
 const ANCHOR_PROPS: Array = ["anchor_left", "anchor_top", "anchor_right", "anchor_bottom", "offset_left", "offset_top", "offset_right", "offset_bottom"]
@@ -415,7 +427,7 @@ func _api_res_paste(a):
 	o.set(a[2], r)
 	if o.get(a[2]) != r:
 		return _err("That resource does not fit this slot")
-	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r, "nomerge": true})
+	_record_prop(o, a[2], old, r, true)
 	return _ok()
 
 func _api_res_unique(a):
@@ -425,7 +437,7 @@ func _api_res_unique(a):
 	var old: Resource = o.get(a[2])
 	var r: Resource = old.duplicate()
 	o.set(a[2], r)
-	_record({"k": "prop", "obj": o, "name": a[2], "old": old, "new": r, "nomerge": true})
+	_record_prop(o, a[2], old, r, true)
 	return _ok()
 
 func _api_res_save(a):

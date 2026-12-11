@@ -66,10 +66,7 @@ func _api_add_custom(a):
 		return _err(str(a[1]) + " is not a node type")
 	made.name = str(a[3])
 	made.set_script(script)
-	parent.add_child(made, true)
-	made.owner = scene
-	_record({"k": "tree", "node": made, "parent": parent, "idx": made.get_index(), "present": true, "owned": []})
-	return _ok({"path": _path(made)})
+	return _adopt(parent, made)
 
 func _api_add(a):
 	var parent = _node(a[0])
@@ -80,10 +77,7 @@ func _api_add(a):
 	var n: Node = ClassDB.instantiate(a[1])
 	n.name = a[2] if a[2] != "" else a[1]
 	_default_resources(n)
-	parent.add_child(n, true)
-	n.owner = scene
-	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
-	return _ok({"path": _path(n)})
+	return _adopt(parent, n)
 
 func _api_instance(a):
 	var parent = _node(a[0])
@@ -93,10 +87,7 @@ func _api_instance(a):
 	if scene_path != "" and (str(a[1]) == scene_path or _scene_uses(str(a[1]), scene_path, 0)):
 		return _err(str(a[1]).get_file() + " already contains this scene, so it cannot go inside it (that would loop forever)")
 	var n: Node = _edit_instantiate(ps)
-	parent.add_child(n, true)
-	n.owner = scene
-	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
-	return _ok({"path": _path(n)})
+	return _adopt(parent, n)
 
 func _api_delete(a):
 	var n = _node(a[0])
@@ -122,7 +113,7 @@ func _api_rename(a):
 	var snap := _path_snapshot()
 	var made := records_made
 	n.name = a[1]
-	_record({"k": "prop", "obj": n, "name": "name", "old": old, "new": str(n.name), "nomerge": true})
+	_record_prop(n, "name", old, str(n.name), true)
 	_paths_follow(made, snap)
 	return _ok({"path": _path(n)})
 
@@ -217,7 +208,7 @@ func _api_paste(a):
 		parent.add_child(d, true)
 		_own_tree(d)
 		_unshare_resources(d)
-		_record({"k": "tree", "node": d, "parent": parent, "idx": d.get_index(), "present": true, "owned": []})
+		_record(_added(d))
 		out.append(_path(d))
 	return _ok({"paths": out})
 
@@ -265,7 +256,7 @@ func _api_ungroup(a):
 		if kept != null and k.global_transform != kept:
 			var before = k.transform
 			k.global_transform = kept
-			_record({"k": "prop", "obj": k, "name": "transform", "old": before, "new": k.transform, "nomerge": true})
+			_record_prop(k, "transform", before, k.transform, true)
 	_record(_rm(g))
 	_paths_follow(made, snap)
 	return _ok()
@@ -401,10 +392,7 @@ func _api_add_image(a):
 		n = Sprite2D.new()
 		n.texture = tex
 	n.name = str(a[1]).get_file().get_basename()
-	parent.add_child(n, true)
-	n.owner = scene
-	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
-	return _ok({"path": _path(n)})
+	return _adopt(parent, n)
 
 func _api_add_sound(a):
 	var parent = _node(a[0])
@@ -414,10 +402,7 @@ func _api_add_sound(a):
 	var n := AudioStreamPlayer.new()
 	n.stream = stream
 	n.name = str(a[1]).get_file().get_basename()
-	parent.add_child(n, true)
-	n.owner = scene
-	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
-	return _ok({"path": _path(n)})
+	return _adopt(parent, n)
 
 func _api_drop(a):
 	var paths: Array = a[0]
@@ -445,7 +430,7 @@ func _api_drop(a):
 		var gt: Transform3D = n.global_transform
 		gt.origin.y += surface_y - bb.position.y
 		n.global_transform = gt
-		_record({"k": "prop", "obj": n, "name": "transform", "old": old, "new": n.transform})
+		_record_prop(n, "transform", old, n.transform)
 		moved += 1
 	return _ok({"moved": moved})
 
@@ -479,7 +464,7 @@ func _api_add_kind(a):
 	parent.add_child(n, true)
 	n.owner = scene
 	_place_new(n)
-	_record({"k": "tree", "node": n, "parent": parent, "idx": n.get_index(), "present": true, "owned": []})
+	_record(_added(n))
 	return _ok({"path": _path(n)})
 
 const DEFAULT_RES: Dictionary = {

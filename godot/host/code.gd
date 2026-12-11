@@ -14,7 +14,7 @@ func _api_editor_script(a):
 		return _err("An editor script needs a _run() function")
 	runner.set("_kiln_scene", scene)
 	runner.call("_run")
-	_own_new_nodes(scene)
+	_own_branch(scene, scene, true)
 	dirty = true
 	return _ok({"msg": "Editor script ran. Its changes cannot be undone: reload the saved scene to go back."})
 

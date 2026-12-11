@@ -12,11 +12,7 @@ func _api_info(a):
 		return _ok({"k": ""})
 	if n is CanvasItem:
 		var t: Transform2D = n.get_global_transform_with_canvas()
-		var r := Rect2()
-		if n is Control:
-			r = Rect2(Vector2.ZERO, n.size)
-		elif n.has_method("get_rect"):
-			r = n.get_rect()
+		var r := _local_rect(n)
 		var wt: Transform2D = view.canvas_transform.affine_inverse() * t
 		return _ok({"k": "2d", "gt": [t.x.x, t.x.y, t.y.x, t.y.y, t.origin.x, t.origin.y], "gw": [wt.x.x, wt.x.y, wt.y.x, wt.y.y, wt.origin.x, wt.origin.y], "r": [r.position.x, r.position.y, r.size.x, r.size.y], "ctl": n is Control})
 	if n is Node3D and cam3 != null:
@@ -66,8 +62,7 @@ func _api_pick(a):
 		if left_out != null:
 			nodes = nodes.filter(func(n): return n != left_out and not left_out.is_ancestor_of(n))
 	if _view3() and cam3 != null:
-		var ro := cam3.project_ray_origin(Vector2(sx, sy))
-		var rd := cam3.project_ray_normal(Vector2(sx, sy))
+		var at := Vector2(sx, sy)
 		var best := ""
 		var pt_best := ""
 		var bd := 1e20
@@ -75,18 +70,12 @@ func _api_pick(a):
 			if not (n is Node3D) or (n != scene and n.owner != scene) or not n.visible or _is_locked(n):
 				continue
 			if n is VisualInstance3D and not (n is Light3D):
-				var inv: Transform3D = n.global_transform.affine_inverse()
-				var hit = n.get_aabb().intersects_ray(inv * ro, inv.basis * rd)
-				if hit != null:
-					var wp: Vector3 = n.global_transform * hit
-					var d := ro.distance_to(wp)
-					if d < bd:
-						bd = d
-						best = _path(n)
-			elif n != scene:
-				if not cam3.is_position_behind(n.global_position):
-					if cam3.unproject_position(n.global_position).distance_to(Vector2(sx, sy)) < 14.0:
-						pt_best = _path(n)
+				var d := _ray_dist(n, at)
+				if d >= 0.0 and d < bd:
+					bd = d
+					best = _path(n)
+			elif n != scene and _near_point(n, at):
+				pt_best = _path(n)
 		return {"path": _grouped(best if best != "" else pt_best)}
 	var inv2: Transform2D = view.canvas_transform.affine_inverse()
 	var p: Vector2 = inv2 * Vector2(sx, sy)
@@ -97,19 +86,18 @@ func _api_pick(a):
 			continue
 		if not n.is_visible_in_tree():
 			continue
-		if n is Control:
-			if n.get_global_rect().has_point(p):
-				found = _path(n)
-		elif n is Node2D:
-			var hit2 := false
-			if n.has_method("get_rect"):
-				var local: Vector2 = n.get_global_transform().affine_inverse() * p
-				hit2 = n.get_rect().has_point(local)
-			if not hit2 and n.global_position.distance_to(p) < 14.0 / zoom:
-				hit2 = true
-			if hit2:
-				found = _path(n)
+		if _hit2d(n, p, 14.0 / zoom):
+			found = _path(n)
 	return {"path": _grouped(found)}
+
+func _ray_dist(n: VisualInstance3D, at: Vector2) -> float:
+	var ro := cam3.project_ray_origin(at)
+	var inv: Transform3D = n.global_transform.affine_inverse()
+	var hit = n.get_aabb().intersects_ray(inv * ro, inv.basis * cam3.project_ray_normal(at))
+	return -1.0 if hit == null else ro.distance_to(n.global_transform * hit)
+
+func _near_point(n: Node3D, at: Vector2) -> bool:
+	return not cam3.is_position_behind(n.global_position) and cam3.unproject_position(n.global_position).distance_to(at) < 14.0
 
 func _grouped(path: String) -> String:
 	if path == "":
@@ -132,25 +120,11 @@ func _api_pick_all(a):
 		if n == scene or n.owner != scene:
 			continue
 		if not flat and n is Node3D and n.is_visible_in_tree():
-			var hit := false
-			if n is VisualInstance3D and not (n is Light3D):
-				var inv: Transform3D = n.global_transform.affine_inverse()
-				hit = n.get_aabb().intersects_ray(inv * cam3.project_ray_origin(at), inv.basis * cam3.project_ray_normal(at)) != null
-			elif not cam3.is_position_behind(n.global_position):
-				hit = cam3.unproject_position(n.global_position).distance_to(at) < 14.0
+			var hit: bool = _ray_dist(n, at) >= 0.0 if n is VisualInstance3D and not (n is Light3D) else _near_point(n, at)
 			if hit:
 				found.append(_path(n))
 		elif flat and n is CanvasItem and n.is_visible_in_tree():
-			var p: Vector2 = view.canvas_transform.affine_inverse() * at
-			var hit2 := false
-			if n is Control:
-				hit2 = n.get_global_rect().has_point(p)
-			elif n is Node2D:
-				if n.has_method("get_rect"):
-					hit2 = n.get_rect().has_point(n.get_global_transform().affine_inverse() * p)
-				if not hit2:
-					hit2 = n.global_position.distance_to(p) < 14.0 / float(cam2["zoom"])
-			if hit2:
+			if _hit2d(n, view.canvas_transform.affine_inverse() * at, 14.0 / float(cam2["zoom"])):
 				found.push_front(_path(n))
 	return _ok({"paths": found})
 
@@ -291,16 +265,21 @@ func _api_xbegin(a):
 	return _ok()
 
 func _api_xend(_a):
+	var entries := []
 	for e in xlist:
 		var n = e["node"]
 		var st: Dictionary = e["state"]
 		if n is Node3D:
 			if n.transform != st["t"]:
-				_record({"k": "prop", "obj": n, "name": "transform", "old": st["t"], "new": n.transform})
+				entries.append({"k": "prop", "obj": n, "name": "transform", "old": st["t"], "new": n.transform, "nomerge": true})
 		else:
 			for k in ["position", "rotation", "scale", "size"]:
 				if st.has(k) and n.get(k) != st[k]:
-					_record({"k": "prop", "obj": n, "name": k, "old": st[k], "new": n.get(k)})
+					entries.append({"k": "prop", "obj": n, "name": k, "old": st[k], "new": n.get(k), "nomerge": true})
+	if entries.size() == 1:
+		_record(entries[0])
+	elif entries.size() > 1:
+		_record({"k": "multi", "entries": entries})
 	xlist = []
 	return _ok()
 
@@ -436,12 +415,7 @@ func _xdrag_one(n, xstate: Dictionary, a):
 		n.scale = Vector2(_snapf(r.x, ss), _snapf(r.y, ss))
 
 func _snap_rect(n: CanvasItem) -> Rect2:
-	var local := Rect2()
-	if n is Control:
-		local = Rect2(Vector2.ZERO, n.size)
-	elif n.has_method("get_rect"):
-		local = n.get_rect()
-	return n.get_global_transform() * local
+	return n.get_global_transform() * _local_rect(n)
 
 func _smart_lines(box: Rect2) -> Array:
 	return [[box.position.x, box.get_center().x, box.end.x], [box.position.y, box.get_center().y, box.end.y]]
@@ -679,12 +653,12 @@ func _api_handle_end(a):
 	var which: String = a[1]
 	if target is Skeleton3D and handle_old["key"] == "bone":
 		var bone: int = handle_old["bone"]
-		_record({"k": "call", "obj": target, "label": "bone pose", "old_method": "set_bone_pose_rotation", "old_args": [bone, handle_old["value"]], "new_method": "set_bone_pose_rotation", "new_args": [bone, target.get_bone_pose_rotation(bone)]})
+		_record_call("bone pose", target, "set_bone_pose_rotation", [bone, handle_old["value"]], "set_bone_pose_rotation", [bone, target.get_bone_pose_rotation(bone)])
 	elif target is Curve3D:
 		var index: int = int(which.get_slice(":", 1))
-		_record({"k": "call", "obj": target, "label": "path point", "old_method": "set_point_position", "old_args": [index, handle_old["value"]], "new_method": "set_point_position", "new_args": [index, target.get_point_position(index)]})
+		_record_call("path point", target, "set_point_position", [index, handle_old["value"]], "set_point_position", [index, target.get_point_position(index)])
 	else:
-		_record({"k": "prop", "obj": target, "name": handle_old["key"], "old": handle_old["value"], "new": target.get(handle_old["key"]), "nomerge": true})
+		_record_prop(target, handle_old["key"], handle_old["value"], target.get(handle_old["key"]), true)
 	handle_old = null
 	return _ok()
 
@@ -701,7 +675,7 @@ func _api_path_point(a):
 			return _err("No such point")
 		var kept := [curve.get_point_position(index), curve.get_point_in(index), curve.get_point_out(index)]
 		curve.remove_point(index)
-		_record({"k": "call", "obj": curve, "label": "path point", "old_method": "add_point", "old_args": [kept[0], kept[1], kept[2], index], "new_method": "remove_point", "new_args": [index]})
+		_record_call("path point", curve, "add_point", [kept[0], kept[1], kept[2], index], "remove_point", [index])
 	else:
 		var at := Vector2(a[2], a[3])
 		var level: float = n.global_position.y if curve.point_count == 0 else (n.global_transform * curve.get_point_position(curve.point_count - 1)).y
@@ -711,7 +685,7 @@ func _api_path_point(a):
 		var local: Vector3 = n.global_transform.affine_inverse() * hit
 		var count: int = curve.point_count
 		curve.add_point(local)
-		_record({"k": "call", "obj": curve, "label": "path point", "old_method": "remove_point", "old_args": [count], "new_method": "add_point", "new_args": [local, Vector3.ZERO, Vector3.ZERO, count]})
+		_record_call("path point", curve, "remove_point", [count], "add_point", [local, Vector3.ZERO, Vector3.ZERO, count])
 	lines_dirty = true
 	return _ok()
 

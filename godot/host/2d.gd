@@ -32,11 +32,7 @@ func _api_sprite_collision(a):
 	poly.polygon = points
 	poly.transform = n.transform
 	var parent: Node = n.get_parent()
-	parent.add_child(poly, true)
-	poly.owner = scene
-	_record({"k": "tree", "node": poly, "parent": parent, "idx": poly.get_index(), "present": true, "owned": []})
-	dirty = true
-	return _ok({"path": _path(poly)})
+	return _adopt(parent, poly)
 
 func _api_make_bones(a):
 	var chosen := []
@@ -264,7 +260,7 @@ func _api_tileset_edit(a):
 					return _err("Unknown tile set change")
 	if own:
 		n.tile_set = ts
-		_record({"k": "prop", "obj": n, "name": "tile_set", "old": before, "new": ts, "nomerge": true})
+		_record_prop(n, "tile_set", before, ts, true)
 	else:
 		ResourceSaver.save(ts, ts.resource_path)
 		_record_call("tile set", self, "_tileset_restore", [ts, kept], "_tileset_restore", [ts, ts.duplicate(true)])
@@ -368,7 +364,7 @@ func _api_tile_shape(a):
 				else:
 					n.set_cell(cell, source, atlas, 0)
 	if n.tile_map_data != before:
-		_record({"k": "prop", "obj": n, "name": "tile_map_data", "old": before, "new": n.tile_map_data, "nomerge": true})
+		_record_prop(n, "tile_map_data", before, n.tile_map_data, true)
 	return _ok()
 
 func _api_tileset_make(a):
@@ -395,7 +391,7 @@ func _api_tileset_make(a):
 	ts.add_source(src)
 	var old = n.tile_set
 	n.tile_set = ts
-	_record({"k": "prop", "obj": n, "name": "tile_set", "old": old, "new": ts})
+	_record_prop(n, "tile_set", old, ts)
 	return _ok({"grid": [gx, gy]})
 
 func _cell_at(n: TileMapLayer, sx: float, sy: float) -> Vector2i:
@@ -426,7 +422,7 @@ func _api_tile_paint(a):
 func _api_tile_end(a):
 	var n = _node(a[0])
 	if n is TileMapLayer and tile_old != null and n.tile_map_data != tile_old:
-		_record({"k": "prop", "obj": n, "name": "tile_map_data", "old": tile_old, "new": n.tile_map_data, "nomerge": true})
+		_record_prop(n, "tile_map_data", tile_old, n.tile_map_data, true)
 	tile_old = null
 	return _ok()
 
@@ -485,7 +481,7 @@ func _api_frames_make(a):
 			sf.add_frame(name, at)
 	n.sprite_frames = sf
 	n.animation = name
-	_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": old, "new": sf})
+	_record_prop(n, "sprite_frames", old, sf)
 	return _ok({"frames": cols * rows})
 
 func _frames_from(paths) -> Array:
@@ -517,7 +513,7 @@ func _api_frames_from_pictures(a):
 		sf.add_frame(name, picture)
 	n.sprite_frames = sf
 	n.animation = name
-	_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": old, "new": sf, "nomerge": true})
+	_record_prop(n, "sprite_frames", old, sf, true)
 	return _ok({"frames": pictures.size()})
 
 func _api_frames_set(a):
@@ -546,7 +542,7 @@ func _api_frames_set(a):
 			next.remove_frame(name, from)
 			next.add_frame(name, texture, length, to)
 		n.sprite_frames = next
-		_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": sf, "new": next, "nomerge": true})
+		_record_prop(n, "sprite_frames", sf, next, true)
 		return _ok()
 	if str(a[2]) == "frame_dup" or str(a[2]) == "frame_del":
 		var at: int = int(a[3])
@@ -558,7 +554,7 @@ func _api_frames_set(a):
 		else:
 			next.remove_frame(name, at)
 		n.sprite_frames = next
-		_record({"k": "prop", "obj": n, "name": "sprite_frames", "old": sf, "new": next, "nomerge": true})
+		_record_prop(n, "sprite_frames", sf, next, true)
 		return _ok()
 	match str(a[2]):
 		"fps":
@@ -640,14 +636,14 @@ func _api_poly_set(a):
 							keep_out = old_curve.get_point_out(k)
 				made.add_point(pts[i], keep_in, keep_out)
 		n.curve = made
-		_record({"k": "prop", "obj": n, "name": "curve", "old": old_curve, "new": made, "nomerge": true})
+		_record_prop(n, "curve", old_curve, made, true)
 		return _ok()
 	var prop: String = "polygon" if (n is Polygon2D or n is CollisionPolygon2D) else "points"
 	if not (n is Polygon2D or n is CollisionPolygon2D or n is Line2D):
 		return _err("Pick a polygon or line")
 	var old = n.get(prop)
 	n.set(prop, pts)
-	_record({"k": "prop", "obj": n, "name": prop, "old": old, "new": pts, "nomerge": true})
+	_record_prop(n, prop, old, pts, true)
 	return _ok()
 
 func _api_shape2d(a):
@@ -673,14 +669,14 @@ func _api_shape2d_set(a):
 	if sh is RectangleShape2D:
 		var old: Vector2 = sh.size
 		sh.size = Vector2(maxf(float(a[1]), 1.0), maxf(float(a[2]), 1.0))
-		_record({"k": "prop", "obj": sh, "name": "size", "old": old, "new": sh.size})
+		_record_prop(sh, "size", old, sh.size)
 	elif sh is CircleShape2D:
 		var oldr: float = sh.radius
 		sh.radius = maxf(float(a[1]), 1.0)
-		_record({"k": "prop", "obj": sh, "name": "radius", "old": oldr, "new": sh.radius})
+		_record_prop(sh, "radius", oldr, sh.radius)
 	elif sh is CapsuleShape2D:
 		var oldh: float = sh.height
 		sh.radius = maxf(float(a[1]), 1.0)
 		sh.height = maxf(float(a[2]), sh.radius * 2.0)
-		_record({"k": "prop", "obj": sh, "name": "height", "old": oldh, "new": sh.height})
+		_record_prop(sh, "height", oldh, sh.height)
 	return _ok()

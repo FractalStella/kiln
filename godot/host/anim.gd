@@ -91,7 +91,7 @@ func _api_anim_add_track(a):
 		return _err("That track is already there")
 	var index: int = an.add_track(kind)
 	an.track_set_path(index, NodePath(path))
-	_record({"k": "call", "obj": self, "label": "track", "old_method": "_anim_drop_track", "old_args": [an, path, kind], "new_method": "_anim_add_back", "new_args": [an, path, kind]})
+	_record_call("track", self, "_anim_drop_track", [an, path, kind], "_anim_add_back", [an, path, kind])
 	return _ok()
 
 func _anim_drop_track(an: Animation, path: String, kind: int):
@@ -208,7 +208,7 @@ func _api_anim_key_value(a):
 	var old = an.track_get_key_value(index, key)
 	an.track_set_key_value(index, key, value)
 	an.track_set_key_transition(index, key, transition)
-	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_set_key_value", "old_args": [index, key, old], "new_method": "track_set_key_value", "new_args": [index, key, value]})
+	_record_call("keys", an, "track_set_key_value", [index, key, old], "track_set_key_value", [index, key, value])
 	return _ok()
 
 func _api_anim_handle(a):
@@ -418,10 +418,9 @@ func _api_anim_key(a):
 	return _ok()
 
 func _api_anim_len(a):
-	var p := _player(a[0])
-	if p == null or not p.has_animation(a[1]):
+	var an := _anim_of(a)
+	if an == null:
 		return _err("No animation")
-	var an: Animation = p.get_animation(a[1])
 	var before: Animation = an.duplicate(true)
 	an.length = float(a[2])
 	_record_anim(an, before)
@@ -472,7 +471,7 @@ func _api_sm_add(a):
 	node.animation = str(a[2])
 	var pos: Vector2 = Vector2(float(a[3]), float(a[4]))
 	sm.add_node(str(a[1]), node, pos)
-	_record({"k": "call", "obj": sm, "label": "states", "old_method": "remove_node", "old_args": [str(a[1])], "new_method": "add_node", "new_args": [str(a[1]), node, pos]})
+	_record_call("states", sm, "remove_node", [str(a[1])], "add_node", [str(a[1]), node, pos])
 	return _ok()
 
 func _api_sm_remove(a):
@@ -483,7 +482,7 @@ func _api_sm_remove(a):
 	var node = sm.get_node(nm)
 	var pos: Vector2 = sm.get_node_position(nm)
 	sm.remove_node(nm)
-	_record({"k": "call", "obj": sm, "label": "states", "old_method": "add_node", "old_args": [nm, node, pos], "new_method": "remove_node", "new_args": [nm]})
+	_record_call("states", sm, "add_node", [nm, node, pos], "remove_node", [nm])
 	return _ok()
 
 func _api_sm_connect(a):
@@ -578,7 +577,7 @@ func _api_tree_edit(a):
 			return _err("Cannot make that")
 		var before = tree.tree_root
 		tree.tree_root = made
-		_record({"k": "prop", "obj": tree, "name": "tree_root", "old": before, "new": made, "nomerge": true})
+		_record_prop(tree, "tree_root", before, made, true)
 		return _ok()
 	var original: AnimationNode = tree.tree_root
 	var root_node: AnimationNode = original
@@ -642,7 +641,7 @@ func _api_tree_edit(a):
 		return _err("This tree has no editable root")
 	if structural:
 		tree.tree_root = root_node
-		_record({"k": "prop", "obj": tree, "name": "tree_root", "old": original, "new": root_node, "nomerge": true})
+		_record_prop(tree, "tree_root", original, root_node, true)
 	dirty = true
 	return _ok()
 
@@ -671,41 +670,38 @@ func _api_sm_move(a):
 	return _ok()
 
 func _api_anim_key_move(a):
-	var p := _player(a[0])
-	if p == null or not p.has_animation(a[1]):
+	var an := _anim_of(a)
+	if an == null:
 		return _err("No animation")
-	var an: Animation = p.get_animation(a[1])
 	var ti: int = int(a[2])
 	var ki: int = int(a[3])
 	var old_t: float = an.track_get_key_time(ti, ki)
 	var new_t: float = maxf(float(a[4]), 0.0)
 	an.track_set_key_time(ti, ki, new_t)
-	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_set_key_time", "old_args": [ti, ki, old_t], "new_method": "track_set_key_time", "new_args": [ti, ki, new_t]})
+	_record_call("keys", an, "track_set_key_time", [ti, ki, old_t], "track_set_key_time", [ti, ki, new_t])
 	return _ok()
 
 func _api_anim_key_del(a):
-	var p := _player(a[0])
-	if p == null or not p.has_animation(a[1]):
+	var an := _anim_of(a)
+	if an == null:
 		return _err("No animation")
-	var an: Animation = p.get_animation(a[1])
 	var ti: int = int(a[2])
 	var ki: int = int(a[3])
 	var t: float = an.track_get_key_time(ti, ki)
 	var v = an.track_get_key_value(ti, ki)
 	var tr: float = an.track_get_key_transition(ti, ki)
 	an.track_remove_key(ti, ki)
-	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_insert_key", "old_args": [ti, t, v, tr], "new_method": "track_remove_key", "new_args": [ti, ki]})
+	_record_call("keys", an, "track_insert_key", [ti, t, v, tr], "track_remove_key", [ti, ki])
 	return _ok()
 
 func _api_anim_key_ease(a):
-	var p := _player(a[0])
-	if p == null or not p.has_animation(a[1]):
+	var an := _anim_of(a)
+	if an == null:
 		return _err("No animation")
-	var an: Animation = p.get_animation(a[1])
 	var ti: int = int(a[2])
 	var ki: int = int(a[3])
 	var old_tr: float = an.track_get_key_transition(ti, ki)
 	var new_tr: float = float(a[4])
 	an.track_set_key_transition(ti, ki, new_tr)
-	_record({"k": "call", "obj": an, "label": "keys", "old_method": "track_set_key_transition", "old_args": [ti, ki, old_tr], "new_method": "track_set_key_transition", "new_args": [ti, ki, new_tr]})
+	_record_call("keys", an, "track_set_key_transition", [ti, ki, old_tr], "track_set_key_transition", [ti, ki, new_tr])
 	return _ok()

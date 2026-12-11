@@ -286,12 +286,7 @@ func _move_refs(from: Node, to: Node):
 func _ct_swap(from: Node, to: Node):
 	var parent: Node = from.get_parent()
 	var idx: int = from.get_index()
-	var owned := []
-	var all := []
-	_desc(from, all)
-	for d in all:
-		if d.owner == scene:
-			owned.append(d)
+	var owned := _owned_by(from, scene)
 	var nm: StringName = from.name
 	for c in from.get_children():
 		from.remove_child(c)
@@ -306,7 +301,7 @@ func _ct_swap(from: Node, to: Node):
 		d.owner = scene
 
 func _swap_root(new_root: Node, old_root: Node, old_parent: Node, _index: int):
-	var owned := _owned_by(old_root)
+	var owned := _owned_by(old_root, old_root)
 	old_parent.remove_child(new_root)
 	view.remove_child(old_root)
 	view.add_child(new_root)
@@ -321,7 +316,7 @@ func _swap_root(new_root: Node, old_root: Node, old_parent: Node, _index: int):
 			d.owner = new_root
 
 func _unswap_root(new_root: Node, old_root: Node, old_parent: Node, index: int):
-	var owned := _owned_by(new_root)
+	var owned := _owned_by(new_root, new_root)
 	new_root.remove_child(old_root)
 	view.remove_child(new_root)
 	view.add_child(old_root)
@@ -350,7 +345,7 @@ func _api_make_root(a):
 	var snap := _path_snapshot()
 	var made := records_made
 	_swap_root(n, old_root, old_parent, index)
-	_record({"k": "call", "obj": self, "label": "make root", "old_method": "_unswap_root", "old_args": [n, old_root, old_parent, index], "new_method": "_swap_root", "new_args": [n, old_root, old_parent, index]})
+	_record_call("make root", self, "_unswap_root", [n, old_root, old_parent, index], "_swap_root", [n, old_root, old_parent, index])
 	_paths_follow(made, snap)
 	sel_paths = []
 	return _ok()
@@ -407,7 +402,7 @@ func _api_save_branch(a):
 			parent.add_child(inst, true)
 			parent.move_child(inst, idx)
 			inst.owner = scene
-			var added := {"k": "tree", "node": inst, "parent": parent, "idx": inst.get_index(), "present": true, "owned": []}
+			var added := _added(inst)
 			var refs := {"k": "call", "obj": self, "old_method": "_move_refs", "old_args": [inst, n], "new_method": "_move_refs", "new_args": [n, inst]}
 			_record({"k": "multi", "entries": [refs, gone, added]})
 			dirty = true
@@ -426,7 +421,7 @@ func _api_merge(a):
 		var d: Node = c.duplicate()
 		parent.add_child(d, true)
 		_own_tree(d)
-		entries.append({"k": "tree", "node": d, "parent": parent, "idx": d.get_index(), "present": true, "owned": []})
+		entries.append(_added(d))
 		out.append(_path(d))
 	inst.free()
 	if entries.size() > 0:
