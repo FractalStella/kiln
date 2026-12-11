@@ -55,7 +55,7 @@ impl Shell {
                                         .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
                                 )
                                 .on_hover_text("Drag to see it in the preview; Kiln changes when you let go. Ctrl + and Ctrl - also work");
-                            // A press on the track changes the value before egui counts it as a drag: wait for the release.
+                            // While the button is held the value only moves the preview; it is applied on release (or at once from the keyboard).
                             if r.drag_stopped() || (r.changed() && !r.is_pointer_button_down_on()) {
                                 apply = Some(zoom);
                             }
@@ -86,9 +86,7 @@ impl Shell {
                                 {
                                     self.prefs.volume_down = 1.0 - level;
                                 }
-                                if ui
-                                    .add_enabled_ui(!self.prefs.muted, |ui| theme::icon_btn(ui, "play", "Play a test sound at this volume"))
-                                    .inner
+                                if theme::icon_btn_if(ui, !self.prefs.muted, "play", "Play a test sound at this volume")
                                     .on_disabled_hover_text("Turn Mute off to hear it")
                                     .clicked()
                                 {
@@ -188,6 +186,7 @@ fn preview(ui: &mut egui::Ui, scale: f32) -> egui::Response {
     let b = egui::Rect::from_min_size(egui::pos2(card.left() + 2.0 * gap, y + gap), vec2(g.size().x + 2.0 * pad.x, row));
     p.rect_filled(b, theme::SPACE_S * s, theme::SURFACE_RAISED);
     p.galley(egui::pos2(b.left() + pad.x, b.center().y - g.size().y / 2.0), g, theme::TEXT);
+    // The owner's mockup frames the preview: without it the small Kiln's panels melt into the window.
     p.rect_stroke(rect, theme::SPACE_M, egui::Stroke::new(theme::BORDER_WIDTH, theme::BORDER), egui::StrokeKind::Inside);
     resp
 }
