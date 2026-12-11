@@ -247,6 +247,9 @@ impl Shell {
                     self.perform(act, ctx);
                 }
                 Some(2) => {
+                    if matches!(act, Act::Close) {
+                        crate::update::cancel_relaunch();
+                    }
                     if let Act::Recover(p) = act {
                         self.recover.insert(0, p);
                     }

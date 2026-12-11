@@ -5,6 +5,8 @@ Never claim these work. Add a line the same turn something is skipped, stubbed o
 - 2026-12-11 (QA-0054): Preferences preview pane only seen in a windowless screenshot; dragging the size slider (preview follows, applied on release) and the test sound not tried by hand.
 - 2026-12-11 (QA-0056): Rising sparks toggle in Settings > Look and the one-time carry-over of an old Preferences "sparks off" only compiled, not looked at on screen.
 - 2026-12-11 (PR #45): `kiln_events` say line-id fix not parse-checked or run (no engine in the cloud); texgen cube preview single-sampler change not compiled in the cloud (no ALSA libs) and not looked at on a GPU. Being verified on the owner's machine.
+- 2026-12-11 (QA-0041, QA-0046, updater): only compiled and unit-tested on Linux (the update tests and the note plate test). Not run: a real update on Windows (Defender holding the new kiln.exe, the retried renames and the rollback to kiln.old), a real update and Restart on Linux (relaunch from the start-up path), and the "The last try failed" note in the update window, which was never seen on screen. The cause on Windows is a reasoned guess from the code: the install failed and the reason was only in the version label's tooltip.
+- 2026-12-11 (QA-0059): the Rig dope sheet's Setup note on its plate was not looked at on screen (no windowless shot of Rig in Setup mode).
 
 ## Game packages (godot/addons): none checked in a real game
 Every package below is only written or reviewed, never played in a running game by a person, and none was parse-checked or run in the kit fixture since the package move (2026-12-09, branch addons; CI not running, no engine in the cloud). Check each in a game, then delete its line here.

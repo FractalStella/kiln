@@ -590,7 +590,6 @@ impl eframe::App for Shell {
         if let Some(root) = self.ws.current.clone() {
             let _ = crate::auto_export::keep_godot_ids(&root);
         }
-        crate::update::relaunch_if_requested();
         if let Some(dir) = &self.data_dir {
             if let Err(e) = self.prefs.save(dir) {
                 eprintln!("prefs: {e}");
@@ -605,6 +604,7 @@ impl eframe::App for Shell {
                 let _ = std::fs::remove_file(&s.lock_path);
             }
         }
+        crate::update::relaunch_if_requested();
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         crate::modules::set_project_path(self.project_path.clone());
@@ -1072,6 +1072,16 @@ fn update_ui(ui: &mut egui::Ui) {
                                 }
                             }
                         });
+                        if let Some(why) = update::install_error() {
+                            ui.add_space(6.0);
+                            crate::forge_ui::callout(
+                                ui,
+                                crate::forge_ui::Tone::Rust,
+                                &format!(
+                                    "The last try failed: {why}. Press Install update to try again, or download it from the releases page."
+                                ),
+                            );
+                        }
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             if ui

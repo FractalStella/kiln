@@ -11,6 +11,8 @@ pub use glyphs::{collider_toggle, drive_icon, eye_toggle, fixed_panel, glyph, ki
 pub mod colour_wheel;
 mod colours;
 pub use colours::*;
+mod plate;
+pub use plate::note_plate;
 mod rows;
 pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
 mod buttons;
