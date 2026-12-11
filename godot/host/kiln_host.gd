@@ -28,8 +28,6 @@ var cam3: Camera3D
 var sun3: DirectionalLight3D
 var cam2 := {"zoom": 1.0, "ox": 0.0, "oy": 0.0}
 var cam3s := {"yaw": 0.6, "pitch": 0.5, "dist": 8.0, "tx": 0.0, "ty": 0.0, "tz": 0.0}
-var xold = null
-var xnode = null
 var size := Vector2i(1280, 720)
 var game_px := Vector2i(0, 0)
 var show_grid: bool = true
@@ -51,6 +49,8 @@ var outline_mesh: ArrayMesh
 var helpers_mesh: ArrayMesh
 var gizmo2: Node2D
 var env_default: Environment
+var kiln_tools := KilnTools.new()
+var kiln_lint := KilnLint.new()
 
 func _initialize():
 	view = SubViewport.new()
@@ -60,19 +60,17 @@ func _initialize():
 	view.handle_input_locally = true
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	_apply_project_render_settings()
-	if OS.get_environment("KILN_GAME") == "" and OS.get_environment("KILN_NO_TOOL") == "" and _has_tool("set_editor_hint"):
+	if OS.get_environment("KILN_GAME") == "" and OS.get_environment("KILN_NO_TOOL") == "":
 		tool_mode = true
 		# Engine code now believes the full editor exists: calls to EditorNode, EditorSettings, EditorHelp or EditorUndoRedoManager crash. editor_guard.patch guards the known ones; after an engine update search the engine for new ones.
-		_tool("set_editor_hint", [true])
+		kiln_tools.set_editor_hint(true)
 	if OS.get_environment("KILN_GAME") == "":
 		# The text saver opens the .tscn for writing, then reads it for its uid: save-and-swap keeps the old file there.
 		OS.set_use_file_access_save_and_swap(true)
-	if _has_tool("load_uid_cache"):
-		# Without the editor, ResourceSaver has no uid callback and scenes were saved without uid= (27 of 28 scenes changed on open + save): KilnTools binds this.
-		_tool("load_uid_cache")
+	# Without the editor, ResourceSaver has no uid callback and scenes were saved without uid= (27 of 28 scenes changed on open + save): KilnTools binds this.
+	kiln_tools.load_uid_cache()
 	# With the editor flag on, saving a scene with an unknown class deletes its data unless missing classes are kept. Never call Object.property_can_revert on scene nodes from here: it crashed the engine.
-	if _has_tool("keep_missing_classes"):
-		_tool("keep_missing_classes")
+	kiln_tools.keep_missing_classes()
 	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	root.add_child(view)
 	_strip_autoloads()
@@ -104,7 +102,7 @@ func api(method: String, json: String) -> String:
 	var name := "_api_" + method
 	if not has_method(name):
 		return JSON.stringify({"ok": false, "err": "unknown call " + method})
-	if method != "cam3" and method != "stats" and method != "frame" and method != "lint" and method != "complete" and method != "lookup" and method != "hint":
+	if method != "cam3" and method != "stats" and method != "lint" and method != "complete" and method != "lookup" and method != "hint":
 		lines_dirty = true
 	return JSON.stringify(call(name, a))
 
@@ -636,8 +634,7 @@ func _tree(n: Node) -> Dictionary:
 	if n.unique_name_in_owner:
 		d["u"] = true
 	var notes: Array = _renderer_notes(n)
-	if _has_tool("configuration_warnings"):
-		notes.append_array(Array(_tool("configuration_warnings", [n])))
+	notes.append_array(Array(kiln_tools.configuration_warnings(n)))
 	if notes.size() > 0:
 		d["w"] = notes
 	var editable: bool = n != scene and n.scene_file_path != "" and scene.is_editable_instance(n)
@@ -1206,9 +1203,6 @@ func _api_audio_preview(a):
 	audio_preview.play()
 	return _ok({"length": stream.get_length()})
 
-func _api_renderer(_a):
-	return _ok({"method": RenderingServer.get_current_rendering_method(), "driver": RenderingServer.get_current_rendering_driver_name(), "asked": str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method"))})
-
 func _api_evaluate(a):
 	var expression := Expression.new()
 	if expression.parse(str(a[0])) != OK:
@@ -1242,7 +1236,7 @@ func _vs_graph(kind: int) -> Dictionary:
 	for id in vs_res.get_node_list(kind):
 		var node = vs_res.get_node(kind, id)
 		var at: Vector2 = vs_res.get_node_position(kind, id)
-		var info: Dictionary = _tool("shader_node_info", [node])
+		var info: Dictionary = kiln_tools.shader_node_info(node)
 		var inputs := []
 		var number := 0
 		for port in info.get("inputs", []):
@@ -1650,12 +1644,9 @@ func _api_add(a):
 	return _ok({"path": _path(n)})
 
 func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
-	var off: bool = _has_tool("set_scripting")
-	if off:
-		_tool("set_scripting", [false])
+	kiln_tools.set_scripting(false)
 	var n: Node = ps.instantiate(state) if state >= 0 else ps.instantiate()
-	if off:
-		_tool("set_scripting", [true])
+	kiln_tools.set_scripting(true)
 	return n
 
 func _scene_uses(path: String, target: String, depth: int) -> bool:
@@ -2342,11 +2333,9 @@ func _api_xbegin(a):
 				st["at"] = n.get_global_transform().origin
 				st["gt"] = n.get_global_transform()
 			xlist.append({"node": n, "state": st})
-	xnode = xlist[0]["node"] if xlist.size() > 0 else null
 	return _ok()
 
 func _api_xend(_a):
-	var group := xlist.size() > 1
 	for e in xlist:
 		var n = e["node"]
 		var st: Dictionary = e["state"]
@@ -2358,7 +2347,6 @@ func _api_xend(_a):
 				if st.has(k) and n.get(k) != st[k]:
 					_record({"k": "prop", "obj": n, "name": k, "old": st[k], "new": n.get(k)})
 	xlist = []
-	xnode = null
 	return _ok()
 
 var surface_faces := {}
@@ -3372,27 +3360,6 @@ func _snapf(v: float, step: float) -> float:
 		return snappedf(v, step)
 	return v
 
-func _api_move2d(a):
-	var n = _node(a[0])
-	if n == null:
-		return _err("No node")
-	var z: float = cam2["zoom"]
-	if n is Node2D or n is Control:
-		var d := Vector2(a[1], a[2]) / z
-		var par = n.get_parent()
-		if par is CanvasItem:
-			d = par.get_global_transform().affine_inverse().basis_xform(d)
-		n.position += d
-	return _ok()
-
-func _api_move3d(a):
-	var n = _node(a[0])
-	if n is Node3D:
-		var d := Vector3.ZERO
-		d[int(a[1])] = float(a[2])
-		n.global_position += d
-	return _ok()
-
 func _api_node_methods(a):
 	var out := []
 	if scene_packed != null:
@@ -4202,24 +4169,6 @@ func _api_frame_rate(a):
 	Engine.max_fps = clampi(int(a[0]), 1, 1000)
 	return _ok()
 
-func _api_ping(_a):
-	return _ok({"scene": scene_path, "dirty": dirty})
-
-func _api_setting_get(a):
-	var out := {}
-	for k in a[0]:
-		out[k] = _show(ProjectSettings.get_setting(k, ""), typeof(ProjectSettings.get_setting(k, "")))
-	return {"values": out}
-
-func _api_setting_set(a):
-	var cur = ProjectSettings.get_setting(a[0], "")
-	var v = a[1]
-	if typeof(cur) != TYPE_STRING and typeof(cur) != TYPE_NIL:
-		v = str_to_var(a[1])
-	ProjectSettings.set_setting(a[0], v)
-	var e := ProjectSettings.save()
-	return _ok() if e == OK else _err(error_string(e))
-
 func _setting_kind(h: int) -> String:
 	match h:
 		PROPERTY_HINT_RANGE: return "range"
@@ -4249,16 +4198,6 @@ func _api_settings_list(_a):
 		var ds := var_to_str(d) if d != null else ""
 		out.append({"n": n, "t": p.type, "k": _setting_kind(p.hint), "hs": p.hint_string, "v": cs, "d": ds, "c": d != null and cs != ds})
 	return _ok({"settings": out})
-
-func _api_settings_set(a):
-	ProjectSettings.set_setting(a[0], str_to_var(a[1]))
-	var e := ProjectSettings.save()
-	return _ok() if e == OK else _err(error_string(e))
-
-func _api_settings_reset(a):
-	ProjectSettings.set_setting(a[0], null)
-	var e := ProjectSettings.save()
-	return _ok() if e == OK else _err(error_string(e))
 
 func _api_add_image(a):
 	var parent = _node(a[0])
@@ -4297,13 +4236,6 @@ func _api_add_sound(a):
 func _tname(t: int) -> String:
 	return type_string(t) if t != TYPE_NIL else "Variant"
 
-func _api_class_list(_a):
-	var out := []
-	for c in ClassDB.get_class_list():
-		out.append(str(c) + ":" + str(ClassDB.get_parent_class(c)))
-	out.sort()
-	return {"classes": out}
-
 func _api_class_info(a):
 	var c: String = a[0]
 	if not ClassDB.class_exists(c):
@@ -4334,85 +4266,17 @@ func _api_class_info(a):
 		consts.append(k)
 	return {"parent": ClassDB.get_parent_class(c), "methods": methods, "props": props, "signals": sigs, "consts": consts}
 
-func _api_class_doc(a):
-	var c: String = a[0]
-	if not ClassDB.class_exists(c):
-		return _err("no class " + c)
-	var info = _api_class_info([c])
-	var chain := []
-	var up: String = ClassDB.get_parent_class(c)
-	while up != "":
-		chain.append(up)
-		up = ClassDB.get_parent_class(up)
-	var props := []
-	for p in ClassDB.class_get_property_list(c, true):
-		if p.usage & PROPERTY_USAGE_EDITOR or p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
-			var d = ClassDB.class_get_property_default_value(c, p.name)
-			props.append({"n": p.name, "t": p.class_name if p.class_name != "" else _tname(p.type), "d": str(d)})
-	var consts := []
-	for k in ClassDB.class_get_integer_constant_list(c, true):
-		consts.append({"n": k, "v": ClassDB.class_get_integer_constant(c, k), "e": ClassDB.class_get_integer_constant_enum(c, k, true)})
-	var inheriters := []
-	for k in ClassDB.get_inheriters_from_class(c):
-		inheriters.append(str(k))
-	inheriters.sort()
-	info["props"] = props
-	info["consts"] = consts
-	info["chain"] = chain
-	info["children"] = inheriters
-	info["instance"] = ClassDB.can_instantiate(c)
-	info["enums"] = Array(ClassDB.class_get_enum_list(c, true)).map(func(e): return str(e))
-	return info
-
-var _kiln_lint: Object = null
-
-func _lint_tool() -> Object:
-	if _kiln_lint == null and ClassDB.class_exists("KilnLint"):
-		_kiln_lint = ClassDB.instantiate("KilnLint")
-	return _kiln_lint
-
-var _kiln_tools: Object = null
-
-# Engine internals from Kiln's KilnTools class (godot/patches/kiln/kiln_tools.h). Engines built before
-# it had the same calls on SceneTree as kiln_<name>: remove that fallback once those engines are gone.
-func _has_tool(method: String) -> bool:
-	if _kiln_tools == null and ClassDB.class_exists("KilnTools"):
-		_kiln_tools = ClassDB.instantiate("KilnTools")
-	return (_kiln_tools != null and _kiln_tools.has_method(method)) or has_method("kiln_" + method)
-
-func _tool(method: String, args: Array = []):
-	if not _has_tool(method):
-		return null
-	if _kiln_tools != null and _kiln_tools.has_method(method):
-		return _kiln_tools.callv(method, args)
-	return callv("kiln_" + method, args)
-
 func _api_lint(a):
-	var tool := _lint_tool()
-	if tool != null:
-		return _ok({"diags": tool.call("validate", str(a[0]), str(a[1]))})
-	# Engines built before KilnLint only had this; remove with the other kiln_<name> fallbacks.
-	if has_method("kiln_validate_script"):
-		return _ok({"diags": call("kiln_validate_script", str(a[0]), str(a[1]))})
-	return _err("This engine build cannot check scripts. Run the installer again.")
+	return _ok({"diags": kiln_lint.validate(str(a[0]), str(a[1]))})
 
 func _api_complete(a):
-	var tool := _lint_tool()
-	if tool == null:
-		return _err("This engine build cannot complete code. Run the installer again.")
-	return _ok({"result": tool.call("complete", str(a[0]), str(a[1]), int(a[2]), int(a[3]))})
+	return _ok({"result": kiln_lint.complete(str(a[0]), str(a[1]), int(a[2]), int(a[3]))})
 
 func _api_hint(a):
-	var tool := _lint_tool()
-	if tool == null:
-		return _err("This engine build cannot show call hints. Run the installer again.")
-	return _ok({"hint": str(tool.call("hint", str(a[0]), str(a[1]), int(a[2]), int(a[3])))})
+	return _ok({"hint": str(kiln_lint.hint(str(a[0]), str(a[1]), int(a[2]), int(a[3])))})
 
 func _api_lookup(a):
-	var tool := _lint_tool()
-	if tool == null:
-		return _err("This engine build cannot look up symbols. Run the installer again.")
-	return _ok({"result": tool.call("lookup", str(a[0]), str(a[1]), int(a[2]), int(a[3]), str(a[4]))})
+	return _ok({"result": kiln_lint.lookup(str(a[0]), str(a[1]), int(a[2]), int(a[3]), str(a[4]))})
 
 func _api_warning_settings(a):
 	var prefix := "debug/gdscript/warnings/"
@@ -4434,12 +4298,6 @@ func _api_warning_settings(a):
 		ProjectSettings.set_setting(prefix + "directory_rules", ProjectSettings.property_get_revert(prefix + "directory_rules"))
 	ProjectSettings.emit_signal("settings_changed")
 	return _ok()
-
-func _api_check_script(a):
-	var gd := GDScript.new()
-	gd.source_code = a[0]
-	var e := gd.reload()
-	return _ok({"code": e, "msg": error_string(e)})
 
 const GRID_SHADER: String = """
 shader_type spatial;
@@ -5180,10 +5038,10 @@ var tool_nodes: Array = []
 var tool_tick: int = 0
 
 func _set_tool_mode(on: bool):
-	if on == tool_mode or not _has_tool("set_editor_hint"):
+	if on == tool_mode:
 		return
 	tool_mode = on
-	_tool("set_editor_hint", [on])
+	kiln_tools.set_editor_hint(on)
 	tool_nodes.clear()
 
 func _scan_tool_nodes():
@@ -5376,15 +5234,6 @@ func _api_theme_remove(a):
 			return _err("Unknown kind")
 	return _theme_save(path, t)
 
-func _api_theme_new(a):
-	var path: String = str(a[0])
-	var t := Theme.new()
-	for ty in ["Button", "Label", "Panel", "LineEdit"]:
-		t.set_color("font_color", ty, Color(0.9, 0.9, 0.9, 1)) if ty != "Panel" else null
-	t.set_stylebox("normal", "Button", StyleBoxFlat.new())
-	theme_cache[path] = t
-	return _theme_save(path, t)
-
 func _api_export_meshlib(a):
 	if scene == null:
 		return _err("Open a scene first")
@@ -5491,14 +5340,14 @@ func _api_bake(a):
 		return _err("Save the scene first")
 	var stem: String = scene_path.get_basename() + "_" + str(n.name).to_snake_case()
 	if n is OccluderInstance3D:
-		var result: int = _tool("bake_occluder", [n, scene, stem + ".occluder.tres"])
+		var result: int = kiln_tools.bake_occluder(n, scene, stem + ".occluder.tres")
 		if result != 0:
 			return _err(["", "No scene root", "No meshes to bake from", "Could not save the occluder", "No meshes to bake from", "Occlusion needs a scene saved in the project", "The bake mask hides every mesh"][clampi(result, 0, 6)])
 		dirty = true
 		return _ok({"msg": "Occluder baked"})
 	if n is LightmapGI:
 		# ResourceLoader::import is only set by the editor, so lightmap.patch saves the baked layers as a .atlas.res Texture2DArray instead of importing them.
-		var outcome: int = _tool("bake_lightmap", [n, scene, stem + ".lmbake"])
+		var outcome: int = kiln_tools.bake_lightmap(n, scene, stem + ".lmbake")
 		if outcome != 0:
 			return _err("The lightmap bake stopped with code " + str(outcome) + ". Meshes need a second UV set (import with static lightmaps) and Light baking set to Static.")
 		dirty = true
@@ -6251,10 +6100,6 @@ func _api_sm_disconnect(a):
 			_record_call("states", sm, "add_transition", [str(a[1]), str(a[2]), link], "remove_transition", [str(a[1]), str(a[2])])
 			return _ok()
 	return _err("No such link")
-
-func _tree_root(path: String) -> AnimationNode:
-	var n = _node(path)
-	return n.tree_root if n is AnimationTree else null
 
 func _tree_anims(path: String) -> Array:
 	var out := []
