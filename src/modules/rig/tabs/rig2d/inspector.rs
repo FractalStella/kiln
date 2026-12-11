@@ -1,6 +1,10 @@
 use super::*;
 use egui::{RichText, Stroke};
 
+const KEY_CAP_PAD: f32 = 16.0;
+const KEY_COLUMN_SHARE: f32 = 0.45;
+const SHORTCUT_GAP: f32 = 2.0;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum SelKind {
     None,
@@ -153,20 +157,25 @@ impl Rig2d {
             ui.horizontal(|ui| {
                 chrome::inline_glyph(ui, "layers", theme::ACCENT);
                 chip(ui, "Document");
-                ui.label(RichText::new(format!("{w} x {h} px")).strong().color(theme::TEXT));
+                ui.add(egui::Label::new(RichText::new(format!("{w} x {h} px")).strong().color(theme::TEXT)).truncate());
             });
-            ui.label(RichText::new(format!("{layers} layers · {groups} groups · {nb} bones · {na} clips")).color(theme::TEXT_SECONDARY));
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("{layers} layers · {groups} groups · {nb} bones · {na} clips")).color(theme::TEXT_SECONDARY),
+                )
+                .wrap(),
+            );
         });
         crate::forge_ui::empty(ui, "select", "Nothing selected", "Click a layer or bone on the canvas or in the lists.");
-        ui.add_space(6.0);
-        ui.label(RichText::new("Shortcuts").size(crate::theme::text::SMALL).color(theme::TEXT_MUTED));
-        ui.add_space(2.0);
+        theme::section(ui, "Shortcuts");
+        ui.add_space(4.0);
         {
             let tools: &[(&str, &str)] = if self.qa.simple {
                 &[("Q B M O", "select, bone, mesh, pivot")]
             } else {
                 &[("Q B M W O", "select, bone, mesh, weights, pivot"), ("L K J T", "liquid, mask, hole, text")]
             };
+            let mut shortcut_rows = Vec::new();
             for (k, t) in tools.iter().copied().chain([
                 ("1-9", "pick a swap-set option"),
                 ("Tab", "Setup / Animate"),
@@ -181,10 +190,22 @@ impl Rig2d {
                 ("Alt+drag origin", "move the pivot"),
                 ("F1", "all shortcuts"),
             ]) {
+                shortcut_rows.push((k, t));
+            }
+            let font = egui::FontId::monospace(crate::theme::text::BODY);
+            let widest = shortcut_rows
+                .iter()
+                .map(|(k, _)| ui.painter().layout_no_wrap(k.to_string(), font.clone(), theme::TEXT).size().x)
+                .fold(0.0, f32::max);
+            let keys = (widest + KEY_CAP_PAD).min(ui.available_width() * KEY_COLUMN_SHARE);
+            for (k, t) in shortcut_rows {
                 ui.horizontal_top(|ui| {
-                    crate::forge_ui::value(ui, k, true);
+                    ui.allocate_ui_with_layout(vec2(keys, 0.0), egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        crate::forge_ui::value(ui, k, true)
+                    });
                     ui.add(egui::Label::new(RichText::new(t).size(crate::theme::text::BODY).color(theme::TEXT_SECONDARY)).wrap());
                 });
+                ui.add_space(SHORTCUT_GAP);
             }
         }
     }
