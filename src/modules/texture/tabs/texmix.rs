@@ -451,7 +451,7 @@ impl Tab for TexMix {
         }
         let w = ui.available_width();
         egui::Panel::left("texmix_layers")
-            .default_size((w * 0.18).clamp(200.0, 270.0))
+            .default_size((w * 0.24).clamp(300.0, 320.0))
             .size_range(180.0..=340.0)
             .frame(theme::card())
             .show(ui, |ui| {
