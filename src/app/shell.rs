@@ -437,12 +437,15 @@ impl Shell {
             asset_sig: HashMap::new(),
             asset_rev: HashMap::new(),
             prefs_saved: {
-                if prefs.no_heat {
+                // Old switches that moved from Preferences to Settings > Looks and storage: carried over once.
+                if prefs.no_heat || prefs.still {
                     let mut look = crate::wallpaper::config();
-                    look.heat = false;
+                    look.heat &= !prefs.no_heat;
+                    look.sparks &= !prefs.still;
                     crate::wallpaper::set_config(look);
                     crate::wallpaper::apply_look(&cc.egui_ctx);
                     prefs.no_heat = false;
+                    prefs.still = false;
                 }
                 theme::set_density(&cc.egui_ctx, prefs.density);
                 if prefs.ui_scale > 0.1 {

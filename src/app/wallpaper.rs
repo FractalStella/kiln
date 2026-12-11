@@ -240,6 +240,8 @@ pub struct Config {
     pub heat: bool,
     #[serde(default = "yes")]
     pub ligatures: bool,
+    #[serde(default = "yes")]
+    pub sparks: bool,
     #[serde(default)]
     pub builtin_random: bool,
     #[serde(default)]
@@ -308,6 +310,7 @@ impl Default for Config {
             zoom: 1.0,
             heat: true,
             ligatures: true,
+            sparks: true,
             hidden: vec![],
             view_quality: 1,
             builtin: String::new(),

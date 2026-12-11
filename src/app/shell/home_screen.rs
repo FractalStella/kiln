@@ -46,7 +46,7 @@ impl Shell {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }
         }
-        self.home.embers = !self.prefs.still;
+        self.home.embers = crate::wallpaper::config().sparks;
         self.home.pins = self.prefs.pins.clone();
         self.home.thumbs =
             self.data_dir.as_ref().map(|d| d.join("thumbs")).or_else(|| crate::dev_env("KILN_SHOT_THUMBS").ok().map(PathBuf::from));

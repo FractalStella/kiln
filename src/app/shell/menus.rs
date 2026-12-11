@@ -144,16 +144,6 @@ impl Shell {
                         ui.checkbox(&mut self.prefs.muted, "Mute");
                     });
                     ui.end_row();
-                    ui.label("Home");
-                    let mut on = !self.prefs.still;
-                    if ui
-                        .checkbox(&mut on, "Rising sparks")
-                        .on_hover_text("A few sparks drifting up from the bottom of the home screen")
-                        .changed()
-                    {
-                        self.prefs.still = !on;
-                    }
-                    ui.end_row();
                 });
                 ui.small("Ctrl + and Ctrl - also change the interface size. Saved on this computer.");
             });
