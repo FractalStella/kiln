@@ -174,7 +174,7 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
     let dir = tmp("p2d");
     let mut h = app();
     click(&mut h, "2D project");
-    assert!(has(&h, "Create and open"), "new-project dialog did not open; visible: {:?}", labels(&h));
+    assert!(has(&h, "Create"), "new-project dialog did not open; visible: {:?}", labels(&h));
     {
         let w = &mut h.state_mut().eng.xf.x.wizard;
         w.name = "E2EGame".into();
@@ -182,7 +182,7 @@ fn e2e_new_2d_project_then_play_shows_a_frame() {
         w.git = false;
     }
     h.run_steps(2);
-    click(&mut h, "Create and open");
+    click(&mut h, "Create");
     until(&mut h, 20, "project.godot written", |_| dir.join("E2EGame").join("project.godot").is_file());
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     click(&mut h, "Scene");
@@ -206,7 +206,7 @@ fn new_game(h: &mut H, template: &str, name: &str) -> PathBuf {
         w.git = false;
     }
     h.run_steps(2);
-    click(h, "Create and open");
+    click(h, "Create");
     until(h, 20, "project.godot written", |_| dir.join(name).join("project.godot").is_file());
     until(h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
     dir.join(name)
@@ -1527,7 +1527,7 @@ fn e2e_timings_report_for_open_play_and_stop() {
     }
     h.run_steps(2);
     let t0 = Instant::now();
-    click(&mut h, "Create and open");
+    click(&mut h, "Create");
     until(&mut h, 20, "project.godot written", |_| dir.join("Timed").join("project.godot").is_file());
     let t_files = t0.elapsed();
     until(&mut h, 90, "engine host ready", |h| h.state().eng.host.as_ref().is_some_and(|x| x.is_ready()));
@@ -5033,9 +5033,9 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
         assert!(!has(&h, gone), "Forge still lists projects: {gone}");
     }
     click(&mut h, "2D project");
-    assert!(has(&h, "Create and open"), "{:?}", labels(&h));
+    assert!(has(&h, "Create"), "{:?}", labels(&h));
     h.run_steps(2);
-    click(&mut h, "Create and open");
+    click(&mut h, "Create");
     until(&mut h, 20, "the game is made inside the project", |h| {
         h.state().eng.proj.as_ref().is_some_and(|p| p.starts_with(&folder) && p.join("project.godot").is_file())
     });
@@ -5046,7 +5046,7 @@ fn e2e_forge_follows_the_kiln_project_instead_of_listing_projects() {
     h.run_steps(5);
     assert!(h.state().eng.proj.is_none() && h.state().eng.host.is_none());
     assert!(
-        h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Open a Godot game as a project…"),
+        h.query_all_by_label_contains("Open a project first").next().is_some() && has(&h, "Open Godot game"),
         "{:?}",
         labels(&h)
     );

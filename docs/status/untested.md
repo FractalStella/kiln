@@ -60,6 +60,7 @@ Every package below is only written or reviewed, never played in a running game 
 - `.claude/agents/` (2026-12-06): code-reviewer, design-reviewer, explorer and architect are written, never run.
 
 ## Compiled, tests not run (no tests until the test split)
+- Project menu labels (QA-0002, 2026-12-10): New project, Clone from Git, Open folder, Open Godot game, Godot games found (a plain submenu, no icon), Project settings, Change default folder (kit menu items; it has a dot, no icon word matches); compiled only, the open menu never seen on screen.
 - Godot API at build time (2026-12-05): build script output checked against the old files (lists identical or same lines, docs identical to Godot 4.7; `classes` now Godot 4.7's documented classes). Unit tests not run.
 - Examples on the fly (2026-12-05): `shell::audit::every_example_opens_with_its_work` not run.
 - SVG pictures through resvg (2026-12-07): replaced the hand-written svgprev.rs; compiled only. Its old tests (tests/unit/util/svg) run in CI; Vector's preview and Forge's SVG thumbnails not looked at on screen.
@@ -146,3 +147,6 @@ Compiled, and the update unit tests pass. Not run:
 - QA-0017 (2026-12-10): the background Strength sliders (built-in and own pictures) now run 0 to 1: 0 draws nothing, 1 is alpha 0.4 (built-in) or 0.7 (own) so the interface stays readable. Field renamed builtin_opacity to builtin_strength (old saved value resets to the default). Only compiled and the alpha helper unit-written (tests not run); not looked at on screen.
 - QA-0019: the Forge page showed nothing while the engine host did not exist yet (project_home needs it), so the loader never appeared after creating a project; now the loader shows until the host is up. Only compiled; not run with a real engine or screenshotted.
 - QA-0021: the Forge module icon's ember triangle now sits on the anvil top (src/app/hearth.rs "engine"). Only compiled; not rendered.
+- QA-0013/14/16 (2026-12-10): labels "Create", "Import from Godot", "Open Godot game", "Send changes back", "Get latest version" and the equal-width Settings menu rows (theme::icon_text_button_min) were only compiled; e2e tests were renamed to "Create" but not run; no screenshot taken.
+- QA-0010..0012 (2026-12-10): new-game form in Forge (name cleaning, "Goes in A/B", close cross, bring-in hint with the project path) compiled only; clean_name has a unit test that was not run. Not looked at on screen.
+- Home scrollbar gap (QA-0003) and the measured centring of empty-state buttons in `empty_state` (QA-0004), plus the `wall_project` screenshot case: compiled only, never seen on screen, not run.
