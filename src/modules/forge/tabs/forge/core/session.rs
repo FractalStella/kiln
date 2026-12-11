@@ -244,13 +244,6 @@ impl Engine {
         let (tx, rx) = mpsc::channel();
         let c = ctx.clone();
         self.starting = Some(rx);
-        // The engine still starts, so the progress text stays; the mismatch is a separate warning.
-        if crate::modules::forge::tabs::forge::engine_out_of_date(&bin) {
-            notify(
-                Level::Warn,
-                "This engine was made for another Kiln version, so some tools may not work. Download the latest engine from the Kiln releases page.",
-            );
-        }
         self.status = "Importing the project and warming up the kiln…".into();
         self.sent_size = (0, 0);
         std::thread::spawn(move || {

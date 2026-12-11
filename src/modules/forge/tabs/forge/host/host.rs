@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-pub const HOST_PROTO: u32 = 2;
+pub const HOST_PROTO: u32 = 3;
 
 pub struct CursorImg {
     pub w: usize,
@@ -714,6 +714,15 @@ impl Host {
     pub fn recycle(&mut self, frame: Frame) {
         self.spare = frame.rgba;
     }
+    fn read_seq(f: &File) -> Option<u32> {
+        let mut seq = [0u8; 4];
+        if read_at(f, &mut seq, 12).ok()? < 4 {
+            return None;
+        }
+        Some(u32::from_le_bytes(seq))
+    }
+    // The engine keeps the count odd while it writes pixels (a seqlock): a frame read during a write, or overwritten
+    // while being copied, is dropped instead of shown torn.
     fn read_frame(f: &File, seen: u32, spare: &mut Vec<u8>) -> Option<(Frame, u32)> {
         let mut head = [0u8; 16];
         if read_at(f, &mut head, 0).ok()? < 16 {
@@ -727,7 +736,7 @@ impl Host {
             u32::from_le_bytes(head[8..12].try_into().ok()?) as usize,
             u32::from_le_bytes(head[12..16].try_into().ok()?),
         );
-        if seq == seen || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 {
+        if seq == seen || seq % 2 == 1 || w == 0 || h == 0 || w * h * 4 > 4096 * 2304 * 4 {
             return None;
         }
         let mut rgba = std::mem::take(spare);
@@ -739,6 +748,10 @@ impl Host {
                 return None;
             }
             got += n;
+        }
+        if Self::read_seq(f)? != seq {
+            *spare = rgba;
+            return None;
         }
         Some((Frame { w, h, rgba }, seq))
     }

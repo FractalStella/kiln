@@ -58,8 +58,10 @@ Every package below is only written or reviewed, never played in a running game 
 - Forge Stage help without the Guide tab (2026-12-06): the help window e2e test now loops over 2 tabs. Compiled, not run.
 - Emptying ember.txt (2026-12-06): docs test, e2e reference-pages test and the shots list now use `cmd:battle` instead of `guide:*`/`kw:*` pages. Compiled (`cargo check --tests`), not run.
 
-## Engine version check (2026-12-06)
-- tools/build_engine.sh (patches + incremental build + bin/kiln-patches.txt) never run; build_engine_linux.sh and build_engine_windows.sh now call it. Forge's "built for another Kiln version" message is compiled only; engines built before this have no kiln-patches.txt, so they are never flagged.
+## Engine version check (2026-12-06, made a hard stop 2026-12-11)
+- tools/build_engine.sh (patches + incremental build + bin/kiln-patches.txt) never run; build_engine_linux.sh and build_engine_windows.sh now call it. The patches id now skips godot/patches/README.md (build/app.rs and build_engine.sh compute it the same way); not compared on a real build yet.
+- `platform::engine::installed()` (2026-12-11): an engine whose kiln-patches.txt differs from Kiln's, or has none, is Stale: Forge shows the engine page with "Update the engine" instead of starting it; with KILN_GODOT it says to rebuild. Every other engine user (Code lint, debugger, WebP, mod signing, tests) gets no engine either. Compiled and unit-tested (id compare) only; the page itself never looked at.
+- Torn frames (2026-12-11): kiln_host.cpp keeps the frame count odd while writing pixels, host.rs drops a frame read mid-write or overwritten while copied. Host protocol 3. Syntax-checked with g++ against 4.7-stable and unit-tested on a fake frame file; never run with a real engine. Not seen torn before the fix either: found by reading the code.
 
 ## Agents
 - docs/ember-cards.md (2026-12-11): the `ember()` helper (token over stdin) and the curl examples were never run.

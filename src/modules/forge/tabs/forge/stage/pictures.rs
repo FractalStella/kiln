@@ -56,7 +56,7 @@ pub(super) fn lossy_webp(files: &[PathBuf], quality: u8) -> anyhow::Result<usize
     if files.is_empty() {
         return Ok(0);
     }
-    let engine = crate::lint_worker::engine_binary().context("Lossy WebP needs the engine")?;
+    let engine = crate::platform::engine::binary().context("Lossy WebP needs the engine")?;
     let dir = std::env::temp_dir();
     let script = dir.join(format!("kiln-webp-{}.gd", std::process::id()));
     let list = dir.join(format!("kiln-webp-{}.txt", std::process::id()));

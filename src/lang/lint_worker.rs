@@ -20,14 +20,6 @@ pub struct LintWorker {
     pub project: PathBuf,
 }
 
-pub fn engine_binary() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("KILN_GODOT").map(PathBuf::from).filter(|path| path.is_file()) {
-        return Some(path);
-    }
-    let name: &str = if cfg!(windows) { "kiln-godot.exe" } else { "kiln-godot" };
-    crate::shell::data_dir(false).map(|folder| folder.join("engine").join(name)).filter(|path| path.is_file())
-}
-
 pub fn project_root(file: &Path) -> Option<PathBuf> {
     file.ancestors().skip(1).find(|folder| folder.join("project.godot").is_file()).map(Path::to_path_buf)
 }

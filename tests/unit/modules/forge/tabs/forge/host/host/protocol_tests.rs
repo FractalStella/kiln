@@ -11,10 +11,34 @@ fn replies_are_matched_by_id_and_an_old_engine_still_works_in_order() {
     assert_eq!(take_waiting(&mut queue, 0), Some('c'));
 }
 
+fn frame_file(name: &str, seq: u32) -> File {
+    let path = std::env::temp_dir().join(format!("kiln-frame-{name}-{}", std::process::id()));
+    let mut bytes: Vec<u8> = vec![];
+    for word in [0x4B46524Du32, 2, 1, seq] {
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+    bytes.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+    std::fs::write(&path, bytes).unwrap();
+    File::open(&path).unwrap()
+}
+
+#[test]
+fn a_frame_is_read_once_its_count_is_even_and_new() {
+    let (frame, seq) = Host::read_frame(&frame_file("even", 2), 0, &mut vec![]).unwrap();
+    assert_eq!((frame.w, frame.h, seq), (2, 1, 2));
+    assert_eq!(frame.rgba, vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    assert!(Host::read_frame(&frame_file("seen", 2), 2, &mut vec![]).is_none(), "an already shown frame comes back");
+}
+
+#[test]
+fn a_frame_being_written_is_dropped() {
+    assert!(Host::read_frame(&frame_file("odd", 3), 0, &mut vec![]).is_none(), "an odd count means the engine is mid-write");
+}
+
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_running_game_gets_its_own_windows_and_dialogs_inside_the_view() {
-    let Some(engine) = crate::lint_worker::engine_binary() else { return };
+    let Some(engine) = crate::platform::engine::binary() else { return };
     let root = std::env::temp_dir().join(format!("kiln-windows-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -47,7 +71,7 @@ fn e2e_a_running_game_gets_its_own_windows_and_dialogs_inside_the_view() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_a_compatibility_game_is_drawn_with_opengl() {
-    let Some(engine) = crate::lint_worker::engine_binary() else { return };
+    let Some(engine) = crate::platform::engine::binary() else { return };
     let root = std::env::temp_dir().join(format!("kiln-gl-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();

@@ -103,14 +103,44 @@ fn module_pictures() {
     std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("module_pictures.rs"), code).unwrap();
 }
 
+// The id ignores README.md, so a docs edit does not make every installed engine out of date. tools/build_engine.sh
+// computes the same id.
 fn engine_patches_id() {
     println!("cargo:rerun-if-changed=godot/patches");
-    let id = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD:godot/patches"])
+    let listing: String = std::process::Command::new("git")
+        .args(["ls-tree", "-r", "HEAD", "godot/patches"])
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .filter(|line| !line.ends_with("/README.md"))
+                .map(|line| format!("{line}\n"))
+                .collect()
+        })
         .unwrap_or_default();
+    let id: String = if listing.is_empty() { String::new() } else { git_hash_object(&listing) };
     println!("cargo:rustc-env=KILN_ENGINE_PATCHES={id}");
+}
+
+fn git_hash_object(text: &str) -> String {
+    use std::io::Write as _;
+    let Ok(mut child) = std::process::Command::new("git")
+        .args(["hash-object", "--stdin"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+    else {
+        return String::new();
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(text.as_bytes());
+    }
+    child
+        .wait_with_output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
 }
