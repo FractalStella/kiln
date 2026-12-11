@@ -1535,7 +1535,11 @@ fn screenshot_every_module() {
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "paint_new")) {
         use crate::modules::paint::tabs::paint::new_texture;
         let mut form = new_texture::Form::new("texture_1".into(), Default::default());
-        for (name, size) in [("paint_new", None), ("paint_new_a4", Some(new_texture::PRINT[1].size(300)))] {
+        for (name, size) in [
+            ("paint_new", None),
+            ("paint_new_a4", Some(new_texture::PRINT[1].size(300))),
+            ("paint_new_landscape", Some(new_texture::PRINT[5].size(300).turned())),
+        ] {
             if let Some(size) = size {
                 form.size = size;
             }

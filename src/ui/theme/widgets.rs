@@ -174,7 +174,13 @@ pub fn main_button(text: &str) -> egui::Button<'static> {
 pub fn infer_glyph(text: &str) -> &'static str {
     let t = text.trim().to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| t.starts_with(w) || t.contains(&format!(" {w}")));
-    if has(&["github", "git "]) || t == "git" {
+    if t == "portrait" {
+        "portrait"
+    } else if t == "landscape" {
+        "landscape"
+    } else if t == "square" {
+        "square_page"
+    } else if has(&["github", "git "]) || t == "git" {
         "git"
     } else if has(&["sign in", "who are you", "account", "log in"]) {
         "user"

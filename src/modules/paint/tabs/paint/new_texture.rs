@@ -98,10 +98,44 @@ impl Size {
         let (w, h) = self.px();
         (MIN_SIDE..=max).contains(&w) && (MIN_SIDE..=max).contains(&h)
     }
+    pub fn orientation(&self) -> Orientation {
+        Orientation::of(self.w, self.h)
+    }
+    /// The same size turned a quarter: width and height swapped.
+    pub fn turned(&self) -> Size {
+        Size { w: self.h, h: self.w, ..*self }
+    }
     /// "210 × 297 mm".
     pub fn text(&self) -> String {
         let d = self.unit.decimals();
         format!("{:.d$} × {:.d$} {}", self.w, self.h, self.unit.short())
+    }
+}
+
+/// Which way a canvas stands, shown on the button that turns it (QA-0050).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Orientation {
+    Portrait,
+    Landscape,
+    Square,
+}
+impl Orientation {
+    pub fn of(w: f32, h: f32) -> Self {
+        if h > w {
+            Orientation::Portrait
+        } else if w > h {
+            Orientation::Landscape
+        } else {
+            Orientation::Square
+        }
+    }
+    /// The button's label; theme::btn draws the matching page icon for it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Orientation::Portrait => "Portrait",
+            Orientation::Landscape => "Landscape",
+            Orientation::Square => "Square",
+        }
     }
 }
 
@@ -194,6 +228,16 @@ impl Preset {
     pub fn size(&self, dpi: u32) -> Size {
         let dpi = if self.unit != Unit::Px && dpi < PRINT_DPI / 2 { PRINT_DPI } else { dpi };
         Size { w: self.w, h: self.h, unit: self.unit, dpi }
+    }
+    /// The size picking this preset gives when the form stands `now`: paper keeps a landscape form landscape, other
+    /// sizes (screens, the phone) stand the way they are named.
+    pub fn picked(&self, dpi: u32, now: Orientation) -> Size {
+        let size = self.size(dpi);
+        if self.unit != Unit::Px && now == Orientation::Landscape && size.orientation() == Orientation::Portrait {
+            size.turned()
+        } else {
+            size
+        }
     }
 }
 
@@ -303,7 +347,7 @@ impl Form {
             for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
                 theme::section(ui, title);
                 for p in list {
-                    let size = p.size(self.size.dpi);
+                    let size = p.picked(self.size.dpi, self.size.orientation());
                     let picked = self.size.unit == size.unit && self.size.w == size.w && self.size.h == size.h;
                     if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
                         self.size = size;
@@ -336,8 +380,14 @@ impl Form {
                 ui.add(
                     theme::drag_value(&mut self.size.w).speed(speed).fixed_decimals(d).range(0.01..=f32::MAX).suffix(format!(" {unit}")),
                 );
-                if theme::btn(ui, "Swap").on_hover_text("Swap width and height (portrait or landscape)").clicked() {
-                    std::mem::swap(&mut self.size.w, &mut self.size.h);
+                let now = self.size.orientation();
+                let tip = match now {
+                    Orientation::Portrait => "Portrait: taller than wide. Click to turn it landscape",
+                    Orientation::Landscape => "Landscape: wider than tall. Click to turn it portrait",
+                    Orientation::Square => "Square: width and height are the same",
+                };
+                if theme::btn(ui, now.label()).on_hover_text(tip).clicked() {
+                    self.size = self.size.turned();
                 }
             });
             ui.end_row();

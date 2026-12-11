@@ -74,6 +74,27 @@ fn the_kiln_background_preset_matches_kiln_backgrounds() {
 }
 
 #[test]
+fn the_turn_button_names_which_way_the_canvas_stands() {
+    let a4 = Size { w: 210.0, h: 297.0, unit: Unit::Mm, dpi: 300 };
+    assert_eq!(a4.orientation(), Orientation::Portrait);
+    assert_eq!(a4.turned().orientation(), Orientation::Landscape);
+    assert_eq!(a4.turned().turned(), a4);
+    assert_eq!(Size::default().orientation(), Orientation::Square);
+    for o in [Orientation::Portrait, Orientation::Landscape, Orientation::Square] {
+        assert!(!crate::theme::infer_glyph(o.label()).is_empty(), "{o:?} has no icon");
+    }
+}
+
+#[test]
+fn paper_keeps_a_landscape_form_landscape_and_screens_keep_their_shape() {
+    let a4 = PRINT.iter().find(|p| p.name == "A4").unwrap();
+    assert_eq!(a4.picked(300, Orientation::Landscape).px(), (3508, 2480));
+    assert_eq!(a4.picked(300, Orientation::Portrait).px(), (2480, 3508));
+    let phone = SCREEN.iter().find(|p| p.name == "Phone, upright").unwrap();
+    assert_eq!(phone.picked(72, Orientation::Landscape).orientation(), Orientation::Portrait);
+}
+
+#[test]
 fn size_rows_keep_their_size_text_short_so_names_read_across() {
     let letter = PRINT.iter().find(|p| p.name == "US Letter").unwrap().size(300);
     let (detail, tip) = row_detail("US Letter", letter);
