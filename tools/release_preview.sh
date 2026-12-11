@@ -9,7 +9,7 @@
 # What it does:
 #   1. Checks: the version is X.Y.Z-alpha.N or X.Y.Z-beta.N, no uncommitted changes, the tag is new, and the version is
 #      newer than every build already on the site.
-#   2. Runs tools/test.sh full. Any failure stops it.
+#   2. Runs tools/test.sh all (every test). Any failure stops it.
 #   3. Builds with KILN_VERSION set, so Cargo.toml is not changed: Linux, Windows (not with --linux-only), Blender scripts.
 #      Both engines too when godot/patches changed since the previous test build (or there is none; --engine forces it,
 #      --no-engine skips it): a test build's Kiln takes its engine from the test builds first (update::own_preview_asset).
@@ -67,8 +67,8 @@ if [ -z "$notes" ]; then
     notes=$(git log --no-merges --format='- %s' ${previous:+"$previous..HEAD"} | head -40)
 fi
 
-echo "== Tests (tools/test.sh full)"
-tools/test.sh full
+echo "== Tests (tools/test.sh all)"
+tools/test.sh all
 
 out="dist/preview/$version"; rm -rf "$out"; mkdir -p "$out"
 echo "== Linux"
