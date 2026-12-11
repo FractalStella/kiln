@@ -1,0 +1,202 @@
+//! Paint's modal dialogs.
+use super::*;
+
+impl Paint {
+    pub(super) fn dialogs(&mut self, ctx: &egui::Context, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        let Some(dlg) = self.dialog.take() else { return };
+        if crate::theme::esc(ctx) {
+            return;
+        }
+        let mut keep = true;
+        let mut next: Option<Dialog> = None;
+        let win =
+            |t: &str| egui::Window::new(t.to_string()).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]);
+        let size_ui = |ui: &mut egui::Ui, w: &mut i32, h: &mut i32| {
+            ui.horizontal(|ui| {
+                ui.label("Width");
+                ui.add(crate::theme::drag_value(w).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
+                ui.label("Height");
+                ui.add(crate::theme::drag_value(h).range(new_texture::MIN_SIDE..=new_texture::MAX_SIDE));
+            });
+            ui.horizontal(|ui| {
+                for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, new_texture::MAX_SIDE] {
+                    if crate::theme::small(ui, format!("{n}")).clicked() {
+                        *w = n;
+                        *h = n;
+                    }
+                }
+            });
+        };
+        match dlg {
+            Dialog::New(mut form) => match form.window(ctx, self.c1, self.c2, cx.rs.device.limits().max_texture_dimension_2d) {
+                new_texture::Outcome::Open => next = Some(Dialog::New(form)),
+                // Cancel and Create close the window: `next` stays empty.
+                new_texture::Outcome::Cancel => {}
+                new_texture::Outcome::Create(made) => {
+                    let (w, h) = (made.w, made.h);
+                    let px = match made.fill {
+                        new_texture::Fill::Clear => vec![0; (w * h * 4) as usize],
+                        new_texture::Fill::Noise => Self::draw_noise(w, h),
+                        new_texture::Fill::Colour(c) => rgba(c).iter().copied().cycle().take((w * h * 4) as usize).collect(),
+                    };
+                    let name = if made.name.is_empty() { "texture" } else { made.name.as_str() };
+                    // A filled canvas starts as its fill in a Background layer under an empty layer to draw on, so
+                    // drawing never lands in the background (QA-0053). A clear one needs no background.
+                    let background = (!matches!(made.fill, new_texture::Fill::Clear)).then(|| px.clone());
+                    let id = self.add_tex(cx, name, w, h, px);
+                    cx.shared.set_texture_tags(id, made.tags);
+                    if let (Some(fill), Some(rev)) = (background, cx.shared.texture(id).map(|t| t.rev)) {
+                        let (stack, live) = layers::Stack::with_background(w, h, fill);
+                        self.docs.insert(id, self.doc_from(id, rev, stack, live));
+                    }
+                    self.park(doc);
+                }
+            },
+            Dialog::Resize { mut w, mut h, mut mode } => {
+                win("Resize canvas").show(ctx, |ui| {
+                    size_ui(ui, &mut w, &mut h);
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut mode, ResizeMode::Scale, "Scale (nearest)");
+                        ui.selectable_value(&mut mode, ResizeMode::Crop, "Crop / pad (top-left)");
+                    });
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
+                            keep = false;
+                        }
+                        if crate::theme::btn(ui, "Resize").clicked() {
+                            keep = false;
+                            if let Some(d) = doc.as_mut() {
+                                let resize = |src: &Img| {
+                                    if mode == ResizeMode::Scale { ops::resize_nearest(src, w, h) } else { ops::crop_pad(src, w, h) }
+                                };
+                                for l in &mut d.stack.list {
+                                    if let Some(b) = &mut l.buf {
+                                        let out = resize(&b.crop(b.full()));
+                                        b.replace_all(out.w, out.h, out.d);
+                                    }
+                                }
+                                let out = resize(&d.buf.crop(d.buf.full()));
+                                d.buf.replace_all(out.w, out.h, out.d);
+                                d.stack.wrote();
+                                self.sel = None;
+                                self.fit_pending = true;
+                                Self::mark_changed(d);
+                            }
+                        }
+                    });
+                });
+                if keep {
+                    next = Some(Dialog::Resize { w, h, mode });
+                }
+            }
+            Dialog::Rename { id, mut name } => {
+                win("Rename canvas").show(ctx, |ui| {
+                    let r = ui.text_edit_singleline(&mut name);
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if !enter {
+                        r.request_focus();
+                    }
+                    let mut ok = enter;
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
+                            keep = false;
+                        }
+                        if crate::theme::btn(ui, "Rename").clicked() {
+                            ok = true;
+                        }
+                    });
+                    if ok {
+                        keep = false;
+                        if !name.trim().is_empty() {
+                            if let Some(t) = cx.shared.textures.iter_mut().find(|t| t.id == id) {
+                                t.name = name.trim().to_string();
+                            }
+                        }
+                    }
+                });
+                if keep {
+                    next = Some(Dialog::Rename { id, name });
+                }
+            }
+            Dialog::Delete { id } => {
+                let nm = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                win("Delete canvas").show(ctx, |ui| {
+                    ui.label(format!("Delete \"{nm}\"? Materials using it lose their texture."));
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
+                            keep = false;
+                        }
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete").color(crate::theme::DANGER)).clicked() {
+                            keep = false;
+                            cx.shared.textures.retain(|t| t.id != id);
+                            self.docs.remove(&id);
+                            self.thumbs.remove(&id);
+                            self.anims.remove(&id);
+                            if doc.as_ref().is_some_and(|d| d.id == id) {
+                                *doc = None;
+                            }
+                        }
+                    });
+                });
+                if keep {
+                    next = Some(Dialog::Delete { id });
+                }
+            }
+            Dialog::Import { mut name, img, mut into, mut w, mut h } => {
+                win("Import").show(ctx, |ui| {
+                    ui.label(format!("Source {}x{} - scaled with nearest-neighbour.", img.w, img.h));
+                    ui.horizontal(|ui| {
+                        ui.label("Name");
+                        ui.text_edit_singleline(&mut name);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut into, false, "As new canvas");
+                        crate::theme::enabled_group(ui, doc.is_some(), "No canvas is open", |ui| {
+                            ui.selectable_value(&mut into, true, "Into current canvas")
+                        });
+                    });
+                    size_ui(ui, &mut w, &mut h);
+                    if crate::theme::btn(ui, "Source size").clicked() {
+                        w = img.w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
+                        h = img.h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE);
+                    }
+                    ui.horizontal(|ui| {
+                        if crate::theme::btn(ui, "Cancel").clicked() {
+                            keep = false;
+                        }
+                        if crate::theme::btn(ui, "Import").clicked() {
+                            keep = false;
+                            let (w, h) = (
+                                w.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
+                                h.clamp(new_texture::MIN_SIDE, new_texture::MAX_SIDE),
+                            );
+                            let out = if (w, h) == (img.w, img.h) { img.clone() } else { ops::resize_nearest(&img, w, h) };
+                            match (into, doc.as_mut()) {
+                                (true, Some(d)) => {
+                                    if (w, h) == (d.buf.w, d.buf.h) {
+                                        d.stack.add(&mut d.buf, Some(out.d), Some(name.trim().to_string()));
+                                    } else {
+                                        d.buf.replace_all(w, h, out.d);
+                                        d.stack.wrote();
+                                        d.stack.same_size(w, h);
+                                    }
+                                    self.sel = None;
+                                    self.fit_pending = true;
+                                    Self::mark_changed(d);
+                                }
+                                _ => {
+                                    self.add_tex(cx, name.trim(), w, h, out.d);
+                                    self.park(doc);
+                                }
+                            }
+                        }
+                    });
+                });
+                if keep {
+                    next = Some(Dialog::Import { name, img, into, w, h });
+                }
+            }
+        }
+        self.dialog = next;
+    }
+}

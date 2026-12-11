@@ -1,0 +1,557 @@
+//! Paint's tool column, document picker, gallery, top bar and palettes.
+use super::*;
+
+impl Paint {
+    pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            for (t, name, k) in TOOLS {
+                if tool_btn(ui, t, self.tool == t, name, k).clicked() {
+                    self.tool = t;
+                    self.spring = None;
+                }
+            }
+            ui.add_space(12.0);
+            let (r, resp) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+            let p = ui.painter();
+            let back = ERect::from_min_size(r.min + vec2(13.0, 13.0), vec2(22.0, 22.0));
+            let front = ERect::from_min_size(r.min + vec2(1.0, 1.0), vec2(22.0, 22.0));
+            colour_panel::swatch(p, back, self.c2, self.clear[1]);
+            p.rect_stroke(back, 3.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);
+            colour_panel::swatch(p, front, self.c1, self.clear[0]);
+            p.rect_stroke(
+                front,
+                3.0,
+                EStroke::new(1.5, if resp.hovered() { crate::theme::ACCENT } else { crate::theme::BACKGROUND }),
+                egui::StrokeKind::Outside,
+            );
+            let resp = resp.on_hover_text("Colours: primary (left mouse) and secondary (right mouse). Click to pick colours");
+            egui::Popup::menu(&resp)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .align(egui::RectAlign::RIGHT_START)
+                .show(|ui| self.colour_popover(ui));
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
+                self.swap_colors();
+            }
+            ui.add_space(6.0);
+            panel_toggle(ui, &mut self.props_open, "gear", "Tool properties");
+            panel_toggle(ui, &mut self.colour_open, "paint", "Colour");
+            panel_toggle(ui, &mut self.brushes_open, "brush", "Brushes");
+            panel_toggle(ui, &mut self.layers_open, "layers2", "Layers");
+        });
+    }
+    pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(250.0);
+        ui.horizontal(|ui| {
+            crate::theme::segmented(ui, &mut self.edit2, &[(false, "Brush colour", "Left mouse"), (true, "Second colour", "Right mouse")]);
+            if crate::theme::icon_btn(ui, "switch", "Swap the brush colour and the second colour (X)").clicked() {
+                self.swap_colors();
+            }
+            self.clear_button(ui);
+        });
+        ui.add_space(4.0);
+        let n = if self.edit2 { 2 } else { 1 };
+        let cur = if self.edit2 { self.c2 } else { self.c1 };
+        let mut c = c32(cur);
+        if egui::color_picker::color_picker_color32(ui, &mut c, egui::color_picker::Alpha::Opaque) {
+            self.set_color(n, [c.r(), c.g(), c.b()]);
+        }
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Hex").color(crate::theme::TEXT_SECONDARY));
+            let hex = if self.edit2 { &mut self.hex2 } else { &mut self.hex1 };
+            let r = ui.add(egui::TextEdit::singleline(hex).desired_width(80.0));
+            if r.lost_focus() {
+                let h = hex.clone();
+                match ops::hex2rgb(&h) {
+                    Some(c) => self.set_color(n, c),
+                    None => self.set_color(n, cur),
+                }
+            }
+        });
+        if !self.recent.is_empty() {
+            crate::theme::section(ui, "Recent");
+            let (p, _) = Self::swatches(ui, &self.recent.clone(), false, true, 16.0);
+            if let Some((m, c)) = p {
+                self.set_color(m, c);
+            }
+        }
+        ui.label(egui::RichText::new("The palette is in the bar under the canvas").small().color(crate::theme::TEXT_MUTED));
+    }
+    pub(super) fn new_dialog(&mut self, cx: &TabCtx) {
+        let name = format!("canvas_{}", cx.shared.textures.len() + 1);
+        self.dialog = Some(Dialog::New(Box::new(new_texture::Form::new(name, new_texture::load_memory()))));
+    }
+    pub(super) fn doc_picker(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        let (name, size) =
+            match doc.as_ref().and_then(|d| cx.shared.texture(d.id).map(|t| (t.name.clone(), format!("{} × {}", d.buf.w, d.buf.h)))) {
+                Some(x) => x,
+                None => ("No canvas".to_string(), String::new()),
+            };
+        let ng = ui.painter().layout_no_wrap(
+            name.clone(),
+            egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
+            crate::theme::TEXT,
+        );
+        let sg = ui.painter().layout_no_wrap(size, egui::FontId::proportional(crate::theme::text::BODY), crate::theme::TEXT_MUTED);
+        let w = (ng.size().x.min(180.0) + sg.size().x + 70.0).max(150.0);
+        let (r, resp) = ui.allocate_exact_size(vec2(w, 30.0), Sense::click());
+        let p = ui.painter();
+        p.rect_filled(r, 7.0, if resp.hovered() { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
+        p.rect_stroke(r, 7.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+        let tr = ERect::from_min_size(r.min + vec2(5.0, 4.0), vec2(22.0, 22.0));
+        p.rect_filled(tr, 3.0, crate::theme::SURFACE_SUNKEN);
+        if let Some((_, th)) = doc.as_ref().and_then(|d| self.thumbs.get(&d.id)) {
+            let s = th.size_vec2();
+            let ir = ERect::from_center_size(tr.center(), s * (22.0 / s.x.max(s.y)));
+            p.image(th.id(), ir, ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), crate::theme::NO_TINT);
+        }
+        let tx = tr.right() + 8.0;
+        let nw = ng.size().x.min(180.0);
+        p.with_clip_rect(ERect::from_min_size(pos2(tx, r.min.y), vec2(nw, r.height()))).galley(
+            pos2(tx, r.center().y - ng.size().y / 2.0),
+            ng,
+            crate::theme::TEXT,
+        );
+        p.galley(pos2(tx + nw + 8.0, r.center().y - sg.size().y / 2.0), sg, crate::theme::TEXT_MUTED);
+        let cx0 = r.right() - 14.0;
+        p.add(egui::Shape::convex_polygon(
+            vec![pos2(cx0 - 4.0, r.center().y - 2.0), pos2(cx0 + 4.0, r.center().y - 2.0), pos2(cx0, r.center().y + 3.0)],
+            crate::theme::TEXT_SECONDARY,
+            EStroke::NONE,
+        ));
+        let resp = resp.on_hover_text("Your canvases: switch, make a new one, import a picture");
+        egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| self.gallery(ui, cx, doc));
+    }
+    pub(super) fn gallery(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        ui.set_width(372.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("Canvases")
+                    .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
+                    .color(crate::theme::TEXT),
+            );
+            ui.label(egui::RichText::new(format!("{}", cx.shared.textures.len())).color(crate::theme::TEXT_MUTED));
+        });
+        ui.add_space(4.0);
+        let list: Vec<(u32, String, u32, u32)> = cx.shared.textures.iter().map(|t| (t.id, t.name.clone(), t.w, t.h)).collect();
+        let mut act: Option<(&'static str, u32)> = None;
+        egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                let cs = vec2(86.0, 104.0);
+                for (k, (g, l, tip)) in [
+                    ("plus", "New", "A blank canvas"),
+                    ("import", "Import", "A picture as a new canvas or into this one. Dropping an image on the window works too"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
+                    let p = ui.painter();
+                    let hot = resp.hovered();
+                    p.rect_filled(r, 8.0, if hot { crate::theme::SURFACE_RAISED } else { crate::theme::BACKGROUND });
+                    p.rect_stroke(
+                        r,
+                        8.0,
+                        EStroke::new(1.0, if k == 0 { crate::theme::a(crate::theme::ACCENT, 140) } else { crate::theme::BORDER }),
+                        egui::StrokeKind::Inside,
+                    );
+                    crate::theme::glyph(
+                        p,
+                        g,
+                        r.center() - vec2(0.0, 12.0),
+                        if k == 0 { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
+                    );
+                    p.text(
+                        r.center() + vec2(0.0, 14.0),
+                        egui::Align2::CENTER_CENTER,
+                        l,
+                        egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()),
+                        crate::theme::TEXT,
+                    );
+                    if resp.on_hover_text(tip).clicked() {
+                        act = Some((if k == 0 { "new" } else { "import" }, 0));
+                    }
+                }
+                for (id, name, w, h) in &list {
+                    let (r, resp) = ui.allocate_exact_size(cs, Sense::click());
+                    let p = ui.painter();
+                    let sel = self.cur == Some(*id);
+                    p.rect_filled(
+                        r,
+                        8.0,
+                        if sel {
+                            crate::theme::SURFACE_SELECTED
+                        } else if resp.hovered() {
+                            crate::theme::SURFACE_RAISED
+                        } else {
+                            crate::theme::SURFACE
+                        },
+                    );
+                    if sel {
+                        p.rect_stroke(r, 8.0, EStroke::new(1.0, crate::theme::a(crate::theme::ACCENT, 150)), egui::StrokeKind::Inside);
+                    }
+                    let tr = ERect::from_min_size(r.min + vec2(7.0, 7.0), vec2(72.0, 64.0));
+                    p.rect_filled(tr, 4.0, crate::theme::SURFACE_SUNKEN);
+                    if let Some((_, th)) = self.thumbs.get(id) {
+                        let s = th.size_vec2();
+                        let k = (72.0 / s.x).min(64.0 / s.y);
+                        p.image(
+                            th.id(),
+                            ERect::from_center_size(tr.center(), s * k),
+                            ERect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                            crate::theme::TEXT,
+                        );
+                    }
+                    p.with_clip_rect(r.shrink(4.0)).text(
+                        pos2(r.min.x + 7.0, tr.bottom() + 5.0),
+                        egui::Align2::LEFT_TOP,
+                        name,
+                        egui::FontId::proportional(crate::theme::text::BODY),
+                        crate::theme::TEXT,
+                    );
+                    p.text(
+                        pos2(r.min.x + 7.0, tr.bottom() + 20.0),
+                        egui::Align2::LEFT_TOP,
+                        format!("{w} × {h}"),
+                        egui::FontId::proportional(crate::theme::text::SMALL),
+                        crate::theme::TEXT_MUTED,
+                    );
+                    let resp = resp.on_hover_text(format!("{name}: click to open, double-click to rename, right-click for more"));
+                    if resp.double_clicked() {
+                        act = Some(("rename", *id));
+                    } else if resp.clicked() {
+                        act = Some(("open", *id));
+                    }
+                    resp.context_menu(|ui| {
+                        for (l, a) in [("Open", "open"), ("Rename…", "rename"), ("Duplicate", "dup"), ("Delete…", "delete")] {
+                            if crate::theme::btn_any(ui, l).clicked() {
+                                act = Some((a, *id));
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            });
+        });
+        let Some((a, id)) = act else { return };
+        match a {
+            "new" => self.new_dialog(cx),
+            "import" => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
+            "open" => self.select_tex(id),
+            "rename" => {
+                let name = cx.shared.texture(id).map_or(String::new(), |t| t.name.clone());
+                self.dialog = Some(Dialog::Rename { id, name });
+            }
+            "dup" => {
+                let src = match doc.as_ref().filter(|d| d.id == id) {
+                    Some(d) => Some((d.buf.w, d.buf.h, d.buf.px.clone())),
+                    None => cx.shared.texture(id).map(|t| (t.w as i32, t.h as i32, t.rgba.to_vec())),
+                };
+                let name = cx.shared.texture(id).map_or("texture".into(), |t| format!("{}_copy", t.name));
+                if let Some((w, h, px)) = src {
+                    self.add_tex(cx, &name, w, h, px);
+                }
+            }
+            "delete" => self.dialog = Some(Dialog::Delete { id }),
+            _ => {}
+        }
+        if a != "dup" {
+            ui.close();
+        }
+    }
+    pub(super) fn top_bar(&mut self, ui: &mut egui::Ui, cx: &mut TabCtx, doc: &mut Option<Doc>) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let name = doc.as_ref().and_then(|d| cx.shared.texture(d.id)).map_or(String::new(), |t| t.name.clone());
+            self.doc_picker(ui, cx, doc);
+            if crate::theme::quiet_button(ui, "+ New", "A new blank canvas").clicked() {
+                self.new_dialog(cx);
+            }
+            if let Some(d) = doc.as_mut() {
+                ui.separator();
+                if let Some(redo) = self.wanted_history.take() {
+                    if redo {
+                        self.redo(d);
+                    } else {
+                        self.undo(d);
+                    }
+                }
+                ui.separator();
+                self.edit_menu(ui, d);
+                self.import_menu(ui);
+                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
+                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
+                    self.fit_pending = true;
+                }
+                if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
+                    self.fit_pending = true;
+                }
+                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", "F", FLIP_TIP).clicked() {
+                    self.flip_view = !self.flip_view;
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let has = doc.is_some();
+                if crate::theme::enabled_group(ui, has, "There is no canvas to export yet", |ui| {
+                    crate::theme::primary_button(ui, "export", "Export", "Save this canvas as a PNG file")
+                })
+                .inner
+                .clicked()
+                {
+                    if let Some(d) = doc.as_ref() {
+                        let tags = cx.shared.texture(d.id).map(|t| t.tags).unwrap_or_default();
+                        self.export_png(d, if name.is_empty() { "texture" } else { &name }, tags);
+                    }
+                }
+                let id = doc.as_ref().map(|d| d.id);
+                let g = id.and_then(|i| self.anims.get(&i)).and_then(|a| a.graph_json());
+                let mut act: Option<&'static str> = None;
+                crate::theme::more_menu(ui, "More", |ui| {
+                    if crate::theme::btn(ui, "New canvas…").clicked() {
+                        act = Some("new");
+                        ui.close();
+                    }
+                    if ui
+                        .button("Import…")
+                        .on_hover_text("An image as a new canvas or into this one. Dropping an image on the window works too")
+                        .clicked()
+                    {
+                        act = Some("import");
+                        ui.close();
+                    }
+                    ui.separator();
+                    crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
+                        if crate::theme::btn(ui, "Rename…").clicked() {
+                            act = Some("rename");
+                            ui.close();
+                        }
+                        if crate::theme::btn(ui, "Resize…").clicked() {
+                            act = Some("resize");
+                            ui.close();
+                        }
+                        if crate::theme::btn(ui, "Duplicate").clicked() {
+                            act = Some("dup");
+                            ui.close();
+                        }
+                        if crate::theme::btn_any(ui, eframe::egui::RichText::new("Delete canvas…").color(crate::theme::DANGER)).clicked()
+                        {
+                            act = Some("delete");
+                            ui.close();
+                        }
+                        ui.separator();
+                        if crate::theme::btn(ui, "Open in Generate…")
+                            .on_hover_text("Open Generate with this canvas as the starting point")
+                            .clicked()
+                        {
+                            act = Some("generate");
+                            ui.close();
+                        }
+                    });
+                    if ui
+                        .add_enabled(g.is_some(), egui::Button::new("Animate in Anim nodes"))
+                        .on_hover_text("Open the node graph of this canvas's animation (pick an effect under Animate first)")
+                        .on_disabled_hover_text("Pick an effect under Animate (top bar) first")
+                        .clicked()
+                    {
+                        act = Some("nodes");
+                        ui.close();
+                    }
+                });
+                crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
+                    ui.separator();
+                    if crate::theme::icon_text_button(
+                        ui,
+                        "animate",
+                        "Animate",
+                        self.dock == 2,
+                        "Quick canvas animations: scroll, water, pulse, flipbook…",
+                    )
+                    .clicked()
+                    {
+                        self.dock = if self.dock == 2 { 0 } else { 2 };
+                    }
+                    if crate::theme::icon_text_button(
+                        ui,
+                        "filter",
+                        "Adjust",
+                        self.dock == 1,
+                        "Hue, saturation, brightness, contrast and filters (blur, quantize, dither, make seamless…)",
+                    )
+                    .clicked()
+                    {
+                        self.dock = if self.dock == 1 { 0 } else { 1 };
+                    }
+                });
+                match (act, id) {
+                    (Some("new"), _) => self.new_dialog(cx),
+                    (Some("import"), _) => {
+                        crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS))
+                    }
+                    (Some("rename"), Some(id)) => self.dialog = Some(Dialog::Rename { id, name: name.clone() }),
+                    (Some("resize"), Some(_)) => {
+                        if let Some(d) = doc.as_ref() {
+                            self.dialog = Some(Dialog::Resize { w: d.buf.w, h: d.buf.h, mode: ResizeMode::Scale });
+                        }
+                    }
+                    (Some("dup"), Some(_)) => {
+                        if let Some(d) = doc.as_ref() {
+                            let (w, h, px) = (d.buf.w, d.buf.h, d.stack.flat(&d.buf));
+                            self.add_tex(cx, &format!("{name}_copy"), w, h, px);
+                        }
+                    }
+                    (Some("delete"), Some(id)) => self.dialog = Some(Dialog::Delete { id }),
+                    (Some("generate"), Some(id)) => {
+                        mailbox::post("generate", "texture", id.to_string());
+                        request_tab("generate");
+                    }
+                    (Some("nodes"), Some(id)) => {
+                        if let Some(g) = g {
+                            mailbox::post("nodes", "graph", serde_json::json!({"texture": id, "graph": g}).to_string());
+                            request_tab("nodes");
+                        }
+                    }
+                    _ => {}
+                }
+            });
+        });
+    }
+
+    pub(super) fn swatches(ui: &mut egui::Ui, list: &[[u8; 3]], removable: bool, wrap: bool, s: f32) -> (Option<(u8, [u8; 3])>, Option<usize>) {
+        let mut pick = None;
+        let mut rem = None;
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        let body = |ui: &mut egui::Ui| {
+            for (i, c) in list.iter().enumerate() {
+                let (r, resp) = ui.allocate_exact_size(vec2(s, s), Sense::click());
+                ui.painter().rect_filled(r, 2.0, c32(*c));
+                if resp.hovered() {
+                    ui.painter().rect_stroke(r, 2.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
+                }
+                let resp = resp.on_hover_text(format!(
+                    "{}  ·  click = primary, right-click = secondary{}",
+                    ops::rgb2hex(*c),
+                    if removable { ", Shift+click = remove" } else { "" }
+                ));
+                if resp.clicked() {
+                    if removable && ui.input(|i| i.modifiers.shift) {
+                        rem = Some(i);
+                    } else {
+                        pick = Some((1, *c));
+                    }
+                }
+                if resp.secondary_clicked() {
+                    pick = Some((2, *c));
+                }
+            }
+        };
+        if wrap {
+            ui.horizontal_wrapped(body);
+        } else {
+            ui.horizontal(body);
+        }
+        (pick, rem)
+    }
+
+    pub(super) fn palette_bar(&mut self, ui: &mut egui::Ui, cx: &TabCtx, doc: Option<&Doc>) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let pal = self.palette.clone();
+            let room = (ui.available_width() - 520.0).max(80.0);
+            egui::ScrollArea::horizontal().id_salt("paint_pal_scroll").max_width(room).auto_shrink([true, true]).show(ui, |ui| {
+                let (p, rem) = Self::swatches(ui, &pal, true, false, 18.0);
+                if let Some((n, c)) = p {
+                    self.set_color(n, c);
+                }
+                if let Some(i) = rem {
+                    self.palette.remove(i);
+                }
+            });
+            if pal.is_empty() {
+                ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
+            }
+            if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
+                crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette")
+            })
+            .inner
+            .clicked()
+                && !self.palette.contains(&self.c1)
+            {
+                self.palette.push(self.c1);
+            }
+            egui::ComboBox::from_id_salt("palpreset").selected_text("Presets").width(78.0).show_ui(ui, |ui| {
+                for (name, cols) in ops::palette_presets() {
+                    if ui.selectable_label(false, name).clicked() {
+                        self.palette = cols.iter().filter_map(|h| ops::hex2rgb(h)).collect();
+                    }
+                }
+            });
+            crate::theme::more_menu(ui, "Palette", |ui| {
+                if crate::theme::btn(ui, "Import palette…").clicked() {
+                    crate::ui::files::pick("paint_pal", || {
+                        crate::ui::files::Dialog::new().add_filter("Palette", &["hex", "gpl", "txt", "pal"])
+                    });
+                    ui.close();
+                }
+                if crate::theme::btn(ui, "Export palette…").clicked() {
+                    let t: String = self.palette.iter().map(|c| format!("{}\n", &ops::rgb2hex(*c)[1..])).collect();
+                    crate::ui::files::save_bytes(|| crate::ui::files::Dialog::new().set_file_name("palette.hex"), t.into_bytes());
+                    ui.close();
+                }
+                if crate::theme::btn_any(ui, crate::theme::danger("Clear palette")).clicked() {
+                    self.palette.clear();
+                    ui.close();
+                }
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.add(crate::theme::drag_value(&mut self.extract_n).range(2..=64).prefix("Colours "));
+                    if ui
+                        .add_enabled(doc.is_some(), egui::Button::new("Extract from canvas"))
+                        .on_disabled_hover_text("Open a canvas first")
+                        .clicked()
+                    {
+                        if let Some(d) = doc {
+                            let p = ops::extract_palette(&d.buf.crop(d.buf.full()), self.extract_n as usize);
+                            if !p.is_empty() {
+                                self.palette = p;
+                            }
+                        }
+                        ui.close();
+                    }
+                });
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let Some(d) = doc else { return };
+                ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
+                if let Some((x, y)) = self.mouse {
+                    if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
+                        let p = d.buf.get(x, y);
+                        ui.monospace(format!(
+                            "{x},{y}  {}{}",
+                            ops::rgb2hex([p[0], p[1], p[2]]),
+                            if p[3] < 255 { format!(" a{}", p[3]) } else { String::new() }
+                        ));
+                    }
+                }
+                if !self.status.is_empty() {
+                    ui.colored_label(crate::theme::WARNING, &self.status);
+                }
+                let _ = cx;
+            });
+        });
+        if let Some(p) = crate::ui::files::take("paint_pal") {
+            match std::fs::read_to_string(&p) {
+                Ok(t) => {
+                    let v = parse_palette(&t);
+                    if v.is_empty() {
+                        self.status = "No colors found".into();
+                    } else {
+                        self.palette = v;
+                    }
+                }
+                Err(e) => self.status = format!("Palette: {e}"),
+            }
+        }
+    }
+}
