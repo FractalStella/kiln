@@ -13,3 +13,9 @@ fn forge_comes_first_in_the_game_group_and_search_narrows_it() {
     let art = suite::group("art").unwrap();
     assert!(super::addable(&missing, art, "").is_empty(), "a module only shows in its own group");
 }
+
+#[test]
+fn a_plain_click_goes_back_to_home_and_ctrl_click_stays() {
+    assert!(!super::stays_open(false));
+    assert!(super::stays_open(true));
+}

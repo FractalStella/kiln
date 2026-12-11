@@ -1,5 +1,6 @@
 // "Add a module": a full page in place of the wall (not a window over it). Hidden modules are shown
-// as cards in their groups; a click puts one back on the wall and the page stays open.
+// as cards in their groups; a click puts one back on the wall and goes back to Home, Ctrl+Click adds it and
+// stays so several can be added.
 use super::*;
 
 const CARD_H: f32 = 64.0;
@@ -37,6 +38,7 @@ impl Home {
                 let cols = ((wide / 300.0).floor() as usize).max(1);
                 let cw = (wide - GAP * (cols as f32 - 1.0)) / cols as f32;
                 let mut shown = 0;
+                let mut added = false;
                 for g in suite::GROUPS {
                     let here = addable(missing, g, &f);
                     if here.is_empty() {
@@ -50,7 +52,7 @@ impl Home {
                         ui.horizontal_top(|ui| {
                             ui.spacing_mut().item_spacing.x = GAP;
                             for m in row {
-                                add_card(ui, m, cw, acts);
+                                added |= add_card(ui, m, cw, acts);
                             }
                         });
                         ui.add_space(GAP);
@@ -58,6 +60,9 @@ impl Home {
                 }
                 if shown == 0 {
                     ui.label(egui::RichText::new("No module matches that.").color(theme::TEXT_MUTED));
+                }
+                if added {
+                    self.adding = stays_open(ui.input(|i| i.modifiers.ctrl));
                 }
             });
         });
@@ -81,8 +86,13 @@ pub(super) fn addable(missing: &[&'static suite::Module], g: &suite::Group, f: &
     here
 }
 
+// A plain click adds the module and returns to Home; Ctrl+Click stays on the page to add more.
+pub(super) fn stays_open(ctrl: bool) -> bool {
+    ctrl
+}
+
 // One card: the module's icon in its group colour, its name, and one line of its description.
-fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec<Act>) {
+fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec<Act>) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(w, CARD_H), egui::Sense::click());
     if ui.is_rect_visible(r) {
         let p = ui.painter();
@@ -121,9 +131,12 @@ fn add_card(ui: &mut egui::Ui, m: &'static suite::Module, w: f32, acts: &mut Vec
         );
     }
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Add {}", m.title)));
-    if resp.on_hover_text(m.blurb).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+    let tip = format!("{}\nClick adds it and goes back to Home. Ctrl+Click adds it and stays here.", m.blurb);
+    if resp.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
         acts.push(Act::Add(m));
+        return true;
     }
+    false
 }
 
 #[cfg(test)]
