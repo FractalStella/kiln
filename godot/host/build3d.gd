@@ -46,7 +46,7 @@ func _api_particles(a):
 	var source = _node(a[2])
 	if source == null or not (source is MeshInstance3D) or source.mesh == null or not (n is Node3D):
 		return _err("Pick a mesh node with a mesh")
-	var points: PackedVector3Array = _surface_points(source.mesh, n.global_transform.affine_inverse() * source.global_transform, int(a[3]))
+	var points: PackedVector3Array = kiln_tools.surface_points(source.mesh, n.global_transform.affine_inverse() * source.global_transform, int(a[3]))
 	if points.is_empty():
 		return _err("That mesh has no faces")
 	if n is CPUParticles3D:
@@ -70,26 +70,6 @@ func _api_particles(a):
 	n.process_material = material
 	_record_prop(n, "process_material", before, material, true)
 	return _ok()
-
-func _surface_points(mesh: Mesh, into: Transform3D, count: int) -> PackedVector3Array:
-	var faces: PackedVector3Array = mesh.get_faces()
-	var totals := PackedFloat32Array()
-	var total := 0.0
-	for i in range(0, faces.size() - 2, 3):
-		total += (faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).length() * 0.5
-		totals.append(total)
-	var out := PackedVector3Array()
-	if total <= 0.0:
-		return out
-	var random := RandomNumberGenerator.new()
-	random.seed = 1
-	for _i in clampi(count, 1, 65536):
-		var face: int = mini(totals.bsearch(random.randf() * total), totals.size() - 1)
-		var u := sqrt(random.randf())
-		var v := random.randf()
-		var point: Vector3 = faces[face * 3] * (1.0 - u) + faces[face * 3 + 1] * (u * (1.0 - v)) + faces[face * 3 + 2] * (u * v)
-		out.append(into * point)
-	return out
 
 func _api_mesh_collision(a):
 	var n = _node(a[0])

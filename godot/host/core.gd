@@ -118,19 +118,6 @@ func _parse(o: Object, name: String, text: String):
 		_:
 			return str_to_var(text)
 
-func _renderer_notes(n: Node) -> Array:
-	var method: String = str(ProjectSettings.get_setting_with_override("rendering/renderer/rendering_method"))
-	var out := []
-	if method == "forward_plus" or not (n is WorldEnvironment) or n.environment == null:
-		return out
-	var missing := ["ssr_enabled", "ssil_enabled", "sdfgi_enabled", "volumetric_fog_enabled"]
-	if method == "mobile":
-		missing.append("ssao_enabled")
-	for key in missing:
-		if key in n.environment and bool(n.environment.get(key)):
-			out.append(key.trim_suffix("_enabled").to_upper().replace("_", " ") + " is not available with this project's renderer, so the game will not show it.")
-	return out
-
 func _edit_instantiate(ps: PackedScene, state: int = -1) -> Node:
 	kiln_tools.set_scripting(false)
 	var n: Node = ps.instantiate(state) if state >= 0 else ps.instantiate()

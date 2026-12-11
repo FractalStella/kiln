@@ -81,7 +81,7 @@ void KilnDebug::clear() {
 
 LocalVector<KilnDebug::Line> KilnDebug::get_lines() {
 	MutexLock guard(lock);
-	return lines;
+	return LocalVector<Line>(lines);
 }
 
 void KilnDebug::set_enabled(bool p_enabled) {
@@ -113,7 +113,7 @@ void KilnDebugDraw::_notification(int p_what) {
 	KilnDebug *debug = KilnDebug::get_singleton();
 	switch (p_what) {
 		case NOTIFICATION_READY: {
-			set_z_index(RS::CANVAS_ITEM_Z_MAX);
+			set_z_index(RSE::CANVAS_ITEM_Z_MAX);
 			set_process_mode(PROCESS_MODE_ALWAYS);
 			set_process_internal(true);
 #ifndef _3D_DISABLED

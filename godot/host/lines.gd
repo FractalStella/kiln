@@ -45,9 +45,6 @@ void fragment() {
 }
 """
 
-const OUTLINE_COLOR: Color = Color(1.0, 0.55, 0.18, 1.0)
-const LIGHT_COLOR: Color = Color(1.0, 0.85, 0.35, 0.95)
-
 func _line_material(no_depth: bool) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -112,45 +109,11 @@ func _set_lines(mesh: ArrayMesh, verts: PackedVector3Array, cols: PackedColorArr
 	arrays[Mesh.ARRAY_COLOR] = cols
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
 
-func _line(vs: PackedVector3Array, cs: PackedColorArray, a: Vector3, b: Vector3, col: Color):
-	vs.append(a)
-	vs.append(b)
-	cs.append(col)
-	cs.append(col)
-
-func _circle(vs: PackedVector3Array, cs: PackedColorArray, c: Vector3, ax: Vector3, ay: Vector3, r: float, col: Color, seg: int):
-	var prev: Vector3 = c + ax * r
-	for i in range(1, seg + 1):
-		var ang: float = TAU * float(i) / float(seg)
-		var p: Vector3 = c + (ax * cos(ang) + ay * sin(ang)) * r
-		_line(vs, cs, prev, p, col)
-		prev = p
-
-func _sphere(vs: PackedVector3Array, cs: PackedColorArray, c: Vector3, ax: Vector3, ay: Vector3, az: Vector3, r: float, col: Color, seg: int):
-	_circle(vs, cs, c, ax, ay, r, col, seg)
-	_circle(vs, cs, c, ax, az, r, col, seg)
-	_circle(vs, cs, c, ay, az, r, col, seg)
-
-func _box_lines(vs: PackedVector3Array, cs: PackedColorArray, xf: Transform3D, bb: AABB, col: Color):
-	var c: Array = []
-	for i in 8:
-		var o: Vector3 = Vector3(bb.size.x * float(i & 1), bb.size.y * float((i >> 1) & 1), bb.size.z * float((i >> 2) & 1))
-		c.append(xf * (bb.position + o))
-	var edges: Array = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]
-	for e in edges:
-		_line(vs, cs, c[e[0]], c[e[1]], col)
-
 func _visuals(n: Node, out: Array):
 	if n is VisualInstance3D and not (n is Light3D):
 		out.append(n)
 	for c in n.get_children():
 		_visuals(c, out)
-
-func _outline_node(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
-	var list: Array = []
-	_visuals(n, list)
-	for v in list:
-		_box_lines(vs, cs, v.global_transform, v.get_aabb(), OUTLINE_COLOR)
 
 func _world_aabb(n: Node) -> AABB:
 	var list: Array = []
@@ -166,167 +129,16 @@ func _world_aabb(n: Node) -> AABB:
 			out = out.merge(wb)
 	return out
 
-func _gizmo_node(n: Node3D, is_sel: bool, vs: PackedVector3Array, cs: PackedColorArray):
-	var xf: Transform3D = n.global_transform
-	var pos: Vector3 = xf.origin
-	var fwd: Vector3 = -xf.basis.z.normalized()
-	var right: Vector3 = xf.basis.x.normalized()
-	var up: Vector3 = xf.basis.y.normalized()
-	if n is DirectionalLight3D:
-		var col: Color = LIGHT_COLOR
-		_circle(vs, cs, pos, right, up, 0.5, col, 24)
-		for i in 4:
-			var ang: float = TAU * float(i) / 4.0
-			var off: Vector3 = (right * cos(ang) + up * sin(ang)) * 0.5
-			_line(vs, cs, pos + off, pos + off + fwd * 2.5, col)
-		_line(vs, cs, pos, pos + fwd * 2.5, col)
-	elif n is OmniLight3D:
-		var col: Color = LIGHT_COLOR
-		var r: float = n.omni_range if is_sel else 0.35
-		_sphere(vs, cs, pos, right, up, fwd, r, col, 32)
-	elif n is SpotLight3D:
-		var col: Color = LIGHT_COLOR
-		var length: float = n.spot_range if is_sel else 2.0
-		var rad: float = tan(deg_to_rad(n.spot_angle)) * length
-		var tip: Vector3 = pos + fwd * length
-		_circle(vs, cs, tip, right, up, rad, col, 32)
-		for i in 4:
-			var ang: float = TAU * float(i) / 4.0
-			_line(vs, cs, pos, tip + (right * cos(ang) + up * sin(ang)) * rad, col)
-	elif n is Camera3D:
-		var col: Color = Color(0.85, 0.85, 0.9, 0.9)
-		var length: float = 1.6
-		var h: float = tan(deg_to_rad(n.fov) * 0.5) * length
-		var w: float = h * 16.0 / 9.0
-		var corners: Array = []
-		for sx in [-1.0, 1.0]:
-			for sy in [-1.0, 1.0]:
-				corners.append(pos + fwd * length + right * w * sx + up * h * sy)
-		for c in corners:
-			_line(vs, cs, pos, c, col)
-		_line(vs, cs, corners[0], corners[1], col)
-		_line(vs, cs, corners[1], corners[3], col)
-		_line(vs, cs, corners[3], corners[2], col)
-		_line(vs, cs, corners[2], corners[0], col)
-	elif n is CollisionShape3D:
-		_shape_lines(n, vs, cs)
-	elif n is AudioStreamPlayer3D:
-		var col: Color = Color(0.45, 0.7, 1.0, 0.9)
-		_sphere(vs, cs, pos, right, up, fwd, 0.4, col, 20)
-	elif n is Marker3D:
-		_line(vs, cs, pos, pos + right * 0.5, Color(0.9, 0.25, 0.2, 1.0))
-		_line(vs, cs, pos, pos + up * 0.5, Color(0.35, 0.85, 0.35, 1.0))
-		_line(vs, cs, pos, pos - xf.basis.z.normalized() * 0.5, Color(0.25, 0.45, 0.95, 1.0))
-	elif n is Path3D and n.curve != null:
-		var pts: PackedVector3Array = n.curve.get_baked_points()
-		for i in range(1, pts.size()):
-			_line(vs, cs, xf * pts[i - 1], xf * pts[i], Color(0.95, 0.65, 0.25, 0.95))
-	elif n is RayCast3D:
-		_line(vs, cs, pos, xf * n.target_position, Color(0.95, 0.4, 0.4, 0.95))
-	elif n is Joint3D:
-		var joint_col := Color(0.95, 0.85, 0.3, 0.95)
-		for side in [n.node_a, n.node_b]:
-			var body = n.get_node_or_null(side) if str(side) != "" else null
-			if body is Node3D:
-				_line(vs, cs, pos, body.global_position, joint_col)
-		_circle(vs, cs, pos, right, up, 0.12, joint_col, 12)
-	elif n is NavigationRegion3D and n.navigation_mesh != null:
-		_navmesh_lines(n, vs, cs)
-
-func _navmesh_lines(n: NavigationRegion3D, vs: PackedVector3Array, cs: PackedColorArray):
-	var mesh: NavigationMesh = n.navigation_mesh
-	var points: PackedVector3Array = mesh.get_vertices()
-	var xf: Transform3D = n.global_transform
-	var col := Color(0.3, 0.85, 1.0, 0.8)
-	for i in mesh.get_polygon_count():
-		var poly: PackedInt32Array = mesh.get_polygon(i)
-		for k in poly.size():
-			_line(vs, cs, xf * points[poly[k]], xf * points[poly[(k + 1) % poly.size()]], col)
-
-func _emission_lines(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
-	var source: Object = n.process_material if n is GPUParticles3D else n
-	if not (source is ParticleProcessMaterial or source is CPUParticles3D):
-		return
-	var xf: Transform3D = n.global_transform
-	var col := Color(1.0, 0.75, 0.3, 0.9)
-	var shape: int = source.emission_shape
-	if shape == ParticleProcessMaterial.EMISSION_SHAPE_BOX:
-		var extents: Vector3 = source.emission_box_extents
-		_box_lines(vs, cs, xf, AABB(-extents, extents * 2.0), col)
-	elif shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE or shape == ParticleProcessMaterial.EMISSION_SHAPE_SPHERE_SURFACE:
-		var radius: float = source.emission_sphere_radius
-		var pos: Vector3 = xf.origin
-		_sphere(vs, cs, pos, xf.basis.x.normalized(), xf.basis.y.normalized(), xf.basis.z.normalized(), radius, col, 32)
-	elif shape == ParticleProcessMaterial.EMISSION_SHAPE_RING:
-		_circle(vs, cs, xf.origin, xf.basis.x.normalized(), xf.basis.z.normalized(), source.emission_ring_radius, col, 32)
-		_circle(vs, cs, xf.origin, xf.basis.x.normalized(), xf.basis.z.normalized(), source.emission_ring_inner_radius, col, 32)
-
-func _shape_lines(n: CollisionShape3D, vs: PackedVector3Array, cs: PackedColorArray):
-	if n.shape == null:
-		return
-	var dm: ArrayMesh = n.shape.get_debug_mesh()
-	if dm == null or dm.get_surface_count() == 0:
-		return
-	var arr: Array = dm.surface_get_arrays(0)
-	var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var col: Color = Color(0.35, 0.9, 0.55, 0.9)
-	var xf: Transform3D = n.global_transform
-	for i in range(0, pts.size() - 1, 2):
-		_line(vs, cs, xf * pts[i], xf * pts[i + 1], col)
-
-func _bone_lines(n: Skeleton3D, vs: PackedVector3Array, cs: PackedColorArray):
-	var col := Color(1.0, 0.55, 0.15, 0.95)
-	var base: Transform3D = n.global_transform
-	for i in n.get_bone_count():
-		var parent: int = n.get_bone_parent(i)
-		if parent < 0:
-			continue
-		var tail: Vector3 = base * n.get_bone_global_pose(i).origin
-		var head: Vector3 = base * n.get_bone_global_pose(parent).origin
-		var along: Vector3 = tail - head
-		var length: float = along.length()
-		if length < 0.0001:
-			continue
-		var side: Vector3 = along.cross(Vector3.UP if absf(along.normalized().y) < 0.9 else Vector3.RIGHT).normalized() * length * 0.08
-		var other: Vector3 = along.cross(side).normalized() * length * 0.08
-		var waist: Vector3 = head + along * 0.18
-		for edge in [side, -side, other, -other]:
-			_line(vs, cs, head, waist + edge, col)
-			_line(vs, cs, waist + edge, tail, col)
-
-func _volume_lines(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
-	var xf: Transform3D = n.global_transform
-	if n is ReflectionProbe or n is VoxelGI or n is Decal or n is FogVolume:
-		var extent: Vector3 = n.size
-		_box_lines(vs, cs, xf, AABB(-extent * 0.5, extent), Color(0.55, 0.8, 1.0, 0.9))
-	elif n is GPUParticles3D or n is CPUParticles3D:
-		var bounds: AABB = n.visibility_aabb if n is GPUParticles3D else n.get_aabb()
-		_box_lines(vs, cs, xf, bounds, Color(0.8, 0.65, 1.0, 0.8))
-		_emission_lines(n, vs, cs)
-	elif n is VisibleOnScreenNotifier3D:
-		_box_lines(vs, cs, xf, n.aabb, Color(0.8, 0.8, 0.3, 0.9))
-
 func _tick_lines3():
-	var ov: PackedVector3Array = PackedVector3Array()
-	var oc: PackedColorArray = PackedColorArray()
-	var hv: PackedVector3Array = PackedVector3Array()
-	var hc: PackedColorArray = PackedColorArray()
-	var selected: Dictionary = {}
+	var selected: Array = []
 	for p in sel_paths:
 		var sn: Node = _node(str(p))
-		if sn != null:
-			selected[sn] = true
-	for sn in selected:
-		if sn is Node3D and sn != scene:
-			_outline_node(sn, ov, oc)
+		if sn != null and not selected.has(sn):
+			selected.append(sn)
+	var lines: Array = kiln_tools.scene_lines(scene, selected, show_gizmos)
+	var hv: PackedVector3Array = lines[2]
+	var hc: PackedColorArray = lines[3]
 	if show_gizmos:
-		for n in _all_nodes():
-			if n is Node3D and n.is_visible_in_tree():
-				_gizmo_node(n, selected.has(n), hv, hc)
-				if n is Skeleton3D:
-					_bone_lines(n, ov, oc)
-				elif selected.has(n):
-					_volume_lines(n, hv, hc)
 		for n in tool_nodes:
 			if is_instance_valid(n) and n is Node3D and n.is_visible_in_tree() and n.has_method("_kiln_gizmo"):
 				var g := ScriptGizmo.new()
@@ -335,7 +147,7 @@ func _tick_lines3():
 				n._kiln_gizmo(g)
 				hv.append_array(g.vs)
 				hc.append_array(g.cs)
-	_set_lines(outline_mesh, ov, oc)
+	_set_lines(outline_mesh, lines[0], lines[1])
 	_set_lines(helpers_mesh, hv, hc)
 
 # What a @tool script's _kiln_gizmo(gizmo) draws on in Forge's scene view, in the node's own space.

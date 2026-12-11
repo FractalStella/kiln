@@ -13,7 +13,7 @@ When moving to a new Godot version, check each line below: drop a patch Godot no
 | `kiln_platform.*` | Platform glue shared by the two `godot_<platform>.cpp` entry points. |
 | `kiln_lint.h` | `KilnLint`: Godot's own GDScript parser and analyzer for errors, completion, lookup and hints. |
 | `kiln_gltf.h` | `KilnRigImport`: fixes Rig 2D characters (.glb) on import: plain transparency, Kiln's layer order, blend modes (from material extras), opacity tracks under the skeleton and the camera zoom (two Godot importer bugs), show/hide keys, clips that play once. `KilnSounds`: sounds placed on Rig 2D and Model clips become Godot audio tracks. Editor-only. Replaced godot/export/kiln_rig_import.gd and the sound half of kiln_fx.gd. |
-| `kiln_tools.h` | `KilnTools`: engine internals the host script needs but GDScript cannot reach (scripting off, editor mode, uid cache, missing classes, configuration warnings, shader node info, light and occlusion baking). Editor-only (`TOOLS_ENABLED`): not in export templates. |
+| `kiln_tools.h` | `KilnTools`: engine internals the host script needs but GDScript cannot reach (scripting off, editor mode, uid cache, missing classes, configuration warnings, shader node info, light and occlusion baking, and the host's heavy loops: scene tree listing, surface snap, particle surface points, 3D gizmo and outline lines). Editor-only (`TOOLS_ENABLED`): not in export templates. |
 
 ## module/ (Kiln's game-side C++, a Godot module)
 

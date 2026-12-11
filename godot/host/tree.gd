@@ -1,51 +1,9 @@
 extends "select.gd"
 
-func _tree(n: Node) -> Dictionary:
-	var d := {"n": str(n.name), "c": n.get_class(), "p": _path(n), "s": n.get_script() != null, "sp": (n.get_script().resource_path if n.get_script() != null else ""), "i": n != scene and n.scene_file_path != "", "k": []}
-	if n is CanvasItem or n is Node3D:
-		d["v"] = n.visible
-	if n.has_meta("_edit_lock_"):
-		d["l"] = true
-	if n.has_meta("_edit_group_"):
-		d["g"] = true
-	var wired: PackedStringArray = []
-	for sig in n.get_signal_list():
-		for link in n.get_signal_connection_list(sig.name):
-			if int(link.flags) & CONNECT_PERSIST and not wired.has(str(sig.name)):
-				wired.append(str(sig.name))
-	if wired.size() > 0:
-		d["sg"] = ", ".join(wired)
-	var member := []
-	for group in n.get_groups():
-		if not str(group).begins_with("_"):
-			member.append(str(group))
-	if member.size() > 0:
-		d["gr"] = ", ".join(PackedStringArray(member))
-	if n != scene and n.scene_file_path != "" and n.get_scene_instance_load_placeholder():
-		d["ph"] = true
-	if n != scene and n.scene_file_path != "":
-		d["f"] = n.scene_file_path
-	if n.unique_name_in_owner:
-		d["u"] = true
-	var notes: Array = _renderer_notes(n)
-	notes.append_array(Array(kiln_tools.configuration_warnings(n)))
-	if notes.size() > 0:
-		d["w"] = notes
-	var editable: bool = n != scene and n.scene_file_path != "" and scene.is_editable_instance(n)
-	if editable:
-		d["e"] = true
-	elif n != scene and n.scene_file_path != "":
-		d["e"] = false
-	if n == scene or n.scene_file_path == "" or editable:
-		for c in n.get_children():
-			if c.owner == scene or (editable and c.owner == n):
-				d["k"].append(_tree(c))
-	return d
-
 func _api_tree(_a):
 	if scene == null:
 		return _ok({"tree": null})
-	return _ok({"tree": _tree(scene), "path": scene_path})
+	return _ok({"tree": kiln_tools.tree(scene), "path": scene_path})
 
 func _node_label(n: Node) -> String:
 	if scene == null:
