@@ -74,14 +74,14 @@ fn the_kiln_background_preset_matches_kiln_backgrounds() {
 }
 
 #[test]
-fn the_turn_button_names_which_way_the_canvas_stands() {
+fn orientation_toggles_name_which_way_the_canvas_stands() {
     let a4 = Size { w: 210.0, h: 297.0, unit: Unit::Mm, dpi: 300 };
     assert_eq!(a4.orientation(), Orientation::Portrait);
     assert_eq!(a4.turned().orientation(), Orientation::Landscape);
     assert_eq!(a4.turned().turned(), a4);
     assert_eq!(Size::default().orientation(), Orientation::Square);
     let glyphs = [Orientation::Portrait, Orientation::Landscape, Orientation::Square].map(Orientation::glyph);
-    assert_eq!(glyphs, ["portrait", "landscape", "square_page"]);
+    assert_eq!(glyphs, ["portrait", "landscape", "box"]);
 }
 
 #[test]

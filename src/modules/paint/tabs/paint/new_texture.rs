@@ -134,7 +134,7 @@ impl Orientation {
         match self {
             Orientation::Portrait => "portrait",
             Orientation::Landscape => "landscape",
-            Orientation::Square => "square_page",
+            Orientation::Square => "box",
         }
     }
     pub fn label(self) -> &'static str {
@@ -354,6 +354,13 @@ impl Form {
                     }
                 });
             }
+            // The row clicked last wins only while it still is the form's size; typed or saved sizes light every match.
+            let all = GAME.iter().chain(&PRINT).chain(&SCREEN);
+            let clicked = all
+                .filter(|p| self.preset == Some(p.name))
+                .any(|p| p.picked(self.size.dpi, self.size.orientation()) == self.size)
+                .then_some(self.preset)
+                .flatten();
             for (title, list) in [("Game", &GAME[..]), ("Print", &PRINT[..]), ("Screen", &SCREEN[..])] {
                 theme::section(ui, title);
                 for p in list {
@@ -361,7 +368,7 @@ impl Form {
                     let picked = self.size.unit == size.unit
                         && self.size.w == size.w
                         && self.size.h == size.h
-                        && self.preset.is_none_or(|n| n == p.name);
+                        && clicked.is_none_or(|n| n == p.name);
                     if preset_row(ui, p.name, size, picked, LEFT_W, self.max_side) {
                         self.size = size;
                         self.preset = Some(p.name);
