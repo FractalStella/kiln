@@ -217,7 +217,12 @@ impl Engine {
             ui.add_space(4.0);
             ui.label(RichText::new("Make games here: scenes, scripts, play and export, with Godot inside.").color(theme::TEXT_SECONDARY));
             ui.add_space(14.0);
-            let stale: bool = matches!(engine::installed(), engine::Installed::Stale(_));
+            let installed: engine::Installed = engine::installed();
+            // A rebuilt or newly installed engine is picked up without restarting Kiln.
+            if let engine::Installed::Ready(path) = &installed {
+                self.bin = Some(path.clone());
+            }
+            let stale: bool = matches!(installed, engine::Installed::Stale(_));
             if stale && engine::from_env() {
                 f::callout(
                     ui,

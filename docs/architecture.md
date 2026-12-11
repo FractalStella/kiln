@@ -70,7 +70,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 | `audio/` | sound synthesis |
 | `lang/` | the Ember language and script checking |
 | `services/` | optional C# |
-| `platform/` | operating system and network: commands, git, secrets, updates, ffmpeg |
+| `platform/` | operating system and network: commands, git, secrets, updates, ffmpeg, Kiln's engine (`engine`: where it is, whether it fits) |
 | `util/` | small helpers with no interface: geometry, image formats, text, files |
 
 ## Target tree
