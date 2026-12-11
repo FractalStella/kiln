@@ -33,3 +33,4 @@ Tools left/top, layers left, inspector right, timeline bottom. Has Simple mode (
 
 ## Log
 - 2026-12-10 (QA-0039): the selected layer rows in the Layers panel are drawn with a full-width selected fill and an accent bar on the left (theme/rows.rs, used in rig2d/lists.rs), so the active layer is visible at a glance.
+- 2026-12-11 (QA-0059): in Setup the dope sheet note ("Setup · rest pose · timeline locked · Tab = Animate", with a lock icon) sits on an opaque plate (`theme::note_plate`, theme/plate.rs), so the second lines, row bands and playhead stop at its edge instead of running through the text.

@@ -841,11 +841,12 @@ impl Rig2d {
         if self.mode == Mode::Setup {
             painter.rect_filled(rect, 0.0, theme::ACCENT.gamma_multiply(0.08));
             kp.line_segment([pos2(px, rect.min.y), pos2(px, rect.max.y)], Stroke::new(1.0, theme::TEXT_MUTED.gamma_multiply(0.5)));
-            painter.text(
+            theme::note_plate(
+                &painter,
+                rect,
                 rect.center(),
-                egui::Align2::CENTER_CENTER,
-                "SETUP  ·  rest pose  ·  timeline locked  ·  Tab = Animate",
-                egui::FontId::proportional(crate::theme::text::BODY),
+                "lock",
+                "Setup  ·  rest pose  ·  timeline locked  ·  Tab = Animate",
                 theme::ACCENT,
             );
             if resp.clicked() || resp.drag_started() {

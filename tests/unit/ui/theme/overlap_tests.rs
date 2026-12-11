@@ -41,3 +41,19 @@ fn elide_keeps_the_extension_in_the_middle_and_fits() {
         assert_eq!(elide(p, long, &font, 1.0, false), "");
     });
 }
+
+#[test]
+fn a_note_plate_stays_inside_its_room_and_wraps_long_text() {
+    let room = Rect::from_min_size(pos2(20.0, 20.0), vec2(160.0, 120.0));
+    let ctx = egui::Context::default();
+    let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0))), ..Default::default() };
+    let mut plates = vec![];
+    let _ = crate::theme::run_headless(&ctx, input, |ui| {
+        let p = ui.painter();
+        plates.push(note_plate(p, room, room.center(), "lock", "Setup  ·  rest pose  ·  timeline locked  ·  Tab = Animate", ACCENT));
+        plates.push(note_plate(p, room, pos2(room.left(), room.center().y), "lock", "Setup", ACCENT));
+    });
+    for plate in plates {
+        assert!(plate.left() >= room.left() - 0.5 && plate.right() <= room.right() + 0.5, "plate {plate:?} leaves {room:?}");
+    }
+}
