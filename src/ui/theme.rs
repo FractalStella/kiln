@@ -16,7 +16,7 @@ pub use rows::{selected_row_paint, selected_row_rects, selected_row_slot};
 mod buttons;
 pub use buttons::{btn, btn_any, btn_icon, btn_if, btn_wide, editor_entry, menu_item};
 mod keys;
-pub use keys::{key_names, keycaps, keycaps_width, split_keys};
+pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;

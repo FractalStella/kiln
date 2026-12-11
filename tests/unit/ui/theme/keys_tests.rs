@@ -28,4 +28,6 @@ fn each_key_of_a_shortcut_gets_its_own_cap() {
     assert_eq!(key_names("Ctrl+Shift+G"), ["Ctrl", "Shift", "G"]);
     assert_eq!(key_names("Ctrl K"), ["Ctrl", "K"]);
     assert!(key_names("").is_empty());
+    assert!(is_shortcut("Shift+F12") && is_shortcut("Del"));
+    assert!(!is_shortcut("F12  or  Ctrl+click") && !is_shortcut(""));
 }

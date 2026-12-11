@@ -31,9 +31,15 @@ pub fn split_keys(text: &str) -> (&str, &str) {
     let Some(at) = text.trim_end().rfind("  ") else { return (text, "") };
     let keys = text[at..].trim();
     // Every part must be a key, so "3   Delete Sprite2D" (Forge's history) or a game named "Space Shooter" stays whole.
+    if is_shortcut(keys) { (text[..at].trim_end(), keys) } else { (text, "") }
+}
+
+/// Whether every part of `keys` is a key: a modifier or named key, a function key, or one letter or digit.
+/// "F12  or  Ctrl+click" is not: "or" and "click" are words.
+pub fn is_shortcut(keys: &str) -> bool {
     let is_key = |k: &str| MODIFIERS.contains(&k) || is_function_key(k) || is_single_key(k);
     let names = key_names(keys);
-    if !names.is_empty() && names.iter().all(|k| is_key(k)) { (text[..at].trim_end(), keys) } else { (text, "") }
+    !names.is_empty() && names.iter().all(|k| is_key(k))
 }
 
 /// The separate keys of a shortcut: "Ctrl+Shift+G" and "Ctrl Shift G" are both Ctrl, Shift, G.

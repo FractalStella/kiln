@@ -15,7 +15,14 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
         FontId::proportional(crate::theme::text::BODY),
         if enabled { TEXT } else { a(TEXT, 90) },
     );
-    let content = 30.0 + gal.size().x + keys_room(ui.painter(), keys) + 10.0;
+    let keys_w = if crate::theme::is_shortcut(keys) {
+        keys_room(ui.painter(), keys)
+    } else if keys.is_empty() {
+        0.0
+    } else {
+        KEYS_GAP + ui.painter().layout_no_wrap(keys.to_string(), FontId::proportional(crate::theme::text::SMALL), TEXT_MUTED).size().x
+    };
+    let content = 30.0 + gal.size().x + keys_w + 10.0;
     let (rect, resp) =
         ui.allocate_exact_size(vec2(content.max(260.0), 24.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
@@ -26,8 +33,18 @@ pub fn editor_entry(ui: &mut egui::Ui, glyph_id: &str, label: &str, keys: &str, 
     let tint = glyph_tint(glyph_id);
     glyph(p, glyph_id, rect.left_center() + vec2(14.0, 0.0), if enabled { tint } else { a(tint, 60) });
     p.galley(pos2(rect.min.x + 30.0, rect.center().y - gal.size().y / 2.0), gal, TEXT);
-    if !keys.is_empty() {
-        crate::theme::keycaps(p, pos2(rect.max.x - SPACE_M, rect.center().y), keys, if enabled { TEXT_SECONDARY } else { TEXT_MUTED });
+    let ink = if enabled { TEXT_SECONDARY } else { TEXT_MUTED };
+    if crate::theme::is_shortcut(keys) {
+        crate::theme::keycaps(p, pos2(rect.max.x - SPACE_M, rect.center().y), keys, ink);
+    } else if !keys.is_empty() {
+        // Words in it ("F12  or  Ctrl+click") would look like keys as caps: plain text instead.
+        p.text(
+            pos2(rect.max.x - SPACE_M, rect.center().y),
+            egui::Align2::RIGHT_CENTER,
+            keys,
+            FontId::proportional(crate::theme::text::SMALL),
+            ink,
+        );
     }
     resp
 }
