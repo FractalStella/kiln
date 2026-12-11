@@ -83,13 +83,7 @@ impl Paint {
         let (n, on) = if self.edit2 { (2, self.clear[1]) } else { (1, self.clear[0]) };
         let (rect, r) = ui.allocate_exact_size(egui::vec2(SWATCH, SWATCH), egui::Sense::click());
         swatch(ui.painter(), rect.shrink(6.0), [0; 3], true);
-        let ring = if on {
-            crate::theme::ACCENT
-        } else if r.hovered() {
-            crate::theme::TEXT_SECONDARY
-        } else {
-            crate::theme::BORDER
-        };
+        let ring = if on { crate::theme::ACCENT } else { crate::theme::BORDER };
         ui.painter().rect_stroke(rect.shrink(5.0), SWATCH_ROUND, egui::Stroke::new(1.0, ring), egui::StrokeKind::Outside);
         let tip = if self.edit2 {
             "Make the second colour transparent: every brush and tool erases with it"

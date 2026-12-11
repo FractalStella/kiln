@@ -44,7 +44,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const SPRING: Duration = Duration::from_millis(250);
-const FLIP_TIP: &str = "Mirror the canvas left to right to check the drawing with fresh eyes. The picture itself does not change";
+const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
 
 struct Doc {
     id: u32,
@@ -1558,8 +1558,11 @@ impl Paint {
             if pal.is_empty() {
                 ui.label(egui::RichText::new("Empty palette").color(crate::theme::TEXT_MUTED));
             }
-            if crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette").clicked()
-                && !self.clear[0]
+            if crate::theme::enabled_group(ui, !self.clear[0], "A transparent colour cannot go in the palette", |ui| {
+                crate::theme::icon_btn(ui, "plus", "").on_hover_text("Add the primary colour to the palette")
+            })
+            .inner
+            .clicked()
                 && !self.palette.contains(&self.c1)
             {
                 self.palette.push(self.c1);
