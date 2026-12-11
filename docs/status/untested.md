@@ -241,3 +241,5 @@ Compiled only (cloud, no GUI). Never seen on screen:
 - QA-0058 brush settings window: Brush settings (gear) in the Tool properties dock opens a small window with category icons (only the settings Kiln Paint draws with; tip and grain pictures stay in the Brushes module). Check that changes show on the next stroke, the pressure rows, the ↺ reset, and Open in Brushes.
 
 - Integration of QA PRs 49, 52-57 (2026-12-11): compiles only. Not run: the danger buttons moved to `theme::btn_if` (about 20 sites), the shared wgpu test instance (`tests/unit/support/gpu.rs::instance`), the kitcheck base-class filter, KilnMods start (the old `narration.cast.load_all()` call is already gone), and the stale plugin test from broken.md (could not find it; the hub test passes by reading).
+
+- GPU tests (2026-12-11, Bliss, RTX 5060): the caustic seam test passes; parallel gfx tests failed with an EGL BadAccess panic until the shared wgpu instance was limited to the primary backends (Vulkan, DX12, Metal). Re-run `cargo test --profile quick --lib gfx::` in parallel to confirm.

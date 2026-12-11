@@ -159,7 +159,9 @@ func progress(id: String, value: int, target: int = -1) -> bool:
 	if is_done(id):
 		return false
 	var g := goal(id)
-	var aim := target if target > 0 else (g.target if g != null else 0)
+	var aim := maxi(target, 0)
+	if aim == 0 and g != null:
+		aim = g.target
 	if value <= int(counts.get(id, 0)):
 		return false
 	counts[id] = value
