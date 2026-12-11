@@ -19,7 +19,7 @@ fn brush_and_layers_work_through_the_real_tab() {
     let id = paint.add_tex(&mut cx, "t", 64, 64, vec![0; 64 * 64 * 4]);
     let mut doc = paint.load_doc(&cx, id).unwrap();
     paint.tool = Tool::Brush;
-    paint.opts.brush = soft::Soft { size: 9.0, steady: 0.6, ..soft::Soft::default() };
+    paint.opts.brush = soft::Soft { size: 9.0, steady: 0.6, ..soft::Soft::default() }.brush("test");
     paint.set_color(1, [200, 20, 20]);
     paint.begin_draw(&mut doc, 8, 20, 1, false, false);
     paint.move_draw(&mut doc, 50, 20, false);

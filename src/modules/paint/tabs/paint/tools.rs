@@ -83,7 +83,9 @@ pub enum Dpat {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Opts {
-    pub brush: super::soft::Soft,
+    /// The smooth brush: a library brush (`gfx::brush`). Canvases saved before it hold Paint's old `Soft`.
+    #[serde(deserialize_with = "brush_or_soft")]
+    pub brush: crate::gfx::brush::model::Brush,
     pub smooth: bool,
     pub size: i32,
     pub round: bool,
@@ -104,10 +106,20 @@ pub struct Opts {
     pub smear_size: f32,
     pub smear_strength: f32,
 }
+fn brush_or_soft<'de, D: serde::Deserializer<'de>>(d: D) -> Result<crate::gfx::brush::model::Brush, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    // Both read any map (every field has a default), so the old form is told apart by its fields.
+    if v.get("vals").is_some() || v.get("uuid").is_some() {
+        serde_json::from_value(v).map_err(serde::de::Error::custom)
+    } else {
+        let old: super::soft::Soft = serde_json::from_value(v).map_err(serde::de::Error::custom)?;
+        Ok(old.brush("My brush"))
+    }
+}
 impl Default for Opts {
     fn default() -> Self {
         Self {
-            brush: Default::default(),
+            brush: crate::gfx::brush::kiln::default_brush(),
             smooth: true,
             size: 1,
             round: false,

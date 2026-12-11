@@ -143,6 +143,7 @@ pub struct Brushes {
     playing: bool,
     pic_tex: HashMap<(u8, String, usize), egui::TextureHandle>,
     saved: Option<Vec<(std::path::PathBuf, Brush)>>,
+    saved_rev: u64,
     todo: Vec<String>,
     pending_pic: u8,
     show_apps: [bool; APPS.len()],
@@ -154,9 +155,6 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Brushes::fresh())
 }
 
-fn lib_dir() -> Option<std::path::PathBuf> {
-    crate::workspace::library_dir(crate::shell::data_dir(cfg!(test)).map(|d| d.join("brushes")), "brushes")
-}
 
 impl Brushes {
     fn fresh() -> Brushes {
@@ -173,6 +171,7 @@ impl Brushes {
             playing: true,
             pic_tex: HashMap::new(),
             saved: None,
+            saved_rev: 0,
             todo: vec![],
             pending_pic: 0,
             show_apps: [true; APPS.len()],
@@ -290,22 +289,11 @@ impl Brushes {
         Look { main: f(self.info.main), second: f(self.info.second), bg: self.info.bg }
     }
     fn saved(&mut self) -> &mut Vec<(std::path::PathBuf, Brush)> {
-        if self.saved.is_none() {
-            let mut v = vec![];
-            if let Some(d) = lib_dir() {
-                if let Ok(rd) = std::fs::read_dir(&d) {
-                    for e in rd.flatten() {
-                        let p = e.path();
-                        if p.extension().is_some_and(|x| x == "kbrush") {
-                            if let Some(b) = std::fs::read(&p).ok().and_then(|b| Brush::from_zip(&b)) {
-                                v.push((p, b));
-                            }
-                        }
-                    }
-                }
-            }
-            v.sort_by(|a, b| a.1.name.to_lowercase().cmp(&b.1.name.to_lowercase()));
-            self.saved = Some(v);
+        // Paint saves into the same library: list it again when it changed.
+        let rev = crate::gfx::brush::library::revision();
+        if self.saved.is_none() || self.saved_rev != rev {
+            self.saved = Some(crate::gfx::brush::library::list());
+            self.saved_rev = rev;
         }
         self.saved.as_mut().unwrap()
     }
@@ -442,15 +430,12 @@ impl Brushes {
                 );
             }
             "save_lib" => {
-                let Some(d) = lib_dir() else { return };
-                let _ = std::fs::create_dir_all(&d);
-                let p = d.join(format!("{}.kbrush", b.uuid));
-                match std::fs::write(&p, b.to_zip()) {
+                match crate::gfx::brush::library::save(&b) {
                     Ok(_) => {
                         self.saved = None;
                         notify(Level::Success, format!("Saved \"{}\" to My brushes", b.name));
                     }
-                    Err(e) => notify(Level::Error, e.to_string()),
+                    Err(e) => notify(Level::Error, format!("{e:#}")),
                 }
             }
             "new" => {
@@ -922,7 +907,9 @@ impl Tab for Brushes {
                         self.info.cur = self.set.len() - 1;
                     }
                     if let Some(p) = del {
-                        let _ = std::fs::remove_file(p);
+                        if let Err(e) = crate::gfx::brush::library::remove(&p) {
+                            notify(Level::Error, format!("{e:#}"));
+                        }
                         self.saved = None;
                     }
                 });

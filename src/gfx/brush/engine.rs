@@ -263,6 +263,11 @@ impl Planner {
         self.walked = to;
     }
 
+    /// One more stamp where the pen rests, without moving along the stroke (Paint: a click held in place).
+    pub fn stamp_at(&mut self, b: &Brush, look: &Look, pt: Pt, under: &dyn Fn(f32, f32) -> [f32; 3], out: &mut Vec<Dab>) {
+        self.stamp(b, look, pt, under, out);
+    }
+
     /// The stamps at one spacing step; returns the stamp size, which sets the gap to the next one.
     fn stamp(&mut self, b: &Brush, look: &Look, pt: Pt, under: &dyn Fn(f32, f32) -> [f32; 3], out: &mut Vec<Dab>) -> f32 {
         let (app, at, idx, dir) = (self.app, self.at, self.idx, self.dir);

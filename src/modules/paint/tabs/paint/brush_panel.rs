@@ -1,12 +1,13 @@
-//! Paint's Brushes panel (QA-0008): the ready-made brushes by group, each with a sample stroke, and the brushes the
-//! user saved ("Mine", kept Kiln-wide). Docked above the layers, like the sub tool panel of the usual paint programs.
+//! Paint's Brushes panel (QA-0008): the built-in brushes by group, each with a sample stroke, and the brushes in
+//! the brush library ("Mine", `gfx::brush::library`), which the Brushes module edits too. Docked above the layers, like the sub tool panel of the usual paint programs.
 
 use super::Paint;
 use super::buf::PixBuf;
-use super::soft::{self, Soft};
+use super::soft;
 use super::tools::Tool;
+use crate::gfx::brush::{kiln, library, model::Brush};
 use eframe::egui;
-use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 
 const PREVIEW_W: usize = 96;
 const PREVIEW_H: usize = 24;
@@ -17,33 +18,24 @@ const PREVIEW_SIZE_MAX: f32 = 16.0;
 /// Room left next to the name field for the Save brush button.
 const SAVE_BUTTON_W: f32 = 130.0;
 
-#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+/// The brushes in the shared library ("Mine"), listed again when the Brushes module saves one or the library's
+/// folder changes (another project).
 pub struct Mine {
-    pub name: String,
-    pub brush: Soft,
+    pub list: Vec<(PathBuf, Brush)>,
+    rev: u64,
+    dir: Option<PathBuf>,
 }
 
-// Test runs get no data folder, so they never read or change the user's brushes.
-fn mine_file() -> Option<std::path::PathBuf> {
-    crate::shell::data_dir(cfg!(test)).map(|d| d.join("paint_brushes.json"))
-}
-pub fn load_mine() -> Vec<Mine> {
-    mine_file().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
-}
-fn save_mine(list: &[Mine]) -> anyhow::Result<()> {
-    use anyhow::Context;
-    let Some(path) = mine_file() else { return Ok(()) };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
-    }
-    let bytes = serde_json::to_vec_pretty(list).context("writing the saved brushes as JSON")?;
-    crate::util::files::save_file(&path, bytes).with_context(|| format!("saving {}", path.display()))
+pub fn load_mine() -> Mine {
+    Mine { list: library::list(), rev: library::revision(), dir: library::dir() }
 }
 
 /// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear picture.
-pub fn preview_pixels(brush: &Soft, colour: [u8; 3]) -> PixBuf {
+pub fn preview_pixels(brush: &Brush, colour: [u8; 3]) -> PixBuf {
     let mut b = PixBuf::new(PREVIEW_W as i32, PREVIEW_H as i32, vec![0; PREVIEW_W * PREVIEW_H * 4]);
-    let brush = Soft { size: brush.size.min(PREVIEW_SIZE_MAX), steady: 0.0, ..*brush };
+    let mut brush = brush.clone();
+    brush.vals.set("size", brush.vals.num("size").min(PREVIEW_SIZE_MAX));
+    brush.vals.set("stabilize", 0.0);
     let margin = PREVIEW_SIZE_MAX / 2.0;
     let point = |t: f32| {
         let x = margin + t * (PREVIEW_W as f32 - 2.0 * margin);
@@ -52,15 +44,21 @@ pub fn preview_pixels(brush: &Soft, colour: [u8; 3]) -> PixBuf {
     };
     let pressure = |t: f32| (t * std::f32::consts::PI).sin().max(0.2);
     b.begin();
-    let mut s = soft::Stroke::new(point(0.0), colour, false, false);
-    s.dab(&mut b, &brush, point(0.0), pressure(0.0), None);
+    let mut s = soft::Stroke::new(&brush, point(0.0), colour, colour, false, false, 0);
+    s.dab(&mut b, point(0.0), pressure(0.0), None);
     const STEPS: usize = 48;
     for k in 1..=STEPS {
         let t = k as f32 / STEPS as f32;
-        s.move_to(&mut b, &brush, point(t), pressure(t), None);
+        s.move_to(&mut b, point(t), pressure(t), None, false);
     }
+    s.finish(&mut b, None);
     b.end();
     b
+}
+
+/// What a preview depends on, short of the picture bytes.
+fn preview_key(b: &Brush) -> String {
+    format!("{}|{:?}|{:?}", b.uuid, b.vals, b.pics.iter().map(|p| (&p.builtin, p.png.len())).collect::<Vec<_>>())
 }
 
 impl Paint {
@@ -69,25 +67,28 @@ impl Paint {
         let ctx = ui.ctx().clone();
         let mut pick = None;
         let mut forget = None;
+        if self.brushes_mine.rev != library::revision() || self.brushes_mine.dir != library::dir() {
+            self.brushes_mine = load_mine();
+        }
         egui::ScrollArea::vertical().id_salt("paint_brushes").max_height(LIST_H).auto_shrink([false, true]).show(ui, |ui| {
-            if !self.brushes_mine.is_empty() {
+            if !self.brushes_mine.list.is_empty() {
                 group_label(ui, "Mine");
-                for (k, m) in self.brushes_mine.clone().iter().enumerate() {
+                for (k, (_, b)) in self.brushes_mine.list.clone().iter().enumerate() {
                     ui.horizontal(|ui| {
-                        if self.brush_row(ui, &ctx, &m.name, "One of your saved brushes", &m.brush) {
-                            pick = Some(m.brush);
+                        if self.brush_row(ui, &ctx, b, "One of your brushes in the brush library") {
+                            pick = Some(b.clone());
                         }
-                        if crate::theme::icon_btn(ui, "close", &format!("Forget the brush {}", m.name)).clicked() {
+                        if crate::theme::icon_btn(ui, "close", &format!("Delete the brush {} from the brush library", b.name)).clicked() {
                             forget = Some(k);
                         }
                     });
                 }
             }
-            for group in soft::GROUPS {
+            for group in kiln::GROUPS {
                 group_label(ui, group);
-                for p in soft::PRESETS.iter().filter(|p| p.group == group) {
-                    if self.brush_row(ui, &ctx, p.name, p.tip, &p.brush) {
-                        pick = Some(p.brush);
+                for b in kiln::builtins().iter().filter(|b| b.group == group) {
+                    if self.brush_row(ui, &ctx, b, &b.note) {
+                        pick = Some(b.clone());
                     }
                 }
             }
@@ -96,9 +97,11 @@ impl Paint {
             self.opts.brush = b;
             self.tool = Tool::Brush;
         }
-        if let Some(k) = forget {
-            self.brushes_mine.remove(k);
-            self.brush_error = save_mine(&self.brushes_mine).err().map(|e| format!("Could not save the brushes: {e:#}"));
+        if let Some(k) = forget
+            && let Some((path, _)) = self.brushes_mine.list.get(k)
+        {
+            self.brush_error = library::remove(path).err().map(|e| format!("Could not delete the brush: {e:#}"));
+            self.brushes_mine = load_mine();
         }
         ui.horizontal(|ui| {
             ui.add(
@@ -109,14 +112,24 @@ impl Paint {
             let can = !self.brush_name.trim().is_empty();
             if crate::theme::enabled_group(ui, can, "Name the brush first", |ui| crate::theme::btn(ui, "Save brush"))
                 .inner
-                .on_hover_text("Keep the current brush settings in Mine, for every project")
+                .on_hover_text("Keep the current brush in Mine: the brush library, which the Brushes module shares")
                 .clicked()
             {
                 let name = self.brush_name.trim().to_string();
-                self.brushes_mine.retain(|m| m.name != name);
-                self.brushes_mine.push(Mine { name, brush: self.opts.brush });
+                // Saving under a name already in Mine replaces that brush.
+                let same = self.brushes_mine.list.iter().find(|(_, b)| b.name == name).map(|(_, b)| b.uuid.clone());
+                let mut b = self.opts.brush.clone();
+                b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
+                b.name = name;
+                b.group.clear();
+                b.note.clear();
+                if b.author == "Kiln" {
+                    b.author.clear();
+                }
                 self.brush_name.clear();
-                self.brush_error = save_mine(&self.brushes_mine).err().map(|e| format!("Could not save the brushes: {e:#}"));
+                self.brush_error = library::save(&b).err().map(|e| format!("Could not save the brush: {e:#}"));
+                self.opts.brush = b;
+                self.brushes_mine = load_mine();
             }
         });
         if let Some(e) = &self.brush_error {
@@ -126,7 +139,7 @@ impl Paint {
     }
 
     /// One brush: its sample stroke and name; lit when it is the current brush. True when clicked.
-    fn brush_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, name: &str, tip: &str, brush: &Soft) -> bool {
+    fn brush_row(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, brush: &Brush, tip: &str) -> bool {
         let texture = self.brush_preview(ctx, brush);
         let on = self.tool == Tool::Brush && self.opts.brush == *brush;
         let width = (ui.available_width() - 30.0).max(PREVIEW_W as f32 + 40.0);
@@ -142,16 +155,16 @@ impl Paint {
         p.text(
             egui::pos2(img.right() + 8.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
-            name,
+            &brush.name,
             egui::FontId::proportional(crate::theme::text::BODY),
             if on { crate::theme::ACCENT } else { crate::theme::TEXT },
         );
-        r.on_hover_text(format!("{name}: {tip}. {} px", brush.size)).clicked()
+        r.on_hover_text(format!("{}: {tip}. {} px", brush.name, brush.vals.num("size"))).clicked()
     }
 
     /// The brush's sample stroke, made once per brush setting.
-    fn brush_preview(&mut self, ctx: &egui::Context, brush: &Soft) -> egui::TextureHandle {
-        let key = format!("{brush:?}");
+    fn brush_preview(&mut self, ctx: &egui::Context, brush: &Brush) -> egui::TextureHandle {
+        let key = preview_key(brush);
         if let Some(t) = self.brush_previews.get(&key) {
             return t.clone();
         }
