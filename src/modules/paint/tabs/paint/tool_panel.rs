@@ -105,27 +105,6 @@ impl Paint {
         if matches!(t, Tool::Select | Tool::Lasso | Tool::Wand)
             && let Some(d) = doc.as_mut()
         {
-            ui.horizontal_wrapped(|ui| {
-                if crate::theme::btn(ui, "Copy").on_hover_text("Ctrl+C").clicked() {
-                    self.copy_sel(d);
-                }
-                if crate::theme::btn(ui, "Cut").on_hover_text("Ctrl+X").clicked() {
-                    self.copy_sel(d);
-                    self.clear_sel(d);
-                }
-                if crate::theme::btn(ui, "Paste").on_hover_text("Ctrl+V").clicked() {
-                    self.paste(d);
-                }
-                if crate::theme::btn_any(ui, crate::theme::danger("Clear")).on_hover_text("Delete").clicked() {
-                    self.clear_sel(d);
-                }
-                if crate::theme::btn(ui, "All").on_hover_text("Select all (Ctrl+A)").clicked() {
-                    self.sel = Some(d.buf.full());
-                }
-                if crate::theme::btn(ui, "None").on_hover_text("Deselect (Ctrl+D or Esc)").clicked() {
-                    self.deselect();
-                }
-            });
             field(ui, "Turn", |ui| {
                 ui.add(crate::theme::drag_value(&mut self.turn).range(-180.0..=180.0).suffix("°"));
             });

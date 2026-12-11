@@ -339,34 +339,65 @@ pub fn flood(b: &mut PixBuf, c: &Ctx, x: i32, y: i32, col: [u8; 4]) {
     }
     let seed = b.get(x, y);
     b.touch(Rect::new(r0 - 1, y0 - 1, r1 - r0 + 3, y1 - y0 + 3));
-    let mut filled = vec![false; (b.w * b.h) as usize];
+    let area = Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1);
+    let mut filled = FillMask::new(area);
     for &(sy, a, z) in &spans {
         for sx in a..=z {
-            filled[(sy * b.w + sx) as usize] = true;
+            filled.set(sx, sy);
             let i = ((sy * b.w + sx) * 4) as usize;
             b.px[i..i + 4].copy_from_slice(&col);
         }
     }
-    fill_fringe(b, &filled, Rect::new(r0, y0, r1 - r0 + 1, y1 - y0 + 1), c.sel, seed, col);
+    fill_fringe(b, &filled, area, c.sel, seed, col);
 }
 
 /// How far the edge of a flood fill reaches into the soft pixels along a line, so no pale outline is left inside the shape.
 const FRINGE_REACH: i32 = 1;
 
+/// Which pixels a flood fill covered, only over the filled area and the fringe around it (not the whole canvas:
+/// one flag per pixel of an 8192² canvas would be 64 MB on every fill).
+struct FillMask {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    on: Vec<bool>,
+}
+
+impl FillMask {
+    fn new(area: Rect) -> Self {
+        let (x, y) = (area.x - FRINGE_REACH, area.y - FRINGE_REACH);
+        let (w, h) = (area.w + 2 * FRINGE_REACH, area.h + 2 * FRINGE_REACH);
+        FillMask { x, y, w, h, on: vec![false; (w.max(0) * h.max(0)) as usize] }
+    }
+    fn index(&self, x: i32, y: i32) -> Option<usize> {
+        let (lx, ly) = (x - self.x, y - self.y);
+        (lx >= 0 && ly >= 0 && lx < self.w && ly < self.h).then(|| (ly * self.w + lx) as usize)
+    }
+    fn set(&mut self, x: i32, y: i32) {
+        if let Some(i) = self.index(x, y) {
+            self.on[i] = true;
+        }
+    }
+    fn get(&self, x: i32, y: i32) -> bool {
+        self.index(x, y).is_some_and(|i| self.on[i])
+    }
+}
+
 /// Colours the soft (anti-aliased) pixels that touch a filled area. A see-through one gets the fill laid behind it;
 /// a solid one is pulled toward the fill the closer it is to the colour that was filled, so a dark line stays dark.
-fn fill_fringe(b: &mut PixBuf, filled: &[bool], area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
+fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>, seed: [u8; 4], col: [u8; 4]) {
     let (w, h) = (b.w, b.h);
     let mut ring: Vec<usize> = vec![];
     for y in (area.y - FRINGE_REACH).max(0)..(area.y + area.h + FRINGE_REACH).min(h) {
         for x in (area.x - FRINGE_REACH).max(0)..(area.x + area.w + FRINGE_REACH).min(w) {
-            if filled[(y * w + x) as usize] {
+            if filled.get(x, y) {
                 continue;
             }
             let near = (-FRINGE_REACH..=FRINGE_REACH).any(|dy| {
                 (-FRINGE_REACH..=FRINGE_REACH).any(|dx| {
                     let (nx, ny) = (x + dx, y + dy);
-                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled[(ny * w + nx) as usize]
+                    (dx != 0 || dy != 0) && nx >= 0 && ny >= 0 && nx < w && ny < h && filled.get(nx, ny)
                 })
             });
             if near && sel.is_none_or(|s| s.contains(x, y)) {

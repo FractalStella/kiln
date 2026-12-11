@@ -17,6 +17,7 @@ mod brush_panel;
 mod buf;
 mod canvas;
 mod colour_panel;
+mod edit_menu;
 mod float;
 pub mod gradient;
 mod import_menu;
@@ -117,7 +118,7 @@ struct Saved {
     cur: Option<u32>,
     tool: Tool,
     /// The shape inside the colour wheel's hue ring.
-    wheel: crate::ui::colour_wheel::Shape,
+    wheel: crate::theme::colour_wheel::Shape,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -195,12 +196,14 @@ pub struct Paint {
     dock: u8,
     edit2: bool,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
-    wheel: crate::ui::colour_wheel::Shape,
-    wheel_hsv: crate::ui::colour_wheel::Hsv,
+    wheel: crate::theme::colour_wheel::Shape,
+    wheel_hsv: crate::theme::colour_wheel::Hsv,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     line_from: Option<(f32, f32)>,
     kept: HashMap<u32, (serde_json::Value, Vec<Vec<u8>>)>,
+    colour_open: bool,
+    brushes_open: bool,
     layers_open: bool,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
@@ -437,11 +440,13 @@ impl Paint {
             dock: 0,
             edit2: false,
             wheel: s.wheel,
-            wheel_hsv: crate::ui::colour_wheel::hsv_from_rgb(s.c1),
+            wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
             line_from: None,
             kept: HashMap::new(),
+            colour_open: true,
+            brushes_open: true,
             layers_open: true,
             props_open: true,
         }
@@ -858,7 +863,8 @@ impl Paint {
         }
         Mv::lift(&doc.buf, sel.unwrap_or(doc.buf.full()), self.active_shape(), copy)
     }
-    /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D and the None button.
+    /// The one way to clear a selection, for every selection tool: a click away, Esc, Ctrl+D (as in painting apps; the
+    /// module-scope rule in docs/design.md) and Edit > Deselect.
     fn deselect(&mut self) {
         self.sel = None;
         self.shape = None;
@@ -1069,36 +1075,10 @@ impl Paint {
                 self.swap_colors();
             }
             ui.add_space(6.0);
-            let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-            let lit = self.props_open;
-            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Tool properties"));
-            if lit || toggle.hovered() {
-                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
-            }
-            crate::forge_ui::icon(
-                ui.painter(),
-                "gear",
-                spot.center(),
-                if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-            );
-            if toggle.on_hover_text("Show or hide the tool properties panel").clicked() {
-                self.props_open = !self.props_open;
-            }
-            let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-            let lit = self.layers_open;
-            toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, "Layers"));
-            if lit || toggle.hovered() {
-                ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
-            }
-            crate::forge_ui::icon(
-                ui.painter(),
-                "layers2",
-                spot.center(),
-                if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY },
-            );
-            if toggle.on_hover_text("Show or hide the colour and layers panel").clicked() {
-                self.layers_open = !self.layers_open;
-            }
+            panel_toggle(ui, &mut self.props_open, "gear", "Tool properties");
+            panel_toggle(ui, &mut self.colour_open, "paint", "Colour");
+            panel_toggle(ui, &mut self.brushes_open, "brush", "Brushes");
+            panel_toggle(ui, &mut self.layers_open, "layers2", "Layers");
         });
     }
     fn colour_popover(&mut self, ui: &mut egui::Ui) {
@@ -1338,7 +1318,8 @@ impl Paint {
                     }
                 }
                 ui.separator();
-                self.import_menu(ui, d);
+                self.edit_menu(ui, d);
+                self.import_menu(ui);
                 crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H)");
                 if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
                     self.fit_pending = true;
@@ -2616,15 +2597,32 @@ impl Tab for Paint {
             .resizable(false)
             .frame(crate::theme::dock())
             .show(ui, |ui| self.tool_column(ui));
-        if self.layers_open
+        // Colour, Brushes and Layers are separate docks, each shown or hidden on its own (QA review F4). They share the
+        // right column and touch from top to bottom; the last one open takes the rest of the height.
+        if (self.colour_open || self.brushes_open || self.layers_open)
             && let Some(d) = doc.as_mut()
         {
-            egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::dock()).show(ui, |ui| {
-                crate::theme::fixed_panel(ui, |ui| {
-                    self.colour_panel(ui);
-                    self.brush_panel(ui);
-                    self.layer_panel(ui, d);
-                })
+            egui::Panel::right("paint_layers").default_size(230.0).size_range(200.0..=340.0).frame(egui::Frame::NONE).show(ui, |ui| {
+                let open = [self.colour_open, self.brushes_open, self.layers_open];
+                let last = open.iter().rposition(|o| *o).unwrap_or(0);
+                for (k, is_open) in open.into_iter().enumerate() {
+                    if !is_open {
+                        continue;
+                    }
+                    let id = ["paint_colour_dock", "paint_brushes_dock", "paint_layers_dock"][k];
+                    let mut body = |ui: &mut egui::Ui| {
+                        crate::theme::fixed_panel(ui, |ui| match k {
+                            0 => self.colour_panel(ui),
+                            1 => self.brush_panel(ui),
+                            _ => self.layer_panel(ui, d),
+                        })
+                    };
+                    if k == last {
+                        egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
+                    } else {
+                        egui::Panel::top(id).resizable(true).frame(crate::theme::dock()).show(ui, |ui| body(ui));
+                    }
+                }
             });
         }
         // Added after the layers dock so it sits between that dock and the canvas.
@@ -2738,5 +2736,19 @@ impl Tab for Paint {
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
+    }
+}
+
+/// A show / hide button for one of Paint's docks, at the foot of the tool column.
+fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
+    let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
+    let lit = *open;
+    toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
+    if lit || toggle.hovered() {
+        ui.painter().rect_filled(spot, 5.0, if lit { crate::theme::SURFACE_SELECTED } else { crate::theme::SURFACE_RAISED });
+    }
+    crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
+    if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {
+        *open = !*open;
     }
 }

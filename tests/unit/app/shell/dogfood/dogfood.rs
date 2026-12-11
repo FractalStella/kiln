@@ -1559,7 +1559,7 @@ fn screenshot_every_module() {
     }
     // The colour wheel alone, both shapes.
     if only.as_ref().is_some_and(|o| o.split(',').any(|x| x == "colour_wheel")) {
-        use crate::ui::colour_wheel::{self, Shape};
+        use crate::theme::colour_wheel::{self, Shape};
         let mut hsv = colour_wheel::hsv_from_rgb([255, 122, 46]);
         shoot_png_of(&mut r, w, h, &dir, "colour_wheel", |_, ui| {
             ui.painter().rect_filled(ui.max_rect(), 0.0, theme::SURFACE);

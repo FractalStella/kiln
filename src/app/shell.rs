@@ -364,6 +364,7 @@ enum Cmd {
     Help,
     Prefs,
     About,
+    Messages,
     Here(usize),
     // Index into the current tab's `actions()`.
     Action(usize),
@@ -672,6 +673,10 @@ impl eframe::App for Shell {
             }
             if !modal && take_key(ctx, m, egui::Key::Comma) {
                 self.show_prefs = true;
+            }
+            // The Messages page is also reachable after its toast has gone (QA review F11).
+            if !modal && take_key(ctx, m | egui::Modifiers::SHIFT, egui::Key::M) {
+                self.messages_open = !self.messages_open;
             }
             if !modal
                 && (take_key(ctx, m, egui::Key::K) || take_key(ctx, m, egui::Key::P) || take_key(ctx, egui::Modifiers::NONE, egui::Key::F3))

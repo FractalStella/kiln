@@ -189,6 +189,7 @@ impl Shell {
                 cmds.push((label.to_string(), "Project", Cmd::Module(k)));
             }
         }
+        cmds.push(("Messages: everything Kiln told you this session (Ctrl+Shift+M)".to_string(), "Project", Cmd::Messages));
         cmds.push(("About Kiln".to_string(), "Project", Cmd::About));
         let here = if self.module.is_some() { self.tabs[self.cur].commands() } else { vec![] };
         let names: Vec<String> = here.iter().map(|c| c.1.clone()).collect();
@@ -311,6 +312,7 @@ impl Shell {
             Some(Cmd::Help) => self.help = true,
             Some(Cmd::Prefs) => self.show_prefs = true,
             Some(Cmd::About) => self.open_about(),
+            Some(Cmd::Messages) => self.messages_open = true,
             Some(Cmd::Action(n)) => {
                 let action = self.tabs[self.cur].actions().get(n).copied();
                 if let Some(a) = action {

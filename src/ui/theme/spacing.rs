@@ -2,6 +2,18 @@ use super::*;
 
 pub const GAP: f32 = 8.0;
 
+// The spacing scale of docs/design.md ("Spacing"): every gap by name.
+/// An icon and its label.
+pub const SPACE_XS: f32 = 2.0;
+/// Items in a row (buttons in a toolbar).
+pub const SPACE_S: f32 = 4.0;
+/// Rows in a list, fields in a form.
+pub const SPACE_M: f32 = 8.0;
+/// Between groups, inside panels and cards.
+pub const SPACE_L: f32 = 16.0;
+/// Between sections of a screen.
+pub const SPACE_XL: f32 = 24.0;
+
 pub const ROW_H: f32 = 28.0;
 
 pub const LABEL_W: f32 = 150.0;
