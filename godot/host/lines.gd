@@ -143,9 +143,8 @@ func _box_lines(vs: PackedVector3Array, cs: PackedColorArray, xf: Transform3D, b
 func _visuals(n: Node, out: Array):
 	if n is VisualInstance3D and not (n is Light3D):
 		out.append(n)
-	for v in n.find_children("*", "VisualInstance3D", true, false):
-		if not (v is Light3D):
-			out.append(v)
+	for c in n.get_children():
+		_visuals(c, out)
 
 func _outline_node(n: Node3D, vs: PackedVector3Array, cs: PackedColorArray):
 	var list: Array = []

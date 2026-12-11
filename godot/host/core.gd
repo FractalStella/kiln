@@ -64,7 +64,9 @@ func _view3() -> bool:
 	return (scene is Node3D or force3d) and not mode2d
 
 func _desc(n: Node, out: Array):
-	out.append_array(n.find_children("*", "", true, false))
+	for c in n.get_children():
+		out.append(c)
+		_desc(c, out)
 
 func _is_node_array(v) -> bool:
 	if not (v is Array):

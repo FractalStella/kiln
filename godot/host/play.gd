@@ -116,8 +116,11 @@ func _apply_run_opts() -> void:
 	# KilnDebug (Kiln's engine module) reads it; reset at Stop so a settings save never writes it to project.godot.
 	ProjectSettings.set_setting("debug/kiln/debug_draw", bool(run_opts.get("debug_draw", false)))
 	if playing and current_scene != null:
-		for n in current_scene.find_children("*", "CanvasItem", true, false):
-			n.queue_redraw()
+		var all := [current_scene]
+		_desc(current_scene, all)
+		for n in all:
+			if n is CanvasItem:
+				n.queue_redraw()
 var load_path := ""
 
 func _api_play(a):

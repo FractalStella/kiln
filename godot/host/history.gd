@@ -260,7 +260,7 @@ func _entry_label(e: Dictionary) -> String:
 	if k == "reparent":
 		return "Move " + (str(e["node"].name) if is_instance_valid(e["node"]) else "part")
 	if k == "multi":
-		return "Layout change"
+		return str(e.get("label", "Layout change"))
 	if k == "call":
 		return "Edit " + str(e.get("label", "settings"))
 	return k
@@ -272,7 +272,9 @@ func _api_history(_a):
 	return {"undo": out, "redo": redo_stack.size()}
 
 func _owned_by(n: Node, by: Node) -> Array:
-	return n.find_children("*", "", true, false).filter(func(d): return d.owner == by)
+	var all := []
+	_desc(n, all)
+	return all.filter(func(d): return d.owner == by)
 
 func _own_branch(n: Node, root: Node, only_unowned := false):
 	for c in n.get_children():

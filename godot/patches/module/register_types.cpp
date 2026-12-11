@@ -15,7 +15,7 @@ void initialize_kiln_module(ModuleInitializationLevel p_level) {
 		return;
 	}
 	GDREGISTER_CLASS(KilnGraphicsPresets);
-	GDREGISTER_CLASS(KilnDebug);
+	GDREGISTER_ABSTRACT_CLASS(KilnDebug);
 	GDREGISTER_INTERNAL_CLASS(KilnDebugDraw);
 	GLOBAL_DEF(KilnDebug::SETTING, false);
 	Engine::get_singleton()->add_singleton(Engine::Singleton("KilnDebug", KilnDebug::get_singleton()));

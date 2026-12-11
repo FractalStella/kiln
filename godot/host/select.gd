@@ -279,7 +279,7 @@ func _api_xend(_a):
 	if entries.size() == 1:
 		_record(entries[0])
 	elif entries.size() > 1:
-		_record({"k": "multi", "entries": entries})
+		_record({"k": "multi", "entries": entries, "label": "Move " + str(xlist.size()) + " parts"})
 	xlist = []
 	return _ok()
 

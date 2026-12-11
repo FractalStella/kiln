@@ -52,6 +52,7 @@ void KilnDebug::add(const Vector3 &p_from, const Vector3 &p_to, const Color &p_c
 	l.color = p_color;
 	l.flat = p_flat;
 	l.until_msec = OS::get_singleton()->get_ticks_msec() + uint64_t(MAX(p_seconds, 0.0) * 1000.0);
+	MutexLock guard(lock);
 	lines.push_back(l);
 	KilnDebugDraw *draw = Object::cast_to<KilnDebugDraw>(ObjectDB::get_instance(drawer));
 	SceneTree *tree = SceneTree::get_singleton();
@@ -74,18 +75,25 @@ void KilnDebug::line_2d(const Vector2 &p_from, const Vector2 &p_to, const Color 
 }
 
 void KilnDebug::clear() {
+	MutexLock guard(lock);
 	lines.clear();
+}
+
+LocalVector<KilnDebug::Line> KilnDebug::get_lines() {
+	MutexLock guard(lock);
+	return lines;
 }
 
 void KilnDebug::set_enabled(bool p_enabled) {
 	ProjectSettings::get_singleton()->set_setting(SETTING, p_enabled);
 	if (!p_enabled) {
-		lines.clear();
+		clear();
 	}
 }
 
 void KilnDebug::frame_done() {
 	uint64_t now = OS::get_singleton()->get_ticks_msec();
+	MutexLock guard(lock);
 	LocalVector<Line> kept;
 	for (Line &l : lines) {
 		// A line with no time left is still shown for the one frame it was drawn in.
@@ -96,6 +104,10 @@ void KilnDebug::frame_done() {
 	}
 	lines = kept;
 }
+
+KilnDebugDraw::KilnDebugDraw() {}
+
+KilnDebugDraw::~KilnDebugDraw() {}
 
 void KilnDebugDraw::_notification(int p_what) {
 	KilnDebug *debug = KilnDebug::get_singleton();
@@ -121,11 +133,16 @@ void KilnDebugDraw::_notification(int p_what) {
 		case NOTIFICATION_INTERNAL_PROCESS: {
 			bool on = debug->is_enabled();
 			set_visible(on);
+			if (!on) {
+				// Forge turns the setting off at Stop: lines from that run must not come back on the next Play.
+				debug->clear();
+			}
 #ifndef _3D_DISABLED
 			mesh->clear_surfaces();
 			shape->set_visible(on);
 			bool any = false;
-			for (const KilnDebug::Line &l : debug->get_lines()) {
+			LocalVector<KilnDebug::Line> shown = debug->get_lines();
+			for (const KilnDebug::Line &l : shown) {
 				if (l.flat) {
 					continue;
 				}
@@ -146,7 +163,8 @@ void KilnDebugDraw::_notification(int p_what) {
 			debug->frame_done();
 		} break;
 		case NOTIFICATION_DRAW: {
-			for (const KilnDebug::Line &l : debug->get_lines()) {
+			LocalVector<KilnDebug::Line> shown = KilnDebug::get_singleton()->get_lines();
+			for (const KilnDebug::Line &l : shown) {
 				if (l.flat) {
 					draw_line(Vector2(l.from.x, l.from.y), Vector2(l.to.x, l.to.y), l.color, -1.0);
 				}

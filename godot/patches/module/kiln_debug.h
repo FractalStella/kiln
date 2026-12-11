@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/object/object.h"
+#include "core/os/mutex.h"
 #include "core/templates/local_vector.h"
 #include "scene/2d/node_2d.h"
 
@@ -14,6 +15,7 @@ class StandardMaterial3D;
 class KilnDebug : public Object {
 	GDCLASS(KilnDebug, Object);
 
+public:
 	struct Line {
 		Vector3 from;
 		Vector3 to;
@@ -23,7 +25,10 @@ class KilnDebug : public Object {
 		bool drawn = false;
 	};
 
+private:
 	LocalVector<Line> lines;
+	// Game code may draw from the physics thread too.
+	Mutex lock;
 	ObjectID drawer;
 
 	void add(const Vector3 &p_from, const Vector3 &p_to, const Color &p_color, double p_seconds, bool p_flat);
@@ -45,7 +50,7 @@ public:
 
 	// Used by the drawing node once per frame: drops the lines whose time is over.
 	void frame_done();
-	const LocalVector<Line> &get_lines() const { return lines; }
+	LocalVector<Line> get_lines();
 };
 
 // The node that draws KilnDebug's lines in the running game: 2D lines on the root canvas, 3D lines
@@ -53,10 +58,17 @@ public:
 class KilnDebugDraw : public Node2D {
 	GDCLASS(KilnDebugDraw, Node2D);
 
+#ifndef _3D_DISABLED
 	MeshInstance3D *shape = nullptr;
 	Ref<ImmediateMesh> mesh;
 	Ref<StandardMaterial3D> material;
+#endif
 
 protected:
 	void _notification(int p_what);
+
+public:
+	// Defined in kiln_debug.cpp, where ImmediateMesh and StandardMaterial3D are complete types.
+	KilnDebugDraw();
+	~KilnDebugDraw();
 };

@@ -418,7 +418,7 @@ pub(super) fn crash_detail(full: &[String], tail: &str) -> String {
 
 // Kiln's host script did not load (a parse error): a problem with the engine files, not with drawing.
 pub(super) fn host_script_failed(full: &[String]) -> bool {
-    full.iter().any(|l| l.contains("Failed to load script") && l.contains("kiln_host.gd"))
+    full.iter().any(|l| l.contains("Failed to load script") && HOST_FILES.iter().any(|(name, _)| ['/', '\\'].iter().any(|s| l.contains(&format!("{s}{name}\"")))))
 }
 
 fn save_crash_log(project: &Path, lines: &[String]) -> Option<PathBuf> {
