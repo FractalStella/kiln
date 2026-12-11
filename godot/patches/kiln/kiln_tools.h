@@ -1,5 +1,8 @@
 #pragma once
 
+// Editor-only, like kiln_gltf.h: the host runs in the editor build, so exported games do not carry KilnTools.
+#ifdef TOOLS_ENABLED
+
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
@@ -20,8 +23,7 @@
 #endif
 
 // Engine internals the host script needs but GDScript cannot reach. Kept in Kiln's own class
-// (not added to Godot's classes) so a new Godot version needs no patch for them. The host looks
-// it up with ClassDB.class_exists; engines built before it had the same calls on SceneTree.
+// (not added to Godot's classes) so a new Godot version needs no patch for them.
 class KilnTools : public Object {
 	GDCLASS(KilnTools, Object);
 
@@ -136,3 +138,9 @@ public:
 inline void kiln_register_tools() {
 	ClassDB::register_class<KilnTools>();
 }
+
+#else
+
+inline void kiln_register_tools() {}
+
+#endif
