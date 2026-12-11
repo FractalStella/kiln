@@ -345,6 +345,7 @@ pub struct Shell {
     rebuild_seen: u64,
     ids_checked: Instant,
     script: Option<Script>,
+    pen: Option<crate::platform::tablet::Tablet>,
     input_frame: u64,
     shot_frame: u64,
     ready: bool,
@@ -495,6 +496,7 @@ impl Shell {
             palette: None,
             script,
             input_frame: 0,
+            pen: crate::platform::tablet::start(cc),
             shot_frame,
             ready: false,
             ws: data_dir.as_deref().map(crate::workspace::Workspace::load).unwrap_or_default(),
@@ -570,6 +572,9 @@ impl eframe::App for Shell {
         let screen = raw.screen_rect.map(|r| r.size()).unwrap_or_else(|| ctx.content_rect().size());
         if crate::dev_env("KILN_DEBUG").is_ok() {
             eprintln!("hook ready={} f={}", self.ready, self.input_frame);
+        }
+        if let Some(pen) = &mut self.pen {
+            pen.feed(ctx, raw);
         }
         if self.ready {
             self.input_frame += 1;

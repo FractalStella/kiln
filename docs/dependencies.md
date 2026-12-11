@@ -48,6 +48,9 @@ Direct dependencies only (not the dependencies of these). Adding one needs the u
 | ureq | 3.5 | MIT/Apache-2.0 | HTTP client | HTTP: downloads, GitHub API, updates |
 | vt100 | 0.18 | MIT | terminal screen parser | reads the terminal's screen for the Code module |
 | windows-native-keyring-store | 1 (Windows only) | MIT/Apache-2.0 | Windows Credential Manager store for keyring-core | the password store on Windows |
+| wayland-backend | 0.3 (Linux only) | MIT | Wayland connection backend | shares winit's libwayland connection (client_system) for tablet input |
+| wayland-client | 0.31 (Linux only) | MIT | Wayland client library | reads tablet pens on Wayland (platform/tablet.rs); winit 0.30 has no tablet events |
+| wayland-protocols | 0.32 (Linux only) | MIT | Wayland protocol bindings | the tablet protocol (zwp_tablet_v2) for pens |
 | zbus-secret-service-keyring-store | 1 (Linux only) | MIT/Apache-2.0 | Secret Service store for keyring-core, pure Rust | the password store on Linux (GNOME Keyring, KWallet), no secret-tool needed |
 | zip | 9.1 | MIT | zip archives | zip files (project files, add-ons, downloads) |
 

@@ -82,6 +82,11 @@ windows-native-keyring-store = "1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+# Tablet pens on Wayland (platform/tablet.rs): winit 0.30 has no tablet support. The same versions winit already
+# builds, so nothing new is downloaded; client_system shares winit's libwayland connection.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client"] }
 
 [dev-dependencies]
 egui_kittest = "0.37.0"
