@@ -222,8 +222,7 @@ impl Home {
                 ui.set_width(aw);
                 ui.add_space(10.0);
                 let wide = aw >= 720.0;
-                // The hint says what Enter does: it opens the best match.
-                let hint = if wall.is_empty() { "Find a file: Enter opens it" } else { "Find a module or file: Enter opens it" };
+                let hint = if wall.is_empty() { "Find a file" } else { "Find a module or file" };
                 let search = |ui: &mut egui::Ui, text: &mut String, w: f32| {
                     ui.add(
                         egui::TextEdit::singleline(text)

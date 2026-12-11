@@ -250,9 +250,7 @@ impl Shell {
             .show(ctx, |ui| {
                 theme::window_heat(ui);
                 let r = ui.add(
-                    egui::TextEdit::singleline(&mut pal.query)
-                        .hint_text("Go to a workspace, open a recent file, or run a command…")
-                        .desired_width(f32::INFINITY),
+                    egui::TextEdit::singleline(&mut pal.query).hint_text("Find a workspace, file or command").desired_width(f32::INFINITY),
                 );
                 r.request_focus();
                 if r.changed() {
