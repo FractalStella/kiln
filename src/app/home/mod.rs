@@ -31,6 +31,8 @@ const SIDE_W: f32 = 250.0;
 const SIDE_GAP: f32 = 24.0;
 /// Room the side column's own content keeps beside its scrollbar.
 const SIDE_INSET: f32 = 8.0;
+/// Height of the Add module slot under the wall.
+const HOLE_H: f32 = 56.0;
 const SIDE_MIN_AREA: f32 = 980.0;
 
 pub enum Act {
@@ -426,6 +428,8 @@ impl Home {
                     }
                     ui.add_space(16.0);
                 }
+                let ncols = (((aw + 12.0) / 182.0).floor() as usize).clamp(1, SHELVES.len());
+                let cw = (aw - (ncols as f32 - 1.0) * 12.0) / ncols as f32;
                 if !wall.is_empty() {
                     let (line, _) = ui.allocate_exact_size(vec2(aw, 1.0), egui::Sense::hover());
                     q.rect_filled(line, 0.0, theme::SURFACE_RAISED);
@@ -462,14 +466,12 @@ impl Home {
                         }
                     });
                     ui.add_space(8.0);
-                    let ncols = (((aw + 12.0) / 182.0).floor() as usize).clamp(1, SHELVES.len());
                     // A module always stays in its own group (it names it in suite.rs, and takes its colour).
                     let shelf = |m: &suite::Module| m.group;
                     let cols = columns(|g| wall.iter().filter(|m| shelf(m) == g).count(), ncols, &self.group_order);
                     let used_groups: Vec<&str> =
                         ordered_groups(&self.group_order).into_iter().filter(|g| wall.iter().any(|m| shelf(m) == *g)).collect();
                     let (first_group, last_group) = (used_groups.first().copied(), used_groups.last().copied());
-                    let cw = (aw - (ncols as f32 - 1.0) * 12.0) / ncols as f32;
                     let (rh, head_h, between) = (36.0f32, 28.0f32, 12.0f32);
                     let tall = cols
                         .iter()
@@ -610,8 +612,9 @@ impl Home {
                     }
                 }
                 if hole && !wall.is_empty() && f.is_empty() {
-                    let (rr, _) = ui.allocate_exact_size(vec2(aw, 56.0), egui::Sense::hover());
-                    let r = Rect::from_min_size(rr.min, vec2(aw.min(300.0), 56.0));
+                    // One wall column wide, centred under the wall (QA-0049).
+                    let (rr, _) = ui.allocate_exact_size(vec2(aw, HOLE_H), egui::Sense::hover());
+                    let r = Rect::from_center_size(rr.center(), vec2(cw, HOLE_H));
                     let resp = ui
                         .interact(r, ui.scope_id().with("hole"), egui::Sense::click())
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
