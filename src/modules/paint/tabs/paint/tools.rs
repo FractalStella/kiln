@@ -444,7 +444,10 @@ fn fill_fringe(b: &mut PixBuf, filled: &FillMask, area: Rect, sel: Option<Rect>,
         if apart >= 1.0 {
             continue;
         }
-        let out = if under[3] < 255 {
+        let out = if col[3] == 0 {
+            // A transparent fill (QA-0045) clears the fringe as far as it is like the colour that was filled.
+            super::soft::erased(under, 1.0 - apart)
+        } else if under[3] < 255 {
             // The line over the fill, as if the fill had been there first.
             let top = under[3] as f32 / 255.0;
             let mix = |k: usize| (under[k] as f32 * top + col[k] as f32 * (1.0 - top)).round() as u8;
