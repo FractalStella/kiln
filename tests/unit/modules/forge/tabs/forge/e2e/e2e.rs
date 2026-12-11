@@ -5753,7 +5753,13 @@ fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
     }
     use std::os::unix::fs::PermissionsExt;
     let real = std::env::var("KILN_GODOT").unwrap();
-    let wrapper = std::env::temp_dir().join(format!("kiln-no-opengl-{}.sh", std::process::id()));
+    // The wrapper gets its own folder with the real engine's kiln-patches.txt beside it: without it Kiln takes the
+    // wrapper for an engine built for another Kiln and never starts the host.
+    let folder = std::env::temp_dir().join(format!("kiln-no-opengl-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let stamp = std::fs::canonicalize(&real).unwrap().with_file_name("kiln-patches.txt");
+    std::fs::copy(&stamp, folder.join("kiln-patches.txt")).unwrap();
+    let wrapper = folder.join("kiln-no-opengl.sh");
     let script = format!(
         "#!/bin/sh\ncase \"$*\" in *\"--rendering-driver opengl3\"*) exit 1;; esac\nexec '{}' \"$@\"\n",
         std::fs::canonicalize(&real).unwrap().display()
@@ -5775,7 +5781,7 @@ fn e2e_a_computer_without_opengl_falls_back_to_the_mobile_renderer() {
         !crate::modules::forge::tabs::forge::host::draws_with_opengl() && h.state().eng.host.as_ref().is_some_and(|x| x.is_ready())
     });
     unsafe { std::env::set_var("KILN_GODOT", real) };
-    std::fs::remove_file(wrapper).ok();
+    std::fs::remove_dir_all(folder).ok();
 }
 
 #[test]
