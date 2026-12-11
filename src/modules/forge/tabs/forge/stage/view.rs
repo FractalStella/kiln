@@ -411,8 +411,9 @@ impl Engine {
             self.call("size", json!([sent.0, sent.1]), Rk::Quiet);
         }
         let mut got_frame: bool = false;
-        let render_state: Option<egui_wgpu::RenderState> = self.emb_host.as_ref().map(|embed| embed.rs.clone());
-        if let (Some(h), Some(rs)) = (&mut self.host, &render_state) {
+        let gpu_state: Option<(crate::gfx::gpu::Gpu, egui_wgpu::RenderState)> =
+            self.emb_host.as_ref().map(|embed| (embed.gpu.clone(), embed.rs.clone()));
+        if let (Some(h), Some((gpu, rs))) = (&mut self.host, &gpu_state) {
             if let Some(mut f) = h.frame() {
                 got_frame = true;
                 self.frame_size = if self.xf.nav.quad {
@@ -432,7 +433,7 @@ impl Engine {
                         self.xf.x.view_px = [f.rgba[mid], f.rgba[mid + 1], f.rgba[mid + 2], f.rgba[mid + 3]];
                     }
                 }
-                super::frame_tex::FrameTexture::show(&mut self.tex, rs, &mut f, scene3, false);
+                super::frame_tex::FrameTexture::show(&mut self.tex, gpu, rs, &mut f, scene3, false);
                 h.recycle(f);
             }
         }

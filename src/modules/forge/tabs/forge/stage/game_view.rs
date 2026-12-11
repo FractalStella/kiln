@@ -305,9 +305,10 @@ impl Engine {
                 self.call("game_size", json!([want.0, want.1]), Rk::Quiet);
             }
         }
-        let render_state: Option<egui_wgpu::RenderState> = self.emb_host.as_ref().map(|embed| embed.rs.clone());
+        let gpu_state: Option<(crate::gfx::gpu::Gpu, egui_wgpu::RenderState)> =
+            self.emb_host.as_ref().map(|embed| (embed.gpu.clone(), embed.rs.clone()));
         let host_for_frames: Option<&mut Host> = if self.game_host.is_some() { self.game_host.as_mut() } else { self.host.as_mut() };
-        if let (Some(host), Some(rs)) = (host_for_frames, &render_state) {
+        if let (Some(host), Some((gpu, rs))) = (host_for_frames, &gpu_state) {
             if let Some(mut frame) = host.game_frame() {
                 self.xf.x.game.frame = (frame.w, frame.h);
                 if let Ok(path) = std::env::var("KILN_DUMP_GAME") {
@@ -318,7 +319,7 @@ impl Engine {
                 #[cfg(test)]
                 LAST_FRAME.with(|l| *l.borrow_mut() = (frame.w, frame.h, frame.rgba.clone()));
                 // Pixel art must stay sharp when the game is enlarged; a shrunk frame is still smoothed.
-                super::frame_tex::FrameTexture::show(&mut self.xf.x.game.tex, rs, &mut frame, true, true);
+                super::frame_tex::FrameTexture::show(&mut self.xf.x.game.tex, gpu, rs, &mut frame, true, true);
                 host.recycle(frame);
                 self.xf.x.game.blank_since = None;
             }
