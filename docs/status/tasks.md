@@ -46,6 +46,7 @@ Do not run tests until task 4 (test split) is done; compile only.
    - 3D: `gfx3d` (docs/modules/old/Gfx3d.md) holds Cam, Pinhole, gizmo, offscreen target. Left, in order: (1) grid, view cube (scene3d + Forge `viewcube.rs`), picking (`scene3d/picker.rs`, `bvh.rs`) and mesh upload into gfx3d; (2) Pose (`pose.rs` ~760-1010) and Rooms (`rooms.rs` ~1979-2008) orbit/pan/zoom input through Cam (Rooms convention: eye = c + (sin y cos p, sin p, -cos y cos p) * r, mirrored basis); (3) their painter grid and gizmo drawing into `gfx3d::gizmo`; (4) shader preview (`shaders/preview.rs`) and texgen cube (`gfx/texgen/cube.rs`, ray march) still own their pipelines; (5) screenshots `screenshot_every_module` with KILN_SHOTS=dir KILN_SHOT_TABS=model,level,pose,rooms,shaders before and after.
 
 ## Small
+- tools/kitcheck.sh hides "not declared in the current scope" parse errors (line 14), so an undeclared `speaker_id` in events.gd reached release and broke the beta.4 test run (2026-12-11). Narrow the filter so real undeclared names fail.
 - Forge, not built yet: 3D mesh, shader-graph and skeleton editors, AnimationTree, parts of the kits, the character creator.
 - Games: they see one screen the size of the Game pane; touch, IME, extra windows and OS dialogs from games are not supported.
 - Game refresh rate: only read on Hyprland (hyprctl), 60 Hz elsewhere; read it on other Linux desktops and on Windows.

@@ -2,6 +2,8 @@
 
 Never claim these work. Add a line the same turn something is skipped, stubbed or not checked; delete it once checked and say how in the commit message.
 
+- 2026-12-11 (PR #45): `kiln_events` say line-id fix not parse-checked or run (no engine in the cloud); texgen cube preview single-sampler change not compiled in the cloud (no ALSA libs) and not looked at on a GPU. Being verified on the owner's machine.
+
 ## Game packages (godot/addons): none checked in a real game
 Every package below is only written or reviewed, never played in a running game by a person, and none was parse-checked or run in the kit fixture since the package move (2026-12-09, branch addons; CI not running, no engine in the cloud). Check each in a game, then delete its line here.
 - `kiln_achievements` (Achievements)
