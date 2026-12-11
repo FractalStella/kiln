@@ -29,6 +29,7 @@ func _initialize():
 	RenderingServer.set_debug_generate_wireframes(true)
 	debug_collisions_hint = false
 	node_added.connect(_hide_editor_layer_from_game)
+	node_added.connect(_keep_view_camera3)
 	debug_navigation_hint = false
 	debug_paths_hint = false
 
