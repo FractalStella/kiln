@@ -150,14 +150,21 @@ fn files(n: usize) -> String {
 pub fn git_chip(g: &Git) -> GitChip {
     let on = if g.branch.is_empty() { String::new() } else { format!(" You are on \u{201c}{}\u{201d}.", g.branch) };
     let (icon, colour, count, text) = if !g.started {
-        ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to start saving your work".to_string())
+        ("dashed", theme::TEXT_MUTED, 0, "Not saved anywhere yet. Click to open Projects and start saving your work".to_string())
     } else if g.conflicts > 0 {
         ("warning", theme::DANGER, g.conflicts, format!("{} need your choice before you can go on", files(g.conflicts)))
     } else if g.dirty > 0 {
         ("pencil", theme::WARNING, g.dirty, format!("{} changed since the last save", files(g.dirty)))
     } else if g.ahead > 0 || g.behind > 0 {
-        let (n, what) = if g.behind > 0 { (g.behind, "waiting to come in from the cloud") } else { (g.ahead, "waiting to go to the cloud") };
-        ("sync", theme::INFO, n, format!("{n} saved {} {what}", if n == 1 { "change" } else { "changes" }))
+        let word = |n: usize| if n == 1 { "change" } else { "changes" };
+        let mut parts = Vec::new();
+        if g.behind > 0 {
+            parts.push(format!("{} saved {} waiting to come in from the cloud", g.behind, word(g.behind)));
+        }
+        if g.ahead > 0 {
+            parts.push(format!("{} saved {} waiting to go to the cloud", g.ahead, word(g.ahead)));
+        }
+        ("sync", theme::INFO, if g.behind > 0 { g.behind } else { g.ahead }, parts.join(", "))
     } else {
         ("check", theme::SUCCESS, 0, "All saved".to_string())
     };

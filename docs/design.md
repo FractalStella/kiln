@@ -67,7 +67,7 @@ A module may add its own keys, never give one of these another meaning.
 | Shift while dragging | Constrain (straight lines, keep proportions) |
 
 ## Colours
-Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09. Contrast checks (light text on ACCENT_FILL 4.1:1, TEXT_MUTED on SURFACE_RAISED 4.1:1 (at the limit: lighten TEXT_MUTED a little if hints on raised surfaces look dim), every group colour at least 7:1 on SURFACE).
+Every colour in Kiln is one of these roles; code uses the role's name, never a raw colour (docs/coding.md). Approved 2026-12-09. Contrast checks (light text on ACCENT_FILL 4.1:1, TEXT_MUTED on SURFACE_RAISED 4.1:1; both of these two pairs are deliberately under 4.5:1 (owner's raised-contrast decision, QA-0018), so keep hints and labels on them short and large enough, every group colour at least 7:1 on SURFACE).
 
 Surfaces, darkest to lightest (warm, like coal and copper):
 - BACKGROUND #0c0605: the window's back
