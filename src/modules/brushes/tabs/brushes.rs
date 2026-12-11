@@ -129,9 +129,7 @@ impl Brushes {
                     .color(theme::TEXT),
             );
             for (k, (app, name)) in APPS.iter().enumerate() {
-                let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::click());
-                badge(ui.painter(), *app, r, self.pad.app == k);
-                if resp.on_hover_text(format!("Paint the way {name} would")).clicked() {
+                if crate::gfx::brush::badge::pick(ui, *app, self.pad.app == k, 22.0).on_hover_text(format!("Paint the way {name} would")).clicked() {
                     self.pad.app = k;
                 }
             }

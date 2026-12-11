@@ -67,15 +67,15 @@ pub fn remove(p: &Path) -> anyhow::Result<()> {
 fn import_old() {
     let Some(data) = crate::shell::data_dir(cfg!(test)) else { return };
     let (old, kept) = (data.join("paint_brushes.json"), data.join("paint_brushes.json.imported"));
+    let Some(wide) = kiln_wide() else { return };
     let Ok(bytes) = std::fs::read(&old) else { return };
     if std::fs::rename(&old, &kept).is_err() {
         return;
     }
-    let Some(wide) = kiln_wide() else { return };
     let list: Vec<OldSaved> = serde_json::from_slice(&bytes).unwrap_or_default();
-    for m in &list {
+    for (k, m) in list.iter().enumerate() {
         let mut b = m.brush.brush(&m.name);
-        b.uuid = format!("paint-{}", b.file_stem().to_lowercase().replace(' ', "-"));
+        b.uuid = format!("paint-{k}-{}", b.file_stem().to_lowercase().replace(' ', "-"));
         let _ = save_in(&wide, &b);
     }
 }

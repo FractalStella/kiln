@@ -132,7 +132,8 @@ impl Stroke {
     }
 
     /// The pen lifted: draws the stroke again if its look depends on its whole length (taper end, running out of
-    /// paint) and adds wet edges. Call it on every copy of the stroke.
+    /// paint) and adds wet edges. Call it on every copy of the stroke, after the last `move_to` of every copy: the
+    /// first copy to finish clears the stroke for all of them.
     pub fn finish(&mut self, c: &mut dyn Canvas, clip: Clip) {
         let app = self.app;
         let again = needs_length(app, &self.brush);

@@ -828,6 +828,8 @@ impl Paint {
                     let (force, sel) = (self.force(), self.sel);
                     for (flip, shift, stroke) in &mut d.soft {
                         stroke.move_to(&mut doc.buf, mirrored(d.raw, *flip, *shift, w, h), force, sel, false);
+                    }
+                    for (_, _, stroke) in &mut d.soft {
                         stroke.finish(&mut doc.buf, sel);
                     }
                     self.line_from = Some(d.raw);

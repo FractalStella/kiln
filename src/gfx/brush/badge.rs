@@ -24,13 +24,13 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
     }
     match app {
         KILN => {
-            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(58, 30, 22, a)); // not a role: picture (the badge of the app a brush comes from)
+            p.rect_filled(r, rr, Color32::from_rgba_unmultiplied(28, 74, 88, a)); // not a role: picture (the badge of the app a brush comes from)
             p.text(
                 r.center(),
                 egui::Align2::CENTER_CENTER,
                 "K",
                 egui::FontId::new((r.height() * 0.62).max(10.0), theme::semibold()),
-                Color32::from_rgba_unmultiplied(255, 140, 60, a), // not a role: picture (the badge of the app a brush comes from)
+                Color32::from_rgba_unmultiplied(170, 236, 246, a), // not a role: picture (the badge of the app a brush comes from)
             );
         }
         PS => {
@@ -66,4 +66,14 @@ pub fn badge(p: &egui::Painter, app: u8, r: Rect, on: bool) {
             }
         }
     }
+}
+
+/// A clickable app badge for picking an app; the picked one gets the accent edge that marks a selection.
+pub fn pick(ui: &mut egui::Ui, app: u8, picked: bool, size: f32) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
+    badge(ui.painter(), app, r.shrink(2.0), picked || resp.hovered());
+    if picked {
+        ui.painter().rect_stroke(r, size * 0.28, egui::Stroke::new(1.5, theme::ACCENT), egui::StrokeKind::Inside);
+    }
+    resp
 }

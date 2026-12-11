@@ -415,7 +415,13 @@ pub const TABLE: &[S] = &[
 
 /// The app whose rules Kiln's Paint module follows for a brush (its `paint_app` setting).
 pub fn paint_app(v: &Vals) -> u8 {
-    [KILN, CSP, PS, PC][v.pick("paint_app").min(3)]
+    PAINT_APPS[v.pick("paint_app").min(3)]
+}
+/// The `paint_app` choices in the setting's order.
+const PAINT_APPS: [u8; 4] = [KILN, CSP, PS, PC];
+/// The `paint_app` value that picks `app`.
+pub fn paint_app_index(app: u8) -> usize {
+    PAINT_APPS.iter().position(|&a| a == app).unwrap_or(0)
 }
 
 /// Looked up by id through a map: the stroke engine asks for settings on every stamp, and a scan of the table

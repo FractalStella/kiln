@@ -15,16 +15,19 @@ const PREVIEW_H: usize = 24;
 const LIST_H: f32 = 220.0;
 /// The largest brush size a preview draws at; bigger brushes are drawn at this size so the stroke fits.
 const PREVIEW_SIZE_MAX: f32 = 16.0;
+/// Seconds before the armed Delete button acts, so the second click of a double click on the cross does not delete.
+const CONFIRM_DELAY: f64 = 0.5;
 /// Room left next to the name field for the Save brush button.
 const SAVE_BUTTON_W: f32 = 130.0;
 
 /// The brushes in the shared library ("Mine"), listed again when the Brushes module saves one or another project
-/// opens. `armed` is the brush whose delete button was pressed once: the second press deletes its file.
+/// opens. `armed` is the brush whose delete button was pressed once, and when: a second press, not part of a
+/// double click, deletes its file; any other choice in the panel or Escape disarms it.
 pub struct Mine {
     pub list: Vec<(PathBuf, Brush)>,
     rev: u64,
     project: Option<PathBuf>,
-    armed: Option<PathBuf>,
+    armed: Option<(PathBuf, f64)>,
 }
 
 pub fn load_mine() -> Mine {
@@ -66,6 +69,7 @@ impl Paint {
     pub(super) fn brush_panel(&mut self, ui: &mut egui::Ui) {
         crate::theme::section(ui, "Brushes");
         let ctx = ui.ctx().clone();
+        let now = ui.input(|i| i.time);
         let mut pick = None;
         let mut forget = None;
         // The project, not the library folder, is compared: finding a project's folder can copy the whole library.
@@ -82,15 +86,17 @@ impl Paint {
                             pick = Some(b.clone());
                         }
                         // Deleting removes the file for the Brushes module too and cannot be undone: it takes two presses.
-                        if self.brushes_mine.armed.as_ref() == Some(path) {
+                        if let Some((_, since)) = self.brushes_mine.armed.as_ref().filter(|(p, _)| p == path) {
+                            let settled = now - since > CONFIRM_DELAY;
                             if crate::theme::btn(ui, "Delete")
                                 .on_hover_text(format!("Delete {} from the brush library for good", b.name))
                                 .clicked()
+                                && settled
                             {
                                 forget = Some(k);
                             }
                         } else if crate::theme::icon_btn(ui, "close", &format!("Delete the brush {} from the brush library", b.name)).clicked() {
-                            self.brushes_mine.armed = Some(path.clone());
+                            self.brushes_mine.armed = Some((path.clone(), now));
                         }
                     });
                 }
@@ -105,6 +111,9 @@ impl Paint {
                 }
             }
         });
+        if pick.is_some() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.brushes_mine.armed = None;
+        }
         if let Some(b) = pick {
             self.opts.brush = b;
             self.tool = Tool::Brush;
@@ -122,15 +131,16 @@ impl Paint {
                     .desired_width((ui.available_width() - SAVE_BUTTON_W).max(60.0)),
             );
             let can = !self.brush_name.trim().is_empty();
-            if crate::theme::enabled_group(ui, can, "Name the brush first", |ui| crate::theme::btn(ui, "Save brush"))
-                .inner
-                .on_hover_text("Keep the current brush in Mine: the brush library, which the Brushes module shares")
-                .clicked()
-            {
+            // A name already in Mine turns the button into Replace, so replacing that brush is always a choice.
+            let same = self.brushes_mine.list.iter().find(|(_, b)| b.name == self.brush_name.trim()).map(|(_, b)| b.uuid.clone());
+            let (label, tip) = match same {
+                Some(_) => ("Replace brush", "Mine has a brush with this name: replace it with the current brush (a new name keeps both)"),
+                None => ("Save brush", "Keep the current brush in Mine: the brush library, which the Brushes module shares"),
+            };
+            if crate::theme::enabled_group(ui, can, "Name the brush first", |ui| crate::theme::btn(ui, label)).inner.on_hover_text(tip).clicked() {
                 let name = self.brush_name.trim().to_string();
-                // Always a new brush: a brush of the same name may be one the user made in the Brushes module.
                 let mut b = self.opts.brush.clone();
-                b.uuid = crate::gfx::brush::model::new_uuid();
+                b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);
                 b.name = name;
                 b.group.clear();
                 b.note.clear();

@@ -99,14 +99,12 @@ impl Paint {
                 // The same choice as the Brushes module's "Paint draws it like", shown with the apps' badges.
                 let app = b.pick("paint_app").min(3);
                 field(ui, "Draws like", |ui| {
-                    use crate::gfx::brush::settings::{CSP, KILN, PC, PS};
-                    let names = ["Kiln Paint", "Clip Studio Paint", "Photoshop", "Procreate"];
-                    // Right to left, so the badges read in the setting's order.
-                    for (k, bit) in [KILN, CSP, PS, PC].into_iter().enumerate().rev() {
-                        let (r, resp) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::click());
-                        crate::gfx::brush::badge::badge(ui.painter(), bit, r, app == k);
-                        let tip = if k == 0 { "Paint's own rules: flow builds up to the opacity".to_string() } else { format!("Paint this brush the way {} does", names[k]) };
-                        if resp.on_hover_text(format!("{}: {tip}", names[k])).clicked() {
+                    use crate::gfx::brush::settings::{APPS, paint_app_index};
+                    // Right to left, so the badges read in the Brushes module's order.
+                    for &(bit, name) in APPS.iter().rev() {
+                        let k = paint_app_index(bit);
+                        let tip = if k == 0 { "Paint's own rules: flow builds up to the opacity".to_string() } else { format!("Paint this brush the way {name} does") };
+                        if crate::gfx::brush::badge::pick(ui, bit, app == k, 22.0).on_hover_text(format!("{name}: {tip}")).clicked() {
                             b.set("paint_app", k as f32);
                         }
                     }
