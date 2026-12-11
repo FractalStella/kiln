@@ -382,7 +382,7 @@ impl Engine {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     // The close cross replaces an "Esc closes" caption; Esc still works.
-                    if theme::icon_btn(ui, "close", "Close").clicked() {
+                    if theme::icon_btn(ui, "close", "Close the new game form").clicked() {
                         close = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -409,7 +409,9 @@ impl Engine {
         if theme::btn(ui, "Bring in a Godot game you have…").on_hover_text("Pick the game's folder: it is moved into this project").clicked() {
             crate::ui::files::pick_folder("bring_in_game", crate::ui::files::Dialog::new);
         }
-        ui.label(RichText::new(format!("The game's folder will be moved to {}", project.display())).size(theme::text::SMALL).color(theme::TEXT_MUTED));
+        let name = project.file_name().map_or_else(|| project.display().to_string(), |n| n.to_string_lossy().into_owned());
+        ui.label(RichText::new(format!("The game's folder will be moved to {name}")).size(theme::text::SMALL).color(theme::TEXT_MUTED))
+            .on_hover_text(project.display().to_string());
     }
 
     // A folder picked with "Bring in a Godot game you have…": moved into the project, then opened.

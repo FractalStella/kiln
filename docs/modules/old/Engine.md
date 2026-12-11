@@ -149,3 +149,5 @@ Export templates (`src/modules/engine/project/export.rs` `install_pack`): Kiln's
 
 ## Moved from Developer notes (to sort when this note is rewritten)
 - Games run in their own engine process and always attach the debugger: about 12% slower on script-heavy games. Debug menu > Run without the debugger turns it off, which also turns off the live inspector, breakpoints and profiler numbers.
+
+- Forge new-game form (QA-0010..0012, 2026-12-10): newgame::clean_name turns dots, slashes and other odd characters into "-" (not a blank); "Goes in Folder/Name" has no spaces around the slash; the "Esc closes" caption is a close cross (Esc still works); the bring-in hint says where the folder will be moved (the project's folder name, full path on hover).
