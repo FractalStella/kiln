@@ -22,6 +22,7 @@ Copied to `modules/kiln/` by tools/build_engine.sh and tools/build_templates.sh,
 | File | What it is |
 |---|---|
 | `kiln_quality.*` | `KilnQuality` (singleton) and `KilnGraphicsPresets`: the graphics presets players pick in a game (res://kiln/graphics.tres, written by Forge's Project > Graphics), the choice kept in user://kiln_graphics.cfg. Was the graphics package. |
+| `kiln_debug.*` | `KilnDebug` (singleton): debug lines from game code, `KilnDebug.line(from, to, color, seconds)` and `line_2d`, drawn by an internal `KilnDebugDraw` node under the root while the `debug/kiln/debug_draw` project setting is on (Forge's Debug draw switch sets it). Empty in release exports (`DEBUG_ENABLED`). |
 
 ## Patches to Godot's files
 
