@@ -354,6 +354,20 @@ impl Paint {
                 {
                     self.flip_view = !self.flip_view;
                 }
+                let turn = crate::theme::tool_button(
+                    ui,
+                    "rotate",
+                    self.rot != 0.0,
+                    "Rotate view",
+                    &format!("{} {}", actions::keys(&actions::ROTATE_LEFT), actions::keys(&actions::ROTATE_RIGHT)),
+                    ROTATE_TIP,
+                );
+                if turn.clicked() {
+                    self.rotate_view(ROTATE_STEP);
+                }
+                if turn.secondary_clicked() {
+                    self.rot = 0.0;
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -429,18 +443,6 @@ impl Paint {
                         ui.close();
                     }
                 });
-                if crate::theme::tool_button(
-                    ui,
-                    "ref",
-                    false,
-                    "Ref board",
-                    "",
-                    "Your reference board in its own window beside Paint (QA-0136): drop pictures from a browser or your files on it",
-                )
-                .clicked()
-                {
-                    crate::modules::request_beside("ref");
-                }
                 crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                     ui.separator();
                     if crate::theme::icon_text_button(

@@ -3,6 +3,52 @@
 //! compositors) move Kiln's cursor. A thread reads `zwp_tablet_v2` on Kiln's own Wayland connection and hands
 //! each pen frame to `Shell::raw_input_hook`, which turns it into the same egui events a mouse and a Windows pen
 //! give: pointer moves and clicks, and `Touch` events carrying the pressure (read by `modules::pen_force`).
+//!
+//! Pen tilt (QA-0145) has no egui event at all, on any platform, so it is kept here as the pen's latest lean
+//! (`tilt`): the Wayland reader sets it, and on Windows Kiln's window reads it from each pen message (`watch`).
+//! On X11, a thread on Kiln's own X connection reads the tilt valuators of XInput 2 raw motion while the pen is
+//! over Kiln's window (`x11`).
+//! It is the newest reading, not one per stroke point: a pen's lean changes slowly next to how often Paint draws.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The pen's lean, packed: tilt X and Y in degrees as two f32 halves; `NO_TILT` when no pen reports one.
+static TILT: AtomicU64 = AtomicU64::new(NO_TILT);
+const NO_TILT: u64 = u64::MAX;
+
+/// How the pen leans, as the stroke engine reads it (`gfx::brush::engine::Pt`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lean {
+    /// 0 upright to 1 lying flat on the tablet.
+    pub tilt: f32,
+    /// Which way the pen leans, in radians on screen (0 towards the right, clockwise as y grows downwards).
+    pub az: f32,
+}
+
+/// The lean from the tilt angles the platforms report: X towards the right and Y towards the user, in degrees
+/// from upright (-90 to 90). Upright has no direction, so its `az` is 0.
+pub fn lean(x_deg: f32, y_deg: f32) -> Lean {
+    let (tx, ty) = (x_deg.clamp(-89.9, 89.9).to_radians().tan(), y_deg.clamp(-89.9, 89.9).to_radians().tan());
+    let slope = tx.hypot(ty);
+    let az = if slope < 1e-4 { 0.0 } else { ty.atan2(tx) };
+    Lean { tilt: (slope.atan() / std::f32::consts::FRAC_PI_2).clamp(0.0, 1.0), az }
+}
+
+/// A pen reported its tilt, in degrees.
+pub fn set_tilt(x_deg: f32, y_deg: f32) {
+    TILT.store(((x_deg.to_bits() as u64) << 32) | y_deg.to_bits() as u64, Ordering::Relaxed);
+}
+
+/// The pen left, or reports no tilt.
+pub fn clear_tilt() {
+    TILT.store(NO_TILT, Ordering::Relaxed);
+}
+
+/// The pen's latest lean; None for a mouse, or a pen that reports no tilt.
+pub fn tilt() -> Option<Lean> {
+    let v = TILT.load(Ordering::Relaxed);
+    (v != NO_TILT).then(|| lean(f32::from_bits((v >> 32) as u32), f32::from_bits(v as u32)))
+}
 
 /// One `frame` of a pen's events, in surface coordinates (logical pixels).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -127,14 +173,191 @@ impl Tablet {
     }
 }
 
+/// Windows: Kiln's window reads the tilt of each pen message (winit reads only the pressure). Elsewhere nothing.
+#[cfg(not(windows))]
+pub fn watch<W>(_window: &W) {}
+
+#[cfg(windows)]
+pub fn watch(window: &impl eframe::wgpu::rwh::HasWindowHandle) {
+    use eframe::wgpu::rwh::RawWindowHandle;
+    let Ok(handle) = window.window_handle() else { return };
+    let RawWindowHandle::Win32(h) = handle.as_raw() else { return };
+    // SAFETY: the handle is Kiln's own live window, and `on_pen` only calls Win32 functions.
+    unsafe {
+        windows_sys::Win32::UI::Shell::SetWindowSubclass(h.hwnd.get() as _, Some(on_pen), 0x4b50454e, 0);
+    }
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn on_pen(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    msg: u32,
+    wparam: windows_sys::Win32::Foundation::WPARAM,
+    lparam: windows_sys::Win32::Foundation::LPARAM,
+    _id: usize,
+    _data: usize,
+) -> windows_sys::Win32::Foundation::LRESULT {
+    use windows_sys::Win32::UI::Input::Pointer::{GetPointerPenInfo, POINTER_PEN_INFO};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        PEN_MASK_TILT_X, PEN_MASK_TILT_Y, WM_POINTERDOWN, WM_POINTERLEAVE, WM_POINTERUPDATE,
+    };
+    match msg {
+        WM_POINTERDOWN | WM_POINTERUPDATE => {
+            // The pointer id is the low word of wparam (GET_POINTERID_WPARAM). Not a pen: the call fails.
+            let id = (wparam & 0xffff) as u32;
+            let mut info = POINTER_PEN_INFO::default();
+            // SAFETY: the call only fills in `info`, which lives for the call.
+            if unsafe { GetPointerPenInfo(id, &mut info) } != 0 {
+                if info.penMask & (PEN_MASK_TILT_X | PEN_MASK_TILT_Y) != 0 {
+                    set_tilt(info.tiltX as f32, info.tiltY as f32);
+                } else {
+                    clear_tilt();
+                }
+            }
+        }
+        WM_POINTERLEAVE => clear_tilt(),
+        _ => {}
+    }
+    // SAFETY: passes the message on unchanged to the window's own procedure (winit still reads the pressure).
+    unsafe { windows_sys::Win32::UI::Shell::DefSubclassProc(hwnd, msg, wparam, lparam) }
+}
+
 #[cfg(target_os = "linux")]
 pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Tablet> {
+    x11::start(cc);
     wl::start(cc)
 }
 
 #[cfg(not(target_os = "linux"))]
 pub fn start(_cc: &eframe::CreationContext<'_>) -> Option<Tablet> {
     None
+}
+
+/// The tilt valuator's value in degrees. Drivers give ranges such as -64..63 (libinput, wacom); a range wider than
+/// 90 is not in degrees, so it is scaled onto ±64°, the pens' usual reach.
+pub fn x11_degrees(value: f64, min: f64, max: f64) -> f32 {
+    let reach = min.abs().max(max.abs());
+    if reach <= 0.0 {
+        return 0.0;
+    }
+    let deg = if reach <= 90.0 { value } else { value / reach * 64.0 };
+    deg.clamp(-90.0, 90.0) as f32
+}
+
+#[cfg(target_os = "linux")]
+mod x11 {
+    use eframe::wgpu::rwh::{HasWindowHandle, RawWindowHandle};
+    use std::collections::HashMap;
+    use x11rb::connection::Connection;
+    use x11rb::protocol::Event;
+    use x11rb::protocol::xinput::{self, ConnectionExt as _, DeviceClassData, EventMask, XIEventMask};
+    use x11rb::protocol::xproto::{Atom, ConnectionExt as _};
+
+    /// A tablet's tilt valuators: (axis number, min, max) for X and Y.
+    type Axes = (Option<(u16, f64, f64)>, Option<(u16, f64, f64)>);
+
+    fn fp(v: xinput::Fp3232) -> f64 {
+        v.integral as f64 + v.frac as f64 / 4_294_967_296.0
+    }
+
+    /// Starts the reader when Kiln's window is an X11 one. It needs no stop: the thread ends with Kiln, and the
+    /// connection is its own (not winit's), so nothing is shared at exit.
+    pub fn start(cc: &eframe::CreationContext<'_>) {
+        let window = match cc.window_handle().map(|h| h.as_raw()) {
+            Ok(RawWindowHandle::Xlib(w)) => w.window as u32,
+            Ok(RawWindowHandle::Xcb(w)) => w.window.get(),
+            _ => return,
+        };
+        let _ = std::thread::Builder::new().name("tablet-x11".into()).spawn(move || {
+            let _ = read(window);
+        });
+    }
+
+    fn read(window: u32) -> Result<(), Box<dyn std::error::Error>> {
+        let (conn, _) = x11rb::connect(None)?;
+        conn.xinput_xi_query_version(2, 2)?.reply()?;
+        let atom = |name: &[u8]| -> Result<Atom, Box<dyn std::error::Error>> { Ok(conn.intern_atom(false, name)?.reply()?.atom) };
+        let (tilt_x, tilt_y) = (atom(b"Abs Tilt X")?, atom(b"Abs Tilt Y")?);
+        // Device 1 is "all master devices": the pointer a pen drives. Raw motion is read on the root window because
+        // while the tip is down winit's connection holds the pointer grab, and only raw events still reach other
+        // clients then (XInput 2.1 and later). Enter and leave on Kiln's window say whether the pen is over Kiln.
+        let root = conn.setup().roots.first().ok_or("no screen")?.root;
+        let raw = EventMask { deviceid: 1, mask: vec![XIEventMask::RAW_MOTION | XIEventMask::DEVICE_CHANGED] };
+        conn.xinput_xi_select_events(root, &[raw])?;
+        let over = EventMask { deviceid: 1, mask: vec![XIEventMask::ENTER | XIEventMask::LEAVE] };
+        conn.xinput_xi_select_events(window, &[over])?;
+        conn.flush()?;
+        let mut tablets: HashMap<u16, Axes> = HashMap::new();
+        let mut inside = false;
+        loop {
+            match conn.wait_for_event()? {
+                Event::XinputRawMotion(e) if inside => {
+                    let axes = match tablets.get(&e.sourceid) {
+                        Some(a) => *a,
+                        None => {
+                            let a = axes(&conn, e.sourceid, tilt_x, tilt_y).unwrap_or_default();
+                            tablets.insert(e.sourceid, a);
+                            a
+                        }
+                    };
+                    let (Some(ax), Some(ay)) = axes else {
+                        super::clear_tilt();
+                        continue;
+                    };
+                    let (mut x, mut y) = (None, None);
+                    // The values come in the order of the valuator mask's set bits.
+                    let mut values = e.axisvalues.iter();
+                    for n in 0..(e.valuator_mask.len() * 32) as u16 {
+                        if e.valuator_mask[n as usize / 32] & (1 << (n % 32)) == 0 {
+                            continue;
+                        }
+                        let Some(&v) = values.next() else { break };
+                        if n == ax.0 {
+                            x = Some(super::x11_degrees(fp(v), ax.1, ax.2));
+                        } else if n == ay.0 {
+                            y = Some(super::x11_degrees(fp(v), ay.1, ay.2));
+                        }
+                    }
+                    // A motion carries only the valuators that changed: keep the other half of the last reading.
+                    if x.is_some() || y.is_some() {
+                        let last = last_degrees();
+                        super::set_tilt(x.unwrap_or(last.0), y.unwrap_or(last.1));
+                    }
+                }
+                Event::XinputEnter(_) => inside = true,
+                Event::XinputLeave(_) => {
+                    inside = false;
+                    super::clear_tilt();
+                }
+                Event::XinputDeviceChanged(e) => {
+                    tablets.remove(&e.sourceid);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// The tilt angles last stored, or upright.
+    fn last_degrees() -> (f32, f32) {
+        let v = super::TILT.load(super::Ordering::Relaxed);
+        if v == super::NO_TILT { (0.0, 0.0) } else { (f32::from_bits((v >> 32) as u32), f32::from_bits(v as u32)) }
+    }
+
+    fn axes(conn: &impl Connection, device: u16, tilt_x: Atom, tilt_y: Atom) -> Option<Axes> {
+        let reply = conn.xinput_xi_query_device(device).ok()?.reply().ok()?;
+        let mut found: Axes = (None, None);
+        for class in reply.infos.iter().flat_map(|i| &i.classes) {
+            if let DeviceClassData::Valuator(v) = &class.data {
+                let axis = Some((v.number, fp(v.min), fp(v.max)));
+                if v.label == tilt_x {
+                    found.0 = axis;
+                } else if v.label == tilt_y {
+                    found.1 = axis;
+                }
+            }
+        }
+        Some(found)
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -177,7 +400,7 @@ mod wl {
         let queue = conn.new_event_queue();
         let r = Reader { window, manager: None, seat: None, inside: false, frame: PenFrame::default(), out: tx, ctx: cc.egui_ctx.clone() };
         let display = conn.display();
-        let reader = crate::platform::wayland::spawn("tablet", conn, queue, r, move |queue, r| {
+        let reader = crate::platform::wayland::spawn("tablet", conn, queue, r, move |queue, r, _| {
             let qh = queue.handle();
             display.get_registry(&qh, ());
             if queue.roundtrip(r).is_err() {
@@ -222,10 +445,12 @@ mod wl {
                     if r.inside {
                         r.frame.gone = true;
                     }
+                    super::clear_tilt();
                     r.inside = false;
                 }
                 E::Motion { x, y } => r.frame.pos = Some((x as f32, y as f32)),
                 E::Pressure { pressure } => r.frame.pressure = Some(pressure as f32 / PRESSURE_MAX),
+                E::Tilt { tilt_x, tilt_y } if r.inside => super::set_tilt(tilt_x as f32, tilt_y as f32),
                 E::Down { .. } => r.frame.tip = Some(true),
                 E::Up => r.frame.tip = Some(false),
                 E::Button { button, state, .. } => {

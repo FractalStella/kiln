@@ -20,8 +20,9 @@ pub const WHEEL: u8 = 64;
 pub const ROT: u8 = 128;
 pub const SOURCES: [(u8, &str, &str, u8); 8] = [
     (PRESS, "Pressure", "Pen pressure", ALL),
-    // Kiln Paint gets no tilt, wheel or barrel rotation: egui's pen events carry only pressure.
-    (TILT, "Tilt", "Pen tilt", CSP | PS | PC),
+    // Kiln Paint reads tilt itself (platform::tablet, QA-0145); it gets no wheel or barrel rotation, which no
+    // platform reader passes on yet.
+    (TILT, "Tilt", "Pen tilt", ALL),
     (SPEED, "Speed", "How fast the pen moves", CSP | PC | KILN),
     (RAND, "Random", "A random amount per stamp (jitter)", ALL),
     (FADE, "Fade", "Fades out over a number of stamps (set Fade steps)", PS | KILN),

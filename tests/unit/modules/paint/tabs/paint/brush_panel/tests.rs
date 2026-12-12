@@ -57,3 +57,30 @@ fn brush_strokes_png() {
     let png = crate::imgfmt::png(w as u32, h as u32, &b.px, image::ExtendedColorType::Rgba8).unwrap();
     std::fs::write(std::path::Path::new(&dir).join("brush_strokes.png"), png).unwrap();
 }
+
+#[test]
+fn tilt_samples_follow_the_pen() {
+    use crate::gfx::brush::settings::TILT;
+    let samples: Vec<_> = kiln::builtins().iter().filter(|b| b.group == "Tilt").collect();
+    assert_eq!(samples.len(), 3);
+    for b in samples {
+        assert!(["size_dyn", "angle_dyn", "flow_dyn"].iter().any(|id| b.vals.dynm(id).src & TILT != 0), "{} ignores tilt", b.name);
+    }
+}
+
+#[test]
+fn leaning_the_pen_widens_the_tilt_pencil() {
+    let pencil = kiln::builtins().iter().find(|b| b.name == "Tilt pencil").expect("Tilt pencil");
+    let painted = |tilt: f32| {
+        let mut b = PixBuf::new(120, 60, vec![0; 120 * 60 * 4]);
+        b.begin();
+        let mut s = soft::Stroke::new(pencil, (10.0, 30.0), [0, 0, 0], [0, 0, 0], false, false, &soft::Group::new());
+        s.lean(crate::platform::tablet::Lean { tilt, az: 0.0 });
+        s.dab(&mut b, (10.0, 30.0), 1.0, None);
+        s.move_to(&mut b, (110.0, 30.0), 1.0, None, false);
+        s.finish(&mut b, None);
+        b.end();
+        b.px.chunks(4).filter(|p| p[3] > 0).count()
+    };
+    assert!(painted(0.9) > painted(0.0) * 2, "a leaning pen should draw a much wider line");
+}

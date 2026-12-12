@@ -33,7 +33,8 @@ pub fn load_mine() -> Mine {
     Mine { list: library::list(), rev: library::revision(), armed: None }
 }
 
-/// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear picture.
+/// A sample S-shaped stroke with the brush, pressure rising then falling, in `colour` on a clear picture. The pen
+/// leans over with the pressure, so a brush that follows tilt (QA-0145) shows it too.
 pub fn preview_pixels(brush: &Brush, colour: [u8; 3]) -> PixBuf {
     let mut b = PixBuf::new(PREVIEW_W as i32, PREVIEW_H as i32, vec![0; PREVIEW_W * PREVIEW_H * 4]);
     let mut brush = brush.clone();
@@ -52,6 +53,7 @@ pub fn preview_pixels(brush: &Brush, colour: [u8; 3]) -> PixBuf {
     const STEPS: usize = 48;
     for k in 1..=STEPS {
         let t = k as f32 / STEPS as f32;
+        s.lean(crate::platform::tablet::Lean { tilt: pressure(t), az: std::f32::consts::FRAC_PI_4 * 3.0 });
         s.move_to(&mut b, point(t), pressure(t), None, false);
     }
     s.finish(&mut b, None);

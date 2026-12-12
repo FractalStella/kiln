@@ -757,17 +757,13 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             ));
             p.circle_filled(pt(5.5, -5.5), 1.2, col);
         }
+        "folder" => {
+            p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0), pt(-8.0, 6.0)], st));
+            p.add(Shape::line(vec![pt(-8.0, -1.0), pt(8.0, -1.0)], thin));
+        }
         "open" => {
             p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(6.0, -3.0), pt(6.0, 6.0), pt(-8.0, 6.0)], st));
             p.add(Shape::line(vec![pt(-8.0, 6.0), pt(-5.0, 0.0), pt(8.5, 0.0), pt(6.0, 6.0)], thin));
-        }
-        "ref" => {
-            let back = Rect::from_min_max(pt(-7.5, -6.5), pt(2.0, 1.5));
-            let front = Rect::from_min_max(pt(-2.0, -1.5), pt(7.5, 6.5));
-            p.rect_stroke(back, 1.0, thin, StrokeKind::Middle);
-            p.rect_filled(front, 1.0, soft);
-            p.rect_stroke(front, 1.0, st, StrokeKind::Middle);
-            p.add(Shape::line(vec![pt(-0.5, 5.0), pt(2.5, 1.8), pt(4.2, 3.6), pt(6.0, 1.5)], thin));
         }
         "fit" => {
             for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
@@ -1118,6 +1114,15 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((-4.5, 2.0), (3.5, -6.0), st);
             l((-2.0, 4.5), (6.0, -3.5), st);
             l((3.5, -6.0), (6.0, -3.5), st);
+        }
+        // A pen leaning over, with an arc for how far it leans (pen tilt, QA-0145).
+        "tilt" => {
+            l((-6.0, 6.0), (-5.0, 3.0), st);
+            l((-6.0, 6.0), (-3.0, 5.0), st);
+            l((-5.0, 3.0), (1.0, -3.0), st);
+            l((-3.0, 5.0), (3.0, -1.0), st);
+            l((1.0, -3.0), (3.0, -1.0), st);
+            p.add(Shape::line(arc(-6.0, 6.0, 11.0, -PI * 0.5, -PI * 0.2), st));
         }
         "warning" => {
             p.add(Shape::closed_line(vec![pt(0.0, -6.5), pt(7.0, 5.5), pt(-7.0, 5.5)], st));

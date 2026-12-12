@@ -78,6 +78,8 @@ pub struct U {
     pub glow_col: [f32; 4],
     pub area: [f32; 4],
     pub reps: [f32; 4],
+    /// The view's turn as cos, sin (QA-0143), 1, 0 when upright.
+    pub turn: [f32; 4],
 }
 pub const F_TILE: u32 = 1;
 pub const F_GRID: u32 = 2;

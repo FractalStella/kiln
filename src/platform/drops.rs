@@ -95,6 +95,7 @@ impl Drops {
 }
 
 pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Drops> {
+    std::thread::spawn(|| sweep(&drops_root(), KEEP_DROPS));
     let (tx, rx) = std::sync::mpsc::channel();
     #[cfg(target_os = "linux")]
     {
@@ -116,7 +117,26 @@ pub fn start(cc: &eframe::CreationContext<'_>) -> Option<Drops> {
 /// Where pictures that came as bytes or links are saved: a new folder for each drop, so names never clash.
 fn drop_dir() -> PathBuf {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    std::env::temp_dir().join("kiln-drops").join(format!("{}-{stamp}", std::process::id()))
+    drops_root().join(format!("{}-{stamp}", std::process::id()))
+}
+
+fn drops_root() -> PathBuf {
+    std::env::temp_dir().join("kiln-drops")
+}
+
+/// How long a saved drop is kept: modules read the file when it is dropped (Ref keeps its own copy), but a module
+/// that links the file (Paint's import) may read it again later in the session.
+const KEEP_DROPS: std::time::Duration = std::time::Duration::from_secs(7 * 24 * 3600);
+
+/// Deletes the drop folders in `root` older than `keep`.
+pub fn sweep(root: &Path, keep: std::time::Duration) {
+    let Ok(list) = std::fs::read_dir(root) else { return };
+    for e in list.flatten() {
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > keep);
+        if old {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }
 
 /// The files a drop stands for: pictures that came as bytes or links are saved into `dir` (web links are fetched).
@@ -135,9 +155,12 @@ pub fn resolve(got: Got, dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
                 Some(Link::Data(d)) => (crate::util::text::unb64_lossy(d.trim()), String::new()),
                 Some(Link::Web(url)) => {
                     let name = url_name(&url);
-                    (fetch(&url)?, name)
+                    let bytes = fetch(&url).map_err(|e| {
+                        anyhow::anyhow!("Could not download the dropped picture ({e:#}). Save it from the browser, then drop the file")
+                    })?;
+                    (bytes, name)
                 }
-                None => anyhow::bail!("Kiln can't use what was dropped: drop a picture, a picture's link or a file"),
+                None => anyhow::bail!("Kiln can't use what was dropped: drop a picture or a link to one"),
             }
         }
     };
@@ -146,9 +169,10 @@ pub fn resolve(got: Got, dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     };
     let ext = format.extensions_str().first().copied().unwrap_or("png");
     let stem = Path::new(&name).file_stem().and_then(|s| s.to_str()).map(clean_name).filter(|s| !s.is_empty());
-    std::fs::create_dir_all(dir)?;
     let path = dir.join(format!("{}.{ext}", stem.as_deref().unwrap_or("dropped picture")));
-    std::fs::write(&path, bytes)?;
+    std::fs::create_dir_all(dir)
+        .and_then(|_| std::fs::write(&path, bytes))
+        .map_err(|e| anyhow::anyhow!("Could not save the dropped picture in {}: {e}", dir.display()))?;
     Ok(vec![path])
 }
 
