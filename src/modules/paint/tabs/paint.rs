@@ -1100,7 +1100,6 @@ impl Paint {
         ops::add_noise(&mut i, 15.0, 7);
         i.d
     }
-
 }
 
 #[cfg(test)]

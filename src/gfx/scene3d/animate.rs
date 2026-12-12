@@ -1028,8 +1028,7 @@ impl Animator {
                 }
                 ui.close();
             }
-            if crate::theme::btn_if(ui, has, crate::theme::danger("Delete")).on_disabled_hover_text("Make a clip first").clicked()
-            {
+            if crate::theme::btn_if(ui, has, crate::theme::danger("Delete")).on_disabled_hover_text("Make a clip first").clicked() {
                 if let Some(c) = self.cur {
                     real.anims.retain(|a| a.id != c);
                     self.cur = real.anims.first().map(|a| a.id);

@@ -928,8 +928,9 @@ pub fn has_edges(app: u8, b: &Brush, done: bool) -> bool {
 /// much darker each pixel gets. `scale` is the preview's zoom (1 when painting).
 pub fn edges(app: u8, b: &Brush, a: &mut Vec<f32>, w: usize, h: usize, scale: f32) -> Vec<f32> {
     let mut dark = vec![0.0f32; a.len()];
-    let rad = if matches!(app, CSP | KILN) { (b.num(app, "wc_range") * scale).max(1.0) } else { (b.num(app, "size") * scale * 0.18).max(1.5) }
-        as usize;
+    let rad =
+        if matches!(app, CSP | KILN) { (b.num(app, "wc_range") * scale).max(1.0) } else { (b.num(app, "size") * scale * 0.18).max(1.5) }
+            as usize;
     let bl = box_blur(a, w, h, rad);
     for i in 0..a.len() {
         if a[i] <= 0.0 {

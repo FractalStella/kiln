@@ -105,8 +105,12 @@ fn a_host_script_that_did_not_load_is_not_blamed_on_graphics() {
         "ERROR: Failed to load script \"/home/x/engine/kiln_host.gd\" with error \"Parse error\".".into(),
     ];
     assert!(super::play::host_script_failed(&log));
-    assert!(super::play::host_script_failed(&["ERROR: Failed to load script \"C:\\Users\\x\\engine\\select.gd\" with error \"Parse error\".".to_string()]));
-    assert!(!super::play::host_script_failed(&["ERROR: Failed to load script \"res://game/select_menu.gd\" with error \"Parse error\".".to_string()]));
+    assert!(super::play::host_script_failed(&[
+        "ERROR: Failed to load script \"C:\\Users\\x\\engine\\select.gd\" with error \"Parse error\".".to_string()
+    ]));
+    assert!(!super::play::host_script_failed(&[
+        "ERROR: Failed to load script \"res://game/select_menu.gd\" with error \"Parse error\".".to_string()
+    ]));
     assert!(!super::play::host_script_failed(&["ERROR: Vulkan device lost.".to_string()]));
 }
 
