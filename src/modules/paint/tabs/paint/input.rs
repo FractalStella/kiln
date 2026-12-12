@@ -60,6 +60,7 @@ impl Paint {
                             }
                             K::Y => self.redo(doc),
                             K::A => self.sel = Some(doc.buf.full()),
+                            K::T => self.start_transform(doc),
                             K::D => self.deselect(),
                             K::C if !copied => self.copy_sel(doc),
                             K::X if !copied => {

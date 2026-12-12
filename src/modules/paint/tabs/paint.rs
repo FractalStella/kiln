@@ -39,6 +39,7 @@ mod smudge;
 mod soft;
 mod tool_panel;
 mod tools;
+mod transform;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
