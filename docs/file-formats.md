@@ -59,6 +59,8 @@ Out of scope (foreign or export formats, stay as they are): music export zip, ga
 - C6. Saving and autosaving stay fast; a crash or power loss never leaves a broken document or a corrupt shared record.
 - C7. Works without git, and with plain git as long as people commit with `git add -A` (or Kiln's optional pre-commit hook); Kiln's git module handles everything itself.
 
+Performance rule (Zirk, 2026-12-12): safety features must never slow saving or cause lag. Saves and autosaves encode and write on a worker thread (as autosave does today); the UI thread only takes the dirty-tile snapshot. Anything that would add visible time to a save is cut or moved off the save path.
+
 ### 2.1 Overview
 
 Two forms of a document, chosen by where it lives:
@@ -179,7 +181,7 @@ A crash before 3 leaves the old document and unused records. On indexing, the *o
 
 Today modules point at shared textures by a window-local `u32` id (Rig 2D `shared_tex`, `next_id` in shared.json). That ends:
 - A **texture reference** is `{"source": "art/hero.kpaint", "part": "layer:3" | "flat", "pixels": <tile table>}`. The consumer keeps the tile table it last used (free, thanks to dedup), so it opens even if the source is gone or not loaded.
-- On open, and when the source document is saved in the same window, a consumer whose source has newer pixels updates (setting per reference: follow the source, or keep this version). A source's "flat" image is computed on demand from its layers, never stored.
+- References **always follow their source** (Zirk, 2026-12-12): on open, and when the source is saved in the same window, a consumer whose source has newer pixels updates; no per-reference switch. The kept tile table is only a fallback for a missing source; it costs a list of hashes in the consumer's JSON, nothing at save time. A source's "flat" image is computed on demand from its layers, never stored.
 - Kiln-made textures with no source document (generated, imported then edited) live in the Library document (.kassets), referenced the same way with `source` = the Library.
 - The sfx bank is saved only in the Library document; sounds are referenced by Library path + sound id.
 
@@ -271,7 +273,6 @@ kiln-store/**  binary
 1. Tile size 256 (aligned to Paint's 64)?
 2. Kind names as listed?
 3. Folder name `kiln-store/`?
-4. Shared texture references follow their source by default, or keep their version by default?
 
 ## 7. Review log (2026-12-12)
 
