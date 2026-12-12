@@ -331,6 +331,49 @@ impl Stack {
         let layer = self.list.remove(top);
         self.removed = Some((top, vec![layer]));
     }
+    /// Merges the layers at `at` (QA-0151) into the lowest of them, bottom to top as each one is seen; the others are
+    /// removed (Undo Layer brings back the last one). Layers in between that are not listed keep their place.
+    pub fn merge_many(&mut self, live: &mut PixBuf, at: &[usize]) {
+        let mut at: Vec<usize> = at.iter().copied().filter(|k| *k < self.list.len() && !self.list[*k].folder).collect();
+        at.sort_unstable();
+        at.dedup();
+        let Some((&low, rest)) = at.split_first() else { return };
+        if rest.is_empty() {
+            return;
+        }
+        let tops: Vec<(Vec<u8>, f32, u8, bool, Option<[u8; 3]>)> = rest
+            .iter()
+            .map(|&k| {
+                let l = &self.list[k];
+                (self.pixels(k, live).px.clone(), l.opacity, l.mode, l.shown, l.tint_on.then_some(l.tint))
+            })
+            .collect();
+        self.switch(live, low);
+        let mut out = live.px.clone();
+        for (upper, o, m, shown, tint) in tops {
+            if !shown {
+                continue;
+            }
+            for (u, t) in out.chunks_exact_mut(4).zip(upper.chunks_exact(4)) {
+                let mut t = [t[0], t[1], t[2], t[3]];
+                if let Some(tint) = tint {
+                    t = tinted(t, tint);
+                }
+                u.copy_from_slice(&mix([u[0], u[1], u[2], u[3]], t, o, m));
+            }
+        }
+        live.replace_all(live.w, live.h, out);
+        self.wrote();
+        for &k in rest.iter().rev() {
+            let layer = self.list.remove(k);
+            self.removed = Some((k, vec![layer]));
+        }
+    }
+    /// Merge visible (QA-0151): every shown layer into the lowest shown one.
+    pub fn merge_visible(&mut self, live: &mut PixBuf) {
+        let shown: Vec<usize> = (0..self.list.len()).filter(|k| self.list[*k].shown && !self.list[*k].folder).collect();
+        self.merge_many(live, &shown);
+    }
     pub fn wrote(&mut self) {
         self.history.push(self.list[self.active].uid);
         if self.history.len() > 400 {

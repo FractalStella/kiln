@@ -165,6 +165,7 @@ impl Paint {
                 glow_col: [0.0; 4],
                 area: [0.0; 4],
                 reps: [0.0; 4],
+                turn: [1.0, 0.0, 0.0, 0.0],
             };
             painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view: d.gpu.view.clone() }));
             crate::wallpaper::exclude(s.intersect(rect));

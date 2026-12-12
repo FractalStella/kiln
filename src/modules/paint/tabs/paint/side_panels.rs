@@ -170,6 +170,7 @@ impl Paint {
             glow_col: [1.0, 0.812, 0.416, 1.0],
             area: [rect.min.x * ppp, rect.min.y * ppp, rect.width() * ppp, rect.height() * ppp],
             reps: [2.0, 0.0, 0.0, 0.0],
+            turn: [1.0, 0.0, 0.0, 0.0],
         };
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 1, u, view: d.gpu.view.clone() }));
         ui.painter().rect_stroke(rect, 0.0, EStroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Outside);

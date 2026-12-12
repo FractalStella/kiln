@@ -64,6 +64,10 @@ const MAX_SOFT_BRUSH: f32 = 500.0;
 const SPRING: Duration = Duration::from_millis(250);
 /// How fast a Ctrl+Space drag zooms: the zoom doubles about every 100 points dragged to the right.
 const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
+/// One press of Rotate view turns the canvas this far (QA-0143).
+const ROTATE_STEP: f32 = std::f32::consts::PI / 12.0;
+const ROTATE_TIP: &str =
+    "Turn the view to draw at a comfortable angle; the picture does not change. Click turns it right, right-click turns it upright";
 const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
 
 struct Doc {
@@ -308,6 +312,8 @@ pub struct Paint {
     thumbs: HashMap<u32, (u32, egui::TextureHandle)>,
     /// Layer previews by layer uid, with the pixel version they show.
     layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
+    /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
+    layer_marks: std::collections::HashSet<u32>,
     /// The layer being dragged in the Layers list (QA-0137), by uid.
     layer_drag: Option<u32>,
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
@@ -345,8 +351,12 @@ pub struct Paint {
     docks_seen: Option<[bool; 4]>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
+    /// The view turned by this angle in radians about the canvas centre (QA-0143); only the drawing on screen.
+    rot: f32,
     /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
     flip_w: Option<f32>,
+    /// The canvas size in pixels, kept for the view's turning point.
+    page_px: egui::Vec2,
 }
 
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
@@ -354,25 +364,39 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
     let sq = |x: f32, y: f32, w: f32| ERect::from_min_size(c + vec2(x, y), vec2(w, w));
     match t {
         Tool::Brush => {
-            p.line_segment([c + vec2(-1.0, 1.0), c + vec2(6.0, -6.0)], EStroke::new(2.2, col));
-            p.circle_filled(c + vec2(-3.5, 3.5), 3.2, col);
+            // A paintbrush: handle, metal band and a fat tip (QA-0142).
+            p.line_segment([c + vec2(6.5, -6.5), c + vec2(0.5, -0.5)], EStroke::new(1.8, col));
+            p.line_segment([c + vec2(0.5, -0.5), c + vec2(-1.5, 1.5)], EStroke::new(3.4, col.gamma_multiply(0.6)));
+            p.line_segment([c + vec2(-1.5, 1.5), c + vec2(-4.5, 4.5)], EStroke::new(4.0, col));
         }
         Tool::Pencil => crate::theme::glyph(p, "pen", c, col),
         Tool::Move => crate::theme::glyph(p, "move", c, col),
         Tool::Wand => {
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(2.0, -2.0)], EStroke::new(2.0, col));
-            for (x, y) in [(4.5, -4.5), (1.0, -6.5), (6.5, -1.0)] {
-                p.circle_filled(c + vec2(x, y), 1.2, col);
-            }
+            // A wand with a sparkle at its tip (QA-0142).
+            p.line_segment([c + vec2(-6.5, 6.5), c + vec2(1.0, -1.0)], EStroke::new(2.4, col));
+            let tip = c + vec2(3.5, -3.5);
+            p.line_segment([tip + vec2(-3.5, 0.0), tip + vec2(3.5, 0.0)], EStroke::new(1.4, col));
+            p.line_segment([tip + vec2(0.0, -3.5), tip + vec2(0.0, 3.5)], EStroke::new(1.4, col));
+            p.circle_filled(c + vec2(-1.0, -5.5), 1.0, col);
         }
         Tool::Smudge => {
-            p.line_segment([c + vec2(-2.0, 6.0), c + vec2(3.0, -4.0)], EStroke::new(3.0, col));
-            p.add(egui::Shape::line(vec![c + vec2(-6.0, -2.0), c + vec2(-3.0, -5.0), c + vec2(0.0, -2.0), c + vec2(3.0, -5.0)], s));
+            // A finger drag: a solid blob pulling a fading smear behind it (QA-0142).
+            p.circle_filled(c + vec2(3.5, 0.0), 3.4, col);
+            for (k, y) in [-3.5, 0.0, 3.5].into_iter().enumerate() {
+                let fade = 0.7 - k as f32 * 0.2;
+                p.line_segment([c + vec2(-6.5, y), c + vec2(1.0, y)], EStroke::new(1.8, col.gamma_multiply(fade)));
+            }
         }
         Tool::Blur => {
-            p.circle_filled(c + vec2(0.0, 1.5), 4.5, col.gamma_multiply(0.45));
-            p.circle_stroke(c + vec2(0.0, 1.5), 4.5, s);
-            p.line_segment([c + vec2(0.0, -6.5), c + vec2(0.0, -3.0)], s);
+            // A water drop (QA-0142).
+            let centre = c + vec2(0.0, 2.0);
+            let mut pts = vec![c + vec2(0.0, -6.5)];
+            let (from, to) = (58.0_f32.to_radians(), 302.0_f32.to_radians());
+            for i in 0..=16 {
+                let a = from + (to - from) * i as f32 / 16.0;
+                pts.push(centre + vec2(a.sin(), -a.cos()) * 4.6);
+            }
+            p.add(egui::Shape::convex_polygon(pts, col.gamma_multiply(0.45), s));
         }
         Tool::Eraser => crate::theme::glyph(p, "eraser", c, col),
         Tool::Fill => crate::theme::glyph(p, "bucket", c, col),
@@ -411,15 +435,23 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
             p.rect_stroke(sq(-6.0, -6.0, 12.0), 0.0, EStroke::new(1.0, col), egui::StrokeKind::Middle);
         }
         Tool::Pick => {
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(1.5, -1.5)], EStroke::new(2.0, col));
-            p.circle_filled(c + vec2(3.5, -3.5), 3.2, col);
+            // An eyedropper: bulb, collar, glass tube and a drop at the tip (QA-0142).
+            p.line_segment([c + vec2(4.0, -4.0), c + vec2(6.0, -6.0)], EStroke::new(3.6, col));
+            p.line_segment([c + vec2(1.5, -1.5), c + vec2(4.5, -4.5)], EStroke::new(1.6, col));
+            p.line_segment([c + vec2(2.5, -5.5), c + vec2(5.5, -2.5)], EStroke::new(1.6, col));
+            p.line_segment([c + vec2(-4.5, 4.5), c + vec2(1.5, -1.5)], EStroke::new(2.4, col.gamma_multiply(0.7)));
+            p.circle_filled(c + vec2(-6.0, 6.0), 1.2, col);
         }
         Tool::Lasso => {
-            let loop_points: Vec<Pos2> = [(-6.0, 0.0), (-3.0, -5.0), (3.0, -4.0), (6.0, 1.0), (1.0, 4.0), (-4.0, 3.0), (-2.0, 7.0)]
-                .iter()
-                .map(|(x, y)| c + vec2(*x, *y))
+            // A rope loop with a trailing end (QA-0142).
+            let loop_points: Vec<Pos2> = (0..=20)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / 20.0;
+                    c + vec2(0.0, -1.5) + vec2(a.cos() * 6.5, a.sin() * 4.5)
+                })
                 .collect();
             p.add(egui::Shape::line(loop_points, EStroke::new(1.4, col)));
+            p.add(egui::Shape::line(vec![c + vec2(-2.5, 2.7), c + vec2(-4.5, 5.0), c + vec2(-1.5, 7.0)], EStroke::new(1.4, col)));
         }
         Tool::Text => {
             p.line_segment([c + vec2(-5.0, -5.5), c + vec2(5.0, -5.5)], EStroke::new(2.0, col));
@@ -588,6 +620,7 @@ impl Paint {
             dialog: None,
             thumbs: HashMap::new(),
             layer_thumbs: HashMap::new(),
+            layer_marks: std::collections::HashSet::new(),
             layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
             brush_previews: HashMap::new(),
@@ -616,7 +649,9 @@ impl Paint {
             props_open: true,
             docks_seen: None,
             flip_view: false,
+            rot: 0.0,
             flip_w: None,
+            page_px: vec2(0.0, 0.0),
         }
     }
 
@@ -781,8 +816,23 @@ impl Paint {
     }
     fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
         let o = self.canvas_rect.min + self.pan + self.board_offset();
-        let x = (p.x - o.x) / self.zoom;
-        (self.flip_w.map_or(x, |w| w - x), (p.y - o.y) / self.zoom)
+        let v = self.turn(p - o - self.half_page(), -self.rot) + self.half_page();
+        let x = v.x / self.zoom;
+        (self.flip_w.map_or(x, |w| w - x), v.y / self.zoom)
+    }
+    /// Half the canvas on screen: the point the view turns about.
+    fn half_page(&self) -> egui::Vec2 {
+        self.page_px * 0.5 * self.zoom
+    }
+    fn turn(&self, v: egui::Vec2, angle: f32) -> egui::Vec2 {
+        let (s, c) = angle.sin_cos();
+        vec2(v.x * c - v.y * s, v.x * s + v.y * c)
+    }
+    fn rotate_view(&mut self, by: f32) {
+        if self.docs.len() > 1 {
+            return;
+        }
+        self.rot = (self.rot + by).rem_euclid(std::f32::consts::TAU);
     }
     fn zoom_at(&mut self, p: Pos2, f: f32) {
         let nz = (self.zoom * f).clamp(0.02, 128.0);

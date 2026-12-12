@@ -124,6 +124,23 @@ fn layer_colour_tints_what_shows_but_not_the_pixels() {
     s.merge_down(&mut b);
     assert_eq!(b.px, vec![0, 0, 200, 255], "merging down bakes the layer colour in, as it was seen");
 }
+
+/// QA-0151: Merge selected joins the chosen layers into the lowest of them, Merge visible every shown layer.
+#[test]
+fn merge_many_and_merge_visible_join_layers() {
+    let (mut s, mut b) = Stack::with_background(1, 1, vec![255, 0, 0, 255]);
+    s.add(&mut b, Some(vec![0, 255, 0, 255]), None);
+    s.add(&mut b, Some(vec![0, 0, 255, 255]), None);
+    assert_eq!(s.list.len(), 4);
+    s.merge_many(&mut b, &[1, 3]);
+    assert_eq!(s.list.len(), 3, "two layers joined into one");
+    assert_eq!(s.flat(&b), vec![0, 255, 0, 255], "the layer left between them still lies above the merged one");
+    s.list[0].shown = false;
+    s.merge_visible(&mut b);
+    assert_eq!(s.list.len(), 2, "the hidden layer stays, the two shown ones join");
+    assert_eq!(s.flat(&b), vec![0, 255, 0, 255]);
+}
+
 #[test]
 fn a_dragged_layer_lands_where_it_was_dropped_and_the_live_layer_stays_active() {
     let mut b = live();
