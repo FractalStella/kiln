@@ -23,6 +23,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Godot docs (the build script reads them)
         run: tools/fetch_godot_docs.sh
+      - name: Every crate (build/credits.rs runs cargo metadata offline)
+        run: cargo fetch --locked
       - name: Formatting (rustfmt.toml)
         run: cargo fmt --check
       - name: Compile (Kiln Studio, with the engine)
