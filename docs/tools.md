@@ -3,8 +3,10 @@
 One line per tool in tools/.
 
 - `release.sh`: builds Linux, Windows and the Blender scripts (engines and export templates when godot/patches changed; web and Android templates only when the change can reach those games), then commits, tags and publishes to kiln-releases.
-- `release_preview.sh` (run through `release.sh X.Y.Z-alpha.N` or `X.Y.Z-beta.N`): a test build. Runs `test.sh all`, builds Linux and Windows (and both engines when godot/patches changed; `--engine` / `--no-engine`) with that version (Cargo.toml unchanged), uploads to kiln.genofrac.com/downloads/preview over ssh, checks the SHA256 of each file there, then writes channels.json, which alpha and beta installs read for updates. Keeps the newest 8 and tags locally. `KILN_PREVIEW_DEST=folder` is a dry run into a folder.
-- `preview_manifest.py`: reads and writes that channels.json (release_preview.sh uses it).
+- `release_preview.sh` (run through `release.sh X.Y.Z-alpha.N` or `X.Y.Z-beta.N`): a test build. Runs `test.sh all`, builds Linux and Windows (and both engines when godot/patches changed; `--engine` / `--no-engine`) with that version (Cargo.toml unchanged), uploads to kiln.genofrac.com/downloads/preview with `preview_deploy.sh`, checks the SHA256 of each file as served, then writes channels.json, which alpha and beta installs read for updates. Keeps the newest 8 and tags locally. `KILN_PREVIEW_DEST=folder` is a dry run into a folder. Betas are normally built by CI instead: docs/releasing.md.
+- `preview_manifest.py`: reads and writes that channels.json, and picks the next beta number (release_preview.sh and the beta workflow use it).
+- `preview_deploy.sh`: puts a built test build on the site with rsync only (upload, check each file as served, then channels.json, then prune); release_preview.sh and the beta workflow use it.
+- `ember_notify.py`: tells Ember a build is live (announce now, "Shipped in" comments on QA cards); used by the beta workflow, never fails it.
 - `install.sh` (run by hand): release build, installs `kiln-native` on Linux; `--kiln` for the edition without the engine.
 - `s.sh PATTERN [path] [max-hits]`: search the sources; prints file, line and the text around each match, 40 hits at most.
 - `check.sh`: quick `cargo check` of both editions (Kiln Studio and Kiln, tests included); prints errors only. Uses one compile job per ~2 GB of free memory (KILN_JOBS overrides it).
