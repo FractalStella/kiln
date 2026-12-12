@@ -149,6 +149,8 @@ impl Paint {
                     self.shift_held = modifiers.shift;
                     if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
+                    } else if button == egui::PointerButton::Primary && self.board_press(d, pos) {
+                        // A press on the board (another canvas, a reference, a name): not a stroke (QA-0121).
                     } else if button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary {
                         if self.adj != [0.0; 4] {
                             self.adj = [0.0; 4];
@@ -181,6 +183,7 @@ impl Paint {
                             self.pick_at(d, x, y, b);
                         }
                         Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift),
+                        Some(Drag::Board(_)) => self.board_drag(d, pos),
                         None => {}
                     }
                 }
@@ -263,6 +266,9 @@ impl Paint {
             area: [0.0; 4],
             reps: [0.0; 4],
         };
+        if self.board_shown() {
+            self.draw_board(&painter, d);
+        }
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
         let z = self.zoom;
         let (w, h) = (d.buf.w as f32, d.buf.h as f32);

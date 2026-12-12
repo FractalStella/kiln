@@ -285,6 +285,10 @@ impl Paint {
                 if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", "F", FLIP_TIP).clicked() {
                     self.flip_view = !self.flip_view;
                 }
+                if crate::theme::icon_text_button(ui, "group", "Board", self.board.on, BOARD_TIP).clicked() {
+                    self.board.on = !self.board.on;
+                    self.board_pick = None;
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;

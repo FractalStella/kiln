@@ -8,6 +8,7 @@ use eframe::egui;
 pub(super) const PICK_CANVAS: &str = "paint_img";
 const PICK_LAYER: &str = "paint_layer_img";
 const PICK_RESIZED: &str = "paint_img_into";
+const PICK_REFERENCE: &str = "paint_reference";
 
 fn pick(key: &'static str) {
     crate::ui::files::pick(key, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
@@ -55,6 +56,13 @@ impl Paint {
                 pick(PICK_CANVAS);
                 ui.close();
             }
+            if crate::theme::menu_item(ui, "Image as reference…")
+                .on_hover_text("A picture beside the canvas on the board, to look at while drawing; it is never painted on")
+                .clicked()
+            {
+                pick(PICK_REFERENCE);
+                ui.close();
+            }
         });
     }
 
@@ -62,6 +70,9 @@ impl Paint {
     pub(super) fn take_imports(&mut self, doc: &mut Option<Doc>) {
         if let Some(p) = crate::ui::files::take(PICK_RESIZED) {
             self.start_import_as(&p, true);
+        }
+        if let Some(p) = crate::ui::files::take(PICK_REFERENCE) {
+            self.add_reference(&p);
         }
         let Some(p) = crate::ui::files::take(PICK_LAYER) else { return };
         let Some(d) = doc.as_mut() else { return };

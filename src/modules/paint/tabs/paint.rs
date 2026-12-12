@@ -14,6 +14,7 @@ use std::{
 };
 
 mod anim;
+mod board;
 mod brush_panel;
 mod brush_popup;
 mod buf;
@@ -53,6 +54,8 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
 const SPRING: Duration = Duration::from_millis(250);
+const BOARD_TIP: &str =
+    "Artboards: lay canvases and image references side by side. Open a canvas to add it; click one to paint on it; drag a name to move it";
 const FLIP_TIP: &str = "See the canvas mirrored, to check the drawing; the picture does not change";
 
 struct Doc {
@@ -102,6 +105,8 @@ enum Drag {
     Pan { start: Pos2, pan0: egui::Vec2 },
     Pick(u8),
     Draw(Draw),
+    /// Moving a canvas or reference on the board, or scaling a reference (QA-0121).
+    Board(board::Grab),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -220,6 +225,14 @@ pub struct Paint {
     wheel: crate::theme::colour_wheel::Shape,
     wheel_hsv: crate::theme::colour_wheel::Hsv,
     layer_rows: LayerRows,
+    /// The artboards (QA-0121): the board, the pictures of the canvases not being painted, the image references
+    /// (saved PNG and drawn picture), the item picked on the board, and a switch of canvas that keeps the view.
+    board: board::Board,
+    board_pics: HashMap<u32, board::Picture>,
+    refs: HashMap<u32, board::RefImage>,
+    ref_pics: HashMap<u32, board::Picture>,
+    board_pick: Option<board::Piece>,
+    hold_view: bool,
     shift_held: bool,
     fine: Option<(f32, f32)>,
     line_from: Option<(f32, f32)>,
@@ -464,6 +477,12 @@ impl Paint {
             edit2: false,
             wheel: s.wheel,
             layer_rows: s.layer_rows,
+            board: board::Board::default(),
+            board_pics: HashMap::new(),
+            refs: HashMap::new(),
+            ref_pics: HashMap::new(),
+            board_pick: None,
+            hold_view: false,
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
             fine: None,
@@ -526,8 +545,10 @@ impl Paint {
             let d = self.load_doc(cx, id)?;
             self.kept.remove(&id);
             self.docs.insert(id, d);
-            self.fit_pending = true;
+            // A canvas opened from the board keeps the view (QA-0121).
+            self.fit_pending = !self.hold_view;
         }
+        self.hold_view = false;
         let dragging = self.drag.is_some();
         for d in self.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
@@ -1155,6 +1176,7 @@ impl Tab for Paint {
             self.start_import(&p);
         }
         self.take_imports(&mut doc);
+        self.board_sync(&ctx, cx, doc.as_ref());
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
         egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
@@ -1174,6 +1196,7 @@ impl Tab for Paint {
             Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             None => {}
         }
+        self.board_bar(&ctx, doc.as_ref());
         self.float_card(&ctx, cx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
@@ -1216,10 +1239,11 @@ impl Tab for Paint {
             })
             .collect();
         anims.sort_by_key(|v| v["tex"].as_u64());
-        let mut out = vec![
+        let mut out = self.board_entries();
+        out.extend([
             ("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()),
             ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default()),
-        ];
+        ]);
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         for (id, d) in &self.docs {
@@ -1246,6 +1270,7 @@ impl Tab for Paint {
         self.anims.clear();
         self.kept.clear();
         self.reset_view_state();
+        self.load_board(e);
         for (name, bytes) in e {
             let Some(id) = name.strip_prefix("layers/").and_then(|n| n.strip_suffix(".json")).and_then(|n| n.parse::<u32>().ok()) else {
                 continue;

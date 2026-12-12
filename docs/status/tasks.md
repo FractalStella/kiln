@@ -51,6 +51,7 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
 
 ## Small
 - Paint navigator (owner idea on QA-0055, 2026-12-11): a Navigator dock with a canvas thumbnail, the visible area (drag to pan), zoom slider, Fit and Flip view. Mockup: project files mockups/qa-0044-0058/0055-navigator.png. Not built: no time before 0.32.0.
+- Artboards (QA-0121), in progress on branch claude/project-thread-2rgk6y, paused 2026-12-12: paint/board.rs (Board, references, drawing, press/drag, switch keeping the view), top bar Board toggle, Import > Image as reference, saved as board.json + board/ref_<n>.png. Compiles. Left: board tests in tests/unit, undo for board moves, module note, untested.md line, reviewers, PR to release.
 - Docks drag-and-drop (QA-0044 follow-up): drag a dock by its header to reorder or change column (`ui::docks`); today the dock's settings menu moves it.
 - Forge engine page (design review 2026-12-11): `Tone::Gold` maps to DECORATION, not WARNING (forge_ui.rs), yet warning callouts use it; fix it in Tone, not per call. The page subtitle says "with Godot inside", against the identity test (Godot never named).
 - tools/kitcheck.sh hides "not declared in the current scope" parse errors (line 14), so an undeclared `speaker_id` in events.gd reached release and broke the beta.4 test run (2026-12-11). Narrow the filter so real undeclared names fail.
