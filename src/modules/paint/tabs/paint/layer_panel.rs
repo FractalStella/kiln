@@ -128,10 +128,12 @@ impl Paint {
                             switch = Some(k);
                         }
                         if k == active {
+                            // Finite width: an infinite one made the highlighted row wider than the dock (QA-0141).
+                            let name_w = (ui.available_width() - 4.0).max(40.0);
                             ui.add(
                                 egui::TextEdit::singleline(&mut l.name)
                                     .id(egui::Id::unique("paint_layer_name"))
-                                    .desired_width(f32::INFINITY),
+                                    .desired_width(name_w),
                             );
                         } else if ui
                             .add(

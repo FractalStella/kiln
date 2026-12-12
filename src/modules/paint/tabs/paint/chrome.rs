@@ -391,17 +391,6 @@ impl Paint {
                     ui.separator();
                     if crate::theme::icon_text_button(
                         ui,
-                        "animate",
-                        "Animate",
-                        self.dock == 2,
-                        "Quick canvas animations: scroll, water, pulse, flipbook…",
-                    )
-                    .clicked()
-                    {
-                        self.dock = if self.dock == 2 { 0 } else { 2 };
-                    }
-                    if crate::theme::icon_text_button(
-                        ui,
                         "filter",
                         "Adjust",
                         self.dock == 1,
