@@ -76,10 +76,7 @@ impl Paint {
                     "Clip to the layer below: only shows where the one below has paint",
                 )
                 .changed();
-                let tip = format!(
-                    "{}: paint only where this layer already has paint",
-                    super::actions::tip(&super::actions::LOCK_ALPHA)
-                );
+                let tip = format!("{}: paint only where this layer already has paint", super::actions::tip(&super::actions::LOCK_ALPHA));
                 changed |= crate::theme::icon_toggle(ui, &mut l.keep_alpha, "lock_alpha", &tip).changed();
                 changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
                 if l.tint_on {
@@ -129,10 +126,9 @@ impl Paint {
                             ui.label(RichText::new("↳").color(crate::theme::TEXT_MUTED)).on_hover_text("Clipped to the layer below");
                         }
                         if l.keep_alpha {
-                            let (mark, _) = ui.allocate_exact_size(egui::vec2(16.0, ROW_H), egui::Sense::hover());
-                            crate::theme::glyph(ui.painter(), "lock_alpha", mark.center(), crate::theme::ACCENT);
-                            ui.interact(mark, ui.scope_id().with("lock_alpha_mark"), egui::Sense::hover())
-                                .on_hover_text("Transparency locked: paint lands only where there is paint");
+                            let (mark, hover) = ui.allocate_exact_size(egui::vec2(16.0, ROW_H), egui::Sense::hover());
+                            crate::theme::glyph(ui.painter(), "lock_alpha", mark.center(), crate::theme::TEXT_MUTED);
+                            hover.on_hover_text(format!("{}: on", super::actions::LOCK_ALPHA.label));
                         }
                         let (rect, r) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
                         crate::ui::canvas2d::checker_with(

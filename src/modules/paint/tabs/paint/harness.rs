@@ -51,7 +51,7 @@ impl Paint {
         stroke(self, d, Tool::Fill, &[(60, 2)], 1);
         stroke(self, d, Tool::Select, &[(26, 36), (52, 58)], 1);
         self.sel = Some(Rect::new(8, 12, 15, 13));
-        self.tool = Tool::Select;
+        self.set_tool(Tool::Select);
         self.begin_draw(d, 12, 16, 1, false, true);
         self.move_draw(d, 40, 22, false);
         self.end_draw(d);
@@ -87,7 +87,7 @@ impl Paint {
         d.gpu.sync(&self.gpu.device, &self.gpu.queue, &mut d.buf);
         eprintln!("bench: create+upload 4096^2 {:.1} ms", t0.elapsed().as_secs_f64() * 1e3);
         self.opts.size = 4;
-        self.tool = Tool::Pencil;
+        self.set_tool(Tool::Pencil);
         self.set_color(1, [255, 200, 40]);
         let t1 = Instant::now();
         let mut frames = 0;
@@ -116,7 +116,7 @@ impl Paint {
             (d.gpu.uploaded_bytes - up0) as f64 / 1e6
         );
         let t2 = Instant::now();
-        self.tool = Tool::Fill;
+        self.set_tool(Tool::Fill);
         self.opts.tol = 0.0;
         self.begin_draw(&mut d, 5, 5, 1, false, false);
         eprintln!("bench: flood fill 4096^2 {:.1} ms", t2.elapsed().as_secs_f64() * 1e3);

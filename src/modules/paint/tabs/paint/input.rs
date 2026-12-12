@@ -243,6 +243,7 @@ impl Paint {
         let k = if self.opts.tile { 1.0 } else { 0.0 };
         let (w, h) = (d.buf.w as f32, d.buf.h as f32);
         let corners = [(-k * w, -k * h), ((1.0 + k) * w, -k * h), ((1.0 + k) * w, (1.0 + k) * h), (-k * w, (1.0 + k) * h)];
+        // Turned, this is the box around the turned page: the faint wallpaper also gives way in its corners.
         let page = ERect::from_points(&corners.map(|(x, y)| self.screen_of(x, y)));
         crate::wallpaper::exclude(page.intersect(rect));
         let sel = self.sel.unwrap_or(d.buf.full());

@@ -566,6 +566,22 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             let e = pt(6.0 * (-0.4f32).cos(), 6.0 * (-0.4f32).sin());
             p.add(Shape::convex_polygon(vec![e + vec2(-3.4, -1.0), e + vec2(2.6, -2.6), e + vec2(0.6, 3.2)], col, Stroke::NONE));
         }
+        // Turn the view left or right: a tilted page under a curved arrow (QA-0143); not undo/redo's arrows.
+        "turn_left" | "turn_right" => {
+            let f = if id == "turn_right" { 1.0 } else { -1.0 };
+            let tilt = egui::emath::Rot2::from_angle(0.35 * f);
+            let page: Vec<Pos2> =
+                [(-3.2, -2.2), (3.2, -2.2), (3.2, 5.6), (-3.2, 5.6)].iter().map(|q| c + tilt * vec2(q.0, q.1 - 1.0)).collect();
+            p.add(Shape::closed_line(page, thin));
+            let mirror = |q: Pos2| pos2(c.x + (q.x - c.x) * f, q.y);
+            p.add(Shape::line(arc(0.0, 1.5, 7.0, -PI * 0.85, -PI * 0.2).into_iter().map(mirror).collect(), st));
+            let e = mirror(pt(7.0 * (-PI * 0.2).cos(), 1.5 + 7.0 * (-PI * 0.2).sin()));
+            p.add(Shape::convex_polygon(
+                vec![e + vec2(-2.6 * f, -1.6), e + vec2(1.8 * f, -1.2), e + vec2(0.4 * f, 3.0)],
+                col,
+                Stroke::NONE,
+            ));
+        }
         "scale" => {
             p.rect_stroke(Rect::from_min_max(pt(-7.0, -1.0), pt(1.0, 7.0)), 0.0, thin, StrokeKind::Inside);
             l((-2.0, 2.0), (6.5, -6.5), st);
@@ -1102,9 +1118,15 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
         }
         // A rope loop with its knot and tail.
         "lasso" => {
-            p.add(Shape::closed_line(arc(1.0, -2.0, 6.0, 0.0, TAU), Stroke::new(1.4, col)));
-            p.add(Shape::line(vec![pt(-3.6, 1.6), pt(-4.6, 4.0), pt(-3.0, 5.4), pt(-4.4, 7.4)], Stroke::new(1.4, col)));
-            p.circle_filled(pt(-3.6, 1.6), 1.5, col);
+            let rope: Vec<Pos2> = (0..=24)
+                .map(|i| {
+                    let t = TAU * i as f32 / 24.0;
+                    pt(1.0 + 6.8 * t.cos(), -3.0 + 3.8 * t.sin())
+                })
+                .collect();
+            p.add(Shape::closed_line(rope, Stroke::new(1.4, col)));
+            p.add(Shape::line(vec![pt(-3.8, 0.4), pt(-5.2, 3.0), pt(-3.2, 5.0), pt(-5.6, 7.6)], Stroke::new(1.4, col)));
+            p.circle_filled(pt(-3.8, 0.4), 1.5, col);
         }
         // A fingertip pressing down at the end of the smear it drags.
         "smudge" => {

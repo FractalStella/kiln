@@ -54,7 +54,7 @@ impl Paint {
     /// The turn menu beside Flip view: turn by a step either way, any angle on the slider, and back to straight.
     pub(super) fn turn_menu(&mut self, ui: &mut egui::Ui) {
         let desc = "Turns the view, not the picture: any angle, a step either way, or back to straight. Or hold Shift+Space and drag";
-        let keys = super::actions::keys(&super::actions::TURN_RIGHT);
+        let keys = format!("{} / {}", super::actions::keys(&super::actions::TURN_LEFT), super::actions::keys(&super::actions::TURN_RIGHT));
         let why = "The board shows every canvas straight: turn the board off to rotate";
         let resp = crate::theme::enabled_group(ui, !self.board_on, why, |ui| {
             crate::theme::tool_button(ui, "rotate", self.turn_now() != 0.0, "Rotate view", &keys, desc)
@@ -62,14 +62,14 @@ impl Paint {
         .inner;
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.horizontal(|ui| {
-                if crate::theme::icon_btn(ui, "undo", &super::actions::tip(&super::actions::TURN_LEFT)).clicked() {
+                if crate::theme::icon_btn(ui, "turn_left", &super::actions::tip(&super::actions::TURN_LEFT)).clicked() {
                     self.turn_to(self.view_turn - TURN_STEP);
                 }
                 let mut deg = self.view_turn.to_degrees();
                 if ui.add(crate::theme::slider(&mut deg, -180.0..=180.0).suffix("°").step_by(1.0)).changed() {
                     self.turn_to(deg.to_radians());
                 }
-                if crate::theme::icon_btn(ui, "redo", &super::actions::tip(&super::actions::TURN_RIGHT)).clicked() {
+                if crate::theme::icon_btn(ui, "turn_right", &super::actions::tip(&super::actions::TURN_RIGHT)).clicked() {
                     self.turn_to(self.view_turn + TURN_STEP);
                 }
             });
@@ -83,11 +83,6 @@ impl Paint {
                 self.view_turn = 0.0;
                 ui.close();
             }
-            ui.label(
-                egui::RichText::new("Or hold Shift+Space and drag on the canvas")
-                    .size(crate::theme::text::SMALL)
-                    .color(crate::theme::TEXT_MUTED),
-            );
         });
     }
 }

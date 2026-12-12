@@ -602,17 +602,9 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let Some(d) = doc else { return };
                 ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
-                if self.turn_now() != 0.0
-                    && crate::theme::icon_text_button(
-                        ui,
-                        "rotate",
-                        &format!("{}°", self.turn_degrees()),
-                        true,
-                        "The view is turned: click to straighten it",
-                    )
-                    .clicked()
-                {
-                    self.view_turn = 0.0;
+                if self.turn_now() != 0.0 {
+                    ui.label(egui::RichText::new(format!("{}°", self.turn_degrees())).color(crate::theme::TEXT_MUTED))
+                        .on_hover_text("The view is turned; Rotate view in the top bar straightens it");
                 }
                 if let Some((x, y)) = self.mouse {
                     if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
