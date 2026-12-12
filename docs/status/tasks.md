@@ -74,3 +74,4 @@ Run only the tests for what you changed: `tools/test.sh` (docs/testing.md). Clou
 - Missing test: an e2e test for retexture (reimport a sprite with unsaved node edits, nodes stay).
 - PureRef import (Ref): drawings (strokes), note text colours, backgrounds and fonts, animated GIF playback state and PureRef 1.x boards are not imported (drawings and missing pictures are reported).
 - Trail kind (`Trail3D`, Godot 4.8 only) was removed from the Forge catalog; add it back when Kiln moves to Godot 4.8.
+- QA-0126 follow-ups: look at the brush panel and Forge's inspector class bands on screen (both now use forge_ui::fold_band_with); move Pencil, Dither, Spray, Smudge, Blur, Fill and Wand rows in tool_panel.rs to BarSlider so the dock has one slider style; BarSlider has no keyboard control yet; Mirror X and Y share one icon.
