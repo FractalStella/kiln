@@ -83,20 +83,20 @@ impl Paint {
             }
         });
     }
-    /// Reads the shown / hidden docks from the saved settings once, then saves them whenever they change.
+    /// Keeps the shown / hidden docks in the saved settings, shared by every Paint tab: a choice saved by another tab
+    /// (or at start) is taken over, a change made here is saved.
     pub(super) fn keep_docks(&mut self, ctx: &egui::Context) {
         let id = egui::Id::unique("paint_docks_open");
-        let now = [self.props_open, self.colour_open, self.brushes_open, self.layers_open];
         let stored: Option<[bool; 4]> = ctx.data_mut(|m| m.get_persisted(id));
-        if !self.docks_loaded {
-            self.docks_loaded = true;
-            if let Some(s) = stored {
-                (self.props_open, self.colour_open, self.brushes_open, self.layers_open) = (s[0], s[1], s[2], s[3]);
-                return;
-            }
+        if let Some(s) = stored.filter(|s| Some(*s) != self.docks_seen) {
+            (self.props_open, self.colour_open, self.brushes_open, self.layers_open) = (s[0], s[1], s[2], s[3]);
+            self.docks_seen = Some(s);
+            return;
         }
-        if stored != Some(now) {
+        let now = [self.props_open, self.colour_open, self.brushes_open, self.layers_open];
+        if Some(now) != self.docks_seen {
             ctx.data_mut(|m| m.insert_persisted(id, now));
+            self.docks_seen = Some(now);
         }
     }
     pub(super) fn colour_popover(&mut self, ui: &mut egui::Ui) {

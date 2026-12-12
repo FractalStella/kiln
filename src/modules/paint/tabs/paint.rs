@@ -305,8 +305,8 @@ pub struct Paint {
     layers_open: bool,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
-    /// Whether the docks' shown / hidden choice was read from the saved settings yet (QA-0125).
-    docks_loaded: bool,
+    /// The docks' shown / hidden choice this tab last read or saved, to tell its own changes from another tab's (QA-0125).
+    docks_seen: Option<[bool; 4]>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
@@ -560,7 +560,7 @@ impl Paint {
             brushes_open: true,
             layers_open: true,
             props_open: true,
-            docks_loaded: false,
+            docks_seen: None,
             flip_view: false,
             flip_w: None,
         }
@@ -1306,50 +1306,15 @@ impl Tab for Paint {
                                 if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
                                     moved = Some((k, k));
                                 }
-                                // The dock's own menu, as painting apps give each palette: its settings, moving and Hide.
-                                crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings, move or hide"), |ui| {
+                                // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving stays on the arrows.
+                                crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
                                     if k == 0 {
                                         ui.label(egui::RichText::new("Wheel shape").color(crate::theme::TEXT_SECONDARY));
                                         self.wheel_shape(ui);
                                         ui.separator();
                                     }
-                                    if ui
-                                        .add_enabled_ui(n > 0, |ui| {
-                                            crate::theme::icon_text_button(ui, "up", "Move up", false, &format!("Move {name} up"))
-                                        })
-                                        .inner
-                                        .clicked()
-                                    {
-                                        moved = Some((k, shown[n - 1]));
-                                        ui.close();
-                                    }
-                                    let down = n + 1 < shown.len();
-                                    if ui
-                                        .add_enabled_ui(down, |ui| {
-                                            crate::theme::icon_text_button(ui, "down", "Move down", false, &format!("Move {name} down"))
-                                        })
-                                        .inner
-                                        .clicked()
-                                    {
-                                        moved = Some((k, shown[n + 1]));
-                                        ui.close();
-                                    }
-                                    let side = format!("Move to the {to} side");
-                                    if crate::theme::icon_text_button(
-                                        ui,
-                                        icon,
-                                        &side,
-                                        false,
-                                        &format!("Move {name} to the {to} of the canvas"),
-                                    )
-                                    .clicked()
-                                    {
-                                        moved = Some((k, k));
-                                        ui.close();
-                                    }
-                                    ui.separator();
-                                    let tip = format!("Hide {name}; the top bar's Docks menu shows it again");
-                                    if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, &tip).clicked() {
+                                    let tip = "Show it again from the Docks menu";
+                                    if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
                                         hidden = Some(k);
                                         ui.close();
                                     }
@@ -1398,7 +1363,7 @@ impl Tab for Paint {
                     let mut hide = false;
                     ui.put(r, |ui: &mut egui::Ui| {
                         crate::theme::icon_menu(ui, "menu", "Tool properties dock: hide", |ui| {
-                            let tip = "Hide Tool properties; the top bar's Docks menu shows it again";
+                            let tip = "Show it again from the Docks menu";
                             if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
                                 hide = true;
                                 ui.close();
