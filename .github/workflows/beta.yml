@@ -275,6 +275,7 @@ jobs:
     with:
       group: all
 
+  # Owner, 2026-12-12: a beta whose builds all succeeded ships even when tests fail; the failure stays red on the run.
   deploy:
     needs: [prepare, linux, windows, engine-windows, test]
     if: >-
@@ -282,7 +283,7 @@ jobs:
       && github.ref == 'refs/heads/release'
       && needs.prepare.outputs.dry_run == 'false'
       && needs.linux.result == 'success'
-      && needs.test.result == 'success'
+      && (needs.test.result == 'success' || needs.test.result == 'failure')
       && (needs.windows.result == 'success' || needs.prepare.outputs.linux_only == 'true')
       && (needs.engine-windows.result == 'success' || needs.prepare.outputs.engine != 'yes' || needs.prepare.outputs.linux_only == 'true')
     runs-on: ubuntu-latest
