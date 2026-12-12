@@ -5,18 +5,21 @@
 #   LLVM_MINGW               llvm-mingw for the Windows build (required)
 #   KILN_CSHARP_SRC          Godot 4.7-stable checkout for Linux (default ../kiln-godot-mono-src, cloned when missing)
 #   KILN_CSHARP_WINDOWS_SRC  the same for Windows (default ../kiln-godot-mono-windows-src, cloned when missing)
+#   KILN_CSHARP_TESTS=yes    only the Linux C# engine and its NuGet packages, no export templates and no Windows
+#                            (the beta workflow's C# engine test); LLVM_MINGW is then not needed
 # Needs scons (as tools/build_engine_linux.sh) and the .NET SDK (dotnet on PATH) for the assemblies.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 KILN="$(pwd)"
-: "${LLVM_MINGW:?set LLVM_MINGW to the llvm-mingw folder (the Windows build needs it)}"
+TESTS="${KILN_CSHARP_TESTS:-no}"
+[ "$TESTS" = yes ] || : "${LLVM_MINGW:?set LLVM_MINGW to the llvm-mingw folder (the Windows build needs it)}"
 command -v dotnet >/dev/null || { echo "The C# pack needs the .NET SDK: dotnet is not on PATH."; exit 1; }
 SRC="${KILN_CSHARP_SRC:-$KILN/../kiln-godot-mono-src}"
 WSRC="${KILN_CSHARP_WINDOWS_SRC:-$KILN/../kiln-godot-mono-windows-src}"
 NUPKGS="$KILN/dist/csharp-nupkgs"
 JOBS="${KILN_BUILD_JOBS:-12}"
 SCONS="${KILN_SCONS:-$KILN/../godot-venv/bin/scons}"
-for s in "$SRC" "$WSRC"; do
+for s in "$SRC" $([ "$TESTS" = yes ] || echo "$WSRC"); do
     [ -e "$s/.git" ] || git clone --depth 1 --branch 4.7-stable https://github.com/godotengine/godot "$s"
 done
 rm -rf "$NUPKGS"; mkdir -p "$NUPKGS"
@@ -31,9 +34,15 @@ templates() {
 
 echo "== C# engine, Linux"
 GODOT_SRC="$SRC" KILN_MONO=yes tools/build_engine.sh linuxbsd
-"$SRC/bin/godot.linuxbsd.editor.x86_64.mono" --headless --rendering-driver dummy --generate-mono-glue "$SRC/modules/mono/glue"
+# A clang build (use_llvm=yes, as CI does) has .llvm before .mono.
+"$(ls "$SRC"/bin/godot.linuxbsd.editor.x86_64*.mono | head -1)" --headless --rendering-driver dummy --generate-mono-glue "$SRC/modules/mono/glue"
 python3 "$SRC/modules/mono/build_scripts/build_assemblies.py" --godot-output-dir="$SRC/bin" \
     --push-nupkgs-local "$NUPKGS" --godot-platform=linuxbsd
+if [ "$TESTS" = yes ]; then
+    KILN_CSHARP_SRC="$SRC" KILN_CSHARP_NUPKGS="$NUPKGS" KILN_CSHARP_ENGINE_ONLY=yes tools/package_csharp.sh linux
+    rm -rf "$NUPKGS"
+    exit 0
+fi
 templates "$SRC" platform=linuxbsd
 
 echo "== C# engine, Windows"

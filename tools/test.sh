@@ -23,6 +23,7 @@ if [ "${1:-}" = "--one" ]; then
   if [ -n "${KILN_TEST_TEMPLATES:-}" ]; then
     mkdir -p "$home/.local/share/godot/export_templates"
     ln -sfn "$KILN_TEST_TEMPLATES" "$home/.local/share/godot/export_templates/$(basename "$KILN_TEST_TEMPLATES")"
+    export XDG_DATA_HOME="$home/.local/share"
   fi
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
     HOME="$home" TMPDIR="$tmp" XDG_RUNTIME_DIR="$run" KILN_AUDIO=off KILN_GODOT="$ENGINE_BIN" \

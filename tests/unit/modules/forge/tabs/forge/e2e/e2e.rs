@@ -4312,11 +4312,16 @@ fn e2e_play_and_stop_many_times_leaves_no_engine_processes_behind() {
     wait_frames(&mut h, 2);
     // Freed memory that glibc keeps for later is not a leak: hand it back before reading VmRSS. Without a GPU
     // (GitHub's machines draw with lavapipe) every frame texture is ordinary memory of this process.
+    #[cfg(target_os = "linux")]
     unsafe extern "C" {
         fn malloc_trim(pad: usize) -> i32;
     }
     let rss = || {
-        unsafe { malloc_trim(0) };
+        // SAFETY: glibc's malloc_trim only releases free heap memory; it takes no pointers.
+        #[cfg(target_os = "linux")]
+        unsafe {
+            malloc_trim(0)
+        };
         std::fs::read_to_string("/proc/self/status")
             .ok()
             .and_then(|t| {
