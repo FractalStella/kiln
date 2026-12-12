@@ -7,3 +7,5 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
 
 Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
+
+Docks (QA-0125): the tool column holds only tools and colours. Which docks are shown is set in the top bar's Docks menu (`chrome.rs::docks_menu`) or with each dock's Hide button; the choice is saved by `keep_docks`.

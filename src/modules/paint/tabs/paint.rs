@@ -5,8 +5,8 @@ use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-80.0, crate::theme::SPACE_M);
-const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(78.0, 24.0);
+const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-108.0, crate::theme::SPACE_M);
+const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(106.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
 use std::{
@@ -305,6 +305,8 @@ pub struct Paint {
     layers_open: bool,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
+    /// Whether the docks' shown / hidden choice was read from the saved settings yet (QA-0125).
+    docks_loaded: bool,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
@@ -558,6 +560,7 @@ impl Paint {
             brushes_open: true,
             layers_open: true,
             props_open: true,
+            docks_loaded: false,
             flip_view: false,
             flip_w: None,
         }
@@ -1269,9 +1272,11 @@ impl Tab for Paint {
         // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
         // are moved with the buttons on each dock (QA-0044) and kept between runs.
         let lay_id = egui::Id::unique("paint_dock_layout");
+        self.keep_docks(&ctx);
         let mut lay: ([usize; 3], [bool; 3]) = ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id, ([0, 1, 2], [false; 3])));
         let open = [self.colour_open, self.brushes_open, self.layers_open];
         let mut moved = None;
+        let mut hidden = None;
         for left in [false, true] {
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
@@ -1297,6 +1302,9 @@ impl Tab for Paint {
                                 if crate::theme::icon_btn_if(ui, n + 1 < shown.len(), "down", &format!("Move {name} down")).clicked() {
                                     moved = Some((k, shown[n + 1]));
                                 }
+                                if crate::theme::icon_btn(ui, "close", &format!("Hide {name} (Docks menu shows it again)")).clicked() {
+                                    hidden = Some(k);
+                                }
                                 let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
                                 if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
                                     moved = Some((k, k));
@@ -1319,6 +1327,12 @@ impl Tab for Paint {
                     }
                 }
             });
+        }
+        match hidden {
+            Some(0) => self.colour_open = false,
+            Some(1) => self.brushes_open = false,
+            Some(_) => self.layers_open = false,
+            None => {}
         }
         if let Some((a, b)) = moved {
             if a == b {
@@ -1484,28 +1498,5 @@ impl Tab for Paint {
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
-    }
-}
-
-/// A show / hide button for one of Paint's docks, at the foot of the tool column.
-fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
-    let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-    let lit = *open;
-    toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
-    // Hover and "on" share the lifted shade (as every button does); "on" is marked by the accent bar (docs/design.md).
-    if lit || toggle.hovered() {
-        ui.painter().rect_filled(spot, 5.0, crate::theme::SURFACE_SELECTED);
-    }
-    if lit {
-        let bar = egui::Rect::from_min_size(spot.left_top() + egui::vec2(0.0, 4.0), egui::vec2(3.0, spot.height() - 8.0));
-        ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
-    }
-    crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
-    if crate::theme::steady_tip(toggle, |ui| {
-        ui.label(format!("Show or hide the {} panel", name.to_lowercase()));
-    })
-    .clicked()
-    {
-        *open = !*open;
     }
 }
