@@ -12,7 +12,9 @@ fn only_a_project_saved_by_another_breaking_line_asks_first() {
     let now = crate::update::ver(crate::update::VERSION);
     assert!(asks_first(&made_with("99.0.0")));
     assert!(!asks_first(&made_with(crate::update::VERSION)));
-    assert!(!asks_first(&made_with(&format!("{}.{}.{}", now.major, now.minor, now.patch + 3))), "a newer patch opens silently");
+    let patch = format!("{}.{}.{}", now.major, now.minor, now.patch + 3);
+    assert_eq!(asks_first(&made_with(&patch)), crate::update::is_preview(crate::update::VERSION), "another patch asks only a beta");
+    assert!(asks_first(&made_with(&format!("{}.{}.{}-beta.999", now.major, now.minor, now.patch))), "another beta asks");
     assert!(!asks_first(&made_with("")));
 }
 

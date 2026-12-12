@@ -33,12 +33,16 @@ fn the_beta_workflow_bumps_from_the_newest_build() {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
         String::from_utf8(out.stdout).unwrap().trim().to_string()
     };
-    assert_eq!(base("0.32.0", "patch", &[]), "0.32.1");
-    assert_eq!(base("0.32.0", "breaking", &[]), "0.33.0");
+    assert_eq!(base("0.32.0", "patch", &[]), "0.32.0", "betas of an unreleased version keep it");
+    assert_eq!(base("0.32.0", "breaking", &[]), "0.32.0", "0.32.0 already breaks from the 0.31 stables");
+    assert_eq!(base("0.32.0", "patch", &["v0.32.0"]), "0.32.1", "after the stable, the next patch");
+    assert_eq!(base("0.32.0", "breaking", &["v0.32.0"]), "0.33.0");
     assert_eq!(base("0.34.0", "patch", &[]), "0.34.0", "Cargo.toml's version is the floor");
-    assert_eq!(base("0.32.0", "patch", &["v0.33.0"]), "0.33.1", "a stable tag counts too");
     assert_eq!(base("1.0.0", "breaking", &["v1.4.2"]), "2.0.0");
     assert_eq!(base("1.0.0", "minor", &["v1.4.2"]), "1.5.0");
+    std::fs::write(&old, r#"{"builds": [{"version": "0.32.1-beta.2"}]}"#).unwrap();
+    assert_eq!(base("0.32.0", "patch", &["v0.32.0"]), "0.32.1");
+    assert_eq!(base("0.32.0", "breaking", &["v0.32.0"]), "0.33.0", "a fixes-only beta line moves up on a breaking change");
 }
 
 #[test]

@@ -1,9 +1,9 @@
 # A Kiln beta, built on GitHub's machines and put on kiln.genofrac.com/downloads/preview: what tools/release.sh
 # X.Y.Z-beta.N does on Bliss. Only on request ("Build", "deploy a new beta version"): Actions, beta, Run workflow on
 # release, or from a Claude thread (docs/releasing.md). Never on a merge.
-# Version: the newest build or tag, bumped (docs/releasing.md, Versions): a `breaking` label or a "BREAKING:" line on
-# anything merged since the previous beta bumps the middle number while Kiln is 0.x, anything else the last one; the
-# `bump` input overrides it. Cargo.toml's version is the floor. Then "-beta.N", N one more than any beta of that version.
+# Version (docs/releasing.md, Versions): X.Y.Z-beta.N, where X.Y.Z is the coming stable. Betas keep it and count N up;
+# a `breaking` label or "BREAKING:" line on anything merged since the previous beta moves it only when it is not already
+# a breaking step over the last stable (0.x: the middle number). The `bump` input overrides; Cargo.toml is the floor.
 # Dry run (the dry_run input): everything but the upload, the tag and Ember. Never runs on its own (owner, 2026-12-12).
 # Secrets live only in the `beta` environment (release branch only): SITE_SSH_KEY, SITE_SSH, SITE_KNOWN_HOSTS,
 # EMBER_TOKEN. Nothing a pull request starts can read them.
@@ -17,7 +17,7 @@ on:
         options: [auto, always, never]
         default: auto
       bump:
-        description: Version bump (auto = breaking when anything merged since the last beta is marked breaking, else patch)
+        description: Version bump (auto = breaking when anything merged since the last beta is marked breaking, else patch; betas of an unreleased version only count up)
         type: choice
         options: [auto, patch, minor, major]
         default: auto
@@ -114,7 +114,10 @@ jobs:
               if [ "$hit" = true ]; then bump=breaking; why="pull request #$pr is marked breaking"; fi
             done
           fi
-          base=$(python3 tools/preview_manifest.py base "$floor" meta/old.json "$bump" $(git tag -l 'v[0-9]*'))
+          # Stable releases are published on kiln-releases; its newest tag says whether this beta line has shipped.
+          stable=$(gh api repos/FractalStella/kiln-releases/releases/latest --jq .tag_name 2>/dev/null) \
+            || { stable=""; echo "::warning::Could not read the newest stable release: only this repository's tags count."; }
+          base=$(python3 tools/preview_manifest.py base "$floor" meta/old.json "$bump" $(git tag -l 'v[0-9]*') $stable)
           if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
             echo "::error::v$base is already released. Raise the version in Cargo.toml on release above it first."
             exit 1

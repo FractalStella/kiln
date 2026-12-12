@@ -205,11 +205,13 @@ pub(super) fn run_old_kiln(
     Ok(())
 }
 
-/// Whether a project was last saved by a Kiln that may read it differently (another breaking line), so opening it asks
-/// first. A newer patch of the same line opens it silently and only takes over the stamp.
+/// Whether a project was last saved by a Kiln that may read it differently, so opening it asks first: another breaking
+/// line, or another beta (betas of one version can break each other). Another patch of the same stable line opens it
+/// silently and only takes over the stamp.
 pub(super) fn asks_first(project: &crate::workspace::Project) -> bool {
-    let pinned = &project.about.kiln_version;
-    !pinned.is_empty() && !crate::update::same_line(pinned, crate::update::VERSION)
+    use crate::update::{VERSION, is_preview, same_line};
+    let pinned = project.about.kiln_version.as_str();
+    !pinned.is_empty() && pinned != VERSION && (!same_line(pinned, VERSION) || is_preview(pinned) || is_preview(VERSION))
 }
 
 fn megabytes(bytes: u64) -> String {

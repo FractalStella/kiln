@@ -56,13 +56,18 @@ Kiln follows semantic versioning, with the 0.x rule until 1.0 (owner, 2026-12-12
   removed feature): 0.32 → 0.33.0. Everything else bumps the last number: 0.33.0 → 0.33.1.
 - **From 1.0 on, standard semver**: first number for breaking changes, middle for new features, last for fixes. Before
   1.0 ships, add a `feature` label that bumps the middle number.
+- **Betas name the coming stable and only count up** (owner, 2026-12-12): X.Y.Z-beta.N is a test build of X.Y.Z. While
+  X.Y.Z is not released, the next beta is X.Y.Z-beta.N+1, unless a breaking change lands and X.Y.Z is only a fix step over
+  the last stable (0.32.1-beta.2 after stable 0.32.0 becomes 0.33.0-beta.1; 0.32.0-beta.6 after the 0.31 stables stays
+  0.32.0, beta.7). Once X.Y.Z ships, the next beta bumps from it.
 - **The pull request decides.** Mark a breaking pull request with the `breaking` label, or a line starting with
   `BREAKING:` in its description (or in a commit message). The beta workflow reads every pull request merged since the
-  previous beta and bumps the breaking number if any is marked, else the last one. The `bump` input (patch, minor,
-  major) overrides it. `Cargo.toml`'s version is a floor: raise it by hand to force a version.
-- **The project dialog follows the same line.** A project saved by a Kiln of another breaking line (another 0.x middle
-  number, or another first number from 1.0) opens the "comes from an older/newer Kiln" dialog; a different patch or beta
-  of the same line opens silently and takes the new stamp (`update::same_line`, src/app/shell/pinned_version.rs).
+  previous beta. The `bump` input (patch, minor, major) overrides it. `Cargo.toml`'s version is a floor: raise it by
+  hand to force a version. Whether X.Y.Z shipped comes from this repository's tags and kiln-releases' newest release.
+- **The project dialog**: a project saved by another breaking line (another 0.x middle number, or another first number
+  from 1.0), or by another beta, opens the "comes from an older/newer Kiln" dialog, since betas of one version can break
+  each other. Another patch of the same stable line opens silently and takes the new stamp (`update::same_line`,
+  src/app/shell/pinned_version.rs).
 - A stable release (`tools/release.sh`) uses the version the newest beta was a test build of.
 
 ## Secrets and setup (once, by the owner)
