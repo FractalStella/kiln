@@ -311,7 +311,7 @@ impl<W: Write> Session<W> {
         let project = if project.join(crate::project::godot::GAME_FILE).is_file() {
             project
         } else {
-            project_root(&project.join("x")).context("No project.kiln in the project folder")?
+            project_root(&project.join("x")).context("No game.kgame in the project folder")?
         };
         let engine = crate::platform::engine::binary().context("The Kiln engine is not installed")?;
         let dbg = Dbg::listen(None).context("Could not open the debugger port")?;

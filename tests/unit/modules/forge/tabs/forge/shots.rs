@@ -102,7 +102,7 @@ fn sample_project(root: &Path, name: &str, three_d: bool) -> PathBuf {
     std::fs::create_dir_all(dir.join("scenes")).unwrap();
     std::fs::create_dir_all(dir.join("scripts")).unwrap();
     let class: &str = if three_d { "Node3D" } else { "Node2D" };
-    std::fs::write(dir.join("project.kiln"), format!("config_version=5\n[application]\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/smithy.tscn\"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n")).unwrap();
+    std::fs::write(dir.join("game.kgame"), format!("config_version=5\n[application]\nconfig/name=\"{name}\"\nrun/main_scene=\"res://scenes/smithy.tscn\"\n[display]\nwindow/size/viewport_width=1280\nwindow/size/viewport_height=720\n")).unwrap();
     for scene in ["smithy", "village", "title_screen"] {
         std::fs::write(dir.join(format!("scenes/{scene}.tscn")), format!("[gd_scene format=3]\n\n[node name=\"Main\" type=\"{class}\"]\n"))
             .unwrap();
@@ -249,7 +249,7 @@ fn parts_dialog_screenshot() {
     for d in ["scenes", "player", "models", "art"] {
         std::fs::create_dir_all(game.join(d)).unwrap();
     }
-    std::fs::write(game.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"Game\"\n").unwrap();
+    std::fs::write(game.join("game.kgame"), "config_version=5\n[application]\nconfig/name=\"Game\"\n").unwrap();
     std::fs::write(game.join("scenes/player.tscn"), "[gd_scene load_steps=4 format=3]\n\n[ext_resource type=\"Script\" path=\"res://player/controller.gd\" id=\"1_a\"]\n[ext_resource type=\"PackedScene\" path=\"res://models/hero.glb\" id=\"2_b\"]\n\n[node name=\"Player\" type=\"CharacterBody3D\"]\nscript = ExtResource(\"1_a\")\n\n[node name=\"Collision\" type=\"CollisionShape3D\" parent=\".\"]\n\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"2_b\")]\n\n[node name=\"Camera\" type=\"Camera3D\" parent=\".\"]\n").unwrap();
     std::fs::write(game.join("player/controller.gd"), "extends CharacterBody3D\n@onready var model = $Model\n").unwrap();
     std::fs::write(game.join("models/hero.glb"), b"glb").unwrap();

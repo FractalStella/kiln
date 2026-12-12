@@ -1101,7 +1101,7 @@ fn layers_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                 }
             }
         });
-        if theme::quiet_button(ui, "Save names", "Write layer names to project.kiln (Enter in a name does this too)").clicked() {
+        if theme::quiet_button(ui, "Save names", "Write layer names to game.kgame (Enter in a name does this too)").clicked() {
             let (k, n) = (LAYER_KINDS[st.kind].0, st.layers.clone());
             st.edit(proj, |t| write_layers(t, k, &n));
         }
@@ -1255,7 +1255,7 @@ fn locale_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
 }
 
 fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
-    info(ui, "Plugins found in res://addons. Enabled plugins are saved to project.kiln.");
+    info(ui, "Plugins found in res://addons. Enabled plugins are saved to game.kgame.");
     if st.plugins.is_empty() {
         info(ui, "No plugins in this project");
     }
@@ -1278,7 +1278,7 @@ fn plugins_ui(ui: &mut egui::Ui, st: &mut ProjSet, proj: &Path) {
                         if p.enabled { crate::forge_ui::Tone::Moss } else { crate::forge_ui::Tone::Plain },
                     ),
                     if p.enabled { "Switched on" } else { "Switched off" },
-                    "Tick the box to change it. It is saved to project.kiln.",
+                    "Tick the box to change it. It is saved to game.kgame.",
                 );
             });
             if !p.desc.is_empty() {

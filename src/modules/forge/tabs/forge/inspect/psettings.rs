@@ -626,7 +626,7 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut PSet, proj: &Path) {
             &mut st.adv,
             &[(false, "Basic", "The settings most games change"), (true, "Advanced", "Every setting the engine has")],
         );
-        if theme::quiet_button(ui, "Reload", "Read project.kiln and the engine again").clicked() {
+        if theme::quiet_button(ui, "Reload", "Read game.kgame and the engine again").clicked() {
             st.load(proj);
         }
         if st.restart_needed {

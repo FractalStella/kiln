@@ -133,7 +133,7 @@ impl Shell {
                                 let mut ask = None;
                                 ui.menu_button(
                                     egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>()))
-                                        .color(crate::workspace::rgb(p.about.colour)),
+                                        .color(crate::workspace::rgb(p.colour)),
                                     |ui| {
                                         ask = crate::workspace::menu(ui, &self.ws);
                                     },

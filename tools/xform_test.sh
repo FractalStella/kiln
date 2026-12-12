@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 W="$(mktemp -d)"; mkdir -p "$W/project"; cd "$W/project"
-printf 'config_version=5\n[application]\nconfig/name="X"\n' > project.kiln
+printf 'config_version=5\n[application]\nconfig/name="X"\n' > game.kgame
 printf '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[node name="S" type="Node2D" parent="."]\nposition = Vector2(100, 50)\n' > a.tscn
 printf '[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n\n[node name="B" type="Node3D" parent="."]\n' > b.tscn
 "${KILN_GODOT:?set KILN_GODOT}" --headless --path . --import >/dev/null 2>&1 || true

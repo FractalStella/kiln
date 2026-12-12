@@ -7,11 +7,11 @@ fn every_projects_button_can_be_clicked_without_a_crash() {
     let game = root.join("game");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&game).unwrap();
-    std::fs::write(game.join("project.kiln"), "config_version=5\n").unwrap();
+    std::fs::write(game.join("game.kgame"), "config_version=5\n").unwrap();
     crate::platform::git::init(&game).unwrap();
     crate::platform::git::run(&game, &["config", "user.name", "T"]).unwrap();
     crate::platform::git::run(&game, &["config", "user.email", "t@t"]).unwrap();
-    vcs::stage(&game, "project.kiln").unwrap();
+    vcs::stage(&game, "game.kgame").unwrap();
     vcs::commit_staged(&game, "start", false).unwrap();
     std::fs::write(game.join("new.txt"), "x").unwrap();
     // After the git setup above: with no PATH, the buttons cannot start outside programs (editors, file managers).

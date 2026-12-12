@@ -4,7 +4,7 @@ fn project(name: &str, config: &str) -> PathBuf {
     let dir: PathBuf = std::env::temp_dir().join(format!("kiln-home-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("project.kiln"), config).unwrap();
+    std::fs::write(dir.join("game.kgame"), config).unwrap();
     dir
 }
 

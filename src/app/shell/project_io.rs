@@ -397,10 +397,6 @@ impl Shell {
             Dlg::Open => self.open_file(p, ctx),
             Dlg::SaveAs(after, target) => {
                 let p = if crate::suite::is_project(&p) { p } else { p.with_extension(crate::suite::ext()) };
-                if p.file_name().is_some_and(crate::project::godot::is_game_file) {
-                    notify(Level::Error, "project.kiln is a game's settings file: pick another name");
-                    return;
-                }
                 let ok = match target {
                     Some(m) => self.with_module(m, |s| s.save_to(p)),
                     None => self.save_to(p),

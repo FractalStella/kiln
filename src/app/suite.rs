@@ -379,8 +379,9 @@ pub const MODULES: &[Module] = &[
         tagline: "2D and 3D games",
         blurb: "A general-purpose game engine: build scenes on the Stage, write scripts, play and export for every platform",
         tabs: &["engine"],
+        // A game is a folder, not one document: Forge opens game.kgame (the game's settings) instead of owning an ext.
         ext: "",
-        opens: &[],
+        opens: &[&["kgame"]],
         kit: &[],
         reworked: false,
     },
@@ -568,10 +569,7 @@ pub fn tab_for(p: &Path) -> Option<&'static str> {
     }
 }
 pub fn is_project(p: &Path) -> bool {
-    // A game's settings file shares the .kiln extension but is not a Kiln file.
-    module_for(p).is_some()
-        || (p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("kiln"))
-            && !p.file_name().is_some_and(crate::project::godot::is_game_file))
+    module_for(p).is_some() || p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("kiln"))
 }
 pub fn window_title() -> String {
     let app = crate::update::app_name();

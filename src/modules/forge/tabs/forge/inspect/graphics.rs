@@ -32,7 +32,7 @@ pub(super) const PRESETS: [(&str, &str, &str); 7] = [
     ),
 ];
 
-/// (project.kiln setting as section/key, label, what it means, values per preset in the order of PRESETS; "" leaves the setting alone)
+/// (game.kgame setting as section/key, label, what it means, values per preset in the order of PRESETS; "" leaves the setting alone)
 pub(super) const ROWS: &[(&str, &str, &str, [&str; 7])] = &[
     (
         "rendering/renderer/rendering_method",
@@ -464,9 +464,9 @@ pub(super) fn ui(ui: &mut egui::Ui, st: &mut GfxUi, proj: &Path) {
             }
         });
         ui.horizontal(|ui| {
-            if theme::primary_button(ui, "", &format!("Apply {}", PRESETS[p].0), "Writes these settings into project.kiln").clicked() {
+            if theme::primary_button(ui, "", &format!("Apply {}", PRESETS[p].0), "Writes these settings into game.kgame").clicked() {
                 st.msg = match apply(proj, p) {
-                    Ok(n) => format!("{n} setting(s) written to project.kiln."),
+                    Ok(n) => format!("{n} setting(s) written to game.kgame."),
                     Err(e) => format!("{e:#}"),
                 };
             }

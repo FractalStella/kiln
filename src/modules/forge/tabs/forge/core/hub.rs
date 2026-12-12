@@ -55,7 +55,7 @@ pub(super) fn with_deps(sel: &HashSet<&'static str>) -> HashSet<&'static str> {
     out
 }
 
-/// Sets the `[autoload]` entries in the text of a project.kiln.
+/// Sets the `[autoload]` entries in the text of a game.kgame.
 pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[String]) -> String {
     let mut lines: Vec<String> = text.lines().map(String::from).collect();
     let start = lines.iter().position(|l| l.trim() == "[autoload]");
@@ -104,7 +104,7 @@ pub(super) fn set_autoloads(text: &str, entries: &[(String, String)], remove: &[
     s
 }
 
-/// The kits whose autoload the project already lists in project.kiln (what a teammate's copy needs on this computer).
+/// The kits whose autoload the project already lists in game.kgame (what a teammate's copy needs on this computer).
 pub(super) fn needed_kits(project: &Path) -> HashSet<&'static str> {
     let text = std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).unwrap_or_default();
     KITS.iter().filter(|k| k.4.is_some_and(|(_, file)| text.contains(&kit_res(k.0, file)))).map(|k| k.0).collect()

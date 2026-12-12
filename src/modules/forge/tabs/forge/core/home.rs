@@ -73,14 +73,14 @@ fn row_frame(ui: &mut egui::Ui, height: f32) -> (Rect, egui::Response, egui::Pai
 impl Engine {
     pub(super) fn project_home(&mut self, ui: &mut egui::Ui) {
         let Some(project) = self.project() else { return };
-        // The name the game gives itself (project.kiln), as in the switcher's list; the folder name if it has none.
+        // The name the game gives itself (game.kgame), as in the switcher's list; the folder name if it has none.
         let name: String = crate::workspace::godot_name(&project)
             .unwrap_or_else(|| project.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
         let heat: forge::Heat = self.xf.heat.clone();
         let now: u64 = forge::secs(std::time::SystemTime::now());
         let content_on: bool = self.content_installed();
         let recent_scenes: Vec<PathBuf> = self.recent_scenes();
-        // These facts come from disk (project.kiln, every kit file, markers): read them every two seconds, not every frame.
+        // These facts come from disk (game.kgame, every kit file, markers): read them every two seconds, not every frame.
         #[derive(Clone)]
         struct DiskFacts {
             kits: usize,

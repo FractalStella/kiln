@@ -12,11 +12,15 @@ fn main_shows_changes_first_then_pins_then_everyday_without_repeats() {
         ("Canvas".into(), "CanvasItem".into(), vec![(String::new(), vec![&props[2], &props[3]])]),
         ("Empty".into(), "Node".into(), vec![]),
     ];
-    let (changed, pinned, everyday) = main_rows(&sections, &["light_mask".to_string(), "position".to_string(), "not_here".to_string()]);
+    let (changed, pinned, everyday) = main_rows(&sections, &["light_mask".to_string(), "position".to_string(), "not_here".to_string()], None);
     let names = |v: &[&PropItem]| v.iter().map(|p| p.n.clone()).collect::<Vec<_>>();
     assert_eq!(names(&changed), ["hframes", "position"]);
     assert_eq!(names(&pinned), ["light_mask"]);
     assert_eq!(names(&everyday), ["rotation", "z_index"]);
+    let held = ["position".to_string()];
+    let (changed, pinned, _) = main_rows(&sections, &["hframes".to_string(), "light_mask".to_string()], Some(&held));
+    assert_eq!(names(&changed), ["position"], "while the mouse is down You Changed keeps last frame's rows");
+    assert_eq!(names(&pinned), ["hframes", "light_mask"], "a row changed mid-drag stays where it was");
     let rail = stops(&sections);
     assert_eq!(
         rail.iter().map(|s| s.key.as_str()).collect::<Vec<_>>(),

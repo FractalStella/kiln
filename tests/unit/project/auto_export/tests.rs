@@ -19,7 +19,7 @@ fn temp(n: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("kiln/story")).unwrap();
     std::fs::create_dir_all(d.join(".git")).unwrap();
-    std::fs::write(d.join("project.kiln"), "config_version=5\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n").unwrap();
     d
 }
 #[test]

@@ -101,7 +101,7 @@ fn net_kiln_templates_download_and_export_a_game_that_runs() {
     let proj = d.join("game");
     std::fs::create_dir_all(&proj).unwrap();
     std::fs::write(
-        proj.join("project.kiln"),
+        proj.join("game.kgame"),
         "config_version=5\n\n[application]\n\nconfig/name=\"Tpl\"\nrun/main_scene=\"res://main.tscn\"\n",
     )
     .unwrap();

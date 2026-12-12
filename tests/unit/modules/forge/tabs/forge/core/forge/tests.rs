@@ -57,7 +57,7 @@ fn story_project(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("kiln-flow-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("events")).unwrap();
-    std::fs::write(d.join("project.kiln"), "config_version=5\n[application]\nconfig/name=\"Flow\"\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n[application]\nconfig/name=\"Flow\"\n").unwrap();
     std::fs::write(
         d.join("events/a.json"),
         r#"[{"c": "battle", "troop": "slimes"}, {"c": "shop", "id": "smithy"}, {"c": "quest", "id": "cat", "op": "start"}, {"c": "cutscene", "id": "intro"}]"#,

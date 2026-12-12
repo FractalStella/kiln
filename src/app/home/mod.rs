@@ -714,7 +714,7 @@ impl Home {
         let overview = &self.overview;
         ui.horizontal_wrapped(|ui| {
             ui.label(egui::RichText::new("Project").color(theme::TEXT_MUTED));
-            let (name, colour) = ws.active().map_or(("No project".to_string(), None), |p| (p.about.name.clone(), Some(p.about.colour)));
+            let (name, colour) = ws.active().map_or(("No project".to_string(), None), |p| (p.about.name.clone(), Some(p.colour)));
             if let Some(c) = colour {
                 let (r, _) = ui.allocate_exact_size(vec2(10.0, 18.0), egui::Sense::hover());
                 ui.painter().circle_filled(r.center(), 5.0, rgb(c));
@@ -739,9 +739,9 @@ impl Home {
                 self.guide.open = true;
             }
             if let Some(p) = ws.active()
-                && !p.about.notes.trim().is_empty()
+                && !p.notes.trim().is_empty()
             {
-                ui.label(egui::RichText::new(p.about.notes.lines().next().unwrap_or("")).small().color(theme::TEXT_MUTED));
+                ui.label(egui::RichText::new(p.notes.lines().next().unwrap_or("")).small().color(theme::TEXT_MUTED));
             }
         });
     }

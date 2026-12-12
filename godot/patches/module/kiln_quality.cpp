@@ -30,7 +30,7 @@ void KilnQuality::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("applied", PropertyInfo(Variant::STRING, "preset")));
 }
 
-// Preset values are kept as text, as in project.kiln ("0", "true", "0.75").
+// Preset values are kept as text, as in game.kgame ("0", "true", "0.75").
 static double number(const Dictionary &p_settings, const String &p_key, double p_fallback) {
 	if (!p_settings.has(p_key)) {
 		return p_fallback;

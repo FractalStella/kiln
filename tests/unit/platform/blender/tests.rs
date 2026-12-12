@@ -13,3 +13,20 @@ fn an_old_blender_is_named_before_a_bake() {
         assert_eq!(too_old(fine), None, "{fine}");
     }
 }
+
+#[test]
+fn no_real_build_asks_for_the_test_data_folder() {
+    fn walk(dir: &Path, found: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, found);
+            } else if p.extension().is_some_and(|x| x == "rs") && std::fs::read_to_string(&p).unwrap_or_default().contains("data_dir(true)") {
+                found.push(p.display().to_string());
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut found);
+    assert!(found.is_empty(), "data_dir(true) is always None outside tests: {found:?}");
+}

@@ -45,7 +45,7 @@ fn e2e_an_exported_character_is_retargeted_by_the_engine() {
     let root = std::env::temp_dir().join(format!("kiln-retarget-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
-    std::fs::write(root.join("project.kiln"), "config_version=5\n").unwrap();
+    std::fs::write(root.join("game.kgame"), "config_version=5\n").unwrap();
     let glb = root.join("hero.glb");
     std::fs::write(&glb, super::build(&p, false, "Hero").unwrap()).unwrap();
     assert!(super::godot_companions(&glb).unwrap());

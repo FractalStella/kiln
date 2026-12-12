@@ -325,7 +325,7 @@ impl Engine {
         let next: String = pcfg::set(&text, "application/run/main_scene", &format!("\"{res}\""));
         match crate::util::files::save_file(&file, next) {
             Ok(_) => notify(Level::Success, format!("{} is now the main scene", res.trim_start_matches("res://"))),
-            Err(e) => notify(Level::Error, format!("Could not save project.kiln: {e}")),
+            Err(e) => notify(Level::Error, format!("Could not save game.kgame: {e}")),
         }
     }
 

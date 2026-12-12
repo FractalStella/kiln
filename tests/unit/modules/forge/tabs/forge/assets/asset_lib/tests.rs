@@ -11,7 +11,7 @@ fn unsafe_names_are_left_out() {
 #[test]
 fn the_wrapping_folder_is_removed_but_addons_stays() {
     let wrapped: Vec<String> =
-        ["tool-main/", "tool-main/addons/t/plugin.cfg", "tool-main/project.kiln"].iter().map(|s| s.to_string()).collect();
+        ["tool-main/", "tool-main/addons/t/plugin.cfg", "tool-main/game.kgame"].iter().map(|s| s.to_string()).collect();
     assert_eq!(install_paths(&wrapped).into_iter().map(|p| p.1).collect::<Vec<_>>(), vec![PathBuf::from("addons/t/plugin.cfg")]);
     let plain: Vec<String> = ["addons/t/a.gd".to_string()].to_vec();
     assert_eq!(install_paths(&plain)[0].1, PathBuf::from("addons/t/a.gd"));
