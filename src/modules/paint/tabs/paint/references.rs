@@ -30,6 +30,13 @@ pub(super) struct Reference {
 impl Reference {
     pub(super) fn new(bytes: Vec<u8>, meta: RefMeta) -> Option<Self> {
         let (w, h, px) = crate::imgfmt::decode_rgba(&bytes)?;
+        // Kept small: a large photo would pass the GPU's texture limit, and a reference is only looked at.
+        let (w, h, px) = if w.max(h) > MAX_SIDE {
+            let (w2, h2, p2) = super::ops::thumb(w as usize, h as usize, &px, MAX_SIDE as usize);
+            (w2 as u32, h2 as u32, p2)
+        } else {
+            (w, h, px)
+        };
         (w > 0 && h > 0).then_some(Self { bytes, meta, w, h, px, tex: None })
     }
     fn height(&self) -> f32 {
@@ -44,6 +51,7 @@ impl Reference {
 }
 
 pub(super) const PICK_KEY: &str = "paint_ref";
+const MAX_SIDE: u32 = 4096;
 
 impl Paint {
     /// The References icon menu of the top bar: add one, show or hide them, take them all off this canvas.
@@ -62,13 +70,9 @@ impl Paint {
                 crate::ui::files::pick(PICK_KEY, || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS));
                 ui.close();
             }
-            let label = if self.refs_shown { "Hide references" } else { "Show references" };
-            if crate::theme::menu_item(ui, label).clicked() {
-                self.refs_shown = !self.refs_shown;
-                ui.close();
-            }
+            crate::forge_ui::toggle(ui, &mut self.refs_shown, "Show references", "Show or hide this canvas's reference images");
             crate::theme::enabled_group(ui, n > 0, "This canvas has no reference images", |ui| {
-                if crate::theme::menu_item(ui, "Remove all references").clicked() {
+                if crate::theme::menu_item(ui, "Remove this canvas's references").clicked() {
                     if let Some(c) = self.cur {
                         self.refs.remove(&c);
                     }
@@ -131,7 +135,8 @@ impl Paint {
                     let hresp = hresp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Drag to move this reference");
                     if hresp.dragged() {
                         let d = hresp.drag_delta();
-                        r.meta.pos = [r.meta.pos[0] + d.x, r.meta.pos[1] + d.y];
+                        // Clamped as drawn, so dragging back from past an edge moves it at once.
+                        r.meta.pos = [(pos.x + d.x).clamp(0.0, max_pos.x), (pos.y + d.y).clamp(0.0, max_pos.y)];
                     }
                     let close_r =
                         egui::Rect::from_center_size(head.right_center() - vec2(HEAD_H / 2.0, 0.0), vec2(HEAD_H - 4.0, HEAD_H - 4.0));
@@ -185,16 +190,20 @@ impl Paint {
     }
 
     /// The references as state.json metas and the picture files to save.
-    pub(super) fn reference_entries(&self) -> (std::collections::BTreeMap<u32, Vec<RefMeta>>, Vec<(String, Vec<u8>)>) {
-        let mut metas = std::collections::BTreeMap::new();
+    /// Place and size of every reference, by canvas. Cheap: `saved()` runs every frame for the unsaved check.
+    pub(super) fn reference_metas(&self) -> std::collections::BTreeMap<u32, Vec<RefMeta>> {
+        self.refs.iter().map(|(id, list)| (*id, list.iter().map(|r| r.meta.clone()).collect())).collect()
+    }
+
+    /// The pictures themselves, only when the project is written.
+    pub(super) fn reference_files(&self) -> Vec<(String, Vec<u8>)> {
         let mut files = vec![];
         for (id, list) in &self.refs {
-            metas.insert(*id, list.iter().map(|r| r.meta.clone()).collect());
             for (k, r) in list.iter().enumerate() {
                 files.push((format!("refs/{id}_{k}.img"), r.bytes.clone()));
             }
         }
-        (metas, files)
+        files
     }
 
     pub(super) fn load_references(

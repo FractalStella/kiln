@@ -91,7 +91,7 @@ impl Paint {
             open: self.open.clone(),
             board_on: self.board_on,
             board_pos: self.board_pos.clone(),
-            refs: self.reference_entries().0,
+            refs: self.reference_metas(),
             refs_shown: self.refs_shown,
         }
     }
@@ -1320,7 +1320,8 @@ impl Tab for Paint {
         }
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
-        if doc.is_some() {
+        // One canvas needs no strip: it shows from the second open canvas on, so the work keeps the room.
+        if doc.is_some() && (self.open.len() > 1 || self.board_on) {
             egui::Panel::top("paint_tabs").frame(crate::theme::dock_bar()).show(ui, |ui| self.tab_strip(ui, cx));
         }
         egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
@@ -1488,7 +1489,7 @@ impl Tab for Paint {
             }
         }
         let saved = self.saved();
-        let ref_files = self.reference_entries().1;
+        let ref_files = self.reference_files();
         let mut anims: Vec<serde_json::Value> = self
             .anims
             .iter()

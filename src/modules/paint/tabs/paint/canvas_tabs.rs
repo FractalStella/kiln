@@ -23,6 +23,8 @@ impl Paint {
             return;
         }
         self.open.remove(at);
+        // Reopened later, it is placed afresh rather than over a canvas laid there since.
+        self.board_pos.remove(&id);
         if self.cur == Some(id) {
             let next = self.open[at.min(self.open.len() - 1)];
             self.select_tex(next);
@@ -80,7 +82,7 @@ impl Paint {
                     } else if resp.hovered() {
                         crate::theme::SURFACE_RAISED
                     } else {
-                        crate::theme::BACKGROUND
+                        egui::Color32::TRANSPARENT
                     };
                     p.rect_filled(r, 6.0, fill);
                     if sel {

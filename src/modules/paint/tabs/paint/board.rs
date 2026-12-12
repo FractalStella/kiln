@@ -99,7 +99,9 @@ impl Paint {
         });
         // Space+drag pans the board; it must not change the canvas you draw on.
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
-        let Some(p) = press.filter(|_| !space) else { return };
+        // The colour picker (or Alt) never changes the canvas you draw on.
+        let picking = self.tool == Tool::Pick || ctx.input(|i| i.modifiers.alt);
+        let Some(p) = press.filter(|_| !space && !picking) else { return };
         if !self.canvas_rect.contains(p) || ctx.layer_id_at(p).is_some_and(|l| l != ui.layer_id()) || self.over_header(p) {
             return;
         }
@@ -206,7 +208,7 @@ impl Paint {
                 head.left_center() + vec2(6.0, 0.0),
                 egui::Align2::LEFT_CENTER,
                 name,
-                egui::FontId::proportional(crate::theme::text::SMALL),
+                egui::FontId::proportional(crate::theme::text::BODY),
                 if is_cur { crate::theme::TEXT } else { crate::theme::TEXT_SECONDARY },
             );
             let resp = resp.on_hover_cursor(egui::CursorIcon::Grab).on_hover_text("Drag to move this canvas on the board");
