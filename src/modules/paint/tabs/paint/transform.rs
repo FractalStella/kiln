@@ -7,7 +7,7 @@ impl Paint {
     pub(super) fn start_transform(&mut self, doc: &Doc) {
         if self.sel.is_none() {
             let Some(drawn) = doc.buf.drawn_area() else {
-                self.status = "Nothing to transform on this layer".into();
+                crate::modules::notify(crate::modules::Level::Info, "Nothing to transform: draw on this layer or select an area first");
                 return;
             };
             self.shape = None;

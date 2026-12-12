@@ -48,17 +48,15 @@ impl Paint {
                 self.clear_sel(d);
                 ui.close();
             }
-            if crate::theme::menu_item(ui, "Copy canvas to clipboard  Ctrl+Shift+C")
-                .on_hover_text(
-                    "Copy the picture as all visible layers show it (only the selected area if there is one), to paste in another program",
-                )
+            if crate::theme::menu_item(ui, "Copy canvas  Ctrl+Shift+C")
+                .on_hover_text("Copy all visible layers, or the selection, to paste elsewhere")
                 .clicked()
             {
                 self.copy_canvas(d);
                 ui.close();
             }
             if crate::theme::menu_item(ui, "Transform  Ctrl+T")
-                .on_hover_text("Select what is on this layer (or keep the selection) and show Turn, Wide and Tall in Tool properties")
+                .on_hover_text("Select this layer's drawing and open Turn, Wide, Tall")
                 .clicked()
             {
                 self.start_transform(d);
