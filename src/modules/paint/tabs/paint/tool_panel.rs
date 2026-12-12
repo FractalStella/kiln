@@ -43,25 +43,13 @@ fn percent_of(
     }
 }
 
-/// Switches pen pressure on or off as a source of one of the brush's dynamics; `min` is how low it goes when on.
-fn pressure(ui: &mut egui::Ui, v: &mut crate::gfx::brush::settings::Vals, id: &str, label: &str, min: f32) {
-    use crate::gfx::brush::settings::PRESS;
-    let mut d = v.dynm(id);
-    let mut on = d.src & PRESS != 0;
-    if crate::forge_ui::toggle(ui, &mut on, label, "") {
-        d.src = if on { d.src | PRESS } else { d.src & !PRESS };
-        if on && d.min <= 0.0 {
-            d.min = min;
-        }
-        v.d.insert(id.into(), d);
-    }
-}
-
 impl Paint {
     pub(super) fn tool_panel(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) {
         let t = self.tool;
         crate::theme::section(ui, TOOLS.iter().find(|x| x.0 == t).map_or("", |x| x.1));
         let ends = (self.paint_colour(1), self.paint_colour(2));
+        let brush_changed = self.brush_original(&self.opts.brush.uuid).is_some_and(|b| b != self.opts.brush);
+        let mut reset = false;
         let o = &mut self.opts;
         if matches!(t, Tool::Eraser | Tool::Line | Tool::Rect | Tool::Ellipse) {
             crate::forge_ui::toggle(ui, &mut o.smooth, "Smooth edges", "Anti-aliased edges. Off gives hard pixels");
@@ -101,8 +89,12 @@ impl Paint {
             percent_of(ui, b, "opacity", "Opacity", "The darkest one stroke can get (number keys)", 1.0..=100.0);
             percent_of(ui, b, "flow", "Flow", "How fast colour builds up", 1.0..=100.0);
             percent_of(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", 0.0..=95.0);
-            pressure(ui, b, "size_dyn", "Pressure changes size", crate::gfx::brush::kiln::PRESSURE_SIZE_MIN);
-            pressure(ui, b, "opacity_dyn", "Pressure changes strength", crate::gfx::brush::kiln::PRESSURE_OPACITY_MIN);
+            if t == Tool::Brush {
+                crate::theme::section(ui, "Pen pressure");
+                super::pressure_panel::rows(ui, b);
+            } else {
+                super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]);
+            }
             if t == Tool::Brush
                 && crate::theme::icon_text_button(
                     ui,
@@ -114,6 +106,19 @@ impl Paint {
                 .clicked()
             {
                 self.brush_pop = if self.brush_pop.is_some() { None } else { Some("Brush") };
+            }
+            if t == Tool::Brush
+                && brush_changed
+                && crate::theme::icon_text_button(
+                    ui,
+                    "undo",
+                    "Reset brush",
+                    false,
+                    "Put this brush's settings back to how the brush is saved (each brush keeps its own changes until then)",
+                )
+                .clicked()
+            {
+                reset = true;
             }
             let b = &mut o.brush.vals;
             if t == Tool::Brush {
@@ -211,7 +216,10 @@ impl Paint {
             ui,
             &mut self.pen_pressure,
             "Pen pressure",
-            "Brush size follows touch/pen force when the windowing system reports it",
+            "Use the pen's force at all. Off, every brush draws as if pressed fully; each brush picks what pressure changes under Pen pressure",
         );
+        if reset {
+            self.reset_brush();
+        }
     }
 }
