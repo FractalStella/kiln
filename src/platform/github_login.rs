@@ -184,7 +184,13 @@ pub fn window(ctx: &egui::Context) {
         let busy = state.checking.is_some() || state.starting.is_some();
         if let Some((d, _)) = &state.device {
             ui.label("Type this code on the GitHub page that opened (it is already copied):");
-            ui.label(RichText::new(&d.user_code).monospace().size(crate::theme::text::TITLE).color(theme::ACCENT));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&d.user_code).monospace().size(crate::theme::text::TITLE).color(theme::ACCENT));
+                if crate::theme::btn(ui, "Copy code").clicked() {
+                    ui.ctx().copy_text(d.user_code.clone());
+                    notify(Level::Success, "Code copied");
+                }
+            });
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label("Waiting for GitHub…");

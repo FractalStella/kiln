@@ -34,3 +34,4 @@ Rules:
 - Ask the user before removing, moving or simplifying an existing feature or control.
 - Module names are generic (Model, Paint, Code...), never the name of an existing program.
 - Product limits: Kiln runs on Windows and Linux only. No AI-powered features. No Kiln accounts or Kiln servers, and everything must still work offline (online extras such as updates, downloads or GitHub are optional). Be transparent about licences and careful with third-party code, formats and services: check the licence first and credit it (assets/licenses). Never add GPL, AGPL or LGPL code to Kiln; the only GPL part is tools/blender/ (scripts that run inside Blender): keep Kiln code out of it and never embed those scripts in the program.
+- Ember QA cards: read docs/ember-cards.md; cloud sessions use its HTTPS control API with the `EMBER_API_TOKEN` environment variable (never print it).
