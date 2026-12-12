@@ -102,7 +102,7 @@ impl Engine {
         let ok: bool = {
             let mut cx = TabCtx { gpu: &host.gpu, rs: &host.rs, shared: &mut host.shared, dt: 0.016 };
             if is_doc {
-                match crate::project::read_zip(&path) {
+                match crate::project::load_doc(&path) {
                     Ok(entries) => {
                         tab.load_entries(&entries, &mut cx);
                         true
@@ -311,9 +311,8 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> any
             .map(|f| crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from))
             .unwrap_or(Err(anyhow::anyhow!("no dialogue to save yet")))
     } else {
-        let mut entries = tab.save_entries(cx);
-        entries.insert(0, ("manifest.json".into(), crate::project::manifest()));
-        crate::project::write_zip(&path, &entries).map(|_| entries.len())
+        let entries = tab.save_entries(cx);
+        crate::project::save_doc(&path, &entries).map(|_| entries.len())
     }
 }
 
@@ -345,8 +344,7 @@ pub(super) fn new_editor_file(project: &Path, title: &str, ext: &str) -> anyhow:
         let blank = crate::imgfmt::png(32, 32, &[0u8; 32 * 32 * 4], image::ExtendedColorType::Rgba8)?;
         std::fs::write(&target, blank)?;
     } else {
-        let entries = vec![("manifest.json".to_string(), crate::project::manifest())];
-        crate::project::write_zip(&target, &entries)?;
+        crate::project::save_doc(&target, &[])?;
     }
     Ok(target)
 }

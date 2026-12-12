@@ -14,7 +14,7 @@ struct Cached {
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 
 fn project_levels(project: &Path) -> Levels {
-    let file: PathBuf = project.join("project.godot");
+    let file: PathBuf = project.join(crate::project::godot::GAME_FILE);
     let modified: Option<SystemTime> = std::fs::metadata(&file).and_then(|metadata| metadata.modified()).ok();
     let Ok(mut cache) = CACHE.lock() else { return Levels::default() };
     if let Some(cached) = cache.as_ref() {

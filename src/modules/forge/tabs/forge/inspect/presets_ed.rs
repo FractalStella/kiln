@@ -575,7 +575,7 @@ pub(super) fn ui(ui: &mut egui::Ui, proj: &Path) -> Option<(String, String)> {
                 "Game icon",
                 "The picture used for the exported game's window and file. Change it in Project settings > Icon.",
                 |ui| {
-                    let icon: String = std::fs::read_to_string(proj.join("project.godot"))
+                    let icon: String = std::fs::read_to_string(proj.join(crate::project::godot::GAME_FILE))
                         .ok()
                         .and_then(|t| super::refs::ini_get(&t, "application", "config/icon"))
                         .map(|v| v.trim().trim_matches('"').to_string())

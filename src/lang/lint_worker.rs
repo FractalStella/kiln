@@ -21,7 +21,7 @@ pub struct LintWorker {
 }
 
 pub fn project_root(file: &Path) -> Option<PathBuf> {
-    file.ancestors().skip(1).find(|folder| folder.join("project.godot").is_file()).map(Path::to_path_buf)
+    file.ancestors().skip(1).find(|folder| folder.join(crate::project::godot::GAME_FILE).is_file()).map(Path::to_path_buf)
 }
 
 pub fn resource_path(root: &Path, file: &Path) -> String {

@@ -21,6 +21,8 @@ pub(super) struct ProjectUi {
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
     pub(super) old_kiln: Option<std::sync::mpsc::Receiver<anyhow::Result<()>>>,
     pub(super) story_ready: Option<String>,
+    /// A stock Godot game picked for import, waiting for the person's yes (its settings file gets renamed).
+    pub(super) import_ask: Option<PathBuf>,
     /// Add-ons to ask about (game, addons folder), see `kit_window`.
     pub(super) kit_ask: Vec<(std::path::PathBuf, &'static str)>,
     /// Add-ons answered "Not now" in this run.
@@ -70,6 +72,14 @@ impl Shell {
         }
     }
     fn import_godot(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
+        // Plain Godot can no longer open the game once its file is renamed: ask once before.
+        if crate::workspace::godot_folder(picked).is_ok_and(|game| !crate::project::godot::is_game(&game)) {
+            self.projects_ui.import_ask = Some(picked.to_path_buf());
+            return;
+        }
+        self.import_now(picked, ctx);
+    }
+    fn import_now(&mut self, picked: &std::path::Path, ctx: &egui::Context) {
         match self.ws.import_godot(picked) {
             Ok(folder) => {
                 self.save_workspace();
@@ -490,7 +500,33 @@ impl Shell {
             self.projects_ui.kit_ask.remove(0);
         }
     }
+    fn import_window(&mut self, ctx: &egui::Context) {
+        let Some(picked) = self.projects_ui.import_ask.clone() else { return };
+        let name = crate::workspace::godot_folder(&picked)
+            .ok()
+            .and_then(|game| crate::workspace::godot_name(&game).or_else(|| game.file_name().map(|n| n.to_string_lossy().into_owned())))
+            .unwrap_or_default();
+        let (mut go, mut close) = (false, false);
+        let window = egui::Modal::new(egui::Id::unique("kiln_import_godot")).show(ctx, |ui| {
+            theme::window_heat(ui);
+            ui.set_width(420.0);
+            ui.heading(format!("Make {name} a Kiln game?"));
+            ui.label("Its files stay where they are. Afterwards it opens in Forge, not in plain Godot.");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                go = ui.add(crate::theme::main_button("Make it a Kiln game")).clicked();
+                close = crate::theme::btn(ui, "Cancel").clicked();
+            });
+        });
+        if go || close || window.should_close() {
+            self.projects_ui.import_ask = None;
+        }
+        if go {
+            self.import_now(&picked, ctx);
+        }
+    }
     fn export_results(&mut self, ctx: &egui::Context) {
+        self.import_window(ctx);
         self.story_ready_window(ctx);
         self.kit_window(ctx);
         for done in crate::auto_export::finished() {
@@ -571,7 +607,7 @@ impl Shell {
             return;
         };
         let Some(module) = suite::module_for(&source).filter(|m| suite::built(m.id)) else { return };
-        let Ok(entries) = project::read_zip(&source) else { return };
+        let Ok(entries) = project::load_doc(&source) else { return };
         let mut shared = Shared::default();
         if let Some(list) = entries.get("shared.json").and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok()) {
             for t in list["textures"].as_array().into_iter().flatten() {
@@ -838,6 +874,10 @@ impl Shell {
                     self.project_ask(Ask::New, ctx);
                     continue;
                 }
+                "import" if !payload.is_empty() => {
+                    self.project_ask(Ask::Import(std::path::PathBuf::from(&payload)), ctx);
+                    continue;
+                }
                 "import" => {
                     self.project_ask(Ask::ImportGodot, ctx);
                     continue;
@@ -958,15 +998,15 @@ impl Shell {
                 return;
             };
             let mut about = p.about.clone();
-            let mut pinned = p.pinned;
+            let (mut pinned, mut colour, mut notes) = (p.pinned, p.colour, p.notes.clone());
             let (mut close, mut forget) = (false, false);
             let window = egui::Modal::new(egui::Id::unique("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_width(460.0); ui.heading("Project settings");
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
-                    ui.label("Colour"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if about.colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT)); } if resp.clicked() { about.colour = c; } } }); ui.end_row();
+                    ui.vertical(|ui| { ui.label("Colour"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT)); } if resp.clicked() { colour = c; } } }); ui.end_row();
                     ui.label("Jam"); ui.add(egui::TextEdit::singleline(&mut about.jam).hint_text("itch.io jam link, if this is a jam game").desired_width(320.0)); ui.end_row();
-                    ui.label("Notes"); ui.add(egui::TextEdit::multiline(&mut about.notes).desired_rows(3).desired_width(320.0)); ui.end_row();
+                    ui.vertical(|ui| { ui.label("Notes"); ui.label(egui::RichText::new("This computer only").size(theme::text::SMALL).color(theme::TEXT_MUTED)); }).response.on_hover_text("Only for you: kept on this computer, not in the project"); ui.add(egui::TextEdit::multiline(&mut notes).desired_rows(3).desired_width(320.0)); ui.end_row();
                     ui.label("Pinned"); ui.checkbox(&mut pinned, ""); ui.end_row();
                     ui.label("Game files"); ui.vertical(|ui| {
                         let mut auto = !about.no_auto_export; if ui.checkbox(&mut auto, "Update the game's assets when I save in Kiln").on_hover_text("Needs a Forge game in the project").changed() { about.no_auto_export = !auto; }
@@ -1023,7 +1063,7 @@ impl Shell {
                     });
                 }
             });
-            if about != p.about || pinned != p.pinned {
+            if about != p.about || pinned != p.pinned || colour != p.colour || notes != p.notes {
                 if about != p.about
                     && let Err(e) = self.ws.write_about(&folder, &about)
                 {
@@ -1037,6 +1077,8 @@ impl Shell {
                 if let Some(x) = self.ws.find_mut(&folder) {
                     x.about = about;
                     x.pinned = pinned;
+                    x.colour = colour;
+                    x.notes = notes;
                 }
                 self.save_workspace();
             }

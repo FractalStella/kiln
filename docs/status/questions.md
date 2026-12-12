@@ -36,3 +36,4 @@ Any of them is an external dependency (approval, docs/dependencies.md). Meanwhil
 - SweaterWeather adult background (2026-12-12, QA-0095): ember_sweaterweather_nsfw.jpg has no credit file in assets/licenses. Licence and artist link for it? Not asked yet.
 - NehNeh background pictures (2026-12-11): the 4 pictures (incl. the adult one) have no credit file in assets/licenses. The owner said "not now": add the licence and artist link when known.
 - KilnLint and the host display server editor-only (2026-12-11, approved by the user once Fractal confirms): wrap kiln_lint.h and display_server_kiln in `#ifdef TOOLS_ENABLED` like kiln_tools.h? Waiting for Fractal to confirm nothing in exported games uses them.
+- File formats (2026-12-12, task 11, docs/file-formats.md section 6): tile size 256; kind names; folder name kiln-store/.

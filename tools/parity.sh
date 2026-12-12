@@ -4,6 +4,8 @@
 set -eo pipefail
 cd "$(dirname "$0")/.."
 src="$PWD/tools/parity/$1"; work="$(mktemp -d)"; cp -r "$src/." "$work/"
+# Plain Godot only reads project.godot; Kiln's engine reads game.kgame.
+cp "$work/game.kgame" "$work/project.godot"
 SHOT="$work/ref.png" godot --path "$work" --resolution 1264x711 >/dev/null 2>&1
 read -r w h < <(python3 -c "from PIL import Image; print(*Image.open('$work/ref.png').size)")
 KILN_GAME_PX="${w}x${h}" KILN_DUMP_GAME="$work/kiln.png" KILN_PIXEL_PROJECT="$work" tools/e2e.sh e2e_game_pixels >/dev/null 2>&1

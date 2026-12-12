@@ -18,19 +18,19 @@ fn kinds_from_host() {
 fn set_and_reset_write_project_godot() {
     let d = std::env::temp_dir().join(format!("kiln-ps-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
-    std::fs::write(d.join("project.godot"), "config_version=5\n\n[application]\n\nconfig/name=\"A\"\n").unwrap();
+    std::fs::write(d.join("game.kgame"), "config_version=5\n\n[application]\n\nconfig/name=\"A\"\n").unwrap();
     let mut s = PSet::default();
     s.load(&d);
     assert_eq!(s.rows.iter().find(|r| r.name == "application/config/name").unwrap().val, "\"A\"");
     s.set_val(&d, "application/config/name", "\"B\"");
     s.set_val(&d, "display/window/size/viewport_width", "1920");
-    let t = std::fs::read_to_string(d.join("project.godot")).unwrap();
+    let t = std::fs::read_to_string(d.join("game.kgame")).unwrap();
     assert_eq!(pcfg::get(&t, "application/config/name").unwrap(), "\"B\"");
     assert_eq!(pcfg::get(&t, "display/window/size/viewport_width").unwrap(), "1920");
     s.reset(&d, "display/window/size/viewport_width");
-    let t = std::fs::read_to_string(d.join("project.godot")).unwrap();
+    let t = std::fs::read_to_string(d.join("game.kgame")).unwrap();
     assert!(pcfg::get(&t, "display/window/size/viewport_width").is_none());
     s.set_val(&d, "display/window/size/viewport_width", "1152");
-    assert!(pcfg::get(&std::fs::read_to_string(d.join("project.godot")).unwrap(), "display/window/size/viewport_width").is_none());
+    assert!(pcfg::get(&std::fs::read_to_string(d.join("game.kgame")).unwrap(), "display/window/size/viewport_width").is_none());
     let _ = std::fs::remove_dir_all(&d);
 }

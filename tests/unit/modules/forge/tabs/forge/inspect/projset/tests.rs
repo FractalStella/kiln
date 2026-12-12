@@ -43,7 +43,7 @@ fn dump_sample_project() {
     let d = std::path::PathBuf::from(std::env::var("KILN_DUMP").unwrap());
     std::fs::create_dir_all(&d).unwrap();
     let acts = vec![Action { name: "jump".into(), deadzone: 0.5, keys: vec![32, 65], ..Default::default() }];
-    std::fs::write(d.join("project.godot"), write_actions("config_version=5\n", &acts)).unwrap();
+    std::fs::write(d.join("game.kgame"), write_actions("config_version=5\n", &acts)).unwrap();
 }
 
 #[test]

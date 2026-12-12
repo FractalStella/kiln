@@ -159,14 +159,16 @@ pub const FEATURES: [(&str, &str, &str, &str, &str); 3] = [
 
 impl Engine {
     fn feature_value(&self, section: &str, key: &str, default: &str) -> bool {
-        let text: String =
-            self.project().and_then(|project| std::fs::read_to_string(project.join("project.godot")).ok()).unwrap_or_default();
+        let text: String = self
+            .project()
+            .and_then(|project| std::fs::read_to_string(project.join(crate::project::godot::GAME_FILE)).ok())
+            .unwrap_or_default();
         ini_get(&text, section, key).unwrap_or_else(|| default.to_string()) == "true"
     }
 
     fn set_feature(&mut self, section: &str, key: &str, on: bool) {
         let Some(project) = self.project() else { return };
-        let path: PathBuf = project.join("project.godot");
+        let path: PathBuf = project.join(crate::project::godot::GAME_FILE);
         let text: String = std::fs::read_to_string(&path).unwrap_or_default();
         let updated: String = ini_set(&text, section, key, if on { "true" } else { "false" });
         if updated != text {

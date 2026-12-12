@@ -503,7 +503,7 @@ fn e2e_ref_out_and_operator_overloads_run_in_the_engine() {
     let (made, _) = compile(source, Style::Cs).unwrap();
     let folder = std::env::temp_dir().join(format!("kiln-lower-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    std::fs::write(folder.join("project.godot"), "config_version=5\n").unwrap();
+    std::fs::write(folder.join("game.kgame"), "config_version=5\n").unwrap();
     std::fs::write(folder.join("check.gd"), &made).unwrap();
     let out = crate::quiet_command::quiet_command(&engine)
         .args(["--headless", "--path"])

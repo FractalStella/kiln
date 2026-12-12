@@ -134,7 +134,7 @@ impl Shell {
                                 let mut ask = None;
                                 ui.menu_button(
                                     egui::RichText::new(format!("● {}", p.about.name.chars().take(16).collect::<String>()))
-                                        .color(crate::workspace::rgb(p.about.colour)),
+                                        .color(crate::workspace::rgb(p.colour)),
                                     |ui| {
                                         ask = crate::workspace::menu(ui, &self.ws);
                                     },
@@ -746,6 +746,14 @@ impl Shell {
             self.save_project(ctx, true);
             ui.close();
         }
+        let in_project = self.project_path.as_deref().and_then(crate::project::pack::project_of).is_some();
+        let why = if self.project_path.is_none() { "Save it first" } else { "Only for documents inside a project" };
+        crate::theme::enabled_group(ui, in_project, why, |ui| {
+            if theme::menu_item(ui, "Save as single file…").on_hover_text("A copy with all its pictures inside").clicked() {
+                self.save_single_copy(ctx);
+                ui.close();
+            }
+        });
         if ui
             .add_enabled(self.project_path.is_some(), egui::Button::new("Rename…"))
             .on_disabled_hover_text("Save it first")

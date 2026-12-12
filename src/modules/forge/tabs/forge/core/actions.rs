@@ -46,7 +46,8 @@ impl Engine {
             self.call("tree", Value::Null, Rk::Tree);
             if !sel.is_empty() {
                 self.props_for = (sel.clone(), self.sub.clone());
-                self.xf.x.inline.clear();
+                self.xf.x.props_read_at = Instant::now();
+                self.read_inline_rows();
                 let sub = self.sub.clone();
                 self.call("props", json!([sel.clone(), sub.clone()]), Rk::Props(sel.clone(), sub));
                 self.call("groups", json!([sel.clone()]), Rk::Groups);
@@ -93,6 +94,21 @@ impl Engine {
             self.info_inflight = true;
             let s = self.sel.clone();
             self.call("info", json!([s]), Rk::Info);
+        }
+        // QA-0112: any host edit (a move in the view, undo, a tool) can change the selected node's values, so the
+        // inspector re-reads them instead of waiting for the node to be picked again.
+        if !self.playing
+            && !self.need_refresh
+            && !self.sel.is_empty()
+            && self.scene.is_some()
+            && self.xf.x.props_read_at.elapsed() > Duration::from_millis(150)
+            && self.take_edits(3)
+        {
+            self.xf.x.props_read_at = Instant::now();
+            self.props_for = (self.sel.clone(), self.sub.clone());
+            let (sel, sub) = self.props_for.clone();
+            self.call("props", json!([sel.clone(), sub.clone()]), Rk::Props(sel, sub));
+            self.read_inline_rows();
         }
         if self.playing && self.remote_at.elapsed() > Duration::from_millis(700) {
             self.remote_at = Instant::now();
@@ -335,7 +351,10 @@ impl Engine {
             Act::SetInline(slot, name, text) => {
                 let mut deeper = self.sub.clone();
                 deeper.push(slot.clone());
-                self.xf.x.inline.remove(&self.inline_key(&slot));
+                let key = self.inline_key(&slot);
+                if let Some(value) = self.xf.x.inline.get_mut(&key).and_then(|rows| rows.iter_mut().find(|row| row.n == name)) {
+                    value.s = text.clone();
+                }
                 self.call("set", json!([self.sel.clone(), deeper, name, text]), Rk::Mut);
             }
             Act::PushSub(n) => {
@@ -417,7 +436,21 @@ impl Engine {
 }
 
 impl Engine {
-    /// True once per new batch of host edits for poll `which` (0 info, 1 bottom panel, 2 history).
+    /// Reads every open resource row of the selection again. QA-0129: the rows keep their old values on screen
+    /// meanwhile, instead of flashing "Loading…".
+    fn read_inline_rows(&mut self) {
+        let sel = self.sel.clone();
+        let mine = format!("{}|{}|", sel, self.sub.join("/"));
+        self.xf.x.inline.retain(|key, _| key.starts_with(&mine));
+        let open: Vec<String> = self.xf.x.inline.keys().cloned().collect();
+        for key in open {
+            let mut deeper = self.sub.clone();
+            deeper.push(key[mine.len()..].to_string());
+            self.call("props", json!([sel.clone(), deeper]), Rk::Inline(key));
+        }
+    }
+
+    /// True once per new batch of host edits for poll `which` (0 info, 1 bottom panel, 2 history, 3 inspector).
     pub(super) fn take_edits(&mut self, which: usize) -> bool {
         let edits: u64 = self.host.as_ref().map_or(0, |host| host.edits());
         let fresh: bool = edits != self.xf.x.edits_seen[which];

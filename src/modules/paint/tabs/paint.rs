@@ -65,6 +65,57 @@ struct Doc {
     view: Option<PixBuf>,
 }
 
+impl Paint {
+    fn saved(&self) -> Saved {
+        Saved {
+            opts: self.opts.clone(),
+            c1: self.c1,
+            c2: self.c2,
+            clear: self.clear,
+            recent: self.recent.clone(),
+            palette: self.palette.clone(),
+            cur: self.cur,
+            tool: self.tool,
+            wheel: self.wheel,
+        }
+    }
+}
+
+impl Doc {
+    /// Brings the all-layers picture up to date where the live layer changed, so the canvas and publishing read it
+    /// instead of composing every layer of a big canvas again (QA-0122). False when one plain layer is the picture.
+    fn refresh_view(&mut self) -> bool {
+        self.stack.same_size(self.buf.w, self.buf.h);
+        if self.stack.simple() {
+            if self.view.take().is_some() {
+                self.buf.dirty = Some(self.buf.full());
+            }
+            return false;
+        }
+        if self.view.as_ref().is_none_or(|v| (v.w, v.h) != (self.buf.w, self.buf.h)) {
+            self.view = Some(PixBuf::new(self.buf.w, self.buf.h, vec![0; self.buf.px.len()]));
+            self.buf.dirty = Some(self.buf.full());
+        }
+        if let Some(view) = &mut self.view
+            && let Some(area) = self.buf.dirty.take()
+        {
+            self.buf.resized = false;
+            self.stack.compose_into(&self.buf, &mut view.px, area);
+            view.mark(area);
+        }
+        true
+    }
+    /// The picture as every shown layer makes it.
+    fn flat(&mut self) -> Vec<u8> {
+        if self.refresh_view()
+            && let Some(view) = &self.view
+        {
+            return view.px.clone();
+        }
+        self.buf.px.clone()
+    }
+}
+
 struct Draw {
     soft: Vec<((f32, f32), (f32, f32), soft::Stroke)>,
     from: (f32, f32),
@@ -164,10 +215,15 @@ pub struct Paint {
     /// The brush colour and the second colour set to transparent (QA-0045): every tool erases with it. The RGB stays,
     /// so picking the colour again in the wheel brings it back.
     clear: [bool; 2],
+    /// Where the copy of the picture a selection drag began in lies, so it counts as the middle copy (3x3 preview).
+    tile_off: (i32, i32),
+    /// A pen has sent a pressure reading: a press with none yet is the pen touching down, not a mouse click.
+    pen_seen: bool,
+    /// The pointer is over the canvas, so the Back button (pen, mouse, Alt+Left) undoes instead of leaving Paint.
+    back_undoes: bool,
     recent: Vec<[u8; 3]>,
     palette: Vec<[u8; 3]>,
     hex1: String,
-    hex2: String,
     zoom: f32,
     pan: egui::Vec2,
     fit_pending: bool,
@@ -212,7 +268,6 @@ pub struct Paint {
     pen_pressure: bool,
     spring: Option<(Tool, Instant, bool)>,
     dock: u8,
-    edit2: bool,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     wheel: crate::theme::colour_wheel::Shape,
     wheel_hsv: crate::theme::colour_wheel::Hsv,
@@ -419,10 +474,12 @@ impl Paint {
             c1: s.c1,
             c2: s.c2,
             clear: s.clear,
+            tile_off: (0, 0),
+            pen_seen: false,
+            back_undoes: false,
             recent: vec![],
             palette: s.palette,
             hex1: ops::rgb2hex(s.c1),
-            hex2: ops::rgb2hex(s.c2),
             zoom: 8.0,
             pan: vec2(0.0, 0.0),
             fit_pending: true,
@@ -462,7 +519,6 @@ impl Paint {
             pen_pressure: true,
             spring: None,
             dock: 0,
-            edit2: false,
             wheel: s.wheel,
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
             shift_held: false,
@@ -500,8 +556,8 @@ impl Paint {
         }
     }
     fn publish(doc: &mut Doc, cx: &mut TabCtx) {
-        doc.stack.same_size(doc.buf.w, doc.buf.h);
-        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, doc.stack.flat(&doc.buf));
+        let flat = doc.flat();
+        cx.shared.update_texture(doc.id, doc.buf.w as u32, doc.buf.h as u32, flat);
         doc.rev = cx.shared.texture(doc.id).map_or(doc.rev, |t| t.rev);
         doc.push_at.set(None);
     }
@@ -636,7 +692,6 @@ impl Paint {
         self.clear[usize::from(n == 2)] = false;
         if n == 2 {
             self.c2 = c;
-            self.hex2 = ops::rgb2hex(c);
         } else {
             self.c1 = c;
             self.hex1 = ops::rgb2hex(c);
@@ -677,6 +732,10 @@ impl Paint {
             if let Some(s) = &mut self.spring {
                 s.2 = true;
             }
+            return;
+        }
+        if !doc.stack.list[doc.stack.active].shown && !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            self.status = "This layer is hidden: show it to draw on it".into();
             return;
         }
         let (a, o) = if button == 2 { (self.paint_colour(2), self.paint_colour(1)) } else { (self.paint_colour(1), self.paint_colour(2)) };
@@ -741,7 +800,7 @@ impl Paint {
                         let from = mirrored(start, flip, shift, w, h);
                         let (main, other) = ([a[0], a[1], a[2]], [o[0], o[1], o[2]]);
                         let mut stroke = soft::Stroke::new(&eo.brush, from, main, other, t == Tool::Eraser || a[3] == 0, keep, &group);
-                        stroke.dab(&mut doc.buf, from, self.force(), sel);
+                        stroke.dab(&mut doc.buf, from, self.start_force(), sel);
                         if start != at {
                             stroke.move_to(&mut doc.buf, mirrored(at, flip, shift, w, h), self.force(), sel, false);
                         }
@@ -964,6 +1023,11 @@ impl Paint {
     }
     fn force(&self) -> f32 {
         if self.pen_pressure { self.pressure.unwrap_or(1.0) } else { 1.0 }
+    }
+    /// The pressure for the first dab of a stroke. A pen's press arrives before its first reading: drawing that dab at
+    /// full size left a stray dot at the start of the line (QA-0077), so it starts light instead.
+    fn start_force(&self) -> f32 {
+        if self.pen_pressure && self.pen_seen && self.pressure.is_none() { 0.0 } else { self.force() }
     }
     fn after_history(&mut self, doc: &Doc) {
         self.sel = self.sel.map(|s| s.clip(doc.buf.w, doc.buf.h)).filter(|s| !s.is_empty());
@@ -1259,24 +1323,42 @@ impl Tab for Paint {
             false
         }
     }
+    /// Counts every change `save_entries` would write, so the unsaved and autosave checks never encode a big
+    /// canvas's layers to find out (QA-0122).
+    fn revision(&self) -> Option<u64> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        serde_json::to_vec(&self.saved()).unwrap_or_default().hash(&mut h);
+        let mut anims: Vec<_> = self.anims.iter().collect();
+        anims.sort_by_key(|(id, _)| **id);
+        for (id, a) in anims {
+            (id, serde_json::to_vec(a).unwrap_or_default(), a.graph_json().map(|g| g.to_string())).hash(&mut h);
+        }
+        let mut docs: Vec<_> = self.docs.values().collect();
+        docs.sort_by_key(|d| d.id);
+        for d in docs {
+            d.id.hash(&mut h);
+            d.stack.revision(&d.buf, &mut h);
+        }
+        let mut kept: Vec<_> = self.kept.iter().collect();
+        kept.sort_by_key(|(id, _)| **id);
+        for (id, (meta, pictures)) in kept {
+            (id, meta.to_string(), pictures.iter().map(Vec::len).collect::<Vec<_>>()).hash(&mut h);
+        }
+        Some(h.finish().max(1))
+    }
     fn save_entries(&self, cx: &mut TabCtx) -> Vec<(String, Vec<u8>)> {
         for d in self.docs.values() {
             if d.push_at.get().is_some() {
-                cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, d.stack.flat(&d.buf));
+                let flat = match &d.view {
+                    Some(view) if d.buf.dirty.is_none() && !d.stack.simple() => view.px.clone(),
+                    _ => d.stack.flat(&d.buf),
+                };
+                cx.shared.update_texture(d.id, d.buf.w as u32, d.buf.h as u32, flat);
                 d.push_at.set(None);
             }
         }
-        let saved = Saved {
-            opts: self.opts.clone(),
-            c1: self.c1,
-            c2: self.c2,
-            clear: self.clear,
-            recent: self.recent.clone(),
-            palette: self.palette.clone(),
-            cur: self.cur,
-            tool: self.tool,
-            wheel: self.wheel,
-        };
+        let saved = self.saved();
         let mut anims: Vec<serde_json::Value> = self
             .anims
             .iter()

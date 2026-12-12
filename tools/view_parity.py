@@ -33,7 +33,7 @@ def play(project, work):
     shutil.copytree(project, copy)
     with open(os.path.join(copy, "shot.gd"), "w") as handle:
         handle.write(SHOT)
-    with open(os.path.join(copy, "project.godot"), "a") as handle:
+    with open(os.path.join(copy, "game.kgame"), "a") as handle:
         handle.write('\n[autoload]\n\nShot="*res://shot.gd"\n')
     out = os.path.join(work, "play.raw")
     game = subprocess.Popen([ENGINE, "--path", copy, "--display-driver", "kiln", "--rendering-driver", "vulkan", "--kiln-shm", os.path.join(work, "play.shm"), "--resolution", f"{WIDTH}x{HEIGHT}", "res://main.tscn"],

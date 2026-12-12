@@ -1383,7 +1383,7 @@ impl Board {
             let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
             let known = self.live.get(&link).map(|l| l.mtime);
             if mtime.is_some() && known != Some(mtime) {
-                let Ok(e) = crate::project::read_zip(&path) else { continue };
+                let Ok(e) = crate::project::load_doc(&path) else { continue };
                 if self.live_load(k, &e) {
                     if known.is_some() {
                         notify(
@@ -1409,7 +1409,7 @@ impl Board {
             if known.is_none() || self.live.get(&link).is_some_and(|l| l.bytes != bytes) {
                 let entries: Vec<(String, Vec<u8>)> =
                     self.entries_of(&[k], false).into_iter().map(|(n, v)| (format!("board/{n}"), v)).collect();
-                match crate::project::write_zip(&path, &entries) {
+                match crate::project::save_doc(&path, &entries) {
                     Ok(()) => {
                         let m2 = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
                         self.live.insert(link, Live { mtime: m2, bytes });
@@ -1513,7 +1513,7 @@ impl Board {
                             .set_file_name(name)
                     },
                     move |p| {
-                        crate::project::write_zip(p, &e)
+                        crate::project::save_doc(p, &e)
                             .map(|_| format!("Saved {}", p.display()))
                             .map_err(|e| e.to_string())
                             .map_err(anyhow::Error::msg)
@@ -3483,7 +3483,7 @@ impl Tab for Board {
             self.doc.boards[k].link = link;
         }
         if let Some(p) = crate::ui::files::take("board_live_open") {
-            match crate::project::read_zip(&p) {
+            match crate::project::load_doc(&p) {
                 Ok(e) => {
                     let n = self.import(&e);
                     if n == 0 {
@@ -3512,7 +3512,7 @@ impl Tab for Board {
         }
         if let Some(ps) = crate::ui::files::take_many("board_import") {
             for p in ps {
-                match crate::project::read_zip(&p) {
+                match crate::project::load_doc(&p) {
                     Ok(e) => {
                         let n = self.import(&e);
                         if n == 0 {

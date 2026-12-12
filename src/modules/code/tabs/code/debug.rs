@@ -85,7 +85,7 @@ impl Code {
             return;
         };
         let Some(setup) = crate::csharp::setup() else { return };
-        self.dbg.godot = root.join("project.godot").is_file();
+        self.dbg.godot = root.join(crate::project::godot::GAME_FILE).is_file();
         if self.dbg.godot && !setup.engine_binary().is_file() {
             self.output.push("Debugging a Godot C# game needs the C# edition of the engine. Settings, under Storage, can add it".into());
             self.bottom = Bottom::Output;

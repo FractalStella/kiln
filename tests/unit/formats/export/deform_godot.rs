@@ -86,7 +86,7 @@ pub fn rig_fixture(g: &crate::gpu::Gpu) -> crate::gfx::rig2d::doc::Doc {
 fn export_rig_file() {
     let (Ok(inp), Ok(out)) = (std::env::var("KILN_RIG_IN"), std::env::var("KILN_RIG_OUT")) else { return };
     let g = crate::gpu::blend_test::test_gpu().expect("gpu");
-    let e: std::collections::HashMap<String, Vec<u8>> = crate::project::read_zip(std::path::Path::new(&inp))
+    let e: std::collections::HashMap<String, Vec<u8>> = crate::project::load_doc(std::path::Path::new(&inp))
         .unwrap()
         .into_iter()
         .map(|(k, v)| (k.trim_start_matches("rig2d/").to_string(), v))

@@ -90,6 +90,10 @@ fn merge_bytes(name: &str, base: Option<&[u8]>, mine: &[u8], theirs: &[u8], r: &
     {
         let b = base.and_then(|b| serde_json::from_slice::<Value>(b).ok());
         let merged = merge_json(b.as_ref(), &m, t, name, r);
+        // Kiln's text documents stay canonical, so the next diff shows only real changes.
+        if matches!(crate::project::pack::identify(&mine[..mine.len().min(256)]), crate::project::pack::Ident::Text { .. }) {
+            return Ok(crate::project::canonical::to_vec(&merged));
+        }
         let pretty = mine.windows(2).any(|w| w == b"\n ");
         return if pretty {
             serde_json::to_vec_pretty(&merged).map_err(anyhow::Error::from)
@@ -525,8 +529,8 @@ fn merge_keyed(ba: &[&Value], m: &[Value], t: &[Value], k: &str, path: &str, r: 
 /// The flag git's merge driver calls Kiln with: `kiln --git-merge-driver %O %A %B %P`.
 pub const DRIVER_FLAG: &str = "--git-merge-driver";
 
-/// Points git's `kiln` merge driver at this program and lists every file for it in .git/info/attributes, once per run and
-/// repository, so any git merge (Kiln's or the command line's) merges like Kiln. Both stay local to this copy: never committed.
+/// Points git's `kiln` merge driver at this program, once per run and repository, so any git merge (Kiln's or the command
+/// line's) merges Kiln documents like Kiln. The driver setting stays local; which files use it is the committed .gitattributes.
 pub fn install_driver_once(dir: &std::path::Path) {
     use crate::platform::git;
     static DONE: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::new(Vec::new());
@@ -544,14 +548,16 @@ pub fn install_driver_once(dir: &std::path::Path) {
     let exe = exe.to_string_lossy().replace('\\', "/");
     let _ = git::run(dir, &["config", "merge.kiln.name", "Kiln merge"]);
     let _ = git::run(dir, &["config", "merge.kiln.driver", &format!("\"{exe}\" {DRIVER_FLAG} %O %A %B %P")]);
+    // Which files use the driver is now the project's committed .gitattributes
+    // (project::store::ensure_attributes); the old catch-all line sent every file here.
     let attributes = git_dir.join("info").join("attributes");
     let old = std::fs::read_to_string(&attributes).unwrap_or_default();
-    if !old.lines().any(|l| l.trim() == "* merge=kiln") {
-        let _ = std::fs::create_dir_all(git_dir.join("info"));
-        let _ = crate::util::files::save_file(
-            &attributes,
-            format!("{old}{}* merge=kiln\n", if old.is_empty() || old.ends_with('\n') { "" } else { "\n" }),
-        );
+    if old.lines().any(|l| l.trim() == "* merge=kiln") {
+        let kept: String = old.lines().filter(|l| l.trim() != "* merge=kiln").map(|l| format!("{l}\n")).collect();
+        let _ = crate::util::files::save_file(&attributes, kept);
+    }
+    for root in crate::project::store::roots_in(dir) {
+        crate::project::store::ensure_attributes(&root);
     }
 }
 
