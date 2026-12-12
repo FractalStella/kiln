@@ -21,7 +21,7 @@ else
 fi
 case "$TARGET" in
   # A clang build (use_llvm=yes, as CI does) has .llvm before .mono.
-  linux) ENGINE="$(ls "$SRC"/bin/godot.linuxbsd.editor.x86_64*.mono 2>/dev/null | head -1)"; NAME=kiln-godot-mono ;;
+  linux) ENGINE="$(ls "$SRC"/bin/godot.linuxbsd.editor.x86_64*.mono 2>/dev/null | head -1 || true)"; NAME=kiln-godot-mono ;;
   windows) ENGINE="$WSRC/bin/godot.windows.editor.x86_64.llvm.mono.exe"; NAME=kiln-godot-mono.exe ;;
   *) echo "usage: $0 [linux|windows]"; exit 1 ;;
 esac
@@ -32,7 +32,7 @@ cp -r "$SRC/bin/GodotSharp" "$OUT/engine/"
 for f in LICENSE.txt COPYRIGHT.txt AUTHORS.md DONORS.md; do install -m644 "$SRC/$f" "$OUT/engine/godot-$f"; done
 cp "$NUPKGS"/*.nupkg "$OUT/nupkgs/"
 # A clang build has .llvm before .mono, as the engine.
-linux_template() { ls "$SRC"/bin/godot.linuxbsd."$1".x86_64*.mono 2>/dev/null | head -1; }
+linux_template() { ls "$SRC"/bin/godot.linuxbsd."$1".x86_64*.mono 2>/dev/null | head -1 || true; }
 if [ "$ONLY" = yes ]; then
   mkdir -p "$OUT/templates"
   for kind in release debug; do
