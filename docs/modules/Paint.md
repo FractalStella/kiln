@@ -10,3 +10,8 @@ Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Back
 
 ## Brush settings (QA-0126)
 The Tool properties dock shows the current brush as a header (sample stroke, name, settings window, Reset, "Draws like" badges) and Tip, Stroke and Pen pressure groups of `theme::BarSlider` bars, folded with `forge_ui::fold_band` like Forge's inspector (`brush_props.rs`). Mirror X/Y, Wrap and Pen pressure are icon toggles under it. Not run in the real app yet.
+
+## Layer menu, view rotation, tool icons (QA-0151, 0143, 0142)
+- Right-click a layer row: Merge down, Merge selected (Ctrl+click marks layers, kept in `Paint::layer_marks`) and Merge visible (`Stack::merge_many` / `merge_visible`: into the lowest layer, bottom to top). "Convert to layer" waits for layer folders (QA-0149).
+- View rotation: `Paint::rot` (radians, about the canvas centre) is applied in the shader (`U::turn`), in `to_texel_f` and in the overlay mapping `tp`; keys `,` and `.` turn by 15 degrees, the top bar has Rotate view and a turn-upright button. Only the view turns, never the pixels.
+- Tool icons: Brush, Wand, Smudge, Blur, Picker and Lasso were redrawn in `tool_icon` to read as a paintbrush, sparkle wand, finger smear, water drop, eyedropper and rope loop.

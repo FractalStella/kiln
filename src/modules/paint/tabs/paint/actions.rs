@@ -35,6 +35,9 @@ pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colo
 pub(super) const GRID: Action = Action::new("grid", "Pixel grid").keys(M::NONE, Key::H);
 pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams").keys(M::NONE, Key::T);
 pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NONE, Key::F);
+pub(super) const ROTATE_LEFT: Action = Action::new("rotate_left", "Rotate view left").keys(M::NONE, Key::Comma).repeats();
+pub(super) const ROTATE_RIGHT: Action = Action::new("rotate_right", "Rotate view right").keys(M::NONE, Key::Period).repeats();
+pub(super) const ROTATE_RESET: Action = Action::new("rotate_reset", "Turn the view upright again");
 pub(super) const FIT: Action = Action::new("fit", "Fit in view");
 pub(super) const SMALLER: Action = Action::new("brush_smaller", "Smaller brush").keys(M::NONE, Key::OpenBracket).repeats();
 pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").keys(M::NONE, Key::CloseBracket).repeats();
@@ -70,14 +73,14 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 48] {
-    let mut out = [FIT; 48];
+const fn all() -> [Action; 51] {
+    let mut out = [FIT; 51];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
         n += 1;
     }
-    let rest = [SWAP, GRID, TILE, FLIP, FIT, SMALLER, BIGGER, SELECT_ALL, DESELECT, ERASE, TRANSFORM, COPY_CANVAS, SHORTCUTS];
+    let rest = [SWAP, GRID, TILE, FLIP, ROTATE_LEFT, ROTATE_RIGHT, ROTATE_RESET, FIT, SMALLER, BIGGER, SELECT_ALL, DESELECT, ERASE, TRANSFORM, COPY_CANVAS, SHORTCUTS];
     let mut k = 0;
     while k < rest.len() {
         out[18 + k] = rest[k];
@@ -85,19 +88,19 @@ const fn all() -> [Action; 48] {
     }
     let mut k = 0;
     while k < 10 {
-        out[31 + k] = OPACITY[k];
+        out[34 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
     while k < 7 {
-        out[41 + k] = MOUSE[k];
+        out[44 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 48] = all();
+pub(super) static ACTIONS: [Action; 51] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -164,6 +167,9 @@ impl Paint {
                 self.fit_pending = true;
             }
             "flip_view" => self.flip_view = !self.flip_view,
+            "rotate_left" => self.rotate_view(-super::ROTATE_STEP),
+            "rotate_right" => self.rotate_view(super::ROTATE_STEP),
+            "rotate_reset" => self.rot = 0.0,
             "fit" => self.fit_pending = true,
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),

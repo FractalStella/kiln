@@ -275,3 +275,4 @@ Compiled only (cloud, no GUI). Never seen on screen:
 - QA-0132 (2026-12-12): while panning or zooming the 2D Stage, Kiln moves the engine's last picture by the camera change it has not drawn yet (cam2 replies tagged Rk::Cam2, the picture's camera kept in cam2_frame). Compiled only; never seen. Assumes a cam2 reply reaches Kiln before the frame drawn with it; 3D, split and quad views are not compensated.
 - Paint brush settings redesign (QA-0126, brush_props.rs, BarSlider): compiled and unit tested only; never looked at on screen (no screenshot taken).
 - Forge inspector class bands (now forge_ui::fold_band_with, QA-0126): compiled only, not seen on screen.
+- 2026-12-12 (QA-0151, 0143, 0142): compiled and unit-tested headless only; not seen in a real window: the layer right-click menu, Ctrl+click marks, view rotation (shader, pointer mapping, selection and brush outline while turned, Tile 3x3 and flipped view) and the six redrawn tool icons.

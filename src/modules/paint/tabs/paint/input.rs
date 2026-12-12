@@ -94,6 +94,7 @@ impl Paint {
             self.fit_pending = false;
         }
         self.flip_w = self.flip_view.then_some(d.buf.w as f32);
+        self.page_px = vec2(d.buf.w as f32, d.buf.h as f32);
         let ctx = ui.ctx().clone();
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
@@ -209,7 +210,9 @@ impl Paint {
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
         let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
         let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
-        crate::wallpaper::exclude(ERect::from_min_size(o - around, page + around * 2.0).intersect(rect));
+        let reach = (page + around * 2.0) * 0.5;
+        let spread = vec2(reach.x * self.rot.cos().abs() + reach.y * self.rot.sin().abs(), reach.x * self.rot.sin().abs() + reach.y * self.rot.cos().abs());
+        crate::wallpaper::exclude(ERect::from_center_size(o + page * 0.5, spread * 2.0).intersect(rect));
         let sel = self.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };
         if self.opts.tile {
@@ -239,12 +242,18 @@ impl Paint {
             glow_col: [0.0; 4],
             area: [0.0; 4],
             reps: [0.0; 4],
+            turn: [self.rot.cos(), self.rot.sin(), 0.0, 0.0],
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
         let z = self.zoom;
         let (w, h) = (d.buf.w as f32, d.buf.h as f32);
         let flip = self.flip_view;
-        let tp = |x: f32, y: f32| pos2(o.x + (if flip { w - x } else { x }) * z, o.y + y * z);
+        let (half, turn) = (self.half_page(), self.rot);
+        let tp = |x: f32, y: f32| {
+            let v = vec2((if flip { w - x } else { x }) * z, y * z) - half;
+            let (s, c) = turn.sin_cos();
+            o + half + vec2(v.x * c - v.y * s, v.x * s + v.y * c)
+        };
         if self.opts.sym_x || self.opts.sym_y {
             let st = EStroke::new(1.0, crate::theme::INFO);
             if self.opts.sym_x {

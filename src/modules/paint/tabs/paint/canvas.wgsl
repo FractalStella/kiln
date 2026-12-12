@@ -9,6 +9,7 @@ struct U {
     glow_col: vec4<f32>,
     area: vec4<f32>,
     reps: vec4<f32>,
+    turn: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tex: texture_2d<f32>;
@@ -50,7 +51,9 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
     var col = vec3<f32>(0.0);
     if (u.mode == 0u) {
         let size = u.tex_size;
-        var t = (fp.xy - u.canvas_origin) / u.zoom;
+        let half = size * u.zoom * 0.5;
+        let v = fp.xy - u.canvas_origin - half;
+        var t = (vec2<f32>(v.x * u.turn.x + v.y * u.turn.y, v.y * u.turn.x - v.x * u.turn.y) + half) / u.zoom;
         if ((u.flags & 16u) != 0u) { t.x = size.x - t.x; }
         let center = t.x >= 0.0 && t.y >= 0.0 && t.x < size.x && t.y < size.y;
         let tiled = (u.flags & 1u) != 0u;
