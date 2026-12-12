@@ -382,7 +382,7 @@ impl Engine {
             return None;
         }
         let mut made = None;
-        let mut close = false;
+        let close = false;
         ui.add_space(10.0);
         egui::Frame::new().fill(theme::SURFACE).corner_radius(8.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
             ui.set_width(width * 3.0 + 20.0 - 28.0);
