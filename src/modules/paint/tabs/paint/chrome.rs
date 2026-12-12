@@ -12,8 +12,8 @@ impl Paint {
     pub(super) fn tool_column(&mut self, ui: &mut egui::Ui) {
         ui.vertical_centered(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
-            for (t, name, k) in TOOLS {
-                if tool_btn(ui, t, self.tool == t, name, k).clicked() {
+            for (t, name, _) in TOOLS {
+                if tool_btn(ui, t, self.tool == t, name, &actions::keys(actions::tool_action(t))).clicked() {
                     self.tool = t;
                     self.spring = None;
                 }
@@ -301,14 +301,15 @@ impl Paint {
                 ui.separator();
                 self.edit_menu(ui, d);
                 self.import_menu(ui);
-                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", "Pixel grid (H), from 4x zoom");
-                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", "See the canvas repeated, to check seams (T)") {
+                crate::forge_ui::toggle(ui, &mut self.opts.grid, "Grid", &format!("{}, from 4x zoom", actions::tip(&actions::GRID)));
+                if crate::forge_ui::toggle(ui, &mut self.opts.tile, "Tile 3×3", &actions::tip(&actions::TILE)) {
                     self.fit_pending = true;
                 }
                 if crate::theme::tool_button(ui, "fit", false, "Fit in view", "", "").clicked() {
                     self.fit_pending = true;
                 }
-                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", "F", FLIP_TIP).clicked() {
+                if crate::theme::tool_button(ui, "mirror", self.flip_view, "Flip view", &actions::keys(&actions::FLIP), FLIP_TIP).clicked()
+                {
                     self.flip_view = !self.flip_view;
                 }
             }
@@ -340,6 +341,12 @@ impl Paint {
                         .clicked()
                     {
                         act = Some("import");
+                        ui.close();
+                    }
+                    ui.separator();
+                    if crate::theme::btn(ui, "Keyboard shortcuts").on_hover_text("See and change the keys of every Paint action").clicked()
+                    {
+                        self.shortcuts.open = true;
                         ui.close();
                     }
                     ui.separator();

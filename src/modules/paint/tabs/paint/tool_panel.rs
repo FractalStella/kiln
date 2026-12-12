@@ -1,7 +1,7 @@
 //! Paint's Tool properties dock (QA-0027): the active tool's settings in a docked panel on the right, in place of the
 //! options row that ran along the top of the canvas. The settings are the same ones the row had, moved here.
 
-use super::{Doc, Dpat, MAX_BRUSH, Paint, TOOLS, Tool};
+use super::{Doc, Dpat, MAX_BRUSH, Paint, TOOLS, Tool, actions};
 use eframe::egui;
 
 /// A word and then its control, the control at the right edge.
@@ -64,7 +64,7 @@ impl Paint {
                 let mut v = size;
                 if ui
                     .add(crate::theme::drag_value(&mut v).range(1.0..=500.0).speed(0.4).max_decimals(1).suffix(" px"))
-                    .on_hover_text("[ and ] change it")
+                    .on_hover_text(&format!("{} and {} change it", actions::keys(&actions::SMALLER), actions::keys(&actions::BIGGER)))
                     .changed()
                 {
                     b.set("size", v);
@@ -142,7 +142,11 @@ impl Paint {
             }
         } else if matches!(t, Tool::Pencil | Tool::Eraser | Tool::Dither | Tool::Spray | Tool::Line | Tool::Rect | Tool::Ellipse) {
             field(ui, "Size", |ui| {
-                ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text("[ and ] change it");
+                ui.add(crate::theme::drag_value(&mut o.size).range(1..=MAX_BRUSH).suffix(" px")).on_hover_text(&format!(
+                    "{} and {} change it",
+                    actions::keys(&actions::SMALLER),
+                    actions::keys(&actions::BIGGER)
+                ));
             });
             crate::theme::segmented(ui, &mut o.round, &[(false, "Square", "Square tip"), (true, "Round", "Round tip")]);
         }

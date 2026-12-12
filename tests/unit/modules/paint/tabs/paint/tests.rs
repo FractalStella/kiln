@@ -144,7 +144,7 @@ fn tool_buttons_show_their_name_and_hint_on_hover() {
         egui::Panel::left("tools_t").exact_size(48.0).show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 for (t, name, k) in TOOLS {
-                    tool_btn(ui, t, false, name, k);
+                    tool_btn(ui, t, false, name, &k.to_string());
                 }
             });
         });

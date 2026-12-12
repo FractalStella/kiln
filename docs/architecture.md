@@ -63,7 +63,7 @@ Kiln's Godot is a fork made for Kiln, not stock Godot: staying compatible with s
 |---|---|
 | `app/` | the shell, home wall, module list, wallpaper and loading screens |
 | `modules/` | the module screens |
-| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names |
+| `ui/` | theme, the shared widget kit (`forge_ui`), accessible names, user-changeable keys (`keymap`, `shortcuts_window`) |
 | `project/` | the project file, workspace, team, automatic export |
 | `formats/` | export, import, PSD writing, rig assets, Godot property tables (`godot_props`) |
 | `gfx/` | GPU passes, screen effects, generated textures |
