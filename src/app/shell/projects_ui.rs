@@ -958,15 +958,15 @@ impl Shell {
                 return;
             };
             let mut about = p.about.clone();
-            let mut pinned = p.pinned;
+            let (mut pinned, mut colour, mut notes) = (p.pinned, p.colour, p.notes.clone());
             let (mut close, mut forget) = (false, false);
             let window = egui::Modal::new(egui::Id::unique("kiln_project_settings")).show(ctx, |ui| { theme::window_heat(ui);
                 ui.set_width(460.0); ui.heading("Project settings");
                 egui::Grid::new("project_settings").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                     ui.label("Name"); ui.add(egui::TextEdit::singleline(&mut about.name).desired_width(320.0)); ui.end_row();
-                    ui.label("Colour"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if about.colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT)); } if resp.clicked() { about.colour = c; } } }); ui.end_row();
+                    ui.label("Colour").on_hover_text("Only for you: kept on this computer, not in the project"); ui.horizontal(|ui| { for c in workspace::COLOURS { let (r, resp) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::click()); ui.painter().circle_filled(r.center(), 8.0, rgb(c)); if colour == c { ui.painter().circle_stroke(r.center(), 10.0, egui::Stroke::new(2.0, theme::TEXT)); } if resp.clicked() { colour = c; } } }); ui.end_row();
                     ui.label("Jam"); ui.add(egui::TextEdit::singleline(&mut about.jam).hint_text("itch.io jam link, if this is a jam game").desired_width(320.0)); ui.end_row();
-                    ui.label("Notes"); ui.add(egui::TextEdit::multiline(&mut about.notes).desired_rows(3).desired_width(320.0)); ui.end_row();
+                    ui.label("Notes").on_hover_text("Only for you: kept on this computer, not in the project"); ui.add(egui::TextEdit::multiline(&mut notes).desired_rows(3).desired_width(320.0)); ui.end_row();
                     ui.label("Pinned"); ui.checkbox(&mut pinned, ""); ui.end_row();
                     ui.label("Game files"); ui.vertical(|ui| {
                         let mut auto = !about.no_auto_export; if ui.checkbox(&mut auto, "Update the game's assets when I save in Kiln").on_hover_text("Needs a Forge game in the project").changed() { about.no_auto_export = !auto; }
@@ -1023,7 +1023,7 @@ impl Shell {
                     });
                 }
             });
-            if about != p.about || pinned != p.pinned {
+            if about != p.about || pinned != p.pinned || colour != p.colour || notes != p.notes {
                 if about != p.about
                     && let Err(e) = self.ws.write_about(&folder, &about)
                 {
@@ -1037,6 +1037,8 @@ impl Shell {
                 if let Some(x) = self.ws.find_mut(&folder) {
                     x.about = about;
                     x.pinned = pinned;
+                    x.colour = colour;
+                    x.notes = notes;
                 }
                 self.save_workspace();
             }

@@ -15,8 +15,6 @@ pub const COLOURS: [[u8; 3]; 8] =
 #[serde(default)]
 pub struct About {
     pub name: String,
-    pub colour: [u8; 3],
-    pub notes: String,
     pub jam: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub no_auto_export: bool,
@@ -37,6 +35,8 @@ pub struct Project {
     pub about: About,
     pub folder: PathBuf,
     pub pinned: bool,
+    pub colour: [u8; 3],
+    pub notes: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -105,7 +105,7 @@ impl Workspace {
             return Err(anyhow::anyhow!("{} is already a project", folder.display()));
         }
         std::fs::create_dir_all(&folder).map_err(|e| anyhow::anyhow!("Could not make {}: {e}", folder.display()))?;
-        let about = About { name: name.trim().to_string(), colour: COLOURS[self.projects.len() % COLOURS.len()], ..Default::default() };
+        let about = About { name: name.trim().to_string(), ..Default::default() };
         self.write_about(&folder, &about)?;
         if git && !folder.join(".git").exists() {
             crate::platform::git::init(&folder).map_err(|e| anyhow::anyhow!("{e:#}"))?;
@@ -114,7 +114,8 @@ impl Workspace {
                 let _ = std::fs::write(ignore, "*.bak\n.godot/\n.kiln/\n");
             }
         }
-        self.remember(Project { about, folder: folder.clone(), pinned: false });
+        let colour = self.next_colour();
+        self.remember(Project { about, folder: folder.clone(), colour, ..Default::default() });
         Ok(folder)
     }
     pub fn import_godot(&mut self, picked: &Path) -> anyhow::Result<PathBuf> {
@@ -143,16 +144,21 @@ impl Workspace {
             None => {
                 let a = About {
                     name: folder.file_name().map_or_else(|| "Project".into(), |n| n.to_string_lossy().to_string()),
-                    colour: COLOURS[self.projects.len() % COLOURS.len()],
                     ..Default::default()
                 };
                 self.write_about(folder, &a)?;
                 a
             }
         };
-        let pinned = self.projects.iter().any(|p| p.folder == folder && p.pinned);
-        self.remember(Project { about, folder: folder.to_path_buf(), pinned });
+        let project = match self.projects.iter().find(|p| p.folder == folder) {
+            Some(known) => Project { about, ..known.clone() },
+            None => Project { about, folder: folder.to_path_buf(), colour: self.next_colour(), ..Default::default() },
+        };
+        self.remember(project);
         Ok(folder.to_path_buf())
+    }
+    fn next_colour(&self) -> [u8; 3] {
+        COLOURS[self.projects.len() % COLOURS.len()]
     }
     fn remember(&mut self, project: Project) {
         match self.find_mut(&project.folder) {
@@ -332,7 +338,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             for p in &list {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 18.0), egui::Sense::hover());
-                    ui.painter().circle_filled(r.center(), 4.5, rgb(p.about.colour));
+                    ui.painter().circle_filled(r.center(), 4.5, rgb(p.colour));
                     let on = ws.current.as_ref() == Some(&p.folder);
                     if ui
                         .add(egui::Button::selectable(on, p.about.name.as_str()).truncate().min_size(egui::vec2(180.0, 22.0)))
