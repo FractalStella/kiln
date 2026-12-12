@@ -32,7 +32,7 @@ fn an_exported_character_clip_comes_back_as_the_same_pose_on_the_same_figure() {
 #[test]
 #[ignore = "needs the patched engine: set KILN_GODOT"]
 fn e2e_an_animated_fbx_is_converted_by_the_engine_and_its_clip_moves_a_figure() {
-    if crate::platform::engine::any().is_none() {
+    if crate::platform::engine::binary().is_none() {
         return;
     }
     let dir = std::env::temp_dir().join(format!("kiln-fbx-{}", std::process::id()));

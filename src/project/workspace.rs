@@ -286,6 +286,11 @@ pub fn games_in(folder: &Path) -> Vec<PathBuf> {
     games_with(folder, crate::project::godot::GAME_FILE)
 }
 
+/// Stock Godot games (project.godot) in a folder: not Kiln games until Import from Godot renames their file.
+pub fn stock_games_in(folder: &Path) -> Vec<PathBuf> {
+    games_with(folder, crate::project::godot::GODOT_FILE)
+}
+
 fn games_with(folder: &Path, file: &str) -> Vec<PathBuf> {
     if folder.join(file).is_file() {
         return vec![folder.to_path_buf()];
@@ -312,8 +317,11 @@ pub fn godot_folder(picked: &Path) -> anyhow::Result<PathBuf> {
     }
 }
 
+/// The name a game gives itself, from game.kgame or, for a stock Godot game not imported yet, project.godot.
 pub fn godot_name(folder: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(folder.join(crate::project::godot::GAME_FILE)).ok()?;
+    let text = std::fs::read_to_string(folder.join(crate::project::godot::GAME_FILE))
+        .or_else(|_| std::fs::read_to_string(folder.join(crate::project::godot::GODOT_FILE)))
+        .ok()?;
     text.lines()
         .find_map(|l| l.trim().strip_prefix("config/name="))
         .map(|v| v.trim().trim_matches('"').to_string())
@@ -370,7 +378,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
         ui.close();
     }
     if crate::theme::menu_item(ui, "Open Godot game…")
-        .on_hover_text("Pick the game's folder. It becomes a Kiln project and its files stay where they are")
+        .on_hover_text("Pick the game's folder. It becomes a Kiln project where it is; its project.godot is renamed game.kgame")
         .clicked()
     {
         ask = Some(Ask::ImportGodot);
@@ -383,7 +391,7 @@ pub fn menu(ui: &mut egui::Ui, ws: &Workspace) -> Option<Ask> {
             .filter(|(at, _)| ui.input(|i| i.time) - at < 5.0)
             .map(|c| c.1)
             .unwrap_or_else(|| {
-                let list = crate::modules::git::tabs::projects::godot_projects();
+                let list = crate::modules::git::tabs::projects::any_godot_games();
                 let now = ui.input(|i| i.time);
                 ui.data_mut(|d| d.insert_temp(id, (now, list.clone())));
                 list

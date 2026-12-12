@@ -351,18 +351,19 @@ pub struct Preset {
     pub platform: String,
 }
 
-/// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user happens to have installed.
-pub fn godot_tool() -> std::path::PathBuf {
-    crate::platform::engine::any().unwrap_or_else(|| std::path::PathBuf::from("godot"))
+/// The engine program Kiln uses for every command line job (export, version): its own bundled one, never a Godot the user
+/// happens to have installed, and only one built for this Kiln (an older engine cannot read game.kgame).
+pub fn godot_tool() -> Option<std::path::PathBuf> {
+    crate::platform::engine::binary()
 }
 
-pub fn godot_tool_for(project: &Path) -> std::path::PathBuf {
+pub fn godot_tool_for(project: &Path) -> anyhow::Result<std::path::PathBuf> {
     if crate::csharp::is_csharp_project(project)
         && let Some(launcher) = crate::csharp::setup().filter(|s| s.ready()).and_then(|s| s.write_launcher().ok())
     {
-        return launcher;
+        return Ok(launcher);
     }
-    godot_tool()
+    godot_tool().ok_or_else(|| anyhow::anyhow!("Kiln's engine is missing or out of date: update it in the Engine tab"))
 }
 
 pub fn godot_presets(path: &Path) -> Vec<Preset> {

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 const SCRIPT: &str = include_str!("../../../godot/tools/convert_model.gd");
 
 pub fn engine_reads(ext: &str) -> bool {
-    matches!(ext, "fbx" | "dae") && crate::platform::engine::any().is_some()
+    matches!(ext, "fbx" | "dae") && crate::platform::engine::binary().is_some()
 }
 
 pub fn to_glb(src: &Path) -> anyhow::Result<PathBuf> {
@@ -12,7 +12,7 @@ pub fn to_glb(src: &Path) -> anyhow::Result<PathBuf> {
 }
 
 pub fn dae_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
-    let bin = crate::platform::engine::any().context("Reading .dae files needs Kiln's engine")?;
+    let bin = crate::platform::engine::binary().context("Reading .dae files needs Kiln's engine")?;
     let base = crate::shell::data_dir(cfg!(test)).unwrap_or_else(std::env::temp_dir).join("engine");
     let dir = base.join(format!("convert-dae-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -52,7 +52,7 @@ fn run_script(bin: &Path, dir: &Path, src: &Path, out: &Path) -> anyhow::Result<
 
 /// Converts an .fbx to a .glb with Kiln's engine (no other program needed). Returns the path of the temporary .glb.
 pub fn fbx_to_glb(src: &Path) -> anyhow::Result<PathBuf> {
-    let bin = crate::platform::engine::any()
+    let bin = crate::platform::engine::binary()
         .context("Reading .fbx files needs Kiln's engine: install it (Engine tab) or export the model as .glb")?;
     let dir = crate::shell::data_dir(false).context("No data folder")?.join("engine").join("convert");
     std::fs::create_dir_all(&dir)?;

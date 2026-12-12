@@ -191,13 +191,27 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(projects)
 }
 
-pub fn godot_projects() -> Vec<PathBuf> {
-    let root = net::dir()
+fn projects_root() -> PathBuf {
+    net::dir()
         .and_then(|s| std::fs::read_to_string(s.join("root.txt")).ok())
         .map(|t| PathBuf::from(t.trim()))
         .filter(|p| p.is_dir())
-        .unwrap_or_else(default_root);
-    core::godot_projects(&root)
+        .unwrap_or_else(default_root)
+}
+
+/// Kiln games (game.kgame) in the projects folder.
+pub fn godot_projects() -> Vec<PathBuf> {
+    core::godot_projects(&projects_root())
+}
+
+/// Kiln games and stock Godot games (project.godot, made a Kiln game by Import from Godot) in the projects folder.
+pub fn any_godot_games() -> Vec<PathBuf> {
+    let root = projects_root();
+    let mut games = core::godot_projects(&root);
+    games.extend(core::folders_with(&root, crate::project::godot::GODOT_FILE));
+    games.sort();
+    games.dedup();
+    games
 }
 
 fn open_url(u: &str) {

@@ -46,7 +46,12 @@ impl Setup {
         [
             ("The .NET SDK that compiles your scripts", self.dotnet_binary().is_file()),
             ("The C# completion and error checker", self.language_server().is_file()),
-            ("The C# edition of the game engine", self.engine_binary().is_file() && self.engine_dir().join("GodotSharp").is_dir()),
+            (
+                "The C# edition of the game engine",
+                self.engine_binary().is_file()
+                    && self.engine_dir().join("GodotSharp").is_dir()
+                    && !crate::platform::engine::built_for_other_kiln(&self.engine_binary()),
+            ),
             ("The engine's C# packages", has_package(&self.nupkgs(), "Godot.NET.Sdk")),
         ]
     }

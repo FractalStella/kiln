@@ -327,11 +327,13 @@ impl Engine {
                                 // the game's page changes game).
                                 open = Some(game.clone());
                             } else {
-                                title(
-                                    ui,
-                                    "This project has no game yet",
-                                    "Pick a starting point. The game is made inside the project's folder.",
-                                );
+                                // Old games (and stock Godot ones) still have project.godot: point at the import.
+                                let hint = if workspace::stock_games_in(folder).is_empty() {
+                                    "Pick a starting point. The game is made inside the project's folder."
+                                } else {
+                                    "A Godot game is in this folder (project.godot): Import from Godot below makes it a Kiln game."
+                                };
+                                title(ui, "This project has no game yet", hint);
                                 self.xf.x.wizard.open = true;
                                 if let Some(made) = self.new_game_form(ui, folder) {
                                     open = Some(made);

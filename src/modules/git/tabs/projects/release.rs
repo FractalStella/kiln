@@ -101,7 +101,7 @@ pub fn godot_build(path: &Path, p: &Preset, log: Log) -> anyhow::Result<PathBuf>
     let target = if p.platform == "Web" { out.join("index.html") } else { out.join(format!("{}{}", project_name(path), ext(&p.platform))) };
     log(format!("Building {} -> {}", p.name, target.display()));
     net::run(
-        crate::quiet_command::quiet_command(super::core::godot_tool_for(path))
+        crate::quiet_command::quiet_command(super::core::godot_tool_for(path)?)
             .args(["--headless", "--path"])
             .arg(path)
             .args(["--export-release", &p.name])
