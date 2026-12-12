@@ -15,10 +15,11 @@ change only when a button is pressed in Discord, or through her **control API**,
 reaches over HTTPS, no ssh:
 
 - Base URL: `https://files.fractalstella.com/ember` (the host must be on the environment's network allowlist).
-- The token is the environment variable `EMBER_API_TOKEN` (an environment secret). Send it as
+- Each person has their own token (name + scope `read` or `write`, revocable) from the owner. Put yours in the environment variable `EMBER_API_TOKEN` (an environment secret); the owner's own token is the same variable. Send it as
   `Authorization: Bearer $EMBER_API_TOKEN`. Never print it in chat, a PR, a log or a file in the repo.
-- Errors are `{"error": "..."}` (400 input, 401 token, 404 no such card, 409 wrong state, 502 Discord refused).
+- Errors are `{"error": "..."}` (400 input, 401 token, 403 read-only token, 404 no such card, 409 wrong state, 502 Discord refused).
   Every POST answers with the card as it is afterwards.
+- The owner makes tokens with the owner token: `ember /tokens -X POST -d '{"name":"amy","scope":"write"}'` (shown once), lists them with `ember /tokens`, revokes with `ember /tokens/amy/revoke -X POST`. Comments, notes, edits and done show the token's name on the card.
 - Deleting a card is not in the API: the owner presses Delete in Discord.
 - If the API is down: the owner redeploys Ember (`ember-bot/deploy.sh`, needs their ssh key on Bliss).
 
