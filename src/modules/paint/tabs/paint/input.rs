@@ -54,6 +54,7 @@ impl Paint {
                             K::Y => self.redo(doc),
                             K::A => self.sel = Some(doc.buf.full()),
                             K::T => self.start_transform(doc),
+                            K::C if modifiers.shift => self.copy_canvas(doc),
                             K::D => self.deselect(),
                             K::C if !copied => self.copy_sel(doc),
                             K::X if !copied => {
@@ -179,12 +180,12 @@ impl Paint {
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
                         Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start),
-                        Some(Drag::Pick(b)) => {
-                            let b = *b;
                         Some(Drag::Zoom { anchor, zoom0 }) => {
                             let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
                             self.zoom_at(anchor, goal / self.zoom);
                         }
+                        Some(Drag::Pick(b)) => {
+                            let b = *b;
                             self.pick_at(d, x, y, b);
                         }
                         Some(Drag::Draw(_)) => self.move_draw(d, x, y, shift),
