@@ -19,6 +19,9 @@ pub struct Extras {
     pub sm: Value,
     pub cast_bind: Option<(String, String)>,
     pub cam_sent: Option<Instant>,
+    /// The 2D camera of the last camera reply, and of the picture on screen (see `stage::view`, QA-0132).
+    pub cam2_applied: Option<[f32; 3]>,
+    pub cam2_frame: Option<[f32; 3]>,
     pub latency_ms: f32,
     pub menu_at: Option<(f32, f32)>,
     pub pseudoloc: bool,
@@ -160,6 +163,8 @@ impl Default for Extras {
             sm: Value::Null,
             cast_bind: None,
             cam_sent: None,
+            cam2_applied: None,
+            cam2_frame: None,
             latency_ms: 0.0,
             menu_at: None,
             pseudoloc: false,
