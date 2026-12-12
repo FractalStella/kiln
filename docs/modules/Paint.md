@@ -5,3 +5,6 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - Back: over the canvas, a pen's Back button (Alt+Left, Browser Back or the mouse's Back button) undoes, and the Shell's Alt+Left (go Home) stays off for that frame (`modules::set_back_is_undo`; QA-0070).
 - The pixel grid shows from 4x zoom and inks dark on light pixels and light on dark ones.
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
+
+## Brush settings (QA-0126)
+The Tool properties dock shows the current brush as a header (sample stroke, name, settings window, Reset, "Draws like" badges) and Tip, Stroke and Pen pressure groups of `theme::BarSlider` bars, folded with `forge_ui::fold_band` like Forge's inspector (`brush_props.rs`). Mirror X/Y, Wrap and Pen pressure are icon toggles under it. Not run in the real app yet.
