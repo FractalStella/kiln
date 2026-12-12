@@ -424,7 +424,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
             crate::theme::TEXT_SECONDARY
         },
     );
-    resp.on_hover_ui(|ui| {
+    crate::theme::steady_tip(resp, |ui| {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(title)
@@ -1295,7 +1295,7 @@ impl Tab for Paint {
                         egui::CentralPanel::default().frame(crate::theme::dock()).show(ui, |ui| body(ui));
                     } else {
                         // fixed_panel does not report its height, so the dock gets a starting height to drag from.
-                        let start = if k == 0 { 300.0 } else { 220.0 };
+                        let start = if k == 0 { 340.0 } else { 220.0 };
                         egui::Panel::top(id)
                             .resizable(true)
                             .default_size(start)
@@ -1464,7 +1464,11 @@ fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
         ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
     }
     crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
-    if toggle.on_hover_text(format!("Show or hide the {} panel", name.to_lowercase())).clicked() {
+    if crate::theme::steady_tip(toggle, |ui| {
+        ui.label(format!("Show or hide the {} panel", name.to_lowercase()));
+    })
+    .clicked()
+    {
         *open = !*open;
     }
 }

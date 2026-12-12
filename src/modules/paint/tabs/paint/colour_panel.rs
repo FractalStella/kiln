@@ -6,9 +6,12 @@ use crate::theme::colour_wheel::{self, Shape};
 use crate::ui::egui_util::rgb as c32;
 use eframe::egui;
 
-/// The wheel's largest size; it shrinks with a narrow panel.
+/// The wheel's largest size; it shrinks with a narrow or short dock.
 const WHEEL_MAX: f32 = 220.0;
 const SWATCH: f32 = 28.0;
+/// The least the wheel shrinks to, and the height kept under it for the swatches, hex field and shape toggle.
+const WHEEL_MIN: f32 = 80.0;
+const BELOW_WHEEL: f32 = 80.0;
 /// The second swatch swaps it with the brush colour, as the swap button and X do.
 pub(super) const SECOND_COLOUR_TIP: &str = "Second colour (right mouse). Click to swap it with the brush colour (X)";
 /// One square of the checkerboard that shows the transparent colour.
@@ -34,7 +37,7 @@ impl Paint {
             let hsv = colour_wheel::hsv_from_rgb(cur);
             self.wheel_hsv = if hsv[1] == 0.0 || hsv[2] == 0.0 { [self.wheel_hsv[0], hsv[1], hsv[2]] } else { hsv };
         }
-        let size = ui.available_width().min(WHEEL_MAX);
+        let size = ui.available_width().min(WHEEL_MAX).min((ui.available_height() - BELOW_WHEEL).max(WHEEL_MIN));
         ui.vertical_centered(|ui| {
             if colour_wheel::wheel(ui, &mut self.wheel_hsv, self.wheel, size) {
                 self.set_color(n, colour_wheel::rgb_from_hsv(self.wheel_hsv));

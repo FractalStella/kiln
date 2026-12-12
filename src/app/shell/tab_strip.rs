@@ -33,6 +33,8 @@ impl Shell {
                         .layout(egui::Layout::right_to_left(egui::Align::Center)),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
+                        update_ui(ui, full.width() < NARROW_BAR);
+                        ui.add_space(8.0);
                         if theme::icon_text_button(ui, "help", "Help", self.help, "Shortcuts and tips (F1)").clicked() {
                             self.help = !self.help;
                         }
@@ -114,7 +116,6 @@ impl Shell {
                                 self.switch_to(Some(m));
                             }
                         }
-                        update_ui(ui, full.width() < NARROW_BAR);
                         if module.is_some() {
                             let mut acts = vec![];
                             if self.home.overview.data.git.as_ref().is_some_and(|g| g.behind > 0) || self.home.overview.busy().1 {
