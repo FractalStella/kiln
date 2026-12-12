@@ -19,6 +19,8 @@ mod buttons;
 pub use buttons::{btn, btn_any, btn_icon, btn_if, btn_wide, editor_entry, menu_item};
 mod keys;
 pub use keys::{is_shortcut, key_names, keycaps, keycaps_width, split_keys};
+mod bar_slider;
+pub use bar_slider::BarSlider;
 mod widgets;
 #[allow(unused_imports)]
 use widgets::*;

@@ -374,6 +374,49 @@ pub fn slab_fold<R>(
     }
 }
 
+/// A bold band that folds what comes under it: a caret, then the icon and the title in the middle. `paint_icon`
+/// draws the icon at the point it is given. The open state is kept in egui's memory under `id`; `noun` names what
+/// folds in the tooltip ("class", "group"). True while open. Forge's inspector classes and Paint's brush groups.
+pub fn fold_band_with(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    title: &str,
+    colour: Color32,
+    noun: &str,
+    paint_icon: impl FnOnce(&Painter, egui::Pos2),
+) -> bool {
+    let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(true);
+    ui.add_space(6.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 3.0, if resp.hovered() { SURFACE } else { SURFACE_RAISED });
+    let font = FontId::new(crate::theme::text::BODY, theme::semibold());
+    let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), TEXT).size().x;
+    let start = rect.center().x - (text_w + 22.0) * 0.5;
+    paint_icon(painter, pos2(start + 8.0, rect.center().y));
+    painter.text(pos2(start + 22.0, rect.center().y), Align2::LEFT_CENTER, title, font, TEXT);
+    let c = pos2(rect.left() + 12.0, rect.center().y);
+    let caret = if open {
+        vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
+    } else {
+        vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)]
+    };
+    painter.add(egui::Shape::convex_polygon(caret, colour, Stroke::NONE));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
+    let now = if resp.clicked() { !open } else { open };
+    if resp.clicked() {
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+    resp.on_hover_text(if now { format!("Click to fold this {noun}") } else { format!("Click to open this {noun}") });
+    ui.add_space(2.0);
+    now
+}
+
+/// [`fold_band_with`] with one of the theme's icons (`theme::glyph`) in `colour`.
+pub fn fold_band(ui: &mut egui::Ui, id: egui::Id, title: &str, icon_id: &str, colour: Color32, noun: &str) -> bool {
+    fold_band_with(ui, id, title, colour, noun, |p, at| theme::glyph(p, icon_id, at, colour))
+}
+
 /// A row with the label in a fixed column (with an explanation on hover) and the control after it.
 pub fn field<R>(ui: &mut egui::Ui, label: &str, tip_body: &str, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.horizontal(|ui| {

@@ -1,0 +1,139 @@
+//! A slider drawn as one bar filled up to its value, its name on the left and the value on the right, the way
+//! painting apps show brush settings (QA-0126). Press or drag anywhere on it to set the value, hold Shift to move it
+//! slowly, double-click to type a number (Enter keeps it, Escape cancels).
+
+use super::{ROW_H, SURFACE_RAISED, SURFACE_SUNKEN, TEXT, TEXT_SECONDARY, a, accent, glyph, parse_number};
+use eframe::egui::{self, Color32, FontId, Rect, Sense, vec2};
+use std::ops::RangeInclusive;
+
+/// Room for the icon in front of the bar.
+const ICON_W: f32 = 22.0;
+/// The bar's corner and the gap between its edge and its words.
+const CORNER: f32 = 4.0;
+const TEXT_PAD: f32 = 8.0;
+/// How much of the bar's fill is the accent, at rest and while dragged.
+const FILL_ALPHA: u8 = 70;
+const FILL_ALPHA_HOT: u8 = 110;
+/// With Shift held, dragging the whole bar moves the value by this part of its range.
+const FINE: f32 = 0.1;
+
+pub struct BarSlider<'a> {
+    value: &'a mut f32,
+    range: RangeInclusive<f32>,
+    label: &'a str,
+    icon: Option<(&'a str, Color32)>,
+    suffix: &'a str,
+    decimals: usize,
+    log: bool,
+}
+
+impl<'a> BarSlider<'a> {
+    pub fn new(value: &'a mut f32, range: RangeInclusive<f32>, label: &'a str) -> Self {
+        BarSlider { value, range, label, icon: None, suffix: "", decimals: 0, log: false }
+    }
+    /// An icon in front of the bar, in its group's colour.
+    pub fn icon(mut self, id: &'a str, tint: Color32) -> Self {
+        self.icon = Some((id, tint));
+        self
+    }
+    /// The unit after the value (" px", " %").
+    pub fn suffix(mut self, suffix: &'a str) -> Self {
+        self.suffix = suffix;
+        self
+    }
+    pub fn decimals(mut self, decimals: usize) -> Self {
+        self.decimals = decimals;
+        self
+    }
+    /// Spreads small values over more of the bar (sizes from 1 to 500 px). Needs a range above zero.
+    pub fn logarithmic(mut self) -> Self {
+        self.log = *self.range.start() > 0.0;
+        self
+    }
+
+    fn to_t(&self, v: f32) -> f32 {
+        let (lo, hi) = (*self.range.start(), *self.range.end());
+        if hi <= lo {
+            return 0.0;
+        }
+        let t = if self.log { (v / lo).ln() / (hi / lo).ln() } else { (v - lo) / (hi - lo) };
+        t.max(0.0).min(1.0)
+    }
+    fn from_t(&self, t: f32) -> f32 {
+        let (lo, hi) = (*self.range.start(), *self.range.end());
+        let t = t.max(0.0).min(1.0);
+        let v = if self.log { lo * (hi / lo).powf(t) } else { lo + (hi - lo) * t };
+        let step = 10f32.powi(-(self.decimals as i32));
+        ((v / step).round() * step).max(lo).min(hi)
+    }
+}
+
+impl egui::Widget for BarSlider<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let width = ui.available_width();
+        let (outer, mut resp) = ui.allocate_exact_size(vec2(width, ROW_H), Sense::click_and_drag());
+        let bar = if self.icon.is_some() { Rect::from_min_max(outer.min + vec2(ICON_W, 0.0), outer.max) } else { outer };
+        let bar = bar.shrink2(vec2(0.0, 2.0));
+        let edit_id = resp.id.with("typing");
+        let typing: Option<String> = ui.data(|d| d.get_temp(edit_id));
+        let before = *self.value;
+        if let Some(mut text) = typing {
+            let edit = ui.put(
+                bar,
+                egui::TextEdit::singleline(&mut text).id(edit_id.with("box")).align(egui::Align2::RIGHT_CENTER).margin(vec2(TEXT_PAD, 2.0)),
+            );
+            edit.request_focus();
+            let (enter, escape) = ui.input(|i| (i.key_pressed(egui::Key::Enter), i.key_pressed(egui::Key::Escape)));
+            if escape {
+                ui.data_mut(|d| d.remove::<String>(edit_id));
+            } else if enter || edit.lost_focus() {
+                if let Some(v) = parse_number(&text) {
+                    *self.value = (v as f32).max(*self.range.start()).min(*self.range.end());
+                }
+                ui.data_mut(|d| d.remove::<String>(edit_id));
+            } else {
+                ui.data_mut(|d| d.insert_temp(edit_id, text));
+            }
+        } else if resp.double_clicked() {
+            let shown = format!("{:.*}", self.decimals, *self.value);
+            ui.data_mut(|d| d.insert_temp(edit_id, shown));
+        } else if let Some(at) = resp.interact_pointer_pos().filter(|_| resp.is_pointer_button_down_on()) {
+            let fine = ui.input(|i| i.modifiers.shift);
+            let t = if fine {
+                self.to_t(*self.value) + resp.drag_delta().x / bar.width().max(1.0) * FINE
+            } else {
+                (at.x - bar.left()) / bar.width().max(1.0)
+            };
+            *self.value = self.from_t(t);
+        }
+        if *self.value != before {
+            resp.mark_changed();
+        }
+        let shown = format!("{:.*}{}", self.decimals, *self.value, self.suffix);
+        resp.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*self.value), format!("{} {shown}", self.label)));
+        if ui.is_rect_visible(outer) {
+            let p = ui.painter();
+            let enabled = ui.is_enabled();
+            if let Some((id, tint)) = self.icon {
+                glyph(p, id, egui::pos2(outer.left() + ICON_W / 2.0 - 1.0, outer.center().y), if enabled { tint } else { a(tint, 90) });
+            }
+            p.rect_filled(bar, CORNER, if resp.hovered() { SURFACE_RAISED } else { SURFACE_SUNKEN });
+            let hot = resp.dragged() || resp.is_pointer_button_down_on();
+            let fill = Rect::from_min_max(bar.min, egui::pos2(bar.left() + bar.width() * self.to_t(*self.value), bar.bottom()));
+            p.rect_filled(fill, CORNER, a(accent(), if hot { FILL_ALPHA_HOT } else { FILL_ALPHA }));
+            if ui.data(|d| d.get_temp::<String>(edit_id)).is_none() {
+                let font = FontId::proportional(super::text::BODY);
+                let words = if enabled { TEXT_SECONDARY } else { a(TEXT_SECONDARY, 110) };
+                let left = egui::pos2(bar.left() + TEXT_PAD, bar.center().y);
+                p.text(left, egui::Align2::LEFT_CENTER, self.label, font.clone(), words);
+                let right = egui::pos2(bar.right() - TEXT_PAD, bar.center().y);
+                p.text(right, egui::Align2::RIGHT_CENTER, &shown, font, if enabled { TEXT } else { a(TEXT, 110) });
+            }
+        }
+        resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/unit/ui/theme/bar_slider/tests.rs"]
+mod tests;
