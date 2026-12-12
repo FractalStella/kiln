@@ -1050,14 +1050,11 @@ impl Tab for PhotoTab {
             cx.shared.add_texture(&name, flat.width(), flat.height(), flat.into_raw());
             notify(Level::Success, "Added to Assets");
         }
-        egui::Panel::right("photo_side").default_size(330.0).size_range(230.0..=400.0).frame(theme::card()).show(
-            ui,
-            |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.side(ui));
-                })
-            },
-        );
+        egui::Panel::right("photo_side").default_size(330.0).size_range(230.0..=400.0).frame(theme::card()).show(ui, |ui| {
+            theme::fixed_panel(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.side(ui));
+            })
+        });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| self.canvas(ui));
         for t in std::mem::take(&mut self.todo) {
             self.run(t);

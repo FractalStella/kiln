@@ -11,7 +11,8 @@ fn every_built_in_brush_draws_a_preview_and_sits_in_a_group() {
 
 #[test]
 fn an_old_saved_brush_becomes_the_same_library_brush() {
-    let old = kiln::OldSaved { name: "inker".into(), brush: kiln::Soft { size: 7.0, roundness: 0.3, angle: 20.0, ..kiln::Soft::default() } };
+    let old =
+        kiln::OldSaved { name: "inker".into(), brush: kiln::Soft { size: 7.0, roundness: 0.3, angle: 20.0, ..kiln::Soft::default() } };
     let back: Vec<kiln::OldSaved> = serde_json::from_slice(&serde_json::to_vec(&vec![old.clone()]).unwrap()).unwrap();
     assert_eq!(back, vec![old.clone()]);
     let b = old.brush.brush(&old.name);

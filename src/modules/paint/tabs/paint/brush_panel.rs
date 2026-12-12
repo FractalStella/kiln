@@ -93,7 +93,9 @@ impl Paint {
                             {
                                 forget = Some(k);
                             }
-                        } else if crate::theme::icon_btn(ui, "close", &format!("Delete the brush {} from the brush library", b.name)).clicked() {
+                        } else if crate::theme::icon_btn(ui, "close", &format!("Delete the brush {} from the brush library", b.name))
+                            .clicked()
+                        {
                             self.brushes_mine.armed = Some((path.clone(), now));
                         }
                     });
@@ -135,7 +137,11 @@ impl Paint {
                 Some(_) => ("Replace brush", "Mine has a brush with this name: replace it with the current brush (a new name keeps both)"),
                 None => ("Save brush", "Keep the current brush in Mine: the brush library, which the Brushes module shares"),
             };
-            if crate::theme::enabled_group(ui, can, "Name the brush first", |ui| crate::theme::btn(ui, label)).inner.on_hover_text(tip).clicked() {
+            if crate::theme::enabled_group(ui, can, "Name the brush first", |ui| crate::theme::btn(ui, label))
+                .inner
+                .on_hover_text(tip)
+                .clicked()
+            {
                 let name = self.brush_name.trim().to_string();
                 let mut b = self.opts.brush.clone();
                 b.uuid = same.unwrap_or_else(crate::gfx::brush::model::new_uuid);

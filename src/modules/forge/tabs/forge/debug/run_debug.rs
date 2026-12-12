@@ -141,7 +141,8 @@ impl Engine {
             ui.close();
         }
         let mut o = opts();
-        let before = (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger, o.debug_draw);
+        let before =
+            (o.collisions, o.paths, o.navigation, o.sync_scene, o.keep_server, o.break_on_errors, o.on_top, o.no_debugger, o.debug_draw);
         ui.separator();
         crate::forge_ui::toggle(
             ui,
@@ -155,12 +156,7 @@ impl Engine {
             "Visible paths",
             "Draw Path and Curve nodes in the running game: 2D paths update at once, 3D paths from the next Play",
         );
-        crate::forge_ui::toggle(
-            ui,
-            &mut o.navigation,
-            "Visible navigation",
-            "Draw navigation meshes and regions (from the next Play)",
-        );
+        crate::forge_ui::toggle(ui, &mut o.navigation, "Visible navigation", "Draw navigation meshes and regions (from the next Play)");
         crate::forge_ui::toggle(
             ui,
             &mut o.debug_draw,

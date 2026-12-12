@@ -450,116 +450,106 @@ impl Tab for TexMix {
             notify(Level::Success, "Added to Assets");
         }
         let w = ui.available_width();
-        egui::Panel::left("texmix_layers")
-            .default_size(300.0)
-            .size_range(180.0..=340.0)
-            .frame(theme::card())
-            .show(ui, |ui| {
-                theme::fixed_panel(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        theme::section(ui, "Layers (top drawn last)");
-                        let count = self.mix.layers.len();
-                        let mut act: Option<(usize, u8)> = None;
-                        for k in (0..count).rev() {
-                            ui.horizontal(|ui| {
-                                let l = &mut self.mix.layers[k];
-                                ui.checkbox(&mut l.on, "");
-                                let label =
-                                    format!("{}  ·  {}", KINDS[l.kind as usize % KINDS.len()].0, BLENDS[l.blend as usize % BLENDS.len()]);
-                                if ui
-                                    .add(
-                                        egui::Button::selectable(k == self.sel, label)
-                                            .truncate()
-                                            .min_size(vec2((ui.available_width() - 4.0).max(40.0), 24.0)),
-                                    )
-                                    .clicked()
-                                {
-                                    self.sel = k;
-                                }
-                            });
+        egui::Panel::left("texmix_layers").default_size(300.0).size_range(180.0..=340.0).frame(theme::card()).show(ui, |ui| {
+            theme::fixed_panel(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    theme::section(ui, "Layers (top drawn last)");
+                    let count = self.mix.layers.len();
+                    let mut act: Option<(usize, u8)> = None;
+                    for k in (0..count).rev() {
+                        ui.horizontal(|ui| {
+                            let l = &mut self.mix.layers[k];
+                            ui.checkbox(&mut l.on, "");
+                            let label =
+                                format!("{}  ·  {}", KINDS[l.kind as usize % KINDS.len()].0, BLENDS[l.blend as usize % BLENDS.len()]);
+                            if ui
+                                .add(
+                                    egui::Button::selectable(k == self.sel, label)
+                                        .truncate()
+                                        .min_size(vec2((ui.available_width() - 4.0).max(40.0), 24.0)),
+                                )
+                                .clicked()
+                            {
+                                self.sel = k;
+                            }
+                        });
+                    }
+                    ui.menu_button("+ Add a layer", |ui| {
+                        for (k, (n, tip)) in KINDS.iter().enumerate() {
+                            if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
+                                self.mix.layers.push(Layer {
+                                    kind: k as u8,
+                                    blend: if self.mix.layers.is_empty() { 0 } else { 4 },
+                                    opacity: if self.mix.layers.is_empty() { 1.0 } else { 0.6 },
+                                    across: 6,
+                                    down: 6,
+                                    seed: self.mix.layers.len() as u32 + 7,
+                                    ..Layer::default()
+                                });
+                                self.sel = self.mix.layers.len() - 1;
+                                ui.close();
+                            }
                         }
-                        ui.menu_button("+ Add a layer", |ui| {
-                            for (k, (n, tip)) in KINDS.iter().enumerate() {
-                                if crate::theme::btn_any(ui, *n).on_hover_text(*tip).clicked() {
-                                    self.mix.layers.push(Layer {
-                                        kind: k as u8,
-                                        blend: if self.mix.layers.is_empty() { 0 } else { 4 },
-                                        opacity: if self.mix.layers.is_empty() { 1.0 } else { 0.6 },
-                                        across: 6,
-                                        down: 6,
-                                        seed: self.mix.layers.len() as u32 + 7,
-                                        ..Layer::default()
-                                    });
-                                    self.sel = self.mix.layers.len() - 1;
-                                    ui.close();
-                                }
-                            }
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            if ui
-                                .add_enabled(self.sel + 1 < count, egui::Button::new("Up"))
-                                .on_disabled_hover_text("Already at the top")
-                                .clicked()
-                            {
-                                act = Some((self.sel, 0));
-                            }
-                            if ui
-                                .add_enabled(self.sel > 0, egui::Button::new("Down"))
-                                .on_disabled_hover_text("Already at the bottom")
-                                .clicked()
-                            {
-                                act = Some((self.sel, 1));
-                            }
-                            if ui
-                                .add_enabled(count > 0, egui::Button::new("Duplicate"))
-                                .on_disabled_hover_text("There are no layers")
-                                .clicked()
-                            {
-                                act = Some((self.sel, 2));
-                            }
-                            if crate::theme::btn_if(ui, count > 0, crate::theme::danger("Delete"))
-                                .on_disabled_hover_text("There are no layers")
-                                .clicked()
-                            {
-                                act = Some((self.sel, 3));
-                            }
-                        });
-                        if count > 0 && act.is_none() && theme::delete_here(ui) {
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(self.sel + 1 < count, egui::Button::new("Up"))
+                            .on_disabled_hover_text("Already at the top")
+                            .clicked()
+                        {
+                            act = Some((self.sel, 0));
+                        }
+                        if ui.add_enabled(self.sel > 0, egui::Button::new("Down")).on_disabled_hover_text("Already at the bottom").clicked()
+                        {
+                            act = Some((self.sel, 1));
+                        }
+                        if ui.add_enabled(count > 0, egui::Button::new("Duplicate")).on_disabled_hover_text("There are no layers").clicked()
+                        {
+                            act = Some((self.sel, 2));
+                        }
+                        if crate::theme::btn_if(ui, count > 0, crate::theme::danger("Delete"))
+                            .on_disabled_hover_text("There are no layers")
+                            .clicked()
+                        {
                             act = Some((self.sel, 3));
                         }
-                        if let Some((k, what)) = act {
-                            match what {
-                                0 => {
-                                    self.mix.layers.swap(k, k + 1);
-                                    self.sel = k + 1;
-                                }
-                                1 => {
-                                    self.mix.layers.swap(k, k - 1);
-                                    self.sel = k - 1;
-                                }
-                                2 => {
-                                    let c = self.mix.layers[k].clone();
-                                    self.mix.layers.insert(k + 1, c);
-                                    self.sel = k + 1;
-                                }
-                                _ => {
-                                    self.mix.layers.remove(k);
-                                    self.sel = k.saturating_sub(1);
-                                }
+                    });
+                    if count > 0 && act.is_none() && theme::delete_here(ui) {
+                        act = Some((self.sel, 3));
+                    }
+                    if let Some((k, what)) = act {
+                        match what {
+                            0 => {
+                                self.mix.layers.swap(k, k + 1);
+                                self.sel = k + 1;
+                            }
+                            1 => {
+                                self.mix.layers.swap(k, k - 1);
+                                self.sel = k - 1;
+                            }
+                            2 => {
+                                let c = self.mix.layers[k].clone();
+                                self.mix.layers.insert(k + 1, c);
+                                self.sel = k + 1;
+                            }
+                            _ => {
+                                self.mix.layers.remove(k);
+                                self.sel = k.saturating_sub(1);
                             }
                         }
-                        theme::section(ui, "Start again from");
-                        ui.horizontal_wrapped(|ui| {
-                            for (k, n) in STARTS.iter().enumerate() {
-                                if crate::theme::btn_any(ui, *n).on_hover_text("Replaces the layers (Undo brings them back)").clicked() {
-                                    self.mix = start(k);
-                                    self.sel = 0;
-                                }
+                    }
+                    theme::section(ui, "Start again from");
+                    ui.horizontal_wrapped(|ui| {
+                        for (k, n) in STARTS.iter().enumerate() {
+                            if crate::theme::btn_any(ui, *n).on_hover_text("Replaces the layers (Undo brings them back)").clicked() {
+                                self.mix = start(k);
+                                self.sel = 0;
                             }
-                        });
+                        }
                     });
-                })
-            });
+                });
+            })
+        });
         egui::Panel::right("texmix_props").default_size((w * 0.23).clamp(260.0, 330.0)).size_range(240.0..=420.0).frame(theme::card()).show(ui, |ui| theme::fixed_panel(ui, |ui| { egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let Some(l) = self.mix.layers.get_mut(self.sel) else { ui.label("Add a layer to begin"); return };
             ui.spacing_mut().slider_width = (ui.available_width() - 158.0).clamp(60.0, 170.0);

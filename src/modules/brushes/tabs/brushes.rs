@@ -116,7 +116,6 @@ pub fn new() -> Box<dyn Tab> {
     Box::new(Brushes::fresh())
 }
 
-
 impl Brushes {
     fn fresh() -> Brushes {
         Brushes {
@@ -150,7 +149,10 @@ impl Brushes {
                     .color(theme::TEXT),
             );
             for (k, (app, name)) in APPS.iter().enumerate() {
-                if crate::gfx::brush::badge::pick(ui, *app, self.pad.app == k, 22.0).on_hover_text(format!("Paint the way {name} would")).clicked() {
+                if crate::gfx::brush::badge::pick(ui, *app, self.pad.app == k, 22.0)
+                    .on_hover_text(format!("Paint the way {name} would"))
+                    .clicked()
+                {
                     self.pad.app = k;
                 }
             }
@@ -389,15 +391,13 @@ impl Brushes {
                     bytes,
                 );
             }
-            "save_lib" => {
-                match crate::gfx::brush::library::save(&b) {
-                    Ok(_) => {
-                        self.saved = None;
-                        notify(Level::Success, format!("Saved \"{}\" to My brushes", b.name));
-                    }
-                    Err(e) => notify(Level::Error, format!("{e:#}")),
+            "save_lib" => match crate::gfx::brush::library::save(&b) {
+                Ok(_) => {
+                    self.saved = None;
+                    notify(Level::Success, format!("Saved \"{}\" to My brushes", b.name));
                 }
-            }
+                Err(e) => notify(Level::Error, format!("{e:#}")),
+            },
             "new" => {
                 self.set.push(Brush::default());
                 self.info.cur = self.set.len() - 1;

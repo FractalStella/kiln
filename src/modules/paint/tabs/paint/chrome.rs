@@ -418,7 +418,13 @@ impl Paint {
         });
     }
 
-    pub(super) fn swatches(ui: &mut egui::Ui, list: &[[u8; 3]], removable: bool, wrap: bool, s: f32) -> (Option<(u8, [u8; 3])>, Option<usize>) {
+    pub(super) fn swatches(
+        ui: &mut egui::Ui,
+        list: &[[u8; 3]],
+        removable: bool,
+        wrap: bool,
+        s: f32,
+    ) -> (Option<(u8, [u8; 3])>, Option<usize>) {
         let mut pick = None;
         let mut rem = None;
         ui.spacing_mut().item_spacing = vec2(2.0, 2.0);

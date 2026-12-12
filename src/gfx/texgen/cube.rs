@@ -204,7 +204,10 @@ impl CubePreview {
                 wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(tile_view) },
                 // One sampler per texture: wgpu (GL) rejects a texture sampled with two samplers.
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(if o.nearest { &pipe.near } else { &pipe.lin }) },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(if o.nearest { &pipe.near } else { &pipe.lin }),
+                },
             ],
         });
         let tv = &self.tgt.as_ref().unwrap().view;
