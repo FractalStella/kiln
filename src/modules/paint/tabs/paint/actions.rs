@@ -1,0 +1,208 @@
+//! Paint's actions (QA-0119): every key Paint answers to, listed once. The shell runs them from their keys (the
+//! user's own from the shortcuts window, `ui::keymap`), F1 and the command palette list them, and Paint's buttons take
+//! their keys from here. Ctrl+Z / Ctrl+Y, Ctrl+C / Ctrl+X / Ctrl+V, Esc and Backspace stay fixed (docs/design.md,
+//! Shortcuts) and are handled in input.rs, like holding the Picker's key to pick for a moment.
+use super::{Doc, Paint, TOOLS, Tool};
+use crate::ui::actions::Action;
+use egui::{Key, Modifiers as M};
+
+/// Paint's tab id, which keeps the user's keys apart from other tabs'.
+pub(super) const TAB: &str = "paint";
+
+/// One action per tool, in the order of `TOOLS`.
+pub(super) const TOOL_ACTIONS: [Action; 18] = [
+    Action::new("tool_brush", "Brush").keys(M::NONE, Key::P),
+    Action::new("tool_pencil", "Pixel pencil").keys(M::NONE, Key::B),
+    Action::new("tool_eraser", "Eraser").keys(M::NONE, Key::E),
+    Action::new("tool_fill", "Fill").keys(M::NONE, Key::G),
+    Action::new("tool_dither", "Dither").keys(M::NONE, Key::D),
+    Action::new("tool_spray", "Spray").keys(M::NONE, Key::S),
+    Action::new("tool_line", "Line").keys(M::NONE, Key::L),
+    Action::new("tool_rect", "Rect").keys(M::NONE, Key::R),
+    Action::new("tool_ellipse", "Ellipse").keys(M::NONE, Key::O),
+    Action::new("tool_gradient", "Gradient").keys(M::NONE, Key::J),
+    Action::new("tool_picker", "Picker").keys(M::NONE, Key::I),
+    Action::new("tool_select", "Select").keys(M::NONE, Key::M),
+    Action::new("tool_lasso", "Lasso").keys(M::NONE, Key::Q),
+    Action::new("tool_text", "Text").keys(M::NONE, Key::U),
+    Action::new("tool_move", "Move layer").keys(M::NONE, Key::V),
+    Action::new("tool_wand", "Magic wand").keys(M::NONE, Key::W),
+    Action::new("tool_smudge", "Smudge").keys(M::NONE, Key::K),
+    Action::new("tool_blur", "Blur").keys(M::NONE, Key::N),
+];
+
+pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colour and the second colour").keys(M::NONE, Key::X);
+pub(super) const GRID: Action = Action::new("grid", "Pixel grid").keys(M::NONE, Key::H);
+pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams").keys(M::NONE, Key::T);
+pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NONE, Key::F);
+pub(super) const FIT: Action = Action::new("fit", "Fit in view");
+pub(super) const SMALLER: Action = Action::new("brush_smaller", "Smaller brush").keys(M::NONE, Key::OpenBracket).repeats();
+pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").keys(M::NONE, Key::CloseBracket).repeats();
+pub(super) const SELECT_ALL: Action = Action::new("select_all", "Select all").keys(M::COMMAND, Key::A);
+pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::COMMAND, Key::D);
+pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
+pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(M::COMMAND, Key::T);
+pub(super) const COPY_CANVAS: Action =
+    Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
+pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
+
+/// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
+const OPACITY: [Action; 10] = [
+    Action::new("opacity_10", "Brush opacity 10%").keys(M::NONE, Key::Num1).not_in_palette(),
+    Action::new("opacity_20", "Brush opacity 20%").keys(M::NONE, Key::Num2).not_in_palette(),
+    Action::new("opacity_30", "Brush opacity 30%").keys(M::NONE, Key::Num3).not_in_palette(),
+    Action::new("opacity_40", "Brush opacity 40%").keys(M::NONE, Key::Num4).not_in_palette(),
+    Action::new("opacity_50", "Brush opacity 50%").keys(M::NONE, Key::Num5).not_in_palette(),
+    Action::new("opacity_60", "Brush opacity 60%").keys(M::NONE, Key::Num6).not_in_palette(),
+    Action::new("opacity_70", "Brush opacity 70%").keys(M::NONE, Key::Num7).not_in_palette(),
+    Action::new("opacity_80", "Brush opacity 80%").keys(M::NONE, Key::Num8).not_in_palette(),
+    Action::new("opacity_90", "Brush opacity 90%").keys(M::NONE, Key::Num9).not_in_palette(),
+    Action::new("opacity_100", "Brush opacity 100%").keys(M::NONE, Key::Num0).not_in_palette(),
+];
+
+/// What the mouse does, for F1 only: the canvas handles these itself.
+const MOUSE: [Action; 7] = [
+    Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
+    Action::new("zoom", "Zoom").mouse("Wheel, pinch or Ctrl+Space+drag").not_in_palette(),
+    Action::new("pick", "Pick a colour").mouse("Alt+click, or hold the Picker's key").not_in_palette(),
+    Action::new("second_colour", "Draw with the second colour").mouse("Right mouse").not_in_palette(),
+    Action::new("straight", "Straight line from the last stroke (brush)").mouse("Shift+click").not_in_palette(),
+    Action::new("constrain", "Square, circle or 45° line").mouse("Shift while dragging a shape").not_in_palette(),
+    Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
+];
+
+const fn all() -> [Action; 50] {
+    let mut out = [FIT; 50];
+    let mut n = 0;
+    while n < 18 {
+        out[n] = TOOL_ACTIONS[n];
+        n += 1;
+    }
+    let rest = [SWAP, GRID, TILE, FLIP, FIT, SMALLER, BIGGER, SELECT_ALL, DESELECT, ERASE, TRANSFORM, COPY_CANVAS, SHORTCUTS];
+    let mut k = 0;
+    while k < rest.len() {
+        out[18 + k] = rest[k];
+        k += 1;
+    }
+    let mut k = 0;
+    while k < 10 {
+        out[31 + k] = OPACITY[k];
+        k += 1;
+    }
+    let mut k = 0;
+    while k < 7 {
+        out[41 + k] = MOUSE[k];
+        k += 1;
+    }
+    out
+}
+
+/// Every action of Paint, as `Tab::actions` gives them.
+pub(super) static ACTIONS: [Action; 48] = {
+    let a = all();
+    let mut out = [FIT; 48];
+    let mut n = 0;
+    while n < 48 {
+        out[n] = a[n];
+        n += 1;
+    }
+    out
+};
+
+/// The action that picks the tool `t`.
+pub(super) fn tool_action(t: Tool) -> &'static Action {
+    let n = TOOLS.iter().position(|(tool, ..)| *tool == t).unwrap_or(0);
+    &TOOL_ACTIONS[n]
+}
+
+/// "Pixel grid (H)": the action's label and the keys the user gave it.
+pub(super) fn tip(action: &Action) -> String {
+    crate::ui::keymap::tooltip(TAB, action)
+}
+
+/// A menu label with the keys after two spaces ("Transform  Ctrl+T"), drawn as key caps by the kit.
+pub(super) fn menu_label(action: &Action) -> String {
+    match crate::ui::keymap::keys_label(TAB, action) {
+        Some(k) => format!("{}  {k}", action.label),
+        None => action.label.to_string(),
+    }
+}
+
+/// The keys alone, "" when none.
+pub(super) fn keys(action: &Action) -> String {
+    crate::ui::keymap::keys_label(TAB, action).unwrap_or_default()
+}
+
+impl Paint {
+    /// Runs the actions the shell or the palette handed over since the last frame. `doc` is the open canvas; actions
+    /// on a canvas wait for one. A window over the canvas (New canvas, Import...) has the keys, so they are dropped then.
+    pub(super) fn run_queued(&mut self, mut doc: Option<&mut Doc>) {
+        let queued = std::mem::take(&mut self.queued);
+        if self.dialog.is_some() {
+            return;
+        }
+        for id in queued {
+            self.run_action(id, doc.as_deref_mut());
+        }
+    }
+
+    fn run_action(&mut self, id: &str, doc: Option<&mut Doc>) {
+        if let Some(n) = TOOL_ACTIONS.iter().position(|a| a.id == id) {
+            let t = TOOLS[n].0;
+            if t == Tool::Pick {
+                // Held, the Picker's key picks for a moment and gives the tool back on release (input.rs).
+                if self.tool != Tool::Pick && self.spring.is_none() {
+                    self.spring = Some((self.tool, std::time::Instant::now(), false));
+                }
+            } else {
+                self.spring = None;
+            }
+            self.tool = t;
+            return;
+        }
+        if let Some(n) = OPACITY.iter().position(|a| a.id == id) {
+            if self.is_soft(self.tool) {
+                self.opts.brush.vals.set("opacity", (n + 1) as f32 * 10.0);
+            }
+            return;
+        }
+        match id {
+            "swap_colours" => self.swap_colors(),
+            "grid" => self.opts.grid = !self.opts.grid,
+            "tile" => {
+                self.opts.tile = !self.opts.tile;
+                self.fit_pending = true;
+            }
+            "flip_view" => self.flip_view = !self.flip_view,
+            "fit" => self.fit_pending = true,
+            "brush_smaller" => self.step_brush_size(false),
+            "brush_bigger" => self.step_brush_size(true),
+            "shortcuts" => self.shortcuts.open = true,
+            _ => {
+                let Some(doc) = doc else { return };
+                match id {
+                    "select_all" => self.sel = Some(doc.buf.full()),
+                    "deselect" => self.deselect(),
+                    "erase_selection" => self.clear_sel(doc),
+                    "transform" => self.start_transform(doc),
+                    "copy_canvas" => self.copy_canvas(doc),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// [ and ]: an eighth of the size, at least one pixel.
+    fn step_brush_size(&mut self, bigger: bool) {
+        if self.is_soft(self.tool) {
+            let s = self.opts.brush.vals.num("size");
+            let step = (s / 8.0).max(1.0);
+            let next = if bigger { (s + step).min(super::MAX_SOFT_BRUSH) } else { (s - step).max(1.0) };
+            self.opts.brush.vals.set("size", next);
+        } else {
+            let s = self.opts.size;
+            let step = (s / 8).max(1);
+            self.opts.size = if bigger { (s + step).min(super::MAX_BRUSH) } else { (s - step).max(1) };
+        }
+    }
+}
