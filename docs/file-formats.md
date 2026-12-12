@@ -1,6 +1,6 @@
 # Kiln file formats: audit and proposal
 
-Status: proposal v2 (2026-12-12), project store design, under review. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
+Status: proposal v3 (2026-12-12): v2 plus the fixes from an independent review (section 7). Waiting for Zirk's yes; no code yet. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
 
 Goals (Zirk): every Kiln file says it is a Kiln file and which module wrote it; git diff and merge work; the repository does not grow much per commit. Rejected already: one folder per layer (too many files), SQLite (binary churn, no merges).
 
@@ -14,7 +14,7 @@ Sizes are estimates from the code (no real projects in the repository), for a mi
 | Autosave `.kiln` | shell/saving.rs `autosave_now` | Same zip, whole session, plus `copy/<module>/...` | Sum of every open document | Rewritten whole on every autosave, re-encoding every shared texture each time |
 | .kbrush | gfx/brush/model.rs `to_zip`, library.rs | Deflated zip: `brush.json`, `pic0..2.png` | 5-200 KB | Own zip writer, no manifest, deflated (no git delta), not `save_with` |
 | .kbrushes | Brushes `save_entries` | Module zip holding `brush_NNN.kbrush`, each a deflated zip | 0.1-5 MB | Zip inside zip: merge and diff see one opaque blob per brush |
-| .kchar | pose/look/library.rs `keep` | Pretty JSON `{"kiln_character":1,...}` + a sibling .png | 2-10 KB | Plain `std::fs::write` (not crash-safe), own version key |
+| .kchar | modules/model/tabs/pose/look/library.rs `keep` | Pretty JSON `{"kiln_character":1,...}` + a sibling .png | 2-10 KB | Plain `std::fs::write` (not crash-safe), own version key |
 | .kdlg | Story export (dialogue/addon.rs), read by Godot's kiln_dialogue importer | JSON `{"format":"kiln_dialogue",...}` | 5-200 KB | Own marker; `formats::dialogue::script_lines` reads every non-.ink file as a zip, so a .kdlg there fails |
 | Dialogue add-on zip | dialogue/addon.rs `write_zip` | Deflated zip of the add-on | small | Second zip writer, `File::create` (not crash-safe) |
 | project.kproject | project/workspace.rs | Pretty JSON `About` (name, jam, folders, kinds, kiln_version) | < 2 KB | No Kiln/format marker; only the file name says what it is |
@@ -25,7 +25,7 @@ Sizes are estimates from the code (no real projects in the repository), for a mi
 
 ### Problems with today's module documents
 
-A. **Every document carries the whole shared library.** `collect_for` (shell/saving.rs) adds every texture in `self.shared` and every sound in the sfx bank to every save. `shared` is one per window, not per module, so a .kpixel saved after opening a painting holds that painting's flattened image too. Each texture is also re-encoded to PNG on every save and autosave.
+A. **Every document carries the whole shared texture library and sfx bank.** `collect_for` (shell/saving.rs) adds every texture in `self.shared` and the sfx bank to every save (shared *files* such as sounds and meshes go only into saves that include the Library). `shared` is one per window, not per module, so a .kpixel saved after opening a painting holds that painting's flattened image too. Each texture is also re-encoded to PNG on every save and autosave.
 
 B. **Pictures are stored twice.** Paint writes each layer as `layers/<id>_<k>.png` and pushes the flattened image into the shared library, which is then saved as `shared/<id>.png` too.
 
@@ -33,219 +33,246 @@ C. **One brush dab rewrites a whole layer.** A layer is one PNG (deflate-compres
 
 D. **JSON that git cannot diff by line.** Most tabs write compact JSON (`serde_json::to_vec`: scene.json, room.json, mesh/*.json, ...): one line per document. A one-value change is a one-line diff of the entire document; text merges never work. About 20 saved types contain `HashMap`, whose key order changes between runs, so saving an unchanged document can still change bytes.
 
-E. **No identity up front.** The only marker is `manifest.json` inside the zip (format, Kiln version); no module id, nothing in the first bytes. Kiln picks the module by extension (`suite::module_for`).
+E. **No identity up front.** The only markers are `manifest.json` (format, Kiln version) and a `kiln.json` (`{"version"}`) inside the zip; no module id, nothing in the first bytes. Kiln picks the module by extension (`suite::module_for`).
 
-F. **Four zip writers**, three of them deflated and not crash-safe (brush, dialogue add-on, parts). Only `project::write_zip` goes through `util::files::save_with` (temp file, fsync, rename, `.bak`).
+F. **Four zip writers**, three of them deflated and not crash-safe (brush, dialogue add-on, parts). Only `project::write_zip` goes through `util::files::save_with` (temp file, fsync, rename); `project::keep_backup` adds a `.bak` hard link for one caller (project_io.rs).
+
+Out of scope (foreign or export formats, stay as they are): music export zip, game release zip, web export zip, .docx, mod zips read by kiln_mods.
 
 ### What already works
 
-- `util::files::save_with`: crash-safe writes.
+- `util::files::save_with`: crash-safe writes (temp file, fsync, rename, folder fsync).
 - Zips are **Stored** (no compression). That is right for git: git compresses objects itself and delta-compresses similar blobs in packs, which only works when the bytes are not already deflated.
 - The zip crate is built without the `time` feature, so entry timestamps are fixed: an unchanged entry gives the same bytes.
 - **A Kiln merge driver exists**: git module `kiln_merge.rs` merges zips entry by entry, JSON by ids (with renumbering of clashing new ids), PNGs pixel by pixel against the base, text through `git merge-file`. `install_driver_once` registers it in `.git/config` and `.git/info/attributes` (`* merge=kiln`), only on the machine that ran Kiln.
 - There is **no diff driver**: `git diff` on any Kiln document says "Binary files differ".
 
-## 2. Proposal: Kiln packs, canonical JSON and a project store
+## 2. Proposal: text documents, a write-once project store, single-file packs
 
-### 2.0 Constraints this design answers
+### 2.0 Constraints
 
 - C1. Every Kiln file says, in its first bytes, that it is a Kiln file and which module/kind made it.
-- C2. `git diff` shows real changes; merges of two people's work succeed whenever they did not change the same thing.
-- C3. A commit adds roughly what changed, not whole documents again.
-- C4. **No file over 50 MB in a repository** (GitHub warns at 50 MB, refuses at 100 MB). Git LFS is not an answer: too many setup steps, and project files must stay plainly tracked. A fully painted CG (4K, 40 layers) is 600 MB+ even losslessly compressed, so big art must span several files.
-- C5. Not one file per layer or per document part (Zirk: too heavy).
-- C6. Saving and autosaving stay fast; a crash never leaves a broken document.
-- C7. Works for one person without git, and for teams with plain git (no Kiln-only git setup required for correctness).
+- C2. `git diff` shows real changes, also on GitHub; merges succeed whenever two people did not change the same thing.
+- C3. A commit adds roughly what changed, not whole documents again, and not every intermediate save.
+- C4. **No file over 48 MiB** in a repository (GitHub warns at 50 MB, refuses at 100 MB). Git LFS is not an answer (setup steps; project files must stay plainly tracked). A fully painted CG (4K, 40 layers) is 600 MB+ losslessly, so big art must span several files.
+- C5. Not one file per layer or per document part.
+- C6. Saving and autosaving stay fast; a crash or power loss never leaves a broken document or a corrupt shared record.
+- C7. Works without git, and with plain git as long as people commit with `git add -A` (or Kiln's optional pre-commit hook); Kiln's git module handles everything itself.
 
 ### 2.1 Overview
 
-- A **document** (`hero.kpaint`, `level1.klevel`...) is a *pack*: a 32-byte Kiln header followed by a Stored zip holding canonical JSON and references (hashes) to binary data.
-- Inside a Kiln project, the binary data (picture tiles, meshes, recorded sounds) lives once in the **project store**, `kiln-store/`, in write-once *store packs* of at most 50 MB.
-- Outside a project (or with File > Save as single file), a document keeps its binary data inside its own zip, so it is self-contained.
-- Text files (.kchar, .kdlg, project.kproject) are canonical JSON whose first key names the kind. game.kgame keeps Godot's format with a Kiln header line.
+Two forms of a document, chosen by where it lives:
+
+| Form | When | Bytes |
+|---|---|---|
+| **Project document** | inside a Kiln project | canonical JSON text, first key `"kiln": "<kind>"`; binary data referenced by hash, stored in `kiln-store/` |
+| **Single-file document** | outside a project, File > Save as single file, autosaves of untitled work | 32-byte `\x89KILN` header + Stored zip with the JSON and every blob it needs |
+
+Why project documents are text, not a zip (review 5): they only hold JSON and hashes, so as plain text git's own diff and merge work everywhere (GitHub, teammates who never ran Kiln), and no textconv driver is needed. The first bytes `{"kiln": "paint"` still identify them (C1).
 
 ```
 MyProject/
-  project.kproject             text, canonical JSON
-  art/hero.kpaint              pack: header + zip(kiln.json, paint/doc.json)  ~100 KB-1 MB
-  art/bg_forest.kpaint
-  levels/level1.klevel
-  kiln-store/                  committed
-    .gdignore                  so Godot never scans it
-    3f9a21c0-0001.kblob        store pack, sealed, 50 MB
-    3f9a21c0-0002.kblob        store pack, sealed, 8 MB (from one commit)
-    b71e0d44-0001.kblob        a teammate's
+  project.kproject             canonical JSON, "kiln": "kiln/project", "id": <project uuid>
+  .gitattributes               Kiln block (2.8)
+  art/hero.kpaint              text, 100 KB-1 MB
+  kiln-store/                  committed, add-only
+    .gdignore
+    0f/0f3a...e1.kblob         store pack, name = random 128-bit id, grouped by first 2 hex
   .kiln/                       private, git-ignored (exists today)
-    store.lock                 one writer per pack
-    store-index.cache          rebuilt any time
+    store/sealed.json          packs this install has sealed (forever)
+    store/lock                 pid + start time of the Kiln that owns the open pack
+    store/index.cache          hash -> (pack, offset, length), rebuilt any time
+    autosave/                  autosaved project documents + their private pack
+    thumbs/                    document thumbnails for Home
 ```
 
-### 2.2 The header (every binary Kiln file)
+### 2.2 The binary header (single-file documents, store packs, .kbrush, .kasset, session autosave)
 
 ```
 offset  size  field
-0       8     magic 89 4B 49 4C 4E 0D 0A 1A  ("\x89KILN\r\n\x1a", PNG-style: not text; catches text-mode copies and truncation)
+0       8     magic 89 4B 49 4C 4E 0D 0A 1A  ("\x89KILN\r\n\x1a", PNG-style)
 8       2     format, u16 LE, starts at 3
 10      2     flags, u16 LE, 0
-12      20    kind, ASCII, NUL-padded: "paint", "story/dialogue", "brushes/brush", "forge/asset", "store/pack", "session/autosave"
-32      ...   body
+12      20    kind, ASCII, NUL-padded: "paint", "store/pack", "brushes/brush", "forge/asset", "session/autosave"
+32      ...   body: a Stored zip (documents) or a record stream (store packs)
 ```
 
-For documents the body is a Stored zip (readers find a zip from its end, so the prefix is the same trick as self-extracting archives; unzip and 7-Zip still open it). For store packs the body is a record stream (2.5).
+`project::pack::peek(path)` tells the three cases apart from the first bytes: `\x89KILN` (binary Kiln), `{` + `"kiln"` first key (text Kiln), anything else (not Kiln, refused). Another module's kind opens in that module; a newer format opens read-only; today's files (no identity) are refused, no migration.
 
-Reading: `project::pack::peek(path)` reads 32 bytes. Not Kiln: "This is not a Kiln file". Other kind: opened in the module that owns it. Newer format: read-only with "saved by a newer Kiln". No header (today's files): refused, no migration (no backward compatibility).
+Step 1 of the work includes a test that the zip crate writes correct absolute offsets after the 32-byte prefix and reads the result back, and that `unzip` opens it.
 
 ### 2.3 Inside a document
 
-- `kiln.json` (first entry): `{"kiln": "paint", "format": 3, "version": "<Kiln version>", "store": "project" | "inline"}`.
-- `<tab>/doc.json` per tab: canonical JSON (2.4). Binary data is referenced as `{"blob": "<32 hex>", "w": 256, "h": 256}` or, for tiled pictures, a tile table (2.6).
-- `blob/<32 hex>.<ext>`: only when `"store": "inline"` (outside a project, or saved as a single file).
-- Nothing else. The window's shared library and sound bank are no longer copied into every document (fixes A); Paint no longer saves a flattened copy (fixes B).
+Top level of the JSON (text form; the same JSON is `doc.json` in the single-file zip):
 
-### 2.4 Canonical JSON (documents and text files)
+```
+{
+  "kiln": "paint",
+  "format": 3,
+  "version": "<Kiln version>",
+  "project": "<project uuid>",
+  "tabs": { "paint": { ... }, ... }
+}
+```
 
-- Pretty-printed, two spaces, one value per line, object keys sorted, floats in the shortest form that reads back exactly, `\n` line ends, final newline.
-- No `HashMap` in saved types (BTreeMap or sorted Vec). A test saves each module's sample twice and checks the bytes are identical, and load-save-load is lossless.
-- Large numeric arrays (vertices, indices, curve samples, audio) are blobs, never JSON.
-- Text files put their identity first: `{"kiln": "pose/character", "format": 1, ...}` (serializer writes `kiln` and `format` before the sorted rest).
+- Binary data is a **blob reference**: `{"blob": "<32 hex>", "kind": "tile", "w": 256, "h": 256, "fmt": "rgba8"}`. Data over 8 MiB (long audio, big meshes) is a list of chunk references, each at most 8 MiB.
+- Pictures are tile tables (2.6).
+- The shared texture library and the sfx bank are no longer copied into each document (2.7). Paint no longer saves a flattened copy.
+- Single-file form only: `blob/<32 hex>` entries in the zip, and `thumb.png` (small) for Home.
+
+### 2.4 Canonical JSON
+
+- Pretty, two spaces, one value per line, `\n`, final newline. `kiln`, `format`, `version`, `project` first, then keys sorted. serde_json is built with `preserve_order`, so sorting is an explicit pass over `Value` (in `project::canonical`), not something serde does.
+- `f32` fields are written as `f32` (shortest form that reads back), never widened through `json!` (`0.85`, not `0.8500000238418579`).
+- No `HashMap` or `HashSet` in saved types (BTreeMap/BTreeSet or sorted Vec).
+- Big numeric arrays (vertices, indices, samples) are blobs.
+- Tests per module: saving twice gives identical bytes; load-save-load is lossless.
+- Text merges can produce duplicate ids; every load validates and reports through `project::note_damage` (exists).
 
 ### 2.5 The project store
 
-**Where.** `kiln-store/` at the Kiln project root (the folder with project.kproject), committed. `.kiln/` cannot be used: it is git-ignored on purpose. A `.gdignore` keeps Godot's importer out.
+**Where.** `kiln-store/` at the Kiln project root, committed, with `.gdignore`. Never under `.kiln/` (git-ignored).
 
-**Store pack file** (`<writer>-<seq>.kblob`): header (kind `store/pack`), then records until the end of the file:
-
-```
-record = hash (16 bytes) | encoding (1 byte: 1 PNG, 2 raw, 3 mesh, 4 WAV...) | length (u32 LE) | bytes
-```
-
-- `hash` is the first 16 bytes of SHA-256 of the *decoded content* (raw RGBA pixels for a tile, not the PNG bytes), so a newer PNG encoder never duplicates a tile.
-- `writer` is a random 8-hex id made per Kiln install (in Kiln's settings, nothing personal). `seq` counts up.
-- No index inside the file: records are self-describing. Kiln builds a map hash -> (pack, offset, length) by walking record headers (seeks only; a 50 MB pack of 64 KB tiles is ~800 seeks), cached in `.kiln/store-index.cache` keyed by each pack's name and size.
-
-**Write-once rule.** A pack can be appended to only while it is *open*: written by this Kiln, not yet committed, under 50 MB. It becomes *sealed* when it reaches 50 MB or when it appears in a commit (Kiln checks `git ls-files` before appending, and Kiln's git module seals on commit). A sealed pack is never modified again. Consequences:
-- No merge can ever conflict on a pack: two branches only ever add different new files.
-- Plain git, GitHub web merges, and people who never ran Kiln are all fine.
-- Git stores each pack's bytes once (no growing-file churn of loose objects).
-- One open pack per running Kiln: `.kiln/store.lock` names the pack each process owns, so two Kiln windows never append to the same file.
-
-**Saving a document** (store mode):
-1. Encode only tiles whose pixels changed (cache: tile pixels hash -> encoded bytes); hash them.
-2. Hashes the store does not have yet are appended to the open pack; then `fsync`.
-3. The document (JSON + hashes) is written with `util::files::save_with` (temp file, fsync, rename, `.bak`).
-A crash before step 3 leaves the old document intact plus unused records. A crash in the middle of step 2 leaves a cut-off last record: readers ignore a record whose length runs past the end, and the next append truncates it first.
-
-**Opening a document.** Read the JSON, look each hash up in the index map, read the bytes from the pack (memory-mapped). A hash found nowhere: that tile shows a checkerboard, and Kiln says which document lost data and offers to find it (2.9) instead of failing to open.
-
-**Small packs.** Sealing on commit leaves one small pack per commit that touched art. When there are more than 16 sealed packs under 50 MB from any writer, Kiln merges them into one (a new file by this writer; the old ones are deleted in the same commit). Full packs are never rewritten. Total files stay about (art size / 50 MB) + 16.
-
-**Compact store** (Project menu, on demand): walks every document in the working tree, keeps referenced records, writes new full packs, deletes the old ones. Git history keeps the old bytes (true of any tracked art). Suggested only when unreferenced data passes, say, 30% of the store.
-
-**What goes in the store.** Data Kiln makes: picture tiles, meshes, recorded or edited sounds, brush tips. **Not** files the person imported (WAV, PNG, GLB...): those stay normal project files, referenced by path, because Godot and other tools use them as they are. The Library (.kassets) becomes an index of those files.
-
-### 2.6 Pictures as tiles
-
-- Layers, textures and canvases larger than 256x256 are cut into 256x256 tiles; each tile is a record in the store (or a `blob/` entry inline). Fully transparent tiles are not stored.
-- The JSON lists `"tiles": [[x, y, "<hash>"], ...]` per layer.
-- A brush stroke changes a few tiles, so a commit adds tens of KB, not the layer. Identical tiles (copied layers, the same picture in two documents) are stored once.
-- 256 is a starting guess, to tune on a real CG (128: finer deltas, more records; 512: fewer records).
-
-### 2.7 git
-
-Kiln writes a committed `.gitattributes` at the project root (one Kiln-owned block, refreshed when Kiln adds a pack extension):
+**Pack file.** `<2 hex>/<32 hex>.kblob`: the name is a fresh random 128-bit id (review 1), so two packs can never share a name, whatever the branches, machines, copied settings or resets. The binary header's flags are followed by a 16-byte writer id (debugging only). Then records:
 
 ```
-# Kiln
-*.kpaint *.kpixel *.kphoto ... (every document extension)  binary diff=kiln merge=kiln
-kiln-store/*.kblob  binary -diff
+record = magic "KR" (2) | crc32 of the rest (4) | hash (16) | encoding (1) | length (u32 LE) | bytes
 ```
 
-In `.git/config` (as `kiln_merge::install_driver_once` does today, extended):
-- `merge.kiln.driver = "<kiln>" --merge-driver %O %A %B %P`: exists. Documents are small zips of JSON, so its entry-by-entry JSON merge applies directly; tile tables merge per layer.
-- `diff.kiln.textconv = "<kiln>" --textconv`, `diff.kiln.cachetextconv = true`: new. Prints the header line, each JSON entry as it is (already canonical), then one line per tile (`tile Lineart (2,5) 8c1f02ab 14 KB`). Example:
+- `hash` = first 16 bytes of SHA-256 over `(encoding, kind, w, h, pixel format, bytes of the decoded content)` (review 13). For tiles that is raw RGBA, so a newer PNG encoder never duplicates a tile and two different shapes never collide.
+- Encodings: PNG for tiles, raw, mesh, WAV/FLAC chunk.
 
-```diff
---- a/art/hero.kpaint
-+++ b/art/hero.kpaint
-@@ kiln: paint, format 3 @@
-       "name": "Lineart",
--      "opacity": 1.0,
-+      "opacity": 0.85,
-@@ pictures @@
--tile Lineart (2,5)   8c1f02ab  14 KB
-+tile Lineart (2,5)   e41d9a70  15 KB
-+tile Lineart (3,5)   07bb12fe   9 KB
+**Pack size.** At most 48 MiB including header. Records are at most 8 MiB, so a pack is sealed when the next record would not fit.
+
+**Add-only.** No normal operation ever deletes or rewrites a sealed pack (review 2): no automatic small-pack merging (review 12). The file count is about (art size / 48 MiB) + one small pack per commit that added art; the `<2 hex>/` folders keep any one folder short.
+
+**Open pack and sealing** (review 3, 15).
+- Each running Kiln owns one open pack, made on the first save that needs it. `.kiln/store/lock` holds pid and process start time; a lock whose process is gone is taken over.
+- On creation Kiln runs `git add --intent-to-add` on it (when the project is in git), so `git commit -a` and GUIs include it, and `git clean` leaves it alone.
+- **Sealed** means never appended to again. A pack is sealed, and recorded in `.kiln/store/sealed.json` forever, when: it is full; Kiln's git module stages or commits it; or before Kiln runs stash, checkout, reset, revert, cherry-pick, pull or merge. No `git ls-files` per save; without git, packs seal only when full.
+- **Seal-time compaction** (review 4): an open pack was never shared, so just before sealing Kiln rewrites it keeping only records referenced by the project's documents in the working tree. Intermediate tiles from repeated Ctrl+S between commits never reach history.
+
+**Saving a project document** (C6).
+1. Take the dirty tiles from the editor's own tracking (2.6); encode and hash only those.
+2. Records the store lacks go to the end of the open pack; fsync the pack (and its folder when the pack is new).
+3. Write the document through `util::files::save_with`.
+A crash before 3 leaves the old document and unused records. On indexing, the *open* pack's unindexed tail is verified record by record (magic, CRC; then decode and check the hash), and the file is cut at the first bad record, so a power loss with a zero-filled tail can never be deduplicated against (review 9).
+
+**Reading.** Short-lived file handles and positioned reads, no memory maps (review 8): on Windows a mapped file blocks git's unlink during checkout and reset; on Linux a replaced mapped file gives SIGBUS. The index comes from `.kiln/store/index.cache`, keyed by pack name and size; new packs are walked by record headers.
+
+**Pulls and checkouts while Kiln is open** (review 16). A hash not in the index triggers a rescan of `kiln-store/` before it counts as missing. The existing "changed outside Kiln" handling (`live_seen`, project_io.rs) also rescans.
+
+**Missing data** (review 3, 17). Kiln looks for a missing hash, in order: the index after a rescan; the autosave pack; other open projects' stores; **git history** (`git log --all` over `kiln-store/`, read with `git cat-file --batch`). What it finds is copied into the open pack. Only then does the tile show a checkerboard and Kiln names the document and project (from the `project` uuid). Saving keeps missing hashes as they are, never the checkerboard.
+
+**Rewrite store** (Project menu, destructive, review 2). Collects every hash referenced by documents at every branch and tag tip (`git for-each-ref`) plus the working tree and autosaves, writes new full packs, deletes the old ones, and warns that other people's unpushed branches may still need old packs (they are recovered from history by the step above as long as history keeps them). Never automatic.
+
+**What goes in the store.** Data Kiln makes: picture tiles, meshes, recorded or edited sounds, brush tips. Files the person imported (WAV, PNG, GLB) stay normal project files referenced by path.
+
+### 2.6 Pictures as tiles; change tracking
+
+- Store tiles are 256x256 (a multiple of Paint's 64 px edit tiles, `paint/buf.rs` TILE). Fully transparent tiles are not stored.
+- JSON per layer: `"tiles": [[x, y, "<hash>"], ...]` sorted by y then x.
+- **No full re-hash on save** (review 10). Paint already marks touched 64 px tiles; a store tile is dirty when any of its 16 edit tiles is. Photo, Pixel, Tiles, Fonts and UI design get the same dirty marking (step in the work list); until a module has it, it hashes only layers whose revision changed.
+- A tile cache keeps (layer, tile) -> (hash, encoded bytes) so unchanged tiles are never encoded again.
+
+### 2.7 Shared textures and sounds across documents (review 6)
+
+Today modules point at shared textures by a window-local `u32` id (Rig 2D `shared_tex`, `next_id` in shared.json). That ends:
+- A **texture reference** is `{"source": "art/hero.kpaint", "part": "layer:3" | "flat", "pixels": <tile table>}`. The consumer keeps the tile table it last used (free, thanks to dedup), so it opens even if the source is gone or not loaded.
+- On open, and when the source document is saved in the same window, a consumer whose source has newer pixels updates (setting per reference: follow the source, or keep this version). A source's "flat" image is computed on demand from its layers, never stored.
+- Kiln-made textures with no source document (generated, imported then edited) live in the Library document (.kassets), referenced the same way with `source` = the Library.
+- The sfx bank is saved only in the Library document; sounds are referenced by Library path + sound id.
+
+### 2.8 git
+
+Kiln writes a `.gitattributes` in the **Kiln project root** (attributes apply to everything below it, so a monorepo or a nested git root works), one Kiln-owned block:
+
+```
+# Kiln (written by Kiln, do not edit this block)
+*.kpaint *.kpixel ... (every document extension)  text eol=lf merge=kiln
+kiln-store/**  binary
 ```
 
-Without the drivers (teammate without Kiln, GitHub): documents show as binary and git's merge marks a clash, as today; nothing breaks, and packs never clash.
+- Documents are text, so git and GitHub diff and merge them with no setup. `merge=kiln` adds id-aware merging (and pixel merging of a tile changed on both sides) where Kiln has registered its driver; elsewhere git's text merge applies, and the load-time validation catches duplicate ids.
+- Today's `* merge=kiln` line in `.git/info/attributes` (`install_driver_once`) is removed: it routed every file through Kiln. The driver flag stays `--git-merge-driver`.
+- **The merge driver reads the other side's tiles** (review 7): git only passes three document blobs, so records missing from the working tree are read with `git cat-file --batch` from the packs at `MERGE_HEAD`, `REBASE_HEAD` or `CHERRY_PICK_HEAD` and the merge base, then added to the open pack.
+- No textconv driver needed. Kiln's own Changes view draws changed tiles as pictures.
 
-Kiln's git module: commits `kiln-store/` together with documents (a document is never committed without its new packs), seals the open pack on commit, warns before pushing if any file is over 50 MB, and can run `git gc --auto` after commits.
+**Kiln's git module.**
+- Every commit path (including the per-file `add -- <file>` ones in vcs.rs) first checks that every hash in the staged documents is in a staged or committed pack, fetches it from history if not (2.5 Missing data), and stages the packs.
+- Seals the open pack before stash, checkout, reset, revert, cherry-pick, pull, merge. Stash runs with `-- ':(exclude)kiln-store'`: packs are add-only, leaving them in place is always safe.
+- After a revert, restores `kiln-store/` from HEAD (`git checkout HEAD -- kiln-store/`), so a revert never removes a pack others now dedup against.
+- "Restore this version" of a document also fetches its tiles from that commit.
+- Warns before a push with any file over 48 MiB; pushes a first big upload in batches (GitHub caps one push at 2 GB).
+- Optional pre-commit hook (offered once in the git module, also documented for plain-git teammates): runs `kiln --check-commit`, which does the hash check above.
 
-### 2.8 Autosave
+### 2.9 Autosave (review 4, 18)
 
-Autosave writes only documents changed since the last autosave, one pack each, in `.kiln/autosave/` (git-ignored), header kind `session/autosave`. New tiles go to the open store pack like a normal save (they are needed anyway), so an autosave is only JSON + new tiles. If measured slow later: append to the autosave zip and compact on a real save.
+- **Project documents**: autosave writes only changed documents, as text, into `.kiln/autosave/`, and their new tiles into a private autosave pack there, never into `kiln-store/`. A real save moves the records it needs into the open store pack. The autosave pack is deleted when nothing autosaved references it.
+- **Untitled documents, documents outside a project, `copy/<module>` instances**: the per-session autosave in Kiln's data folder stays, as a single-file pack (kind `session/autosave`), written only when something in it changed.
+- Recover lists both: the session file (as today) and each project's `.kiln/autosave/` newer than its document.
 
-### 2.9 Moving, copying, sending documents
+### 2.10 Moving, copying, sending
 
-- Moving or renaming a document inside the project (Kiln or a file manager): fine, the store does not care where documents are.
-- File > **Save as single file**: writes a copy with `"store": "inline"` and every blob it needs inside. Used to send a document to someone or take it out of the project.
-- Opening an inline document inside a project: its blobs move to the store on the next save.
-- Opening a store document whose tiles are missing (copied out of its project, or restored with plain git after a Compact): Kiln names the missing data, shows checkerboards, and searches other open projects' stores for it.
-- Kiln's own "restore this version" (git module) restores the old document *and* re-adds any tiles it needs from that commit's packs.
+- Moving or renaming documents inside the project: fine.
+- File > **Save as single file**: header + zip with every blob and a thumbnail. To send a document or take it out of the project.
+- Opening a single-file document inside a project: its blobs go to the store on the next save, and it becomes a project document.
+- Importing or dropping a project document from another project through Kiln copies its records into this store.
+- Home thumbnails come from `.kiln/thumbs/` (written on save), or `thumb.png` in single files.
 
-### 2.10 One reader and writer
+### 2.11 One reader and writer
 
-`project::pack` replaces `project::write_zip` / `read_zip` and the three other zip writers (brush, dialogue add-on, Forge parts). Everything that reads a document goes through it: the shell, Home thumbnails and recent files, the overview, auto-export, `formats::dialogue::script_lines`, the git module. API sketch:
-- `peek(path) -> Header`
-- `read(path, store: Option<&Store>) -> Doc { kind, format, entries, blobs: lazy }`
-- `write(path, kind, entries, blobs, mode: Store | Inline)`
-- `Store::open(project_root)`, `Store::get(hash)`, `Store::put(hash, encoding, bytes)`, `Store::seal()`, `Store::compact()`.
+`project::pack` replaces `project::write_zip`/`read_zip` and the other Kiln zip writers (brush, dialogue add-on, Forge parts). Every reader goes through it: shell, Home, overview, auto-export, `formats::dialogue::script_lines`, git module. Sketch: `peek`, `read(path, store) -> Doc`, `write(path, doc, Form::Project | Form::SingleFile)`, `Store::{open, get, put, seal, rescan, find_missing, rewrite}`.
 
-### 2.11 Other files
+### 2.12 Other files
 
-- **.kbrush**: a pack (`brushes/brush`) with inline blobs; it travels alone, so always inline. **.kbrushes**: brushes as entries, not zips inside the zip.
-- **.kasset** (Forge parts): a pack (`forge/asset`), inline.
-- **.kchar, .kdlg, project.kproject**: canonical JSON with `"kiln"` first (`pose/character`, `story/dialogue`, `kiln/project`); the Godot dialogue importer checks `kiln == "story/dialogue"`; `script_lines` reads .kdlg as JSON. Written through `save_with`.
-- **game.kgame**: stays Godot's text config. Engine patch: `_save_settings_text` writes `; Kiln game settings (game.kgame), format 1` instead of Godot's "Engine configuration file" header, so the marker survives every engine save (needs an engine rebuild, task 6). One Rust reader/writer `project::kgame` (sections, keys, Godot-text values, order and comments kept) replaces Forge's hand parsing.
+- **.kbrush**: single-file pack (`brushes/brush`), it travels alone. **.kbrushes**: brushes as entries, not zips in a zip.
+- **.kasset**: single-file pack (`forge/asset`).
+- **.kchar, .kdlg, project.kproject**: canonical JSON, `"kiln"` first (`pose/character`, `story/dialogue`, `kiln/project`). The Godot dialogue importer checks `kiln == "story/dialogue"`; `script_lines` reads .kdlg as JSON. Written through `save_with`.
+- **game.kgame**: Godot text config. Engine patch: `_save_settings_text` writes `; Kiln game settings (game.kgame), format 1` as its header, so the marker survives engine saves (engine rebuild, task 6). `project::kgame` reads and writes it (sections, keys, Godot-text values, order); Godot drops other comments on its next save, so Kiln does not rely on them. Exported games use `project.binary`, where no header applies.
 
 ## 3. Options considered
 
 | Option | Verdict |
 |---|---|
-| Today (Stored zip + manifest, everything inside each document) | Fails C1, C3, C4 |
-| One self-contained file per document, tiles inside | Fails C4: a full CG exceeds 100 MB |
-| Split big documents into `x.kpaint`, `x.kpaint.2`... | Breaks on file-manager moves, multi-file crash safety, per-part merges, re-sharding |
-| Git LFS for big files | Fails C7: setup steps, quotas |
-| Folder per document or per layer | Fails C5 |
+| Today (zip with everything in each document) | Fails C1, C3, C4 |
+| One self-contained file per document | Fails C4 for full CGs |
+| Splitting big documents into `.2`, `.3` parts | Breaks on file-manager moves, crash safety, merges |
+| Git LFS | Fails C7 (setup, quotas) |
+| Folder per document or layer | Fails C5 |
 | SQLite | Binary churn, no merges |
-| Fully own container instead of a zip body | More work, loses unzip, no gain |
-| Growing (append-forever) store packs | Merge clashes on a pack across branches, loose-object churn, Compact conflicts |
-| **Header + Stored zip documents, write-once project store** | **Recommended** |
+| Project documents as header + zip (v2) | Binary to everyone without Kiln's driver (fails C2 on GitHub) |
+| Growing store packs; automatic small-pack merging (v2) | Clashes across branches; history inflation; deleting packs loses data on other branches |
+| **Text project documents + add-only write-once store + single-file packs** | **Recommended** |
 
 ## 4. Known costs and risks
 
-- A document copied out of its project by hand has no pictures until "Save as single file" (2.9). Clear message, but people will hit it.
-- History keeps every tile ever committed; Compact only cleans the working tree. A repository with gigabytes of art strains any git host; this design only keeps each commit to what changed.
-- Opening a project reads every pack's record headers once (cached afterwards).
-- More moving parts than one-zip-per-document: the store, sealing, the lock, Compact. Each is small and testable without a UI.
-- Godot export and any tool that wants a flattened picture must go through Kiln (auto-export already does).
+- History keeps every tile ever committed; Rewrite store only cleans the working tree. Gigabytes of art strain any git host; this keeps each commit to what changed.
+- Plain-git teammates must commit new `kiln-store/` files (`git add -A`, intent-to-add makes `commit -a` work too, or the hook).
+- File count grows by one small pack per art commit; no automatic merging (by choice, see review 2 and 12).
+- A document copied out by hand loses its pictures until found again (history, other projects) or saved as a single file.
+- With Dropbox/Syncthing and no git, the open pack grows until full and the sync tool re-sends it on each save.
 
 ## 5. Work, in order (after Zirk's yes)
 
-1. `project::pack`: header, peek, read/write of document packs (inline mode), tests.
-2. Canonical JSON serializer and the HashMap sweep; save-twice and round-trip tests per module.
-3. Move every reader and writer to `project::pack` (shell, Home, overview, auto-export, dialogue, git, brush, parts, add-on zip).
-4. Stop copying the shared library and sound bank into every document; Paint without the flattened copy; imported media as project files, Library as an index.
-5. `Store`: packs, records, index cache, lock, sealing, missing-data handling; store mode in `project::pack`; tests (crash mid-append, two writers, missing tiles).
-6. Tiles for Paint, Photo, Pixel, Tiles, Fonts, UI images; tile cache.
-7. Autosave per changed document.
-8. git: committed `.gitattributes`, `--textconv`, commit store with documents, seal on commit, 50 MB push warning, small-pack merging, Compact, restore with tiles.
-9. Text files' identity (.kchar, .kdlg + Godot importer, project.kproject).
+1. `project::pack`: binary header, peek, single-file read/write, the prefix-zip test; `project::canonical` (sorted pass, f32), text documents.
+2. HashMap/HashSet/`json!` sweep in saved types; save-twice and round-trip tests per module.
+3. Every reader and writer on `project::pack` (shell, Home, overview, auto-export, dialogue, git, brush, parts, add-on).
+4. Shared textures and sfx as references (2.7); Paint without the flattened copy; imported media as project files.
+5. `Store`: records with CRC, random pack names, index cache, lock, sealing + seal-time compaction, tail verification, rescan, missing-data search (incl. git history); tests: crash mid-append, zero-filled tail, two processes, missing tiles, branch switch.
+6. Tiles and dirty tracking: Paint (64 px marks), then Photo, Pixel, Tiles, Fonts, UI design; tile cache; blob chunking.
+7. Autosave split (project `.kiln/autosave/` + session file), Recover.
+8. git: `.gitattributes` block, drop `* merge=kiln`, merge driver with other-side records, commit checks on every path, seal before git operations, stash exclusion, revert restore, restore with tiles, 48 MiB push warning, batched first push, optional pre-commit hook, Rewrite store.
+9. Text files' identity (.kchar, .kdlg + Godot importer, project.kproject with project uuid).
 10. game.kgame header patch (engine rebuild) and `project::kgame`.
 
 ## 6. Open questions
 
-1. Tile size 256 to start?
-2. Kind names as listed (module ids, `story/dialogue`...)?
+1. Tile size 256 (aligned to Paint's 64)?
+2. Kind names as listed?
 3. Folder name `kiln-store/`?
-4. Small-pack merge threshold 16, Compact suggestion at 30% unused?
+4. Shared texture references follow their source by default, or keep their version by default?
+
+## 7. Review log (2026-12-12)
+
+An independent review of v2 found 28 points. Taken: 1 random pack names; 2 no pack deletion except the explicit Rewrite store, revert restores the store; 3 intent-to-add, commit checks, seal before git operations, stash exclusion, history search, optional hook, C7 reworded; 4 private autosave pack + seal-time compaction; 5 project documents as text; 6 reference scheme (2.7), audit A corrected; 7 merge driver reads other-side records; 8 no memory maps; 9 CRC + tail verification + folder fsync; 10 dirty tracking; 11 chunks of 8 MiB, 48 MiB packs, 2 GB push; 12 no small-pack merging; 13 hash includes shape; 14 lock with pid and start time, sync tools noted; 15 seal record in `.kiln/`; 16 rescan on miss; 17 project uuid, record copy on import, keep missing hashes, thumbnails; 18 autosave split; 19 attributes in project root, old line removed, flag name, no textconv; 20 canonical pass, f32, HashSet; 21 prefix-zip test; 22-26 audit corrections. Not taken: 3e (mirroring unsealed records into `.kiln/`): intent-to-add already protects the open pack from `git clean`, and saved records are recoverable from autosave or history.
