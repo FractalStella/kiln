@@ -168,7 +168,8 @@ if [ "$answer" != "y" ]; then
     exit 1
 fi
 
-git commit -q -am "Version $version"
+# Cargo.toml on release already names the next stable version (docs/releasing.md), so there may be nothing to commit.
+git diff --quiet Cargo.toml Cargo.lock || git commit -q -am "Version $version"
 git tag -a "v$version" -m "$notes"
 git push origin HEAD "v$version"
 

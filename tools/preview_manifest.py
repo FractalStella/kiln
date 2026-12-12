@@ -4,8 +4,11 @@
       fails unless VERSION is newer than every build in OLD.
   preview_manifest.py next BASE OLD [TAG...]
       prints BASE-beta.N for the next beta of BASE (X.Y.Z): N is one more than any BASE beta in OLD or among the TAGs.
-  preview_manifest.py commit OLD
-      prints the commit the newest build in OLD was made from (empty when it does not say).
+  preview_manifest.py previous OLD
+      prints "REF exact" for the commit the newest build in OLD came from (its "commit", else its tag), or "TAG guess"
+      for the newest alpha or beta tag when that build is not known here, or nothing when there is no test build at all.
+  preview_manifest.py asset OLD NAME
+      prints "URL SHA256" of NAME in the newest build of OLD that has it, or nothing.
   preview_manifest.py add OLD NEW VERSION CHANNEL NOTES SITE FOLDER KEEP FILE...
       writes NEW: OLD with VERSION first (url, sha256 and size of each FILE in FOLDER, and the commit at HEAD), the newest
       KEEP builds only; prints the versions it dropped, one per line, so their folders can be removed."""
@@ -42,10 +45,29 @@ def next_beta(base, old, tags):
     print(f"{base}-beta.{max(numbers, default=0) + 1}")
 
 
-def newest_commit(old):
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
+
+
+def previous(old):
     builds = load(old)["builds"]
-    newest = max(builds, key=lambda b: key(b["version"]), default={})
-    print(newest.get("commit", ""))
+    newest = max(builds, key=lambda b: key(b["version"]), default=None)
+    if newest:
+        for ref in (newest.get("commit", ""), f"v{newest['version'].lstrip('v')}"):
+            if ref and git("rev-parse", "-q", "--verify", f"{ref}^{{commit}}"):
+                print(ref, "exact")
+                return
+    tag = git("for-each-ref", "--count=1", "--sort=-creatordate", "--format=%(refname:short)",
+              "refs/tags/v*-alpha.*", "refs/tags/v*-beta.*")
+    if tag:
+        print(tag, "guess")
+
+
+def asset(old, name):
+    builds = sorted(load(old)["builds"], key=lambda b: key(b["version"]), reverse=True)
+    found = next((b["files"][name] for b in builds if name in b.get("files", {})), None)
+    if found:
+        print(found["url"], found["sha256"])
 
 
 def add(old, new, version, channel, notes, site, folder, keep, files):
@@ -55,7 +77,7 @@ def add(old, new, version, channel, notes, site, folder, keep, files):
         "channel": channel,
         "date": datetime.date.today().isoformat(),
         "notes": notes,
-        "commit": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(),
+        "commit": git("rev-parse", "HEAD"),
         "files": {},
     }
     for name in files:
@@ -79,8 +101,10 @@ if __name__ == "__main__":
         check(a[1], a[2])
     elif a[:1] == ["next"] and len(a) >= 3:
         next_beta(a[1], a[2], a[3:])
-    elif a[:1] == ["commit"] and len(a) == 2:
-        newest_commit(a[1])
+    elif a[:1] == ["previous"] and len(a) == 2:
+        previous(a[1])
+    elif a[:1] == ["asset"] and len(a) == 3:
+        asset(a[1], a[2])
     elif a[:1] == ["add"] and len(a) >= 10:
         add(a[1], a[2], a[3], a[4], a[5], a[6], a[7], int(a[8]), a[9:])
     else:

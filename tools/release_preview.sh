@@ -4,7 +4,7 @@
 #
 # Usage (from any branch, with everything committed; tools/release.sh hands X.Y.Z-alpha.N and X.Y.Z-beta.N here):
 #   tools/release.sh 0.32.0-alpha.1 ["what changed"] [--linux-only]
-#   Without notes, the notes are the commit subjects since the previous test build (its local tag).
+#   Without notes, the notes are the commit subjects since the previous test build (tools/preview_manifest.py previous).
 #
 # What it does:
 #   1. Checks: the version is X.Y.Z-alpha.N or X.Y.Z-beta.N, no uncommitted changes, the tag is new, and the version is
@@ -63,9 +63,10 @@ fi
 [ -f "$work/old.json" ] || echo '{"builds": []}' > "$work/old.json"
 python3 tools/preview_manifest.py check "$work/old.json" "$version"
 
+# The build the last test build came from (tools/preview_manifest.py previous), the same rule as the beta workflow.
+read -r previous _ < <(python3 tools/preview_manifest.py previous "$work/old.json") || previous=""
 if [ -z "$notes" ]; then
-    previous=$(git tag -l 'v*-alpha.*' 'v*-beta.*' --sort=-creatordate | head -1)
-    notes=$(git log --no-merges --format='- %s' ${previous:+"$previous..HEAD"} | head -40)
+    notes=$(git log --no-merges --format='- %s' -n 40 ${previous:+"$previous..HEAD"})
 fi
 
 echo "== Tests (tools/test.sh all)"
@@ -84,9 +85,8 @@ if [ "$linux_only" = no ]; then
 else
     (cd tools && python3 -m zipfile -c "../$out/kiln-blender-scripts.zip" blender/)
 fi
-previous_build=$(git tag -l 'v*-alpha.*' 'v*-beta.*' --sort=-creatordate | head -1)
 if [ "$engine" = auto ]; then
-    if [ -z "$previous_build" ] || ! git diff --quiet "$previous_build" HEAD -- godot/patches; then engine=yes; else engine=no; fi
+    if [ -z "$previous" ] || ! git diff --quiet "$previous" HEAD -- godot/patches; then engine=yes; else engine=no; fi
 fi
 if [ "$engine" = yes ]; then
     echo "== Engine, Linux"

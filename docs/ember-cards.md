@@ -164,9 +164,9 @@ notices that arrive during a train are expected: leave the PRs to the train.
 Only when the owner or a collaborator asks for it ("Build", "deploy a new beta version"). Everything must be in `release`
 first. GitHub Actions builds it: docs/releasing.md has the command and what the workflow does.
 
-1. Start it: `gh api -X POST repos/FractalStella/kiln/actions/workflows/beta.yml/dispatches -f ref=release` (add
-   `-f 'inputs[notes]=...'` for 3 to 8 plain lines about what players see; without it the notes are the commit subjects).
-   The version is picked for you (`Cargo.toml` + `-beta.N`).
+1. Start it: `gh api -X POST repos/FractalStella/kiln/actions/workflows/beta.yml/dispatches -f ref=release -f
+   'inputs[notes]=...'`. The notes are required: 3 to 8 plain lines about what players see (no card numbers, no
+   jargon); Kiln's update window shows them. The version is picked for you (`Cargo.toml` + `-beta.N`).
 2. Follow the run (`gh api 'repos/FractalStella/kiln/actions/workflows/beta.yml/runs?per_page=1'`), about an hour, two with
    the engines. Nothing is uploaded unless every build and every test passed.
 3. Test failures: a test that expects an old label, colour, count or text is fixed through a small PR and the train

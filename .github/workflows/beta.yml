@@ -19,7 +19,7 @@ on:
         type: boolean
         default: false
       notes:
-        description: Notes for testers (empty = the commit subjects since the last beta)
+        description: Notes for testers, shown in Kiln and by Ember (required unless dry run; plain words, no card numbers)
         type: string
         required: false
       dry_run:
@@ -81,6 +81,11 @@ jobs:
             echo "::error::A real beta is built only from release (Use workflow from: release), or tick Dry run."
             exit 1
           fi
+          # Kiln's update window shows the notes to testers: plain lines about what they will see, not commit subjects.
+          if [ "$DRY_RUN" != true ] && [ -z "${NOTES//[[:space:]]/}" ]; then
+            echo "::error::Write the notes: 3 to 8 plain lines about what testers will see (no card numbers, no jargon)."
+            exit 1
+          fi
           base=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
             echo "::error::v$base is already released. Bump the version in Cargo.toml on release to the next stable version first."
@@ -95,11 +100,8 @@ jobs:
           esac
           version=$(python3 tools/preview_manifest.py next "$base" meta/old.json $(git tag -l "v$base-beta.*"))
           python3 tools/preview_manifest.py check meta/old.json "$version"
-          # The commit of the newest beta on the site (channels.json keeps it), else the newest beta tag.
-          previous=$(python3 tools/preview_manifest.py commit meta/old.json)
-          if [ -z "$previous" ] || ! git cat-file -e "$previous^{commit}" 2>/dev/null; then
-            previous=$(git tag -l 'v*-alpha.*' 'v*-beta.*' --sort=-creatordate | head -1)
-          fi
+          # The commit the newest build on the site came from; "guess" when only an older tag is known here.
+          read -r previous how < <(python3 tools/preview_manifest.py previous meta/old.json) || { previous=""; how=""; }
           range=${previous:+$previous..HEAD}
           case "$ENGINE" in
             always) engine=yes ;;
@@ -109,14 +111,16 @@ jobs:
           if [ -n "$NOTES" ]; then printf '%s\n' "$NOTES" > meta/notes.txt
           else git log --no-merges --format='- %s' -n 40 $range > meta/notes.txt; fi
           [ -s meta/notes.txt ] || echo "- Small fixes" > meta/notes.txt
-          # Merge commits carry the pull request titles, where the QA card numbers are.
-          git log --format='%s%n%b' $range > meta/changes.txt
+          # Merge commits carry the pull request titles, where the QA card numbers are. Only from a known previous
+          # build: a guessed range would tell cards they shipped now when they shipped in an earlier beta.
+          if [ "$how" = exact ]; then git log --format='%s%n%b' $range > meta/changes.txt
+          else : > meta/changes.txt; echo "::warning::The previous beta's commit is not known here: no QA card comments."; fi
           {
             echo "version=$version"; echo "engine=$engine"; echo "linux_only=$LINUX_ONLY"; echo "dry_run=$DRY_RUN"
           } >> "$GITHUB_OUTPUT"
           {
             echo "### Kiln $version"
-            echo "From \`${previous:-the start}\` to \`$(git rev-parse --short HEAD)\`. Engines: $engine. Linux only: $LINUX_ONLY. Dry run: $DRY_RUN."
+            echo "From \`${previous:-the start}\` (${how:-none}) to \`$(git rev-parse --short HEAD)\`. Engines: $engine. Linux only: $LINUX_ONLY. Dry run: $DRY_RUN."
             echo; cat meta/notes.txt
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -309,17 +313,8 @@ jobs:
           if [ -f engine-new/kiln-engine-linux-x86_64.tar.gz ]; then
             tar -xzf engine-new/kiln-engine-linux-x86_64.tar.gz -C "$RUNNER_TEMP/engine"
           else
-            read -r url sum < <(python3 - <<'EOF'
-          import json, re
-          def key(v):
-              m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?", v)
-              return (int(m[1]), int(m[2]), int(m[3]), {"alpha": 0, "beta": 1, None: 2}[m[4]], int(m[5] or 0)) if m else ()
-          builds = sorted(json.load(open("meta/old.json")).get("builds", []), key=lambda b: key(b.get("version", "")), reverse=True)
-          f = next((b["files"]["kiln-engine-linux-x86_64.tar.gz"] for b in builds if "kiln-engine-linux-x86_64.tar.gz" in b.get("files", {})), None)
-          print(f"{f['url']} {f['sha256']}" if f else "- -")
-          EOF
-            )
-            if [ "$url" = - ]; then
+            read -r url sum < <(python3 tools/preview_manifest.py asset meta/old.json kiln-engine-linux-x86_64.tar.gz) || url=""
+            if [ -z "$url" ]; then
               url=$(gh api 'repos/FractalStella/kiln-releases/releases?per_page=12' --jq '[.[].assets[] | select(.name == "kiln-engine-linux-x86_64.tar.gz")][0].browser_download_url')
               sum=""
             fi
@@ -371,7 +366,10 @@ jobs:
           files=$(cd "$out" && ls)
           for f in kiln-linux-x86_64 kiln-blender-scripts.zip; do [ -s "$out/$f" ] || { echo "::error::Missing: $f"; exit 1; }; done
           (cd "$out" && sha256sum $files > SHA256SUMS.txt)
-          python3 tools/preview_manifest.py add art/meta/old.json channels.json "$VERSION" beta "$(cat art/meta/notes.txt)" "$SITE" "$out" 8 $files > prune.txt
+          # Read the list again: a build put up on Bliss while this ran must stay in it.
+          curl -fsS -o old.json "$SITE/channels.json"
+          python3 tools/preview_manifest.py check old.json "$VERSION"
+          python3 tools/preview_manifest.py add old.json channels.json "$VERSION" beta "$(cat art/meta/notes.txt)" "$SITE" "$out" 8 $files > prune.txt
           ls -la "$out"
       - name: Upload to the website
         env:
@@ -382,11 +380,11 @@ jobs:
           set -euo pipefail
           [ -n "$SITE_SSH_KEY" ] && [ -n "$SITE_KNOWN_HOSTS" ] && [ -n "$KILN_SITE_SSH" ] \
             || { echo "::error::The beta environment needs SITE_SSH_KEY, SITE_KNOWN_HOSTS and SITE_SSH (docs/releasing.md)."; exit 1; }
+          trap 'rm -f "$RUNNER_TEMP/site_key"' EXIT
           install -m 600 /dev/null "$RUNNER_TEMP/site_key" && printf '%s\n' "$SITE_SSH_KEY" > "$RUNNER_TEMP/site_key"
           printf '%s\n' "$SITE_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
           KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=downloads/preview \
             tools/preview_deploy.sh "$VERSION" "out/$VERSION" channels.json prune.txt
-          rm -f "$RUNNER_TEMP/site_key"
       - name: Tag
         run: |
           git config user.name "github-actions[bot]"

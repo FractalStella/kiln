@@ -61,6 +61,8 @@ while read -r old; do
     [[ "$old" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta)\.[0-9]+$ ]] || continue
     [ "$old" = "$version" ] && continue
     echo "== Remove $old"
-    rsync -r --delete --include="/$old/***" --exclude='*' "${rsh[@]}" "$check/empty/" "$target/"
+    # The build is live by now: a failed clean-up only leaves an old folder behind.
+    rsync -r --delete --include="/$old/***" --exclude='*' "${rsh[@]}" "$check/empty/" "$target/" \
+        || echo "::warning::Could not remove $old; remove that folder by hand."
 done < "$prune"
-echo "Live: $SITE/$version"
+echo "Live: ${KILN_PREVIEW_DEST:-$SITE}/$version"
