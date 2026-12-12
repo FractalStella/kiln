@@ -362,7 +362,8 @@ impl Engine {
         let w = &mut self.xf.x.wizard;
         if w.folder.is_empty() {
             w.folder = folder.to_string_lossy().into_owned();
-            if let Some(repo) = folder.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !newgame::clean_name(n).is_empty()) {
+            if let Some(repo) = folder.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !newgame::clean_name(n).is_empty())
+            {
                 w.name = repo;
             }
         }
@@ -382,7 +383,6 @@ impl Engine {
             return None;
         }
         let mut made = None;
-        let close = false;
         ui.add_space(10.0);
         egui::Frame::new().fill(theme::SURFACE).corner_radius(8.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
             ui.set_width(width * 3.0 + 20.0 - 28.0);
@@ -423,7 +423,7 @@ impl Engine {
                 });
             });
         });
-        if close || theme::esc_pressed(ui.ctx()) {
+        if theme::esc_pressed(ui.ctx()) {
             *w = Default::default();
         }
         made

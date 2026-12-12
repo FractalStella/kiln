@@ -224,19 +224,20 @@ fn hidden_folder(relative: &str) -> bool {
     matches!(first, "addons" | "builds") || (first == "kiln" && !relative.starts_with("kiln/editors") && !show_internal())
 }
 
-fn kiln_folder_boilerplate(path: &Path) -> bool {
-    path.components().any(|c| c.as_os_str() == "kiln")
-        && path.file_name().is_some_and(|n| {
-            let name = n.to_string_lossy().to_ascii_lowercase();
-            name == "project.godot" || name.starts_with("readme")
-        })
+// The kiln folder's own README and project.godot are never worth seeing, even with Kiln's own files shown (QA-0107).
+// `relative` is the path inside the project, so a project that itself sits in a folder named kiln is not caught.
+fn kiln_folder_boilerplate(relative: &str) -> bool {
+    relative.strip_prefix("kiln/").is_some_and(|rest| {
+        let name = rest.rsplit('/').next().unwrap_or(rest).to_ascii_lowercase();
+        name == "project.godot" || name.starts_with("readme")
+    })
 }
 
-fn internal_file(path: &Path) -> bool {
-    kiln_folder_boilerplate(path)
+fn internal_file(path: &Path, relative: &str) -> bool {
+    kiln_folder_boilerplate(relative)
         || !show_internal()
-        && (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kdlg"))
-            || path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".kiln.json")))
+            && (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("kdlg"))
+                || path.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".kiln.json")))
 }
 
 fn paint_folder(ctx: &egui::Context, painter: &egui::Painter, area: Rect, color: Color32, emblem: &str) {
@@ -755,8 +756,9 @@ impl Engine {
                 }
                 if let Some((first, _)) = inner.split_once('/') {
                     if !*is_dir {
-                        *folders.entry(first.to_string()).or_default() +=
-                            usize::from(!path.extension().is_some_and(|ext| ext == "import" || ext == "uid") && !internal_file(path));
+                        *folders.entry(first.to_string()).or_default() += usize::from(
+                            !path.extension().is_some_and(|ext| ext == "import" || ext == "uid") && !internal_file(path, short),
+                        );
                     }
                     continue;
                 }
@@ -767,7 +769,7 @@ impl Engine {
             } else if *is_dir {
                 continue;
             }
-            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") || internal_file(path) {
+            if path.extension().is_some_and(|ext| ext == "import" || ext == "uid") || internal_file(path, short) {
                 continue;
             }
             let class: FileClass = file_class(path);
