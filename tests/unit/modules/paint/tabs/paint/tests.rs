@@ -135,3 +135,24 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
     assert!(paint.sel.is_none(), "Esc deselects");
 }
+#[test]
+fn tool_buttons_show_their_name_and_hint_on_hover() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    let mut h = Harness::builder().with_size(egui::vec2(300.0, 300.0)).with_step_dt(0.05).build_ui(|ui| {
+        crate::theme::apply(ui.ctx());
+        egui::Panel::left("tools_t").exact_size(48.0).show(ui, |ui| {
+            ui.vertical_centered(|ui| {
+                for (t, name, k) in TOOLS {
+                    tool_btn(ui, t, false, name, k);
+                }
+            });
+        });
+    });
+    h.run_steps(3);
+    let tip = hint(Tool::Brush);
+    assert!(h.query_by_label_contains(tip).is_none());
+    h.hover_at(egui::pos2(24.0, 20.0));
+    h.run_steps(30);
+    assert!(h.query_by_label_contains(tip).is_some(), "no tooltip for the first tool after hovering it");
+}
