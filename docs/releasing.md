@@ -22,8 +22,8 @@ in `release` first.
 
 What it does (.github/workflows/beta.yml):
 
-1. **Prepare**: version = `Cargo.toml`'s version + `-beta.N`, N one more than any beta of it on the site or in the tags. It
-   stops when that stable version already has its tag (bump `Cargo.toml` on release first). Notes = the `notes` input,
+1. **Prepare**: version = the newest build or tag, bumped (see Versions below), + `-beta.N`, N one more than any beta of
+   that version on the site or in the tags. It stops when that stable version already has its tag. Notes = the `notes` input,
    required for a real beta because Kiln's update window shows them: plain lines about what testers will see, no card
    numbers. The previous beta is the commit `channels.json` records for the newest build (else its tag); engines are
    rebuilt when `godot/patches` changed since then (`engine` overrides it).
@@ -47,6 +47,23 @@ engines build from scratch), about 45 minutes (the Kiln builds and the tests) wh
 add up to about 10 GB, GitHub's limit per repository, so one may push another out).
 
 Fallback on Bliss: `tools/release.sh X.Y.Z-beta.N` (tools/release_preview.sh), same deploy script.
+
+## Versions
+
+Kiln follows semantic versioning, with the 0.x rule until 1.0 (owner, 2026-12-12):
+
+- **While Kiln is 0.x, the middle number means a breaking change** (projects or files an older Kiln may not read, a
+  removed feature): 0.32 → 0.33.0. Everything else bumps the last number: 0.33.0 → 0.33.1.
+- **From 1.0 on, standard semver**: first number for breaking changes, middle for new features, last for fixes. Before
+  1.0 ships, add a `feature` label that bumps the middle number.
+- **The pull request decides.** Mark a breaking pull request with the `breaking` label, or a line starting with
+  `BREAKING:` in its description (or in a commit message). The beta workflow reads every pull request merged since the
+  previous beta and bumps the breaking number if any is marked, else the last one. The `bump` input (patch, minor,
+  major) overrides it. `Cargo.toml`'s version is a floor: raise it by hand to force a version.
+- **The project dialog follows the same line.** A project saved by a Kiln of another breaking line (another 0.x middle
+  number, or another first number from 1.0) opens the "comes from an older/newer Kiln" dialog; a different patch or beta
+  of the same line opens silently and takes the new stamp (`update::same_line`, src/app/shell/pinned_version.rs).
+- A stable release (`tools/release.sh`) uses the version the newest beta was a test build of.
 
 ## Secrets and setup (once, by the owner)
 

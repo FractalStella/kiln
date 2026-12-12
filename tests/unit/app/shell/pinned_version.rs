@@ -8,9 +8,11 @@ fn made_with(version: &str) -> crate::workspace::Project {
 }
 
 #[test]
-fn only_a_project_saved_by_another_kiln_asks_first() {
-    assert!(asks_first(&made_with("0.0.1")));
+fn only_a_project_saved_by_another_breaking_line_asks_first() {
+    let now = crate::update::ver(crate::update::VERSION);
+    assert!(asks_first(&made_with("99.0.0")));
     assert!(!asks_first(&made_with(crate::update::VERSION)));
+    assert!(!asks_first(&made_with(&format!("{}.{}.{}", now.major, now.minor, now.patch + 3))), "a newer patch opens silently");
     assert!(!asks_first(&made_with("")));
 }
 

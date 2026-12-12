@@ -4,6 +4,10 @@
       fails unless VERSION is newer than every build in OLD.
   preview_manifest.py next BASE OLD [TAG...]
       prints BASE-beta.N for the next beta of BASE (X.Y.Z): N is one more than any BASE beta in OLD or among the TAGs.
+  preview_manifest.py base FLOOR OLD BUMP [TAG...]
+      prints the X.Y.Z the next beta is a test build of: the newest version in OLD or among the TAGs, bumped by BUMP
+      (breaking: the middle number while Kiln is 0.x, the first from 1.0 on; patch, minor or major as named), or FLOOR
+      (Cargo.toml's version) when that is higher or there is no build yet.
   preview_manifest.py previous OLD
       prints "REF exact" for the commit the newest build in OLD came from (its "commit", else its tag), or "TAG guess"
       for the newest alpha or beta tag when that build is not known here, or nothing when there is no test build at all.
@@ -43,6 +47,26 @@ def next_beta(base, old, tags):
     seen = [b["version"] for b in load(old)["builds"]] + list(tags)
     numbers = [int(m.group(1)) for v in seen if (m := re.fullmatch(rf"v?{re.escape(base)}-beta\.(\d+)", v.strip()))]
     print(f"{base}-beta.{max(numbers, default=0) + 1}")
+
+
+def bump(version, how):
+    major, minor, patch = key(version)[:3]
+    if how == "breaking":
+        how = "minor" if major == 0 else "major"
+    if how == "major":
+        return f"{major + 1}.0.0"
+    if how == "minor":
+        return f"{major}.{minor + 1}.0"
+    if how == "patch":
+        return f"{major}.{minor}.{patch + 1}"
+    raise SystemExit(f"not a bump: {how}")
+
+
+def base(floor, old, how, tags):
+    seen = [b["version"] for b in load(old)["builds"]] + list(tags)
+    newest = max(seen, key=key, default=None)
+    found = bump(newest, how) if newest else floor
+    print(max(found, floor, key=key))
 
 
 def git(*args):
@@ -101,6 +125,8 @@ if __name__ == "__main__":
         check(a[1], a[2])
     elif a[:1] == ["next"] and len(a) >= 3:
         next_beta(a[1], a[2], a[3:])
+    elif a[:1] == ["base"] and len(a) >= 4:
+        base(a[1], a[2], a[3], a[4:])
     elif a[:1] == ["previous"] and len(a) == 2:
         previous(a[1])
     elif a[:1] == ["asset"] and len(a) == 3:
