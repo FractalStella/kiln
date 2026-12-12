@@ -1791,21 +1791,27 @@ fn e2e_a_captured_mouse_gives_the_game_relative_motion_for_mouse_look() {
         h.event(egui::Event::MouseMoved(egui::vec2(10.0, 0.0)));
         h.run_steps(1);
     }
-    wait_frames(&mut h, 3);
-    let best = h
-        .state()
-        .eng
-        .host
-        .as_ref()
-        .map(|x| {
-            x.log
-                .lock()
-                .map(|l| {
-                    l.iter().filter_map(|s| s.split("KILN_LOOK ").nth(1).and_then(|v| v.trim().parse::<f64>().ok())).fold(0.0f64, f64::max)
-                })
-                .unwrap_or(0.0)
-        })
-        .unwrap_or(0.0);
+    let summed = |h: &H| {
+        h.state()
+            .eng
+            .host
+            .as_ref()
+            .map(|x| {
+                x.log
+                    .lock()
+                    .map(|l| {
+                        l.iter()
+                            .filter_map(|s| s.split("KILN_LOOK ").nth(1).and_then(|v| v.trim().parse::<f64>().ok()))
+                            .fold(0.0f64, f64::max)
+                    })
+                    .unwrap_or(0.0)
+            })
+            .unwrap_or(0.0)
+    };
+    // The game prints its sum a few frames after the motion arrives; on a slow machine (GitHub's, drawing without a
+    // GPU) three frames were not always enough, so wait for the whole sum rather than a fixed number of frames.
+    wait_for(&mut h, 10, |h| summed(h) >= 150.0);
+    let best = summed(&h);
     println!("mouse look: sent 200 px of relative motion, the game summed {best}");
     assert!(best >= 150.0, "a captured mouse delivered only {best} of 200 px of relative motion: mouse look would not work");
 }
