@@ -1,0 +1,85 @@
+# Deploys the files of an earlier beta run that already built (artifacts live 7 days): no build, no tests.
+# Only on request: Actions, deploy-beta, Run workflow on release, with the run id and version of that beta run
+# (the run's Files and checksums step shows the version). Same `beta` environment and secrets as beta.yml.
+name: deploy-beta
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The beta run whose files to deploy (the number in its URL)
+        type: string
+        required: true
+      version:
+        description: Its version, as in the run's deploy job (for example 0.32.0-beta.7)
+        type: string
+        required: true
+      engine:
+        description: Did that run build the engines (yes or no)
+        type: string
+        default: "no"
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: beta
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      ENGINE: ${{ inputs.engine }}
+      SITE: https://kiln.genofrac.com/downloads/preview
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: art
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          pattern: "{meta,linux,windows,engine-linux,engine-windows}"
+      - name: Files and checksums
+        run: |
+          set -euo pipefail
+          out="out/$VERSION"; mkdir -p "$out"
+          dirs="linux windows"; [ "$ENGINE" = yes ] && dirs="$dirs engine-linux engine-windows"
+          for d in $dirs; do [ -d "art/$d" ] && cp "art/$d"/* "$out/"; done
+          files=$(cd "$out" && ls)
+          for f in kiln-linux-x86_64 kiln-blender-scripts.zip; do [ -s "$out/$f" ] || { echo "::error::Missing: $f"; exit 1; }; done
+          (cd "$out" && sha256sum $files > SHA256SUMS.txt)
+          # Read the list again: a build put up on Bliss while this ran must stay in it.
+          curl -fsS -o old.json "$SITE/channels.json"
+          python3 tools/preview_manifest.py check old.json "$VERSION"
+          python3 tools/preview_manifest.py add old.json channels.json "$VERSION" beta "$(cat art/meta/notes.txt)" "$SITE" "$out" 8 $files > prune.txt
+          ls -la "$out"
+      - name: Upload to the website
+        env:
+          SITE_SSH_KEY: ${{ secrets.SITE_SSH_KEY }}
+          SITE_KNOWN_HOSTS: ${{ secrets.SITE_KNOWN_HOSTS }}
+          KILN_SITE_SSH: ${{ secrets.SITE_SSH }}
+        run: |
+          set -euo pipefail
+          [ -n "$SITE_SSH_KEY" ] && [ -n "$SITE_KNOWN_HOSTS" ] && [ -n "$KILN_SITE_SSH" ] \
+            || { echo "::error::The beta environment needs SITE_SSH_KEY, SITE_KNOWN_HOSTS and SITE_SSH (docs/releasing.md)."; exit 1; }
+          trap 'rm -f "$RUNNER_TEMP/site_key"' EXIT
+          install -m 600 /dev/null "$RUNNER_TEMP/site_key" && printf '%s\n' "$SITE_SSH_KEY" > "$RUNNER_TEMP/site_key"
+          printf '%s\n' "$SITE_KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          KILN_SITE_KEY="$RUNNER_TEMP/site_key" KILN_SITE_KNOWN_HOSTS="$RUNNER_TEMP/known_hosts" KILN_SITE_DIR=downloads/preview \
+            tools/preview_deploy.sh "$VERSION" "out/$VERSION" channels.json prune.txt
+      - name: Tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -F art/meta/notes.txt "$GITHUB_SHA"
+          git push origin "v$VERSION"
+      - name: Ember
+        continue-on-error: true
+        env:
+          EMBER_TOKEN: ${{ secrets.EMBER_TOKEN }}
+        run: |
+          python3 tools/ember_notify.py announce beta "$VERSION"
+          python3 tools/ember_notify.py cards "$VERSION" art/meta/changes.txt
