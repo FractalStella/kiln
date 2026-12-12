@@ -57,3 +57,15 @@ fn link_names_and_windows_text_are_read() {
     assert_eq!(file_group_name(&group), "cat.png");
     assert_eq!(file_group_name(&[1, 0, 0, 0]), "");
 }
+
+#[test]
+fn old_drop_folders_are_swept_and_new_ones_kept() {
+    let root = scratch("sweep");
+    std::fs::create_dir_all(root.join("a")).unwrap();
+    sweep(&root, std::time::Duration::from_secs(3600));
+    assert!(root.join("a").exists(), "a fresh drop stays");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    sweep(&root, std::time::Duration::from_millis(1));
+    assert!(!root.join("a").exists(), "an old drop goes");
+    let _ = std::fs::remove_dir_all(root);
+}

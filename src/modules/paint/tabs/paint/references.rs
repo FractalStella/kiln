@@ -79,6 +79,18 @@ impl Paint {
                     ui.close();
                 }
             });
+            // The whole Ref board, beside Paint in its own window (QA-0136); this menu's references are single pictures
+            // floating over one canvas.
+            if crate::suite::built("ref") {
+                ui.separator();
+                if crate::theme::menu_item(ui, "Open reference board")
+                    .on_hover_text("Your Ref board in its own window beside Paint")
+                    .clicked()
+                {
+                    crate::modules::request_beside("ref");
+                    ui.close();
+                }
+            }
         });
     }
 
