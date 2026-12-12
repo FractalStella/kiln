@@ -36,7 +36,9 @@ impl Paint {
                     copied = true;
                 }
                 egui::Event::Paste(_) => self.paste(doc),
-                egui::Event::Key { key, pressed: true, modifiers, repeat: false, .. } => {
+                egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
+                    if !*repeat || (modifiers.command && matches!(key, egui::Key::Z | egui::Key::Y)) =>
+                {
                     use egui::Key as K;
                     if modifiers.command {
                         match key {
