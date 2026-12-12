@@ -720,6 +720,7 @@ impl Paint {
             self.reset_view_state();
             if self.board_on && self.view_set {
                 self.fit_pending = false;
+                self.board_reveal(id);
             }
         }
         self.open_tab(id);

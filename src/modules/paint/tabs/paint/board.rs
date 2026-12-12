@@ -97,7 +97,9 @@ impl Paint {
                 _ => None,
             })
         });
-        let Some(p) = press else { return };
+        // Space+drag pans the board; it must not change the canvas you draw on.
+        let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
+        let Some(p) = press.filter(|_| !space) else { return };
         if !self.canvas_rect.contains(p) || ctx.layer_id_at(p).is_some_and(|l| l != ui.layer_id()) || self.over_header(p) {
             return;
         }
@@ -105,8 +107,17 @@ impl Paint {
         if self.cur.is_some_and(|c| hit(self, c)) {
             return;
         }
-        if let Some(id) = self.board_rects.iter().map(|(i, _)| *i).find(|i| hit(self, *i)) {
+        if let Some(id) = self.board_rects.iter().rev().map(|(i, _)| *i).find(|i| hit(self, *i)) {
             self.select_tex(id);
+        }
+    }
+
+    /// Centres the view on a canvas picked from its tab or by Next/Previous canvas when none of it is on screen.
+    pub(super) fn board_reveal(&mut self, id: u32) {
+        let Some(r) = self.board_rects.iter().find(|(i, _)| *i == id).map(|(_, r)| *r) else { return };
+        let s = self.board_screen(r);
+        if !s.intersects(self.canvas_rect) {
+            self.pan += self.canvas_rect.center() - s.center();
         }
     }
 
@@ -114,53 +125,62 @@ impl Paint {
         self.board_on && self.board_rects.iter().any(|(_, r)| self.header_of(*r).contains(p))
     }
 
-    /// Draws the other canvases, every canvas's frame and header, and moves canvases dragged by their header.
+    /// Draws the open canvases other than the current one, under it and its overlays (canvas_ui calls this before it
+    /// draws the current canvas), so a canvas moved over another never hides the brush outline or the selection.
+    pub(super) fn board_draw(&mut self, painter: &egui::Painter, ppp: f32) {
+        if !self.board_on {
+            return;
+        }
+        let rect = self.canvas_rect;
+        let gpu = self.gpu.clone();
+        let flags = if self.srgb_target { canvas::F_SRGB } else { 0 } | if self.opts.grid { canvas::F_GRID } else { 0 };
+        for (n, (id, r)) in self.board_rects.clone().into_iter().enumerate() {
+            let s = self.board_screen(r);
+            if Some(id) == self.cur || !s.intersects(rect) {
+                continue;
+            }
+            let Some(d) = self.docs.get_mut(&id) else { continue };
+            if d.refresh_view() {
+                if let Some(view) = &mut d.view {
+                    d.gpu.sync(&gpu.device, &gpu.queue, view);
+                }
+            } else {
+                d.gpu.sync(&gpu.device, &gpu.queue, &mut d.buf);
+            }
+            let full = d.buf.full();
+            let u = U {
+                canvas_origin: [s.min.x * ppp, s.min.y * ppp],
+                zoom: self.zoom * ppp,
+                ppp,
+                tex_size: [d.buf.w as f32, d.buf.h as f32],
+                flags,
+                mode: 0,
+                adj: [0.0; 4],
+                sel: [full.x as f32, full.y as f32, full.w as f32, full.h as f32],
+                m: [0.0; 4],
+                p0: [0.0; 4],
+                p1: [0.0; 4],
+                glow_col: [0.0; 4],
+                area: [0.0; 4],
+                reps: [0.0; 4],
+            };
+            painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view: d.gpu.view.clone() }));
+            crate::wallpaper::exclude(s.intersect(rect));
+        }
+    }
+
+    /// Draws every canvas's frame and header, and moves canvases dragged by their header.
     pub(super) fn board_ui(&mut self, ui: &mut egui::Ui, cx: &TabCtx) {
         if !self.board_on {
             return;
         }
-        let ctx = ui.ctx().clone();
         let rect = self.canvas_rect;
         let painter = ui.painter_at(rect);
-        let ppp = ctx.pixels_per_point();
-        let gpu = self.gpu.clone();
-        let flags = if self.srgb_target { canvas::F_SRGB } else { 0 } | if self.opts.grid { canvas::F_GRID } else { 0 };
         let rects = self.board_rects.clone();
         let mut picked = None;
         let mut moved: Option<(u32, [i32; 2])> = None;
-        for (n, (id, r)) in rects.iter().enumerate() {
+        for (id, r) in rects.iter() {
             let s = self.board_screen(*r);
-            if Some(*id) != self.cur {
-                if let Some(d) = self.docs.get_mut(id) {
-                    if d.refresh_view() {
-                        if let Some(view) = &mut d.view {
-                            d.gpu.sync(&gpu.device, &gpu.queue, view);
-                        }
-                    } else {
-                        d.gpu.sync(&gpu.device, &gpu.queue, &mut d.buf);
-                    }
-                    let full = d.buf.full();
-                    let u = U {
-                        canvas_origin: [s.min.x * ppp, s.min.y * ppp],
-                        zoom: self.zoom * ppp,
-                        ppp,
-                        tex_size: [d.buf.w as f32, d.buf.h as f32],
-                        flags,
-                        mode: 0,
-                        adj: [0.0; 4],
-                        sel: [full.x as f32, full.y as f32, full.w as f32, full.h as f32],
-                        m: [0.0; 4],
-                        p0: [0.0; 4],
-                        p1: [0.0; 4],
-                        glow_col: [0.0; 4],
-                        area: [0.0; 4],
-                        reps: [0.0; 4],
-                    };
-                    painter
-                        .add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: FIRST_SLOT + n, u, view: d.gpu.view.clone() }));
-                    crate::wallpaper::exclude(s.intersect(rect));
-                }
-            }
             let is_cur = self.cur == Some(*id);
             painter.rect_stroke(
                 s.expand(1.0),

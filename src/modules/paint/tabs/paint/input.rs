@@ -197,6 +197,7 @@ impl Paint {
                 egui::CursorIcon::Crosshair
             });
         }
+        self.board_draw(&painter, ctx.pixels_per_point());
         if d.refresh_view() {
             if let Some(view) = &mut d.view {
                 d.gpu.sync(&self.gpu.device, &self.gpu.queue, view);
