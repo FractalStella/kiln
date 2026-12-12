@@ -1,8 +1,8 @@
 # Kiln file formats: audit and proposal
 
-Status: v3 (2026-12-12), approved by Zirk and being built: what is built and what is left is in docs/status/tasks.md (task 10). Section 7 lists the review fixes. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
+Status: v3 (2026-12-12), approved by the owner and being built: what is built and what is left is in docs/status/tasks.md (task 10). Section 7 lists the review fixes. Replaces task 10 in docs/status/tasks.md. No backward compatibility: old files are not read once this lands.
 
-Goals (Zirk): every Kiln file says it is a Kiln file and which module wrote it; git diff and merge work; the repository does not grow much per commit. Rejected already: one folder per layer (too many files), SQLite (binary churn, no merges).
+Goals (owner): every Kiln file says it is a Kiln file and which module wrote it; git diff and merge work; the repository does not grow much per commit. Rejected already: one folder per layer (too many files), SQLite (binary churn, no merges).
 
 ## 1. Audit
 
@@ -59,7 +59,7 @@ Out of scope (foreign or export formats, stay as they are): music export zip, ga
 - C6. Saving and autosaving stay fast; a crash or power loss never leaves a broken document or a corrupt shared record.
 - C7. Works without git, and with plain git as long as people commit with `git add -A` (or Kiln's optional pre-commit hook); Kiln's git module handles everything itself.
 
-Performance rule (Zirk, 2026-12-12): safety features must never slow saving or cause lag. Saves and autosaves encode and write on a worker thread (as autosave does today); the UI thread only takes the dirty-tile snapshot. Anything that would add visible time to a save is cut or moved off the save path.
+Performance rule (owner, 2026-12-12): safety features must never slow saving or cause lag. Saves and autosaves encode and write on a worker thread (as autosave does today); the UI thread only takes the dirty-tile snapshot. Anything that would add visible time to a save is cut or moved off the save path.
 
 ### 2.1 Overview
 
@@ -181,7 +181,7 @@ A crash before 3 leaves the old document and unused records. On indexing, the *o
 
 Today modules point at shared textures by a window-local `u32` id (Rig 2D `shared_tex`, `next_id` in shared.json). That ends:
 - A **texture reference** is `{"source": "art/hero.kpaint", "part": "layer:3" | "flat", "pixels": <tile table>}`. The consumer keeps the tile table it last used (free, thanks to dedup), so it opens even if the source is gone or not loaded.
-- References **always follow their source** (Zirk, 2026-12-12): on open, and when the source is saved in the same window, a consumer whose source has newer pixels updates; no per-reference switch. The kept tile table is only a fallback for a missing source; it costs a list of hashes in the consumer's JSON, nothing at save time. A source's "flat" image is computed on demand from its layers, never stored.
+- References **always follow their source** (owner, 2026-12-12): on open, and when the source is saved in the same window, a consumer whose source has newer pixels updates; no per-reference switch. The kept tile table is only a fallback for a missing source; it costs a list of hashes in the consumer's JSON, nothing at save time. A source's "flat" image is computed on demand from its layers, never stored.
 - Kiln-made textures with no source document (generated, imported then edited) live in the Library document (.kassets), referenced the same way with `source` = the Library.
 - The sfx bank is saved only in the Library document; sounds are referenced by Library path + sound id.
 
@@ -255,7 +255,7 @@ kiln-store/**  binary
 - A document copied out by hand loses its pictures until found again (history, other projects) or saved as a single file.
 - With Dropbox/Syncthing and no git, the open pack grows until full and the sync tool re-sends it on each save.
 
-## 5. Work, in order (after Zirk's yes)
+## 5. Work, in order (after the owner's yes)
 
 1. `project::pack`: binary header, peek, single-file read/write, the prefix-zip test; `project::canonical` (sorted pass, f32), text documents.
 2. HashMap/HashSet/`json!` sweep in saved types; save-twice and round-trip tests per module.
