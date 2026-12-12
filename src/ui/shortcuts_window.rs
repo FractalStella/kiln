@@ -49,9 +49,12 @@ impl ShortcutsWindow {
             }
         }
         let mut open = self.open;
-        egui::Window::new(title).id(egui::Id::unique(("shortcuts_window", tab))).open(&mut open).default_width(WINDOW_W).collapsible(false).show(
-            ctx,
-            |ui| {
+        egui::Window::new(title)
+            .id(egui::Id::unique(("shortcuts_window", tab)))
+            .open(&mut open)
+            .default_width(WINDOW_W)
+            .collapsible(false)
+            .show(ctx, |ui| {
                 theme::dialog_look(ui);
                 ui.horizontal(|ui| {
                     ui.add(
@@ -81,8 +84,7 @@ impl ShortcutsWindow {
                         }
                     });
                 });
-            },
-        );
+            });
         if !open {
             self.waiting = None;
             self.refused = None;
@@ -96,7 +98,13 @@ impl ShortcutsWindow {
         let listening = self.waiting == Some(action.id);
         let (rect, resp) = ui.allocate_exact_size(egui::vec2(KEYS_W, theme::ROW_H - theme::SPACE_XS), egui::Sense::click());
         let p = ui.painter();
-        let fill = if listening { theme::a(theme::ACCENT, 40) } else if resp.hovered() { theme::SURFACE_RAISED } else { theme::SURFACE };
+        let fill = if listening {
+            theme::a(theme::ACCENT, 40)
+        } else if resp.hovered() {
+            theme::SURFACE_RAISED
+        } else {
+            theme::SURFACE
+        };
         p.rect_filled(rect, theme::SPACE_XS, fill);
         let right = rect.right_center() - egui::vec2(theme::SPACE_S, 0.0);
         if listening {

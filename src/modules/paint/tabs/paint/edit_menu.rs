@@ -1,7 +1,7 @@
 //! The Edit menu of Paint's top bar: the clipboard and the selection, where painting apps keep them (QA review F2,
 //! F3). It only calls what Paint already has; the keys (Ctrl+C, Ctrl+X, Ctrl+V, Delete, Ctrl+A, Ctrl+D, Esc, Ctrl+T,
 //! Ctrl+Shift+C) work too.
-use super::{Doc, Paint};
+use super::{Doc, Paint, actions};
 use eframe::egui;
 
 impl Paint {
@@ -48,14 +48,14 @@ impl Paint {
                 self.clear_sel(d);
                 ui.close();
             }
-            if crate::theme::menu_item(ui, "Copy canvas  Ctrl+Shift+C")
+            if crate::theme::menu_item(ui, &actions::menu_label(&actions::COPY_CANVAS))
                 .on_hover_text("Copy all visible layers, or the selection, to paste elsewhere")
                 .clicked()
             {
                 self.copy_canvas(d);
                 ui.close();
             }
-            if crate::theme::menu_item(ui, "Transform  Ctrl+T")
+            if crate::theme::menu_item(ui, &actions::menu_label(&actions::TRANSFORM))
                 .on_hover_text("Select this layer's drawing and open Turn, Wide, Tall")
                 .clicked()
             {
@@ -63,12 +63,12 @@ impl Paint {
                 ui.close();
             }
             ui.separator();
-            if crate::theme::menu_item(ui, "Select all").on_hover_text("Select the whole canvas (Ctrl+A)").clicked() {
+            if crate::theme::menu_item(ui, "Select all").on_hover_text(&actions::tip(&actions::SELECT_ALL)).clicked() {
                 self.sel = Some(d.buf.full());
                 ui.close();
             }
             if crate::theme::enabled_group(ui, selected, "Nothing is selected", |ui| {
-                crate::theme::menu_item(ui, "Deselect").on_hover_text("Drop the selection (Ctrl+D or Esc)")
+                crate::theme::menu_item(ui, "Deselect").on_hover_text(&format!("{} or Esc", actions::tip(&actions::DESELECT)))
             })
             .inner
             .clicked()

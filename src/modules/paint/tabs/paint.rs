@@ -15,6 +15,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod actions;
 mod anim;
 mod brush_panel;
 mod brush_popup;
@@ -54,6 +55,7 @@ pub fn new(gpu: &Gpu, rs: &egui_wgpu::RenderState) -> Box<dyn Tab> {
 
 const PUBLISH_DELAY: Duration = Duration::from_millis(120);
 const MAX_BRUSH: i32 = 128;
+const MAX_SOFT_BRUSH: f32 = 500.0;
 const SPRING: Duration = Duration::from_millis(250);
 /// How fast a Ctrl+Space drag zooms: the zoom doubles about every 100 points dragged to the right.
 const ZOOM_DRAG_RATE: f32 = std::f32::consts::LN_2 / 100.0;
@@ -279,6 +281,8 @@ pub struct Paint {
     pressure: Option<f32>,
     pen_pressure: bool,
     spring: Option<(Tool, Instant, bool)>,
+    queued: Vec<&'static str>,
+    shortcuts: crate::ui::shortcuts_window::ShortcutsWindow,
     dock: u8,
     /// The colour wheel's shape, and the HSV it shows (kept so the hue holds while a grey is picked).
     wheel: crate::theme::colour_wheel::Shape,
@@ -395,7 +399,7 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
 }
 /// The tool column's width: a 30 px tool button, the dock's 8 px margin on each side and its outline.
 const TOOL_COLUMN_W: f32 = 48.0;
-fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) -> egui::Response {
+fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
     let p = ui.painter();
     let hot = resp.hovered();
@@ -424,7 +428,7 @@ fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: char) 
                     .font(egui::FontId::new(crate::theme::text::BODY, crate::theme::semibold()))
                     .color(crate::theme::TEXT),
             );
-            ui.label(egui::RichText::new(key.to_string()).monospace().color(crate::theme::TEXT_MUTED));
+            ui.label(egui::RichText::new(key).monospace().color(crate::theme::TEXT_MUTED));
         });
         ui.label(egui::RichText::new(hint(t)).small().color(crate::theme::TEXT_SECONDARY));
     })
@@ -530,6 +534,8 @@ impl Paint {
             pressure: None,
             pen_pressure: true,
             spring: None,
+            queued: Vec::new(),
+            shortcuts: Default::default(),
             dock: 0,
             wheel: s.wheel,
             wheel_hsv: crate::theme::colour_wheel::hsv_from_rgb(s.c1),
@@ -1218,7 +1224,13 @@ impl Tab for Paint {
         })]
     }
     fn id(&self) -> &'static str {
-        "paint"
+        actions::TAB
+    }
+    fn actions(&self) -> &'static [crate::ui::actions::Action] {
+        &actions::ACTIONS
+    }
+    fn run(&mut self, action: &crate::ui::actions::Action, _cx: &mut TabCtx) {
+        self.queued.push(action.id);
     }
     fn help(&self) -> &'static str {
         "P smooth brush (Shift+click draws a straight line from the last stroke, number keys set opacity), layers on the right\nB pencil, E eraser, G fill, D dither, S spray, L line, R rect, O ellipse, J gradient, I picker, M select\nLeft/Right mouse - draw primary / secondary color\nAlt+click or hold I - pick color (tap I = Picker tool)      X - swap colors\n[ ] - brush size      H - grid      T - tile preview      F - flip view\nSpace+drag / middle drag - pan      Wheel / pinch - zoom\nCtrl+Z / Ctrl+Y (Shift+Z) - undo / redo\nCtrl+A/C/X/V - select all / copy / cut / paste      Delete - clear selection\nShift while dragging a shape - constrain\nDrop an image - import as a canvas (or into the current one)"
@@ -1228,6 +1240,7 @@ impl Tab for Paint {
             crate::theme::focus_field(ui.ctx(), "paint_layer_name");
         }
         let ctx = ui.ctx().clone();
+        self.shortcuts.show(&ctx, "Paint shortcuts", actions::TAB, &actions::ACTIONS);
         self.consume_shared_events(cx);
         let mut doc = self.sync(cx);
         self.thumbs(&ctx, cx);

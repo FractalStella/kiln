@@ -9,23 +9,15 @@ impl Paint {
         }
         let (events, mods) = ctx.input(|i| (i.events.clone(), i.modifiers));
         let mut copied = false;
+        let picker_key = crate::ui::keymap::keys(super::actions::TAB, super::actions::tool_action(Tool::Pick)).map(|k| k.logical_key);
         for e in &events {
             match e {
-                egui::Event::Key { key: egui::Key::I, pressed: false, .. } => {
+                egui::Event::Key { key, pressed: false, .. } if Some(*key) == picker_key => {
                     if let Some((t, at, used)) = self.spring.take() {
                         if used || at.elapsed() > SPRING {
                             self.tool = t;
                         }
                     }
-                }
-                egui::Event::Key { key: egui::Key::I, pressed: true, repeat, modifiers, .. } if !modifiers.command && !modifiers.alt => {
-                    if *repeat {
-                        continue;
-                    }
-                    if self.tool != Tool::Pick && self.spring.is_none() {
-                        self.spring = Some((self.tool, Instant::now(), false));
-                    }
-                    self.tool = Tool::Pick;
                 }
                 // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070).
                 egui::Event::Key { key: egui::Key::BrowserBack, pressed: true, .. } => self.undo(doc),
@@ -44,26 +36,14 @@ impl Paint {
                     copied = true;
                 }
                 egui::Event::Paste(_) => self.paste(doc),
-                egui::Event::Key { key, pressed: true, modifiers, repeat, .. }
-                    if !*repeat || matches!(key, egui::Key::OpenBracket | egui::Key::CloseBracket) =>
-                {
+                egui::Event::Key { key, pressed: true, modifiers, repeat: false, .. } => {
                     use egui::Key as K;
-                    let m = modifiers.command;
-                    if m {
+                    if modifiers.command {
                         match key {
-                            K::Z => {
-                                if modifiers.shift {
-                                    self.redo(doc)
-                                } else {
-                                    self.undo(doc)
-                                }
-                            }
+                            K::Z if modifiers.shift => self.redo(doc),
+                            K::Z => self.undo(doc),
                             K::Y => self.redo(doc),
-                            K::A => self.sel = Some(doc.buf.full()),
-                            K::T => self.start_transform(doc),
-                            K::C if modifiers.shift => self.copy_canvas(doc),
-                            K::D => self.deselect(),
-                            K::C if !copied => self.copy_sel(doc),
+                            K::C if !modifiers.shift && !copied => self.copy_sel(doc),
                             K::X if !copied => {
                                 self.copy_sel(doc);
                                 self.clear_sel(doc);
@@ -72,39 +52,8 @@ impl Paint {
                         }
                         continue;
                     }
-                    if let Some((t, ..)) = TOOLS.iter().find(|(_, _, c)| key.name().eq_ignore_ascii_case(&c.to_string())) {
-                        self.tool = *t;
-                        self.spring = None;
-                        continue;
-                    }
                     match key {
-                        K::X => self.swap_colors(),
-                        K::Num1 | K::Num2 | K::Num3 | K::Num4 | K::Num5 | K::Num6 | K::Num7 | K::Num8 | K::Num9 | K::Num0
-                            if self.is_soft(self.tool) =>
-                        {
-                            let n = [K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7, K::Num8, K::Num9]
-                                .iter()
-                                .position(|k| k == key)
-                                .map_or(10, |i| i + 1);
-                            self.opts.brush.vals.set("opacity", n as f32 * 10.0);
-                        }
-                        K::OpenBracket if self.is_soft(self.tool) => {
-                            let s = self.opts.brush.vals.num("size");
-                            self.opts.brush.vals.set("size", (s - (s / 8.0).max(1.0)).max(1.0))
-                        }
-                        K::CloseBracket if self.is_soft(self.tool) => {
-                            let s = self.opts.brush.vals.num("size");
-                            self.opts.brush.vals.set("size", (s + (s / 8.0).max(1.0)).min(500.0))
-                        }
-                        K::OpenBracket => self.opts.size = (self.opts.size - (self.opts.size / 8).max(1)).max(1),
-                        K::CloseBracket => self.opts.size = (self.opts.size + (self.opts.size / 8).max(1)).min(MAX_BRUSH),
-                        K::H => self.opts.grid = !self.opts.grid,
-                        K::F => self.flip_view = !self.flip_view,
-                        K::T => {
-                            self.opts.tile = !self.opts.tile;
-                            self.fit_pending = true;
-                        }
-                        K::Delete | K::Backspace => self.clear_sel(doc),
+                        K::Backspace => self.clear_sel(doc),
                         K::Escape => {
                             self.deselect();
                             self.adj = [0.0; 4];
@@ -235,6 +184,7 @@ impl Paint {
         }
         // A window over the canvas (New canvas, Import...) has the keys; Ctrl+Z must not undo a hidden canvas step.
         if self.dialog.is_none() {
+            self.run_queued(Some(d));
             self.handle_keys(ui, d);
         }
         if resp.hovered() {
