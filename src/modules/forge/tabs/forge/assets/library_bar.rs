@@ -404,7 +404,7 @@ impl Engine {
                 _ => {}
             }
             for (title, tab, _) in super::embed::editors_for(path) {
-                if wide(ui, &format!("Edit in {title}"), "Open it in a Kiln editor", false) {
+                if wide(ui, &format!("Edit in {title}"), &format!("Open it in Kiln's {title}"), false) {
                     acts.push(Act::EditAssetIn(path.to_path_buf(), tab));
                 }
             }

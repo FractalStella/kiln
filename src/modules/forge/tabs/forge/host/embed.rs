@@ -307,10 +307,10 @@ pub(crate) fn write_back(tab: &mut dyn Tab, cx: &mut TabCtx, path: &Path) -> any
         if let Some(f) = provided {
             return crate::util::files::save_file(path, &f.1).map(|_| f.1.len()).map_err(anyhow::Error::from);
         }
-        // Paint gives its picture as a game file, not as a provided asset.
-        if let Some(mut made) = tab.forge_files("picture", cx).into_iter().find(|f| f.name.ends_with(".png")) {
-            made.make();
-            return crate::util::files::save_file(path, &made.bytes).map(|_| made.bytes.len()).map_err(anyhow::Error::from);
+        if let Some(made) = tab.asset_bytes("png", cx) {
+            let bytes = made?;
+            anyhow::ensure!(!bytes.is_empty(), "the picture could not be encoded");
+            return crate::util::files::save_file(path, &bytes).map(|_| bytes.len()).map_err(anyhow::Error::from);
         }
         if tab.id() != "pixel" {
             anyhow::bail!("there is no picture to save yet");

@@ -4,10 +4,6 @@ fn extension_of(path: &str) -> String {
     path.rsplit('.').next().unwrap_or("").to_ascii_lowercase()
 }
 
-fn snapped(value: f32) -> f32 {
-    (value * 2.0).round() / 2.0
-}
-
 impl Engine {
     fn drop_target(&self, payload: &str) -> Option<(&'static str, String)> {
         if payload.starts_with("res://") {
@@ -45,14 +41,7 @@ impl Engine {
                 .to_string();
             self.xf.x.cast_bind = Some((id.to_string(), title));
         }
-        let position: String = if is3d {
-            let (width, height): (f32, f32) = (self.frame_size.0 as f32, self.frame_size.1 as f32);
-            let ground: glam::Vec3 = nav::ground_point(&self.cam3, view_x, view_y, width, height, self.xf.nav.ortho, 0.0);
-            format!("Vector3({:.3}, {:.3}, {:.3})", snapped(ground.x), ground.y, snapped(ground.z))
-        } else {
-            let zoom: f32 = self.cam2[0].max(0.001);
-            format!("Vector2({:.1}, {:.1})", (view_x - self.cam2[1]) / zoom, (view_y - self.cam2[2]) / zoom)
-        };
+        let position: String = self.place_text(view_x, view_y, is3d);
         // The position goes with the add, so one Ctrl+Z takes the new node away (QA-0109).
         self.call(method, json!([".", resource, position]), Rk::Mut);
     }

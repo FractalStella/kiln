@@ -42,7 +42,12 @@ fn big(ui: &mut egui::Ui, glyph_id: &str, tint: egui::Color32, filled: bool, lab
     };
     p.rect_filled(rect, 8.0, fill);
     if !filled {
-        p.rect_stroke(rect, 8.0, egui::Stroke::new(1.0, theme::a(tint, if on { 110 } else { 40 })), egui::StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            8.0,
+            egui::Stroke::new(1.0, if on { theme::BORDER } else { theme::a(theme::BORDER, 90) }),
+            egui::StrokeKind::Inside,
+        );
     }
     let ink = if filled { theme::BACKGROUND } else { theme::TEXT };
     let font = egui::FontId::new(crate::theme::text::BODY, theme::semibold());
@@ -132,7 +137,9 @@ fn fetch_old_kiln(exe: &std::path::Path, version: &str, fetch: &Fetch) -> anyhow
     fetch.total.store(total, Relaxed);
     let folder = exe.parent().context("No folder for the old Kiln")?;
     std::fs::create_dir_all(folder)?;
-    let part = exe.with_extension("part");
+    // Each download has its own part file: a cancelled one may still be finishing while the next starts.
+    let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let part = exe.with_extension(format!("{started}.part"));
     let copied = (|| -> anyhow::Result<u64> {
         let mut reader = resp.body_mut().with_config().limit(1 << 30).reader();
         let mut out = std::io::BufWriter::new(std::fs::File::create(&part)?);
@@ -215,10 +222,11 @@ impl Shell {
         let Some(project) = self.ws.active().cloned() else { return };
         let pinned = project.about.kiln_version.clone();
         let now = crate::update::VERSION;
-        if pinned == now || self.data_dir.is_none() || cfg!(test) {
+        let stamp_only = pinned.is_empty();
+        if !(asks_first(&project) || stamp_only) || self.data_dir.is_none() || cfg!(test) {
             return;
         }
-        let mut keep = pinned.is_empty();
+        let mut keep = stamp_only;
         if let Some(rx) = &self.projects_ui.backing_up {
             match rx.try_recv() {
                 Ok(Ok(to)) => {
@@ -263,7 +271,6 @@ impl Shell {
                 ui.set_width(520.0f32.min(ui.ctx().content_rect().width() - 60.0));
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                    ui.painter().circle_filled(r.center(), 17.0, theme::a(theme::WARNING, 36));
                     theme::glyph(ui.painter(), if older { "up" } else { "down" }, r.center(), theme::WARNING);
                     ui.vertical(|ui| {
                         let title = if older { "This project comes from an older Kiln" } else { "This project comes from a newer Kiln" };
@@ -271,15 +278,15 @@ impl Shell {
                         ui.horizontal(|ui| {
                             let tag = |ui: &mut egui::Ui, what: &str, v: &str| {
                                 egui::Frame::new()
-                                    .stroke(egui::Stroke::new(1.0, theme::a(theme::TEXT, 40)))
+                                    .stroke(egui::Stroke::new(1.0, theme::BORDER))
                                     .corner_radius(6.0)
-                                    .inner_margin(egui::Margin::symmetric(8, 2))
+                                    .inner_margin(egui::Margin::symmetric(theme::SPACE_M as i8, theme::SPACE_XS as i8))
                                     .show(ui, |ui| {
                                         ui.label(egui::RichText::new(what).color(theme::TEXT_MUTED));
                                         ui.label(egui::RichText::new(v).strong().color(theme::TEXT));
                                     });
                             };
-                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.spacing_mut().item_spacing.x = theme::SPACE_S;
                             tag(ui, "Project:", &pinned);
                             ui.label(egui::RichText::new("→").color(theme::TEXT_MUTED));
                             tag(ui, "This Kiln:", now);
@@ -294,51 +301,42 @@ impl Shell {
                         );
                     });
                 });
-                ui.add_space(8.0);
+                ui.add_space(theme::SPACE_M);
                 let fetching = fetch.is_some();
-                let half = (ui.available_width() - 10.0) / 2.0;
+                let half = (ui.available_width() - theme::SPACE_M) / 2.0;
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
+                    ui.spacing_mut().item_spacing.x = theme::SPACE_M;
                     let main = if older { "Back up and update" } else { "Back up and use it here" };
+                    // Green, not ACCENT_FILL: the owner picked this look from the mockup (QA-0064), backups are green here.
                     save_copy = big(ui, "duplicate", green, true, main, half, !busy && !fetching)
                         .on_hover_text("Saves a copy of the project as it is now, next to it, then opens it here")
                         .clicked();
-                    if fetch.is_none() {
-                        run_old = big(ui, "open", blue, false, &format!("Open in Kiln {pinned}"), half, !busy)
-                            .on_hover_text(format!("Downloads Kiln {pinned} once and opens the project there"))
-                            .clicked();
-                    }
+                    let old = if fetching { format!("Getting Kiln {pinned}…") } else { format!("Open in Kiln {pinned}") };
+                    run_old = big(ui, "open", blue, false, &old, half, !busy && !fetching)
+                        .on_hover_text(format!("Downloads Kiln {pinned} once and opens the project there"))
+                        .clicked();
                 });
                 if let Some(f) = &fetch {
                     let (got, total) = (f.got.load(Relaxed), f.total.load(Relaxed));
-                    egui::Frame::new()
-                        .fill(theme::a(blue, 16))
-                        .stroke(egui::Stroke::new(1.0, theme::a(blue, 110)))
-                        .corner_radius(8.0)
-                        .inner_margin(egui::Margin::symmetric(12, 8))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.spinner();
-                                ui.vertical(|ui| {
-                                    ui.label(egui::RichText::new(format!("Getting Kiln {pinned}…")).strong().color(theme::TEXT));
-                                    let done = if total > 0 { got as f32 / total as f32 } else { 0.0 };
-                                    ui.add(egui::ProgressBar::new(done).desired_width(300.0).fill(blue));
-                                    ui.label(
-                                        egui::RichText::new(if total > 0 {
-                                            format!("{} of {} MB", megabytes(got), megabytes(total))
-                                        } else {
-                                            format!("{} MB", megabytes(got))
-                                        })
-                                        .color(theme::TEXT_MUTED),
-                                    );
-                                });
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    stop = theme::btn_icon(ui, "close", theme::DANGER, "Cancel").clicked();
-                                });
-                            });
+                    ui.add_space(theme::SPACE_S);
+                    ui.horizontal(|ui| {
+                        let bar = if total > 0 {
+                            egui::ProgressBar::new(got as f32 / total as f32)
+                        } else {
+                            egui::ProgressBar::new(0.0).animate(true)
+                        };
+                        let shown = if total > 0 {
+                            format!("{} of {} MB", megabytes(got), megabytes(total))
+                        } else {
+                            format!("{} MB", megabytes(got))
+                        };
+                        ui.add(bar.desired_width(ui.available_width() - 190.0).fill(blue).text(shown));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            stop = theme::btn_icon(ui, "close", theme::DANGER, "Cancel the download").clicked();
                         });
+                    });
                 }
-                ui.add_space(4.0);
+                ui.add_space(theme::SPACE_S);
                 ui.horizontal(|ui| {
                     ui.add_enabled_ui(!busy && !fetching, |ui| {
                         let without = if older { "Update without a backup" } else { "Use it here without a backup" };

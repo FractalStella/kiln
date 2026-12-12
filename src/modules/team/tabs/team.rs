@@ -175,10 +175,7 @@ impl Tab for TeamTab {
         if connect || from_github {
             let token = crate::modules::git::tabs::projects::net::load().token;
             if token.is_empty() {
-                crate::github_login::ask_then(
-                    "Sign in to ask GitHub",
-                    if from_github { "team_people" } else { "team_connect" },
-                );
+                crate::github_login::ask_then("Sign in to ask GitHub", if from_github { "team_people" } else { "team_connect" });
             } else {
                 let (tx, rx) = std::sync::mpsc::channel();
                 self.fetching = Some(rx);

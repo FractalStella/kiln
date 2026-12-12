@@ -207,6 +207,8 @@ pub struct Paint {
     gpu: Gpu,
     srgb_target: bool,
     docs: HashMap<u32, Doc>,
+    /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
+    linked: Option<u32>,
     cur: Option<u32>,
     tool: Tool,
     opts: Opts,
@@ -468,6 +470,7 @@ impl Paint {
             gpu: gpu.clone(),
             srgb_target: rs.target_format.is_srgb(),
             docs: HashMap::new(),
+            linked: None,
             cur: None,
             tool: s.tool,
             opts: s.opts,
@@ -1314,6 +1317,29 @@ impl Tab for Paint {
         if let Some(d) = doc {
             self.docs.insert(d.id, d);
         }
+    }
+    fn open_asset_file(&mut self, p: &std::path::Path, cx: &mut TabCtx) -> bool {
+        let Some((w, h, px)) = std::fs::read(p).ok().and_then(|b| crate::imgfmt::decode_rgba(&b)) else { return false };
+        let side = new_texture::MIN_SIDE as u32..=new_texture::MAX_SIDE as u32;
+        if !side.contains(&w) || !side.contains(&h) {
+            self.status = format!("Paint edits pictures from {} to {} pixels a side", side.start(), side.end());
+            return false;
+        }
+        let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("image").to_string();
+        self.linked = Some(self.add_tex(cx, &name, w as i32, h as i32, px));
+        true
+    }
+    fn asset_bytes(&mut self, ext: &str, cx: &mut TabCtx) -> Option<anyhow::Result<Vec<u8>>> {
+        use anyhow::Context as _;
+        if ext != "png" {
+            return None;
+        }
+        let made = self.linked.context("this canvas was not opened from the game").and_then(|id| {
+            let doc = self.docs.get(&id).context("the canvas opened from the game was closed")?;
+            let tags = cx.shared.texture(id).map(|t| t.tags).unwrap_or_default();
+            crate::imgfmt::png_tagged(doc.buf.w as u32, doc.buf.h as u32, &doc.stack.flat(&doc.buf), tags)
+        });
+        Some(made)
     }
     fn open_path(&mut self, p: &std::path::Path, _cx: &mut TabCtx) -> bool {
         if is_img_ext(p) {

@@ -68,6 +68,9 @@ pub fn ask(why: &str) {
 }
 /// `ask`, and once the user is signed in `ready(then)` answers true once, so the button that asked carries on by itself.
 pub fn ask_then(why: &str, then: &'static str) {
+    if let Ok(mut ready) = READY.lock() {
+        ready.clear();
+    }
     if let Ok(mut open) = OPEN.lock() {
         let state = open.get_or_insert_with(State::default);
         state.why = why.to_string();
