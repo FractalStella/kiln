@@ -263,7 +263,7 @@ impl Stack {
         l.tint_on = tint_on;
         l.tint = tint;
     }
-    /// Deletes the current layer, or the current folder with everything in it. One layer always stays.
+    /// Deletes the current layer, or the current folder with everything in it. Something always stays.
     pub fn remove(&mut self, live: &mut PixBuf) {
         let gone = self.block(self.active);
         let to = if gone.start > 0 {
@@ -289,7 +289,9 @@ impl Stack {
                 return;
             }
             let (at, n) = (at.min(self.list.len()), layers.len());
+            let parent = self.slot_parent(at);
             self.list.splice(at..at, layers);
+            self.list[at + n - 1].parent = parent;
             if at <= self.active {
                 self.active += n;
             }

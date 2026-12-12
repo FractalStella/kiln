@@ -220,3 +220,16 @@ fn folders_survive_save_and_load() {
     assert_eq!(names(&t), names(&s));
     assert!(t.list[2].folder && t.is_inside(1, t.list[2].uid) && t.list[3].parent == 0);
 }
+#[test]
+fn a_folder_holding_everything_stays_and_into_a_plain_layer_just_lands_over_it() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add_folder(&mut b);
+    s.move_block(&mut b, 0, 1, Place::Into);
+    assert_eq!(s.block(1), 0..2);
+    assert!(!s.can_remove(), "the only folder holds every layer");
+    s.add(&mut b, None, Some("Top".into()));
+    s.move_block(&mut b, 0, 1, Place::Into);
+    assert_eq!(names(&s), ["Top", "Layer 1", "Folder 1"]);
+    assert!(s.is_inside(1, s.list[2].uid));
+}

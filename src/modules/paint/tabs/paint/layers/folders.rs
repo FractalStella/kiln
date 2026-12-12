@@ -216,8 +216,9 @@ impl Stack {
             return;
         }
         let target = &self.list[to];
+        let into = place == Place::Into && target.folder;
         let (at, parent) = match place {
-            Place::Into if target.folder => (to, target.uid),
+            _ if into => (to, target.uid),
             Place::Below => (self.block(to).start, target.parent),
             _ => (to + 1, target.parent),
         };
@@ -227,7 +228,7 @@ impl Stack {
         let at = if at > run.start { at - len } else { at };
         self.list.splice(at..at, moved);
         self.list[at + len - 1].parent = parent;
-        if place == Place::Into {
+        if into {
             self.list[at + len].open = true;
         }
         self.active = self.list.iter().position(|l| l.uid == current).unwrap_or(0);
@@ -250,6 +251,15 @@ impl Stack {
             let below = run.start.checked_sub(1)?;
             (self.list[below].parent == parent).then_some(below)
         }
+    }
+    /// Delete needs something left over: not the only top-level folder holding every layer.
+    pub fn can_remove(&self) -> bool {
+        self.block(self.active).len() < self.list.len()
+    }
+    /// The folder a block put back at index `at` belongs to: the one the layer right under it is in, so it lands
+    /// beside that layer without splitting another folder's run.
+    pub(super) fn slot_parent(&self, at: usize) -> u32 {
+        if at == 0 { 0 } else { self.list[at - 1].parent }
     }
     /// Merge down needs a plain layer right under a plain layer, in the same folder.
     pub fn can_merge_down(&self) -> bool {

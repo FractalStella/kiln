@@ -757,6 +757,10 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             ));
             p.circle_filled(pt(5.5, -5.5), 1.2, col);
         }
+        "folder" => {
+            p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(8.0, -3.0), pt(8.0, 6.0), pt(-8.0, 6.0)], st));
+            p.add(Shape::line(vec![pt(-8.0, -1.0), pt(8.0, -1.0)], thin));
+        }
         "open" => {
             p.add(Shape::closed_line(vec![pt(-8.0, -5.0), pt(-3.0, -5.0), pt(-1.5, -3.0), pt(6.0, -3.0), pt(6.0, 6.0), pt(-8.0, 6.0)], st));
             p.add(Shape::line(vec![pt(-8.0, 6.0), pt(-5.0, 0.0), pt(8.5, 0.0), pt(6.0, 6.0)], thin));

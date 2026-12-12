@@ -475,6 +475,7 @@ pub fn glyph_tint(id: &str) -> Color32 {
         "plus" | "check" => SUCCESS,
         "import" | "export" => INFO,
         "open" | "search" => GROUP_6,
+        "folder" => GROUP_2,
         "loop" => WARNING,
         "delete" | "stop" => DANGER,
         "play" => SUCCESS,

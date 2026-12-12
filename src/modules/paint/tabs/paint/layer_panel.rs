@@ -65,7 +65,7 @@ impl Paint {
         let mut act: Option<u8> = None;
         let mut switch = None;
         let mut moved: Option<(usize, usize, layers::Place)> = None;
-        if d.stack.list.len() > 1 && crate::theme::delete_here(ui) {
+        if d.stack.can_remove() && crate::theme::delete_here(ui) {
             act = Some(3);
         }
         {
@@ -129,7 +129,7 @@ impl Paint {
                     let grab = ui.interact(row, egui::Id::unique(("paint_layer_grab", l.uid)), egui::Sense::click_and_drag());
                     if l.folder {
                         grab.context_menu(|ui| {
-                            if crate::theme::btn(ui, "Convert to layer")
+                            if crate::theme::menu_item(ui, "Convert to layer")
                                 .on_hover_text("Turn this folder into one layer that looks the same")
                                 .clicked()
                             {
@@ -145,10 +145,17 @@ impl Paint {
                     if grab.hovered() || grab.dragged() {
                         ui.ctx().set_cursor_icon(if grab.dragged() { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab });
                     }
-                    rows.push((k, row));
+                    rows.push((k, row.with_min_x(row.min.x + indent)));
                     ui.horizontal(|ui| {
                         ui.set_min_height(ROW_H);
                         ui.add_space(indent);
+                        if l.folder {
+                            let (glyph, tip) = if l.open { ("down", "Collapse this folder") } else { ("right", "Expand this folder") };
+                            if crate::theme::icon_btn(ui, glyph, tip).clicked() {
+                                l.open = !l.open;
+                                changed = true;
+                            }
+                        }
                         let mut shown = l.shown;
                         let tip = if shown { "Shown: click to hide this layer" } else { "Hidden: click to show this layer" };
                         if crate::theme::icon_toggle(ui, &mut shown, "eye", tip).changed() {
@@ -167,7 +174,7 @@ impl Paint {
                             crate::theme::SURFACE,
                         );
                         if l.folder {
-                            crate::theme::glyph(ui.painter(), "open", rect.center(), crate::theme::glyph_tint("open"));
+                            crate::theme::glyph(ui.painter(), "folder", rect.center(), crate::theme::glyph_tint("folder"));
                         }
                         if let Some(t) = &preview {
                             let fit = t.size_vec2() * (PREVIEW / t.size_vec2().max_elem().max(1.0));
@@ -187,13 +194,6 @@ impl Paint {
                         ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);
                         if r.clicked() && k != active {
                             switch = Some(k);
-                        }
-                        if l.folder {
-                            let (glyph, tip) = if l.open { ("down", "Fold this folder shut") } else { ("right", "Fold this folder open") };
-                            if crate::theme::icon_btn(ui, glyph, tip).clicked() {
-                                l.open = !l.open;
-                                changed = true;
-                            }
                         }
                         if k == active {
                             ui.add(
@@ -264,14 +264,15 @@ impl Paint {
             }
         });
         ui.horizontal(|ui| {
-            let n = d.stack.list.len();
+            let can_delete = d.stack.can_remove();
             if crate::theme::icon_btn(ui, "plus", "New layer").clicked() {
                 act = Some(0);
             }
-            if crate::theme::icon_btn(ui, "open", "New folder").clicked() {
+            let what = if d.stack.list[d.stack.active].folder { "folder" } else { "layer" };
+            if crate::theme::icon_btn(ui, "folder", "New folder").clicked() {
                 act = Some(7);
             }
-            if crate::theme::icon_btn(ui, "duplicate", "Duplicate this layer").clicked() {
+            if crate::theme::icon_btn(ui, "duplicate", &format!("Duplicate this {what}")).clicked() {
                 act = Some(1);
             }
             let can_merge = d.stack.can_merge_down();
@@ -286,8 +287,13 @@ impl Paint {
                 act = Some(2);
             }
             let (can_up, can_down) = (d.stack.shift_target(true).is_some(), d.stack.shift_target(false).is_some());
-            if crate::theme::icon_btn_if(ui, can_up, "up", if can_up { "Move this layer up" } else { "Move up: already at the top" })
-                .clicked()
+            if crate::theme::icon_btn_if(
+                ui,
+                can_up,
+                "up",
+                &if can_up { format!("Move this {what} up") } else { "Move up: already at the top".into() },
+            )
+            .clicked()
             {
                 act = Some(4);
             }
@@ -295,7 +301,7 @@ impl Paint {
                 ui,
                 can_down,
                 "down",
-                if can_down { "Move this layer down" } else { "Move down: already at the bottom" },
+                &if can_down { format!("Move this {what} down") } else { "Move down: already at the bottom".into() },
             )
             .clicked()
             {
@@ -307,9 +313,9 @@ impl Paint {
             ui.separator();
             if crate::theme::icon_btn_if(
                 ui,
-                n > 1,
+                can_delete,
                 "delete",
-                if n > 1 { "Delete this layer (Delete)" } else { "Delete: the last layer has to stay" },
+                &if can_delete { format!("Delete this {what} (Delete)") } else { "Delete: something has to stay".into() },
             )
             .clicked()
             {
