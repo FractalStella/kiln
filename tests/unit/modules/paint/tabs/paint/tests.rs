@@ -135,3 +135,31 @@ fn selections_move_without_new_holes_and_clear_from_every_tool() {
     press(&mut paint, &mut doc, egui::Modifiers::NONE, egui::Key::Escape);
     assert!(paint.sel.is_none(), "Esc deselects");
 }
+#[cfg(feature = "m-engine")]
+#[test]
+#[ignore = "slow: drives the whole app headless, run by tools/test.sh window"]
+fn hidden_layers_take_no_paint_and_tile_selections_start_in_the_middle_copy() {
+    let (gpu, rs) = crate::shell::dogfood::headless_rs();
+    let mut shared = Shared::default();
+    let mut paint = Paint::new(&gpu, &rs);
+    let mut cx = TabCtx { gpu: &gpu, rs: &rs, shared: &mut shared, dt: 0.016 };
+    let id = paint.add_tex(&mut cx, "t", 32, 16, vec![0; 32 * 16 * 4]);
+    let mut doc = paint.load_doc(&cx, id).unwrap();
+    paint.tool = Tool::Pencil;
+    paint.set_color(1, [200, 20, 20]);
+    doc.stack.list[doc.stack.active].shown = false;
+    paint.begin_draw(&mut doc, 5, 5, 1, false, false);
+    paint.end_draw(&mut doc);
+    assert_eq!(doc.buf.get(5, 5)[3], 0, "QA-0071: a hidden layer takes no paint");
+    doc.stack.list[doc.stack.active].shown = true;
+    paint.begin_draw(&mut doc, 5, 5, 1, false, false);
+    paint.end_draw(&mut doc);
+    assert!(doc.buf.get(5, 5)[3] > 0, "a shown layer does");
+    paint.tool = Tool::Select;
+    assert_eq!(paint.tile_origin(&doc, -3, 20), (0, 0), "without the 3x3 preview nothing moves");
+    paint.opts.tile = true;
+    assert_eq!(paint.tile_origin(&doc, -3, 20), (-32, 16), "QA-0072: a click in a neighbouring copy counts in the middle one");
+    assert_eq!(paint.tile_origin(&doc, 10, 4), (0, 0));
+    paint.tool = Tool::Pencil;
+    assert_eq!(paint.tile_origin(&doc, -3, 20), (0, 0), "only selections are folded");
+}

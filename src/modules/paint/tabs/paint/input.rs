@@ -27,6 +27,13 @@ impl Paint {
                     }
                     self.tool = Tool::Pick;
                 }
+                // A pen's Back button arrives as Alt+Left, Browser Back or the mouse's Back button: it undoes (QA-0070).
+                egui::Event::Key { key: egui::Key::BrowserBack, pressed: true, .. } => self.undo(doc),
+                egui::Event::Key { key: egui::Key::ArrowLeft, pressed: true, modifiers, repeat: false, .. }
+                    if modifiers.alt && !modifiers.command && !modifiers.shift && self.back_undoes =>
+                {
+                    self.undo(doc)
+                }
                 egui::Event::Copy => {
                     self.copy_sel(doc);
                     copied = true;
@@ -109,6 +116,19 @@ impl Paint {
         let _ = mods;
     }
 
+    /// In the 3x3 preview a selection started in any of the nine copies belongs to the middle one (QA-0072): the offset
+    /// that moves the click into it. Other tools, and every tool without the preview, get none.
+    pub(super) fn tile_origin(&self, doc: &Doc, x: i32, y: i32) -> (i32, i32) {
+        if self.opts.tile && matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
+            (x.div_euclid(doc.buf.w) * doc.buf.w, y.div_euclid(doc.buf.h) * doc.buf.h)
+        } else {
+            (0, 0)
+        }
+    }
+    fn shifted_fine(&self, pos: Pos2) -> (f32, f32) {
+        let (fx, fy) = self.to_texel_f(pos);
+        (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
+    }
     pub(super) fn canvas_ui(&mut self, ui: &mut egui::Ui, doc: &mut Option<Doc>) -> Option<usize> {
         let rect = ui.available_rect_before_wrap();
         self.canvas_rect = rect;
@@ -137,15 +157,19 @@ impl Paint {
                 }
             }
         }
+        self.back_undoes = resp.hovered() && self.dialog.is_none();
+        crate::modules::set_back_is_undo(&ctx, self.back_undoes);
         let space = ctx.input(|i| i.key_down(egui::Key::Space)) && !ctx.text_edit_focused();
         let events = ctx.input(|i| i.events.clone());
         for e in events {
             match e {
                 egui::Event::PointerButton { pos, button, pressed: true, modifiers, .. }
-                    if rect.contains(pos) && own(pos) && self.drag.is_none() =>
+                    if rect.contains(pos) && own(pos) && self.drag.is_none() && button != egui::PointerButton::Extra1 =>
                 {
                     let (x, y) = self.to_texel(pos);
-                    self.fine = Some(self.to_texel_f(pos));
+                    self.tile_off = self.tile_origin(d, x, y);
+                    let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
+                    self.fine = Some(self.shifted_fine(pos));
                     self.shift_held = modifiers.shift;
                     if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
@@ -163,8 +187,10 @@ impl Paint {
                         );
                     }
                 }
+                egui::Event::PointerButton { button: egui::PointerButton::Extra1, pressed: true, .. } if self.back_undoes => self.undo(d),
                 egui::Event::PointerButton { pressed: false, .. } => {
                     self.end_draw(d);
+                    self.tile_off = (0, 0);
                     self.fine = None;
                     self.shift_held = false;
                     self.pressure = None;
@@ -172,7 +198,8 @@ impl Paint {
                 egui::Event::PointerMoved(pos) => {
                     let (x, y) = self.to_texel(pos);
                     self.mouse = Some((x, y));
-                    self.fine = Some(self.to_texel_f(pos));
+                    let (x, y) = (x - self.tile_off.0, y - self.tile_off.1);
+                    self.fine = Some(self.shifted_fine(pos));
                     let shift = ctx.input(|i| i.modifiers.shift);
                     match &self.drag {
                         Some(Drag::Pan { start, pan0 }) => self.pan = *pan0 + (pos - *start),
@@ -190,6 +217,7 @@ impl Paint {
                 }
                 egui::Event::Touch { phase, force, .. } => {
                     self.pressure = crate::modules::pen_force(self.pressure, phase, force);
+                    self.pen_seen |= force.is_some();
                 }
                 _ => {}
             }
@@ -312,7 +340,9 @@ impl Paint {
             painter.extend(egui::Shape::dashed_line(&pts, EStroke::new(1.0, crate::theme::BACKGROUND), 5.0, 4.0));
             painter.extend(egui::Shape::dashed_line_with_offset(&pts, EStroke::new(1.0, crate::theme::TEXT), &[5.0], &[4.0], 4.5));
         }
-        if let (Some((mx, my)), None) = (self.mouse, &self.drag) {
+        // The brush outline stays while drawing, so the eraser is still seen at work (QA-0084); panning and picking hide it.
+        let drawing_or_idle = matches!(self.drag, None | Some(Drag::Draw(_)));
+        if let (Some((mx, my)), true) = (self.mouse, drawing_or_idle) {
             if resp.hovered() && !space {
                 let round = if self.is_soft(self.tool) {
                     Some(self.opts.brush.vals.num("size"))
