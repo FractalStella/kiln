@@ -14,7 +14,7 @@ impl Paint {
             ui.spacing_mut().item_spacing.y = 3.0;
             for (t, name, _) in TOOLS {
                 if tool_btn(ui, t, self.tool == t, name, &actions::keys(actions::tool_action(t))).clicked() {
-                    self.tool = t;
+                    self.set_tool(t);
                     self.spring = None;
                 }
             }
@@ -312,6 +312,7 @@ impl Paint {
                 {
                     self.flip_view = !self.flip_view;
                 }
+                self.turn_menu(ui);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
@@ -558,6 +559,18 @@ impl Paint {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let Some(d) = doc else { return };
                 ui.label(egui::RichText::new(format!("{}%", (self.zoom * 100.0).round())).color(crate::theme::TEXT_MUTED));
+                if self.view_turn != 0.0
+                    && crate::theme::icon_text_button(
+                        ui,
+                        "rotate",
+                        &format!("{}°", self.turn_degrees()),
+                        true,
+                        "The view is turned: click to straighten it",
+                    )
+                    .clicked()
+                {
+                    self.view_turn = 0.0;
+                }
                 if let Some((x, y)) = self.mouse {
                     if x >= 0 && y >= 0 && x < d.buf.w && y < d.buf.h {
                         let p = d.buf.get(x, y);

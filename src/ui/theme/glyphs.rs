@@ -1066,10 +1066,66 @@ pub fn glyph(p: &Painter, id: &str, c: Pos2, col: Color32) {
             l((-4.0, -2.0), (3.0, 5.0), thin);
             l((-3.0, 7.0), (8.0, 7.0), thin);
         }
+        // A tipped bucket pouring a drop (QA-0142).
         "bucket" => {
-            p.add(Shape::closed_line(vec![pt(-6.0, -2.5), pt(5.0, -2.5), pt(3.5, 7.0), pt(-4.5, 7.0)], thin));
-            p.add(Shape::line(vec![pt(-6.0, -2.5), pt(-0.5, -8.0), pt(5.0, -2.5)], thin));
-            p.rect_filled(Rect::from_min_max(pt(-5.0, 2.0), pt(4.2, 6.5)), 0.0, soft);
+            let body = vec![pt(-7.0, -0.5), pt(-0.5, -7.0), pt(5.5, -1.0), pt(-1.0, 5.5)];
+            p.add(Shape::convex_polygon(body.clone(), soft, Stroke::NONE));
+            p.add(Shape::closed_line(body, thin));
+            l((-7.0, -0.5), (-0.5, -7.0), st);
+            p.add(Shape::line(vec![pt(-7.0, -0.5), pt(-6.5, -5.5), pt(-0.5, -7.0)], thin));
+            p.circle_filled(pt(6.6, 4.6), 1.8, col);
+            p.add(Shape::convex_polygon(vec![pt(5.0, 4.2), pt(6.6, 1.4), pt(8.2, 4.2)], col, Stroke::NONE));
+        }
+        // An eyedropper: tip, glass tube, collar and rubber bulb (QA-0142; a pin-like stick read as a match).
+        "dropper" => {
+            l((-6.5, 6.5), (-4.8, 4.8), thin);
+            let tube = vec![pt(-5.6, 4.0), pt(-4.0, 5.6), pt(1.6, 0.0), pt(0.0, -1.6)];
+            p.add(Shape::convex_polygon(tube.clone(), soft, Stroke::NONE));
+            p.add(Shape::closed_line(tube, thin));
+            l((-1.6, -3.0), (3.0, 1.6), Stroke::new(2.0, col));
+            l((2.6, -2.6), (4.6, -4.6), Stroke::new(4.6, col));
+            p.circle_filled(pt(4.6, -4.6), 2.3, col);
+            p.circle_filled(pt(2.6, -2.6), 2.3, col);
+        }
+        // A rope loop with its knot and tail.
+        "lasso" => {
+            p.add(Shape::closed_line(arc(1.0, -2.0, 6.0, 0.0, TAU), Stroke::new(1.4, col)));
+            p.add(Shape::line(vec![pt(-3.6, 1.6), pt(-4.6, 4.0), pt(-3.0, 5.4), pt(-4.4, 7.4)], Stroke::new(1.4, col)));
+            p.circle_filled(pt(-3.6, 1.6), 1.5, col);
+        }
+        // A fingertip pressing down at the end of the smear it drags.
+        "smudge" => {
+            p.add(Shape::line(vec![pt(-7.0, 6.0), pt(-4.0, 4.0), pt(-1.0, 6.0), pt(2.0, 4.0)], Stroke::new(2.4, soft)));
+            l((5.5, -7.0), (1.5, 2.5), Stroke::new(4.8, col));
+            p.circle_filled(pt(1.5, 2.5), 2.4, col);
+        }
+        // A water drop: softening, as wet paint runs.
+        "blur" => {
+            let mut drop = vec![pt(0.0, -7.5)];
+            drop.extend(arc(0.0, 2.0, 4.8, -PI / 6.0, PI + PI / 6.0));
+            p.add(Shape::convex_polygon(drop.clone(), soft, Stroke::NONE));
+            p.add(Shape::closed_line(drop, Stroke::new(1.4, col)));
+            p.add(Shape::line(arc(0.0, 2.0, 2.6, PI * 0.55, PI * 0.95), thin));
+        }
+        // A pencil with the square pixels it draws.
+        "pixel_pen" => {
+            p.add(Shape::closed_line(vec![pt(-7.0, 5.0), pt(-6.0, 0.5), pt(3.0, -8.5), pt(6.5, -5.0), pt(-2.5, 4.0)], thin));
+            l((0.5, -6.0), (4.0, -2.5), thin);
+            p.rect_filled(Rect::from_min_max(pt(1.5, 4.5), pt(4.0, 7.0)), 0.0, col);
+            p.rect_filled(Rect::from_min_max(pt(4.0, 2.0), pt(6.5, 4.5)), 0.0, col);
+        }
+        // A padlock whose body is a see-through checker: transparency locked (QA-0138).
+        "lock_alpha" => {
+            for i in 0..4 {
+                for j in 0..3 {
+                    if (i + j) % 2 == 0 {
+                        let at = pt(-5.0 + i as f32 * 2.5, -0.5 + j as f32 * 2.5);
+                        p.rect_filled(Rect::from_min_size(at, vec2(2.5, 2.5)), 0.0, col);
+                    }
+                }
+            }
+            p.rect_stroke(Rect::from_min_size(pt(-5.0, -0.5), vec2(10.0, 7.5)), 1.0, thin, StrokeKind::Inside);
+            p.add(Shape::line(arc(0.0, -1.0, 3.2, PI, TAU), st));
         }
         "sparkle" => {
             for (x, y, r) in [(-3.0f32, -2.0f32, 5.0f32), (4.5, 4.0, 3.0)] {

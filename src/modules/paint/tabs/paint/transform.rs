@@ -14,7 +14,7 @@ impl Paint {
             self.sel = Some(drawn);
         }
         if !matches!(self.tool, Tool::Select | Tool::Lasso | Tool::Wand) {
-            self.tool = Tool::Select;
+            self.set_tool(Tool::Select);
             self.spring = None;
         }
         self.props_open = true;

@@ -115,8 +115,9 @@ impl Paint {
             self.brushes_mine.armed = None;
         }
         if let Some(b) = pick {
+            // The Brush tool first, so the eraser's size is put away before the new brush comes in (QA-0140).
+            self.set_tool(Tool::Brush);
             self.pick_brush(b);
-            self.tool = Tool::Brush;
         }
         if let Some(k) = forget
             && let Some((path, _)) = self.brushes_mine.list.get(k)

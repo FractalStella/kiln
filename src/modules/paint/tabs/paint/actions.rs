@@ -35,6 +35,9 @@ pub(super) const SWAP: Action = Action::new("swap_colours", "Swap the brush colo
 pub(super) const GRID: Action = Action::new("grid", "Pixel grid").keys(M::NONE, Key::H);
 pub(super) const TILE: Action = Action::new("tile", "See the canvas repeated, to check seams").keys(M::NONE, Key::T);
 pub(super) const FLIP: Action = Action::new("flip_view", "Flip view").keys(M::NONE, Key::F);
+pub(super) const TURN_LEFT: Action = Action::new("turn_left", "Rotate view left").keys(M::NONE, Key::Minus).repeats();
+pub(super) const TURN_RIGHT: Action = Action::new("turn_right", "Rotate view right").keys(M::NONE, Key::Equals).repeats();
+pub(super) const TURN_RESET: Action = Action::new("turn_reset", "Straighten view");
 pub(super) const FIT: Action = Action::new("fit", "Fit in view");
 pub(super) const SMALLER: Action = Action::new("brush_smaller", "Smaller brush").keys(M::NONE, Key::OpenBracket).repeats();
 pub(super) const BIGGER: Action = Action::new("brush_bigger", "Bigger brush").keys(M::NONE, Key::CloseBracket).repeats();
@@ -43,6 +46,7 @@ pub(super) const DESELECT: Action = Action::new("deselect", "Deselect").keys(M::
 pub(super) const ERASE: Action = Action::new("erase_selection", "Erase selected area").keys(M::NONE, Key::Delete);
 pub(super) const TRANSFORM: Action = Action::new("transform", "Transform").keys(M::COMMAND, Key::T);
 pub(super) const COPY_CANVAS: Action = Action::new("copy_canvas", "Copy canvas to clipboard").keys(M::COMMAND.plus(M::SHIFT), Key::C);
+pub(super) const LOCK_ALPHA: Action = Action::new("lock_alpha", "Lock transparency (alpha lock)").keys(M::NONE, Key::Slash);
 pub(super) const SHORTCUTS: Action = Action::new("shortcuts", "Keyboard shortcuts");
 
 /// Brush opacity 10 % to 100 % on the number keys, smooth brush only.
@@ -60,9 +64,10 @@ const OPACITY: [Action; 10] = [
 ];
 
 /// What the mouse does, for F1 only: the canvas handles these itself.
-const MOUSE: [Action; 7] = [
+const MOUSE: [Action; 8] = [
     Action::new("pan", "Pan").mouse("Space+drag or middle drag").not_in_palette(),
     Action::new("zoom", "Zoom").mouse("Wheel, pinch or Ctrl+Space+drag").not_in_palette(),
+    Action::new("turn", "Rotate view").mouse("Shift+Space+drag").not_in_palette(),
     Action::new("pick", "Pick a colour").mouse("Alt+click, or hold the Picker's key").not_in_palette(),
     Action::new("second_colour", "Draw with the second colour").mouse("Right mouse").not_in_palette(),
     Action::new("straight", "Straight line from the last stroke (brush)").mouse("Shift+click").not_in_palette(),
@@ -70,14 +75,32 @@ const MOUSE: [Action; 7] = [
     Action::new("drop", "Import an image").mouse("Drop it on the window").not_in_palette(),
 ];
 
-const fn all() -> [Action; 48] {
-    let mut out = [FIT; 48];
+const fn all() -> [Action; 53] {
+    let mut out = [FIT; 53];
     let mut n = 0;
     while n < 18 {
         out[n] = TOOL_ACTIONS[n];
         n += 1;
     }
-    let rest = [SWAP, GRID, TILE, FLIP, FIT, SMALLER, BIGGER, SELECT_ALL, DESELECT, ERASE, TRANSFORM, COPY_CANVAS, SHORTCUTS];
+    let rest = [
+        SWAP,
+        GRID,
+        TILE,
+        FLIP,
+        FIT,
+        SMALLER,
+        BIGGER,
+        SELECT_ALL,
+        DESELECT,
+        ERASE,
+        TRANSFORM,
+        COPY_CANVAS,
+        LOCK_ALPHA,
+        TURN_LEFT,
+        TURN_RIGHT,
+        TURN_RESET,
+        SHORTCUTS,
+    ];
     let mut k = 0;
     while k < rest.len() {
         out[18 + k] = rest[k];
@@ -85,19 +108,19 @@ const fn all() -> [Action; 48] {
     }
     let mut k = 0;
     while k < 10 {
-        out[31 + k] = OPACITY[k];
+        out[35 + k] = OPACITY[k];
         k += 1;
     }
     let mut k = 0;
-    while k < 7 {
-        out[41 + k] = MOUSE[k];
+    while k < 8 {
+        out[45 + k] = MOUSE[k];
         k += 1;
     }
     out
 }
 
 /// Every action of Paint, as `Tab::actions` gives them.
-pub(super) static ACTIONS: [Action; 48] = all();
+pub(super) static ACTIONS: [Action; 53] = all();
 
 /// The action that picks the tool `t`.
 pub(super) fn tool_action(t: Tool) -> &'static Action {
@@ -147,7 +170,7 @@ impl Paint {
             } else {
                 self.spring = None;
             }
-            self.tool = t;
+            self.set_tool(t);
             return;
         }
         if let Some(n) = OPACITY.iter().position(|a| a.id == id) {
@@ -165,6 +188,9 @@ impl Paint {
             }
             "flip_view" => self.flip_view = !self.flip_view,
             "fit" => self.fit_pending = true,
+            "turn_left" => self.turn_to(self.view_turn - super::view::TURN_STEP),
+            "turn_right" => self.turn_to(self.view_turn + super::view::TURN_STEP),
+            "turn_reset" => self.view_turn = 0.0,
             "brush_smaller" => self.step_brush_size(false),
             "brush_bigger" => self.step_brush_size(true),
             "shortcuts" => self.shortcuts.open = true,
@@ -176,6 +202,11 @@ impl Paint {
                     "erase_selection" => self.clear_sel(doc),
                     "transform" => self.start_transform(doc),
                     "copy_canvas" => self.copy_canvas(doc),
+                    "lock_alpha" => {
+                        let l = &mut doc.stack.list[doc.stack.active];
+                        l.keep_alpha = !l.keep_alpha;
+                        Self::mark_changed(doc);
+                    }
                     _ => {}
                 }
             }

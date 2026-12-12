@@ -44,6 +44,7 @@ mod soft;
 mod tool_panel;
 mod tools;
 mod transform;
+mod view;
 use anim::{Kind, QuickAnim};
 use buf::{PixBuf, Rect};
 use canvas::{DrawCb, GpuDoc, Pipes, U};
@@ -167,6 +168,11 @@ enum Drag {
     Zoom {
         anchor: Pos2,
         zoom0: f32,
+    },
+    /// Shift+Space drag (QA-0143): turns the view about the canvas's middle, following the pointer around it.
+    Turn {
+        from: f32,
+        turn0: f32,
     },
     Pick(u8),
     Draw(Draw),
@@ -308,8 +314,11 @@ pub struct Paint {
     props_open: bool,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
-    /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
-    flip_w: Option<f32>,
+    /// The open canvas's size in pixels, so screen points map back to the right pixel when the view is flipped or turned.
+    view_wh: egui::Vec2,
+    /// The view turned by this many radians, clockwise, about the canvas's middle; the picture itself is not changed
+    /// (QA-0143).
+    view_turn: f32,
 }
 
 fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
@@ -320,7 +329,7 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
             p.line_segment([c + vec2(-1.0, 1.0), c + vec2(6.0, -6.0)], EStroke::new(2.2, col));
             p.circle_filled(c + vec2(-3.5, 3.5), 3.2, col);
         }
-        Tool::Pencil => crate::theme::glyph(p, "pen", c, col),
+        Tool::Pencil => crate::theme::glyph(p, "pixel_pen", c, col),
         Tool::Move => crate::theme::glyph(p, "move", c, col),
         Tool::Wand => {
             p.line_segment([c + vec2(-6.0, 6.0), c + vec2(2.0, -2.0)], EStroke::new(2.0, col));
@@ -328,15 +337,8 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
                 p.circle_filled(c + vec2(x, y), 1.2, col);
             }
         }
-        Tool::Smudge => {
-            p.line_segment([c + vec2(-2.0, 6.0), c + vec2(3.0, -4.0)], EStroke::new(3.0, col));
-            p.add(egui::Shape::line(vec![c + vec2(-6.0, -2.0), c + vec2(-3.0, -5.0), c + vec2(0.0, -2.0), c + vec2(3.0, -5.0)], s));
-        }
-        Tool::Blur => {
-            p.circle_filled(c + vec2(0.0, 1.5), 4.5, col.gamma_multiply(0.45));
-            p.circle_stroke(c + vec2(0.0, 1.5), 4.5, s);
-            p.line_segment([c + vec2(0.0, -6.5), c + vec2(0.0, -3.0)], s);
-        }
+        Tool::Smudge => crate::theme::glyph(p, "smudge", c, col),
+        Tool::Blur => crate::theme::glyph(p, "blur", c, col),
         Tool::Eraser => crate::theme::glyph(p, "eraser", c, col),
         Tool::Fill => crate::theme::glyph(p, "bucket", c, col),
         Tool::Dither => {
@@ -373,17 +375,8 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: Pos2, col: Color32) {
             }
             p.rect_stroke(sq(-6.0, -6.0, 12.0), 0.0, EStroke::new(1.0, col), egui::StrokeKind::Middle);
         }
-        Tool::Pick => {
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(1.5, -1.5)], EStroke::new(2.0, col));
-            p.circle_filled(c + vec2(3.5, -3.5), 3.2, col);
-        }
-        Tool::Lasso => {
-            let loop_points: Vec<Pos2> = [(-6.0, 0.0), (-3.0, -5.0), (3.0, -4.0), (6.0, 1.0), (1.0, 4.0), (-4.0, 3.0), (-2.0, 7.0)]
-                .iter()
-                .map(|(x, y)| c + vec2(*x, *y))
-                .collect();
-            p.add(egui::Shape::line(loop_points, EStroke::new(1.4, col)));
-        }
+        Tool::Pick => crate::theme::glyph(p, "dropper", c, col),
+        Tool::Lasso => crate::theme::glyph(p, "lasso", c, col),
         Tool::Text => {
             p.line_segment([c + vec2(-5.0, -5.5), c + vec2(5.0, -5.5)], EStroke::new(2.0, col));
             p.line_segment([c + vec2(0.0, -5.5), c + vec2(0.0, 6.0)], EStroke::new(2.0, col));
@@ -560,7 +553,8 @@ impl Paint {
             layers_open: true,
             props_open: true,
             flip_view: false,
-            flip_w: None,
+            view_wh: vec2(1.0, 1.0),
+            view_turn: 0.0,
         }
     }
 
@@ -707,17 +701,6 @@ impl Paint {
         let (x, y) = self.to_texel_f(p);
         (x.floor() as i32, y.floor() as i32)
     }
-    fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
-        let o = self.canvas_rect.min + self.pan;
-        let x = (p.x - o.x) / self.zoom;
-        (self.flip_w.map_or(x, |w| w - x), (p.y - o.y) / self.zoom)
-    }
-    fn zoom_at(&mut self, p: Pos2, f: f32) {
-        let nz = (self.zoom * f).clamp(0.02, 128.0);
-        self.pan = crate::ui::canvas2d::zoom_about(self.pan, p - self.canvas_rect.min, self.zoom, nz);
-        self.zoom = nz;
-    }
-
     fn set_color(&mut self, n: u8, c: [u8; 3]) {
         self.clear[usize::from(n == 2)] = false;
         if n == 2 {
@@ -774,6 +757,9 @@ impl Paint {
             self.float = None;
         }
         doc.buf.guard = self.guard_for_tool();
+        // The smooth brush keeps the alpha itself while it blends (`keep` below); moving pixels is not painting.
+        doc.buf.lock_alpha =
+            doc.stack.list[doc.stack.active].keep_alpha && !self.is_soft(tool) && !matches!(tool, Tool::Select | Tool::Lasso | Tool::Move);
         doc.buf.begin();
         if a[3] != 0 {
             self.push_recent(if button == 2 { self.c2 } else { self.c1 });
@@ -984,6 +970,7 @@ impl Paint {
                     Self::mark_changed(doc);
                 }
                 doc.buf.guard = None;
+                doc.buf.lock_alpha = false;
                 // A carried selection stays floating: the next drag moves the same piece.
                 self.float = match (d.mv, self.sel) {
                     (Some(mv), Some(at)) if !self.opts.wrap => {
@@ -1047,6 +1034,11 @@ impl Paint {
         if doc.stack.redo(&mut doc.buf) {
             self.after_history(doc);
         }
+    }
+    /// Picks tool `t`, with the size it had last time (QA-0140).
+    fn set_tool(&mut self, t: Tool) {
+        self.opts.switch_sizes(self.tool, t);
+        self.tool = t;
     }
     fn is_soft(&self, t: Tool) -> bool {
         t == Tool::Brush || (t == Tool::Eraser && self.opts.smooth)

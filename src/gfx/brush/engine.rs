@@ -118,6 +118,15 @@ fn sources(app: u8, d: Dyn) -> u8 {
     let one = [FADE, PRESS, TILT, WHEEL, ROT, DIR].into_iter().find(|b| d.src & b != 0).unwrap_or(0);
     one | (d.src & RAND)
 }
+/// The brush's size at this pen pressure, from its size pressure setting alone (no tilt, speed or jitter): what Paint
+/// shows as the brush outline while the pen is down (QA-0144).
+pub fn pressed_size(b: &Brush, pressure: f32) -> f32 {
+    let app = super::settings::paint_app(&b.vals);
+    let d = b.dynm(app, "size_dyn");
+    let pt = Pt { x: 0.0, y: 0.0, p: pressure.clamp(0.0, 1.0), tilt: 0.0, az: 0.0, speed: 0.0 };
+    let only_pressure = Dyn { src: sources(app, d) & PRESS, ..d };
+    b.num(app, "size") * dynf(app, only_pressure, &pt, 0.0, 0, 1.0)
+}
 fn dynf(app: u8, d: Dyn, pt: &Pt, r: f32, idx: usize, fade: f32) -> f32 {
     let src = sources(app, d);
     let k = |x: f32| d.min + (1.0 - d.min) * x.clamp(0.0, 1.0).powf(d.curve.max(0.05));

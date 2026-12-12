@@ -183,3 +183,18 @@ fn a_transparent_colour_erases_with_the_pencil_and_the_fill() {
     assert_eq!(b.get(8, 4), [0, 0, 0, 255], "the line stays");
     assert_eq!(b.get(2, 4), [255, 255, 255, 255], "the other side stays");
 }
+
+/// QA-0140: the eraser keeps its own size when the brush's changes, and the other way round.
+#[test]
+fn each_tool_keeps_its_own_size() {
+    let mut o = Opts::default();
+    o.size = 3;
+    o.brush.vals.set("size", 20.0);
+    o.switch_sizes(Tool::Brush, Tool::Eraser);
+    o.size = 9;
+    o.brush.vals.set("size", 80.0);
+    o.switch_sizes(Tool::Eraser, Tool::Brush);
+    assert_eq!((o.size, o.brush.vals.num("size")), (3, 20.0));
+    o.switch_sizes(Tool::Brush, Tool::Eraser);
+    assert_eq!((o.size, o.brush.vals.num("size")), (9, 80.0));
+}

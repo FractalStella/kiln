@@ -105,6 +105,26 @@ pub struct Opts {
     /// Smudge and Blur: brush size in pixels, and how strongly each dab acts (0 to 1).
     pub smear_size: f32,
     pub smear_strength: f32,
+    /// Each tool keeps its own size (QA-0140): the sizes the other tools had when they were put down, as (tool, pixel
+    /// size, smooth brush size). `switch_sizes` swaps them in and out.
+    pub sizes: Vec<(Tool, i32, f32)>,
+}
+impl Opts {
+    /// Puts `from`'s sizes away and takes out the ones `to` had last time; a tool never used yet keeps the current ones.
+    pub fn switch_sizes(&mut self, from: Tool, to: Tool) {
+        if from == to {
+            return;
+        }
+        let now = (from, self.size, self.brush.vals.num("size"));
+        match self.sizes.iter_mut().find(|s| s.0 == from) {
+            Some(s) => *s = now,
+            None => self.sizes.push(now),
+        }
+        if let Some(&(_, px, soft)) = self.sizes.iter().find(|s| s.0 == to) {
+            self.size = px;
+            self.brush.vals.set("size", soft);
+        }
+    }
 }
 /// The brush with its tip, grain and second-tip pictures, which a brush's own JSON leaves out (a `.kbrush` keeps
 /// them as files beside it).
@@ -157,6 +177,7 @@ impl Default for Opts {
             gmode: super::gradient::Fade::Colours,
             smear_size: 24.0,
             smear_strength: 0.5,
+            sizes: vec![],
         }
     }
 }

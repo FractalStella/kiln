@@ -50,3 +50,22 @@ fn drawn_area_is_the_box_around_visible_pixels() {
     b.put(6, 5, [1, 1, 1, 9]);
     assert_eq!(b.drawn_area(), Some(Rect::new(2, 3, 5, 3)));
 }
+
+/// QA-0138: under the alpha lock paint lands only where the layer has some, and keeps its see-through amount.
+#[test]
+fn alpha_lock_keeps_each_pixels_alpha() {
+    let mut px = vec![0; 4 * 4 * 4];
+    px[0..4].copy_from_slice(&[10, 10, 10, 128]);
+    let mut b = PixBuf::new(4, 4, px);
+    b.lock_alpha = true;
+    b.begin();
+    b.put(0, 0, [200, 0, 0, 255]);
+    b.put(1, 0, [200, 0, 0, 255]);
+    assert!(b.end());
+    assert_eq!(b.get(0, 0), [200, 0, 0, 128]);
+    assert_eq!(b.get(1, 0), [0; 4]);
+    b.begin();
+    b.put(0, 0, [0; 4]);
+    b.end();
+    assert_eq!(b.get(0, 0), [200, 0, 0, 128], "erasing under the lock leaves the pixel");
+}

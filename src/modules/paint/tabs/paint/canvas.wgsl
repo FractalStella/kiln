@@ -50,7 +50,10 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
     var col = vec3<f32>(0.0);
     if (u.mode == 0u) {
         let size = u.tex_size;
-        var t = (fp.xy - u.canvas_origin) / u.zoom;
+        // The turned view (QA-0143): m turns the screen point back about p0, the canvas's middle.
+        let q = fp.xy - u.p0.xy;
+        let sp = vec2<f32>(u.m.x * q.x + u.m.y * q.y, u.m.z * q.x + u.m.w * q.y) + u.p0.xy;
+        var t = (sp - u.canvas_origin) / u.zoom;
         if ((u.flags & 16u) != 0u) { t.x = size.x - t.x; }
         let center = t.x >= 0.0 && t.y >= 0.0 && t.x < size.x && t.y < size.y;
         let tiled = (u.flags & 1u) != 0u;
@@ -62,7 +65,7 @@ fn checker(fp: vec2<f32>, a: vec3<f32>, b: vec3<f32>, origin: vec2<f32>) -> vec3
             if (dpx >= 0.0 && dpx < u.ppp && !tiled) { col = vec3<f32>(1.0, 0.416, 0.102); }
             else { discard; }
         } else {
-            let bg = checker(fp.xy, vec3<f32>(0.22, 0.188, 0.153), vec3<f32>(0.169, 0.145, 0.114), u.canvas_origin);
+            let bg = checker(sp, vec3<f32>(0.22, 0.188, 0.153), vec3<f32>(0.169, 0.145, 0.114), u.canvas_origin);
             let ip = vec2<i32>(floor(t));
             var px = load_wrapped(ip);
             if ((u.flags & 8u) != 0u) {

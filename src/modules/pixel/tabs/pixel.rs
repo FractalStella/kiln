@@ -794,7 +794,7 @@ impl Pixel {
 fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
     let s = egui::Stroke::new(1.6, col);
     match t {
-        Tool::Pencil => theme::glyph(p, "pen", c, col),
+        Tool::Pencil => theme::glyph(p, "pixel_pen", c, col),
         Tool::Eraser => theme::glyph(p, "eraser", c, col),
         Tool::Fill => theme::glyph(p, "bucket", c, col),
         Tool::Line => {
@@ -805,10 +805,7 @@ fn tool_icon(p: &egui::Painter, t: Tool, c: egui::Pos2, col: Color32) {
         Tool::Rect => {
             p.rect_stroke(Rect::from_center_size(c, vec2(13.0, 10.0)), 1.0, s, egui::StrokeKind::Middle);
         }
-        Tool::Pick => {
-            p.line_segment([c + vec2(-6.0, 6.0), c + vec2(1.5, -1.5)], egui::Stroke::new(2.0, col));
-            p.circle_filled(c + vec2(3.5, -3.5), 3.2, col);
-        }
+        Tool::Pick => theme::glyph(p, "dropper", c, col),
     }
 }
 fn tool_btn(ui: &mut egui::Ui, t: Tool, selected: bool, title: &str, key: &str) -> egui::Response {

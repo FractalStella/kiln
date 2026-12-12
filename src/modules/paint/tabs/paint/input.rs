@@ -15,7 +15,7 @@ impl Paint {
                 egui::Event::Key { key, pressed: false, .. } if Some(*key) == picker_key => {
                     if let Some((t, at, used)) = self.spring.take() {
                         if used || at.elapsed() > SPRING {
-                            self.tool = t;
+                            self.set_tool(t);
                         }
                     }
                 }
@@ -76,6 +76,11 @@ impl Paint {
             (0, 0)
         }
     }
+    /// The pointer's angle about the canvas's middle, for Shift+Space turning.
+    fn pointer_angle(&self, pos: Pos2) -> f32 {
+        let at = self.screen_of(self.view_wh.x * 0.5, self.view_wh.y * 0.5);
+        (pos.y - at.y).atan2(pos.x - at.x)
+    }
     fn shifted_fine(&self, pos: Pos2) -> (f32, f32) {
         let (fx, fy) = self.to_texel_f(pos);
         (fx - self.tile_off.0 as f32, fy - self.tile_off.1 as f32)
@@ -93,7 +98,7 @@ impl Paint {
             self.fit(d);
             self.fit_pending = false;
         }
-        self.flip_w = self.flip_view.then_some(d.buf.w as f32);
+        self.view_wh = vec2(d.buf.w as f32, d.buf.h as f32);
         let ctx = ui.ctx().clone();
         let own = |p: Pos2| ctx.layer_id_at(p).is_none_or(|l| l == ui.layer_id());
         if resp.hovered() {
@@ -123,6 +128,8 @@ impl Paint {
                     self.shift_held = modifiers.shift;
                     if space && modifiers.command && button == egui::PointerButton::Primary {
                         self.drag = Some(Drag::Zoom { anchor: pos, zoom0: self.zoom });
+                    } else if space && modifiers.shift && button == egui::PointerButton::Primary {
+                        self.drag = Some(Drag::Turn { from: self.pointer_angle(pos), turn0: self.view_turn });
                     } else if button == egui::PointerButton::Middle || (space && button == egui::PointerButton::Primary) {
                         self.drag = Some(Drag::Pan { start: pos, pan0: self.pan });
                     } else if button == egui::PointerButton::Primary || button == egui::PointerButton::Secondary {
@@ -159,6 +166,10 @@ impl Paint {
                             let (anchor, goal) = (*anchor, *zoom0 * ((pos.x - anchor.x) * ZOOM_DRAG_RATE).exp());
                             self.zoom_at(anchor, goal / self.zoom);
                         }
+                        Some(Drag::Turn { from, turn0 }) => {
+                            let to = *turn0 + self.pointer_angle(pos) - *from;
+                            self.turn_to(to);
+                        }
                         Some(Drag::Pick(b)) => {
                             let b = *b;
                             self.pick_at(d, x, y, b);
@@ -187,8 +198,11 @@ impl Paint {
         }
         if resp.hovered() {
             let zooming = matches!(self.drag, Some(Drag::Zoom { .. })) || (space && ctx.input(|i| i.modifiers.command));
+            let turning = matches!(self.drag, Some(Drag::Turn { .. })) || (space && ctx.input(|i| i.modifiers.shift));
             ctx.set_cursor_icon(if zooming {
                 egui::CursorIcon::ZoomIn
+            } else if turning {
+                egui::CursorIcon::AllScroll
             } else if space {
                 egui::CursorIcon::Grab
             } else if self.tool == Tool::Pick {
@@ -207,9 +221,11 @@ impl Paint {
         let ppp = ctx.pixels_per_point();
         let o = rect.min + self.pan;
         // Only the canvas itself keeps its true colours; Kiln's background shows faintly around it (QA-0127).
-        let page = vec2(d.buf.w as f32, d.buf.h as f32) * self.zoom;
-        let around = if self.opts.tile { page } else { vec2(0.0, 0.0) };
-        crate::wallpaper::exclude(ERect::from_min_size(o - around, page + around * 2.0).intersect(rect));
+        let k = if self.opts.tile { 1.0 } else { 0.0 };
+        let (w, h) = (d.buf.w as f32, d.buf.h as f32);
+        let corners = [(-k * w, -k * h), ((1.0 + k) * w, -k * h), ((1.0 + k) * w, (1.0 + k) * h), (-k * w, (1.0 + k) * h)];
+        let page = ERect::from_points(&corners.map(|(x, y)| self.screen_of(x, y)));
+        crate::wallpaper::exclude(page.intersect(rect));
         let sel = self.sel.unwrap_or(d.buf.full());
         let mut flags = if self.srgb_target { canvas::F_SRGB } else { 0 };
         if self.opts.tile {
@@ -233,35 +249,23 @@ impl Paint {
             mode: 0,
             adj: self.adj,
             sel: [sel.x as f32, sel.y as f32, sel.w as f32, sel.h as f32],
-            m: [0.0; 4],
-            p0: [0.0; 4],
+            // The turned view (QA-0143): screen to unturned screen, about the canvas's middle in device pixels.
+            m: [self.view_turn.cos(), self.view_turn.sin(), -self.view_turn.sin(), self.view_turn.cos()],
+            p0: [(o.x + w * self.zoom * 0.5) * ppp, (o.y + h * self.zoom * 0.5) * ppp, 0.0, 0.0],
             p1: [0.0; 4],
             glow_col: [0.0; 4],
             area: [0.0; 4],
             reps: [0.0; 4],
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(rect, DrawCb { slot: 0, u, view: d.gpu.view.clone() }));
-        let z = self.zoom;
-        let (w, h) = (d.buf.w as f32, d.buf.h as f32);
-        let flip = self.flip_view;
-        let tp = |x: f32, y: f32| pos2(o.x + (if flip { w - x } else { x }) * z, o.y + y * z);
+        let tp = |x: f32, y: f32| self.screen_of(x, y);
         if self.opts.sym_x || self.opts.sym_y {
             let st = EStroke::new(1.0, crate::theme::INFO);
             if self.opts.sym_x {
-                painter.extend(egui::Shape::dashed_line(
-                    &[tp(w / 2.0, 0.0) - vec2(0.0, 6.0), tp(w / 2.0, h) + vec2(0.0, 6.0)],
-                    st,
-                    4.0,
-                    4.0,
-                ));
+                painter.extend(egui::Shape::dashed_line(&[tp(w / 2.0, -6.0 / self.zoom), tp(w / 2.0, h + 6.0 / self.zoom)], st, 4.0, 4.0));
             }
             if self.opts.sym_y {
-                painter.extend(egui::Shape::dashed_line(
-                    &[tp(0.0, h / 2.0) - vec2(6.0, 0.0), tp(w, h / 2.0) + vec2(6.0, 0.0)],
-                    st,
-                    4.0,
-                    4.0,
-                ));
+                painter.extend(egui::Shape::dashed_line(&[tp(-6.0 / self.zoom, h / 2.0), tp(w + 6.0 / self.zoom, h / 2.0)], st, 4.0, 4.0));
             }
         }
         if !self.outline.is_empty() {
@@ -270,8 +274,8 @@ impl Paint {
             painter.add(egui::Shape::line(line, EStroke::new(1.0, crate::theme::TEXT)));
         }
         if let Some(s) = self.sel {
-            let (a, b) = (tp(s.x as f32, s.y as f32), tp((s.x + s.w) as f32, (s.y + s.h) as f32));
-            let mut pts = vec![a, pos2(b.x, a.y), b, pos2(a.x, b.y), a];
+            let (x0, y0, x1, y1) = (s.x as f32, s.y as f32, (s.x + s.w) as f32, (s.y + s.h) as f32);
+            let mut pts = vec![tp(x0, y0), tp(x1, y0), tp(x1, y1), tp(x0, y1), tp(x0, y0)];
             if let Some(shape) = self.active_shape() {
                 if !shape.edges.is_empty() {
                     // A wand selection can have holes and several parts: its border is drawn line by line.
@@ -293,8 +297,10 @@ impl Paint {
         let drawing_or_idle = matches!(self.drag, None | Some(Drag::Draw(_)));
         if let (Some((mx, my)), true) = (self.mouse, drawing_or_idle) {
             if resp.hovered() && !space {
+                // While the pen presses, the outline shows the size the pressure gives, not the full size (QA-0144).
+                let pressed = matches!(self.drag, Some(Drag::Draw(_))).then(|| self.pressure.filter(|_| self.pen_pressure)).flatten();
                 let round = if self.is_soft(self.tool) {
-                    Some(self.opts.brush.vals.num("size"))
+                    Some(pressed.map_or(self.opts.brush.vals.num("size"), |p| crate::gfx::brush::engine::pressed_size(&self.opts.brush, p)))
                 } else if matches!(self.tool, Tool::Smudge | Tool::Blur) {
                     Some(self.opts.smear_size)
                 } else {
@@ -307,16 +313,13 @@ impl Paint {
                         painter.circle_stroke(at, r, EStroke::new(1.0, crate::theme::TEXT));
                     }
                 } else {
-                    let sz = if is_brush(self.tool) {
-                        if self.tool == Tool::Spray { (self.opts.size * 3).max(3) } else { self.opts.size }
-                    } else {
-                        1
-                    };
+                    let size = if pressed.is_some() { self.eff_opts().size } else { self.opts.size };
+                    let sz = if is_brush(self.tool) { if self.tool == Tool::Spray { (size * 3).max(3) } else { size } } else { 1 };
                     let off = -((sz - 1) / 2);
-                    let r =
-                        ERect::from_two_pos(tp((mx + off) as f32, (my + off) as f32), tp((mx + off + sz) as f32, (my + off + sz) as f32));
-                    painter.rect_stroke(r, 0.0, EStroke::new(1.0, crate::theme::TEXT), egui::StrokeKind::Inside);
-                    painter.rect_stroke(r.expand(1.0), 0.0, EStroke::new(1.0, crate::theme::BACKGROUND), egui::StrokeKind::Outside);
+                    let (x0, y0, x1, y1) = ((mx + off) as f32, (my + off) as f32, (mx + off + sz) as f32, (my + off + sz) as f32);
+                    let square = vec![tp(x0, y0), tp(x1, y0), tp(x1, y1), tp(x0, y1)];
+                    painter.add(egui::Shape::closed_line(square.clone(), EStroke::new(2.5, crate::theme::BACKGROUND)));
+                    painter.add(egui::Shape::closed_line(square, EStroke::new(1.0, crate::theme::TEXT)));
                 }
             }
         }

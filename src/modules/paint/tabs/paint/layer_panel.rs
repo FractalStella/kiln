@@ -61,12 +61,11 @@ impl Paint {
                     "Clip to the layer below: only shows where the one below has paint",
                 )
                 .changed();
-                crate::theme::icon_toggle(
-                    ui,
-                    &mut l.keep_alpha,
-                    "lock",
-                    "Lock see-through parts: the smooth brush only repaints what is already there",
+                let tip = format!(
+                    "{}: every tool paints only where this layer already has paint, and see-through parts stay see-through",
+                    super::actions::tip(&super::actions::LOCK_ALPHA)
                 );
+                changed |= crate::theme::icon_toggle(ui, &mut l.keep_alpha, "lock_alpha", &tip).changed();
                 changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
                 if l.tint_on {
                     changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
@@ -75,7 +74,9 @@ impl Paint {
             changed |= ui.add(crate::theme::slider(&mut l.opacity, 0.0..=1.0).text("Opacity")).changed();
         }
         // The buttons under the list, as icons with their names in the tooltips.
-        let bar_h = 30.0;
+        // A 24 px icon button and the gap above it: less, and the bar is pushed past the dock's bottom edge, which cuts
+        // off the lit button (QA-0141).
+        let bar_h = 24.0 + ui.spacing().item_spacing.y + 2.0;
         let list_h = (ui.available_height() - bar_h).max(ROW_H);
         egui::ScrollArea::vertical().id_salt("paint_layer_list").max_height(list_h).auto_shrink([false, false]).show(ui, |ui| {
             let active = d.stack.active;
@@ -99,6 +100,12 @@ impl Paint {
                         }
                         if l.clipped {
                             ui.label(RichText::new("↳").color(crate::theme::TEXT_MUTED)).on_hover_text("Clipped to the layer below");
+                        }
+                        if l.keep_alpha {
+                            let (mark, _) = ui.allocate_exact_size(egui::vec2(16.0, ROW_H), egui::Sense::hover());
+                            crate::theme::glyph(ui.painter(), "lock_alpha", mark.center(), crate::theme::ACCENT);
+                            ui.interact(mark, ui.scope_id().with("lock_alpha_mark"), egui::Sense::hover())
+                                .on_hover_text("Transparency locked: paint lands only where there is paint");
                         }
                         let (rect, r) = ui.allocate_exact_size(egui::vec2(PREVIEW, PREVIEW), egui::Sense::click());
                         crate::ui::canvas2d::checker_with(
