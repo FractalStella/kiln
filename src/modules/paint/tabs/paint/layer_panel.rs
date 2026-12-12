@@ -154,11 +154,7 @@ impl Paint {
                         if k == active {
                             // Finite width: an infinite one made the highlighted row wider than the dock (QA-0141).
                             let name_w = (ui.available_width() - 4.0).max(40.0);
-                            ui.add(
-                                egui::TextEdit::singleline(&mut l.name)
-                                    .id(egui::Id::unique("paint_layer_name"))
-                                    .desired_width(name_w),
-                            );
+                            ui.add(egui::TextEdit::singleline(&mut l.name).id(egui::Id::unique("paint_layer_name")).desired_width(name_w));
                         } else if ui
                             .add(
                                 egui::Button::selectable(false, l.name.as_str())
@@ -199,8 +195,11 @@ impl Paint {
                 }
                 if !ctx.input(|i| i.pointer.any_down()) {
                     self.layer_drag = None;
+                    // Only a release seen this frame moves the layer: one that happened while the list was hidden
+                    // drops the drag instead of moving the layer to wherever the pointer is now.
                     if let (Some(from), Some(to)) = (from, to)
                         && from != to
+                        && ctx.input(|i| i.pointer.any_released())
                     {
                         moved = Some((from, to));
                     }

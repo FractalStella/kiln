@@ -4,8 +4,6 @@ Module-scope exceptions (docs/design.md, "Two scopes"):
 - Colours: the wheel, the Colour popover and the hex field always edit the brush colour (left mouse). The second colour is changed by swapping it in (second swatch, swap button or X), editing, and swapping back. A highlighted swatch is therefore always the colour that paints (QA-0066, 0067, 0089).
 - Back: over the canvas, a pen's Back button (Alt+Left, Browser Back or the mouse's Back button) undoes, and the Shell's Alt+Left (go Home) stays off for that frame (`modules::set_back_is_undo`; QA-0070).
 - The pixel grid shows from 4x zoom and inks dark on light pixels and light on dark ones.
-- Layers (QA-0137): drag a row (anywhere but its buttons and the name field) to move the layer; `Stack::move_to` keeps the active layer the live one. Not undoable, like the up/down buttons.
-- Ref board (QA-0136): the top bar's Ref button opens the Ref module in its own window beside Paint (`modules::request_beside`). Pictures dropped from a browser reach Ref and Paint through `platform::drops` (QA-0135).
 - A selection started in any copy of the 3x3 preview belongs to the middle copy; hidden layers take no paint.
 
 Keys (QA-0119): every key except the fixed ones (Ctrl+Z/Y, Ctrl+C/X/V, Esc, Backspace) is an action in `tabs/paint/actions.rs`; the user changes them in More > Keyboard shortcuts (`ui/shortcuts_window.rs`, saved by `ui/keymap.rs`). Tooltips and menu labels must read keys through `actions::tip/keys/menu_label`, never hard-code them.
@@ -27,3 +25,7 @@ Toolbar and Layer colour (QA-0148, 0150, 0141): the Animate button is gone from 
 - The round brush/eraser cursor shrinks with pen pressure (`engine::pressure_size_factor`, same curve as the stroke); with no pressure it is the fixed full-size circle.
 - While a pen touches (a Touch event with force), mouse or finger events more than 12 px from it are ignored for up to 400 ms after its last event, so a second input cannot draw a stray line.
 - Not tested: the pressure cursor and the pen priority need a real pen; not run in the real app.
+
+## Layer drag, reference board (QA-0137, QA-0136)
+- Dragging a layer row moves the layer (`Stack::move_to`, which keeps the active layer the live buffer). Not undoable, like the up/down buttons. Only a release seen while the list is drawn moves it.
+- "Open reference board" sits in the reference images menu, not as its own button, so Paint has one place for references.

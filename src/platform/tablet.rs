@@ -177,7 +177,7 @@ mod wl {
         let queue = conn.new_event_queue();
         let r = Reader { window, manager: None, seat: None, inside: false, frame: PenFrame::default(), out: tx, ctx: cc.egui_ctx.clone() };
         let display = conn.display();
-        let reader = crate::platform::wayland::spawn("tablet", conn, queue, r, move |queue, r| {
+        let reader = crate::platform::wayland::spawn("tablet", conn, queue, r, move |queue, r, _| {
             let qh = queue.handle();
             display.get_registry(&qh, ());
             if queue.roundtrip(r).is_err() {

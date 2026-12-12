@@ -429,18 +429,6 @@ impl Paint {
                         ui.close();
                     }
                 });
-                if crate::theme::tool_button(
-                    ui,
-                    "ref",
-                    false,
-                    "Ref board",
-                    "",
-                    "Your reference board in its own window beside Paint (QA-0136): drop pictures from a browser or your files on it",
-                )
-                .clicked()
-                {
-                    crate::modules::request_beside("ref");
-                }
                 crate::theme::enabled_group(ui, has, "There is no canvas yet", |ui| {
                     ui.separator();
                     if crate::theme::icon_text_button(
