@@ -131,8 +131,9 @@ impl Shell {
             cmds.push((l, "Here", Cmd::Here(n)));
         }
         if self.module.is_some() {
+            let tab_id = self.tabs[self.cur].id();
             for (n, a) in self.tabs[self.cur].actions().iter().enumerate().filter(|(_, a)| a.in_palette) {
-                let keys = a.keys_text(ctx).map_or_else(String::new, |k| format!("  ·  {k}"));
+                let keys = crate::ui::keymap::keys_label(tab_id, a).map_or_else(String::new, |k| format!("  ·  {k}"));
                 cmds.push((format!("{}{keys}", a.label), "Here", Cmd::Action(n)));
             }
         }
