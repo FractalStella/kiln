@@ -200,24 +200,12 @@ impl Shell {
                 let green = crate::theme::GROUP_4;
                 let blue = crate::theme::GROUP_6;
                 theme::enabled_group(ui, !busy && !opening, if opening { "Getting the older Kiln" } else { "Making the backup" }, |ui| {
-                    save_copy = choice(
-                        ui,
-                        "export",
-                        green,
-                        "Back up, then open here",
-                        "Recommended. Saves a copy next to the project",
-                    )
-                    .clicked();
-                    run_old = choice(
-                        ui,
-                        "open",
-                        blue,
-                        &format!("Open in Kiln {pinned}"),
-                        "Downloads it once and runs it apart from this one",
-                    )
-                    .clicked();
-                    keep |= choice(ui, "play", theme::WARNING, "Open here without a backup", "Fastest, but you cannot go back")
-                        .clicked();
+                    save_copy =
+                        choice(ui, "export", green, "Back up, then open here", "Recommended. Saves a copy next to the project").clicked();
+                    run_old =
+                        choice(ui, "open", blue, &format!("Open in Kiln {pinned}"), "Downloads it once and runs it apart from this one")
+                            .clicked();
+                    keep |= choice(ui, "play", theme::WARNING, "Open here without a backup", "Fastest, but you cannot go back").clicked();
                     leave |= choice(ui, "close", theme::DANGER, "Don't open it", "Closes the project and changes nothing").clicked();
                 });
                 ui.horizontal(|ui| {
