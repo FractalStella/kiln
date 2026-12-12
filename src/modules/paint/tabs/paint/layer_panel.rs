@@ -4,6 +4,33 @@ use eframe::egui::{self, RichText};
 /// Layer previews' side, as in the usual paint programs' layer lists (QA-0006).
 const PREVIEW: f32 = 36.0;
 const ROW_H: f32 = 40.0;
+/// The layer colour's strip along a preview's left edge (QA-0081).
+const TINT_STRIP: f32 = 4.0;
+/// The layer colour toggle's side and its swatch inside, the size of `theme::icon_toggle`.
+const TINT_BUTTON: f32 = 24.0;
+const TINT_SWATCH: f32 = 12.0;
+
+/// Layer colour on or off (QA-0081): a swatch of the layer's colour, lit like `theme::icon_toggle` while on.
+fn tint_toggle(ui: &mut egui::Ui, on: &mut bool, tint: [u8; 3]) -> egui::Response {
+    let tip = "Layer colour: show this layer in one colour, dark lines in the colour and light parts white (the pixels stay)";
+    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(TINT_BUTTON, TINT_BUTTON), egui::Sense::click());
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), *on, tip));
+    if resp.clicked() {
+        *on = !*on;
+        resp.mark_changed();
+    }
+    let p = ui.painter();
+    if *on {
+        p.rect_filled(rect, 5.0, crate::theme::a(crate::theme::ACCENT, 40));
+    } else if resp.hovered() {
+        p.rect_filled(rect, 5.0, crate::theme::SURFACE_RAISED);
+    }
+    let swatch = egui::Rect::from_center_size(rect.center(), egui::vec2(TINT_SWATCH, TINT_SWATCH));
+    let fill = if *on { egui::Color32::from_rgb(tint[0], tint[1], tint[2]) } else { crate::theme::TEXT_MUTED };
+    p.rect_filled(swatch, 2.0, fill);
+    p.rect_stroke(swatch, 2.0, egui::Stroke::new(1.0, crate::theme::BORDER), egui::StrokeKind::Inside);
+    resp.on_hover_text(tip)
+}
 
 impl Paint {
     pub(super) fn layer_panel(&mut self, ui: &mut egui::Ui, d: &mut Doc) {
@@ -40,6 +67,10 @@ impl Paint {
                     "lock",
                     "Lock see-through parts: the smooth brush only repaints what is already there",
                 );
+                changed |= tint_toggle(ui, &mut l.tint_on, l.tint).changed();
+                if l.tint_on {
+                    changed |= ui.color_edit_button_srgb(&mut l.tint).on_hover_text("This layer's colour").changed();
+                }
             });
             changed |= ui.add(crate::theme::slider(&mut l.opacity, 0.0..=1.0).text("Opacity")).changed();
         }
@@ -86,6 +117,10 @@ impl Paint {
                                 egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                                 crate::theme::NO_TINT,
                             );
+                        }
+                        if l.tint_on {
+                            let strip = egui::Rect::from_min_size(rect.left_top(), egui::vec2(TINT_STRIP, rect.height()));
+                            ui.painter().rect_filled(strip, 0.0, egui::Color32::from_rgb(l.tint[0], l.tint[1], l.tint[2]));
                         }
                         let ring = if k == active { crate::theme::ACCENT } else { crate::theme::BORDER };
                         ui.painter().rect_stroke(rect, 2.0, egui::Stroke::new(1.0, ring), egui::StrokeKind::Inside);

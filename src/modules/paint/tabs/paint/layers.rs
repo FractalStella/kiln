@@ -10,14 +10,43 @@ pub struct Layer {
     pub mode: u8,
     pub clipped: bool,
     pub keep_alpha: bool,
+    /// Layer colour (QA-0081, as in Clip Studio): while on, the layer shows in `tint`, dark parts in the colour and
+    /// light parts fading to white, without changing its pixels. Merging down bakes it in, as it is seen.
+    pub tint_on: bool,
+    pub tint: [u8; 3],
     pub buf: Option<PixBuf>,
+}
+
+/// A new layer's colour: blue, the usual first layer colour of painting apps.
+pub fn default_tint() -> [u8; 3] {
+    let c = crate::theme::GROUP_6;
+    [c.r(), c.g(), c.b()]
+}
+
+/// `px` as a layer coloured `tint` shows it: its darkness becomes the colour, its alpha stays.
+pub fn tinted(px: [u8; 4], tint: [u8; 3]) -> [u8; 4] {
+    // Rec. 601 luma weights, in thousandths.
+    let light = (299 * px[0] as u32 + 587 * px[1] as u32 + 114 * px[2] as u32) / 1000;
+    let c = |k: usize| (tint[k] as u32 + (255 - tint[k] as u32) * light / 255) as u8;
+    [c(0), c(1), c(2), px[3]]
 }
 impl Layer {
     pub fn plain(uid: u32, name: impl Into<String>) -> Layer {
-        Layer { uid, name: name.into(), shown: true, opacity: 1.0, mode: 0, clipped: false, keep_alpha: false, buf: None }
+        Layer {
+            uid,
+            name: name.into(),
+            shown: true,
+            opacity: 1.0,
+            mode: 0,
+            clipped: false,
+            keep_alpha: false,
+            tint_on: false,
+            tint: default_tint(),
+            buf: None,
+        }
     }
     fn is_plain(&self) -> bool {
-        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped
+        self.shown && self.opacity >= 0.999 && self.mode == 0 && !self.clipped && !self.tint_on
     }
 }
 
@@ -100,6 +129,9 @@ impl Stack {
             if layer.clipped {
                 top[3] = ((top[3] as u32 * base_alpha as u32) / 255) as u8;
             }
+            if layer.tint_on {
+                top = tinted(top, layer.tint);
+            }
             seen = mix(seen, top, layer.opacity, layer.mode);
         }
         seen
@@ -177,11 +209,14 @@ impl Stack {
     pub fn duplicate(&mut self, live: &mut PixBuf) {
         let (px, name, from) = (live.px.clone(), format!("{} copy", self.list[self.active].name), self.active);
         let (o, m, c) = (self.list[from].opacity, self.list[from].mode, self.list[from].clipped);
+        let (tint_on, tint) = (self.list[from].tint_on, self.list[from].tint);
         self.add(live, Some(px), Some(name));
         let l = &mut self.list[self.active];
         l.opacity = o;
         l.mode = m;
         l.clipped = c;
+        l.tint_on = tint_on;
+        l.tint = tint;
     }
     pub fn remove(&mut self, live: &mut PixBuf) {
         if self.list.len() < 2 {
@@ -225,12 +260,17 @@ impl Stack {
         }
         let top = self.active;
         let (o, m, shown) = (self.list[top].opacity, self.list[top].mode, self.list[top].shown);
+        let tint = self.list[top].tint_on.then_some(self.list[top].tint);
         let upper = live.px.clone();
         self.switch(live, top - 1);
         let mut out = live.px.clone();
         if shown {
             for (u, t) in out.chunks_exact_mut(4).zip(upper.chunks_exact(4)) {
-                let c = mix([u[0], u[1], u[2], u[3]], [t[0], t[1], t[2], t[3]], o, m);
+                let mut t = [t[0], t[1], t[2], t[3]];
+                if let Some(tint) = tint {
+                    t = tinted(t, tint);
+                }
+                let c = mix([u[0], u[1], u[2], u[3]], t, o, m);
                 u.copy_from_slice(&c);
             }
         }
@@ -275,7 +315,7 @@ impl Stack {
         if self.simple() {
             return None;
         }
-        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha })).collect::<Vec<_>>() });
+        let meta = serde_json::json!({ "active": self.active, "layers": self.list.iter().map(|l| serde_json::json!({ "name": l.name, "shown": l.shown, "opacity": l.opacity, "mode": l.mode, "clipped": l.clipped, "keep_alpha": l.keep_alpha, "tint_on": l.tint_on, "tint": l.tint })).collect::<Vec<_>>() });
         let pictures = (0..self.list.len())
             .map(|k| {
                 let b = self.pixels(k, live);
@@ -302,6 +342,10 @@ impl Stack {
             l.mode = m["mode"].as_u64().unwrap_or(0) as u8;
             l.clipped = m["clipped"].as_bool().unwrap_or(false);
             l.keep_alpha = m["keep_alpha"].as_bool().unwrap_or(false);
+            l.tint_on = m["tint_on"].as_bool().unwrap_or(false);
+            if let Ok(t) = serde_json::from_value::<[u8; 3]>(m["tint"].clone()) {
+                l.tint = t;
+            }
             l.buf = Some(PixBuf::new(w, h, px));
             stack.list.push(l);
             let _ = k;

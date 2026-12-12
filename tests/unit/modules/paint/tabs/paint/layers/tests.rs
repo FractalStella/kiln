@@ -105,3 +105,22 @@ fn the_seen_pixel_comes_from_every_layer() {
     assert_eq!(s.seen(&b, 2, 2), [10, 20, 30, 255]);
     assert_eq!(s.seen(&b, -1, 2), [0; 4]);
 }
+
+#[test]
+fn layer_colour_tints_what_shows_but_not_the_pixels() {
+    assert_eq!(tinted([0, 0, 0, 200], [10, 100, 250]), [10, 100, 250, 200]);
+    assert_eq!(tinted([255, 255, 255, 255], [10, 100, 250]), [255, 255, 255, 255]);
+    let mut b = PixBuf::new(1, 1, vec![0, 0, 0, 255]);
+    let mut s = Stack::default();
+    s.list[0].tint_on = true;
+    s.list[0].tint = [200, 0, 0];
+    assert!(!s.simple());
+    assert_eq!(s.flat(&b), vec![200, 0, 0, 255]);
+    assert_eq!(b.px, vec![0, 0, 0, 255]);
+    s.list[0].tint_on = false;
+    s.add(&mut b, Some(vec![0, 0, 0, 255]), None);
+    s.list[1].tint_on = true;
+    s.list[1].tint = [0, 0, 200];
+    s.merge_down(&mut b);
+    assert_eq!(b.px, vec![0, 0, 200, 255], "merging down bakes the layer colour in, as it was seen");
+}
