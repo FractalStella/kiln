@@ -2,7 +2,7 @@ use super::kind_glyphs;
 use super::kinds::{self, Glyph};
 use super::panels::Pk;
 use super::*;
-use eframe::egui::{Color32, FontId, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{Color32, FontId, RichText, Sense, Stroke, vec2};
 
 const EVERYDAY: [&str; 12] =
     ["position", "rotation", "rotation_degrees", "scale", "size", "visible", "modulate", "z_index", "flip_h", "zoom", "text", "color"];
@@ -321,31 +321,7 @@ impl Engine {
 
 /// The bold header of a class: click it to fold everything under it. True while it is open.
 fn class_band(ui: &mut egui::Ui, id: egui::Id, title: &str, glyph: Glyph, colour: Color32) -> bool {
-    let open: bool = ui.data(|d| d.get_temp(id)).unwrap_or(true);
-    ui.add_space(6.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
-    let painter = ui.painter();
-    painter.rect_filled(rect, 3.0, if resp.hovered() { theme::SURFACE } else { theme::SURFACE_RAISED });
-    let font = FontId::new(crate::theme::text::BODY, theme::semibold());
-    let text_w = painter.layout_no_wrap(title.to_string(), font.clone(), theme::TEXT).size().x;
-    let start = rect.center().x - (text_w + 22.0) * 0.5;
-    kind_glyphs::paint(painter, pos2(start + 8.0, rect.center().y), glyph, colour);
-    painter.text(pos2(start + 22.0, rect.center().y), egui::Align2::LEFT_CENTER, title, font, theme::TEXT);
-    let c = pos2(rect.left() + 12.0, rect.center().y);
-    let caret = if open {
-        vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)]
-    } else {
-        vec![c + vec2(-2.0, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.0, 4.0)]
-    };
-    painter.add(egui::Shape::convex_polygon(caret, colour, Stroke::NONE));
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, title));
-    let now = if resp.clicked() { !open } else { open };
-    if resp.clicked() {
-        ui.data_mut(|d| d.insert_temp(id, now));
-    }
-    resp.on_hover_text(if now { "Click to fold this class" } else { "Click to open this class" });
-    ui.add_space(2.0);
-    now
+    crate::forge_ui::fold_band_with(ui, id, title, colour, "class", |painter, at| kind_glyphs::paint(painter, at, glyph, colour))
 }
 
 pub(super) fn group_head(ui: &mut egui::Ui, id: egui::Id, name: &str, open_by_default: bool) -> bool {
