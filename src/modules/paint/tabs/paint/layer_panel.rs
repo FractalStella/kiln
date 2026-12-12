@@ -46,10 +46,7 @@ fn row_menu(resp: &egui::Response, uid: u32, k: usize, layers: usize, marked: us
             *out = Some((MENU_MERGE_DOWN, uid, k));
             ui.close();
         }
-        if crate::theme::btn_if(ui, marked > 0, "Merge selected")
-            .on_disabled_hover_text("Ctrl+click layers to select them")
-            .clicked()
-        {
+        if crate::theme::btn_if(ui, marked > 0, "Merge selected").on_disabled_hover_text("Ctrl+click layers to select them").clicked() {
             *out = Some((MENU_MERGE_SELECTED, uid, k));
             ui.close();
         }
