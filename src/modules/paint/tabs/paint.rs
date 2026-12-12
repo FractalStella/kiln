@@ -20,6 +20,7 @@ mod anim;
 mod brush_panel;
 mod brush_popup;
 mod board;
+mod brush_props;
 mod buf;
 mod canvas;
 mod canvas_tabs;

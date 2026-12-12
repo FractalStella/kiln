@@ -1,0 +1,132 @@
+//! The current brush's settings in Paint's Tool properties dock (QA-0126): a header with the brush's sample stroke,
+//! then Tip, Stroke and Pen pressure folded groups of bar sliders, as the painting apps lay brush settings out.
+
+use super::Paint;
+use crate::gfx::brush::settings::{APPS, Vals, paint_app_index};
+use crate::theme::{self, BarSlider, GROUP_2, GROUP_5, GROUP_6};
+use eframe::egui;
+
+/// The header's sample stroke is drawn this much taller than the list's rows.
+const HEADER_H: f32 = 40.0;
+/// Size of the "Draws like" badges.
+const BADGE: f32 = 22.0;
+/// A brush's size range in pixels.
+const SIZE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=500.0;
+
+/// One brush number as a bar slider; true when it changed. `tip` says what it does.
+fn bar(
+    ui: &mut egui::Ui,
+    v: &mut Vals,
+    id: &str,
+    label: &str,
+    tip: &str,
+    icon: (&str, egui::Color32),
+    range: std::ops::RangeInclusive<f32>,
+) {
+    let mut x = v.num(id);
+    let suffix = if id == "size" {
+        " px"
+    } else if id == "angle" {
+        "°"
+    } else {
+        " %"
+    };
+    let mut slider = BarSlider::new(&mut x, range, label).icon(icon.0, icon.1).suffix(suffix);
+    if id == "size" {
+        slider = slider.logarithmic().decimals(1);
+    }
+    if ui.add(slider).on_hover_text(tip).changed() {
+        v.set(id, x);
+    }
+}
+
+impl Paint {
+    /// The current brush's settings; its other settings (tip picture, grain, dual tip, spray, colour jitter) are edited in the
+    /// Brushes module, which shares the brush library. `eraser` is the smooth eraser, which has no shape, colour or "draws like".
+    pub(super) fn brush_properties(&mut self, ui: &mut egui::Ui, eraser: bool) -> bool {
+        let changed = self.brush_original(&self.opts.brush.uuid).is_some_and(|b| b != self.opts.brush);
+        let mut reset = false;
+        if !eraser {
+            reset = self.brush_header(ui, changed);
+        }
+        let size_tip = format!(
+            "How wide the brush is ({} and {} change it)",
+            super::actions::keys(&super::actions::SMALLER),
+            super::actions::keys(&super::actions::BIGGER)
+        );
+        let flat = self.opts.brush.vals.num("roundness") < 99.9;
+        let b = &mut self.opts.brush.vals;
+        let id = ui.make_persistent_id("brush_props");
+        if theme_band(ui, id.with("tip"), "Tip", "nib", GROUP_2) {
+            bar(ui, b, "size", "Size", &size_tip, ("scale", GROUP_2), SIZE_RANGE);
+            if !eraser {
+                bar(ui, b, "roundness", "Round", "100 % is a round tip; lower is a flat, calligraphy tip", ("nib", GROUP_2), 5.0..=100.0);
+                if flat {
+                    bar(ui, b, "angle", "Angle", "The flat tip's angle", ("rotate", GROUP_2), -90.0..=90.0);
+                }
+            }
+            bar(ui, b, "hardness", "Hard", "How crisp the edge is", ("blend", GROUP_2), 0.0..=100.0);
+        }
+        if theme_band(ui, id.with("stroke"), "Stroke", "pen", GROUP_5) {
+            bar(ui, b, "opacity", "Opacity", "The darkest one stroke can get (number keys)", ("mask", GROUP_5), 1.0..=100.0);
+            bar(ui, b, "flow", "Flow", "How fast colour builds up", ("fog", GROUP_5), 1.0..=100.0);
+            bar(ui, b, "stabilize", "Steady", "Smooths out a shaky hand", ("curve", GROUP_5), 0.0..=95.0);
+        }
+        if theme_band(ui, id.with("pressure"), "Pen pressure", "pencil", GROUP_6) {
+            if eraser {
+                super::pressure_panel::rows_for(ui, b, &["size_dyn", "opacity_dyn"]);
+            } else {
+                super::pressure_panel::rows(ui, b);
+            }
+        }
+        reset
+    }
+
+    /// Sample stroke with the name under it, the settings window, Reset and "Draws like". True when Reset was pressed.
+    fn brush_header(&mut self, ui: &mut egui::Ui, changed: bool) -> bool {
+        let ctx = ui.ctx().clone();
+        let brush = self.opts.brush.clone();
+        let texture = self.brush_preview(&ctx, &brush);
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), HEADER_H), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, 4.0, theme::SURFACE_SUNKEN);
+        let img = egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width() - 8.0, HEADER_H - 8.0));
+        p.image(texture.id(), img, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), theme::NO_TINT);
+        resp.on_hover_text(format!("{}: the current brush", brush.name));
+        let mut reset = false;
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(&brush.name).size(theme::text::HEADING).color(theme::TEXT));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let open = self.brush_pop.is_some();
+                let tip = "Every setting Paint uses, by category, in a small window (Open in Brushes there for the rest)";
+                if theme::icon_text_button(ui, "gear", "", open, tip).clicked() {
+                    self.brush_pop = if open { None } else { Some("Brush") };
+                }
+                if changed {
+                    reset = theme::icon_btn(ui, "undo", "Reset brush to how it is saved").clicked();
+                }
+            });
+        });
+        let app = self.opts.brush.vals.pick("paint_app").min(3);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("Draws like").color(theme::TEXT_SECONDARY));
+            for &(bit, name) in APPS.iter() {
+                let k = paint_app_index(bit);
+                let tip = if k == 0 {
+                    "Paint's own rules: flow builds up to the opacity".to_string()
+                } else {
+                    format!("Paint this brush the way {name} does")
+                };
+                if crate::gfx::brush::badge::pick(ui, bit, app == k, BADGE).on_hover_text(format!("{name}: {tip}")).clicked() {
+                    self.opts.brush.vals.set("paint_app", k as f32);
+                }
+            }
+        });
+        reset
+    }
+}
+
+/// A folded group's band: its icon and title in the group's colour. True while open.
+fn theme_band(ui: &mut egui::Ui, id: egui::Id, title: &str, icon: &str, colour: egui::Color32) -> bool {
+    crate::forge_ui::fold_band(ui, id, title, icon, colour, "group")
+}
