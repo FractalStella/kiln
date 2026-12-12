@@ -805,6 +805,7 @@ impl Engine {
                             self.cam2[i] = x as f32;
                         }
                     }
+                    self.xf.x.cam2_applied = Some(self.cam2);
                 }
             }
             Rk::RTree => self.remote = v["tree"].clone(),
