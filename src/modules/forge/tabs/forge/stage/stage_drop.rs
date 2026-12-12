@@ -53,7 +53,7 @@ impl Engine {
             let zoom: f32 = self.cam2[0].max(0.001);
             format!("Vector2({:.1}, {:.1})", (view_x - self.cam2[1]) / zoom, (view_y - self.cam2[2]) / zoom)
         };
-        self.xf.place_at = Some(position);
-        self.call(method, json!([".", resource]), Rk::Mut);
+        // The position goes with the add, so one Ctrl+Z takes the new node away (QA-0109).
+        self.call(method, json!([".", resource, position]), Rk::Mut);
     }
 }

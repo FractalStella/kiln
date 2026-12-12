@@ -176,6 +176,11 @@ func _adopt(parent: Node, n: Node) -> Dictionary:
 	_record(_added(n))
 	return _ok({"path": _path(n)})
 
+func _adopt_at(parent: Node, n: Node, at: String) -> Dictionary:
+	if at != "" and "position" in n:
+		n.set("position", str_to_var(at))
+	return _adopt(parent, n)
+
 func _toggle(e: Dictionary):
 	var n: Node = e["node"]
 	if e["present"]:
