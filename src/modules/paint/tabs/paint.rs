@@ -314,6 +314,8 @@ pub struct Paint {
     layer_thumbs: HashMap<u32, (u64, egui::TextureHandle)>,
     /// Layers marked with Ctrl+click for Merge selected (QA-0151), by uid.
     layer_marks: std::collections::HashSet<u32>,
+    /// The layer being dragged in the Layers list (QA-0137), by uid.
+    layer_drag: Option<u32>,
     /// The Brushes panel: the user's saved brushes, sample strokes by brush setting, the name being typed, and the
     /// last save error.
     brushes_mine: brush_panel::Mine,
@@ -611,6 +613,7 @@ impl Paint {
             thumbs: HashMap::new(),
             layer_thumbs: HashMap::new(),
             layer_marks: std::collections::HashSet::new(),
+            layer_drag: None,
             brushes_mine: brush_panel::load_mine(),
             brush_previews: HashMap::new(),
             brush_name: String::new(),

@@ -140,3 +140,22 @@ fn merge_many_and_merge_visible_join_layers() {
     assert_eq!(s.list.len(), 2, "the hidden layer stays, the two shown ones join");
     assert_eq!(s.flat(&b), vec![0, 255, 0, 255]);
 }
+
+#[test]
+fn a_dragged_layer_lands_where_it_was_dropped_and_the_live_layer_stays_active() {
+    let mut b = live();
+    let mut s = Stack::default();
+    s.add(&mut b, None, Some("B".into()));
+    s.add(&mut b, None, Some("C".into()));
+    s.switch(&mut b, 1);
+    let names = |s: &Stack| s.list.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+    s.move_to(&mut b, 2, 0);
+    assert_eq!(names(&s), ["C", "Layer 1", "B"]);
+    assert_eq!(s.list[s.active].name, "B");
+    assert!(s.list[s.active].buf.is_none(), "the active layer's pixels are the live buffer");
+    s.move_to(&mut b, 2, 0);
+    assert_eq!(names(&s), ["B", "C", "Layer 1"]);
+    assert_eq!(s.active, 0);
+    s.move_to(&mut b, 0, 9);
+    assert_eq!(names(&s), ["B", "C", "Layer 1"], "out of range moves nothing");
+}

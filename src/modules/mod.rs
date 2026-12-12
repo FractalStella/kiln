@@ -330,6 +330,17 @@ pub fn request_tab(id: &str) {
         *n = Some(id.to_string());
     }
 }
+static BESIDE_REQ: Mutex<Option<String>> = Mutex::new(None);
+/// Opens module `id` in its own window beside the current one (Paint's Ref board button, QA-0136), or brings that
+/// window forward when it is already out.
+pub fn request_beside(id: &str) {
+    if let Ok(mut n) = BESIDE_REQ.lock() {
+        *n = Some(id.to_string());
+    }
+}
+pub fn take_beside_request() -> Option<String> {
+    BESIDE_REQ.lock().ok().and_then(|mut n| n.take())
+}
 static OPEN_FILE: Mutex<Option<std::path::PathBuf>> = Mutex::new(None);
 pub fn request_open_file(path: &Path) {
     if let Ok(mut n) = OPEN_FILE.lock() {

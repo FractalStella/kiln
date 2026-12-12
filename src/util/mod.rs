@@ -2,6 +2,7 @@ pub mod color;
 pub mod files;
 pub mod geom;
 pub mod imgfmt;
+pub mod picture_link;
 pub mod proof;
 pub mod svg;
 pub mod text;
