@@ -56,7 +56,7 @@ impl Paint {
     }
     /// The Docks menu (QA-0125): one row per dock to show or hide it, and one to bring them all back.
     pub(super) fn docks_menu(&mut self, ui: &mut egui::Ui) {
-        crate::theme::icon_menu(ui, "layers2", "Docks: show or hide the panels around the canvas", |ui| {
+        crate::theme::icon_menu(ui, "docks", "Docks: show or hide the panels around the canvas", |ui| {
             let rows: [(&str, &str, &str, bool); 4] = [
                 ("gear", "Tool properties", "The settings of the tool in use", self.props_open),
                 ("paint", "Colour", "The colour wheel", self.colour_open),

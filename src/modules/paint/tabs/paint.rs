@@ -1302,13 +1302,58 @@ impl Tab for Paint {
                                 if crate::theme::icon_btn_if(ui, n + 1 < shown.len(), "down", &format!("Move {name} down")).clicked() {
                                     moved = Some((k, shown[n + 1]));
                                 }
-                                if crate::theme::icon_btn(ui, "eye", &format!("Hide {name}")).clicked() {
-                                    hidden = Some(k);
-                                }
                                 let (icon, to) = if left { ("right", "right") } else { ("left", "left") };
                                 if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
                                     moved = Some((k, k));
                                 }
+                                // The dock's own menu, as painting apps give each palette: its settings, moving and Hide.
+                                crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings, move or hide"), |ui| {
+                                    if k == 0 {
+                                        ui.label(egui::RichText::new("Wheel shape").color(crate::theme::TEXT_SECONDARY));
+                                        self.wheel_shape(ui);
+                                        ui.separator();
+                                    }
+                                    if ui
+                                        .add_enabled_ui(n > 0, |ui| {
+                                            crate::theme::icon_text_button(ui, "up", "Move up", false, &format!("Move {name} up"))
+                                        })
+                                        .inner
+                                        .clicked()
+                                    {
+                                        moved = Some((k, shown[n - 1]));
+                                        ui.close();
+                                    }
+                                    let down = n + 1 < shown.len();
+                                    if ui
+                                        .add_enabled_ui(down, |ui| {
+                                            crate::theme::icon_text_button(ui, "down", "Move down", false, &format!("Move {name} down"))
+                                        })
+                                        .inner
+                                        .clicked()
+                                    {
+                                        moved = Some((k, shown[n + 1]));
+                                        ui.close();
+                                    }
+                                    let side = format!("Move to the {to} side");
+                                    if crate::theme::icon_text_button(
+                                        ui,
+                                        icon,
+                                        &side,
+                                        false,
+                                        &format!("Move {name} to the {to} of the canvas"),
+                                    )
+                                    .clicked()
+                                    {
+                                        moved = Some((k, k));
+                                        ui.close();
+                                    }
+                                    ui.separator();
+                                    let tip = format!("Hide {name}; the top bar's Docks menu shows it again");
+                                    if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, &tip).clicked() {
+                                        hidden = Some(k);
+                                        ui.close();
+                                    }
+                                });
                             })
                             .response
                         });
@@ -1350,7 +1395,18 @@ impl Tab for Paint {
                     let top = ui.max_rect().right_top();
                     crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc));
                     let r = egui::Rect::from_min_size(top + egui::vec2(-30.0, crate::theme::SPACE_M), egui::vec2(28.0, 24.0));
-                    if ui.put(r, |ui: &mut egui::Ui| crate::theme::icon_btn(ui, "eye", "Hide Tool properties")).clicked() {
+                    let mut hide = false;
+                    ui.put(r, |ui: &mut egui::Ui| {
+                        crate::theme::icon_menu(ui, "menu", "Tool properties dock: hide", |ui| {
+                            let tip = "Hide Tool properties; the top bar's Docks menu shows it again";
+                            if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
+                                hide = true;
+                                ui.close();
+                            }
+                        })
+                        .response
+                    });
+                    if hide {
                         self.props_open = false;
                     }
                 },
