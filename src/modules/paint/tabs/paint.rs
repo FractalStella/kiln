@@ -5,8 +5,8 @@ use eframe::egui_wgpu;
 use egui::{Color32, Pos2, Rect as ERect, Sense, Stroke as EStroke, pos2, vec2};
 use serde::{Deserialize, Serialize};
 
-const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-80.0, crate::theme::SPACE_M);
-const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(78.0, 24.0);
+const DOCK_MOVER_OFFSET: egui::Vec2 = egui::vec2(-108.0, crate::theme::SPACE_M);
+const DOCK_MOVER_SIZE: egui::Vec2 = egui::vec2(106.0, 24.0);
 #[allow(unused_imports)]
 use std::{any::Any, path::Path, sync::Arc, sync::Mutex};
 use std::{
@@ -17,11 +17,13 @@ use std::{
 
 mod actions;
 mod anim;
+mod board;
 mod brush_panel;
 mod brush_popup;
 mod brush_props;
 mod buf;
 mod canvas;
+mod canvas_tabs;
 mod chrome;
 mod colour_panel;
 mod copy_out;
@@ -38,6 +40,7 @@ mod layers;
 pub(crate) mod new_texture;
 mod ops;
 mod pressure_panel;
+mod references;
 mod side_panels;
 mod smudge;
 mod soft;
@@ -86,6 +89,11 @@ impl Paint {
             tool: self.tool,
             wheel: self.wheel,
             brush_tweaks: self.brush_tweaks.clone(),
+            open: self.open.clone(),
+            board_on: self.board_on,
+            board_pos: self.board_pos.clone(),
+            refs: self.reference_metas(),
+            refs_shown: self.refs_shown,
         }
     }
 }
@@ -201,6 +209,14 @@ struct Saved {
     wheel: crate::theme::colour_wheel::Shape,
     /// Settings changed on a brush since it was picked, by brush uuid (QA-0088), so each brush keeps its own.
     brush_tweaks: std::collections::BTreeMap<String, crate::gfx::brush::model::Brush>,
+    /// The canvases with a tab, in order (QA-0121).
+    open: Vec<u32>,
+    /// The board: open canvases side by side on one surface (board.rs), and where each lies on it.
+    board_on: bool,
+    board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// Reference images by canvas (QA-0121); the pictures are the `refs/` files.
+    refs: std::collections::BTreeMap<u32, Vec<references::RefMeta>>,
+    refs_shown: bool,
 }
 fn default_palette() -> Vec<[u8; 3]> {
     ops::palette_presets()[0].1.iter().filter_map(|h| ops::hex2rgb(h)).collect()
@@ -218,6 +234,11 @@ impl Default for Saved {
             tool: Tool::Brush,
             wheel: Default::default(),
             brush_tweaks: Default::default(),
+            open: vec![],
+            board_on: false,
+            board_pos: Default::default(),
+            refs: Default::default(),
+            refs_shown: true,
         }
     }
 }
@@ -230,6 +251,17 @@ pub struct Paint {
     /// The canvas opened from a game file through Forge's Edit in Paint, the only one written back to it (QA-0104).
     linked: Option<u32>,
     cur: Option<u32>,
+    /// The canvases with a tab (canvas_tabs.rs) and the reference images floating over each canvas (references.rs).
+    open: Vec<u32>,
+    board_on: bool,
+    board_pos: std::collections::BTreeMap<u32, [i32; 2]>,
+    /// The open canvases' places on the board this frame, in board pixels, and the part of a header drag not yet applied.
+    board_rects: Vec<(u32, ERect)>,
+    board_acc: egui::Vec2,
+    /// The view has been set once on the board, so opening another canvas does not move it.
+    view_set: bool,
+    refs: HashMap<u32, Vec<references::Reference>>,
+    refs_shown: bool,
     tool: Tool,
     opts: Opts,
     c1: [u8; 3],
@@ -307,6 +339,8 @@ pub struct Paint {
     layers_open: bool,
     /// The Tool properties dock (QA-0027).
     props_open: bool,
+    /// The docks' shown / hidden choice this tab last read or saved, to tell its own changes from another tab's (QA-0125).
+    docks_seen: Option<[bool; 4]>,
     /// The canvas shown mirrored left to right, to check a drawing; the picture itself is not changed (QA-0055).
     flip_view: bool,
     /// The open canvas's width while the view is flipped, so screen points map back to the right pixel.
@@ -497,6 +531,14 @@ impl Paint {
             docs: HashMap::new(),
             linked: None,
             cur: None,
+            open: vec![],
+            board_on: false,
+            board_pos: Default::default(),
+            board_rects: vec![],
+            board_acc: vec2(0.0, 0.0),
+            view_set: false,
+            refs: HashMap::new(),
+            refs_shown: s.refs_shown,
             tool: s.tool,
             opts: s.opts,
             c1: s.c1,
@@ -561,6 +603,7 @@ impl Paint {
             brushes_open: true,
             layers_open: true,
             props_open: true,
+            docks_seen: None,
             flip_view: false,
             flip_w: None,
         }
@@ -613,13 +656,15 @@ impl Paint {
             self.cur = ids.first().copied();
             self.reset_view_state();
         }
+        self.tidy_tabs(&ids);
         let id = self.cur?;
         if !self.docs.contains_key(&id) {
             let d = self.load_doc(cx, id)?;
             self.kept.remove(&id);
             self.docs.insert(id, d);
-            self.fit_pending = true;
+            self.fit_pending = !(self.board_on && self.view_set);
         }
+        self.load_open(cx);
         let dragging = self.drag.is_some();
         for d in self.docs.values_mut() {
             if let Some(t) = d.push_at.get() {
@@ -638,6 +683,7 @@ impl Paint {
                     self.kept.remove(&id);
                     self.anims.remove(&id);
                     self.thumbs.remove(&id);
+                    self.refs.remove(&id);
                     if self.cur == Some(id) {
                         self.cur = None;
                         self.reset_view_state();
@@ -651,6 +697,10 @@ impl Paint {
                     self.kept.clear();
                     self.anims.clear();
                     self.thumbs.clear();
+                    self.refs.clear();
+                    self.open.clear();
+                    self.board_pos.clear();
+                    self.view_set = false;
                     self.cur = None;
                     self.reset_view_state();
                 }
@@ -674,7 +724,12 @@ impl Paint {
             self.line_from = None;
             self.cur = Some(id);
             self.reset_view_state();
+            if self.board_on && self.view_set {
+                self.fit_pending = false;
+                self.board_reveal(id);
+            }
         }
+        self.open_tab(id);
     }
     fn add_tex(&mut self, cx: &mut TabCtx, name: &str, w: i32, h: i32, px: Vec<u8>) -> u32 {
         let id = cx.shared.add_texture(name, w as u32, h as u32, px);
@@ -698,6 +753,10 @@ impl Paint {
     }
 
     fn fit(&mut self, doc: &Doc) {
+        if self.board_on && !self.board_rects.is_empty() {
+            self.view_set = true;
+            return self.fit_board();
+        }
         let k = if self.opts.tile { 3.0 } else { 1.0 };
         let r = self.canvas_rect;
         let (w, h) = (doc.buf.w as f32, doc.buf.h as f32);
@@ -710,7 +769,7 @@ impl Paint {
         (x.floor() as i32, y.floor() as i32)
     }
     fn to_texel_f(&self, p: Pos2) -> (f32, f32) {
-        let o = self.canvas_rect.min + self.pan;
+        let o = self.canvas_rect.min + self.pan + self.board_offset();
         let x = (p.x - o.x) / self.zoom;
         (self.flip_w.map_or(x, |w| w - x), (p.y - o.y) / self.zoom)
     }
@@ -1256,15 +1315,24 @@ impl Tab for Paint {
         let ctx = ui.ctx().clone();
         self.shortcuts.show(&ctx, "Paint shortcuts", actions::TAB, &actions::ACTIONS);
         self.consume_shared_events(cx);
+        self.board_pick(ui);
         let mut doc = self.sync(cx);
+        self.place_on_board(cx);
         self.run_queued(doc.as_mut());
         self.thumbs(&ctx, cx);
         if let Some(p) = crate::ui::files::take("paint_img") {
             self.start_import(&p);
         }
         self.take_imports(&mut doc);
+        if let Some(p) = crate::ui::files::take(references::PICK_KEY) {
+            self.add_reference(&p);
+        }
         // Docked panels touch each other and the window edges, each outlined (docs/design.md, QA-0007).
         egui::Panel::top("paint_top").frame(crate::theme::dock_bar()).show(ui, |ui| self.top_bar(ui, cx, &mut doc));
+        // One canvas needs no strip: it shows from the second open canvas on, so the work keeps the room.
+        if doc.is_some() && (self.open.len() > 1 || self.board_on) {
+            egui::Panel::top("paint_tabs").frame(crate::theme::dock_bar()).show(ui, |ui| self.tab_strip(ui, cx));
+        }
         egui::Panel::bottom("paint_status").frame(crate::theme::dock_bar()).show(ui, |ui| self.palette_bar(ui, cx, doc.as_ref()));
         egui::Panel::left("paint_tools")
             .exact_size(TOOL_COLUMN_W)
@@ -1275,9 +1343,11 @@ impl Tab for Paint {
         // column and touch from top to bottom; the last one open takes the rest of the height. Their order and side
         // are moved with the buttons on each dock (QA-0044) and kept between runs.
         let lay_id = egui::Id::unique("paint_dock_layout");
+        self.keep_docks(&ctx);
         let mut lay: ([usize; 3], [bool; 3]) = ctx.data_mut(|m| *m.get_persisted_mut_or(lay_id, ([0, 1, 2], [false; 3])));
         let open = [self.colour_open, self.brushes_open, self.layers_open];
         let mut moved = None;
+        let mut hidden = None;
         for left in [false, true] {
             let shown: Vec<usize> = lay.0.iter().copied().filter(|k| open[*k] && lay.1[*k] == left).collect();
             let Some(d) = doc.as_mut().filter(|_| !shown.is_empty()) else { continue };
@@ -1307,6 +1377,19 @@ impl Tab for Paint {
                                 if crate::theme::icon_btn(ui, icon, &format!("Move {name} to the {to} of the canvas")).clicked() {
                                     moved = Some((k, k));
                                 }
+                                // The dock's own menu, as painting apps give each palette: its settings and Hide. Moving stays on the arrows.
+                                crate::theme::icon_menu(ui, "menu", &format!("{name} dock: settings and hide"), |ui| {
+                                    if k == 0 {
+                                        ui.label(egui::RichText::new("Wheel shape").color(crate::theme::TEXT_SECONDARY));
+                                        self.wheel_shape(ui);
+                                        ui.separator();
+                                    }
+                                    let tip = "Show it again from the Docks menu";
+                                    if crate::theme::icon_text_button(ui, "eye", &format!("Hide {name}"), false, tip).clicked() {
+                                        hidden = Some(k);
+                                        ui.close();
+                                    }
+                                });
                             })
                             .response
                         });
@@ -1326,6 +1409,12 @@ impl Tab for Paint {
                 }
             });
         }
+        match hidden {
+            Some(0) => self.colour_open = false,
+            Some(1) => self.brushes_open = false,
+            Some(_) => self.layers_open = false,
+            None => {}
+        }
         if let Some((a, b)) = moved {
             if a == b {
                 lay.1[a] = !lay.1[a];
@@ -1336,18 +1425,43 @@ impl Tab for Paint {
         }
         // Added after the layers dock so it sits between that dock and the canvas.
         if self.props_open && doc.is_some() {
-            egui::Panel::right("paint_tool_props")
-                .default_size(230.0)
-                .size_range(200.0..=340.0)
-                .frame(crate::theme::dock())
-                .show(ui, |ui| crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc)));
+            egui::Panel::right("paint_tool_props").default_size(230.0).size_range(200.0..=340.0).frame(crate::theme::dock()).show(
+                ui,
+                |ui| {
+                    let top = ui.max_rect().right_top();
+                    crate::theme::fixed_panel(ui, |ui| self.tool_panel(ui, &mut doc));
+                    let r = egui::Rect::from_min_size(top + egui::vec2(-30.0, crate::theme::SPACE_M), egui::vec2(28.0, 24.0));
+                    let mut hide = false;
+                    ui.put(r, |ui: &mut egui::Ui| {
+                        crate::theme::icon_menu(ui, "menu", "Tool properties dock: hide", |ui| {
+                            let tip = "Show it again from the Docks menu";
+                            if crate::theme::icon_text_button(ui, "eye", "Hide Tool properties", false, tip).clicked() {
+                                hide = true;
+                                ui.close();
+                            }
+                        })
+                        .response
+                    });
+                    if hide {
+                        self.props_open = false;
+                    }
+                },
+            );
         }
-        let empty = egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.canvas_ui(ui, &mut doc)).inner;
+        let empty = egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let empty = self.canvas_ui(ui, &mut doc);
+                self.board_ui(ui, cx);
+                empty
+            })
+            .inner;
         match empty {
             Some(0) => self.new_dialog(cx),
             Some(_) => crate::ui::files::pick("paint_img", || crate::ui::files::Dialog::new().add_filter("Images", &crate::imgfmt::EXTS)),
             None => {}
         }
+        self.references_ui(&ctx);
         self.float_card(&ctx, cx, &mut doc);
         self.brush_popup(&ctx);
         self.dialogs(&ctx, cx, &mut doc);
@@ -1422,6 +1536,7 @@ impl Tab for Paint {
             }
         }
         let saved = self.saved();
+        let ref_files = self.reference_files();
         let mut anims: Vec<serde_json::Value> = self
             .anims
             .iter()
@@ -1434,6 +1549,7 @@ impl Tab for Paint {
             ("state.json".into(), serde_json::to_vec_pretty(&saved).unwrap_or_default()),
             ("anims.json".into(), serde_json::to_vec_pretty(&serde_json::json!({"version": 1, "animations": anims})).unwrap_or_default()),
         ];
+        out.extend(ref_files);
         let mut all: std::collections::BTreeMap<u32, (serde_json::Value, Vec<Vec<u8>>)> =
             self.kept.iter().map(|(id, v)| (*id, v.clone())).collect();
         for (id, d) in &self.docs {
@@ -1479,6 +1595,11 @@ impl Tab for Paint {
             self.tool = s.tool;
             self.wheel = s.wheel;
             self.brush_tweaks = s.brush_tweaks;
+            self.open = s.open;
+            self.board_on = s.board_on;
+            self.board_pos = s.board_pos;
+            self.refs_shown = s.refs_shown;
+            self.load_references(s.refs, e);
         }
         if let Some(v) = e.get("anims.json").and_then(|b| crate::project::parse::<serde_json::Value>(b)) {
             for a in v["animations"].as_array().cloned().unwrap_or_default() {
@@ -1490,28 +1611,5 @@ impl Tab for Paint {
     }
     fn test_scenario(&mut self, cx: &mut TabCtx) {
         self.scenario(cx);
-    }
-}
-
-/// A show / hide button for one of Paint's docks, at the foot of the tool column.
-fn panel_toggle(ui: &mut egui::Ui, open: &mut bool, icon: &str, name: &str) {
-    let (spot, toggle) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::click());
-    let lit = *open;
-    toggle.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, lit, name));
-    // Hover and "on" share the lifted shade (as every button does); "on" is marked by the accent bar (docs/design.md).
-    if lit || toggle.hovered() {
-        ui.painter().rect_filled(spot, 5.0, crate::theme::SURFACE_SELECTED);
-    }
-    if lit {
-        let bar = egui::Rect::from_min_size(spot.left_top() + egui::vec2(0.0, 4.0), egui::vec2(3.0, spot.height() - 8.0));
-        ui.painter().rect_filled(bar, 1.5, crate::theme::ACCENT);
-    }
-    crate::forge_ui::icon(ui.painter(), icon, spot.center(), if lit { crate::theme::ACCENT } else { crate::theme::TEXT_SECONDARY });
-    if crate::theme::steady_tip(toggle, |ui| {
-        ui.label(format!("Show or hide the {} panel", name.to_lowercase()));
-    })
-    .clicked()
-    {
-        *open = !*open;
     }
 }
