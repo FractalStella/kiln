@@ -19,7 +19,7 @@ pub(super) struct ProjectUi {
     pub(super) settings: Option<PathBuf>,
     pub(super) confirm_off: bool,
     pub(super) backing_up: Option<std::sync::mpsc::Receiver<anyhow::Result<PathBuf>>>,
-    pub(super) old_kiln: Option<std::sync::mpsc::Receiver<anyhow::Result<()>>>,
+    pub(super) old_kiln: Option<super::pinned_version::OldKilnJob>,
     pub(super) story_ready: Option<String>,
     /// A stock Godot game picked for import, waiting for the person's yes (its settings file gets renamed).
     pub(super) import_ask: Option<PathBuf>,
